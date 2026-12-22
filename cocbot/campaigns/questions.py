@@ -61,7 +61,7 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
         svc = Membership(conn)
         values = {}
         for r in conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "
-                              "AND status='active' AND (? IS NULL OR investigator_id=?)", (cid, iid, iid)):
+                              "AND status='active' AND (? IS NULL OR investigator_id=?) ORDER BY user_id", (cid, iid, iid)):
             inv = svc._view(svc._participant(cid, r[0]))
             values[str(inv.id)] = {k: getattr(inv, k) for k in fields}
         snapshot["amounts"] = values.get(str(iid), {}) if iid else values

@@ -4,20 +4,8 @@ Migrations in the game's folders are named ``NNN_description.sql`` or
 ``NNN_description.py``. Each one is applied exactly once and recorded in the
 ``schema_migrations`` table.
 
-* ``.sql`` files are run with ``executescript``. They manage their own
-  ``BEGIN``/``COMMIT`` (the original seed files already do).
-* ``.py`` files expose ``upgrade(conn)`` and run inside a transaction that the
-  runner commits, so data migrations can inspect the database first.
-
-Databases created by the old ``apply_sql.py`` (no ``schema_migrations``
-table) are handled transparently: migrations 001-005 are idempotent
-(``IF NOT EXISTS`` / ``INSERT OR IGNORE`` / ``ON CONFLICT``), so replaying
-them is safe and they are then recorded.
-
-Migrations never drop user data. One exception to "never rebuild a table":
-``015_rolls_target_range.py`` rebuilds ``rolls`` (copying every row) on
-databases that applied the first version of 014, because SQLite cannot alter
-a CHECK constraint in place; it manages its own transaction to do so.
+SQL scripts begin a transaction. Python migrations expose upgrade(conn).
+Leave the commit to this runner so the ledger entry is atomic with the change.
 """
 from __future__ import annotations
 
@@ -48,8 +36,7 @@ def discover(directory: Path | None = None) -> List[Migration]:
     seen = {}
     folders = _FOLDERS if directory is None else (directory,)
     for p in sorted(file for folder in folders for file in folder.iterdir()):
-        if not GAME.first_install:
-            check_migration(p.name, is_engine_schema(str(p.parent)))
+        check_migration(p.name, is_engine_schema(str(p.parent)))
         m = _NAME_RE.match(p.name)
         if not m:
             continue
@@ -69,21 +56,13 @@ def check_database(conn: sqlite3.Connection) -> bool:
         return False
     tables = {name for kind, name in objects if kind == "table"}
     if "schema_migrations" not in tables:
-        if GAME.first_install:  # Old installers and hand-built character tables have no ledger.
-            return False
         raise SystemExit(f"Cannot identify this nonempty database for {GAME.title}. No migration ledger.")
 
     columns = {row[1].lower(): row for row in conn.execute("PRAGMA main.table_info(schema_migrations)")}
-    if GAME.first_install:
-        # Leave partial layouts to the original migrator, including its handling of malformed tables.
-        if not {"version", "name"} <= columns.keys():
-            return False
-    elif (not {"version", "name", "applied_at"} <= columns.keys() or columns["version"][5] != 1):
+    if (not {"version", "name", "applied_at"} <= columns.keys() or columns["version"][5] != 1):
         raise SystemExit(f"Invalid migration ledger for {GAME.title}.")
     first = conn.execute("SELECT version, name FROM main.schema_migrations ORDER BY version LIMIT 1").fetchone()
     if first is None:
-        if GAME.first_install:
-            return False
         # A failed first migration can leave just the runner's empty ledger.
         if (len(objects) == 1 and len(columns) == 3 and columns["version"][2] == "INTEGER"
                 and columns["name"][2:4] == ("TEXT", 1) and columns["applied_at"][2:4] == ("TEXT", 1)
@@ -93,7 +72,7 @@ def check_database(conn: sqlite3.Connection) -> bool:
     if first[1] != GAME.first_migration:
         raise SystemExit(f"Wrong database for {GAME.title}. Expected first migration {GAME.first_migration}, "
                          f"found {first[1]!r}.")
-    if not GAME.first_install and (first[0] != int(GAME.first_migration[:3]) or tables == {"schema_migrations"}):
+    if (first[0] != int(GAME.first_migration[:3]) or tables == {"schema_migrations"}):
         raise SystemExit(f"Incomplete first migration for {GAME.title}.")
     return True
 
@@ -135,11 +114,6 @@ def migrate(
     """Apply all pending migrations. Returns the names that were applied."""
     log = log or (lambda _msg: None)
     initialized = check_database(conn)
-    if GAME.first_install:
-        _ensure_table(conn)
-        done = applied_versions(conn)
-        return _apply(conn, discover(directory), done, log)
-
     migrations = discover(directory)
     if not migrations or migrations[0].version != 1 or migrations[0].name != GAME.first_migration:
         raise SystemExit(f"Missing first migration for {GAME.title}. Expected {GAME.first_migration}.")
@@ -174,11 +148,11 @@ def _apply(conn, migrations, done, log):
                 (mig.version, mig.name),
             )
             conn.commit()
-        except Exception:
+        except BaseException:
             conn.rollback()
             raise
-        # executescript can leave foreign_keys toggled by the script; restore.
-        conn.execute("PRAGMA foreign_keys = ON;")
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON;")
         applied.append(mig.name)
         log(f"[migrate] applied {mig.name}")
     return applied

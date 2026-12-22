@@ -4,11 +4,7 @@ Expected values are the books': Mathematics 10 (Keeper Rulebook pp. 56, 75); no 
 Pulp hero (Pulp Cthulhu p. 23); a Psychic Power talent gives a psychic skill to put points into
 (Pulp Cthulhu pp. 25, 34).
 """
-import os
-import shutil
-import tempfile
 import unittest
-from pathlib import Path
 
 from tests.helpers import fresh_db
 
@@ -44,36 +40,6 @@ class MathematicsBaseTests(unittest.TestCase):
         svc.allocate_batch(ALICE, inv.id, {"mathematics": (40, None)})
         self.assertEqual(svc.investigators.get(ALICE, inv.id).skills["mathematics"], 50)
         conn.close()
-
-    def test_migration_raises_values_the_creation_steps_wrote_and_leaves_typed_ones(self):
-        from engine.storage.connection import connect
-        from engine.storage.migrate import MIGRATIONS_DIR, discover, migrate
-        with tempfile.TemporaryDirectory() as d:
-            old = Path(d) / "sql"
-            old.mkdir()
-            for m in discover():
-                if m.version <= 101:
-                    shutil.copy(m.path, old / m.path.name)
-            conn = connect(os.path.join(d, "bot.sqlite3"))
-            migrate(conn, old)
-            self.assertEqual(conn.execute("SELECT base FROM skill_defs WHERE key='mathematics'").fetchone()[0], 1)
-            for name in ("Built", "Typed"):
-                conn.execute("INSERT INTO investigators (owner_user_id, name, status) VALUES ('1', ?, 'ready')", (name,))
-            conn.execute("INSERT INTO investigator_skills (investigator_id, skill_key, value, source) "
-                         "VALUES (1, 'mathematics', 41, 'allocation'), (1, 'physics', 41, 'allocation'), "
-                         "(2, 'mathematics', 41, 'manual')")
-            conn.commit()
-            self.assertEqual(migrate(conn, MIGRATIONS_DIR)[:8], ["102_mathematics_base.sql", "103_creation_notes.sql",
-                                                             "104_specializations.sql", "105_roll_talents.sql",
-                                                             "106_investigator_rev.sql", "107_creation_campaign.sql", "108_one_set_of_values.sql",
-                                              "109_sanity_loss.sql"])
-            rows = conn.execute("SELECT investigator_id, skill_key, value FROM investigator_skills "
-                                "ORDER BY investigator_id, skill_key").fetchall()
-            self.assertEqual([tuple(r) for r in rows],
-                             [(1, "mathematics", 50), (1, "physics", 41), (2, "mathematics", 41)])
-            self.assertEqual(conn.execute("SELECT base FROM skill_defs WHERE key='mathematics'").fetchone()[0], 10)
-            self.assertEqual(migrate(conn, MIGRATIONS_DIR), [])
-            conn.close()
 
 
 class PulpMessagesTests(unittest.TestCase):

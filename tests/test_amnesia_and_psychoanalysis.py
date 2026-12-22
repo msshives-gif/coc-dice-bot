@@ -6,6 +6,7 @@ bonus die to Spot Hidden; after Talents return both work. Ada's Psychoanalysis 6
 the bot's "Temporarily insane (7 hours)" gains 1D3 = 2 (40 -> 42) and the insanity becomes 4 hours (7 / 2 rounded up).
 """
 import unittest
+from tests.test_event_kinds import record_event
 
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
@@ -131,14 +132,13 @@ class AmnesiaAndPsychoanalysisTests(rs.KeeperAdjustBase):
         self.assertIn("Erin", treat.label)
         return treat
 
-    def test_migrated_benefit_blocks_a_pending_treatment_button(self):
+    def test_recorded_benefit_blocks_a_pending_treatment_button(self):
         from cocbot.pulp.psychoanalysis import recorded_patient
         from cocbot.rolls.service import RollService
-        from tests.test_event_kinds import upgrade_event
         button = self.recorded_treatment()
         roll = RollService(self.reader).get(ALICE, button.view.roll_id)
         self.assertEqual(recorded_patient(self.reader, roll), self.erin_id)
-        upgrade_event(self.reader, self.cid, self.erin_id, "psychoanalysis_luck", ref_id=roll.id, new=roll.id)
+        record_event(self.reader, self.cid, self.erin_id, "psychoanalysis_luck", ref_id=roll.id, new=roll.id)
         self.assertIsNone(recorded_patient(self.reader, roll))
         play.feed(2)
         self.press(button)

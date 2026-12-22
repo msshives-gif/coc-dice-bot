@@ -3,8 +3,12 @@
 This page is for anyone changing or adding a button, menu or form, who needs to know what still works
 after the bot restarts and how to make a new control come back.
 
-The short version: nothing that lives in Discord's view objects survives. What survives is what is in the
-database. A press on a dead control is caught and answered privately. When the press belongs to a stored
+An ordinary restart keeps the database generation. A [switch or restore](release.md)
+advances it. Buttons, menus and forms with a missing or different stamp get a private
+expiry reply before any lookup. The recovery rules below apply to the current generation.
+
+Discord's view objects disappear on restart. A press on a dead control is caught and
+answered privately. When the press belongs to a stored
 question it gets a fresh copy of the same control that answers the same stored row; when its custom id names a
 roll, a loss or a screen, it gets that control or screen rebuilt from the database.
 
@@ -80,8 +84,11 @@ question was asked.
 
 ### Stored questions
 
-A stored question is one row in the `questions` table (`data/sql/183_questions.sql`; migration 193 adds only
-the index `questions_by_channel`). It holds:
+During the initial switch the [copier](release.md) marks open questions `stale` with
+answer `new database` and pending notices `offline` in the same transaction as the
+generation change. An ordinary restart leaves those decisions alone.
+
+Each stored question occupies one row of `questions` in `data/sql/001_coc.sql`.
 
 - `kind`: what is asked (the table below). The names are stored and frozen: see [stored names](stored-names.md).
 - `snapshot`: JSON with `data` (everything needed to draw the control again), `prompt` (the text shown with it),
@@ -246,9 +253,7 @@ roll itself.
 
 ### A press on a dead control
 
-1. `engine/discord/bot.py::GameBot.dispatch` sees every `interaction` event. In the same synchronous call
-   in which discord.py handed the press to its view store, it calls
-   `apps/discord_bot/recovery/dead_buttons.py::catch`. Before that check,
+1. `engine/discord/bot.py::GameBot.dispatch` sees every `interaction` event.
    `engine/discord/response_watch.py::watch_response` times the first answer, including a defer,
    through discord.py 2.7's cached response (`_cs_response`). The first successful reply counts,
    including an error handler's reply. Answers taking over two seconds are logged individually.
@@ -256,12 +261,16 @@ roll itself.
    alone get one sample and count at most once a minute to limit clock skew noise. Warnings run
    off the event loop and include the interaction ID, control kind or command name and both timings.
    Control IDs can contain private sheet data and must stay out of logs.
-2. `apps/discord_bot/recovery/dead_buttons.py::answered` repeats discord.py's own lookup (dynamic items, then the
-   view stored under the message's id, then under no id; forms by custom id). This reads private
-   discord.py 2.7.1 structures. Anything unexpected reads as "cannot tell", and the bot then says nothing.
-   Only a definite "no live view takes this" goes on.
-3. `apps/discord_bot/recovery/dead_buttons.py::reply` runs as its own task. A post made before these ids existed has
-   random ids (no colon). For the pressed component only, `apps/discord_bot/recovery/dead_buttons.py::_legacy_id` maps it
+2. The gateway parser defers button, menu and form dispatch to `engine/discord/recovery.py::admit`.
+   A missing or foreign [generation](stored-names.md#database-generations) ends here with a private
+   reply in the Discord locale. A new post with no stamp also gets logged. An old message can have
+   current buttons after an edit. For a current ID we dispatch to discord.py with the full key and
+   check its live store synchronously (dynamic items, message and global views, or modal ID).
+   This depends on discord.py 2.7.1 internals. Only a definite miss reaches recovery.
+   The interaction then carries the bare ID, while components on messages keep the stamp.
+3. Call of Cthulhu declares neither shared screen operation, so a miss goes directly to
+   its own handler. `apps/discord_bot/recovery/dead_buttons.py::reply` runs as its own task.
+   For a random bare id (no colon), `apps/discord_bot/recovery/dead_buttons.py::_legacy_id` maps it
    to the id it would carry now, from its label and the post (the roll footer, a question on that message, the
    printed roll numbers of a comparison), never from who pressed it. `reply` then calls
    `apps/discord_bot/recovery/question_recovery.py::recover` with the id, which recognises three patterns:
@@ -399,8 +408,8 @@ remain possible after the roller leaves.
 
 ### The sheet outbox
 
-Sheet changes are recorded in `sheet_outbox` in the same transaction as the change (migration 185,
-`cocbot/db/sheet_outbox.py`) and posted with the interaction's reply by `engine/discord/announcer.py::run`.
+`cocbot/db/sheet_outbox.py` records each change in `sheet_outbox` in the transaction that edits the sheet.
+`engine/discord/announcer.py::run` posts the change with the interaction's reply.
 [Writes](writes.md) covers how rows are written. For a restart what matters is that a change whose post never
 went out stays `pending`. `engine/discord/bot.py::GameBot.on_ready` first marks open questions older than 60
 days stale (`cocbot/campaigns/questions.py::expire`), then runs `engine/discord/announcer.py::sweep`. The
@@ -456,6 +465,8 @@ id names. A new id of that sort needs its branch in `reply` and a row in [stored
 **How to test it.** Write a test for the restart path when the button guards something later work could
 break: a wrong rebuild fails quietly, because the presser just sees a dead button.
 
+- `tests/test_control_generation.py` sends stamped and unstamped controls through the gateway
+  parser and checks that dead controls still get the game's own reply.
 - `tests/test_buttons_after_restart.py` is the test of the dead-press path itself. Its `setUp` makes a
   campaign attack with a revolver (through `tests/test_weapon_combat.py`), keeps the old **Roll damage**
   custom id, and builds a new `GameBot` on the same database: the process after the restart. Its tests check

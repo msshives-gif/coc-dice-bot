@@ -1,110 +1,17 @@
-"""Pulp storage: migration 100_pulp, investigator columns, talents, rule-profile JSON."""
+"""Pulp storage: investigator columns, talents, rule-profile JSON."""
 import json
-import os
-import shutil
 import sqlite3
-import tempfile
 import unittest
-from pathlib import Path
 
 from cocbot.campaigns.rules import RulesError, CampaignRules, from_json, validate
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.db import repo_investigators as repo
-from engine.storage.connection import connect
-from engine.storage.migrate import MIGRATIONS_DIR, applied_versions, migrate
 from tests.helpers import fresh_db
 
 ALICE, KEEPER = "1001", "100"
 OLD_RULES = json.dumps({"schema": 1, "critical_max": 2, "fumble": "only_100", "roll_visibility": "private",
                         "luck_spending": True}, sort_keys=True)
-
-
-class UpgradeFrom015Tests(unittest.TestCase):
-    """A database created at migration 015 with data in it upgrades in place and keeps its rows."""
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        mig_dir = Path(self.tmp.name) / "m015"
-        mig_dir.mkdir()
-        for p in MIGRATIONS_DIR.iterdir():
-            if p.is_file() and p.name[:3].isdigit() and int(p.name[:3]) <= 15:
-                shutil.copy(p, mig_dir / p.name)
-            elif p.is_dir() and p.name == "lang":
-                shutil.copytree(p, mig_dir / p.name)
-        self.conn = connect(os.path.join(self.tmp.name, "bot.sqlite3"))
-        self.addCleanup(self.conn.close)
-        migrate(self.conn, mig_dir)
-        self.assertEqual(max(applied_versions(self.conn)), 15)
-        c = self.conn
-        c.execute("INSERT INTO investigators (owner_user_id, name, status, char_con, char_siz, luck, hp_current, age) "
-                  "VALUES (?, 'Ada', 'ready', 60, 50, 55, 9, 70)", (ALICE,))
-        self.inv_id = c.execute("SELECT investigator_id FROM investigators").fetchone()[0]
-        c.execute("INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value) "
-                  "VALUES (?, 'spot_hidden', '', 60)", (self.inv_id,))
-        c.execute("INSERT INTO investigator_skill_points (investigator_id, skill_key, occupation_points, "
-                  "interest_points) VALUES (?, 'library_use', 30, 10)", (self.inv_id,))
-        c.execute("INSERT INTO campaigns (name, created_by) VALUES ('Masks', ?)", (KEEPER,))
-        self.camp_id = c.execute("SELECT campaign_id FROM campaigns").fetchone()[0]
-        c.execute("INSERT INTO campaign_members (campaign_id, user_id, role, status) VALUES (?, ?, 'keeper', 'active')",
-                  (self.camp_id, KEEPER))
-        c.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) VALUES (?, 1, ?, ?)",
-                  (self.camp_id, OLD_RULES, KEEPER))
-        c.commit()
-
-    def snapshot(self):
-        return {t: [tuple(r) for r in self.conn.execute(f"SELECT * FROM {t} ORDER BY rowid")]
-                for t in ("investigator_skills", "campaigns", "campaign_rules", "campaign_members")}
-
-    def test_upgrade_keeps_rows_and_adds_defaults(self):
-        before = self.snapshot()
-        inv_before = dict(self.conn.execute("SELECT * FROM investigators").fetchone())
-        points_before = dict(self.conn.execute("SELECT * FROM investigator_skill_points").fetchone())
-        self.assertEqual(migrate(self.conn)[:10], ["100_pulp.sql", "101_characteristic_rolls.sql", "102_mathematics_base.sql",
-                                              "103_creation_notes.sql", "104_specializations.sql",
-                                              "105_roll_talents.sql", "106_investigator_rev.sql",
-                                              "107_creation_campaign.sql", "108_one_set_of_values.sql",
-                                              "109_sanity_loss.sql"])
-        self.assertEqual(self.snapshot(), before)
-        inv_after = dict(self.conn.execute("SELECT * FROM investigators").fetchone())
-        self.assertEqual({k: inv_after[k] for k in inv_before}, inv_before)
-        # later migrations add more columns; the list is not pinned
-        self.assertLessEqual({"archetype_key": None, "core_characteristic": None, "low_pulp_hp": 0,
-                          "creation_talents": 2,                         # default 2 (docs/PULP.md 1.8)
-                          "core_pending": 0,                             # nothing pending on old rows
-                          "char_rolls": None,                            # 101: no dice recorded for old rows
-                          "creation_notes": None,                        # 103: no notes kept for old rows
-                          "rev": 0,                                      # 106: old rows start at revision 0
-                          "creation_campaign_id": None}.items(), inv_after.items())                 # 107: old rows made for no campaign
-        points_after = dict(self.conn.execute("SELECT * FROM investigator_skill_points").fetchone())
-        self.assertLessEqual({**points_before, "archetype_points": 0}.items(), points_after.items())
-        inv = repo.get(self.conn, self.inv_id)
-        self.assertEqual((inv.ruleset, inv.is_pulp, inv.talents, inv.low_pulp_hp, inv.archetype_key),
-                         ("coc7e", False, (), False, None))
-        self.assertEqual((inv.derived().hp_max, inv.hp), (11, 9))          # standard 7e HP unchanged
-        version, rules = CampaignService(self.conn)._rules(self.camp_id)
-        self.assertEqual((version, rules), (1, CampaignRules(critical_max=2, fumble="only_100",
-                                                              roll_visibility="private", luck_spending=True)))
-        self.assertEqual((rules.ruleset, rules.luck_cap, rules.pulp_talents, rules.pulp_avoid_death,
-                          rules.pulp_halve_san, rules.pulp_fumble_cost), ("coc7e", 0, 2, True, True, 10))
-        self.assertEqual(migrate(self.conn), [])
-
-
-def _db_at(version):
-    """A database built from the migrations up to ``version`` only (the catalogue before Pulp)."""
-    tmp = tempfile.TemporaryDirectory()
-    mig_dir = Path(tmp.name) / "m"
-    mig_dir.mkdir()
-    for p in MIGRATIONS_DIR.iterdir():
-        if p.is_file() and p.name[:3].isdigit() and int(p.name[:3]) <= version:
-            shutil.copy(p, mig_dir / p.name)
-        elif p.is_dir() and p.name == "lang":
-            shutil.copytree(p, mig_dir / p.name)
-    conn = connect(":memory:")
-    migrate(conn, mig_dir)
-    tmp.cleanup()
-    return conn
 
 
 def _skill_rows(conn):
@@ -121,20 +28,11 @@ class PulpSkillTests(unittest.TestCase):
     }
 
     def setUp(self):
-        self.old = _db_at(15)
         self.conn = fresh_db()
-        self.addCleanup(self.old.close)
         self.addCleanup(self.conn.close)
 
-    def test_p35_six_pulp_skills_added_and_the_85_others_unchanged(self):
-        before, after = _skill_rows(self.old), _skill_rows(self.conn)
-        self.assertEqual(len(before), 85)
-        self.assertLessEqual(set(self.EXPECTED), set(after) - set(before))      # later migrations add family rows
-        # keys, categories and bases unchanged, but for Mathematics, corrected from 1 to 10 by migration 102
-        # (Keeper Rulebook pp. 56, 75)
-        self.assertEqual(before["mathematics"][1], 1)
-        expected = dict(before, mathematics=(before["mathematics"][0], 10) + tuple(before["mathematics"][2:]))
-        self.assertEqual({k: after[k] for k in before}, expected)
+    def test_p35_pulp_skill_bases_and_availability(self):
+        after = _skill_rows(self.conn)
         for key, (category, base) in self.EXPECTED.items():
             with self.subTest(key=key):
                 self.assertEqual(after[key], (category, base, 0, None))
@@ -170,16 +68,6 @@ class PulpSkillTests(unittest.TestCase):
         self.assertNotIn("psychic", groups)                               # coc7e list: no psychic group shown
         groups = dict(picker_page(all_skill_keys(self.conn, "pulp"), index).categories)
         self.assertEqual(groups["psychic"], 5)
-
-
-class RunnerTests(unittest.TestCase):
-    def test_fork_migration_100_runs_after_015(self):
-        """The fork numbers its migrations from 100; the runner orders by number, so 100 follows 015."""
-        from engine.storage.migrate import discover
-        names = [m.name for m in discover()]
-        self.assertIn("100_pulp.sql", names)
-        self.assertNotIn("016_pulp.sql", names)
-        self.assertLess(names.index("015_rolls_target_range.py"), names.index("100_pulp.sql"))
 
 
 class SchemaTests(unittest.TestCase):

@@ -7,6 +7,7 @@ import unittest
 from types import SimpleNamespace
 
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, set_input
+from engine.discord.controls import bare
 
 if HAVE_DISCORD:
     from engine.discord.bot import GameBot, register_commands
@@ -234,7 +235,7 @@ class KeeperDiscordTests(unittest.TestCase):
         confirm_view = click.response.calls[0][2]["view"]
         self.assertEqual(self.campaign_hp(cid), 3)
         recovered, _ = self.build(lambda: recover(self.db, KEEPER, TABLE, "en",
-                                                   custom=confirm_view.confirm_button.custom_id))
+                                                   custom=bare(confirm_view.confirm_button.custom_id)))
         resume = it(KEEPER)
         self.arun(recovered.children[0].callback(resume))
         self.assertIn("HP 12 → 3", resume.response.calls[0][2]["embed"].description)

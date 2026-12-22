@@ -8,6 +8,7 @@ import re
 import struct
 from dataclasses import asdict, dataclass
 
+from engine.storage.generation import BARE_LIMIT
 from engine.table.records import About, Confirmation, Offer, Version
 
 # For distinct prompts with identical terms in the same second, include a
@@ -105,13 +106,13 @@ class Button:
         data = _PROMPT.pack(int(self.actor), int(self.channel), target, self.until, self.number or 0, self.prompt)
         payload = base64.b85encode(data + self.digest).decode()
         value = f"c:{self.kind}:{self.offer}:{payload}"
-        if len(value) > 100:
+        if len(value) > BARE_LIMIT:
             raise ValueError("Action codes exceed the button limit")
         return value
 
     @classmethod
     def decode(cls, value: str) -> Button:
-        if len(value) > 100:
+        if len(value) > BARE_LIMIT:
             raise ValueError("Oversized confirmation")
         _, kind, offer, payload = value.split(":")
         data = base64.b85decode(payload)

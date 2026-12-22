@@ -1,14 +1,11 @@
 """Talents declared before a roll (/check declare:), applied after it (a button), and recorded with it
-(migration 105, roll_talents). Mocked interactions against a real temporary database, as tests/test_pulp_discord_play.
+(roll_talents). Mocked interactions against a real temporary database, as tests/test_pulp_discord_play.
 
 Expected values come from docs/PULP.md "Talents in play", each written here by hand: the dice
 arithmetic table is authored case by case, the distribution claim is checked by enumerating every die face.
 """
 import itertools
 import json
-import os
-import shutil
-import tempfile
 import unittest
 from collections import Counter
 from fractions import Fraction
@@ -18,46 +15,6 @@ from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 
 ALICE, BOB, KEEPER = play.ALICE, play.BOB, play.KEEPER
-
-
-# --- storage --------------------------------------------------------------------------------------------
-
-class StorageTests(unittest.TestCase):
-    COLUMNS = ["row_id", "roll_id", "talent_key", "part_id", "how", "effect", "luck_cost", "replaces_roll_id",
-               "actor_user_id", "request_id", "created_at"]
-
-    def test_105_adds_one_table_and_leaves_rolls_and_roll_events_as_they_were(self):
-        from pathlib import Path
-        from engine.storage.connection import connect
-        from engine.storage.migrate import MIGRATIONS_DIR, migrate
-        with tempfile.TemporaryDirectory() as tmp:
-            old_dir = os.path.join(tmp, "sql")
-            os.mkdir(old_dir)
-            for name in os.listdir(MIGRATIONS_DIR):
-                if name[:3].isdigit() and int(name[:3]) <= 104:
-                    shutil.copy(os.path.join(MIGRATIONS_DIR, name), old_dir)
-            conn = connect(os.path.join(tmp, "db.sqlite3"))
-            try:
-                migrate(conn, Path(old_dir))
-
-                def schema():
-                    return sorted(tuple(r) for r in conn.execute(
-                        "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE tbl_name IN ('rolls', 'roll_events')"))
-                before = schema()
-                self.assertTrue(before)
-                # 106 (the investigator revision) follows; it adds a column to investigators only.
-                # 109 adds a column to rolls, so the migrations are stopped at 108 here
-                for name in os.listdir(MIGRATIONS_DIR):
-                    if name[:3].isdigit() and 105 <= int(name[:3]) <= 108:
-                        shutil.copy(os.path.join(MIGRATIONS_DIR, name), old_dir)
-                self.assertEqual(migrate(conn, Path(old_dir)), ["105_roll_talents.sql", "106_investigator_rev.sql",
-                                                                "107_creation_campaign.sql", "108_one_set_of_values.sql"])
-                self.assertEqual(schema(), before)                     # upstream's two tables untouched
-                cols = [r[1] for r in conn.execute("PRAGMA table_info(roll_talents)")]
-                self.assertEqual(cols, self.COLUMNS)
-                self.assertEqual(migrate(conn, Path(old_dir)), [])     # applied once
-            finally:
-                conn.close()
 
 
 # --- the dice arithmetic ----------------------------------------------------------------------------------

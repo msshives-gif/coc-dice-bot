@@ -1,4 +1,4 @@
-"""Play across a bot upgrade, offline. See CONTRIBUTING.md.
+"""Play across an upgrade within one database lineage, offline. See CONTRIBUTING.md.
 
 Each worker imports the same replay driver in a fresh interpreter. Only SQLite
 files and JSON cross the boundary. No Discord objects or callbacks survive.
@@ -300,10 +300,9 @@ class Recovery:
                 i.data["component_type"] = item["type"]
                 if item.get("options"):
                     i.data["values"] = [item["options"][0]["value"]]
-            if D.dead_buttons.answered(g.bot, i) is False:
-                await D.dead_buttons.reply(g.bot, i)
+            await D.dispatch_dead(g.bot, i)
 
-        result = await g.act(who, "old " + label, invoke, msg=msg, message=mid, custom_id=cid)
+        result = await g.act(who, "old " + label, invoke, msg=msg, message=mid, custom_id=D.bare_id(cid))
         if not any(m["kind"] in ("send_message", "followup", "send_modal") and
                    (m.get("content") or m.get("embeds") or m.get("controls")) for m in g.line["messages"]):
             self.problems.append(f"{label} on {mid} got no answer")
@@ -491,7 +490,7 @@ def effects(state):
     """Compare game consequences, ignoring prompt copies, clocks and interaction IDs."""
     columns = {
         "investigators": "investigator_id name char_str char_con hp_current mp_current san_current luck believer",
-        "investigator_skills": "investigator_id skill_key value improvement_mark",
+        "investigator_skills": "investigator_id skill_key value",
         "investigator_weapons": "investigator_id name ammo",
         "rolls": "investigator_id natural effective luck_spent opposed_of parent_roll_id bonus_penalty",
         "roll_talents": "roll_id talent_key effect",

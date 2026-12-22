@@ -92,7 +92,7 @@ once without a new month check. Luck is refused if the recorded patient can no l
 
 ### Target values
 
-Stored targets range from 0 to 999 (migration 014; databases that applied its first 1–100 version are rebuilt by migration 015, see §4): skills and Luck can be 0, and improved skills can exceed 100. A typed target for `/check` or an opposed answer can be 1 through 999. Use the full value for ties and for calculating half and fifth. For example, 140 gives Hard at 70 and Extreme at 28 (Keeper Rulebook p. 91). Numeric rolls have no Luck.
+Stored targets range from 0 to 999: skills and Luck can be 0, and improved skills can exceed 100. A typed target for `/check` or an opposed answer can be 1 through 999. Use the full value for ties and for calculating half and fifth. For example, 140 gives Hard at 70 and Extreme at 28 (Keeper Rulebook p. 91). Numeric rolls have no Luck.
 
 A roll above the full value fails, including 01 against 0. The book gives no specific exception at zero (Keeper Rulebook pp. 82–83, 89–91). We apply the critical range (01, or 01–N in a campaign) only within the full target. A critical still meets any difficulty. 100 is always a Fumble, and 96–99 are Fumbles under the RAW fumble rule when the number the roll had to reach (target, half or fifth, by the required difficulty) is below 50. A target of 0 has no reachable success level, so Luck is never offered for it (under Pulp rules too: fix run FXCLC, ours, Pulp Cthulhu p. 62 not settling it). Closing sweep C (Pulp Cthulhu p. 62): under Pulp rules a roll Luck lowers to 01 is an Extreme success, so a required Hard or Extreme level whose threshold rounds down to 0 (a skill of 1 to 4, or 1 to 9 for Extreme) can still be bought, with 01; two levels bought with the same 01 are one offer.
 
@@ -117,7 +117,7 @@ pp. 56, 75, Investigator Handbook pp. 98, 118, migration 163). Their bases stay 
 * "Met" means the level is at least the required one. A Critical meets every difficulty; a Fumble meets none.
 * The embed's headline, mark and colour say whether the required level was met: a success short of it is headed **FAILURE**, with "Rolled: Hard success" and "Required: **Extreme** — not met" underneath. `/rolls` lists it as "Failure (Hard success) ❌".
 
-## 4. Data model (migration 014, additive)
+## 4. Data model
 
 `rolls` — one row per check, never rerolled:
 
@@ -139,8 +139,6 @@ pp. 56, 75, Investigator Handbook pp. 98, 118, migration 163). Their bases stay 
 | `created_at`, `updated_at` | timestamps |
 
 Triggers make `natural`, `natural_level`, `target`, `difficulty`, dice, subject, rules, visibility, context, `attempt`, `parent_roll_id` and `created_at` immutable, forbid deleting rows, and require a `pushed` row to reference an `original` one.
-
-**Upgrade path:** the first version of 014 limited `target` to 1–100. Migration `015_rolls_target_range.py` detects that constraint and rebuilds `rolls` with SQLite's documented table-rebuild procedure (foreign keys off, copy every row, drop, rename, recreate indexes and triggers, `foreign_key_check`) in one transaction. IDs, the AUTOINCREMENT counter, `roll_events` and pushed-attempt links are preserved; on any error nothing changes. It does nothing on fresh databases or when run again.
 
 `roll_events` — append-only state changes of a roll (now: `luck_spent`), with actor, before/after effective result and Luck, and `request_id UNIQUE` (the Discord interaction ID), so a replayed interaction cannot apply twice.
 
@@ -179,7 +177,7 @@ Eligibility (`luck_eligibility`): investigator-linked skill or characteristic ch
 
 | Concern | Module |
 |---|---|
-| Schema | `data/sql/014_rolls.sql` |
+| Schema | `data/sql/001_coc.sql` |
 | Difficulty, eligibility, costs (pure) | `cocbot/rolls/rules.py` |
 | Records, reads, atomic spend | `cocbot/rolls/service.py` (`RollService`) |
 | Luck deduction on a campaign roll + audit | `CampaignService.spend_luck_in_tx` |

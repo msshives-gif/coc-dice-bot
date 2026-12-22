@@ -4,7 +4,7 @@ Count imports against the order in packages.py. Explicit imports count
 once per statement and target module, using the module imported, even
 for a re-export. Class bodies count at import time. Hard boundaries in
 imports.py include type-only imports and apply even to unknown targets.
-Otherwise skip type-only edges. Discord can use all rules. The dashboard is separate.
+Otherwise skip type-only edges. Discord can use all rules.
 The five moments share one rank and one target package, play.
 
 An intended path overrides a legacy folder until the move. A matching
@@ -41,8 +41,8 @@ def package_for(path, *, report_redundant=False):
         return "discord.im"
     if path.startswith("imbot/"):
         return "rules.im"
-    if path.startswith("apps/dashboard/") or path == "apps/__init__.py":
-        return "dashboard"
+    if path == "apps/__init__.py":
+        return "apps"
     discord = path.startswith("apps/")
     if discord and not path.startswith("apps/discord_bot/"):
         raise ValueError(f"unknown app: {path}")
@@ -99,7 +99,7 @@ def measure(index):
         if edge.type_only or edge.target not in packages:
             continue
         source, target = packages[edge.source], packages[edge.target]
-        if "dashboard" in (source, target):
+        if "apps" in (source, target):
             continue
         if rank(source) >= rank(target):
             continue

@@ -3,6 +3,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from tests.test_event_kinds import record_event
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
@@ -18,7 +19,6 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.characters.sheet_edit import SheetRestService
 from engine.config import settings
 from engine.storage.connection import get_conn
-from engine.storage.migrate import MIGRATIONS_DIR
 from engine.storage.requests import request
 from cocbot.pulp.con_checks import con_roll_due
 from cocbot.rolls.service import RollService
@@ -141,11 +141,10 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
 
         conn.create_function("strftime", 2, fixed)
 
-    def test_migrated_story_keeps_both_versions_out_of_reports(self):
-        from tests.test_event_kinds import upgrade_event
+    def test_recorded_story_keeps_both_versions_out_of_reports(self):
         with closing(fresh_db()) as conn:
             iid, cid, *_ = _fight(conn)
-            upgrade_event(conn, cid, iid, "sheet_story", field="people", old="OldSecret", new="NewSecret")
+            record_event(conn, cid, iid, "sheet_story", field="people", old="OldSecret", new="NewSecret")
             body = report(conn, KEEPER, GUILD, TABLE, None, TEXT).body
             context = conn.execute("SELECT context_json FROM bug_reports").fetchone()[0]
             for text in (body, context):
@@ -279,12 +278,6 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(reply.endswith("\n" + draft))
         with get_conn(bot.db_path) as conn:
             self.assertEqual([r[0] for r in conn.execute("SELECT text FROM bug_reports")], [TEXT])
-
-    def test_replaying_migration_preserves_the_report(self):
-        sql = (MIGRATIONS_DIR / "193_bug_reports.sql").read_text(encoding="utf-8")
-        with get_conn(self.interaction.client.db_path) as conn:
-            conn.executescript(sql)  # bootstrap already ran it once
-            self.assertEqual(conn.execute("SELECT text FROM bug_reports").fetchone()[0], TEXT)
 
 
 class VersionTests(unittest.TestCase):

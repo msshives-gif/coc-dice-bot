@@ -8,7 +8,7 @@ from functools import wraps
 import discord
 from discord import app_commands
 
-from engine.discord import replies
+from engine.discord import controls, replies
 from engine.discord.channels import FORUMS, channel_scope
 from engine.config import GAME
 from engine.game import resolve
@@ -264,6 +264,10 @@ class Tree(app_commands.CommandTree):
 
 
 class View(discord.ui.View):
+    def to_components(self):
+        controls.prepare(self)
+        return super().to_components()
+
     def on_held(self) -> None:
         """Called after hold attaches a public message to this view."""
 
@@ -288,6 +292,10 @@ class View(discord.ui.View):
 
 
 class Modal(discord.ui.Modal):
+    def to_dict(self):
+        controls.prepare(self, form=True)
+        return super().to_dict()
+
     # False: a field is a bare input that carries its own caption (deprecated by discord.py).
     # True: the field is wrapped in discord.ui.Label. Forms that also hold selects or checkboxes
     # already need True; the rest switch together once the wrapped look is confirmed in a client.

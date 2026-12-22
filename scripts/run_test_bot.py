@@ -45,7 +45,8 @@ def check_settings(settings) -> None:
     if not os.getenv("COC_DB_PATH", "").strip() or str(path).lower().startswith(("file:", ":memory:")):
         raise SystemExit(render("kit_db"))
     try:
-        if same_file(path, ROOT / RESERVED.data_dir / "coc_bot.sqlite3"):
+        if any(same_file(path, ROOT / RESERVED.data_dir / name)
+               for name in ("coc_bot.sqlite3", "coc_journal.sqlite3")):
             raise SystemExit(render("kit_db"))
         prepare_database(path)
     except (OSError, RuntimeError, sqlite3.Error):
@@ -79,6 +80,7 @@ def main() -> None:
     # Config loads the file at import. Nothing importing config may run before the checks above.
     from engine.config import settings
     check_settings(settings)
+    os.environ["COC_NEW_DATABASE"] = str(settings.DB_PATH.resolve())
 
     runpy.run_module("apps.discord_bot.main", run_name="__main__")
 

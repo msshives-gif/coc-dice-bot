@@ -15,14 +15,16 @@ from unittest import mock
 
 from engine.bootstrap import bootstrap
 from engine.storage.connection import connect
+from engine.storage.generation import read_generation
 from tests.helpers import fresh_db
 
 STAMP = re.compile(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(\.\d+)?")
 
 
 def dump(conn: sqlite3.Connection) -> list:
-    """Every statement that rebuilds the database, with the times of day taken out."""
-    return [STAMP.sub("<time>", line) for line in conn.iterdump()]
+    """Compare everything except the time of day and each bootstrap's random name."""
+    lineage = read_generation(conn).lineage
+    return [STAMP.sub("<time>", line.replace(lineage, "<lineage>")) for line in conn.iterdump()]
 
 
 # Settings of the database file itself, which a dump does not show.
@@ -57,15 +59,20 @@ class CopyIsARealDatabaseTests(unittest.TestCase):
 
     def assert_same_as_real(self) -> None:
         authority = self.keep(real())
+        original = read_generation(authority)
         want = dump(authority)
         settings, isolation = file_settings(authority), authority.isolation_level
         self.assertGreater(len(want), 500, "the real database looks empty")
         self.assertEqual(bootstrap(authority), [])
+        self.assertEqual(read_generation(authority), original)
         again = dump(authority)  # a real database after a restart (the catalogue sync runs again)
         self.made += 1
         for label, conn in (("memory", fresh_db()), ("file", fresh_db(self.path("copy%d.sqlite3" % self.made)))):
             with self.subTest(copy=label):
                 self.keep(conn)
+                copied = read_generation(conn)
+                self.assertRegex(copied.lineage, r"^[0-9a-f]{32}$")
+                self.assertNotEqual(copied.lineage, original.lineage)
                 self.assertEqual(dump(conn), want)
                 self.assertEqual(file_settings(conn), settings)
                 self.assertEqual(conn.isolation_level, isolation)
@@ -75,6 +82,7 @@ class CopyIsARealDatabaseTests(unittest.TestCase):
                 self.assertIs(conn.row_factory, sqlite3.Row)
                 self.assertFalse(conn.in_transaction)
                 self.assertEqual(bootstrap(conn), [], "a copy still had migrations to apply")
+                self.assertEqual(read_generation(conn), copied)
                 self.assertEqual(dump(conn), again, "a copy restarts differently from a real one")
 
     def test_a_copy_equals_a_database_bootstrapped_from_nothing(self) -> None:

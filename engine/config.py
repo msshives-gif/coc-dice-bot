@@ -146,10 +146,6 @@ class Settings:
         default_factory=lambda: Path(setting(PREFIX + "DB_PATH") or (repo_root() / GAME.db_default))
     )
 
-    # Dashboard
-    DASHBOARD_HOST: str = field(default_factory=lambda: setting(PREFIX + "DASH_HOST", "127.0.0.1"))
-    DASHBOARD_PORT: int = field(default_factory=lambda: int(setting(PREFIX + "DASH_PORT", "8000")))
-
     # Discord
     DISCORD_TOKEN: str = field(default_factory=lambda: setting("DISCORD_TOKEN"), repr=False)
     APPLICATION_ID: Optional[str] = field(default_factory=lambda: _file.get(PREFIX + "APPLICATION_ID"))

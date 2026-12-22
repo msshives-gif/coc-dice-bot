@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import discord
 
+from engine.discord import controls
+
 from apps.discord_bot.play.sanity.insane_talent_draw import insane_talent_view, legacy_award, onset_roll, talent_receipt
 from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, SanityView
 from apps.discord_bot.play.sanity.table_targets import Target, require_insane_offer
@@ -68,13 +70,16 @@ async def spent_controls(message, button):
     if not getattr(message, "components", None):
         return {}
     view = discord.ui.View.from_message(message)
+    # from_message produces a plain discord.py view. Only ever copy current wire IDs.
+    if any(not item.custom_id.startswith(controls.active.stamp) for item in view.children if item.custom_id):
+        return {}
 
     async def recover(it):
         from apps.discord_bot.recovery.dead_buttons import reply
         await reply(it.client, it)
 
     for item in view.children:
-        if item.custom_id == getattr(button, "original_custom_id", button.custom_id):
+        if controls.bare(item.custom_id or "") == controls.bare(getattr(button, "original_custom_id", button.custom_id)):
             item.disabled = True
         else:
             item.callback = recover

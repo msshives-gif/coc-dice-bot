@@ -4,12 +4,10 @@ Ada (Pulp, 24 HP, Luck 50, Brawl 60 with a kitchen knife) and Erin (Pulp, 24 HP)
 in Masks. Expected values are worked out by hand from the dice fed in.
 """
 import unittest
-from contextlib import nullcontext
 
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD, set_input
-from tests.test_event_kinds import upgrade_writes
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, BOB, ERIN, GUILD, KEEPER, TABLE
 
@@ -77,25 +75,22 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         from cocbot.campaigns.service import CampaignService
         play.PulpDiscordTests.give(self, "insane_understanding", "insane", "insanity")
         held = "SELECT kind, source FROM investigator_talents WHERE talent_key='insane_understanding'"
-        for writes in (nullcontext(), upgrade_writes(self.reader, "understanding_used")):
-            with writes:
-                use = self.use_understanding(KEEPER)
-            self.assertFalse(self.q(held))
-            back = CampaignService(self.reader).revert(KEEPER, self.cid, self.last_event())
-            self.assertEqual((back.old_value, back.new_value), (None, "insane_understanding"))
-            self.press(use, ALICE)
-            self.assertEqual(self.q(held), [("insane", "insanity")])
+        use = self.use_understanding(KEEPER)
+        self.assertFalse(self.q(held))
+        back = CampaignService(self.reader).revert(KEEPER, self.cid, self.last_event())
+        self.assertEqual((back.old_value, back.new_value), (None, "insane_understanding"))
+        self.press(use, ALICE)
+        self.assertEqual(self.q(held), [("insane", "insanity")])
 
-    def test_migrated_use_blocks_reverting_an_earlier_talent_change(self):
+    def test_recorded_use_blocks_reverting_an_earlier_talent_change(self):
         from cocbot.campaigns.service import CampaignService
         from engine.errors import InvalidState
-        with upgrade_writes(self.reader, "keeper_talent", "understanding_used"):
-            self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "talent Insane understanding", "add")
-            award = self.last_event()
-            # Even when the holding looks identical again, a later use prevents undo.
-            with self.reader:
-                CampaignService(self.reader)._log(self.cid, KEEPER, "understanding_used", self.ada_id,
-                                                  field="talent", old="insane_understanding")
+        self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "talent Insane understanding", "add")
+        award = self.last_event()
+        # Even when the holding looks identical again, a later use prevents undo.
+        with self.reader:
+            CampaignService(self.reader)._log(self.cid, KEEPER, "understanding_used", self.ada_id,
+                                              field="talent", old="insane_understanding")
         with self.assertRaisesRegex(InvalidState, "The talent or a value it changed has changed again"):
             CampaignService(self.reader).revert(KEEPER, self.cid, award)
         self.assertIn("insane_understanding", self.inv().talents)

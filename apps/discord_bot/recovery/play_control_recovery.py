@@ -5,6 +5,8 @@ import re
 
 import discord
 
+from engine.discord.controls import bare
+
 from apps.discord_bot.play.sanity.sanity_reduce_views import ReduceView, loss_message_id
 from engine.discord import replies
 from apps.discord_bot.recovery.talent_recovery import legacy_add, legacy_talent, spent_controls
@@ -27,7 +29,7 @@ def _old_control(interaction, custom):
     form = interaction.type is discord.InteractionType.modal_submit
     for row in getattr(message, "components", ()):
         for item in getattr(row, "children", ()):
-            if not form and getattr(item, "custom_id", None) != custom:
+            if not form and bare(getattr(item, "custom_id", None) or "") != custom:
                 continue
             text = getattr(item, "label", None)
             for key, action in (("rs3_btn_reduce", "san.resilient" if form else "san.reduce"),

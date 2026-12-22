@@ -7,12 +7,36 @@ from importlib import import_module
 from os import listdir, path as paths
 
 
-_SHEETS = ("value_list", "sheet_forms", "read_values", "creation_state", "start_sheet",
-           "finish_sheet", "copy_sheet", "forget_sheet", "sheet_view", "restore_screen",
-           "name_of", "make_change", "tell")
-_CONTRACTS = (*_SHEETS, "sheet_storage", "rules_in_force", "suggest_subjects",
-              "resolve_subject", "announced_changes", "check_options", "start_test",
-              "read_result", "show_result", "offers_for", "answer", "event_scope")
+# Include indirect calls too: a screen can submit a write, an answer can start a test.
+_RUN = ("rules_in_force",)
+_CHARACTER = (*_RUN, "read_values")
+_TEST = (*_CHARACTER, "read_result")
+_START = (*_TEST, "start_test")
+_ANSWER = (*_START, "offers_for", "answer")
+_SHEET_WRITES = (*_CHARACTER, "start_sheet", "copy_sheet", "forget_sheet", "make_change")
+OPERATIONS = {
+    "run": _RUN,
+    "character": _CHARACTER,
+    "start_sheet": (*_RUN, "start_sheet"),
+    "copy_sheet": (*_CHARACTER, "copy_sheet"),
+    "forget_sheet": (*_CHARACTER, "forget_sheet"),
+    "make_change": (*_CHARACTER, "make_change"),
+    "finish_sheet": (*_CHARACTER, "finish_sheet"),
+    "write_test": _TEST,
+    "start_test": (*_START, "offers_for"),  # A resolved Subject needs no text lookup.
+    "resolve_subject": ("resolve_subject",),
+    "answer": _ANSWER,
+    "show_result": ("read_result", "show_result"),
+    "check_options": ("check_options",),
+    "sheet_screens": (*_SHEET_WRITES, "value_list", "sheet_forms", "creation_state",
+                      "finish_sheet", "sheet_view", "restore_screen", "name_of", "tell"),
+    "roll_screens": (*_ANSWER, "suggest_subjects", "resolve_subject", "check_options",
+                     "show_result", "tell"),
+    "sheet_storage": ("sheet_storage",),
+    "announced_changes": ("announced_changes",),
+}
+# The runner consults event_scope only when a game supplies it.
+_CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope")
 
 
 def is_engine_schema(folder: str) -> bool:
@@ -42,6 +66,7 @@ def resolve(name: str):
 class Schema:
     folders: tuple[str, ...]
     functions: tuple[str, ...] = ()  # installers called with (connection, path)
+    before_open: str | None = None  # startup check before creating a database or its folder
 
 
 @dataclass(frozen=True)
@@ -100,6 +125,7 @@ class Game:
     mark_changes: str | None = None  # (path, ids, delivery, late, attack)
     loggers: str | None = None  # module name -> logger name
     # Signatures and data for these callbacks live in engine.table.contracts.
+    operations: tuple[str, ...] = ()
     value_list: str | None = None
     sheet_storage: str | None = None
     sheet_forms: str | None = None
@@ -128,7 +154,7 @@ class Game:
 
     @property
     def uses_journal(self) -> bool:
-        return not self.first_install and any(map(is_engine_schema, self.schema.folders))
+        return any(map(is_engine_schema, self.schema.folders))
 
     @property
     def facilities(self) -> Facilities:
@@ -143,7 +169,8 @@ class Game:
         for path, value in (
             ("texts.entries", self.texts.entries), ("texts.defaults", self.texts.defaults),
             ("texts.names", self.texts.names), ("dice_terms", self.dice_terms),
-            ("schema.functions", self.schema.functions), ("load_content", self.load_content),
+            ("schema.functions", self.schema.functions), ("schema.before_open", self.schema.before_open),
+            ("load_content", self.load_content),
             ("issue_link", self.issue_link), ("commands.groups", commands.groups),
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),
             ("commands.after_ready", commands.after_ready), ("commands.posted", commands.posted),
@@ -193,11 +220,14 @@ class Game:
             for field_name in _CONTRACTS:
                 if getattr(self, field_name) is not None:
                     raise SystemExit(f"{self.title} field {field_name} requires engine/schema in schema.folders.")
-        else:
-            required = _SHEETS if self.commands.groups or self.commands.free else ()
-            for field_name in ("rules_in_force", *required):
+            if self.operations:
+                raise SystemExit(f"{self.title} operations require engine/schema in schema.folders.")
+        for operation in self.operations:
+            if operation not in OPERATIONS:
+                raise SystemExit(f"{self.title} unknown journal operation {operation!r}.")
+            for field_name in OPERATIONS[operation]:
                 if not getattr(self, field_name):
-                    raise SystemExit(f"{self.title} needs field {field_name} for the journal.")
+                    raise SystemExit(f"{self.title} needs field {field_name} for {operation}.")
         root = paths.dirname(paths.dirname(__file__))
         for folder, engine in zip(self.schema.folders, shared):
             try:
@@ -208,8 +238,7 @@ class Game:
 
     def resolve_startup(self) -> None:
         """Fail before login if any part of the selected installation is missing."""
-        if not self.first_install:
-            self._check_schema()
+        self._check_schema()
         if (self.sheet_lines is None) != (self.mark_changes is None):
             raise SystemExit(f"{self.title} needs both sheet_lines = {self.sheet_lines!r} "
                              f"and mark_changes = {self.mark_changes!r} for sheet delivery.")

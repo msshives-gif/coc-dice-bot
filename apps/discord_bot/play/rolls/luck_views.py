@@ -8,6 +8,7 @@ import discord
 
 from engine.discord.post_views import hold
 from engine.discord import announcer, replies
+from engine.discord.controls import bare
 from apps.discord_bot.posts.questions import QuestionView, restoring
 from apps.discord_bot.play.rolls.check_post import roll_embed
 from apps.discord_bot.play.rolls.roll_views import roll_view, settle_change
@@ -69,9 +70,9 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
     # on plain buttons, preserving the ids of persisted questions.
     if view:
         for item in view.children:
-            if (isinstance(item, discord.ui.Button) and item.custom_id and not item.is_persistent()
+            if (isinstance(item, discord.ui.Button) and item.custom_id and ":" not in item.custom_id
                     and not getattr(item, "question", None)):
-                item.custom_id = f"roll:{roll.id}:{item.custom_id}"
+                item.custom_id = f"roll:{roll.id}:{bare(item.custom_id)}"
     try:
         await announcer.post(interaction, text, view)
         return

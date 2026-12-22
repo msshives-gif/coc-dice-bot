@@ -5917,6 +5917,11 @@ CATALOG: Dict[str, tuple] = {
         "机器人已重启。保留原结果，请勿重掷。"),
     "b16b_dead_expired": ("Button expired. Keep the original result, don’t reroll.",
         "按钮已过期。保留原结果，请勿重掷。"),
+    "control_failed": ("I couldn’t process this control. Reopen it with the original command.",
+                       "无法处理此操作。请用原命令重新打开。"),
+    "control_expired": ("This button predates an update and no longer works. "
+                        "Use `/rolls` to review a roll, `/character list` to open your sheets or `/keeper panel` for the Keeper Console.",
+                        "这是更新前的按钮，已失效。请用 `/rolls` 查看检定、`/character list` 打开角色卡，或用 `/keeper panel` 打开守秘人面板。"),
     "b16b_dead_form": ("Reopen the form. It expired without saving.",
         "请重新打开表单，原表单已过期，未保存。"),
     "b16b_dead_by_hand": ("Use `/rolls roll:<number>` in the original channel. If the action is missing, ask the Keeper to settle it.",

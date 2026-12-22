@@ -22,8 +22,8 @@ LOGGERS = {
 
 GAME = Game(
     key="coc", title="Call of Cthulhu 7e", first_install=True,
-    env_prefix="COC_", env_file=".env", data_dir="data", db_default="data/coc_bot.sqlite3",
-    first_migration="001_core_schema.sql",
+    env_prefix="COC_", env_file=".env", data_dir="data", db_default="data/coc_journal.sqlite3",
+    first_migration="001_coc.sql",
     variants={"coc7e": "pp_ruleset_coc7e", "pulp": "pp_ruleset_pulp"},
     adjust_digits=3, dice_terms="cocbot.campaigns.checks:dice_terms",
     default_variant="coc7e", variant_aliases={"coc7": "coc7e"},
@@ -33,7 +33,9 @@ GAME = Game(
     sheet_lines="cocbot.ui.sheet_changes:lines",
     mark_changes="cocbot.db.sheet_outbox:mark",
     issue_link="cocbot.bug_reports:issue_link",
-    schema=Schema(folders=("data/sql",), functions=("cocbot.db.sheet_outbox:install",)),
+    schema=Schema(folders=("data/sql", "engine/schema"), functions=("cocbot.db.sheet_outbox:install",),
+                  before_open="cocbot.db.startup:check_destination"),
+    operations=(),
     load_content="cocbot.occupations.catalogue:load_content",
     commands=Commands(
         groups=("apps.discord_bot.sheet.characters_cog:CharacterCog",

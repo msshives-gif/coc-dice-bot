@@ -12,8 +12,6 @@ on Keeper Rulebook p. 48 (checked in the owner's copy).
 """
 import asyncio
 import json
-import os
-import tempfile
 import unittest
 
 from tests.helpers import SeqRandom, fresh_db
@@ -172,6 +170,7 @@ class ServiceTests(unittest.TestCase):
         return dict(self.svc.get(user, inv_id or self.inv.id).characteristics)
 
     def test_roll_is_recorded(self):
+        self.assertIsNone(self.inv.char_rolls)
         self.assertEqual(dict(self.rolled.characteristics), ROLLS)             # the dice above, by hand
         self.assertEqual(self.rolled.luck, 45)
         self.assertEqual(json.loads(self.rolled.char_rolls), {"ruleset": "coc7e", "core": None, "rolls": ROLLS})
@@ -231,48 +230,6 @@ class PulpServiceTests(unittest.TestCase):
             self.svc.arrange_characteristics(ALICE, self.inv.id, traded(PULP_ROLLS, ("STR", "CON")))
         rerolled = self.svc.reroll_core(ALICE, self.inv.id, SeqRandom([6, 1, 1, 1]), previous_core="DEX")
         self.assertIsNone(rerolled.char_rolls)                                 # a partial re-roll drops the record
-
-
-class MigrationTests(unittest.TestCase):
-    def test_101_upgrades_a_database_at_100_and_keeps_its_rows(self):
-        import shutil
-        from pathlib import Path
-        from engine.storage.connection import connect
-        from engine.storage.migrate import MIGRATIONS_DIR, discover, migrate
-        with tempfile.TemporaryDirectory() as d:
-            old = Path(d) / "sql"
-            old.mkdir()
-            for m in discover():
-                if m.version <= 100:
-                    shutil.copy(m.path, old / m.path.name)
-            conn = connect(os.path.join(d, "bot.sqlite3"))
-            migrate(conn, old)
-            conn.execute("INSERT INTO investigators (owner_user_id, name, status, char_str, luck) "
-                         "VALUES ('1001', 'Old Ada', 'draft', 55, 40)")
-            conn.commit()
-            before = dict(conn.execute("SELECT * FROM investigators").fetchone())
-            self.assertNotIn("char_rolls", before)
-            self.assertEqual(migrate(conn, MIGRATIONS_DIR)[0], "101_characteristic_rolls.sql")
-            after = dict(conn.execute("SELECT * FROM investigators").fetchone())
-            self.assertEqual({k: after[k] for k in before}, before)
-            # columns added since: these keep their defaults (later migrations add more; the list is not pinned)
-            self.assertLessEqual({"char_rolls": None, "creation_notes": None, "rev": 0,
-                                  "creation_campaign_id": None}.items(), after.items())
-            # 103, 106 and 107 too
-            self.assertEqual(migrate(conn, MIGRATIONS_DIR), [])
-            conn.close()
-
-    def test_101_is_listed_after_100_and_fresh_rows_have_no_record(self):
-        from cocbot.characters.service import InvestigatorService
-        from engine.storage.migrate import discover
-        names = [m.name for m in discover()]
-        self.assertEqual(names[names.index("100_pulp.sql") + 1], "101_characteristic_rolls.sql")
-        conn = fresh_db()
-        columns = {r[1]: (r[2], r[3], r[4]) for r in conn.execute("PRAGMA table_info(investigators)")}
-        self.assertEqual(columns["char_rolls"], ("TEXT", 0, None))             # nullable, no default
-        inv = InvestigatorService(conn).create(ALICE, "Ada", "coc7e")
-        self.assertIsNone(inv.char_rolls)
-        conn.close()
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")

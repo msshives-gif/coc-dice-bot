@@ -10,8 +10,7 @@ computed attribute names or the contents of saved rows.
 
 The JSON is the global Discord command payload plus extras and per-command
 settings, suitable for an ordinary diff. Without --json it goes to stdout.
-Diagnostics and timing go to stderr. Any failure exits 1, except a module listed
-in OPTIONAL whose one optional dependency is not installed. Use trusted trees.
+Diagnostics and timing go to stderr. Any failure exits 1. Use trusted trees.
 """
 import argparse
 import ast
@@ -32,9 +31,6 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--child"]:
 
 from imports import DISCORD_MODULES, files, edges
 from offline import child, isolate
-
-# Modules the bot itself never imports, each with the one dependency it may lack.
-OPTIONAL = {"apps.dashboard.main": "fastapi"}
 
 
 def restart_module(paths, *stems):
@@ -135,8 +131,9 @@ async def setup():
         bot_class = importlib.import_module("engine.discord.bot").GameBot
     else:
         bot_class = importlib.import_module("apps.discord_bot.main").CocBot
+    os.environ["COC_NEW_DATABASE"] = os.environ["COC_DB_PATH"]
     bot = bot_class(db_path=os.environ["COC_DB_PATH"])
-    bot.login = bot.connect = bot.http.request = AsyncMock(side_effect=RuntimeError("offline"))
+    bot.http.request = AsyncMock(side_effect=RuntimeError("offline"))
     bot.tree.sync = AsyncMock(return_value=[])
     try:
         await bot.setup_hook()
@@ -194,9 +191,7 @@ def main():
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         for name, (_, error) in zip(paths, pool.map(run, paths)):
-            if error and f"No module named '{OPTIONAL.get(name)}'" in error:
-                print(f"{name}: skipped, optional dependency {OPTIONAL[name]} is not installed", file=sys.stderr)
-            elif error:
+            if error:
                 failed.append(f"{name}: {error}")
     print(f"{len(paths)} first imports in {time.perf_counter() - start:.2f}s, {len(failed)} failed", file=sys.stderr)
     output, error = run("setup")

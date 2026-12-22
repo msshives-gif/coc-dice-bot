@@ -9,7 +9,8 @@ from types import SimpleNamespace
 
 from engine.text.i18n import render
 from tests import test_pulp_discord_play as play
-from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse
+from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, check_controls
+from engine.discord.controls import bare
 
 if HAVE_DISCORD:
     from apps.discord_bot.recovery.question_recovery import recover
@@ -35,6 +36,7 @@ def _it(uid, channel):
     p.edits = []
 
     async def edit_original_response(*a, **k):
+        check_controls(k.get("view"))
         assert p.response.is_done(), "the original response edited before the press was acknowledged"
         p.edits.append(("edit_original_response", a, k))
     p.edit_original_response = edit_original_response
@@ -224,7 +226,7 @@ class KeeperPickTests(_Helpers):
     def test_repeated_private_pick(self):
         self.table()
         _, _, request = self.request()
-        custom = request.pick_buttons["bonus_die"].custom_id
+        custom = bare(request.pick_buttons["bonus_die"].custom_id)
         first, _ = recover(self.db, KEEPER, TABLE, "en", custom=custom)
         other, _ = recover(self.db, KEEPER, TABLE, "en", custom=custom)
         counts = []
@@ -242,7 +244,7 @@ class KeeperPickTests(_Helpers):
         self.assertEqual([q.kind for q in keeper_waiting(self.reader(), self.cid)], ["talent"])
         self.press(request.pick_buttons["bonus_die"], KEEPER)
         self.assertFalse(keeper_waiting(self.reader(), self.cid))
-        custom = request.roll_with_button.custom_id
+        custom = bare(request.roll_with_button.custom_id)
         player, _ = recover(self.db, ALICE, TABLE, "en", custom=custom)
         keeper, _ = recover(self.db, KEEPER, TABLE, "en", custom=custom)
         pick = _it(KEEPER, TABLE)

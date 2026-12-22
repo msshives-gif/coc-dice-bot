@@ -1,56 +1,124 @@
-import os
 import sqlite3
 import sys
 import tempfile
 import unittest
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 from dataclasses import replace
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
 from engine.storage import migrate as runner
 from engine.storage.connection import connect
-from cocbot.db.legacy_import import import_legacy_characters
-from engine.storage.migrate import MIGRATIONS_DIR, applied_versions, discover, migrate
-from scripts import apply_sql, db_shell, import_legacy_characters as legacy_script, reports
+from engine.storage.generation import raise_generation, read_generation
+from engine.storage.migrate import migrate
+from scripts import apply_sql, coc_archive, copy_coc, db_shell, reports
+from tests.helpers import fresh_db
+
 
 def _tables(conn):
     return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
 
+def _archive(path):
+    """Build the old transfer shape without shipping a second migration chain."""
+    with closing(fresh_db(str(path))) as db, db:
+        db.execute("PRAGMA foreign_keys=OFF")
+        for name in ("control_generation", "weapon_pick_cutoff", "characters", "tests", "test_versions",
+                     "contests", "events", "event_causes", "receipts"):
+            db.execute(f"DROP TABLE {name}")
+        db.execute("CREATE TABLE combat_soak(id)")
+        db.execute("CREATE TABLE legacy_character_map(id)")
+        db.execute("ALTER TABLE investigator_skills ADD COLUMN improvement_mark INTEGER DEFAULT 0")
+        for name in ("hp", "mp", "san", "luck"):
+            db.execute(f"ALTER TABLE campaign_investigators ADD COLUMN {name} INTEGER")
+        db.execute("DELETE FROM schema_migrations")
+        db.executemany("INSERT INTO schema_migrations(version,name) VALUES(?,?)", coc_archive.LEDGER)
+        db.execute("INSERT INTO campaigns(name,created_by) VALUES('Lamp','4')")
+        db.execute("INSERT INTO campaign_channels(rowid,channel_id,campaign_id,added_by) VALUES(39,'73',1,'4')")
+        db.executemany("INSERT INTO investigators(investigator_id,owner_user_id,name) VALUES(?,'8',?)",
+                       [(5, "Ada"), (12, "Deleted")])
+        db.execute("DELETE FROM investigators WHERE investigator_id=12")
+        db.execute("INSERT INTO questions(kind,campaign_id,investigator_id,channel_id,audience,snapshot) "
+                   "VALUES('party',1,5,'73','opener','{}')")
+        db.execute("INSERT INTO sheet_outbox(actor_id,investigator_id,name,field,delivery) "
+                   "VALUES('4',5,'Ada','hp','pending')")
+        db.execute("DELETE FROM sqlite_sequence WHERE name IN ('questions','sheet_outbox','bug_reports')")
+
+
 class MigrationTests(unittest.TestCase):
-    def test_lowest_recorded_name_is_the_only_ownership_marker(self):
+    def test_switch_preserves_identity_and_retires_unfinished_work(self):
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "book.db"
-            with closing(connect(path)) as conn:
-                conn.executescript("CREATE TABLE other_table(x); INSERT INTO other_table VALUES(1);"
-                                   "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT);"
-                                   "INSERT INTO schema_migrations VALUES(8,'001_core_schema.sql');")
-                runner.check_database(conn)  # Neither the number nor extra tables signal another game.
-                conn.execute("INSERT INTO schema_migrations VALUES(2,'002_foreign.sql')")
-                conn.commit()
-                before = path.read_bytes()
-                conn.execute("INSERT INTO other_table VALUES(2)")
-                with self.assertRaisesRegex(SystemExit, "Wrong database.*002_foreign"):
-                    migrate(conn)
-                self.assertTrue(conn.in_transaction)
-            for script, args in [(apply_sql, []), (legacy_script, ["--owner", "123"]),
-                                 (db_shell, ["DROP TABLE other_table"]), (reports, ["list"])]:
-                with self.subTest(script=script.__name__), patch.object(sys, "argv", ["script", "--db", str(path), *args]):
+            old, new, later = (Path(folder, name) for name in ("old", "new", "later"))
+            _archive(old)
+            original = old.read_bytes()
+            with redirect_stdout(StringIO()) as out:
+                copy_coc.copy_database(old, new)
+            self.assertEqual(old.read_bytes(), original)
+            self.assertIn("Lamp (#1) | Ada (#5) | party | <#73>", out.getvalue())
+            with closing(connect(new)) as db, db:
+                first = read_generation(db)
+                self.assertEqual(first.number, 1)
+                self.assertEqual(tuple(db.execute("SELECT investigator_id,name FROM investigators").fetchone()), (5, "Ada"))
+                self.assertEqual(db.execute("SELECT rowid FROM campaign_channels").fetchone()[0], 39)
+                self.assertEqual(tuple(db.execute("SELECT status,answer FROM questions").fetchone()), ("stale", "new database"))
+                self.assertEqual(db.execute("SELECT delivery FROM sheet_outbox").fetchone()[0], "offline")
+                self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
+                self.assertEqual(copy_coc.counters(db)["sheet_outbox"], 1000001)
+                issued = db.execute("INSERT INTO investigators(owner_user_id,name) VALUES('8','Later')").lastrowid
+                self.assertEqual(issued, 13)
+            copy_coc.copy_database(old, later, served=new)
+            with closing(connect(later)) as db:
+                self.assertNotEqual(read_generation(db).lineage, first.lineage)
+                self.assertEqual(read_generation(db).number, 2)
+                self.assertGreater(copy_coc.counters(db)["investigators"], issued)
+
+    def test_restoring_with_swapped_paths_does_not_change_either_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            served, backup = Path(folder, "served"), Path(folder, "backup")
+            with closing(fresh_db(str(served))) as db, db:
+                with closing(sqlite3.connect(backup)) as other:
+                    db.backup(other)
+                db.execute("INSERT INTO investigators(owner_user_id,name) VALUES('8','Later')")
+            before = served.read_bytes(), backup.read_bytes()
+            with self.assertRaisesRegex(ValueError, "look swapped"):
+                copy_coc.after_restore(backup, served)
+            self.assertEqual((served.read_bytes(), backup.read_bytes()), before)
+
+    def test_archive_refused_by_startup_and_read_only_in_shell(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "renamed.db"
+            with closing(connect(path)) as conn, conn:
+                runner._ensure_table(conn)
+                conn.executescript("CREATE TABLE kept(x); INSERT INTO kept VALUES(1);"
+                                   "INSERT INTO schema_migrations(version,name) VALUES(1,'001_core_schema.sql');")
+            before = path.read_bytes()
+            for script, args in [(apply_sql, []), (reports, ["list"])]:
+                with patch.object(sys, "argv", ["script", "--db", str(path), *args]):
                     with self.assertRaisesRegex(SystemExit, "Wrong database"):
                         script.main()
+            with closing(db_shell.open_database(path)) as conn:
+                self.assertEqual(conn.execute("SELECT x FROM kept").fetchone()[0], 1)
+                with self.assertRaisesRegex(sqlite3.OperationalError, "readonly"):
+                    conn.execute("DELETE FROM kept")
             self.assertEqual(before, path.read_bytes())
 
-    def test_resume_interrupted_install_with_partial_legacy_tables(self):
-        with closing(connect(":memory:")) as conn:
-            runner._ensure_table(conn)
-            conn.executescript("CREATE TABLE skill_categories(category_key TEXT PRIMARY KEY);"
-                               "CREATE TABLE characters(id INTEGER PRIMARY KEY, user_id TEXT, name TEXT);"
-                               "INSERT INTO characters VALUES(7, '555', 'Survivor');"
-                               "CREATE VIEW names AS SELECT name FROM characters;")
-            migrate(conn)
-            self.assertEqual(conn.execute("SELECT name FROM investigators").fetchone()[0], "Survivor")
-            self.assertEqual(conn.execute("SELECT name FROM names").fetchone()[0], "Survivor")
+    def test_old_first_migration_refuses_journal(self):
+        with closing(connect(":memory:")) as db:
+            migrate(db)
+            original = replace(runner.GAME, first_migration="001_core_schema.sql")
+            with patch.object(runner, "GAME", original), self.assertRaisesRegex(SystemExit, "found '001_coc.sql'"):
+                runner.check_database(db)
+
+    def test_other_database_refused_by_shell(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "book.db"
+            with closing(connect(path)) as conn, conn:
+                runner._ensure_table(conn)
+                conn.executescript("CREATE TABLE other_table(x);"
+                                   "INSERT INTO schema_migrations(version,name) VALUES(1,'001_other.sql');")
+            with self.assertRaisesRegex(SystemExit, "Wrong database"):
+                db_shell.open_database(path)
 
     def test_overlapping_migration_folders_stop_before_ledger_creation(self):
         other = replace(runner.GAME, first_install=False, first_migration="001_other.sql")
@@ -66,81 +134,29 @@ class MigrationTests(unittest.TestCase):
                         migrate(conn)
                 self.assertFalse(_tables(conn))
 
+    def test_restore_does_not_reissue_a_deleted_number(self):
+        insert = "INSERT INTO investigators(owner_user_id,name) VALUES('7','Ada')"
+        with tempfile.TemporaryDirectory() as folder:
+            abandoned, restored = Path(folder, "later.db"), Path(folder, "backup.db")
+            with closing(fresh_db(str(abandoned))) as db, db:
+                with closing(sqlite3.connect(restored)) as backup:
+                    db.backup(backup)
+                served = raise_generation(db)
+                lost = db.execute(insert).lastrowid
+                db.execute("DELETE FROM investigators WHERE investigator_id=?", (lost,))
+            copy_coc.after_restore(abandoned, restored)
+            with self.assertRaisesRegex(ValueError, "already reserved"):
+                copy_coc.after_restore(abandoned, restored)
+            with closing(connect(restored)) as db:
+                self.assertEqual(read_generation(db).lineage, served.lineage)
+                self.assertEqual(read_generation(db).number, 2)
+                self.assertGreater(db.execute(insert).lastrowid, lost)
+
     def test_fresh_database(self):
-        conn = connect(":memory:")
-        applied = migrate(conn)
-        self.assertEqual([m.name for m in discover()], applied)
-        self.assertTrue({"investigators", "investigator_skills", "active_investigators", "skill_defs"} <= _tables(conn))
-        self.assertGreaterEqual(conn.execute("SELECT COUNT(*) FROM skill_defs").fetchone()[0], 91)
-        self.assertEqual(migrate(conn), [])  # idempotent
-        conn.close()
-
-    def test_versions_unique_and_ordered(self):
-        versions = [m.version for m in discover()]
-        self.assertEqual(versions, sorted(set(versions)))
-
-    def test_upgrade_database_created_by_old_apply_sql(self):
-        """Old apply_sql.py ran 001-005 without tracking. Data must survive."""
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "old.sqlite3")
-            raw = sqlite3.connect(path)
-            for p in sorted(Path(MIGRATIONS_DIR).glob("00[1-5]_*.sql")):
-                raw.executescript(p.read_text(encoding="utf-8"))
-            # a user customisation that must not be lost
-            raw.execute(
-                "INSERT INTO skill_def_aliases(lang, alias, skill_id) "
-                "SELECT 'en', 'sh', skill_id FROM skill_defs WHERE key='spot_hidden'"
-            )
-            raw.commit()
-            raw.close()
-
-            conn = connect(path)
+        with closing(connect(":memory:")) as conn:
             migrate(conn)
-            self.assertEqual(applied_versions(conn), {m.version for m in discover()})
-            self.assertGreaterEqual(conn.execute("SELECT COUNT(*) FROM skill_defs").fetchone()[0], 91)
-            self.assertIsNotNone(conn.execute("SELECT 1 FROM skill_def_aliases WHERE alias='sh'").fetchone())
-            conn.close()
-
-    def test_legacy_tables_imported_and_preserved(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "legacy.sqlite3")
-            raw = sqlite3.connect(path)
-            raw.executescript(
-                """
-                CREATE TABLE guild_settings (guild_id TEXT PRIMARY KEY, active_character_id INTEGER);
-                CREATE TABLE characters (id INTEGER PRIMARY KEY, guild_id TEXT, user_id TEXT, name TEXT,
-                                         hp INTEGER, san INTEGER, mp INTEGER);
-                CREATE TABLE attributes (character_id INTEGER PRIMARY KEY, str INT, con INT, siz INT, dex INT,
-                                         app INT, int INT, pow INT, edu INT);
-                INSERT INTO characters VALUES (1, 'g1', '555', 'Old Timer', 9, 50, 8);
-                INSERT INTO attributes VALUES (1, 50, 50, 50, 50, 50, 50, 50, 50);
-                INSERT INTO attributes VALUES (2, 40, 40, 40, 40, 40, 40, 40, 40);  -- no owner known
-                INSERT INTO guild_settings VALUES ('g1', 1);
-                """
-            )
-            raw.commit()
-            raw.close()
-
-            conn = connect(path)
-            migrate(conn)
-            rows = conn.execute("SELECT * FROM investigators").fetchall()
-            self.assertEqual(len(rows), 1)
-            self.assertEqual((rows[0]["owner_user_id"], rows[0]["name"], rows[0]["char_pow"], rows[0]["hp_current"]),
-                             ("555", "Old Timer", 50, 9))
-            # legacy tables untouched
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM attributes").fetchone()[0], 2)
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM guild_settings").fetchone()[0], 1)
-
-            # operator assigns the orphan; re-running is idempotent
-            report = import_legacy_characters(conn, default_owner="777")
-            conn.commit()
-            self.assertEqual(report.imported, [2])
-            self.assertEqual(report.already_imported, [1])
-            again = import_legacy_characters(conn, default_owner="777")
-            self.assertEqual(again.imported, [])
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM investigators").fetchone()[0], 2)
-            conn.close()
-
+            self.assertTrue({"investigators", "tests", "user_preferences"} <= _tables(conn))
+            self.assertEqual(migrate(conn), [])
 
 if __name__ == "__main__":
     unittest.main()

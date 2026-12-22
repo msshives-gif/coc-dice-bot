@@ -19,6 +19,16 @@ def install_functions(conn: sqlite3.Connection, path=None) -> None:
         resolve(installer)(conn, path)
 
 
+def connect_read_only(path: Path) -> sqlite3.Connection:
+    """Inspect an existing file without creating it or installing game functions."""
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+
+
+def connect_for_recovery(path: Path) -> sqlite3.Connection:
+    """Let SQLite recover an interrupted write on first read, without creating a file."""
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)
+
+
 def connect(db_path: Optional[PathLike] = None) -> sqlite3.Connection:
     """Open a SQLite connection with the project's standard settings.
 

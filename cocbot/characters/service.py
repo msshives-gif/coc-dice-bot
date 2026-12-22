@@ -297,12 +297,6 @@ class InvestigatorService(Characteristics):
         if not inv.is_complete:
             raise InvalidState(Msg("enter_chars_first"))
 
-    def set_ruleset(self, actor_id: object, investigator_id: int, ruleset: object,
-                    expect_rev: Optional[int] = None) -> Investigator:
-        """Switch a draft between standard 7e and Pulp; see ``switch_ruleset`` (which also says what
-        was cleared)."""
-        return self.switch_ruleset(actor_id, investigator_id, ruleset, expect_rev).investigator
-
     def preview_switch_ruleset(self, actor_id: object, investigator_id: int, ruleset: object) -> Tuple[str, ...]:
         """What ``switch_ruleset`` would clear, as the same codes, without writing anything. Same
         refusals (``ruleset_draft_only``, an unknown ruleset, ``pulp_age_range``); () for the ruleset the

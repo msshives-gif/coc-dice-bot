@@ -10,7 +10,7 @@ import unittest
 from types import SimpleNamespace
 
 from tests import test_pulp_discord_play as play
-from tests.fakes import HAVE_DISCORD, FakeFollowup
+from tests.fakes import HAVE_DISCORD, FakeFollowup, check_controls
 from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE, choice, feed, it, text_of
 
 _HELPERS = ("setUp", "tearDown", "arun", "conn", "inv", "set_res", "give", "pulp_cmd", "keeper_cmd", "confirm",
@@ -32,7 +32,7 @@ class FailingFollowup(FakeFollowup):
         import discord
         if not k.get("ephemeral"):
             raise discord.HTTPException(SimpleNamespace(status=403, reason="Forbidden"), "Missing Access")
-        self.calls.append((a, k))
+        return await super().send(*a, **k)
 
 
 def failing_press(user, channel):
@@ -41,6 +41,7 @@ def failing_press(user, channel):
     press.edits = []
 
     async def edit_original_response(**k):
+        check_controls(k.get("view"))
         press.edits.append(k)
     press.edit_original_response = edit_original_response
     return press

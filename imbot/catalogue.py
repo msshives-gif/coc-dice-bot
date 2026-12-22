@@ -3,6 +3,8 @@
 RECENT = "Use /rolls to spend newly available Fate on a roll made within 30 minutes."
 
 ENGLISH = {
+    "control_expired": ("This button predates an update and no longer works. "
+                        "Use `/rolls` to review a roll, `/answer` to join a contest or `/sheet` to open your sheets."),
     "fate_recent": RECENT,
     "jr_sheet_denied": "That number doesn’t match any of your sheets.",
     "jr_invalid": "Enter a subject for your only sheet, give a name and value, or select a sheet with /answer.",

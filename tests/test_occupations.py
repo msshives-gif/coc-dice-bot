@@ -1,7 +1,6 @@
 """Occupation catalogue, skill choices and skill-point allocation."""
 import json
 import os
-import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,7 +11,6 @@ from engine.errors import InvalidState, NotFound, ValidationError
 from cocbot.characters.errors import UnspentPoints
 from engine.bootstrap import bootstrap
 from engine.storage.connection import connect
-from engine.storage.migrate import MIGRATIONS_DIR
 from cocbot.occupations import catalogue
 from cocbot.occupations.service import CreationService
 from cocbot.occupations.choices import load_picks, load_points
@@ -308,7 +306,7 @@ class HomebrewTests(Base):
                 self.svc.create_homebrew(ALICE, self.inv.id, "X", rng, formula)
 
 
-class PersistenceAndUpgradeTests(unittest.TestCase):
+class PersistenceTests(unittest.TestCase):
     def test_creation_survives_reopen(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "bot.sqlite3")
@@ -329,43 +327,6 @@ class PersistenceAndUpgradeTests(unittest.TestCase):
             self.assertEqual(inv2.skills["credit_rating"], 35)
             self.assertEqual(svc2.next_step(inv2), "choices")   # resumes where it stopped
             conn2.close()
-
-    def test_database_upgrades_without_losing_investigators(self):
-        """A database at schema 001-008 gains occupations without data loss."""
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "m1.sqlite3")
-            raw = sqlite3.connect(path)
-            raw.execute("PRAGMA foreign_keys = ON")
-            raw.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, "
-                        "applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
-            for p in sorted(MIGRATIONS_DIR.glob("00[1-8]_*")):
-                if p.suffix == ".sql":
-                    raw.executescript(p.read_text(encoding="utf-8"))
-                raw.execute("INSERT INTO schema_migrations(version, name) VALUES (?, ?)", (int(p.name[:3]), p.name))
-            raw.execute("INSERT INTO investigators (owner_user_id, name, status, char_str, char_dex, luck) "
-                        "VALUES ('1001', 'Old Ada', 'ready', 50, 60, 40)")
-            iid = raw.execute("SELECT investigator_id FROM investigators").fetchone()[0]
-            raw.execute("INSERT INTO investigator_skills (investigator_id, skill_key, value) VALUES (?, 'listen', 55)",
-                        (iid,))
-            raw.commit()
-            raw.close()
-
-            conn = connect(path)
-            applied = bootstrap(conn)
-            self.assertEqual(applied[:17], ["009_fix_skill_base_values.sql", "010_occupations.sql",
-                                       "011_skill_point_stat_choice.sql", "012_user_preferences.sql",
-                                       "013_campaigns.sql", "014_rolls.sql",
-                                       "015_rolls_target_range.py", "100_pulp.sql",
-                                       "101_characteristic_rolls.sql", "102_mathematics_base.sql",
-                                       "103_creation_notes.sql", "104_specializations.sql",
-                                       "105_roll_talents.sql", "106_investigator_rev.sql",
-                                       "107_creation_campaign.sql", "108_one_set_of_values.sql",
-                                              "109_sanity_loss.sql"])
-            inv = InvestigatorService(conn).get("1001", iid)
-            self.assertEqual((inv.name, inv.status, inv.occupation_id, inv.skills), ("Old Ada", "ready", None,
-                                                                                      {"listen": 55}))
-            self.assertEqual(conn.execute("SELECT source FROM investigator_skills").fetchone()[0], "manual")
-            conn.close()
 
 
 class ManualSkillBypassRegressionTests(Base):

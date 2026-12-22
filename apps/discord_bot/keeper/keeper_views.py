@@ -16,6 +16,7 @@ from engine.storage.requests import typed
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from engine.discord import announcer, replies
+from engine.discord.controls import bare
 from apps.discord_bot.keeper.console_panels import with_waiting, campaigns, show, panel_text
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView, ConfirmView, btn
 from engine.discord.post_views import announce
@@ -249,7 +250,7 @@ class AdjustModal(KeeperModal):
             parent = store.get(conn, self.question_id)
         if parent["status"] != "open":
             view, prompt = recover(self.ctx.db_path, interaction.user.id, getattr(interaction, "channel_id", None),
-                                   self.ctx.lang, custom=self.custom_id)
+                                   self.ctx.lang, custom=bare(self.custom_id))
             await replies.private(interaction, prompt or panel_text(self.ctx, "con1c_recovered" if view else "fxcc_new_form"),
                                   view)
             return

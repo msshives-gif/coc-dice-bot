@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock
 
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD, set_input
+from engine.discord.controls import bare
 
 ALICE, BOB, KEEPER, TABLE, LOUNGE, GUILD = play.ALICE, play.BOB, play.KEEPER, play.TABLE, play.LOUNGE, play.GUILD
 CAROL = 444444444444444444          # an assistant Keeper of Masks
@@ -440,7 +441,7 @@ class NothingLostTests(KeeperAdjustBase):
         event, = self.q("SELECT event_id FROM campaign_events WHERE field='hp'")
         CampaignService(self.reader).revert(KEEPER, self.cid, event[0])
         offer, reason = self.arun(self._make(lambda: recover(self.db, ALICE, TABLE, "en",
-                                                           custom=hit.con_button.custom_id)))
+                                                           custom=bare(hit.con_button.custom_id))))
         self.assertIsNone(offer)
         self.assertIn("injury was undone", reason)
 
@@ -448,7 +449,7 @@ class NothingLostTests(KeeperAdjustBase):
         from apps.discord_bot.recovery.question_recovery import recover
         it = self.it(KEEPER, LAMP_CH)
         self.keeper_cmd("adjust", it, "Ada", hp="-13", campaign=str(self.cid))
-        custom = it.followup.calls[0][1]["view"].con_button.custom_id
+        custom = bare(it.followup.calls[0][1]["view"].con_button.custom_id)
         view, _ = self.arun(self._make(lambda: recover(self.db, ALICE, LAMP_CH, "en", custom=custom)))
         play.feed(1, 3)
         self.arun(view.con_button.callback(self.it(ALICE, LAMP_CH)))
@@ -471,7 +472,7 @@ class NothingLostTests(KeeperAdjustBase):
     def test_second_copy_of_adjust_leads_to_the_first_pending_confirmation(self):
         from apps.discord_bot.recovery.question_recovery import recover
         original = self.open_form()
-        recovered, _ = self.arun(self._make(lambda: recover(self.db, KEEPER, TABLE, "en", custom=original.custom_id)))
+        recovered, _ = self.arun(self._make(lambda: recover(self.db, KEEPER, TABLE, "en", custom=bare(original.custom_id))))
         click = self.it(KEEPER, TABLE)
         self.arun(recovered.children[0].callback(click))
         copy = click.response.calls[0][1][0]

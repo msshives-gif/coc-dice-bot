@@ -25,7 +25,6 @@ one running copy, pushing) are in [AGENTS.md](AGENTS.md). Read them; they are no
   description order. Keep game-specific control and sheet callbacks in the description.
 - `cocbot/ui/` supplies text and layout for posts and screens without Discord objects.
   Many `cocbot/` feature modules also import from it.
-- `apps/dashboard/` is an unfinished web scaffold. Nothing uses it.
 
 `tools/layers.py` checks package order. Game code can use the engine, with `engine/discord/`
 reserved for the Discord side. The engine cannot import a game or an app, even inside a
@@ -42,6 +41,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 | Showing journal tests and answering invitations | `engine/table/actions.py`, `engine/table/results.py` | `engine/discord/rolls.py` (commands and forms), `engine/discord/roll_posts.py` (posts and private history) |
 | Imperium Maledictum | `imbot/game.py`, `imbot/content.py`, `imbot/rules.py`, `imbot/history.py` | `apps/im_bot/__init__.py`, `apps/im_bot/main.py` (launcher), `apps/im_bot/commands.py` (commands and suggestions) |
 | Engine package initializers | `engine/__init__.py`, `engine/rolling/__init__.py`, `engine/storage/__init__.py`, `engine/text/__init__.py`, `engine/table/__init__.py` | `engine/discord/__init__.py` |
+| Database generation and posted controls | `engine/storage/generation.py` | `engine/discord/controls.py` |
 | Rolling dice | `engine/rolling/dice.py` (throws), `engine/rolling/expression.py` (sums), `cocbot/campaigns/checks.py::dice_terms` and `cocbot/characters/sheet_values.py::damage_bonus_of` (the investigator’s dice) | `apps/discord_bot/play/rolls/roll_command.py` (`/roll`) |
 | Rolling a check | `cocbot/mechanics/check_dice.py` (bonus and penalty dice), `cocbot/mechanics/checks.py` (success levels), `cocbot/rolls/push.py`, `cocbot/ui/roll_text.py`, `cocbot/rolls/check_run.py`, `cocbot/campaigns/checks.py`, `cocbot/characters/check_target.py`, `cocbot/skill_names.py`, `cocbot/rolls/service.py`, `cocbot/rolls/outcome.py`, `cocbot/pulp/roll_talents.py` (records and choices), `cocbot/pulp/roll_talent_service.py` (check and apply), `cocbot/ui/roll_talent_text.py` | `apps/discord_bot/play/rolls/check_command.py` (`/check`), `apps/discord_bot/play/rolls/check_subjects.py` (shared with `/keeper party`), `apps/discord_bot/play/rolls/keeper_pick_views.py`, `apps/discord_bot/play/rolls/check_post.py`, `apps/discord_bot/play/rolls/roll_views.py`, `apps/discord_bot/play/rolls/luck_views.py`, `engine/discord/replies.py`, `apps/discord_bot/play/rolls/check_embed.py`, `apps/discord_bot/play/rolls/after_roll.py`, `apps/discord_bot/play/rolls/failed_casting.py`, `apps/discord_bot/play/rolls/roll_actions.py`, `apps/discord_bot/play/rolls/followup_checks.py`, `apps/discord_bot/play/rolls/judged_undo.py`, `apps/discord_bot/play/rolls/psychic_costs.py` |
 | Opposed checks | `cocbot/rolls/opposed.py` | `apps/discord_bot/play/rolls/opposed_views.py`, `apps/discord_bot/recovery/opposed_recovery.py` |
@@ -139,9 +139,12 @@ and what the database holds.
 - A refactoring must leave the recording identical. A behaviour change must explain every
   difference.
 
-Before a release that changes anything a posted control depends on, run
+The [move to the journal](docs/code/release.md) retires old controls. Test that switch
+with the copier and `tests/test_control_generation.py`. For changes within one database
+lineage that affect a posted control, run
 `python tools/cross_version.py <old dir> <new dir> [--out file]` with the previous release and
-the candidate. It saves posts and databases offline, reopens them in a fresh candidate process,
+the candidate. It saves posts and databases offline, preserves the IDs exactly as posted,
+reopens them in a fresh candidate process,
 and checks decisions and repeated presses against uninterrupted play. Exit 1 names failing
 sequences. Use `--out .replay/upgrade.json` to inspect the replies and final state.
 
@@ -274,7 +277,7 @@ These apply to new code. Existing names are not renamed wholesale.
 - **Commands.** Register a command through `engine/discord/announcer.py` (its `Tree.command`
   or `command`), so that sheet changes it makes are delivered:
   [docs/code/commands.md](docs/code/commands.md).
-- **Schema changes** for Call of Cthulhu go in a new migration, 101 and up ([AGENTS.md](AGENTS.md), "Migrations").
-  Other installations list the game's folder first. Use 001 for its identifying migration
+- **Schema changes** go in a new migration ([AGENTS.md](AGENTS.md), "Migrations").
+  List the game's folder first. Use 001 for its identifying migration
   and 100 or higher for its later files. Reserve 002 through 099 for `engine/schema/`.
   Keep schema changes in the folder that owns the tables.

@@ -4,15 +4,7 @@ A press on a component (or a form submitted) that no live view of this process a
 post was made, or the view's time ran out. The presser is told so privately, in their language, with the commands that
 do the same by hand. A shared public post keeps its other decisions.
 
-How it knows nothing answers: discord.py 2.7.1's ConnectionState.parse_interaction_create hands a component interaction
-to its ViewStore (dispatch_view: a dynamic item whose pattern matches, else the item stored under the message's id, else
-under no id) and a form to it (dispatch_modal: by custom id), and only then dispatches the "interaction" event, all in one
-synchronous call: a view that takes the press has only had its task created, none of its code has run. GameBot.dispatch
-calls catch() at that moment and repeats the store's own lookup, so a press the store hands to a live view is never
-answered here, even when that view's callback stops the view before its first await. Interaction.response.is_done() is
-no help: it stays False while a live callback is still working. The store is private to discord.py (there is no public
-lookup of a non-persistent view): every read is guarded, and anything unexpected reads as "cannot tell", which says
-nothing, never a crash or a second answer.
+The engine checks the generation and live view store before calling catch().
 
 recover_roll_controls restores available controls under /rolls roll:<n>, including concealed and opposed checks,
 stored questions, Push, Luck, healing, treatment and damage.
@@ -21,11 +13,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Optional, Set
+from typing import Set
 
 import discord
 
 from engine.discord import replies
+from engine.discord.controls import bare
 from engine.discord.channels import at_channel
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
@@ -53,46 +46,8 @@ log = logging.getLogger("cocbot")
 _TASKS: Set[asyncio.Task] = set()
 
 
-def answered(client, interaction) -> Optional[bool]:
-    """True when a live view, form or dynamic item of the client's view store takes this interaction, False when none
-    does, None when it cannot be told (not a component or form, or the store is not as discord.py 2.7 keeps it)."""
-    try:
-        kind = interaction.type
-        if kind not in (discord.InteractionType.component, discord.InteractionType.modal_submit):
-            return None
-        store = getattr(getattr(client, "_connection", None), "_view_store", None)
-        views = getattr(store, "_views", None)
-        modals = getattr(store, "_modals", None)
-        dynamic = getattr(store, "_dynamic_items", None)
-        if not isinstance(views, dict) or not isinstance(modals, dict) or not isinstance(dynamic, dict):
-            return None
-        data = interaction.data if isinstance(interaction.data, dict) else {}
-        custom_id = data.get("custom_id")
-        if not isinstance(custom_id, str):
-            return None
-        if kind is discord.InteractionType.modal_submit:
-            return custom_id in modals
-        component_type = data.get("component_type")
-        if not isinstance(component_type, int):
-            return None
-        for pattern in dynamic:
-            if pattern.fullmatch(custom_id):
-                return True
-        key = (component_type, custom_id)
-        message = interaction.message
-        if message is not None and key in (views.get(message.id) or {}):
-            return True
-        return key in (views.get(None) or {})
-    except Exception:                      # noqa: BLE001 - a library change: say nothing, as before
-        log.exception("Could not tell whether a press has a live view")
-        return None
-
-
 def catch(client, interaction) -> None:
-    """Called synchronously as the "interaction" event is dispatched (GameBot.dispatch): a press nothing answers gets
-    its reply in a task of its own."""
-    if answered(client, interaction) is not False:
-        return
+    """Schedule the game reply for an admitted control without a live owner."""
     task = asyncio.get_running_loop().create_task(reply(client, interaction))
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
@@ -189,7 +144,7 @@ async def reply(client, interaction) -> None:
     component = interaction.type is discord.InteractionType.component and message is not None
     private = getattr(getattr(message, "flags", None), "ephemeral", False)
     items = [child for row in getattr(message, "components", ()) for child in getattr(row, "children", ())]
-    pressed = next((item for item in items if getattr(item, "custom_id", None) == raw), None)
+    pressed = next((item for item in items if bare(getattr(item, "custom_id", None) or "") == raw), None)
     key = _legacy_id(client.db_path, interaction, raw, pressed) if component and ":" not in raw and pressed else raw
     custom = key.split(":")
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
@@ -292,7 +247,7 @@ async def reply(client, interaction) -> None:
         return
     # Leave shared public posts untouched. Re-sending their components as a plain View
     # would register callback-less buttons and prevent the next press reaching catch().
-    shared = not private and any(getattr(item, "custom_id", None) != raw and not getattr(item, "disabled", False)
+    shared = not private and any(bare(getattr(item, "custom_id", None) or "") != raw and not getattr(item, "disabled", False)
                                  for item in items)
     if component and not keep_loss and not shared and not opposed and custom[0] not in ("question", "san.reduce", "san.talent"):
         try:
@@ -426,4 +381,4 @@ def _stored_controls(db_path, user_id, roll_id, channel_id, display_name, lang):
     return RollActionsView(db_path, roll, display_name, lang, luck=False, damage=damage), None
 
 
-__all__ = ["answered", "catch", "recover_roll_controls", "reply"]
+__all__ = ["catch", "recover_roll_controls", "reply"]

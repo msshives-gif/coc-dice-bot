@@ -11,6 +11,7 @@ from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, KEEPER, TABLE
+from engine.discord.controls import bare
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -92,7 +93,7 @@ class PulpTableResultsTests(rs.KeeperAdjustBase):
         pick = play.it(KEEPER, TABLE, message=Message())
         self.arun(view.pick_button.callback(pick))
         add = pick.response.calls[0][2]["view"].children[0]
-        late, _ = recover(self.db, KEEPER, TABLE, "en", custom=add.custom_id)
+        late, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(add.custom_id))
         self.assertIsNotNone(late)
         press = play.it(KEEPER, TABLE)
         self.arun(late.condition_button.callback(press))
@@ -105,7 +106,7 @@ class PulpTableResultsTests(rs.KeeperAdjustBase):
     def test_robbed_roll_survives_restart_once_for_the_owner(self):
         from apps.discord_bot.recovery.question_recovery import recover
         view = self.table("bout_summary", 2, 3, inv="Ada")
-        late, _ = recover(self.db, ALICE, TABLE, "en", custom=view.robbed_button.custom_id)
+        late, _ = recover(self.db, ALICE, TABLE, "en", custom=bare(view.robbed_button.custom_id))
         self.assertIsNotNone(late)
         play.feed(2, 3)
         self.press(late.robbed_button, ALICE)
@@ -117,7 +118,7 @@ class PulpTableResultsTests(rs.KeeperAdjustBase):
         from cocbot.campaigns.questions import keeper_waiting
         view = self.table("bout_real_time", 9, 3, inv="Ada")
         self.assertEqual([q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)], ["table.mark"])
-        late, _ = recover(self.db, KEEPER, TABLE, "en", custom=view.pick_button.custom_id)
+        late, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(view.pick_button.custom_id))
         self.assertIsNotNone(late)
         play.feed(1)
         pick = play.it(KEEPER, TABLE, message=Message())

@@ -23,7 +23,7 @@ Findings:
 1. **Chaosium Fan Material Policy does not cover this project.** That policy explicitly excludes software, apps and virtual tabletops, so a Discord bot implementing Call of Cthulhu rules cannot rely on it, regardless of being free and non-commercial. Public release needs a different basis, such as a licence or written permission from Chaosium (e.g. through their licensing programmes), or limiting the bot to content and mechanics that need no permission. *Status: unresolved.*
 2. **The community workbook's redistribution rights are unknown.** `data/seed/COC七版人物卡v1.35.xlsx` and `career.xlsx` have no stated author or licence in the repository, and `data/occupations/occupations.json` is derived from them. *Status: unresolved;* identify the author and terms, or replace the data.
 3. **Rule-derived occupation data.** Even without prose, a full catalogue of a published game's occupations (names, Credit Rating ranges, skill lists, formulas) may need permission as part of item 1. *Status: unresolved.*
-4. **Existing seed data.** The skill names, base values and Chinese translations seeded in `data/sql/002`–`005` have the same open questions as items 1 and 3. *Status: unresolved.*
+4. **Existing seed data.** The skill names, base values and Chinese translations seeded in `data/sql/001_coc.sql` have the same open questions as items 1 and 3. *Status: unresolved.*
 
 What the code does to keep this resolvable:
 
@@ -152,7 +152,7 @@ Discord select menus hold at most 25 options, so all 85 skills are never put int
 
 ### Display language
 
-`/language` stores each user's choice of English, 简体中文 or both (`user_preferences`, migration 012).
+`/language` stores each user's choice of English, 简体中文 or both (`user_preferences` in `engine/schema/002_preferences.sql`).
 Chinese clients default to Chinese. The text catalogue (`cocbot/catalogue.py`) covers creation, skills,
 many `/check` lines and sheet details such as Pulp, belief, specialisations and the campaign note.
 The investigator list and most editor buttons stay English. Skill and occupation keys stay fixed.

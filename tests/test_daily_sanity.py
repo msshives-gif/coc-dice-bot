@@ -15,6 +15,7 @@ from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, ERIN, KEEPER, TABLE
+from engine.discord.controls import bare
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -124,7 +125,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
         due = keeper_waiting(self.reader, self.cid, self.erin_id, keeper=KEEPER)
         self.assertEqual([q.kind for q in due], ["develop"])
         button = first.buttons[self.erin_id]
-        recovered, _ = recover(self.db, ERIN, TABLE, "en", custom=button.custom_id)
+        recovered, _ = recover(self.db, ERIN, TABLE, "en", custom=bare(button.custom_id))
         play.feed(90, 4)
         self.press(recovered.children[0], ERIN)
         self.assertEqual(self.inv(self.erin_id).skills["listen"], 24)

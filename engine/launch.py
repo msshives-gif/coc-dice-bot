@@ -19,7 +19,8 @@ class ReservedNames(NamedTuple):
     packages: tuple[str, ...] = ("cocbot", "apps.discord_bot")
 
 
-RESERVED = ReservedNames(".env", "data", "COC_", "001_core_schema.sql")
+RESERVED = ReservedNames(".env", "data", "COC_", "001_coc.sql")
+RETIRED_MIGRATION = "001_core_schema.sql"
 
 _lock = Lock()
 _owner: Game | None = None
@@ -43,7 +44,7 @@ def _check_installation(game: Game) -> None:
             raise SystemExit(f"{game.title} cannot claim the first installation.")
     elif not re.fullmatch(r"[\w.-]+", game.first_migration) or game.first_migration.endswith("."):
         raise SystemExit(f"{game.title} needs a plain first migration filename.")
-    elif game.first_migration.casefold() == RESERVED.first_migration.casefold():
+    elif game.first_migration.casefold() in (RESERVED.first_migration.casefold(), RETIRED_MIGRATION):
         raise SystemExit(f"{game.title} needs a distinct first migration filename.")
     elif game.env_prefix.casefold() == RESERVED.env_prefix.casefold():
         raise SystemExit(f"{game.title} needs its own settings prefix.")

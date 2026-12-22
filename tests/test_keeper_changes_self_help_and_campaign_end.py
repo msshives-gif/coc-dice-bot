@@ -2,6 +2,7 @@
 numbers and ticks, and ending a campaign. A real temporary database."""
 import random
 import unittest
+from tests.test_event_kinds import record_event
 
 from engine.rolling import dice
 from cocbot.event_kinds import DEVELOPMENT_PHASE, SANITY_INSANITY
@@ -60,13 +61,12 @@ class KeeperSheetChangesTests(unittest.TestCase):
                           if e.field in ("hp", "san")],
                          [("resource", "hp", "12", "9", True), ("san_outside_day", "san", "45", "39", True)])
 
-    def test_upgrade_does_not_reopen_self_help(self):
+    def test_recorded_result_does_not_reopen_self_help(self):
         from cocbot.campaigns.self_help import self_help
         from engine.errors import InvalidState
-        from tests.test_event_kinds import upgrade_event
         for result in ("self_help_succeeded", "self_help_failed", "self_help_skipped"):
             self.camps._log(self.camp, KEEPER, "development_phase")
-            upgrade_event(self.conn, self.camp, self.ada, result)
+            record_event(self.conn, self.camp, self.ada, result)
             with self.assertRaisesRegex(InvalidState, "already had self-help"):
                 self_help(self.conn, ALICE, self.camp, self.ada, False)
 

@@ -13,6 +13,7 @@ from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD, set_input
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, KEEPER, TABLE
+from engine.discord.controls import bare
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -71,7 +72,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         view = self.check("Divination", 30)
         self.advance_clock()
         self.assertFalse(keeper_waiting(self.reader, self.cid, keeper=KEEPER))
-        fresh, line = recover(self.db, ALICE, TABLE, "en", custom=view.psychic_button.custom_id)
+        fresh, line = recover(self.db, ALICE, TABLE, "en", custom=bare(view.psychic_button.custom_id))
         self.assertIsNone(fresh)
         self.assertIn("/adjust", line)
         history = play.it(ALICE, TABLE)
@@ -87,7 +88,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         self.kadjust(hp="-25")
         self.assertNotIn("psychic", [q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)])
         self.advance_clock()
-        _, line = recover(self.db, ALICE, TABLE, "en", custom=view.psychic_button.custom_id)
+        _, line = recover(self.db, ALICE, TABLE, "en", custom=bare(view.psychic_button.custom_id))
         self.assertNotIn("/adjust", line or "")
         history = play.it(ALICE, TABLE)
         self.arun(self.bot.tree.get_command("rolls").callback(history, view.roll_id))
@@ -112,7 +113,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         self.skill("Telekinesis", 50)
         self.put(mp=2)
         pay = self.check("Telekinesis", 30).psychic_button
-        custom = pay.custom_id
+        custom = bare(pay.custom_id)
         modal = self.press(pay, Message(fail=True)).response.calls[0][1][0]
         set_input(modal.amount, "5")
         self.arun(modal.on_submit(play.it(ALICE, TABLE)))

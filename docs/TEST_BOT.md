@@ -96,7 +96,8 @@ The launcher selects `.env.test` instead of `.env`. To use another private file 
 to its path in that terminal and still start with the launcher command above. Never start the bot
 module directly for a test: the database checks live in the launcher. Keep custom files outside the
 checkout. Existing environment variables win, so clear any exported bot settings first. The launcher
-refuses an inherited `COC_DB_PATH` and the default live database, including links to it and, on
+refuses an inherited `COC_DB_PATH` and both `data/coc_journal.sqlite3` and the archive `data/coc_bot.sqlite3`,
+including links to either and, on
 Windows, the same name with a trailing dot or space. Relative database paths start at the checkout root.
 To protect live databases with custom names, the launcher marks each new test file in its SQLite
 header. It refuses existing files without that mark. If that happens, leave the file alone and

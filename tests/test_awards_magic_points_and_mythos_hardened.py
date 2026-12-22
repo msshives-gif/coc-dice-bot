@@ -9,6 +9,7 @@ from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, KEEPER, TABLE
+from engine.discord.controls import bare
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
@@ -21,7 +22,7 @@ class PartyAwardsTests(rs.KeeperAdjustBase):
         panel.award = "3"
         prompt = play.it(KEEPER, TABLE)
         self.arun(panel.all_button.callback(prompt))
-        custom = prompt.response.calls[0][2]["view"].roll_button.custom_id
+        custom = bare(prompt.response.calls[0][2]["view"].roll_button.custom_id)
 
         async def press():
             self.assertIsNone(recover(self.db, KEEPER, rs.LOUNGE, "en", custom=custom)[0])

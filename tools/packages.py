@@ -19,7 +19,6 @@ ORDER = (
 MOMENTS = ("rolls", "wounds", "combat", "sanity", "luck")
 
 INTENDED = {
-    "apps/__init__.py": "dashboard",
     "apps/discord_bot/__init__.py": "main",
     "apps/discord_bot/coc_commands.py": "main",
     "apps/discord_bot/main.py": "main",

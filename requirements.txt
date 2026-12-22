@@ -1,5 +1,5 @@
 # Runtime dependencies for the Discord bot.
-discord.py>=2.6,<3
+discord.py==2.7.1
 python-dotenv>=1.0,<2
 # /character pdf (optional: the bot runs without them and says so)
 pypdf>=7.4,<8

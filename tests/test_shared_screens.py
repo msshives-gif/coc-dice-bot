@@ -1,16 +1,13 @@
 """Offline checks for the shared controls and their installation requirements."""
 import ast
-from contextlib import closing
 import os
 from pathlib import Path
-import sqlite3
 from string import Formatter
 import subprocess
 import sys
 import tempfile
 
 from engine.text import i18n, neutral
-from tests.helpers import fresh_db
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,13 +26,6 @@ def _exercise(*args):
         run = subprocess.run([sys.executable, "-I", "-B", "tests/screen_game.py", folder, *args], cwd=ROOT, env=env,
                              capture_output=True, encoding="utf8", timeout=30)
         assert run.returncode == 0, run.stdout + run.stderr
-
-
-def test_preference_columns():
-    with closing(fresh_db()) as installed, closing(sqlite3.connect(":memory:")) as db:
-        db.executescript((ROOT / "engine/schema/002_preferences.sql").read_text(encoding="utf8"))
-        sql = "PRAGMA table_info(user_preferences)"
-        assert db.execute(sql).fetchall() == list(map(tuple, installed.execute(sql)))
 
 
 def _params(template):

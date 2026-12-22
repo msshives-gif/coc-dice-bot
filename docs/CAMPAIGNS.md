@@ -9,7 +9,7 @@ Campaigns carry play: rolls with the campaign's rules, Luck spending, combat and
 * `/check` resolves its target in `cocbot/characters/check_target.py`. Success levels come from `mechanics.checks.success_level(roll, target, rules)`. `CheckRules` already parameterizes the critical range (`critical_max`) and the low-skill fumble range, but at the time nothing passed a non-default instance, and the check embed computed its band with the default rules (a campaign's rules now reach `/check` in its channels: §5).
 * `InvestigatorService` checks ownership. Discord views re-check the clicking user. Stored questions use `Membership` for roles and participation. `CampaignRoster` manages members and channels, and `lifecycle.py` uses it to rename or end a campaign. `CampaignChanges` writes adjustments. `CampaignService` inherits these checks and handles History and reverts. Three reads carry no member data and check no role: the rules applied to rolls in a campaign's channels, `/campaign info` in one of its channels (its name, Keeper, rules, ruleset and linked channels), and what character creation reads of a campaign (its name, ruleset, whether it takes other rulesets, cap on starting skills and number of Pulp talents; docs/PULP.md, "Making a character for a campaign").
 
-## 2. Data model (migration 013, additive)
+## 2. Data model
 
 ```
 campaigns                      campaign_id, name, status (active|archived), created_by, created_at
@@ -19,7 +19,6 @@ campaign_members               (campaign_id, user_id) PK, role keeper|assistant|
                                status invited|requested|active|removed, invited_by, updated_at
                                (exactly one active primary keeper per campaign — partial unique index)
 campaign_investigators         (campaign_id, investigator_id) PK, user_id, status active|left,
-                               hp, mp, san, luck            ← no longer read or written (migration 108)
                                (one active investigator per player per campaign — partial unique index)
 campaign_conditions            id, campaign_id, investigator_id, label, added_by/at, removed_by/at,
                                state_key, state_source   ← migration 117: a wound state the bot set (below)
@@ -274,14 +273,14 @@ Keeper Rulebook p. 169 (Pulp Cthulhu's development phase points there too); `coc
 
 | Concern | Module |
 |---|---|
-| Schema | `data/sql/013_campaigns.sql` |
+| Schema | `data/sql/001_coc.sql` |
 | Permissions and participation | `cocbot/campaigns/membership.py` |
 | Roster, channels, rules and conditions | `cocbot/campaigns/roster.py` |
 | Resource changes and History | `cocbot/campaigns/records.py`, `cocbot/campaigns/changes.py`, `cocbot/campaigns/service.py` (`CampaignService`) |
 | Rule profile ↔ engine | `cocbot/campaigns/rules.py` (`CampaignRules.to_check_rules()`) |
 | Campaign-aware `/check` | `cocbot/campaigns/checks.py` (`plan_check`) |
 | Text (no Discord) | `cocbot/ui/keeper_text.py` |
-| Sanity over a day (lane S2) | `cocbot/campaigns/sanity_day.py`, `cocbot/campaigns/sanity_int.py`, `cocbot/campaigns/sanity_revert.py`, `cocbot/campaigns/sanity_mythos.py`, `cocbot/campaigns/sanity_bouts.py`, `apps/discord_bot/play/sanity/sanity_day_views.py`, `apps/discord_bot/play/sanity/sanity_news.py`, `apps/discord_bot/play/sanity/game_day_views.py`, `apps/discord_bot/play/sanity/bout_roll.py`, `data/sql/118_sanity_day.sql` |
+| Sanity over a day (lane S2) | `cocbot/campaigns/sanity_day.py`, `cocbot/campaigns/sanity_int.py`, `cocbot/campaigns/sanity_revert.py`, `cocbot/campaigns/sanity_mythos.py`, `cocbot/campaigns/sanity_bouts.py`, `apps/discord_bot/play/sanity/sanity_day_views.py`, `apps/discord_bot/play/sanity/sanity_news.py`, `apps/discord_bot/play/sanity/game_day_views.py`, `apps/discord_bot/play/sanity/bout_roll.py` |
 | A Sanity roll's loss (lane Rs3) | `cocbot/campaigns/sanity_loss.py`, `cocbot/ui/sanity_loss_text.py`, `apps/discord_bot/play/sanity/sanity_loss_views.py`, `apps/discord_bot/play/sanity/bout_gate.py`, `apps/discord_bot/play/sanity/sanity_reduce_views.py` |
 | Quick adjustments (`/adjust`, `/keeper adjust`) | `cocbot/campaigns/quick_adjust.py`, `cocbot/ui/quick_adjust_text.py`, `apps/discord_bot/keeper/adjust_commands.py` |
 | The Keeper's sheet view and concealed checks (lane Ks) | `cocbot/campaigns/concealed.py`, `apps/discord_bot/keeper/sheet_and_check.py` |

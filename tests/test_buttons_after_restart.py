@@ -18,6 +18,7 @@ from tests import test_weapon_combat as cb          # the module, so its tests a
 from tests.fakes import set_input
 from tests.test_keeper_adjust import ALICE, CAROL, ERIN, GUILD, KEEPER, TABLE
 from engine.discord.bot import GameBot, register_commands
+from engine.discord.controls import bare, stamped
 
 BOT = {"id": "42", "username": "bot", "discriminator": "0", "avatar": None, "bot": True}
 
@@ -71,7 +72,7 @@ class DeadButtonTests(unittest.TestCase):
 
         async def run():
             live = discord.ui.View(timeout=60)
-            button = discord.ui.Button(label="live", custom_id="screen:occupation:123:4:Private Job:abc")
+            button = discord.ui.Button(label="live", custom_id=stamped("screen:occupation:123:4:Private Job:abc"))
 
             async def answer(interaction):
                 live.stop()                     # leaves the store before its first await, as many views do
@@ -144,7 +145,7 @@ class DeadButtonTests(unittest.TestCase):
         message = SimpleNamespace(created_at=utcnow(), embeds=[])
         dead = play.it(KEEPER, TABLE, message=message)
         dead.type = discord.InteractionType.component
-        dead.data = {"custom_id": old.post_button.custom_id}
+        dead.data = {"custom_id": bare(old.post_button.custom_id)}
         self.t.arun(reply(self.bot, dead))
         self.assertIn(f"/rolls roll:{old.roll_id}", dead.followup.calls[0][0][0])
         restored = dead.followup.calls[0][1]["view"]
@@ -187,7 +188,7 @@ class DeadButtonTests(unittest.TestCase):
         def dead(actor, button):
             press = play.it(actor, TABLE, message=message)
             press.type = discord.InteractionType.component
-            press.data = {"custom_id": button.custom_id}
+            press.data = {"custom_id": bare(button.custom_id)}
             self.t.arun(reply(self.bot, press))
             self.assertEqual(press.response.calls[0][0], "send_message")
             return press.response.calls[0][2].get("view")
@@ -248,7 +249,7 @@ class DeadButtonTests(unittest.TestCase):
         view.stop()
         dead = play.it(ALICE, TABLE, message=post)
         dead.type = discord.InteractionType.component
-        dead.data = {"custom_id": view.set_luck_button.custom_id}
+        dead.data = {"custom_id": bare(view.set_luck_button.custom_id)}
         self.t.arun(reply(self.bot, dead))
         detail = play.it(ALICE, TABLE)
         self.t.arun(self.bot.tree.get_command("rolls").callback(detail, self.roll_id + 2))
@@ -279,7 +280,7 @@ class DeadButtonTests(unittest.TestCase):
             old = SimpleNamespace(created_at=utcnow(), embeds=[])
             press = play.it(uid, TABLE, message=old)
             press.type = discord.InteractionType.component
-            press.data = {"custom_id": panel.bio_button.custom_id}
+            press.data = {"custom_id": bare(panel.bio_button.custom_id)}
             self.t.arun(reply(self.bot, press))
             return press.followup.calls[0]
 

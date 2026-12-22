@@ -14,9 +14,14 @@ for package in ("apps", "cocbot"):
     sys.modules[package] = None
 
 import discord
-from fakes import fake_interaction, fake_thread, set_input
+from fakes import all_rows, fake_interaction, fake_thread, set_input
 from engine.game import Commands, Game, Schema, Texts
 from engine.launch import choose
+
+
+def temporary_connection(conn, path):
+    conn.execute("PRAGMA synchronous = OFF")
+
 
 root = Path(sys.argv[1])
 (root / "settings").write_text("DISCORD_TOKEN=offline\nPLEAT_APPLICATION_ID=837\n", encoding="utf8")
@@ -30,7 +35,9 @@ game = Game(
     data_dir=str(root), db_default=str(root / "shelf.db"), first_migration="001_pleats.sql",
     variants={"tucked": "tucked"}, default_variant="tucked", roles={}, adjust_digits=2,
     commands=Commands((), ("__main__:register",), dead_press="__main__:unknown"),
-    texts=Texts({"en": "English"}, "__main__:entries"), schema=Schema((str(root), "engine/schema")),
+    texts=Texts({"en": "English"}, "__main__:entries"),
+    schema=Schema((str(root), "engine/schema"), functions=("__main__:temporary_connection",)),
+    operations=("sheet_screens", "sheet_storage", "write_test"),
     load_content=None, read_values="__main__:values", rules_in_force="__main__:rules",
     start_sheet="__main__:start", copy_sheet="__main__:copy", forget_sheet="__main__:forget",
     make_change="__main__:edit", sheet_forms="__main__:forms", value_list="__main__:definitions",
@@ -42,12 +49,15 @@ rolling = sys.argv[2:] == ["rolls"]
 if rolling:
     names = ("read_values", "resolve_subject", "suggest_subjects", "check_options",
              "start_test", "read_result", "show_result", "offers_for", "answer")
-    game = replace(game, commands=replace(game.commands, free=("roll_screen_game:register",)),
+    game = replace(game, operations=(*game.operations, "roll_screens"),
+                   commands=replace(game.commands, free=("roll_screen_game:register",)),
                    **{name: "roll_screen_game:" + name for name in names})
 choose(game)
 
 from engine.discord import announcer, channels, interactions, recovery, replies, sheets
 from engine.discord.bot import GameBot
+from engine.discord.controls import bare, stamped
+from engine.storage.generation import BARE_LIMIT
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.storage.requests import prune
@@ -282,7 +292,7 @@ def answer(it):
 
 def button(view, label):
     item, = [item for item in view.children if item.label == label]
-    assert len(item.custom_id) <= 100
+    assert len(bare(item.custom_id)) <= BARE_LIMIT
     return item
 
 
@@ -299,10 +309,28 @@ async def command(bot, key, *args, **kwargs):
     return answer(it)
 
 
+async def reject_old(bot, users, channel, buttons, form):
+    """Exercise the original posts against occupied sheet, test and contest numbers."""
+    with get_conn(DB) as conn:
+        before = all_rows(conn)
+        for user in users:
+            for custom in (*buttons, form.custom_id):
+                for prefix in ("", "!zz"):
+                    it = interaction(bot, user, channel)
+                    it.type = (discord.InteractionType.modal_submit if custom == form.custom_id
+                               else discord.InteractionType.component)
+                    it.data = dict(custom_id=prefix + bare(custom), component_type=2)
+                    bot.dispatch("interaction", it)
+                    await asyncio.gather(*recovery._TASKS)
+                    assert answer(it) == (neutral.ENGLISH["control_expired"], None)
+                    assert not missed and not it.followup.calls
+        assert all_rows(conn) == before
+
+
 async def stale(bot, custom, *, modal=False, **kwargs):
     it = interaction(bot, **kwargs)
     it.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
-    it.data = {"custom_id": custom, "component_type": 2}
+    it.data = {"custom_id": stamped(custom), "component_type": 2}
     bot.dispatch("interaction", it)
     await asyncio.gather(*recovery._TASKS)
     assert not missed
@@ -662,6 +690,8 @@ async def check():
     bot = await boot()
     assert log.seen == [], log.seen
     snapshot = saved()
+    await reject_old(bot, (USER, 743, 744), CHANNEL,
+                     [v.children[0].custom_id for v in (listing, edited, editor)], form)
     for control, word, expected in ((listing, "Your sheets", ("list", None, "0")),
                                     (edited, "burlap", ("page", 1, "0")),
                                     (second, "seam", ("page", 1, "1")),
@@ -673,7 +703,7 @@ async def check():
     assert "available" in (await stale(bot, form.custom_id, modal=True, user=743))[0]
     assert "start again" in (await stale(bot, button(typed, "Confirm").custom_id))[0]
     code = button(fresh, "Confirm").custom_id
-    expired = replace(Button.decode(code), until=1).encode()
+    expired = replace(Button.decode(bare(code)), until=1).encode()
     assert "expired" in (await stale(bot, expired))[0] and saved() == snapshot
     assert "Stitched" in (await stale(bot, button(tack, "Confirm").custom_id))[0]
     assert "Stitched" in (await stale(bot, button(tack, "Confirm").custom_id))[0]
@@ -713,7 +743,8 @@ async def check():
                                        for column, table in (("test_id", "tests"), ("event_id", "events"))]
     assert "Stitched" in (await stale(bot, code))[0]
     unrelated = interaction(bot)
-    unrelated.type, unrelated.data = discord.InteractionType.component, {"custom_id": "pleat:old", "component_type": 2}
+    # A sheet-only game keeps its own handler even for a journal roll prefix.
+    unrelated.type, unrelated.data = discord.InteractionType.component, {"custom_id": stamped("jr:old"), "component_type": 2}
     bot.dispatch("interaction", unrelated)
     assert missed == [unrelated.id]
     missed.clear()
@@ -731,10 +762,11 @@ def limits():
         controls.add("Hem", sheets.collection)
         sheets._tag(controls, it, key, 2**63-1, 99999999)
         custom = controls.children[0].custom_id
-        assert len(custom) <= 100 and f"{USER}.99999999:" in custom
-    for kind in ("finish", "delete", "edit", "p"*30):
+        assert len(custom) == BARE_LIMIT and f"{USER}.99999999:" in custom
+        assert sheets._TAG.fullmatch(custom)
+    for kind in ("finish", "delete", "edit", "p"*28):
         button_id = Button(kind, 2**63-1, "", -(2**63), str(USER), str(CHANNEL), 2**32-1, bytes(12), 2**32-1).encode()
-        assert len(button_id) <= 100 and len("x" + button_id[1:]) <= 100
+        assert len(button_id) <= BARE_LIMIT and len("x" + button_id[1:]) <= BARE_LIMIT
     for locale in (discord.Locale.american_english, discord.Locale.chinese, discord.Locale.german, None):
         lang = language_from_locale(locale)
         for key, default in neutral.ENGLISH.items():

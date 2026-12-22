@@ -17,8 +17,9 @@ from cocbot.campaigns.sanity_bouts import record_bout
 
 from tests import test_pulp_discord_play as play
 from tests import test_keeper_adjust as rs
-from tests.fakes import HAVE_DISCORD, set_input
+from tests.fakes import HAVE_DISCORD, check_controls, set_input
 from tests.test_keeper_adjust import ALICE, CAROL, KEEPER, TABLE
+from engine.discord.controls import bare
 
 if HAVE_DISCORD:
     import discord
@@ -35,6 +36,7 @@ class Message:
         self.edits = []
 
     async def edit(self, **kw):
+        check_controls(kw.get("view"))
         self.edits.append(kw)
 
 
@@ -76,7 +78,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         if form:
             it = play.it(KEEPER, TABLE)
             it.type = discord.InteractionType.modal_submit
-            it.data = {"custom_id": form.custom_id}
+            it.data = {"custom_id": bare(form.custom_id)}
         else:
             button = original.sanity_button
             embed = discord.Embed().set_footer(text=f"Roll #{original.roll_id}")
@@ -84,7 +86,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
                                       created_at=now - timedelta(hours=1))
             it = play.it(KEEPER, TABLE, message=message)
             it.type = discord.InteractionType.component
-            it.data = {"custom_id": button.custom_id}
+            it.data = {"custom_id": bare(button.custom_id)}
         self.arun(reply(SimpleNamespace(db_path=self.db, started_at=now), it))
         return it.followup.calls[0][0][0] if it.followup.calls else play.text_of(it.response.calls[-1])
 
@@ -120,11 +122,11 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         call, _, _ = self.enter(self.check(80), "3")
         button = call[2]["view"].over_button
         with patch.object(sanity_loss, "WINDOW_SECONDS", -1):
-            view, _ = recover(self.db, KEEPER, TABLE, "en", custom=button.custom_id)
+            view, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(button.custom_id))
             self.assertIsNotNone(view)
             self.arun(view.over_button.callback(play.it(KEEPER, TABLE)))
             self.assertEqual(self.values()[2], 42)
-            view, line = recover(self.db, KEEPER, TABLE, "en", custom=form.custom_id)
+            view, line = recover(self.db, KEEPER, TABLE, "en", custom=bare(form.custom_id))
             self.assertIsNone(view)
             self.assertIn("/keeper adjust", line)
 
@@ -384,7 +386,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         buttons = self.undo_reduction(10, after=gain).buttons
         self.assertIsNone(buttons.mythos_button)
         self.assertIsNone(buttons.int_button)
-        fresh, _ = recover(self.db, KEEPER, TABLE, "en", custom=buttons.talent_button.custom_id)
+        fresh, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(buttons.talent_button.custom_id))
         self.assertIsNotNone(fresh)
 
     def test_recovered_int_after_reversal_uses_the_current_rules(self):
@@ -392,7 +394,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         def switch(buttons):
             CampaignService(self.reader).set_rules(KEEPER, self.cid, ruleset="coc7e", allow_other_ruleset=True)
         button = self.undo_reduction(10, after=switch).buttons.int_button
-        fresh, _ = recover(self.db, ALICE, TABLE, "en", custom=button.custom_id)
+        fresh, _ = recover(self.db, ALICE, TABLE, "en", custom=bare(button.custom_id))
         play.feed(3, 2, 7)
         player = play.it(ALICE, TABLE, message=Message())
         self.arun(fresh.buttons.int_button.callback(player))

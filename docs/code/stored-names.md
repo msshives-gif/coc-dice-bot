@@ -12,8 +12,8 @@ Depending on the reader, that is a crash, a wrong answer or a silent loss.
 Three things make a rename expensive:
 
 - **Append-only tables.** Triggers refuse any change to `campaign_events` (`trg_campaign_events_no_edit` in
-  `data/sql/013_campaigns.sql`), `pulp_events` (`trg_pulp_events_no_update` in `data/sql/100_pulp.sql`) and
-  `roll_events` (`trg_roll_events_no_update` in `data/sql/014_rolls.sql`). A migration cannot simply `UPDATE` old
+  `data/sql/001_coc.sql`), `pulp_events` (`trg_pulp_events_no_update` in `data/sql/001_coc.sql`) and
+  `roll_events` (`trg_roll_events_no_update` in `data/sql/001_coc.sql`). A migration cannot simply `UPDATE` old
   rows to a new name: it has to drop the trigger, rewrite the rows and create the trigger again. `AGENTS.md` says to
   keep `pulp_events` append-only, so for that table the only way is a reader that accepts both names.
 - **Names compiled into the stored schema.** Triggers, views and CHECK constraints live in the database file. An
@@ -32,11 +32,11 @@ Update both when renaming.
 
 ## Bug report attachments
 
-Migration 193 creates `bug_reports` and migration 194 `bug_report_shares`. `cocbot/bug_reports.py` writes them and
+Reports use `bug_reports` and `bug_report_shares`. `cocbot/bug_reports.py` writes them and
 `scripts/reports.py` reads and updates their columns by name (`report_id`, `created_at`, `status`, `guild_id`, `channel_id`,
 `campaign_id`, `reporter_id`, `text`, `context_json`, `closed_by`, `closed_at`, `closing_note`, `body`), so renaming
 a column breaks the script. `bug_reports.status` is CHECK-bounded (`open`, `closed`) and builds `rep_<status>`.
-Migration 194 stores the reporter's shareable text in `bug_report_shares.body`, keyed by
+The bot stores the reporter's shareable text in `bug_report_shares.body`, keyed by
 `bug_reports.report_id` through `bug_report_shares.report_id`. The operator's `share` command
 reads the text verbatim. Keep it separate from the private `bug_reports.context_json`.
 Existing reports and shares keep the original event spellings in `bug_reports.context_json` and `bug_report_shares.body`.
@@ -50,22 +50,44 @@ Each family says where the name is written, where it is read, one example, and w
 - **Written:** `schema_migrations(version, name)`, by `engine/storage/migrate.py::migrate`.
 - **Read:** `engine/storage/migrate.py::applied_versions` reads only `version`; `migrate` skips a file whose number is
   in that set.
-- **Rule:** the three-digit number is frozen; the descriptive part of the file name may change, with one
-  exception: `001_core_schema.sql` must never be renamed, because `engine/storage/migrate.py::check_database`
-  compares the stored `name` of the lowest recorded migration with it and refuses the database when they
-  differ. Changing a number re-runs that migration on every database. Two files with one number raise
-  `RuntimeError` in `engine/storage/migrate.py::discover`. Upstream owns numbers below 100, this fork 100 and up, and
-  `data/sql/100_pulp.sql` must never be edited (`AGENTS.md`).
-- **Example:** `183_questions.sql` is version 183.
+- Keep every version and its recorded filename. `001_coc.sql` identifies the Call of Cthulhu
+  journal. `001_core_schema.sql` identifies the archive and stays unavailable to other games.
+  `engine/storage/migrate.py::check_database` checks the first entry before applying changes.
+- `weapon_pick_cutoff.started_at` holds the original installation's migration 130 timestamp.
+  `cocbot/combat.py::before_picks` uses it for older rolls. Fresh files have no cutoff row.
+- `scripts/copy_coc.py` closes open `questions` with `status` set to `stale` and `answer` set
+  to `new database`. It changes pending `sheet_outbox.delivery` to `offline`. Preserve the
+  `sqlite_sequence` entries, including those for `questions`, `sheet_outbox` and `bug_reports`.
+
+### Database generations
+
+`engine/schema/011_control_generation.sql` creates `control_generation`. Its only row
+has `singleton` equal to 1, `lineage` (a random 128-bit name in hexadecimal),
+`generation` (0 through 1295) and `started_at` (UTC start of this generation).
+Both bots install it through migration 011. Only a game without the shared
+migrations installs the same table separately during bootstrap.
+
+Wire IDs start with `!` and two lowercase base-36 digits, initially `!00`.
+Reserve that marker at the start of every ID. The rest of this page describes
+the bare IDs, which have 97 characters available. The lineage stays in the file.
+The [copier](release.md) keeps the destination's new lineage and calls
+`engine/storage/generation.py::raise_generation` when closing open questions.
+That first switch produces `!01`. A repeat switch takes the last served
+journal via `--served`. A restore requires that journal and a backup of its
+own lineage. Both operations advance past the last served generation.
+Never wrap or reuse a number on the same application.
+Ordinary restarts and schema upgrades preserve the row.
 
 ### Optional journal
 
-`engine/schema/010_journal.sql` shares the separate game's migration ledger.
+`engine/schema/010_journal.sql` shares the game's migration ledger.
 Its identifying filename at version 001 belongs to the game. The engine owns
 002 through 099 and the game owns 100 and above.
 
 - `engine/schema/002_preferences.sql` provides `user_preferences` with `user_id`,
-  `language` and `updated_at`. Language codes come from the selected catalogue.
+  `language` and `updated_at`. The original SQL CHECK on `language` is gone.
+  Only `engine/text/preferences.py::set_language` enforces the game's language
+  list. A direct SQL write bypasses this check.
 - `characters` has `character_id`, `owner`, `name`, `variant`, `revision`.
 - `tests` has `test_id`, `request`, `roller`, `character_id`, `typed_name`, `subject`,
   `label`, `channel`, `rules_version`, `replaces`, `contest_id`, `post`, `last_roll_or_choice_at`,
@@ -100,9 +122,11 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   `contests`, `events`, `made` (`character` and `rows` by collection), `redraw`. A refusal that closes
   a question stores `status` (`refused`), `why` and `close_question` (the question number).
 
-Journal installations reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
+Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
 for sheet controls (`jlist`, `jpage`, `jedit`, `jform`). The confirmation format
 in `engine/table/confirmation.py` carries the kind, offer and encoded fields.
+The kind and offer together can use 28 characters. The payload and separators
+take 69 even for a small row number.
 The Base85 payload includes a prompt number derived from the original request
 so equal terms shown in the same second can be answered separately.
 Keep the binary field order and
@@ -151,7 +175,7 @@ Offer keys are `answer`, `correct`, `keep`, `reverse`, `burn`, `add_now`, `add_e
 
 ### SQL functions that triggers call
 
-- **Written:** migration `data/sql/185_sheet_outbox.py` creates triggers `sheet_<table>_<INSERT|UPDATE|DELETE>`
+- **Written:** migration `data/sql/001_coc.sql` creates triggers `sheet_<table>_<INSERT|UPDATE|DELETE>`
   that call `sheet_write(...)`, and trigger `sheet_history` on `campaign_events` that calls `sheet_event(...)`.
 - **Registered:** `cocbot/db/sheet_outbox.py::install` registers both with `create_function`;
   `engine/storage/connection.py::connect` calls it on every connection the project opens.
@@ -163,28 +187,28 @@ Offer keys are `answer`, `correct`, `keep`, `reverse`, `burn`, `add_now`, `add_e
 
 ### Column names and kinds inside stored triggers and views
 
-- The 185 sheet triggers name their columns twice: in `UPDATE OF <columns>` and as quoted `json_object` keys. Those
+- The sheet triggers name their columns twice, in `UPDATE OF <columns>` and as quoted `json_object` keys. Those
   keys become `sheet_outbox.field` (see `cocbot/db/sheet_outbox.py::_changes`) and then the text key
   `con1d_<field>` when the change is posted (`cocbot/ui/sheet_changes.py::_part`). A renamed column needs the
   triggers created again, and `con1d_<old name>` must stay as long as rows with the old field exist: pending rows
   never age out (`engine/storage/requests.py::prune`).
 - `sheet_history` compares event kinds: `NEW.kind <> 'roll'` and `NEW.kind IN ('sanity_insanity',
   'sanity_withdrawn', 'psy_halved')`.
-- `data/sql/179_development_roll_order.sql` has a trigger on `kind = 'development_phase'`.
-- `data/sql/181_campaign_scores.sql` creates the view `campaign_score_history`, which reads `field='talent'` and
+- `data/sql/001_coc.sql` has a trigger on `kind = 'development_phase'`.
+- `data/sql/001_coc.sql` creates the view `campaign_score_history`, which reads `field='talent'` and
   the JSON keys `SAN` and `cthulhu_mythos` of `keeper_talent_changes.effects`.
 - **Full list:** the migrations under `data/sql/`.
 
 ### Campaign event kinds (`campaign_events.kind`)
 
 - **Written:** `cocbot/campaigns/roster.py::CampaignRoster._log` and
-  `cocbot/characters/sheet_log.py::log_sheet_change`; the kind `game_day` also by `data/sql/118_sanity_day.sql`. Pulp
+  `cocbot/characters/sheet_log.py::log_sheet_change`. Pulp
   Luck spends are logged as `pulp_<pulp_events kind>` (`cocbot/campaigns/changes.py::CampaignChanges.pulp_change_in_tx`).
 - **Read:** SQL filters on `kind` across `cocbot/` and `apps/`, Python comparisons of `ev.kind` (for example the
   revert code in `cocbot/campaigns/service.py`), the triggers above, and the History renderer
   `cocbot/ui/keeper_text.py::event_line`.
 - **Rule:** use the constants in `cocbot/event_kinds.py` for both writes and reads, including SQL.
-  Migration `data/sql/195_event_kinds.py` changed the following names in History only. The score view
+  The original migration 195 changed the following names in History only. The score view
   reads the same rows. All other event kinds keep their spelling.
 - **History text:** the default lookup is `ev_<kind>` with `ev_other` as fallback. The seven direct keys below
   are rendered as the kind itself. Keeper talent changes reuse the talent add and remove lines.
@@ -241,7 +265,7 @@ Offer keys are `answer`, `correct`, `keep`, `reverse`, `burn`, `add_now`, `add_e
 
 ### Pulp event kinds, details and request ids (`pulp_events`)
 
-- **Kinds:** the CHECK in `data/sql/100_pulp.sql` (`scratch`, `avoid_death`, `ignore_fumble`, `halve_sanity`,
+- **Kinds:** the CHECK in `data/sql/001_coc.sql` (`scratch`, `avoid_death`, `ignore_fumble`, `halve_sanity`,
   `stay_conscious`, `talent_spend`, `recover_luck`, `recover_luck_campaign`, `heal`). No later migration rebuilds the
   table. Written by `cocbot/pulp/service.py::PulpService._apply`,
   `cocbot/pulp/service.py::PulpService.recover_luck_campaign` and `cocbot/combat_attacks.py::give_back_heavy_hitter`.
@@ -263,7 +287,7 @@ Offer keys are `answer`, `correct`, `keep`, `reverse`, `burn`, `add_now`, `add_e
 
 ### Roll event kinds and success-level names
 
-- **`roll_events.kind`:** CHECK `IN ('luck_spent')` (`data/sql/014_rolls.sql`). Written by
+- **`roll_events.kind`:** CHECK `IN ('luck_spent')` (`data/sql/001_coc.sql`). Written by
   `cocbot/rolls/service.py::RollService.spend_luck` and `cocbot/rolls/opposed.py::spend_tie_luck`; read by
   `apps/discord_bot/play/rolls/luck_views.py::settled_already`. `request_id` is UNIQUE here too.
 - **Success levels:** `rolls.natural_level`, `rolls.effective_level`, `roll_events.old_level` and `new_level` hold
@@ -360,8 +384,9 @@ A stored question is a decision posted with buttons that must still work after a
 
 ### Custom-id prefixes on posted buttons
 
-There are no persistent views: after a restart every press reaches `apps/discord_bot/recovery/dead_buttons.py::reply`, which
-reads the custom id. These formats are parsed, so posts already in Discord need them for as long as they exist:
+After a restart Call of Cthulhu routes admitted dead controls to
+`apps/discord_bot/recovery/dead_buttons.py::reply` with the generation removed.
+Keep these bare formats readable throughout the generation.
 
 | Prefix | Made in | Parsed in |
 |---|---|---|
@@ -416,10 +441,9 @@ Rewording one of those keys stops the bot recognising posts made before the ids,
 ### Enum-like columns with a CHECK
 
 Many TEXT columns are bounded by a CHECK in their table definition, for example `investigators.status` (`draft`,
-`ready`, `archived`), `user_preferences.language` (`en`, `zh`, `both`), `campaign_members.role` (`keeper`,
+`ready`, `archived`), `campaign_members.role` (`keeper`,
 `assistant`, `player`, which builds `kp_role_<role>`), `rolls.luck_scope`, `subject_kind`, `difficulty`,
-`sheet_outbox.delivery`. Changing a value needs a table rebuild, as `data/sql/015_rolls_target_range.py` does for
-`rolls`. **Full list:** `CHECK` in `data/sql/`.
+`sheet_outbox.delivery`. Changing a checked value needs a table rebuild. **Full list:** `CHECK` in `data/sql/`.
 
 ### Keys from data files stored in rows
 

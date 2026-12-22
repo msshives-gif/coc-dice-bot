@@ -1,20 +1,21 @@
-Versioned migrations, applied in numeric order by `engine/storage/migrate.py`
-(at bot start-up, or `python scripts/apply_sql.py`). Each is recorded in
-`schema_migrations` and runs once.
+# Call of Cthulhu migrations
 
-  001_core_schema.sql            skill catalogue schema
-  002_seed_skill_defs.sql        canonical skills
-  003_seed_skill_bases.sql       base values + derived formulas
-  004_seed_i18n_en.sql           English names/aliases
-  005_seed_i18n_zh.sql           Chinese names/aliases
-  006_investigator_collection.sql  per-user investigators, skills, active selection
-  007_import_legacy_characters.py  non-destructive import of pre-006 data
-  008_status_before_archive.sql  remember draft/ready status across archive
+`001_coc.sql` creates the game tables and seeds the skill catalogue. Its filename identifies
+this database. The old filename `001_core_schema.sql` is permanently reserved for the archive.
+Use [the release procedure](../../docs/code/release.md) to move an existing game.
 
-Rules:
-  - Never edit a migration that has shipped; add a new NNN_ file instead.
-  - `.sql` files manage their own BEGIN/COMMIT; `.py` files define upgrade(conn).
-  - Never DROP or rewrite user tables.
+Keep released files unchanged. Add `NNN_description.sql` or `NNN_description.py` here starting
+at 100. The engine owns 002 through 099 in `engine/schema/`, including preferences and the
+journal. Startup and `python scripts/apply_sql.py` apply missing versions in number order
+across both folders. Files in subdirectories do not run.
 
-`lang/` holds the original copies of the 004/005 language packs and is not
-applied automatically. To add a language, create a new numbered migration.
+Start a transaction and leave it open for the runner to record the version and commit.
+For a table rebuild in `upgrade(conn)`, disable foreign keys before starting and raise on
+any result from `PRAGMA foreign_key_check` before returning. Compare a fresh installation
+with an upgraded copy. New engine migrations can precede an older game migration on a
+fresh installation and follow it on an existing one.
+
+To verify the original consolidation, use `python tools/coc_schema.py OLD` in the release
+that introduced this file. OLD is a trusted checkout at migration 195 (commit `fd6811b`).
+The tool can also reproduce the initial SQL with `--generate OUTPUT`. Never regenerate a
+released migration in place.

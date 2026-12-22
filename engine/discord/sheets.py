@@ -9,6 +9,7 @@ import discord
 from engine.discord import announcer, replies, screen_tags
 from engine.discord.interactions import perform, present
 from engine.storage.connection import get_conn
+from engine.storage.generation import BARE_LIMIT
 from engine.storage.one_tx import one_tx
 from engine.table import actions, contracts
 from engine.table.records import Action, Expect, Need, Outcome, Version, Viewer
@@ -173,7 +174,7 @@ async def collection(it):
 async def restore(it, custom):
     """A stale navigation control reopens its screen. It cannot repeat a write."""
     lang = replies.language(it.client.db_path, it)
-    match = _TAG.fullmatch(custom) if len(custom) <= 100 else None
+    match = _TAG.fullmatch(custom) if len(custom) <= BARE_LIMIT else None
     if not match:
         return await replies.private(it, render("action_gone", lang))
     screen = match[1]

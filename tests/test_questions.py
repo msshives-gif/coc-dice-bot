@@ -1,6 +1,24 @@
 """Guard the boundary between menus and questions that settle game state."""
 import ast
+from contextlib import closing
+import json
 from pathlib import Path
+
+from cocbot.campaigns.questions import ask
+from tests.helpers import fresh_db
+
+
+def test_campaign_amounts_keep_the_original_player_order():
+    with closing(fresh_db()) as db:
+        db.execute("INSERT INTO campaigns(name,created_by) VALUES('Lamp','1')")
+        for iid, owner in ((10, "9999"), (12, "1111")):
+            db.execute("INSERT INTO investigators(investigator_id,name,owner_user_id,hp_current) VALUES(?,?,?,12)",
+                       (iid, owner, owner))
+            db.execute("INSERT INTO campaign_investigators(campaign_id,investigator_id,user_id) VALUES(1,?,?)",
+                       (iid, owner))
+        key = ask(db, "rest", {"amounts": ("hp",)}, "keeper", campaign=1)
+        snapshot, = db.execute("SELECT snapshot FROM questions WHERE question_id=?", (key,)).fetchone()
+        assert list(json.loads(snapshot)["amounts"].items()) == [("12", {"hp": 12}), ("10", {"hp": 12})]
 
 
 # These controls belong to the optional journal. Navigation is rebuilt from IDs,

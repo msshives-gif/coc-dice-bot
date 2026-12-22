@@ -10,11 +10,13 @@ from unittest.mock import AsyncMock, patch
 import discord
 
 from engine.discord import interactions, recovery, roll_posts, rolls
+from engine.discord.controls import bare, stamped
+from engine.storage.generation import BARE_LIMIT
 from engine.storage.connection import get_conn
 from engine.table import actions, contracts as c, journal as j, records as r
 from engine.table.confirmation import Button, OfferButton
 from engine.text.i18n import Msg
-from fakes import set_input
+from fakes import check_controls, set_input
 
 COST = ({"trim": -1},)
 A, B, C = 872, 873, 874
@@ -212,6 +214,7 @@ class Message:
     async def edit(self, **data):
         if self.blocked:
             raise self.blocked
+        check_controls(data.get("view"))
         self.data = {**self.data, **data}
         self.edits += 1
 
@@ -270,7 +273,7 @@ def body(data):
 
 
 def key(data, name):
-    return kit.button(data["view"], name).custom_id
+    return bare(kit.button(data["view"], name).custom_id)
 
 
 def names(data):
@@ -280,7 +283,7 @@ def names(data):
 async def click(bot, custom, *, modal=False, component=2, **kw):
     it = interaction(bot, **kw)
     it.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
-    it.data = dict(custom_id=custom, component_type=component)
+    it.data = dict(custom_id=stamped(custom), component_type=component)
     private = custom.startswith(("c:", "x:", "jr:p:"))
     it.message = SimpleNamespace(id=478, flags=SimpleNamespace(ephemeral=private))
     bot.dispatch("interaction", it)
@@ -392,6 +395,9 @@ async def check():
         assert "can’t use" in reply(await submit(bot, form, "8", user=B))["body"]
         prompt = reply(await submit(bot, form, "19"))
         assert "Pick 19?" == prompt["body"]
+        await kit.reject_old(bot, (A, B, C), HERE,
+                             [key(first.data, "Respin"), key(await history(bot, 1), "Pick"),
+                              key(prompt, "Confirm"), key(prompt, "Cancel")], form)
         cancel = await click(bot, key(prompt, "Cancel"))
         assert cancel.response.calls[0][2]["content"] == "Cancelled."
         cancelled = await click(bot, key(prompt, "Confirm"))
@@ -715,7 +721,7 @@ def limits():
         for place in ("channel", "private"):
             button = OfferButton.shown(target, item)
             custom = roll_posts.code(button, place)
-            assert len(custom) <= 100
+            assert len(custom) <= BARE_LIMIT
             if kind == "test":
                 assert roll_posts.decode(custom) == (button, place)
             else:
@@ -724,7 +730,7 @@ def limits():
     for kind in ("answer", "answer_p", "start_test"):
         key_code = "a"*20 if kind != "start_test" else ""
         yes = Button(kind, high, key_code, -(2**63), str(kit.USER), str(kit.CHANNEL), 2**32-1, bytes(12), 2**32-1)
-        assert len(yes.encode()) <= 100 and Button.decode(yes.encode()) == yes
+        assert len(yes.encode()) <= BARE_LIMIT and Button.decode(yes.encode()) == yes
 
 
 async def invitations(log):
@@ -750,7 +756,8 @@ async def invitations(log):
                              (await spool(bot, sheet=1, opposed=1, user=B), "sheet of your own")):
         assert expected in reply(denied)["body"] and "embed" not in reply(denied)
     form = reply(await click(bot, invite, user=B))
-    assert len(form.custom_id) <= 100 and form.children[0].component.default == "2"
+    await kit.reject_old(bot, (A, B, C), HERE, [invite, key(outside, "Join")], form)
+    assert len(bare(form.custom_id)) <= BARE_LIMIT and form.children[0].component.default == "2"
     assert form.children[-1].component.placeholder == "Curl, Fix"
     for wrong in (dict(user=C), dict(user=B, channel=941)):
         assert "can’t use" in reply(await submit(bot, form, "", "", "", "", **wrong))["body"]

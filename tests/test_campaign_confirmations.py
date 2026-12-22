@@ -17,6 +17,7 @@ from tests import test_pulp_discord_play as play
 from tests.helpers import SeqRandom
 from tests.test_keeper_adjust import ALICE, CAROL, DM, ERIN, GUILD, KEEPER, LAMP_CH, TABLE, KeeperAdjustBase
 from tests.test_roll_followups import Message
+from engine.discord.controls import bare
 
 
 class CampaignConfirmations(KeeperAdjustBase):
@@ -261,7 +262,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.assertNotEqual(first.label, second.label)
         for button in buttons:
             self.assertLessEqual(len(button.label), 80)
-            copy, _ = recover(self.db, KEEPER, TABLE, "en", custom=button.custom_id)
+            copy, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(button.custom_id))
             self.assertEqual(copy.children[0].label, button.label)
 
     def test_rest_does_not_wake_a_stabilised_patient(self):
@@ -300,7 +301,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         request = self.request_again()
         self.svc.deny(KEEPER, self.cid, ALICE)
         self.svc.join(ALICE, self.cid, self.ada_id)
-        copy, _ = recover(self.db, KEEPER, TABLE, "en", custom=request.children[0].custom_id)
+        copy, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(request.children[0].custom_id))
         self.arun(copy.children[0].callback(play.it(KEEPER, TABLE)))
         self.assertEqual(self.svc._member(self.cid, ALICE).status, "requested")
 

@@ -1,7 +1,7 @@
 """Run SQL on the bot database by hand, the way the bot itself opens it.
 
 Usage:
-    python scripts/db_shell.py                      # a prompt; uses COC_DB_PATH or data/coc_bot.sqlite3
+    python scripts/db_shell.py                      # a prompt; uses COC_DB_PATH or data/coc_journal.sqlite3
     python scripts/db_shell.py --db PATH
     python scripts/db_shell.py "UPDATE ...;" "SELECT ...;"   # run these and save if all succeed
 
@@ -32,7 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import cocbot  # Offer this game before loading engine settings or texts.
 from engine.config import settings  # noqa: E402
-from engine.storage.connection import connect  # noqa: E402
+from engine.launch import RETIRED_MIGRATION  # noqa: E402
+from engine.storage.connection import connect, install_functions  # noqa: E402
 from engine.storage.migrate import check_database  # noqa: E402
 
 _CONTROL = ("begin", "commit", "end", "rollback", "savepoint", "release")
@@ -123,6 +124,25 @@ def _prompt(state):
             return
 
 
+def open_database(path: Path):
+    """Probe without write access. A renamed archive is still an archive."""
+    probe = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        if probe.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'").fetchone():
+            first = probe.execute("SELECT name FROM schema_migrations ORDER BY version LIMIT 1").fetchone()
+            if first == (RETIRED_MIGRATION,):
+                probe.row_factory = sqlite3.Row
+                install_functions(probe, str(path))
+                print("Original database opened read-only.")
+                return probe
+        check_database(probe)
+    except BaseException:
+        probe.close()
+        raise
+    probe.close()
+    return connect(path)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--db", default=str(settings.DB_PATH), help="SQLite database path")
@@ -131,12 +151,8 @@ def main() -> int:
     if not Path(args.db).is_file():
         print(f"error: no database at {args.db}")
         return 1
-    conn = connect(args.db)
+    conn = open_database(Path(args.db))
     try:
-        try:
-            check_database(conn)
-        except sqlite3.DatabaseError:
-            pass      # run() reports it on the offending statement, as before (not a database, locked, damaged)
         if args.sql:
             results = []
             for statement in args.sql:

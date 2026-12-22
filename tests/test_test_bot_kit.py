@@ -29,8 +29,11 @@ class TestBotKit(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "COC_TEST_BOT_ID"):
                     kit.check_settings(settings)
                 os.environ["COC_TEST_BOT_ID"] = "123"
-                with self.assertRaisesRegex(SystemExit, "COC_DB_PATH"):
-                    kit.check_settings(settings)
+                for target in (live, live.with_name("coc_journal.sqlite3")):
+                    settings.DB_PATH = target
+                    os.environ["COC_DB_PATH"] = str(target)
+                    with self.assertRaisesRegex(SystemExit, "COC_DB_PATH"):
+                        kit.check_settings(settings)
 
     @unittest.skipUnless(find_spec("discord"), "discord.py not installed")
     def test_wrong_account_closes_before_database_or_sync(self):

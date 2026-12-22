@@ -1,6 +1,7 @@
 """Game selection must precede import-time labels and settings in a new interpreter."""
 import asyncio
 import logging
+import multiprocessing
 import os
 import sqlite3
 import subprocess
@@ -16,15 +17,18 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
-from engine.discord import bot as main, post_views
+from engine.discord import bot as main, controls, post_views
 from cocbot import coc
 from engine import config
 from engine.bootstrap import bootstrap
 from engine.game import Commands, Game, Schema, Texts
 from cocbot.bug_reports import issue_link
+from cocbot.db.startup import check_destination
 from engine.storage import connection, migrate as runner
 from engine.storage.connection import connect
+from engine.storage.generation import read_generation
 from engine import launch
+from scripts import apply_sql
 from tests.helpers import fresh_db
 
 GREETINGS = {"hello": ("Welcome",)}
@@ -58,6 +62,9 @@ def test_separate_game(tmp_path, isolated):
                          capture_output=True, encoding="utf-8", timeout=30)
     assert run.returncode == 0, run.stderr
     before = db.read_bytes()
+    with closing(connect(db)) as conn:
+        assert read_generation(conn).number == 0
+        assert runner.applied_versions(conn) == {1}
     with closing(connect(db)) as conn, pytest.raises(SystemExit, match="Wrong database for Call of Cthulhu"):
         bootstrap(conn)
     assert db.read_bytes() == before
@@ -102,6 +109,8 @@ def test_first_install_owns_reserved_names(game, monkeypatch):
         launch.choose(replace(game, env_prefix=owner.env_prefix))
     with pytest.raises(SystemExit, match="distinct first migration"):
         launch.choose(replace(game, first_migration=owner.first_migration.upper()))
+    with pytest.raises(SystemExit, match="distinct first migration"):
+        launch.choose(replace(game, first_migration="001_CORE_SCHEMA.sql"))
     for name in ("folder/001_other.sql", r"folder\001_other.sql", "001_core_schema.sql."):
         with pytest.raises(SystemExit, match="plain first migration filename"):
             launch.choose(replace(game, first_migration=name))
@@ -410,8 +419,124 @@ def test_target_errors_name_the_field(game):
     assert "No module named 'missing_greetings_module'" in str(stop.value) and len(str(stop.value).splitlines()) == 1
 
 
-def test_issue_log_before_first_group_and_silent_registration(tmp_path, caplog):
+def _write_until_killed(path, mode, ready):
+    with closing(connect(path)) as db:
+        assert db.execute(f"PRAGMA journal_mode={mode}").fetchone()[0] == mode
+        db.execute("PRAGMA cache_size=4")
+        db.execute("PRAGMA wal_autocheckpoint=0")
+        with db:
+            db.execute("UPDATE control_generation SET generation=1")
+        db.execute("UPDATE control_generation SET generation=2")
+        # Spill dirty pages so the rollback journal really needs recovery.
+        db.execute("CREATE TABLE unfinished(data BLOB)")
+        db.execute("INSERT INTO unfinished VALUES(zeroblob(262144))")
+        ready.set()
+        Event().wait(30)
+
+
+@pytest.fixture(scope="module", params=["delete", "wal"])
+def crashed_journal(request):
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "journal.db"
+        fresh_db(str(path)).close()
+        ctx = multiprocessing.get_context("spawn")
+        ready = ctx.Event()
+        writer = ctx.Process(target=_write_until_killed, args=(path, request.param, ready))
+        writer.start()
+        try:
+            assert ready.wait(15) and writer.is_alive()
+        finally:
+            if writer.is_alive():
+                writer.kill()
+            writer.join(10)
+        assert not writer.is_alive()
+        suffix = "-journal" if request.param == "delete" else "-wal"
+        sidecar = Path(str(path) + suffix).read_bytes()
+        assert len(sidecar) > 512
+        return path.read_bytes(), suffix, sidecar
+
+
+@pytest.mark.parametrize("entry", ["setup_hook", "apply_sql"])
+def test_start_recovers_interrupted_write(tmp_path, crashed_journal, entry, monkeypatch):
+    # Give both entry points independent copies of the same interrupted write.
+    image, suffix, sidecar = crashed_journal
+    path = tmp_path / "journal.db"
+    path.write_bytes(image)
+    Path(str(path) + suffix).write_bytes(sidecar)
+    monkeypatch.delenv("COC_NEW_DATABASE", raising=False)
+    if entry == "setup_hook":
+        monkeypatch.setattr(controls, "active", None)
+        bot = main.GameBot(str(path))
+        bot.tree.sync = AsyncMock()
+        try:
+            asyncio.run(bot.setup_hook())
+            bot.tree.sync.assert_any_await()
+            assert bot.tree.get_commands() and controls.active.number == 1
+        finally:
+            asyncio.run(bot.close())
+    else:
+        with patch.object(sys, "argv", ["apply_sql.py", "--db", str(path)]):
+            apply_sql.main()
+    with closing(connect(path)) as db:
+        assert read_generation(db).number == 1
+        assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='unfinished'").fetchone()
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+@pytest.mark.parametrize("filename", ["other.db", "coc_bot.sqlite3"])
+def test_unreadable_neighbour_only_blocks_the_old_default(tmp_path, caplog, filename):
+    target = tmp_path / "new.db"
+    damaged = tmp_path / filename
+    damaged.write_bytes(b"SQLite format 3\x00" + b"x" * 512)
+    if filename == "coc_bot.sqlite3":
+        with pytest.raises(SystemExit) as stop:
+            check_destination(target, tmp_path)
+        assert str(damaged) in str(stop.value)
+    else:
+        check_destination(target, tmp_path)
+        assert len(caplog.records) == 1 and caplog.records[0].levelno == logging.WARNING
+        assert str(damaged) in caplog.messages[0]
+    assert not target.exists()
+
+
+def test_premature_start_preserves_archive_and_registers_nothing(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    data.mkdir()
+    archive = data / "renamed.backup"
+    with closing(sqlite3.connect(archive)) as db, db:
+        runner._ensure_table(db)
+        db.execute("INSERT INTO schema_migrations(version,name) VALUES(1,'001_core_schema.sql')")
+    original = archive.read_bytes()
+    target = tmp_path / "mistyped" / "new.db"
+    monkeypatch.setattr(main, "settings", replace(main.settings, DATA_DIR=data))
+    monkeypatch.delenv("COC_NEW_DATABASE", raising=False)
+    bot = main.GameBot(str(target))
+    bot.tree.sync = AsyncMock()
+    try:
+        with pytest.raises(SystemExit) as stop:
+            asyncio.run(bot.setup_hook())
+        assert all(part in str(stop.value) for part in (str(archive), str(target), "scripts/copy_coc.py"))
+        assert "move the existing destination" not in str(stop.value)
+        assert not target.parent.exists()
+        target.parent.mkdir()
+        target.touch()
+        for populated in (False, True):
+            if populated:
+                fresh_db(str(target)).close()
+            created = target.read_bytes()
+            with pytest.raises(SystemExit, match="move the existing destination aside first.*copy_coc"):
+                asyncio.run(bot.setup_hook())
+            assert archive.read_bytes() == original and target.read_bytes() == created
+        assert not bot.tree.get_commands() and not bot.cogs
+        bot.tree.sync.assert_not_awaited()
+    finally:
+        asyncio.run(bot.close())
+
+
+def test_issue_log_before_first_group_and_silent_registration(tmp_path, caplog, monkeypatch):
     path = tmp_path / "bot.db"
+    monkeypatch.setenv("COC_NEW_DATABASE", str(path))
+    fresh_db(str(path)).close()
     caplog.set_level(logging.INFO, logger="cocbot")
     bot = main.GameBot(str(path))
     caplog.clear()

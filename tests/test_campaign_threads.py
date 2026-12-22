@@ -13,6 +13,7 @@ from tests.test_roll_followups import Message
 from engine.discord.announcer import sweep
 from engine.discord.bot import GameBot, register_commands
 from engine.discord.post_views import hold
+from engine.discord.controls import bare
 
 
 SCENE = 710000000000000001
@@ -75,7 +76,7 @@ class ThreadTests(rs.KeeperAdjustBase):
             self.assertEqual(self.press(loss, wrong)[0], "send_message")
             origin = self.scene(KEEPER) if origin.channel_id == SCENE else play.it(KEEPER, TABLE)
             modal = self.press(loss, origin)[1][0]
-            self.assertIsNone(recover(self.db, KEEPER, wrong.channel_id, "en", custom=modal.custom_id)[0])
+            self.assertIsNone(recover(self.db, KEEPER, wrong.channel_id, "en", custom=bare(modal.custom_id))[0])
             set_input(modal.loss, "2")
             wrong = self.scene(KEEPER) if origin.channel_id == TABLE else play.it(KEEPER, TABLE)
             self.arun(modal.on_submit(wrong))
@@ -152,7 +153,7 @@ class ThreadTests(rs.KeeperAdjustBase):
         self.assertIn(f"/{GUILD}/{SCENE}/812", waiting)
         press = self.scene(message=msg)
         press.type = discord.InteractionType.component
-        press.data = {"custom_id": post.roll_button.custom_id}
+        press.data = {"custom_id": bare(post.roll_button.custom_id)}
         self.arun(reply(self.bot, press))
         again = press.response.calls[0][2]["view"]
         play.feed(0, 8)

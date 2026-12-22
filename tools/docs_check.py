@@ -39,6 +39,7 @@ NOT_YET = frozenset({
     "data/sheets/pulp.pdf",
     "data/sheets/cjk.ttf",
     "data/coc_bot.sqlite3",
+    "data/coc_journal.sqlite3",
     "data/test_bot.sqlite3",
     "data/test.sqlite3",
     "docs/pulp/",

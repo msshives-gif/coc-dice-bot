@@ -439,7 +439,7 @@ def before_picks(conn: sqlite3.Connection, roll) -> bool:
         return False
     from cocbot.pulp.roll_talents import chain
     first = conn.execute("SELECT created_at FROM rolls WHERE roll_id=?", (chain(conn, int(roll.id))[0],)).fetchone()
-    mig = conn.execute("SELECT applied_at FROM schema_migrations WHERE version=130").fetchone()
+    mig = conn.execute("SELECT started_at FROM weapon_pick_cutoff").fetchone()
     return first is not None and mig is not None and str(first[0]) < str(mig[0])
 
 

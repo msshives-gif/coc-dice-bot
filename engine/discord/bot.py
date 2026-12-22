@@ -7,23 +7,46 @@ from typing import Optional
 import discord
 from discord import app_commands
 from discord.ext import commands
+from discord.state import ConnectionState
 
 # Settings load the chosen texts before any Discord feature builds labels.
 from engine.config import GAME, kit_bot_id, setting, settings
 from engine.bootstrap import bootstrap
 from engine.storage.connection import get_conn
+from engine.storage.generation import read_generation
 from engine.game import resolve
 from engine.text.i18n import render
-from engine.discord import announcer, replies, response_watch
+from engine.discord import announcer, controls, recovery, replies, response_watch
 
 log = logging.getLogger(GAME.logger_name(__name__))
 
 
+class _State(ConnectionState):
+    def parse_interaction_create(self, data):
+        # discord.py 2.7 normally dispatches to the view store *before* the bot.
+        # Defer just these two branches until the database stamp has passed.
+        kind = data.get("type") if isinstance(data, dict) else None
+        if type(kind) is int and kind in (1, 2, 4):
+            super().parse_interaction_create(data)
+            return
+        if type(kind) is not int or kind not in (3, 5):
+            log.warning("Ignoring unknown interaction type")
+            return
+        try:
+            self.dispatch("interaction", discord.Interaction(data=data, state=self), _gateway=True)
+        except Exception:
+            # Never retry a component via the library parser. It bypasses admission.
+            log.exception("Failed to process a gateway control")
+
+
 class GameBot(commands.Bot):
+    def _get_state(self, **options):
+        return _State(dispatch=self.dispatch, handlers=self._handlers, hooks=self._hooks, http=self.http, **options)
+
     def __init__(self, db_path: Optional[str] = None) -> None:
         GAME.resolve_startup()
         self.dead_press = resolve(GAME.commands.dead_press) if GAME.commands.dead_press else None
-        self.screen_press = resolve("engine.discord.recovery:catch") if GAME.uses_journal else None
+        self.screen_press = recovery.catch if {"sheet_screens", "roll_screens"}.intersection(GAME.operations) else None
         self.sheet_changes = set()
         self.cancelled_prompts = set()
         intents = discord.Intents.default()
@@ -36,13 +59,28 @@ class GameBot(commands.Bot):
         self.started_at = discord.utils.utcnow()     # posts made before this are a restart's
 
     def dispatch(self, event_name: str, /, *args, **kwargs) -> None:
-        # a press no live view answers is told so; checked here, in
-        # the same synchronous call in which discord.py handed the press to its view store
         if event_name == "interaction" and args:
-            response_watch.watch_response(args[0])
-            handled = self.screen_press and self.screen_press(self, args[0])
-            if not handled and self.dead_press:
-                self.dead_press(self, args[0])
+            it = args[0]
+            if getattr(it, "type", None) in (discord.InteractionType.component, discord.InteractionType.modal_submit):
+                gateway = kwargs.pop("_gateway", False)
+                try:
+                    response_watch.watch_response(it)
+                    accepted = recovery.admit(it, gateway=gateway)
+                except Exception:
+                    log.exception("Control admission failed for interaction %s", it.id)
+                    recovery.refuse(it, "control_failed")
+                    return
+                if not accepted:
+                    recovery.refuse(it, "control_expired")
+                    return
+                try:
+                    recovery.dispatch_control(self, it, gateway=gateway)
+                except Exception:
+                    # The store or recovery may already have scheduled a callback.
+                    log.exception("Control dispatch failed for interaction %s", it.id)
+                    return
+            else:
+                response_watch.watch_response(it)
         super().dispatch(event_name, *args, **kwargs)
 
     async def setup_hook(self) -> None:
@@ -64,8 +102,11 @@ class GameBot(commands.Bot):
                 log.info(render("kit_start", path=self.db_path))
 
         # Schema is always brought up to date before any command can run.
+        if GAME.schema.before_open:
+            resolve(GAME.schema.before_open)(self.db_path, settings.DATA_DIR)
         with get_conn(self.db_path) as conn:
             applied = bootstrap(conn, log=log.info)
+            controls.active = read_generation(conn)
         log.info("Database ready at %s (%d migration(s) applied)", self.db_path, len(applied))
         if GAME.issue_link:
             log.info(resolve(GAME.issue_link)(settings.ISSUES_URL)[1])

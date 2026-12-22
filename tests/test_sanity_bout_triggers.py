@@ -6,6 +6,7 @@ from tests import test_pulp_discord_play as play
 from tests.fakes import set_input
 from tests.test_keeper_adjust import ALICE, KEEPER, TABLE
 from tests.test_sanity_loss_buttons import Message
+from engine.discord.controls import bare
 
 
 @unittest.skipUnless(play.HAVE_DISCORD, "discord.py not installed")
@@ -49,7 +50,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         view.stop()
         it = play.it(uid, TABLE, message=message)
         it.type = discord.InteractionType.component
-        it.data = {"custom_id": button.custom_id}
+        it.data = {"custom_id": bare(button.custom_id)}
         self.arun(reply(self.bot, it))
         self.assertFalse(message.edits)
         return message, it.response.calls[0][2]["view"]
@@ -68,7 +69,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         waiting = keeper_waiting(self.reader, self.cid)
         self.assertIn(("belief.first", str(post.id)), [(q.kind, q.message_id) for q in waiting])
         belief = next(b for b in post.edits[-1]["view"].children if "First-hand" in b.label and not b.disabled)
-        live, _ = recover(self.db, KEEPER, TABLE, "en", custom=belief.custom_id)
+        live, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(belief.custom_id))
         self.press(live.buttons.belief_button)
         self.assertTrue(self.inv().believer)
 
@@ -82,7 +83,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         button = view.buttons.talent_button
         post, fresh = self.restart(view, button, KEEPER)
         self.assertTrue(callable(fresh.spent_controls))
-        other, _ = recover(self.db, KEEPER, TABLE, "en", custom=button.custom_id)
+        other, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(button.custom_id))
         result = self.press(fresh.buttons.talent_button, KEEPER, 4)
         self.assertIn("Insane constitution", play.text_of(result.response.calls[0]))
         play.feed()  # no second draw
@@ -90,7 +91,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         buttons = post.edits[-1]["view"].children
         for label in ("The Mythos", "real time"):
             old = next(b for b in buttons if label in b.label and not b.disabled)
-            live, _ = recover(self.db, KEEPER, TABLE, "en", custom=old.custom_id)
+            live, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(old.custom_id))
             self.press(live.children[0], KEEPER, 3, 3, 3)
         self.assertEqual(self.inv().skills["cthulhu_mythos"], 5)
         self.assertTrue(self.q("SELECT 1 FROM campaign_events WHERE kind='sanity_bout'"))

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
-from tests.fakes import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD, check_controls
 from tests.test_keeper_adjust import ALICE, TABLE
 
 
@@ -18,6 +18,7 @@ class Message:
         self.edits, self.fail = [], fail
 
     async def edit(self, **kw):
+        check_controls(kw.get("view"))
         if self.fail:
             import discord
             raise discord.HTTPException(SimpleNamespace(status=404, reason="Not Found"), "Unknown Message")

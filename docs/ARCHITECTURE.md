@@ -66,7 +66,7 @@ if __name__ == "__main__":
 The first installation is the existing Call of Cthulhu service. Its package registers
 the one description allowed to set `Game.first_install`. The field defaults to false.
 `engine/launch.py::RESERVED` keeps its settings filename `.env`, data directory `data`,
-settings prefix `COC_` and first migration `001_core_schema.sql` reserved even when
+settings prefix `COC_` and first filenames `001_coc.sql` and `001_core_schema.sql` reserved even when
 another launcher starts first. The first migration must be a plain filename and the
 reservation ignores letter case. The ledger still requires the exact filename.
 It also reserves the packages `cocbot` and `apps.discord_bot`: another game's
@@ -127,9 +127,8 @@ from Discord’s developer portal and a database path under its own data directo
 token stops startup. The authenticated account must match before opening storage or adding
 commands. Call of Cthulhu keeps its optional file, `COC_ENV_FILE` override and environment precedence.
 
-Before migration, `engine/storage/migrate.py::check_database` compares the lowest recorded migration’s
-filename. Call of Cthulhu refuses only a mismatch with `001_core_schema.sql`, so untracked and interrupted installs can
-upgrade. Other games require an empty database, just the runner’s empty ledger, or their own
+Before migration, `engine/storage/migrate.py::check_database` checks the first version and filename.
+All games require an empty database, the runner's empty ledger or their own initialized
 ledger. A refusal leaves data intact, though SQLite may fold a write-ahead log into the file
 on open. After migration the bot loads content, adds groups and free commands, syncs globally
 and runs restart work on ready. Only Call of Cthulhu clears old per-server copies.
@@ -142,18 +141,18 @@ remove the leftovers manually.
 
 ## Optional action journal
 
-For a separate installation, list the game's migration folder first. Its identifying
+List the game's migration folder first. Its identifying
 migration is 001. The game owns versions 100 and up. Versions 002 through 099
 belong to `engine/schema/`, even when the game omits that folder. All the folders
 share one ledger. An upgrade can apply a newly added engine migration after a
 game migration that would follow it on a fresh install. Engine migrations must
 touch only engine tables. Game migrations must never alter an engine table.
-The first installation keeps its own migration sequence.
 
-Including `engine/schema/` requires `Game.rules_in_force`. Journal contracts
-require that folder. A journal installation registering Discord commands
-also registers sheet recovery and needs the sheet callbacks and `tell`.
-Startup checks these requirements and the migration numbers before login.
+Listing `engine/schema/` enables journal storage. Each game lists the operations it calls
+in `Game.operations`. Startup checks the corresponding callbacks in `engine/game.py`
+before login. Call of Cthulhu uses shared preferences and declares no journal operations.
+Both bots get a single control generation through migration 011. For a game that omits
+`engine/schema/`, bootstrap installs that table alone outside the migration ledger.
 The journal provides
 character identities, a history of test readings and adjustments, events and request receipts.
 The game owns the sheet values and increments `characters.revision` on every change.
@@ -257,8 +256,12 @@ channel to the runner. After it returns, `tell` renders the outcome for the
 audience. A refused public send gets a new private rendering. A sheet redraw
 can name `sheet:<id>`, `edit:<id>` or `list`. A retry reads the current page.
 
-`engine/discord/recovery.py` lets live views handle their own controls. After a
-restart, `restore_screen` receives `list`, `page`, `edit` or `form` and a decimal
+`engine/discord/recovery.py` lets live views handle their own controls. A game opts into
+shared recovery by declaring `sheet_screens` or `roll_screens`. Each declaration covers
+its own controls and confirmations. Call of Cthulhu sends dead controls directly to
+its game handler after the generation check.
+
+For shared sheets after a restart, `restore_screen` receives `list`, `page`, `edit` or `form` and a decimal
 position starting at zero. It returns a screen with an optional `index` or
 reports that the screen is gone. A lost form reopens the editor for fresh input.
 Finishing and deletion can be confirmed using the button alone. For a change
@@ -442,9 +445,21 @@ The parts of `play` share one rank and import from one another.
 
 ### Following a press
 
-Discord.py looks up the button in its live views and schedules a match. In the same call,
-`engine/discord/bot.py::GameBot.dispatch` starts watching for a response and asks
-`apps/discord_bot/recovery/dead_buttons.py::catch` whether any view took the press.
+The game's optional `schema.before_open` check runs before the first writable connection.
+Call of Cthulhu uses `cocbot/db/startup.py::check_destination` to catch missed copies.
+Startup reads the database generation. Only a switch or restore advances it.
+Shared views and forms add it to their IDs before discord.py registers the controls.
+`engine/discord/bot.py::GameBot.dispatch` starts watching for a response.
+`engine/discord/recovery.py::admit` checks stamps and required gateway fields.
+Rejected presses receive a private answer. Only accepted controls go to the live
+view store. Once dispatch starts, an exception is logged without a second attempt
+because a callback may already be queued. Callbacks and recovery
+receive the bare ID. See [database generations](code/stored-names.md#database-generations).
+
+The parser and view-store lookups depend on the private interfaces of discord.py
+2.7.1, pinned in `requirements.txt`. `tests/test_control_generation.py` checks
+the parser registration, store indexes, dispatch methods and live form delivery.
+Recheck those internals before changing the pin.
 
 On a live view, `engine/discord/announcer.py::View` wraps the button's callback.
 `engine/discord/announcer.py::run` opens a request for this interaction and calls
@@ -469,26 +484,26 @@ See [what survives a restart](code/restart.md).
 - `tools/patch_targets.py` checks that patches in tests and tools point to existing names.
   For a module global it also checks that the patched module reads that name.
 
-## Data model (migration 006)
+## Data model
 
 ```
 investigators            one row per investigator, owned by a Discord user
   owner_user_id TEXT     Discord snowflake (TEXT avoids precision issues)
   status                 draft | ready | archived  (ready = basic sheet complete, not
                          a check of full CoC 7e creation)
-  status_before_archive  restored exactly on un-archive (migration 008)
+  status_before_archive  restored exactly on un-archive
   bio columns            occupation, age, pronouns, residence, birthplace
   char_str … char_edu    NULL until entered (drafts may be partial)
   luck
   hp/mp/san_current      NULL = "at the rules-derived value"
   creation_step          where the creation wizard should resume
 investigator_skills      (investigator_id, skill_key, specialization) -> value
-  skill_key → skill_defs.key, including specializations (migration 104)
+  skill_key → skill_defs.key, including specializations
   specialization         reserved and always empty
-investigator_ticks       improvement checks by investigator and skill (migration 114)
+investigator_ticks       improvement checks by investigator and skill
 active_investigators     (user_id, scope) -> investigator_id
   scope = 'global' | 'guild:<id>'
-legacy_character_map     makes the legacy import idempotent
+weapon_pick_cutoff       original date when weapon selection began
 schema_migrations        applied migration versions
 ```
 
@@ -496,11 +511,12 @@ Database triggers refuse an active selection whose investigator is not owned by 
 
 ### Hand repairs
 
-Open a repair connection with `engine.storage.connection.connect`. Migration 185's triggers call
+Open a repair connection with `engine.storage.connection.connect`. The sheet triggers call
 `sheet_write` and `sheet_event`, which the factory registers on each connection. A plain SQLite
 connection lacks these functions and can fail on a sheet or History write.
 
-The quick way is `python scripts/db_shell.py` from the project folder (with the project's virtual
+The shell opens the original database read-only, even under a different filename.
+The quick way to edit the journal is `python scripts/db_shell.py` from the project folder (with the project's virtual
 environment): a prompt on that connection where ordinary SQL works (not VACUUM or switching foreign keys), nothing is saved until `.commit`, and
 a change is recorded as made outside Discord, so it is never posted to a channel. Statements given
 on the command line are run and saved only if all of them succeed. While a change waits for
@@ -522,7 +538,7 @@ with closing(connect(backup)) as db, db:
 
 ### Bug reports
 
-Migration 193 adds `bug_reports`. In one transaction `cocbot/bug_reports.py` saves the description,
+In one transaction `cocbot/bug_reports.py` saves the description,
 reporter, location, active sheet revision, optional roll, version, language and ruleset. Only
 `/report` sets a 1 second SQLite busy timeout. It skips announcement delivery and retries.
 If the database is busy or the reporter has saved a report in the last 20 seconds, the private
@@ -548,7 +564,7 @@ without attachment instructions.
 
 #### The shareable file
 
-Migration 194 adds `bug_report_shares`. The report and private snapshot commit first. Only then
+The report and private snapshot commit first. Only then
 does a second transaction recheck the channel and active sheet, read the reporter's view with
 `cocbot/report_context.py::collect` and store the file. A rollback here costs only the file.
 The bot acknowledges a save only after the report commits. Filtering comes before the limits, so
@@ -598,26 +614,26 @@ clears the closure details.
 
 1. **Investigators belong to users, not servers.** The personal library is independent of any server; servers only influence which investigator is *active*.
 2. **Scoped active selection.** Lookup order is most specific first: `guild:<id>` then `global`. `global` is a *default*: `/character select … everywhere:True` sets it, but any server where the player chose someone keeps that choice. `/character unselect` removes the server choice (or the default with `everywhere:True`); `/character list` shows which layer is in effect. In DMs only the default exists. Campaign participation is tracked separately in `campaign_investigators`.
-3. **New table names.** The old code read `characters`/`attributes`/`guild_settings`, which no migration created, so real databases may contain hand-made versions of unknown shape. Using `investigators` etc. guarantees `CREATE TABLE IF NOT EXISTS` never silently adopts a legacy table. Migration 007 imports legacy rows when an owner can be determined and never modifies the originals.
+3. **Database identity.** The first filename distinguishes the journal from the archive. Use [the copier](code/release.md) to move between them.
 4. **Ownership enforced in one place.** `InvestigatorService` takes the acting user's ID on every call; "not found" and "not yours" are indistinguishable. Views re-check the clicking user, and triggers back this up in the database.
 5. **Characteristics as columns, skills as rows.** The eight characteristics are fixed by the rules and benefit from typed columns and CHECKs. Skills are open-ended. Each specialization has its own skill key.
 6. **Resources default to derived values.** `NULL` current HP/MP/SAN follow characteristic edits, so drafts never show stale maxima.
 7. **Archive before delete.** Deletion is permanent and only allowed for archived investigators, behind a confirmation button.
 8. **Rules are data-driven where house rules are expected.** `CheckRules` holds critical/fumble ranges; RAW is the default instance, so Keeper configuration later means passing a different instance, not editing logic.
-9. **Migrations run at bot start-up.** `scripts/apply_sql.py` remains for operators; both use the same runner. SQL migrations manage their own transaction; Python migrations run inside one committed by the runner.
+9. **Migrations run at bot start-up.** `scripts/apply_sql.py` remains for operators; both use the same runner. Migrations begin a transaction and leave the commit to the runner so the ledger entry and the data change together.
 10. **Tests run offline.** Run the suite with pytest in the project's virtual environment. Discord tests use simulated interactions.
 
-## Campaigns and Keepers (migration 013)
+## Campaigns and Keepers
 
 Implemented in M3A; the full design is in `CAMPAIGNS.md`. In short:
 
-* `campaigns`, `campaign_channels` (one campaign per channel, many per server), `campaign_members` (keeper / assistant / player; invited / requested / active / removed), `campaign_investigators` (a player-owned investigator's participation; its old HP/MP/SAN/Luck columns are unused since migration 108), `campaign_conditions`, `campaign_events` (append-only audit, enforced by triggers) and `campaign_rules` (versioned JSON rule profiles).
+* `campaigns`, `campaign_channels` (one campaign per channel, many per server), `campaign_members` (keeper / assistant / player; invited / requested / active / removed), `campaign_investigators` (a player-owned investigator's participation), `campaign_conditions`, `campaign_events` (append-only audit, enforced by triggers) and `campaign_rules` (versioned JSON rule profiles).
 * Joining links an investigator; ownership never transfers, and a trigger rejects participants who do not own the investigator.
 * `Membership` checks roles and participation for campaign services and stored questions. Non-members get the same "not found" as for a missing campaign. Stored questions also check who may answer at the press.
 * An investigator has one set of current HP/MP/SAN/Luck, its own, so `/check`, the player's sheet and the Keeper Console read the same numbers; maxima always come from the characteristics.
 * Investigators active in a campaign cannot be archived or deleted.
 
-## Rolls (migration 014)
+## Rolls
 
 Implemented in M3B1; design in `ROLLS.md`. `rolls` stores one immutable record per check (dice, target, required difficulty, rule profile and version, visibility, context); later state (Luck spent, effective result) changes only with a `state_version` bump, enforced by triggers. `roll_events` is append-only with a unique interaction ID per change. `RollService.spend_luck` updates the roll, deducts Luck (on a campaign roll via `CampaignService.spend_luck_in_tx`, otherwise via a guarded update) and writes the events in one `BEGIN IMMEDIATE` transaction. A pushed attempt is its own `rolls` row with `attempt='pushed'` and `parent_roll_id` (`cocbot/rolls/push.py`; ROLLS.md section 8).
 
@@ -645,7 +661,7 @@ maximum changes. Use `cocbot/ui/quick_adjust_text.py` for the hit lines.
 ### Questions awaiting an answer
 
 Only `cocbot/campaigns/questions.py` decides whether a stored question can be
-answered and records its disposition (migration 183). Use `QuestionView`,
+answered and records its disposition. Use `QuestionView`,
 `QuestionModal` or a `Decision` for independent controls on a shared post
 in `apps/discord_bot/posts/questions.py`. Register the subject, audience and values
 shown with `ask`. Declare `premises` for facts that must hold, `sets` for absolute
@@ -678,7 +694,7 @@ The announcer opens `engine/storage/requests.py::request`. The recorder, roll se
 private replies and questions read the same `engine/storage/requests.py::current`.
 `engine/storage/requests.py::copying` suppresses recording during a sheet copy.
 
-Migration 185 watches ready investigators, skills, ticks, talents, weapons, conditions
+Sheet triggers watch ready investigators, skills, ticks, talents, weapons, conditions
 and carried marks. `cocbot/db/sheet_outbox.py` runs on the writing connection and
 records the changed fields, including derived values, in the same transaction.
 Register new sheet tables and fields here too. Use the project connection factory.
@@ -692,7 +708,7 @@ An ephemeral edit cannot claim public delivery. Only `cocbot/ui/sheet_changes.py
 these rows. Use the channel of the current interaction, even for a resumed question.
 `on_ready` retries pending rows and each interaction except `/report` retries its own channel.
 The startup sweep removes offline, unchanged, quiet and delivered rows older than 30 days.
-Migration 191 dates existing rows from the upgrade and preserves quiet History event IDs
+The bot keeps quiet History event IDs
 separately so a later revert stays private. Pending rows never age out.
 The bot runs in one process. A crash between Discord accepting a message and SQLite
 recording delivery can repeat that message with a late label.

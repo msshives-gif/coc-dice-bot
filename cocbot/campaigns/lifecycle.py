@@ -35,7 +35,8 @@ def released(conn: sqlite3.Connection, campaign_id: int) -> List[str]:
     """The names of the investigators an end would release (the active participants)."""
     return [r[0] for r in conn.execute(
         "SELECT i.name FROM campaign_investigators ci JOIN investigators i ON i.investigator_id = ci.investigator_id "
-        "WHERE ci.campaign_id=? AND ci.status='active' ORDER BY utc_epoch(ci.joined_at) NULLS LAST", (int(campaign_id),))]
+        "WHERE ci.campaign_id=? AND ci.status='active' ORDER BY utc_epoch(ci.joined_at) NULLS LAST, ci.user_id",
+        (int(campaign_id),))]
 
 
 def closing(conn: sqlite3.Connection, campaign_id: int) -> int:

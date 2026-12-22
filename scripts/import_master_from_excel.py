@@ -1,12 +1,15 @@
+import argparse
 import re
 import sqlite3
 from pathlib import Path
 
-import pandas as pd
+try:
+    import pandas as pd
+except ModuleNotFoundError:
+    pd = None
 
 # --- Paths ---
 ROOT = Path(__file__).resolve().parents[1]
-DB_PATH = ROOT / "data" / "coc_bot.sqlite3"
 
 SKILLS_XLSX = ROOT / "data" / "seed" / "skillset.xlsx"
 COC_XLSX = ROOT / "data" / "seed" / "COC七版人物卡v1.35.xlsx"  # professions live here
@@ -18,6 +21,9 @@ def open_db(db_path: Path) -> sqlite3.Connection:
     db_path = db_path.expanduser().resolve()
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path))
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='schema_migrations'").fetchone():
+        conn.close()
+        raise SystemExit("Choose a separate workbook database. This file has a migration ledger.")
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
@@ -180,7 +186,12 @@ def import_professions_from_coc_xlsx(conn: sqlite3.Connection) -> None:
 # ---------- Main ----------
 
 def main() -> None:
-    conn = open_db(DB_PATH)
+    parser = argparse.ArgumentParser(description="Build the separate workbook database.")
+    parser.add_argument("--db", type=Path, required=True)
+    target = parser.parse_args().db
+    if pd is None:
+        parser.error("Reading the workbooks requires pandas and openpyxl.")
+    conn = open_db(target)
     ensure_schema(conn)
     debug_db(conn)
 

@@ -1,11 +1,9 @@
 """One set of HP, MP, Sanity and Luck per investigator (docs/CAMPAIGNS.md section 3)."""
 import asyncio
 import os
-import shutil
 import sqlite3
 import tempfile
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from cocbot.campaigns.checks import plan_check
@@ -62,6 +60,17 @@ class Base(unittest.TestCase):
 
 
 class PlayThroughTests(Base):
+    def test_roster_keeps_player_order_when_join_times_tie(self):
+        other = "1000"
+        hero = self.inv.create(other, "Jo", ruleset="pulp")
+        self.inv.set_characteristics(other, hero.id, FULL)
+        self.inv.finalize(other, hero.id)
+        self.camps.invite(KEEPER, self.camp.id, other)
+        self.camps.join(other, self.camp.id, hero.id)
+        self.conn.execute("UPDATE campaign_investigators SET joined_at='2026-01-15T12:00:00Z'")
+        roster = self.camps.roster(KEEPER, self.camp.id)
+        self.assertEqual([e.investigator.name for e in roster], ["Jo", "Ada"])
+
     def test_one_set_of_numbers_from_joining_to_leaving(self):
         self.assertEqual(self.values(), (24, 9, 45, 50))
         self.camps.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 20}, confirmed=True)
@@ -158,47 +167,6 @@ class ConcreteValueTests(unittest.TestCase):
             self.assertEqual(ada.hp, 9)
         finally:
             conn.close()
-
-
-class MigrationTests(unittest.TestCase):
-    def test_108_on_a_database_made_by_hand(self):
-        from engine.storage.connection import connect
-        from engine.storage.migrate import MIGRATIONS_DIR, migrate
-        with tempfile.TemporaryDirectory() as tmp:
-            old_dir = os.path.join(tmp, "sql")
-            os.mkdir(old_dir)
-            for name in os.listdir(MIGRATIONS_DIR):
-                if name[:3].isdigit() and int(name[:3]) <= 107:
-                    shutil.copy(os.path.join(MIGRATIONS_DIR, name), old_dir)
-            conn = connect(os.path.join(tmp, "db.sqlite3"))
-            try:
-                migrate(conn, Path(old_dir))
-                chars = "char_str, char_con, char_siz, char_dex, char_app, char_int, char_pow, char_edu"
-                for owner, name, status in (("1", "Ann", "ready"), ("2", "Ben", "ready"), ("3", "Cal", "ready"),
-                                            ("4", "Dot", "draft")):
-                    conn.execute(f"INSERT INTO investigators (owner_user_id, name, status, ruleset, {chars}, luck) "
-                                 f"VALUES (?, ?, ?, 'coc7e', 60, 55, 65, 70, 50, 80, 45, 75, 50)", (owner, name, status))
-                ids = dict(conn.execute("SELECT name, investigator_id FROM investigators"))
-                for camp in ("One", "Two"):
-                    conn.execute("INSERT INTO campaigns (name, created_by) VALUES (?, '9')", (camp,))
-                one, two = 1, 2
-                rows = ((one, "Ann", 5, 3, 30, 20, "2026-01-01T00:00:00.000Z"),    # numbers differ from Ann's own
-                        (one, "Ben", 7, 4, 31, 11, "2026-01-01T00:00:00.000Z"),    # Ben in two: the later row wins
-                        (two, "Ben", 8, 5, 32, 12, "2026-02-01T00:00:00.000Z"))
-                for cid, who, hp, mp, san, luck, at in rows:
-                    conn.execute("INSERT INTO campaign_investigators (campaign_id, investigator_id, user_id, hp, mp, "
-                                 "san, luck, updated_at) VALUES (?, ?, (SELECT owner_user_id FROM investigators "
-                                 "WHERE investigator_id=?), ?, ?, ?, ?, ?)",
-                                 (cid, ids[who], ids[who], hp, mp, san, luck, at))
-                conn.commit()
-                self.assertEqual(migrate(conn)[:2], ["108_one_set_of_values.sql", "109_sanity_loss.sql"])
-                got = {r[0]: tuple(r[1:]) for r in conn.execute(
-                    "SELECT name, hp_current, mp_current, san_current, luck FROM investigators")}
-                self.assertEqual(got, {"Ann": (5, 3, 30, 20), "Ben": (8, 5, 32, 12),
-                                       "Cal": (12, 9, 45, 50),                   # finished, empty: the numbers
-                                       "Dot": (None, None, None, 50)})           # a draft: untouched
-            finally:
-                conn.close()
 
 
 class CopyTests(unittest.TestCase):

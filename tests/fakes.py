@@ -1,5 +1,9 @@
 """Shared offline Discord interactions, responses and form helpers."""
+from datetime import datetime, timezone
 from types import SimpleNamespace
+
+from engine.discord import controls
+from engine.storage.generation import BARE_LIMIT, STAMP_WIDTH, Generation
 
 try:
     import discord  # noqa: F401
@@ -8,6 +12,37 @@ except ImportError:  # pragma: no cover
     HAVE_DISCORD = False
 
 GUILD = 900000000000000001
+
+# Unit fixtures that call callbacks directly skip setup_hook. Full launches replace this.
+if controls.active is None:
+    controls.active = Generation("offline", 0, datetime.now(timezone.utc))
+
+
+def all_rows(conn):
+    """Include migration records and SQLite counters in the stale-press comparison."""
+    return {name: list(map(tuple, conn.execute(f'SELECT * FROM "{name}"')))
+            for name, in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+
+def check_controls(view):
+    """Inspect the actual payload, including fields nested inside modal labels."""
+    if view is None:
+        return
+
+    def check(part):
+        if "custom_id" in part:
+            custom = part["custom_id"]
+            assert custom.startswith(controls.active.stamp), "unstamped control"
+            assert STAMP_WIDTH < len(custom) <= STAMP_WIDTH + BARE_LIMIT
+        if "component" in part:
+            check(part["component"])
+        for child in part.get("components", ()):
+            check(child)
+
+    if isinstance(view, discord.ui.Modal):
+        check(view.to_dict())
+    else:
+        check({"components": view.to_components()})
 
 
 def fake_thread(channel_id, parent_id, kind=None):
@@ -24,6 +59,7 @@ class FakeResponse:
 
     async def _record(self, kind, *args, **kwargs):
         assert not self._done, "interaction responded to twice"
+        check_controls(args[0] if kind == "send_modal" else kwargs.get("view"))
         self._done = True
         self.calls.append((kind, args, kwargs))
 
@@ -47,6 +83,7 @@ class FakeFollowup:
         self.calls = []
 
     async def send(self, *a, **k):
+        check_controls(k.get("view"))
         self.calls.append((a, k))
         return SimpleNamespace(flags=SimpleNamespace(ephemeral=k.get("ephemeral", False)))
 

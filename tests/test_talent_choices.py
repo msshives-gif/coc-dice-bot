@@ -4,7 +4,7 @@ import unittest
 
 from tests import test_pulp_discord_play as play
 from tests import test_talent_roll_options as t4
-from tests.fakes import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD, check_controls
 from tests.test_pulp_discord_play import ALICE, choice, it
 
 
@@ -77,6 +77,7 @@ class TalentsStepChoiceTests(_CreationBase):
         i.edits = []
 
         async def edit_original_response(**kw):  # the step's own message, which the press edited
+            check_controls(kw.get("view"))
             i.edits.append(kw)
         i.edit_original_response = edit_original_response
         self.arun(as_discord(callback, i, *args))

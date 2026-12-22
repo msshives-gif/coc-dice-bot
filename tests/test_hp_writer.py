@@ -10,7 +10,7 @@ def test_in_play_hp_writes_go_through_hits():
     """
     root = Path(__file__).resolve().parents[1]
     allowed = {"cocbot/campaigns/hits.py", "cocbot/campaigns/creation.py",
-               "cocbot/db/legacy_import.py", "cocbot/export/sheet_import.py"}
+               "cocbot/export/sheet_import.py"}
     # _set_resources also writes HP indirectly via its limits mapping. Its caller
     # set_resources calls refuse_if_playing before permitting that sheet edit.
     creation = {

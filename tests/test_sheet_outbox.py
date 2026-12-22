@@ -22,13 +22,13 @@ if HAVE_DISCORD:
 def test_sheet_writes_have_triggers():
     # Inspect the installed schema, including columns reached by dynamic UPDATEs.
     # Only drafts use allocations and creation inputs. An INSERT of a new hero,
-    # copy, legacy import and deletion of an archived hero aren't edits.
+    # copy and deletion of an archived hero aren't edits.
     creation = {"creation_step", "creation_campaign_id", "creation_validated", "skill_point_stat",
                 "creation_talents", "core_pending", "char_rolls", "creation_notes", "experience_package",
                 "experience_json", "experience_san", "age_band", "imported_sheet", "quick_skills", "occupation_id"}
     metadata = {"investigator_id", "owner_user_id", "status", "status_before_archive", "created_at",
                 "campaign_id", "from_campaign_id", "added_by", "removed_by", "state_source", "carried",
-                "carried_at", "detail", "added_at", "updated_at", "archived_at", "rev", "improvement_mark", "source", "roll_id", "kind"}
+                "carried_at", "detail", "added_at", "updated_at", "archived_at", "rev", "source", "roll_id", "kind"}
     drafts = {"investigator_quick_values", "investigator_occupation_picks", "investigator_skill_points"}
     errors = []
     with closing(fresh_db()) as conn:

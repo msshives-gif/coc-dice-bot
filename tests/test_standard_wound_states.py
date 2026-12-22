@@ -4,11 +4,13 @@ regular damage; 6 is a Major Wound; 13 (more than 12) is death; 12 on an uninjur
 so dying; regular damage to 0 is Unconscious only, and to 0 with a Major Wound already marked is dying.
 """
 import unittest
+from tests.test_event_kinds import record_event
 
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import BOB, KEEPER, LAMP_CH  # noqa: F401
+from engine.discord.controls import bare
 
 CY = 888888888888888888
 
@@ -242,13 +244,13 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         self.hit("-12")
         svc.leave(BOB, self.lamp)
         original = self.adjust(BOB, rs.LOUNGE, hp="-4")[2]["view"]
-        view, _ = recover(self.db, BOB, rs.LOUNGE, "en", custom=original.kill.custom_id)
+        view, _ = recover(self.db, BOB, rs.LOUNGE, "en", custom=bare(original.kill.custom_id))
         svc.invite(KEEPER, self.lamp, BOB)
         svc.join(BOB, self.lamp, self.bob_id)
         self.hit("+12")
         self.hit("-12")
         svc.leave(BOB, self.lamp)
-        _, refusal = recover(self.db, BOB, rs.LOUNGE, "en", custom=original.kill.custom_id)
+        _, refusal = recover(self.db, BOB, rs.LOUNGE, "en", custom=bare(original.kill.custom_id))
         self.assertIn("/adjust", refusal)
         press = play.it(BOB, rs.LOUNGE)
         self.arun(view.kill.callback(press))
@@ -289,11 +291,10 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         self.put(iid=self.bob_id, hp=6)
         self.assertEqual([b.label for b in self.hit("-6")[2]["view"].children], ["Roll CON (dying)"])
 
-    def test_migrated_fatal_results_close_the_offer_and_survive_a_repeat_press(self):
+    def test_recorded_fatal_results_close_the_offer_and_survive_a_repeat_press(self):
         from apps.discord_bot.play.wounds.fatal_first_aid import fatal_lines, offer_fatal
         from cocbot.rolls.service import RollService
         from tests.fakes import set_input
-        from tests.test_event_kinds import upgrade_event
         self.dying_patient_and_healer()
         for result, phrase in (("first_aid_died", "**Bob** died"), ("first_aid_spared", "different consequence")):
             play.feed(0, 8)
@@ -309,7 +310,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
             view = submit.response.calls[0][2]["view"]
             roll = RollService(self.reader).get(CY, view.roll_id)
             self.assertTrue(offer_fatal(self.reader, roll))
-            upgrade_event(self.reader, self.lamp, self.bob_id, result, field="first_aid", new="Bob", ref_id=roll.id)
+            record_event(self.reader, self.lamp, self.bob_id, result, field="first_aid", new="Bob", ref_id=roll.id)
             self.assertFalse(offer_fatal(self.reader, roll))
             self.assertIn(phrase, fatal_lines(self.reader, roll, "en")[0])
             before = self.snapshot()

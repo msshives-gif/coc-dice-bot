@@ -147,24 +147,24 @@ class ServiceTests(unittest.TestCase):
         std = self.svc.roll_characteristics(ALICE, std.id, SeqRandom([1] * 24))
         self.assertEqual((std.characteristics["STR"], std.luck), (15, 15))
 
-    def test_set_ruleset_draft_only_and_clamps_hp(self):
+    def test_switch_ruleset_draft_only_and_clamps_hp(self):
         inv = self.svc.create(ALICE, "Dirk", ruleset="pulp")
         inv = self.svc.set_characteristics(ALICE, inv.id, {"CON": 60, "SIZ": 50})
         inv = self.svc.set_resources(ALICE, inv.id, hp=20)
         self.assertEqual(inv.hp, 20)
-        inv = self.svc.set_ruleset(ALICE, inv.id, "coc7e")
+        inv = self.svc.switch_ruleset(ALICE, inv.id, "coc7e").investigator
         # a switch clears the characteristics and stored current values (other dice)
         self.assertEqual((inv.ruleset, inv.hp_current, inv.hp, inv.characteristics["CON"]), ("coc7e", None, None, None))
         inv = self.svc.set_characteristics(ALICE, inv.id, {"CON": 60, "SIZ": 50})
-        inv = self.svc.set_ruleset(ALICE, inv.id, "pulp")
+        inv = self.svc.switch_ruleset(ALICE, inv.id, "pulp").investigator
         self.assertEqual((inv.ruleset, inv.hp_current, inv.characteristics["CON"]), ("pulp", None, None))
         with self.assertRaises(ValidationError):
-            self.svc.set_ruleset(ALICE, inv.id, "dnd")
+            self.svc.switch_ruleset(ALICE, inv.id, "dnd")
         inv = self.svc.set_characteristics(ALICE, inv.id, {k: 50 for k in ("STR", "DEX", "APP", "INT", "POW", "EDU")}
                                            | {"CON": 60, "SIZ": 50, "LUCK": 50})
         inv = self.svc.finalize(ALICE, inv.id)
         with self.assertRaises(InvalidState):
-            self.svc.set_ruleset(ALICE, inv.id, "coc7e")
+            self.svc.switch_ruleset(ALICE, inv.id, "coc7e")
 
     def test_p42_low_pulp_hp_clamps_stored_hp(self):
         inv = self.svc.create(ALICE, "Dirk", ruleset="pulp")

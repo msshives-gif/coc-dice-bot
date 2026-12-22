@@ -7,7 +7,7 @@ from typing import Optional
 from engine import launch
 from engine.text.i18n import DEFAULT_LANG, LANGS
 
-_AVAILABLE = launch.current().first_install or launch.current().uses_journal
+_AVAILABLE = launch.current().uses_journal
 
 
 def language_from_locale(locale: Optional[object]) -> str:

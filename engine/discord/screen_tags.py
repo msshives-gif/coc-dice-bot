@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import discord
 
+from engine.storage.generation import BARE_LIMIT
+
 
 def tag(view, screen, character_id=0, detail="", *, ctx=None):
     """Keep the random component suffix and leave stored decisions alone."""
@@ -14,11 +16,11 @@ def tag(view, screen, character_id=0, detail="", *, ctx=None):
     view.recovery_prefix = prefix
     for item in ([view] if isinstance(view, discord.ui.Modal) else view.children):
         if item.custom_id and ":" not in item.custom_id:
-            item.custom_id = (prefix + item.custom_id)[:100]
+            item.custom_id = (prefix + item.custom_id)[:BARE_LIMIT]
     return view
 
 
 def tag_form(form, parent):
     prefix = getattr(parent, "recovery_prefix", None)
     if prefix:
-        form.custom_id = (prefix + form.custom_id.split(":")[-1])[:100]
+        form.custom_id = (prefix + form.custom_id.split(":")[-1])[:BARE_LIMIT]

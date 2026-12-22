@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from engine.rolling import dice
 from tests.helpers import SeqRandom
-from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse
+from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, check_controls
 
 if HAVE_DISCORD:
     from engine.discord.bot import GameBot, register_commands
@@ -23,6 +23,7 @@ class FakeMessage:
         self.edits = []
 
     async def edit(self, **kw):
+        check_controls(kw.get("view"))
         self.edits.append(kw)
 
 

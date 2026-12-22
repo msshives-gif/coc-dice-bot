@@ -482,9 +482,11 @@ class CampaignRoster(Membership):
 
     def roster(self, actor_id: object, campaign_id: int) -> List[RosterEntry]:
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
+        # Equal join times used to follow the active-player index. Keep that
+        # order in menus and saved choices whichever index SQLite chooses.
         rows = self.conn.execute(
             "SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND status='active' "
-            "ORDER BY utc_epoch(joined_at) NULLS LAST", (int(campaign_id),)).fetchall()
+            "ORDER BY utc_epoch(joined_at) NULLS LAST, user_id", (int(campaign_id),)).fetchall()
         out = []
         for (iid,) in rows:
             p = self._participant(campaign_id, iid)

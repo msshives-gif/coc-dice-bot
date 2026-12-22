@@ -69,6 +69,8 @@ if mode != "screens":
 
 from apps.im_bot import main, commands
 from engine.discord import rolls, roll_posts
+from engine.discord.controls import bare
+from engine.storage.generation import BARE_LIMIT
 from engine.discord.bot import GameBot
 from engine.rolling import dice
 from engine.storage.connection import get_conn
@@ -111,7 +113,7 @@ def interaction(bot, user, channel, request):
 def button(view, label):
     result = [item for item in view.children if item.label == label]
     assert len(result) == 1, (label, [item.label for item in view.children])
-    assert len(result[0].custom_id) <= 100
+    assert len(bare(result[0].custom_id)) <= BARE_LIMIT
     return result[0]
 
 

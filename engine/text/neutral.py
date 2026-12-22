@@ -1,6 +1,8 @@
 """Fallback wording for shared controls, indexed by language code."""
 
 ENGLISH = {
+    "control_failed": "I couldn’t process this control. Reopen it with the original command.",
+    "control_expired": "This button predates an update and no longer works. Run the original command again.",
     "screen_channel": "Open this in the original channel.",
     "channel_unresolved": "I couldn’t check this channel. Nothing changed.",
     "reply_refused": "I couldn’t reply here. Check the result before trying again.",

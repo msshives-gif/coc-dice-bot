@@ -9,6 +9,7 @@ import unittest
 from tests.fakes import HAVE_DISCORD, set_input
 from tests import test_roll_discord as base
 from tests.test_roll_discord import ALICE, BOB, FULL, GUILD, KEEPER, LOUNGE, TABLE, FakeMessage, d100, it
+from engine.discord.controls import bare
 
 if HAVE_DISCORD:
     from engine.discord.bot import GameBot, register_commands
@@ -85,7 +86,7 @@ class OpposedRollsTests(unittest.TestCase):
         press = it(uid, message=message)
         press.type = (discord.InteractionType.modal_submit if isinstance(item, discord.ui.Modal)
                       else discord.InteractionType.component)
-        press.data = {"custom_id": item.custom_id}
+        press.data = {"custom_id": bare(item.custom_id)}
         self.arun(reply(self.bot, press))
         return press.response.calls[0][2]["view"]
 

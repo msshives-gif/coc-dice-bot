@@ -53,7 +53,7 @@ NPC sheets, handouts, session notes, spectators.
 
 ## M5 — Portability
 
-JSON export/import of an investigator; optional import of the existing Excel character sheet (opt-in, never required); printable sheet; read-only dashboard behind Discord OAuth (replacing the current scaffold).
+JSON export/import of an investigator; optional import of the existing Excel character sheet (opt-in, never required); printable sheet; read-only dashboard behind Discord OAuth.
 
 ## M6 — Operations and localisation
 

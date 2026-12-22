@@ -14,9 +14,9 @@ fix rounds): `docs/audit/`.
 - **Rules come from the book.** Before a rule is coded, documented or put in a brief, confirm it in
   the rulebook text itself and cite the page. An earlier summary, survey, note or another agent's
   reading is a pointer to where to look, never the source.
-- **Migrations.** Upstream owns `data/sql/` numbers below 100; this fork's start at 100.
-  `100_pulp.sql` has been applied to a live database: never edit it. New schema changes go in a new
-  file, 101 and up.
+- **Migrations.** Keep `data/sql/001_coc.sql` and every released migration unchanged. The first
+  filename identifies the game. Reserve 002 through 099 for `engine/schema/` and use 100 and up
+  for new game migrations. Never reuse `001_core_schema.sql`, which identifies the old database.
 - **`pulp_events` is append-only** and every Pulp action is idempotent by request id. Keep both.
 - **Secrets.** `.env` holds the bot token. Do not read, print, copy or commit it.
 - **One running copy.** The live bot runs as a service on the owner's server, not from a working
@@ -64,8 +64,7 @@ This is a hobby game bot built quickly, not critical infrastructure, so process 
   clearer or more useful, apply it everywhere it fits.
 - This fork no longer tries to stay mergeable with upstream: put code where a reader would look
   for it (`CONTRIBUTING.md`), not where it keeps upstream's files small. The remote for upstream
-  is named `upstream`; a fix from there is taken by hand, one change at a time. Migration
-  numbers below 100 remain upstream's.
+  is named `upstream`; a fix from there is taken by hand, one change at a time.
 - A rule question is settled from the owner's copy of the book, then recorded in `docs/PULP.md`
   with its page number. Readings the book does not settle are marked there as ours.
 - Accepted limits are listed in `docs/PULP.md` section 7. A newly imagined edge case goes on that

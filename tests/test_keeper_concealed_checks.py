@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 from engine.rolling import dice
-from tests.fakes import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD, check_controls
 from tests import test_roll_discord as base
 from tests.test_roll_discord import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE, d100, it
 
@@ -91,6 +91,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         press.edited = []
 
         async def edit_original_response(**kw):
+            check_controls(kw.get("view"))
             press.edited.append(kw)
         press.edit_original_response = edit_original_response
         self.arun(view.post_button.callback(press))

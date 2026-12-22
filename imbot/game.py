@@ -8,6 +8,7 @@ GAME = Game(
     variants={"im": "im_title"}, default_variant="im",
     roles={"keeper": "role_gm", "assistant": "role_assistant", "player": "role_player"},
     schema=Schema(("imbot/schema", "engine/schema")), first_install=False,
+    operations=("sheet_screens", "sheet_storage", "roll_screens"),
     load_content="imbot.content:load_content",
     commands=Commands(("apps.im_bot.commands:fate_commands",), ("apps.im_bot.commands:register",),
                       quick_answer=True),

@@ -10,9 +10,6 @@ from the code under test.
 """
 import asyncio
 import os
-import shutil
-import sqlite3
-import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -257,70 +254,6 @@ class PulpTests(Base):
         self.assertIn("warn_lore_uncommon", codes(warnings))
         self.assertIn("Lore (Dream): Lore is an uncommon skill in standard Call of Cthulhu; it needs the "
                       "Keeper's agreement.", warnings)
-
-
-# --- migration 104 ---------------------------------------------------------------------------------------
-
-class MigrationTests(unittest.TestCase):
-    def test_on_a_database_at_103_with_rows_twice_and_fresh(self):
-        from engine.storage.connection import connect
-        from engine.storage.migrate import MIGRATIONS_DIR, migrate
-        with tempfile.TemporaryDirectory() as tmp:
-            old_dir = os.path.join(tmp, "sql")
-            os.mkdir(old_dir)
-            for name in os.listdir(MIGRATIONS_DIR):
-                if name[:3].isdigit() and int(name[:3]) <= 103:
-                    shutil.copy(os.path.join(MIGRATIONS_DIR, name), old_dir)
-            from pathlib import Path
-            conn = connect(os.path.join(tmp, "db.sqlite3"))
-            try:
-                migrate(conn, Path(old_dir))
-                conn.execute("INSERT INTO investigators (owner_user_id, name, status, ruleset) "
-                             "VALUES ('1', 'Old', 'draft', 'pulp')")
-                conn.execute("INSERT INTO investigator_skills (investigator_id, skill_key, specialization, value, "
-                             "source) VALUES (1, 'lore', '', 21, 'allocation')")
-                conn.execute("INSERT INTO investigator_skill_points (investigator_id, skill_key, interest_points) "
-                             "VALUES (1, 'lore', 20)")
-                conn.commit()
-                cols = [r[1] for r in conn.execute("PRAGMA table_info(skill_defs)")]
-                before = [tuple(r) for r in conn.execute(f"SELECT {', '.join(cols)} FROM skill_defs ORDER BY key")]
-                tables = ("investigators", "investigator_skills", "investigator_skill_points",
-                          "skill_def_i18n", "skill_def_aliases")
-                old_cols = {t: ", ".join(r[1] for r in conn.execute(f"PRAGMA table_info({t})")) for t in tables}
-                others = {t: [tuple(r) for r in conn.execute(f"SELECT {old_cols[t]} FROM {t} ORDER BY rowid")]
-                          for t in tables}
-                # 105 (roll talents), 106 (the investigator revision) and 107 (the campaign made for) follow 104; the
-                # columns 104 found are unchanged
-                self.assertEqual(migrate(conn)[:6], ["104_specializations.sql", "105_roll_talents.sql",
-                                                  "106_investigator_rev.sql", "107_creation_campaign.sql", "108_one_set_of_values.sql",
-                                              "109_sanity_loss.sql"])
-                added = ("art_craft", "science", "fighting", "firearms", "custom_skill")     # 113's family rows
-                after = [tuple(r) for r in conn.execute(f"SELECT {', '.join(cols)} FROM skill_defs ORDER BY key")
-                         if r["key"] not in added]
-                ruleset = cols.index("ruleset")
-                lore_before = next(r for r in before if r[cols.index("key")] == "lore")
-                self.assertEqual(lore_before[ruleset], "pulp")
-                expected = [r if r is not lore_before else r[:ruleset] + (None,) + r[ruleset + 1:] for r in before]
-                self.assertEqual(after, expected)
-                self.assertEqual(conn.execute("SELECT COUNT(*) FROM skill_defs WHERE parent_key IS NOT NULL "
-                                              "OR spec_label IS NOT NULL").fetchone()[0], 0)
-                for t, rows in others.items():
-                    self.assertEqual([tuple(r) for r in conn.execute(f"SELECT {old_cols[t]} FROM {t} ORDER BY rowid")
-                                      ][:len(rows)], rows, t)             # later migrations only add rows
-                self.assertEqual(migrate(conn), [])                      # run again: nothing to do
-            finally:
-                conn.close()
-        conn = fresh_db()
-        try:
-            cols = {r[1] for r in conn.execute("PRAGMA table_info(skill_defs)")}
-            self.assertTrue({"parent_key", "spec_label"} <= cols)
-            self.assertIsNone(conn.execute("SELECT ruleset FROM skill_defs WHERE key='lore'").fetchone()[0])
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM skill_defs").fetchone()[0], 96)    # 113: five families
-        finally:
-            conn.close()
-
-
-# --- the English table -------------------------------------------------------------------------------
 
 
 # --- the screens and autocomplete -------------------------------------------------------------------------

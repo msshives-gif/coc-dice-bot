@@ -319,7 +319,7 @@ Then edit `.env` (it is git-ignored — never commit it):
 ```env
 DISCORD_TOKEN=your_discord_bot_token_here
 DISCORD_GUILD_ID=          # optional: a server whose old per-server command copies are cleared at start
-COC_DB_PATH=               # optional: database path (default data/coc_bot.sqlite3)
+COC_DB_PATH=               # optional: database path (default data/coc_journal.sqlite3)
 COC_DEFAULT_RULESET=       # optional: coc7e (default) or pulp, for new investigators and campaigns
 ```
 
@@ -341,22 +341,25 @@ missing.
 
 ### 5. Database
 
-The bot creates and upgrades its SQLite database automatically at start-up.
+The bot normally creates and upgrades its SQLite database at startup. If an original
+database is in the destination folder or the checkout's data folder, startup and
+`apply_sql.py` stop before creating a second game or using an unconfirmed new one.
+Follow the [switch procedure](docs/code/release.md#moving-from-the-original-database).
+For an intentionally separate new installation, set `COC_NEW_DATABASE` to the
+absolute path of its own database. The test launcher sets it for the verified test file.
 To do it by hand (for example before a deploy):
 
 ```bash
 python scripts/apply_sql.py              # or: --db path/to/file.sqlite3
 ```
 
-Migrations are versioned (`data/sql/NNN_*.sql|py`), recorded in `schema_migrations`,
-applied once each, and never drop existing data. Databases created by the old
-`apply_sql.py` upgrade in place. If an old database contains hand-made
-`characters` / `attributes` tables, migration 007 imports rows whose owner is known
-and leaves the originals untouched; assign the rest with:
+The game and engine record applied migrations together in `schema_migrations`.
 
-```bash
-python scripts/import_legacy_characters.py --owner <discord_user_id>
-```
+**Upgrading from the original database**
+
+1. Stop the bot, prevent automatic restarts and back up the original database at migration 195.
+2. For the first switch run `python scripts/copy_coc.py BACKUP data/coc_journal.sqlite3` on that final backup. A repeat switch requires `--served LAST_JOURNAL`.
+3. Check `COC_DB_PATH` before starting. Use fresh controls. Open questions close and pending announcements stay offline. See [release instructions](docs/code/release.md).
 
 ---
 
@@ -478,9 +481,8 @@ The bot speaks English and Chinese. Adding a third language is a code change, no
 the bot's own text is in `cocbot/catalogue.py` (English and Chinese for every entry), the languages
 `/language` offers are `engine/text/i18n.py::LANGS`, and skill lookup searches the languages in
 `cocbot/db/repo_skill_defs.py::SUPPORTED_LANGS`. Skill names and aliases for the new language
-go in a new migration that inserts into `skill_def_i18n` and `skill_def_aliases` (copy the shape
-of `data/sql/004_seed_i18n_en.sql`), numbered 101 or above: numbers below 100 belong to the
-original project ([AGENTS.md](AGENTS.md), "Migrations").
+go in a new migration numbered 100 or higher. Use the `skill_def_i18n` and `skill_def_aliases`
+inserts in `data/sql/001_coc.sql` as examples ([AGENTS.md](AGENTS.md), "Migrations").
 
 ---
 

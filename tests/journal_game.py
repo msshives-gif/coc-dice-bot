@@ -39,7 +39,9 @@ game = Game(
 )
 game_tests = ("check_options", "start_test", "read_result", "show_result", "offers_for", "answer")
 if using_journal:
-    game = replace(game, **{name: "__main__:" + name for name in game_tests})
+    game = replace(game, operations=("start_sheet", "copy_sheet", "forget_sheet", "make_change",
+                                    "start_test", "answer", "show_result", "check_options"),
+                   **{name: "__main__:" + name for name in game_tests})
 else:
     game = replace(game, read_values=None, rules_in_force=None, start_sheet=None,
                    copy_sheet=None, forget_sheet=None, make_change=None)
@@ -54,6 +56,7 @@ from engine.table import records as r
 from engine.table import journal as j
 from engine.table.actions import LostTransaction, preview_input, run
 from engine.table.confirmation import Button, OfferButton, fingerprint
+from engine.storage.generation import BARE_LIMIT, read_generation
 from engine.table.records import Action, Expect, Made, Need, Offer, Outcome, Request, Rules, Say, Subject, Version, Viewer
 
 USER = "537614"
@@ -358,8 +361,10 @@ def template():
     # Each test still opens its own file, including both connections in a race.
     path = root / "template.db"
     with get_conn(path) as tx:
-        assert bootstrap(tx) == ["001_pleats.sql", "002_preferences.sql", "010_journal.sql"]
+        bootstrap(tx)
+        original = read_generation(tx)
         assert bootstrap(tx) == []
+        assert read_generation(tx) == original
     person = run(path, Request("new", USER, CHANNEL, Action("start")), create).made.character
     return path.read_bytes(), person
 
@@ -553,9 +558,11 @@ class JournalTests(unittest.TestCase):
         ):
             self.assertNotEqual(fingerprint(changed), button.digest)
         largest = replace(parts, actor=str(2**64-1), channel=str(2**64-1), until=2**32-1,
-                          action=Action("rethread_pleats", self.person, 2**63-1, "interweave_fine", -2**63))
+                          action=Action("rethread_pleats", self.person, 2**63-1, "interweave_xx", -2**63))
         full = Button.shown(largest)
-        self.assertLessEqual(len(full.encode()), 100)
+        self.assertEqual(len(full.encode()), BARE_LIMIT)
+        with self.assertRaisesRegex(ValueError, "button limit"):
+            replace(full, offer=full.offer + "x").encode()
         self.assertEqual(Button.decode(full.encode()), full)
         with self.assertRaisesRegex(ValueError, "target"):
             replace(full, target=2**63).encode()
@@ -1658,7 +1665,7 @@ class ContestTests(unittest.TestCase):
             target = r.About(kind, maximum)
             offer = Offer(COST, 919, (Version(kind, maximum, maximum),), "q"*20)
             button = OfferButton.shown(target, offer)
-            self.assertLessEqual(len("z"*15 + button.encode()), 100)
+            self.assertLessEqual(len("jr:c:" + button.encode()), BARE_LIMIT)
             self.assertEqual(OfferButton.decode(button.encode()), button)
         for change in (dict(version=0), dict(key="z"*21), dict(digest=""), dict(about=r.About("test", maximum+1))):
             with self.assertRaises(ValueError):
@@ -1847,7 +1854,9 @@ if __name__ == "__main__":
         for broken, field in (
             (replace(game, schema=Schema((str(root),))), "schema.folders"),
             (replace(game, schema=Schema(folders + ("engine/schema",))), "repeats"),
-            (replace(game, commands=Commands((), ("__main__:create",))), "value_list"),
+            (replace(game, operations=("sheet_screens",)), "value_list"),
+            (replace(game, read_result=None), "read_result"),
+            (replace(game, operations=("unknown",)), "unknown journal operation"),
         ):
             with unittest.TestCase().assertRaisesRegex(SystemExit, field):
                 broken.resolve_startup()
@@ -1864,10 +1873,11 @@ if __name__ == "__main__":
         assert migrate.MIGRATIONS_DIR == root
         unittest.main(argv=[sys.argv[0]])
     else:
-        replace(game, rules_in_force=None).resolve_startup()
         with get_conn(root / "plain.db") as conn:
             assert bootstrap(conn) == ["001_pleats.sql"]
+            original = read_generation(conn)
             assert bootstrap(conn) == []
+            assert read_generation(conn) == original
             assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='receipts'").fetchall()
             (root / "100_more.sql").write_text("CREATE TABLE trims(id INTEGER)", encoding="utf8")
             assert bootstrap(conn) == ["100_more.sql"]

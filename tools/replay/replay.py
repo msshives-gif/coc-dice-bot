@@ -10,6 +10,7 @@ import sqlite3
 import sys
 import time
 from collections import Counter
+from contextlib import closing
 from importlib import import_module
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -171,6 +172,12 @@ CampaignCog = campaign_cog.CampaignCog
 KeeperCog = getattr(campaign_cog, "KeeperCog", None) or bot_module("keeper_cog").KeeperCog
 PulpCog = bot_module("pulp_cog").PulpCog
 dead_buttons = bot_module("dead_buttons")
+if (source / "engine/discord/controls.py").is_file():
+    from engine.discord import controls as wire, recovery
+    from engine.storage.generation import read_generation
+    from tests.fakes import check_controls
+else:
+    wire = None
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 try:
@@ -263,7 +270,7 @@ def clean(x):
 def snapshot(db, ids, cid, *, sheets=False):
     result = {}
     for table, in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
-        if table.startswith(("sqlite_", "skill_", "occupation", "schema_")) or table == "user_preferences":
+        if table.startswith(("sqlite_", "skill_", "occupation", "schema_")) or table in ("user_preferences", "control_generation"):
             continue
         cols = "*"
         if table == "investigators" and not sheets:
@@ -342,6 +349,8 @@ class Message(FakeMessage):
     def record(self, kind, args, kw):
         if "view" in kw:
             self.view = kw["view"]
+            if wire:
+                check_controls(self.view)
         if "embed" in kw or "embeds" in kw:
             self.embeds = kw.get("embeds") or ([kw["embed"]] if kw.get("embed") else [])
         if args or "content" in kw:
@@ -601,14 +610,13 @@ class Game:
             if fresh and restart_case:
                 await self.bot.on_ready()
             i.type = discord.InteractionType.modal_submit if key == "form" else discord.InteractionType.component
-            i.data = {"custom_id": item.custom_id, "component_type": 2}
+            i.data = {"custom_id": wire.stamped(bare_id(item.custom_id)) if wire else item.custom_id, "component_type": 2}
             if restart_case and key != "form":
                 i.data["component_type"] = item.type.value
             if msg:
                 started = getattr(self.bot, bot_attribute(self.bot, "started_at"))
                 msg.created_at = started + dt.timedelta(seconds=-1 if restart else 1)
-            if dead_buttons.answered(self.bot, i) is False:
-                await dead_buttons.reply(self.bot, i)
+            await dispatch_dead(self.bot, i)
         action = "restart" if restart else "expired"
         if restart_case:
             if not fresh:
@@ -1281,8 +1289,23 @@ async def skill_pair(g, first, second):
         await g.press(later, "go", E, feed=(2,))
 
 
+def bare_id(custom):
+    return wire.bare(custom) if wire else custom
+
+
+async def dispatch_dead(bot, interaction):
+    if wire:
+        bot.dispatch("interaction", interaction)
+        await asyncio.gather(*dead_buttons._TASKS, *recovery._TASKS)
+    elif dead_buttons.answered(bot, interaction) is False:
+        await dead_buttons.reply(bot, interaction)
+
+
 async def offline_bot(uri):
     bot = GameBot(db_path=uri)
+    if wire:
+        with closing(connect(uri)) as db:
+            wire.active = read_generation(db)
     for cog in (CampaignCog, KeeperCog, PulpCog):
         await bot.add_cog(cog(bot, uri))
     register_commands(bot)
