@@ -23,7 +23,8 @@ root = Path(sys.argv[1])
 (root / "001_pleats.sql").write_text("""
     CREATE TABLE hems (id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, fringe TEXT, trim TEXT, sewn INTEGER);
 """, encoding="utf8")
-entries = {"tucked": ("Tucked",), "sheets_value": ("Thread",)}
+entries = {"tucked": ("Tucked",), "sheets_value": ("Thread",),
+           "choose_thread": ("Pick one thread.",), "no_trim": ("No trim.",)}
 game = Game(
     key="pleats", title="Pleatworks", env_prefix="PLEAT_", env_file=str(root / "settings"),
     data_dir=str(root), db_default=str(root / "shelf.db"), first_migration="001_pleats.sql",
@@ -35,8 +36,14 @@ game = Game(
     make_change="__main__:edit", sheet_forms="__main__:forms", value_list="__main__:definitions",
     creation_state="__main__:state", finish_sheet="__main__:finish", tell="__main__:tell",
     name_of="__main__:name", sheet_view="__main__:page", restore_screen="__main__:restore",
-    sheet_storage="__main__:storage",
+    sheet_storage="__main__:storage", read_result="__main__:read_result",
 )
+rolling = sys.argv[2:] == ["rolls"]
+if rolling:
+    names = ("read_values", "resolve_subject", "suggest_subjects", "check_options",
+             "start_test", "read_result", "show_result", "offers_for", "answer")
+    game = replace(game, commands=replace(game.commands, free=("roll_screen_game:register",)),
+                   **{name: "roll_screen_game:" + name for name in names})
 choose(game)
 
 from engine.discord import announcer, channels, interactions, recovery, replies, sheets
@@ -47,10 +54,11 @@ from engine.storage.requests import prune
 from engine.table import contracts as c
 from engine.table.confirmation import Button
 from engine.table.journal import Line
-from engine.table.records import Action, Expect, Made, Need, Outcome, Rules
+from engine.table.records import Action, Expect, Made, Need, Outcome, Result, Rules
 from engine.text import neutral
 from engine.text.i18n import render
 from engine.text.preferences import language_from_locale
+import roll_screen_game
 
 USER, CHANNEL = 2**64-1, 2**64-2
 DB = str(root / "shelf.db")
@@ -185,9 +193,13 @@ def restore(tx, key, hint, viewer, place):
 def weave(call):
     draws.append(call.request)
     number = call.journal.reserve("twist", "Swirl")
-    call.journal.reading(number, call.dice(1, 43), (), ())
+    call.journal.reading(number, call.dice(1, 43), (), (), source="thrown")
     call.journal.event("thread", call.character)
     return Outcome("done")
+
+
+def read_result(tx, record, now, sides):
+    return Result(record.id, record.version, True, "woven", False, (), record.history[-1].record)
 
 
 def tell(tx, result, viewer, place):
@@ -324,7 +336,7 @@ async def refused(bot, both=False):
     assert draws.count(str(it.id)) == 1
     assert query(f"SELECT test_id FROM tests WHERE request='{it.id}'") == [(len(draws),)]
     if not both:
-        assert answer(it)[0].splitlines() == ["I couldn’t post in this channel. Only you can see test #1.",
+        assert answer(it)[0].splitlines() == ["I couldn’t post here. Here’s your private copy of roll #1.",
                                               "Hidden stitch"]
 
 
@@ -413,7 +425,7 @@ async def delivery_errors(bot, log):
         faults["tell"] = bad
         it = interaction(bot)
         result = await interactions.perform(it, Action("weave", 2), weave, public=True)
-        assert answer(it)[0] == f"Saved test #{result.tests[0]}."
+        assert answer(it)[0] == f"Saved roll #{result.tests[0]}."
         assert str(it.id) in log.seen[-1]
     faults["tell"] = "  "
     it = interaction(bot)
@@ -435,7 +447,7 @@ async def delivery_errors(bot, log):
 
         it.response.send_message = reject
         outcome = await interactions.perform(it, Action("weave", 2), weave, public=True)
-        assert answer(it)[0] == f"Saved test #{outcome.tests[0]}."
+        assert answer(it)[0] == f"Saved roll #{outcome.tests[0]}."
         assert str(it.id) in log.seen[-1]
     for bad in ("broken", "malformed"):
         faults["page"] = bad
@@ -506,7 +518,7 @@ async def decision_orders(bot, log):
     before = len(draws)
     result = await button(view, "Confirm").callback(confirmed)
     assert result.status == "done"
-    assert confirmed.response.calls == [("edit_message", (), {"content": f"Saved test #{result.tests[0]}.", "view": None})]
+    assert confirmed.response.calls == [("edit_message", (), {"content": f"Saved roll #{result.tests[0]}.", "view": None})]
     assert confirmed.followup.calls[0][0] == ("Posted stitch",)
     repeated = interaction(bot)
     assert (await button(view, "Confirm").callback(repeated)).status == "replayed"
@@ -530,7 +542,13 @@ async def decision_orders(bot, log):
     cancel.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
     cancel.response.edit_message = AsyncMock(side_effect=refused_edit)
     await button(lost, "Cancel").callback(cancel)
-    assert answer(cancel) == ("Cancelled.", None)
+    assert cancel.response.edit_message.await_count == 2
+    assert answer(cancel) == ("I couldn’t remove the buttons. Ignore the old Confirm button.", None)
+    retry = interaction(bot)
+    retry.message = cancel.message
+    retry.response.edit_message = AsyncMock(side_effect=[TimeoutError(), True])
+    await button(lost, "Cancel").callback(retry)
+    assert retry.response.edit_message.await_count == 2 and not retry.response.calls
     assert (await press(bot, lost, "Confirm"))[0] == "Cancelled." and saved() == snapshot
 
     for failure, blocked in ((refused_edit, False), (TimeoutError(), False), (refused_edit, True)):
@@ -552,7 +570,7 @@ async def decision_orders(bot, log):
         before = len(draws)
         result = await button(view, "Confirm").callback(it)
         assert result.status == "done" and len(draws) == before + 1
-        assert answer(it)[0] == f"Saved test #{result.tests[0]}." and str(it.id) in log.seen[-1]
+        assert answer(it)[0] == f"Saved roll #{result.tests[0]}." and str(it.id) in log.seen[-1]
         (args, options), = it.followup.calls
         if blocked:
             assert options["ephemeral"] and "couldn’t post" in args[0] and "Hidden stitch" in args[0]
@@ -707,13 +725,14 @@ def limits():
     for kind in ("finish", "delete", "edit", "p"*30):
         button_id = Button(kind, 2**63-1, "", -(2**63), str(USER), str(CHANNEL), 2**32-1, bytes(12), 2**32-1).encode()
         assert len(button_id) <= 100 and len("x" + button_id[1:]) <= 100
-    for locale in (discord.Locale.american_english, discord.Locale.chinese, None):
+    for locale in (discord.Locale.american_english, discord.Locale.chinese, discord.Locale.german, None):
         lang = language_from_locale(locale)
         for key, default in neutral.ENGLISH.items():
-            if key.startswith(("sheets_", "action_")):
-                expected = "Thread" if key == "sheets_value" else default.format(name="Flax", id=381, value=-4)
-                assert render(key, lang, name="Flax", id=381, value=-4) == expected
+            if key.startswith(("sheets_", "action_", "jr_")):
+                params = dict(name="Flax", id=381, value=-4, low=2, high=9)
+                expected = "Thread" if key == "sheets_value" else default.format(**params)
+                assert render(key, lang, **params) == expected
 
 
 limits()
-asyncio.run(check())
+asyncio.run(roll_screen_game.check() if rolling else check())

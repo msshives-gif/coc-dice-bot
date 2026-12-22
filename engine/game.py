@@ -11,7 +11,8 @@ _SHEETS = ("value_list", "sheet_forms", "read_values", "creation_state", "start_
            "finish_sheet", "copy_sheet", "forget_sheet", "sheet_view", "restore_screen",
            "name_of", "make_change", "tell")
 _CONTRACTS = (*_SHEETS, "sheet_storage", "rules_in_force", "suggest_subjects",
-              "resolve_subject", "announced_changes")
+              "resolve_subject", "announced_changes", "check_options", "start_test",
+              "read_result", "show_result", "offers_for", "answer")
 
 
 def is_engine_schema(folder: str) -> bool:
@@ -116,6 +117,12 @@ class Game:
     make_change: str | None = None
     tell: str | None = None
     announced_changes: str | None = None
+    check_options: str | None = None
+    start_test: str | None = None
+    read_result: str | None = None
+    show_result: str | None = None
+    offers_for: str | None = None
+    answer: str | None = None
 
     @property
     def uses_journal(self) -> bool:

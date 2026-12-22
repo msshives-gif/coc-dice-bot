@@ -7,6 +7,8 @@ from pathlib import Path
 # and the action runner checks revisions and receipts without a stored question.
 JOURNAL_CONTROLS = {
     ("engine/discord/interactions.py", "Decision"),
+    ("engine/discord/roll_posts.py", "Controls"),
+    ("engine/discord/rolls.py", "Input"),
     ("engine/discord/sheets.py", "Controls"),
     ("engine/discord/sheets.py", "SheetForm"),
 }

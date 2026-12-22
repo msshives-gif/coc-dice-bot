@@ -5,7 +5,7 @@ import asyncio
 
 import discord
 
-from engine.discord import announcer, replies, sheets
+from engine.discord import announcer, replies, roll_posts, rolls, sheets
 from engine.discord.interactions import cancel, perform
 from engine.table.confirmation import Button
 from engine.table.contracts import Change
@@ -45,6 +45,8 @@ async def _decision(it, custom):
         return await _gone(it)
     if custom.startswith("x:"):
         return await cancel(it, button)
+    if button.kind in ("start_test", "answer", "answer_p"):
+        return await rolls.recover(it, button)
     if button.target and not button.offer and button.number is None:
         if button.kind == "finish":
             return await sheets.finish(it, button.target, confirm=button)
@@ -77,7 +79,14 @@ def catch(bot, it):
     custom = (it.data or {}).get("custom_id", "")
     if _live(bot, it, custom):
         return True
-    if custom.startswith(tuple(f"screen:j{key}:" for key in sheets.SCREENS)):
+    if custom.startswith(roll_posts.PREFIX):
+        if kind is discord.InteractionType.component and it.data.get("component_type") == 2:
+            handler = _recover(it, rolls.press, custom)
+        else:
+            handler = _recover(it, _gone)
+    elif kind is discord.InteractionType.modal_submit and custom.startswith(rolls.FORM):
+        handler = _recover(it, rolls.recover)
+    elif custom.startswith(tuple(f"screen:j{key}:" for key in sheets.SCREENS)):
         handler = _recover(it, sheets.restore, custom)
     elif kind is discord.InteractionType.component and custom.startswith(("c:", "x:")):
         handler = _recover(it, _decision, custom)

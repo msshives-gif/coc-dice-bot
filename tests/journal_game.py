@@ -1,12 +1,14 @@
 """The Pleatworks fixture. Run in isolation through test_journal."""
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import FrozenInstanceError, replace
+from functools import lru_cache
 import json
 from pathlib import Path
 import sqlite3
 import sys
-from threading import Event
+from threading import Barrier, Event
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 for package in ("discord", "cocbot", "apps"):
@@ -35,19 +37,23 @@ game = Game(
     start_sheet="__main__:start", copy_sheet="__main__:copy", forget_sheet="__main__:forget",
     make_change="__main__:edit",
 )
-if not using_journal:
+game_tests = ("check_options", "start_test", "read_result", "show_result", "offers_for", "answer")
+if using_journal:
+    game = replace(game, **{name: "__main__:" + name for name in game_tests})
+else:
     game = replace(game, read_values=None, rules_in_force=None, start_sheet=None,
                    copy_sheet=None, forget_sheet=None, make_change=None)
 choose(game)
 
 from engine.bootstrap import bootstrap
 from engine.storage import migrate
-from engine.storage.connection import get_conn, using_connection
+from engine.storage.connection import connect, get_conn, using_connection
 from engine.storage.one_tx import one_tx
-from engine.table import contracts as sheets
+from engine.table import actions, contracts as sheets, results
+from engine.table import records as r
 from engine.table import journal as j
 from engine.table.actions import LostTransaction, preview_input, run
-from engine.table.confirmation import Button, fingerprint
+from engine.table.confirmation import Button, OfferButton, fingerprint
 from engine.table.records import Action, Expect, Made, Need, Offer, Outcome, Request, Rules, Say, Subject, Version, Viewer
 
 USER = "537614"
@@ -57,6 +63,7 @@ COST = ({"frills": -1},)
 
 def install(conn, path):
     conn.execute("PRAGMA synchronous = OFF")
+    conn.execute("PRAGMA journal_mode = MEMORY")
     conn.create_function("tally", 0, lambda: conn.execute("SELECT sum(frills) FROM spools").fetchone()[0])
 
 
@@ -73,6 +80,13 @@ def rules(tx, campaign, character):
 
 
 def values(tx, character, keys, viewer, place, purpose):
+    if path := faults.get("opening"):
+        with get_conn(path) as borrowed:
+            assert tx is borrowed
+        tx.execute("UPDATE spools SET note='opening'")
+    if faults.get("write_on_read"):
+        tx.execute("UPDATE spools SET note='cached'")
+        faults["order"].append("values")
     revision, frills, note = tx.execute("""
         SELECT revision, frills, note FROM characters JOIN spools ON spools.owner=character_id
         WHERE character_id=?
@@ -91,7 +105,7 @@ def start(call, name, variant):
     if name == "Batiste":
         call.journal.event("open", call.character)
         test = call.journal.reserve("width", "Bolt")
-        call.journal.reading(test, call.dice(1, 43), (), ())
+        call.journal.reading(test, call.dice(1, 43), (), (), source="thrown")
     return Outcome("done")
 
 
@@ -145,7 +159,7 @@ def pleat(call, fault=None, points=1):
     if fault == "empty":
         return Outcome("done")
     if fault == "late":
-        log.reading(test, {}, COST, (1,))
+        log.reading(test, {}, COST, (1,), source="chosen", chosen=9)
     if fault == "standalone":
         events = (pay(call, None, None),)
     elif fault == "one debit":
@@ -169,7 +183,7 @@ def pleat(call, fault=None, points=1):
         price = COST * 2
     elif fault == "borrow":
         price, events = COST, (call.action.number,)
-    log.reading(test, {"ridges": call.dice(1, 43)}, price, events)
+    log.reading(test, {"ridges": call.dice(1, 43)}, price, events, source="thrown")
     if fault == "twice":
         log.adjust(test, {}, (), ())
     return Outcome("done", redraw=(f"test:{test}",), say=(Say("snip", "channel"),))
@@ -179,18 +193,189 @@ def create(call):
     return sheets.start_sheet(call, "Taffeta", "tucked", limit=2)
 
 
+SELVEDGE = Subject("weft", "scallop", "Scallop", 23, {})
+GUEST = "923745"
+WINDOW = 83
+faults = {}
+starts = []
+
+
+def check_options():
+    return (r.Option("stiffen", "Stiffen", "toggle", False, conflicts=("lace",)),
+            r.Option("lace", "Lace", "number", None, range=(1, 43)))
+
+
+def _balance(call):
+    return call.tx.execute("SELECT frills FROM spools WHERE owner=?", (call.character,)).fetchone()[0]
+
+
+def start_test(call, subject, options, contest, replaces):
+    starts.append(call.request)
+    lace = options.get("lace")
+    cost = COST if lace or options.get("stiffen") else ()
+    if (subject.kind != "weft" or (lace and options.get("stiffen"))
+            or (cost and (not call.character or not _balance(call)))):
+        return Outcome("refused", "snag")
+    reasons = tuple(k for k, needed in (("seal", subject.restriction), ("lace", lace)) if needed)
+    if reasons and not call.confirmed and not faults.get("skip_confirm"):
+        return Outcome("needs", need=Need(reasons, "Seal?", dict(options), cost, subject))
+    n = call.journal.reserve(subject.key, subject.label, replaces=replaces)
+    payments = (pay(call, n, 1),) if cost else ()
+    if faults.get("snag"):
+        assert payments and call.tx.execute("SELECT 1 FROM events WHERE event_id=?", payments).fetchone()
+        assert _balance(call) == 36
+        raise RuntimeError("Broken shuttle")
+    face = lace or call.dice(1, 43)[0]
+    call.journal.reading(n, dict(width=subject.value, face=face, stiff=bool(options.get("stiffen"))),
+                         cost, payments, source="chosen" if lace else "thrown", chosen=lace)
+    if contest == "open":
+        if not faults.get("omit"):
+            call.journal.open_contest(n, call.now + 47)
+    elif contest is not None and not faults.get("omit"):
+        if faults.get("wrong"):
+            contest += 1
+        if faults.get("twice"):
+            call.journal.answer_contest(contest, n)
+            n = call.journal.reserve(subject.key, subject.label)
+            call.journal.reading(n, {}, (), (), source="thrown")
+        if call.journal.answer_contest(contest, n) != 2:
+            raise AssertionError("Answer version missing")
+    return Outcome("done")
+
+
+def read_result(tx, record, now, sides):
+    if faults.get("write_on_read"):
+        tx.execute("UPDATE spools SET frills=37")
+        faults["order"].append("result")
+    if "evaluations" in faults:
+        faults["evaluations"].append((type(record).__name__, record.id, record.version))
+    if isinstance(record, r.Test):
+        if faults.get("lost"):
+            raise results.Unreadable(record.id)
+        if "width" not in record.history[0].record:
+            return r.Result(record.id, record.version, True, "pleat", False, (), None)
+        assert sides == (None, None)
+        if faults.get("partial") == "test":
+            return {"word": "spiral"}
+        width = record.history[0].record["width"]
+        extra = int(record.history[0].record["stiff"])
+        for item in record.history:
+            if item.kind == "adjust":
+                extra += item.record.get("lift", 0)
+            else:
+                face = item.record["face"]
+                pledged = item.source == "chosen"
+        score = face % 17 + extra
+        passed = score >= 11
+        result = r.Result(record.id, record.version, passed, "frayed" if not passed else "smooth",
+                          not passed, (), dict(width=width, score=score, face=face, pledged=pledged))
+        return replace(result, **faults.get("result", {}))
+    if faults.get("partial") in ("contest", record.state):
+        return {"state": record.state}
+    assert all(s.counts_as_failed == (not s.passed) for s in sides if s)
+    names = ("first", "second")
+    promised = tuple(name for name, side in zip(names, sides) if side and side.detail["pledged"])
+    winner = by = margin = None
+    if sides[1]:
+        left, right = (item.detail for item in sides)
+        if len(promised) == 1:
+            winner, by = promised[0], "lace"
+        elif left["score"] != right["score"]:
+            winner, by = names[left["score"] < right["score"]], "ridge"
+        elif left["width"] != right["width"]:
+            winner, by = names[left["width"] > right["width"]], "narrow"
+        else:
+            winner, by = "gm", "tie"
+        if winner != "gm":
+            margin = sides[names.index(winner)].detail["score"]
+    result = r.Comparison(record.id, record.state, record.version, record.until, sides, promised, winner, by, margin)
+    return replace(result, **faults.get("comparison", {}))
+
+
+def show_result(tx, position, viewer, place, size):
+    if faults.get("write_on_read"):
+        tx.execute("UPDATE spools SET note='display'")
+    result = position.result
+    side = result if isinstance(result, r.Result) else result.sides[0]
+    fields = tuple((test.label, str(test.history[0].record["face"])) for test in position.histories)
+    return r.Display("Textile", 837, (side.word, size, place, str(position.now)), fields, f"Swatch #{side.test}")
+
+
+def offers_for(tx, position, viewer, place, now):
+    assert not faults.get("no_quote"), "Stale versions must stop before a fresh quote"
+    reads = position.reads
+    if not position.test:
+        invite = Offer((), position.contest.until, reads, "answer", "Weave", "anyone")
+        return (replace(invite, **faults.get("invite", {})),)
+    end = position.last_roll_or_choice_at + WINDOW
+    if faults.get("drop"):
+        reads = reads[:-1]
+    if faults.get("extra"):
+        reads += (Version("rules", 1, 47),)
+    if faults.get("history"):
+        return ()
+    test = position.test
+    options = []
+    if not position.result.detail["pledged"]:
+        options.append(Offer((), end, reads, "turn", "Turn", "roller"))
+    balance = tx.execute("SELECT frills FROM spools WHERE owner=?", (test.character,)).fetchone()
+    if faults.get("force") or (balance and balance[0]):
+        lift = Offer(() if faults.get("free") else COST, end, reads, "lift", "Lift")
+        options.append(replace(lift, **faults.get("lift", {})))
+        if faults.get("duplicate"):
+            options.append(replace(lift, price=({"loops": -1},)))
+        if position.result.counts_as_failed and sum(e.source == "thrown" for e in test.history) == 1:
+            options.append(Offer(COST, end, reads, "recast", "Recast"))
+        options.append(Offer(COST, end, reads, "lace", "Lace", confirm=True, number=True))
+    return tuple(options)
+
+
+def answer(call, about, key, typed):
+    test = about.id
+    version = j.version_of(call.tx, test)
+    if key == "lace" and not call.confirmed and not faults.get("skip_confirm"):
+        return Outcome("needs", need=Need(("lace",), "Lace?", {"frills": _balance(call)}, COST))
+    payment = () if key == "turn" else (pay(call, test, version + 1, causes=(Version("test", test, version),)),)
+    if key == "lift":
+        call.journal.adjust(test, {"lift": 1}, COST, payment)
+    else:
+        old = results.position(call.tx, about, call.now).test
+        prior = next(e for e in reversed(old.history) if e.kind == "reading")
+        if key == "turn":
+            call.journal.reading(test, {"face": 44 - prior.record["face"]}, (), (),
+                                 source="same", rereads=prior.version)
+        elif key == "lace":
+            if faults.get("throw_lace"):
+                call.dice(1, 43)
+            call.journal.reading(test, {"face": typed.number}, COST, payment, source="chosen", chosen=typed.number)
+        else:
+            call.journal.reading(test, {"face": call.dice(1, 43)[0]}, COST, payment, source="thrown")
+    return Outcome("done")
+
+
+@lru_cache(maxsize=1)
+def template():
+    # Each test still opens its own file, including both connections in a race.
+    path = root / "template.db"
+    with get_conn(path) as tx:
+        assert bootstrap(tx) == ["001_pleats.sql", "002_preferences.sql", "010_journal.sql"]
+        assert bootstrap(tx) == []
+    person = run(path, Request("new", USER, CHANNEL, Action("start")), create).made.character
+    return path.read_bytes(), person
+
+
 class JournalTests(unittest.TestCase):
     def setUp(self):
+        faults.clear()
         self.db = root / (self._testMethodName + ".db")
-        with get_conn(self.db) as tx:
-            self.assertEqual(bootstrap(tx), ["001_pleats.sql", "002_preferences.sql", "010_journal.sql"])
-            self.assertEqual(bootstrap(tx), [])
-        self.person = run(self.db, Request("new", USER, CHANNEL, Action("start")), create).made.character
+        data, self.person = template()
+        self.db.write_bytes(data)
+        self.reader = connect(self.db)
+        self.addCleanup(self.reader.close)
         self.req = Request("stitch", USER, CHANNEL, Action("pleat", self.person))
 
     def rows(self, sql, *params):
-        with get_conn(self.db) as tx:
-            return [tuple(row) for row in tx.execute(sql, params)]
+        return [tuple(row) for row in self.reader.execute(sql, params)]
 
     def test_invariants(self):
         for fault, error in (("empty", j.MissingReading), ("early", j.MissingReading),
@@ -492,7 +677,8 @@ class JournalTests(unittest.TestCase):
         req = Request("alter", USER, CHANNEL, replace(typed, test=first, offer="pin"),
                       Expect((Version("test", first, 1),)))
         for wrong in (replace(req, channel="886"), replace(req, actor="444")):
-            self.assertEqual(run(self.db, wrong, self.fail, quote=free).why, "unavailable")
+            self.assertEqual(run(self.db, wrong, self.fail, quote=free).why,
+                             "channel" if wrong.channel != CHANNEL else "unavailable")
         other, = run(self.db, replace(self.req, request="own"), pleat).tests
 
         def cross(call):
@@ -522,7 +708,7 @@ class JournalTests(unittest.TestCase):
         def substitute(call):
             new = call.journal.reserve("dart", "Panel", replaces=test)
             event = pay(call, new, 1)
-            call.journal.reading(new, call.dice(1, 43), COST, (event,))
+            call.journal.reading(new, call.dice(1, 43), COST, (event,), source="thrown")
             return Outcome("done")
 
         with self.assertRaises(j.MissingOffer):
@@ -539,6 +725,42 @@ class JournalTests(unittest.TestCase):
         external = Request("frame", USER, CHANNEL, Action("lock", self.person, offer="tie"), Expect((ref,)))
         self.assertEqual(run(self.db, external, lambda c: Outcome("done"), lookup=lambda *args: 3,
                              quote=free).status, "done")
+
+    def test_read_isolation(self):
+        test, = run(self.db, self.req, lambda call: pleat(call, points=0)).tests
+        ref = Version("frame", 916, 4)
+        req = self.offer(test)
+        req = replace(req, expect=Expect((*req.expect.versions, ref)))
+        faults["opening"] = self.db
+
+        def lookup(tx, kind, number):
+            self.assertEqual((kind, number), ("frame", 916))
+            tx.execute("UPDATE spools SET frills=99")
+            return 4
+
+        def quote(ctx):
+            with get_conn(self.db) as borrowed:
+                self.assertIs(ctx.tx, borrowed)
+            ctx.tx.execute("UPDATE spools SET note='quote'")
+            return free(ctx)
+
+        def write(call):
+            self.assertEqual(tuple(call.tx.execute("SELECT frills,note FROM spools").fetchone()), (37, None))
+            return self.unpaid(call)
+
+        result = run(self.db, req, write, lookup=lookup, quote=quote)
+        self.assertEqual(result.status, "done")
+        self.assertEqual(self.rows("SELECT frills, note FROM spools"), [(37, None)])
+
+    def test_quoted_terms(self):
+        test, = run(self.db, self.req, pleat).tests
+        req = self.offer(test)
+        missing = run(self.db, req, self.fail, quote=lambda ctx: replace(free(ctx), number=True))
+        self.assertEqual(missing.why, "number")
+        selector = replace(req, action=replace(req.action, offer="answer"))
+        with self.assertRaisesRegex(ValueError, "price"):
+            run(self.db, selector, self.fail, quote=lambda ctx: replace(priced(ctx), key="answer"))
+        self.assertEqual(self.rows("SELECT version FROM test_versions"), [(1,)])
 
     def test_deadlines(self):
         ordinary = replace(self.req, expect=Expect(until=718))
@@ -644,6 +866,15 @@ class JournalTests(unittest.TestCase):
         def check_dice(ctx):
             return preview_input(ctx, lambda c: c.dice(1, 43) and ask(c), Expect())
 
+        def caught(call):
+            with self.assertRaises(j.MissingReading):
+                call.journal.adjust(928, {}, (), ())
+            return ask(call)
+
+        with self.assertRaisesRegex(j.JournalError, "failed during preview"):
+            confirm(lambda ctx: preview_input(ctx, caught, Expect()))
+        self.assertFalse(self.rows("SELECT * FROM receipts WHERE request='accept'"))
+
         with self.assertRaisesRegex(j.JournalError, "cannot roll"):
             confirm(check_dice)
 
@@ -693,7 +924,10 @@ class JournalTests(unittest.TestCase):
                 log.start("Felt", "tucked", 7)
             return pleat(call)
 
-        run(self.db, self.req, writer)
+        with self.assertRaises(j.JournalError):
+            run(self.db, self.req, writer)
+        self.assertFalse(self.rows("SELECT * FROM tests"))
+        run(self.db, self.req, pleat)
         for table in ("tests", "test_versions", "events"):
             self.assertEqual(self.rows("SELECT request FROM " + table), [("stitch",)])
 
@@ -716,7 +950,7 @@ class JournalTests(unittest.TestCase):
             number = call.journal.reserve("edge", "Edge", replaces=test) if substitute else test
             version = 1 if substitute else 2
             payment = pay(call, number, version)
-            call.journal.reading(number, {}, COST, (payment,))
+            call.journal.reading(number, {}, COST, (payment,), source="chosen", chosen=7)
             pay(call, None, None)
             return Outcome("done")
 
@@ -765,10 +999,832 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(len(actual.tests), 1)
 
 
+class ContestTests(unittest.TestCase):
+    rows = JournalTests.rows
+
+    def setUp(self):
+        JournalTests.setUp(self)
+        starts.clear()
+        self.guest = run(self.db, Request("other", GUEST, CHANNEL, Action("start")), create).made.character
+        self.a = Viewer(USER, self.person)
+        self.b = Viewer(GUEST, self.guest)
+        self.draws = []
+
+    def request(self, name, viewer, channel=CHANNEL):
+        return Request(name, viewer.user, channel, Action("weave", viewer.character,
+                       typed_name=None if viewer.character else "Filament"))
+
+    def dice(self, face):
+        def throw(count, sides):
+            self.draws.append((count, sides, face))
+            return [face]
+        return throw
+
+    def start(self, name, viewer, face, contest="open", now=801, subject=SELVEDGE, **options):
+        return actions.start_test(self.db, self.request(name, viewer), subject, options,
+                                  contest=contest, clock=lambda: now, dice=self.dice(face))
+
+    def open(self, face=12, name="first", viewer=None):
+        result = self.start(name, viewer or self.a, face)
+        return r.About("contest", result.contests[0]), r.About("test", result.tests[0])
+
+    def state(self, about, now=812):
+        return results.read_result(self.reader, about, now)
+
+    def offers(self, about, viewer, now=812, channel=CHANNEL):
+        return {o.key: o for o in results.offers_for(self.reader, about, viewer, "channel", now, channel)}
+
+    def press(self, name, viewer, about, offer, now=813, face=16, typed=None, confirm=None):
+        return actions.answer(self.db, self.request(name, viewer), about, offer, typed or r.Answer(),
+                              clock=lambda: now, dice=self.dice(face), confirm=confirm)
+
+    def test_precedence(self):
+        match, first = self.open()
+        invitation = self.offers(match, self.b)["answer"]
+        self.assertEqual(self.offers(match, self.a), {})
+        self.assertEqual(self.offers(match, self.b, channel="away"), {})
+        self.assertEqual(self.offers(first, self.b), {})
+        self.assertEqual(self.offers(first, self.a, channel="away"), {})
+        initial = self.state(match)
+        self.assertEqual((initial.state, initial.until, initial.version), ("open", 848, 1))
+        self.assertEqual(initial.sides, (self.state(first), None))
+        self.assertEqual((initial.promised, initial.winner, initial.by, initial.margin), ((), None, None, None))
+        stale = replace(invitation, reads=(Version("contest", match.id, 9),))
+        req = self.request("second", self.b)
+
+        def respond(request=req, offer=invitation, now=812, **options):
+            return actions.answer(self.db, request, match, offer, r.Answer(SELVEDGE, options),
+                                  clock=lambda: now, dice=self.dice(15))
+
+        away = replace(req, channel="elsewhere")
+        foreign = self.request("intruder", Viewer(GUEST, self.person))
+        own = self.request("self", self.a)
+        self.assertEqual(actions.start_test(self.db, away, SELVEDGE, {}, contest=942).why, "not_found")
+        for wrong, reason in ((away, "channel"), (foreign, "sheet")):
+            self.assertEqual(respond(wrong, stale, 849).why, reason)
+        self.assertEqual(respond(own, stale, 849).why, "starter")
+        self.assertEqual(respond(offer=stale, now=849).why, "expired")
+        old = respond(offer=stale)
+        self.assertEqual((old.why, old.current), ("out_of_date", initial))
+        self.assertEqual(respond(offer=replace(stale, reads=())).why, "out_of_date")
+        with get_conn(self.db) as tx, tx:
+            tx.execute("UPDATE contests SET may='unrecognized'")
+        self.assertFalse(self.offers(match, self.b))
+        self.assertEqual(respond().why, "unavailable")
+        with get_conn(self.db) as tx, tx:
+            tx.execute("UPDATE contests SET may='others'")
+        self.assertEqual(starts, ["first"])
+        self.assertEqual(respond(lace=7, stiffen=True).why, "snag")
+        self.assertEqual(respond(lace=7).status, "needs")
+        self.assertEqual(len(self.draws), 1)
+        paid = respond(now=848, stiffen=True)
+        self.assertEqual((paid.status, paid.contests), ("done", (match.id,)))
+        self.assertEqual(respond(now=999, stiffen=True).status, "replayed")
+        self.assertEqual(self.rows("SELECT count(*) FROM events"), [(1,)])
+        self.assertEqual(self.rows("SELECT count(*) FROM receipts WHERE request='second'"), [(1,)])
+        reads, = self.rows("SELECT reads FROM events WHERE request='second'")
+        self.assertEqual(json.loads(reads[0]), [dict(kind="contest", id=match.id, version=1)])
+        self.assertEqual(self.offers(match, self.b), {})
+        for wrong, reason in ((away, "channel"), (foreign, "sheet")):
+            result = respond(replace(wrong, request="private"))
+            self.assertEqual((result.why, result.current, result.tests, result.contests),
+                             (reason, None, (), ()))
+        for request in (own, replace(req, request="late")):
+            already = respond(request, stale, 999)
+            self.assertEqual((already.why, already.current), ("already_answered", self.state(match)))
+        self.assertEqual(len(self.draws), 2)
+        self.assertEqual(self.rows("SELECT contest_id FROM tests"), [(match.id,), (match.id,)])
+        self.assertEqual(self.rows("SELECT state, version FROM contests"), [("answered", 2)])
+        self.assertEqual(self.state(match).sides[1].test, paid.tests[0])
+        self.assertTrue(results.note_post(self.db, match.id, first.id, CHANNEL, "738"))
+        self.assertFalse(results.note_post(self.db, None, first.id, CHANNEL, "923"))
+        self.assertTrue(results.note_post(self.db, match.id, paid.tests[0], CHANNEL, "952"))
+        self.assertFalse(results.note_post(self.db, match.id, first.id, "away", "123"))
+        self.assertFalse(results.note_post(self.db, match.id, 742, CHANNEL, "123"))
+        self.assertEqual(self.rows("SELECT first_post, second_post, version FROM contests"), [("738", "952", 2)])
+
+    def test_direct_and_rollback(self):
+        match, first = self.open()
+        req = self.request("second", self.b)
+
+        def direct(request=req, now=822):
+            return actions.start_test(self.db, request, SELVEDGE, {"stiffen": True}, contest=match.id,
+                                      clock=lambda: now, dice=self.dice(11))
+
+        self.assertEqual(direct(replace(req, channel="away")).why, "channel")
+        self.assertEqual(direct(self.request("starter", self.a)).why, "starter")
+        self.assertEqual(direct(now=849).why, "expired")
+        self.assertEqual(direct(replace(req, expect=Expect((Version("contest", match.id, 8),)))).why, "out_of_date")
+        self.assertEqual(direct(replace(req, expect=Expect((Version("sheet", self.guest, 9),)))).why, "out_of_date")
+        self.assertEqual(starts, ["first"])
+        for fault, error in (("snag", RuntimeError), ("omit", j.InvalidContest),
+                             ("wrong", j.InvalidContest), ("twice", j.TooLate)):
+            faults[fault] = True
+            with self.subTest(fault=fault), self.assertRaises(error) as caught:
+                direct()
+            self.assertIs(type(caught.exception), error)
+            faults.clear()
+            self.assertEqual(self.rows("SELECT test_id FROM tests"), [(first.id,)])
+            self.assertEqual(self.rows("SELECT frills FROM spools WHERE owner=?", self.guest), [(37,)])
+            self.assertEqual(self.rows("SELECT version, second_test_id FROM contests"), [(1, None)])
+            self.assertFalse(self.rows("SELECT * FROM events"))
+        faults["omit"] = True
+        with self.assertRaises(j.InvalidContest):
+            self.start("omit", self.a, 15)
+        faults.clear()
+        # SQLite can also decline the update without raising an exception.
+        with get_conn(self.db) as tx, tx:
+            tx.execute("CREATE TRIGGER skip BEFORE UPDATE ON contests BEGIN SELECT RAISE(IGNORE); END")
+        with self.assertRaises(j.TooLate):
+            direct()
+        with get_conn(self.db) as tx, tx:
+            tx.execute("DROP TRIGGER skip")
+            tx.execute("CREATE TRIGGER halt BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT, 'halt'); END")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "halt"):
+            direct()
+        with get_conn(self.db) as tx, tx:
+            tx.execute("DROP TRIGGER halt")
+        self.assertEqual(self.rows("SELECT state, version, second_test_id FROM contests"), [("open", 1, None)])
+        self.assertEqual(self.rows("SELECT test_id FROM tests"), [(first.id,)])
+        self.assertEqual(self.rows("SELECT frills FROM spools WHERE owner=?", self.guest), [(37,)])
+        self.assertFalse(self.rows("SELECT * FROM events"))
+        self.assertEqual(direct().status, "done")
+        self.assertEqual(direct(replace(req, request="again")).why, "already_answered")
+
+    def test_competing_answers_and_presses(self):
+        match, first = self.open()
+        invitation = self.offers(match, self.b)["answer"]
+        barrier = Barrier(2, timeout=5)
+
+        def compete(i):
+            barrier.wait()
+            if i:
+                return self.start("direct", self.b, 15, match.id, now=812, stiffen=True)
+            return self.press("button", self.b, match, invitation, 812, 15, r.Answer(SELVEDGE, {"stiffen": True}))
+
+        with ThreadPoolExecutor(2) as workers:
+            pair = list(workers.map(compete, range(2)))
+            done, refused = sorted(pair, key=lambda v: v.status)
+            self.assertEqual((done.status, refused.why), ("done", "already_answered"))
+            self.assertEqual(refused.current, self.state(match))
+            self.assertEqual(len(self.draws), 2)
+            self.assertEqual(self.rows("SELECT frills FROM spools WHERE owner=?", self.guest), [(36,)])
+            second = r.About("test", done.tests[0])
+            sides = [(self.a, first), (self.b, second)]
+            offers = [self.offers(t, v)["lift"] for v, t in sides]
+            required = {Version("test", first.id, 1), Version("test", second.id, 1),
+                        Version("contest", match.id, 2)}
+            for offer in offers:
+                self.assertEqual(set(offer.reads), required)
+            faults["drop"] = True
+            self.assertFalse(self.offers(first, self.a))
+            faults.clear()
+
+            def change(i):
+                barrier.wait()
+                viewer, test = sides[i]
+                return self.press(f"change{i}", viewer, test, offers[i])
+
+            done, refused = sorted(workers.map(change, range(2)), key=lambda v: v.status)
+        self.assertEqual((done.status, refused.why), ("done", "out_of_date"))
+        self.assertEqual(refused.current, self.state(match))
+        self.assertEqual(self.rows("SELECT count(*) FROM events"), [(2,)])
+        reads, = self.rows("SELECT reads FROM events WHERE event_id=?", done.events[0])[0]
+        self.assertEqual({Version(**v) for v in json.loads(reads)}, required)
+        self.assertFalse(self.state(first).closed or self.state(second).closed)
+
+
+    def test_verdict(self):
+        with get_conn(self.db) as tx:
+            self.assertEqual(sheets.check_options()[0].conflicts, ("lace",))
+            missing = results.read_result(tx, r.About("test", 761), 812)
+            self.assertEqual((missing.passed, missing.word, missing.version, missing.detail),
+                             ("waiting", "unknown", None, None))
+            self.assertTrue(missing.closed)
+        unknown = r.About("contest", 761)
+        self.assertEqual(self.state(unknown), r.Comparison(761, "unknown", None, None, (None, None), (), None, None, None))
+        self.assertFalse(self.offers(unknown, self.b))
+        for name, left, right, width, winner, by, margin in (
+                ("frayed", 9, 7, 23, "first", "ridge", 9),
+                ("narrow", 14, 14, 21, "second", "narrow", 14),
+                ("even", 13, 13, 23, "gm", "tie", None)):
+            match, first = self.open(left, name)
+            other = self.start(name+"b", self.b, right, match.id, subject=replace(SELVEDGE, value=width))
+            second = r.About("test", other.tests[0])
+            result = self.state(match, 999)
+            self.assertEqual((result.state, result.version, result.until, result.promised), ("answered", 2, 848, ()))
+            self.assertEqual((result.winner, result.by, result.margin), (winner, by, margin))
+            self.assertEqual(result.sides, (self.state(first), self.state(second)))
+            self.assertEqual(result.sides[0].passed, name != "frayed")
+            self.assertEqual(result.sides[0].counts_as_failed, name != "even")
+            self.assertEqual(result.sides[1].counts_as_failed, name == "frayed")
+            self.assertEqual(self.rows("SELECT count(*) FROM events"), [(0,)])
+            with get_conn(self.db) as tx:
+                display = sheets.show_result(tx, results.position(tx, match, 999), self.a, "private", "full")
+                self.assertEqual(display.footer, f"Swatch #{first.id}")
+                self.assertEqual(display.lines[-1], "999")
+                self.assertEqual(display.fields, (("Scallop", str(left)), ("Scallop", str(right))))
+        for part in ("test", "contest"):
+            faults["partial"] = part
+            with self.assertRaises(results.InvalidResult):
+                self.state(match)
+        faults.clear()
+        for broken in (dict(sides=(None, None)), dict(state="open"), dict(version=7),
+                       dict(margin=1), dict(winner=None), dict(promised=("mystery",)),
+                       dict(winner="first", by="tie", margin=7)):
+            faults["comparison"] = broken
+            with self.assertRaises(results.InvalidResult):
+                self.state(match)
+        faults.clear()
+        faults["lost"] = True
+        self.assertEqual(self.state(match).state, "unknown")
+        self.assertTrue(self.state(first).closed)
+        self.assertFalse(self.offers(first, self.a))
+
+    def test_promises_and_stale_confirmations(self):
+        match, first = self.open()
+        invite = self.offers(match, self.b)["answer"]
+        lace = self.offers(first, self.a)["lace"]
+        choice = r.Answer(number=8)
+        ask = self.press("ask", self.a, first, lace, typed=choice)
+        self.assertEqual(ask.status, "needs")
+        self.assertEqual(ask.confirmation.until, 884)
+        seal = Button.shown(ask.confirmation)
+        for name, expected in (("accept", "done"), ("accept", "replayed"), ("repeat", "replayed")):
+            result = self.press(name, self.a, first, lace, 815, typed=choice, confirm=seal)
+            self.assertEqual(result.status, expected)
+        self.assertEqual(len(self.draws), 1)
+        self.assertEqual(self.rows("SELECT frills FROM spools WHERE owner=?", self.person), [(36,)])
+        self.assertEqual(self.rows("SELECT last_roll_or_choice_at FROM tests"), [(815,)])
+        self.assertEqual(self.state(match, 818).promised, ("first",))
+        self.assertNotIn("turn", self.offers(first, self.a, 818))
+        self.assertEqual(self.state(match, 818).until, 848)
+        other = self.press("guest", self.b, match, invite, 826, 16, r.Answer(SELVEDGE))
+        second = r.About("test", other.tests[0])
+        one = self.state(match, 827)
+        self.assertEqual((one.winner, one.by, one.promised), ("first", "lace", ("first",)))
+        self.assertTrue(one.sides[1].passed and one.sides[1].counts_as_failed)
+        other_lace = self.offers(second, self.b, 827)["lace"]
+
+        def decide(name, button=None, offer=other_lace):
+            return self.press(name, self.b, second, offer, 832, typed=r.Answer(number=15), confirm=button)
+
+        stale = Button.shown(decide("choose").confirmation)
+        self.press("lift", self.a, first, self.offers(first, self.a, 829)["lift"], 831)
+        self.assertEqual(self.state(match).winner, "first")
+        faults["no_quote"] = True
+        old = decide("old", stale)
+        faults.clear()
+        self.assertEqual((old.why, old.current), ("out_of_date", self.state(match)))
+        latest = self.offers(second, self.b, 832)["lace"]
+        other_prompt = Button.shown(decide("another", offer=latest).confirmation)
+        self.start("elsewhere", self.b, 14, None, 832, stiffen=True)
+        changed = decide("changed", other_prompt, latest)
+        self.assertEqual((changed.status, changed.why, changed.current),
+                         ("refused", "out_of_date", self.state(match)))
+        renewed = Button.shown(decide("renew", offer=latest).confirmation)
+        self.assertEqual(decide("chosen", renewed, latest).status, "done")
+        both = self.state(match, 833)
+        self.assertEqual((both.promised, both.winner, both.by), (("first", "second"), "second", "ridge"))
+        self.assertEqual(self.rows("SELECT count(*) FROM events"), [(4,)])
+        self.assertEqual(len(self.draws), 3)
+
+    def test_open_expired_and_deleted(self):
+        match, first = self.open(7)
+        invitation = self.offers(match, self.b)["answer"]
+        recast = self.offers(first, self.a)["recast"]
+        self.press("fresh", self.a, first, recast, 841)
+        self.assertEqual(self.state(match, 848).state, "open")
+        self.assertIn("answer", self.offers(match, self.b, 848))
+        expired = self.state(match, 849)
+        self.assertEqual(expired, r.Comparison(match.id, "expired", 1, 848, (self.state(first), None),
+                                               (), None, None, None))
+        self.assertFalse(self.offers(match, self.b, 849))
+        late = self.press("late", self.b, match, invitation, 849, typed=r.Answer(SELVEDGE))
+        self.assertEqual((late.why, late.current), ("expired", expired))
+        self.assertEqual(self.rows("SELECT state, version, until FROM contests"), [("open", 1, 848)])
+        self.assertEqual(self.offers(first, self.a, 849)["lift"].until, 924)
+        for broken in (dict(winner="first"), dict(by="ridge"), dict(margin=0), dict(promised=("second",))):
+            faults["comparison"] = broken
+            with self.assertRaises(results.InvalidResult):
+                self.state(match)
+        faults.clear()
+        match, first = self.open(name="again")
+        lift = self.offers(first, self.a)["lift"]
+        before = self.state(first)
+        run(self.db, self.request("delete", self.a), sheets.forget_sheet)
+        self.assertEqual(self.state(first), before)
+        self.assertEqual(self.press("gone", self.a, first, lift).why, "unavailable")
+        faults["force"] = True
+        self.assertNotIn("lift", self.offers(first, self.a))
+        faults["lift"] = dict(may="roller")
+        self.assertEqual(list(self.offers(first, Viewer(USER))), ["turn"])
+        self.assertEqual(self.press("absent", Viewer(USER), first, lift).why, "out_of_date")
+        self.assertEqual(self.start("still", self.b, 13, match.id, 819).status, "done")
+        with get_conn(self.db) as tx:
+            view = results.position(tx, first, 819)
+            self.assertEqual((view.test.label, view.result.detail["face"], view.comparison.winner),
+                             ("Scallop", 12, "second"))
+
+    def test_clocks_and_payment(self):
+        match, first = self.open(12)
+        other = self.start("reply", self.b, 15, match.id, now=841)
+        second = r.About("test", other.tests[0])
+        opts = self.offers(first, self.a, 842)
+        self.assertEqual(opts["recast"].until, 924)
+        self.assertEqual(self.state(first).passed, True)
+        self.assertTrue(self.state(first).counts_as_failed)
+        for name, viewer, test, key, now in (
+                ("recast", self.a, first, "recast", 845), ("lift", self.b, second, "lift", 846)):
+            offer = self.offers(test, viewer, now)[key]
+            done = self.press(name, viewer, test, offer, now, 9)
+            retry = self.press(name, viewer, test, offer, now+237, 17)
+            self.assertEqual((done.status, retry.status, retry.events), ("done", "replayed", done.events))
+            self.assertEqual(done.contests, (match.id,))
+            self.assertEqual(retry.contests, done.contests)
+        self.assertEqual(self.draws, [(1, 43, 12), (1, 43, 15), (1, 43, 9)])
+        self.assertEqual(self.rows("SELECT frills FROM spools"), [(36,), (36,)])
+        self.assertNotIn("recast", self.offers(first, self.a, 847))
+        self.assertEqual(self.press("old", self.a, first, opts["lift"], 847).why, "out_of_date")
+        turn = self.offers(second, self.b, 847)["turn"]
+        self.assertEqual(turn.until, 928)
+        late = self.press("late", self.b, second, turn, 929)
+        self.assertEqual((late.why, late.current), ("expired", self.state(match, 929)))
+        self.assertFalse(self.offers(second, self.b, 929))
+        self.assertEqual(self.press("turn", self.b, second, turn, 928).status, "done")
+        self.assertEqual(self.rows("SELECT last_roll_or_choice_at FROM tests ORDER BY test_id"), [(845,), (841,)])
+        self.assertFalse(self.offers(second, self.b, 929))
+        self.assertEqual(self.rows("SELECT source, rereads, throws FROM test_versions WHERE version=3"),
+                         [("same", 1, None)])
+        self.assertFalse(self.state(first).closed or self.state(second).closed)
+
+        def consequence(call):
+            call.journal.event("bind", call.character, reason="joined",
+                               causes=(Version("test", first.id, 2), Version("test", second.id, 3)))
+            return Outcome("done")
+
+        lift = self.offers(first, self.a, 928)["lift"]
+        event, = run(self.db, self.request("bind", self.a), consequence).events
+        for test, viewer in ((first, self.a), (second, self.b)):
+            self.assertEqual(self.state(test).closed, (j.Dependency(event, "joined"),))
+            self.assertFalse(self.offers(test, viewer, 928))
+        refused = self.press("closed", self.a, first, lift, 928)
+        self.assertEqual((refused.why, refused.current), ("closed", self.state(match, 928)))
+
+
+    def test_sources(self):
+        def invalid(call):
+            n = call.journal.reserve("tuft", "Loop")
+            payment = pay(call, n, 1)
+            if when == "before":
+                call.dice(1, 43)
+            call.journal.reading(n, {"face": 4}, COST, (payment,), source=source, rereads=earlier,
+                                 chosen=4 if source == "chosen" else None)
+            if when == "after":
+                call.dice(1, 43)
+            return Outcome("done")
+
+        for source, when, earlier in (("thrown", None, None), ("chosen", "before", None),
+                                      ("chosen", "after", None), ("chosen", None, 1),
+                                      ("same", None, 1), ("unwritten", None, None)):
+            with self.subTest(source=source, when=when), self.assertRaises(j.InvalidSource):
+                run(self.db, self.req, invalid)
+            self.assertFalse(self.rows("SELECT * FROM tests"))
+            self.assertFalse(self.rows("SELECT * FROM events"))
+
+        def twice(call):
+            n = call.journal.reserve("tuft", "Loop")
+            faces = call.dice(2, 43)
+            faces.clear()
+            call.dice(1, 39)
+            call.journal.reading(n, {"width": 22, "stiff": False, "face": 13}, (), (), source="thrown")
+            return Outcome("done")
+
+        with self.assertRaises(j.InvalidSource):
+            run(self.db, self.req, twice, dice=lambda *a: [])
+        n, = run(self.db, self.req, twice, dice=lambda n, s: [s-3] * n, clock=lambda: 811).tests
+        with get_conn(self.db) as tx:
+            history = results.position(tx, r.About("test", n), 822).test.history
+        self.assertEqual(history[0].throws, (r.Throw(43, (40, 40)), r.Throw(39, (36,))))
+        self.assertEqual(history[0].record["face"], 13)
+        req = self.offer_request(n, 1)
+
+        def reread(call):
+            call.journal.reading(n, {}, (), (), source="same", rereads=old)
+            call.dice(1, 43)
+            return Outcome("done")
+
+        old = 1
+        with self.assertRaises(j.InvalidSource):
+            run(self.db, req, reread, quote=free)
+        run(self.db, req, JournalTests.unpaid, quote=free)
+        old = 2
+        with self.assertRaises(j.InvalidSource):
+            run(self.db, self.offer_request(n, 2),
+                lambda c: c.journal.reading(n, {}, (), (), source="same", rereads=old) and Outcome("done"), quote=free)
+
+    def offer_request(self, test, version):
+        return Request(f"bend{version}", USER, CHANNEL, Action("bend", self.person, test, "bend"),
+                       Expect((Version("test", test, version),)))
+
+    def test_typed_turns(self):
+        a, b = Viewer(USER), Viewer(GUEST)
+        match, first = self.open(22, viewer=a)
+        second = r.About("test", self.start("other-side", b, 13, match.id).tests[0])
+        for test, viewer, faces in ((first, a, (22, 22)), (second, b, (31, 13))):
+            for n, expected in enumerate(faces):
+                offers = self.offers(test, viewer)
+                self.assertEqual(list(offers), ["turn"])
+                self.press(f"turn{test.id}-{n}", viewer, test, offers["turn"])
+                self.assertEqual(self.state(test).detail["face"], expected)
+        self.assertEqual(len(self.draws), 2)
+        self.assertFalse(self.rows("SELECT * FROM events"))
+
+    def test_quotes(self):
+        match, first = self.open()
+        lift = self.offers(first, self.a)["lift"]
+        for what in ("history", "extra", "drop", "free"):
+            faults[what] = True
+            result = self.press("stale", self.a, first, lift)
+            self.assertEqual((result.why, result.current), ("out_of_date", self.state(match)))
+            faults.clear()
+        self.assertEqual(self.press("missing", self.a, first, replace(lift, key="missing")).why, "out_of_date")
+        for altered in (replace(lift, confirm=True), replace(lift, may="roller")):
+            self.assertEqual(self.press("wrong", self.a, first, altered).why, "out_of_date")
+        extended = replace(lift, reads=(*lift.reads, Version("rules", 1, 47)))
+        self.assertEqual(self.press("discarded", self.a, first, extended).why, "out_of_date")
+        self.assertEqual(self.press("truncated", self.a, first, replace(lift, reads=lift.reads[1:])).why,
+                         "out_of_date")
+        self.assertEqual(run(self.db, self.offer_request(first.id, 1), self.fail, quote=free).why, "out_of_date")
+        faults["skip_confirm"] = True
+        with self.assertRaisesRegex(j.JournalError, "requires confirmation"):
+            self.press("skip", self.a, first, self.offers(first, self.a)["lace"], typed=r.Answer(number=17))
+        faults.clear()
+        self.assertEqual(self.rows("SELECT count(*) FROM events"), [(0,)])
+        self.assertEqual(self.rows("SELECT frills FROM spools"), [(37,), (37,)])
+        with get_conn(self.db) as tx, tx:
+            tx.execute("UPDATE spools SET frills=0")
+        self.assertEqual(list(self.offers(first, self.a)), ["turn"])
+        self.assertEqual(self.press("empty", self.a, first, lift).why, "out_of_date")
+        self.assertEqual(self.start("empty", self.b, 12, match.id, stiffen=True).why, "snag")
+
+    def test_confirmed_invitation(self):
+        match, _ = self.open()
+        invitation = self.offers(match, self.b)["answer"]
+        typed = r.Answer(replace(SELVEDGE, restriction="selvage", rollable="ask"), {"lace": 16})
+        request = self.request("confirm", self.b)
+        direct = actions.start_test(self.db, request, typed.subject, typed.options, contest=match.id,
+                                    clock=lambda: 806, dice=self.fail)
+        self.assertEqual(direct.confirmation.until, 848)
+        need = self.press("ask", self.b, match, invitation, typed=typed)
+        self.assertEqual(need.need.reasons, ("seal", "lace"))
+        self.assertEqual(need.confirmation.until, 848)
+        button = Button.shown(need.confirmation)
+        self.assertEqual(button.target, match.id)
+        self.assertEqual(Button.decode(button.encode()), button)
+
+        def submit(req, value=typed):
+            return actions.answer(self.db, req, match, invitation, value, confirm=button,
+                                  clock=lambda: 827, dice=self.fail)
+
+        for wrong in (replace(request, channel="away"), replace(request, actor=USER)):
+            self.assertEqual(submit(wrong).why, "unavailable")
+        self.assertEqual(submit(request, replace(typed, options={"lace": 8})).why, "out_of_date")
+        self.assertFalse(self.rows("SELECT * FROM events"))
+        self.assertEqual(submit(request).status, "done")
+        self.assertEqual(submit(replace(request, request="repeat")).status, "replayed")
+        self.assertEqual(self.rows("SELECT source, throws FROM test_versions WHERE source='chosen'"), [("chosen", None)])
+        self.assertEqual(self.state(match).promised, ("second",))
+        self.assertEqual(self.rows("SELECT frills FROM spools WHERE owner=?", self.guest), [(36,)])
+
+
+    def test_expectations(self):
+        match, first = self.open()
+        invite = self.offers(match, self.b)["answer"]
+        lift = self.offers(first, self.a)["lift"]
+        for about, viewer, offer in ((match, self.b, invite), (first, self.a, lift)):
+            for stale in (Expect((Version("sheet", viewer.character, 8),)), Expect(values={"frills": 28}),
+                          Expect(until=805)):
+                req = replace(self.request("stale", viewer), expect=stale)
+                expected = "expired" if stale.until else "out_of_date"
+                if about == match:
+                    direct = actions.start_test(self.db, req, SELVEDGE, {}, contest=match.id,
+                                                clock=lambda: 812, dice=self.fail)
+                    self.assertEqual(direct.why, expected)
+                for shown in (offer, OfferButton.shown(about, offer)):
+                    refused = actions.answer(self.db, req, about, shown, r.Answer(SELVEDGE),
+                                             clock=lambda: 812, dice=self.dice(9))
+                    self.assertEqual((refused.why, refused.current), (expected, self.state(match)))
+        self.assertEqual(starts, ["first"])
+        fresh = Expect((Version("sheet", self.person, 0),), {"frills": 37}, 835)
+        req = replace(self.request("priced", self.a), expect=fresh)
+        done = actions.answer(self.db, req, first, lift, clock=lambda: 812)
+        self.assertEqual(done.status, "done")
+        refs = json.loads(self.rows("SELECT reads FROM events")[0][0])
+        self.assertEqual(tuple(Version(**v) for v in refs), (*fresh.versions, *lift.reads))
+
+    def test_identity(self):
+        match, first = self.open()
+        for state in ("open", "answered"):
+            if state == "answered":
+                self.start("guest", self.b, 16, match.id)
+            before = self.state(match)
+            with self.assertRaises(j.ContestReplacement):
+                actions.start_test(self.db, self.request("swap", self.a), SELVEDGE, {"stiffen": True},
+                                   replaces=first.id, shown=self.offers(first, self.a)["lift"],
+                                   clock=lambda: 813, dice=self.dice(19))
+            self.assertEqual(self.state(match), before)
+            self.assertFalse(self.rows("SELECT * FROM events"))
+            self.assertFalse(self.rows("SELECT * FROM tests WHERE replaces IS NOT NULL"))
+        self.assertEqual(len(self.draws), 2)
+
+    def test_validation(self):
+        for broken in (dict(word=8), dict(version=7)):
+            faults["result"] = broken
+            with self.assertRaises(results.InvalidResult):
+                self.start("single", self.a, 9, None, stiffen=True)
+        faults.clear()
+        faults["lost"] = True
+        with self.assertRaises(results.InvalidResult):
+            self.start("missing", self.a, 8, None, stiffen=True)
+        faults.clear()
+        self.assertFalse(self.rows("SELECT * FROM tests"))
+        match, first = self.open()
+        invitation = self.offers(match, self.b)["answer"]
+        faults["lost"] = True
+        for refusal in (self.start("direct", self.b, 8, match.id, stiffen=True),
+                        self.press("press", self.b, match, invitation, typed=r.Answer(SELVEDGE))):
+            self.assertEqual((refusal.why, refusal.current.state), ("unknown", "unknown"))
+        self.assertEqual(starts[-1], "first")
+        faults.clear()
+        faults["partial"] = "answered"
+        with self.assertRaises(results.InvalidResult):
+            self.start("guest", self.b, 8, match.id, stiffen=True)
+        faults.clear()
+        self.assertEqual(self.state(match).state, "open")
+        self.assertEqual(self.rows("SELECT test_id FROM tests"), [(first.id,)])
+        self.assertFalse(self.rows("SELECT * FROM events"))
+        self.assertFalse(self.rows("SELECT * FROM receipts WHERE request IN ('guest','single','missing')"))
+        self.assertEqual(self.rows("SELECT frills FROM spools"), [(37,), (37,)])
+        faults["evaluations"] = []
+        second, = self.start("guest", self.b, 8, match.id, stiffen=True).tests
+        self.assertEqual(faults["evaluations"], [
+            ("Test", first.id, 1), ("Contest", match.id, 1),
+            ("Test", first.id, 1), ("Test", second, 1), ("Contest", match.id, 2)])
+
+    def test_vanished_question(self):
+        match, first = self.open()
+        seal = r.Answer(replace(SELVEDGE, restriction="lock"), {"stiffen": True})
+        for about, who, key, typed, roll in (
+                (match, self.b, "answer", seal, False),
+                (first, self.a, "lace", r.Answer(number=13), True),
+                (first, self.a, "lace", r.Answer(number=13), False)):
+            button = OfferButton.shown(about, self.offers(about, who)[key])
+            prompt = self.press("ask", who, about, button, typed=typed)
+            faults["skip_confirm"] = True
+            faults["throw_lace"] = roll
+            refusal = self.press("yes", who, about, button, typed=typed, confirm=Button.shown(prompt.confirmation))
+            self.assertEqual((refusal.why, refusal.current), ("out_of_date", self.state(match)))
+            faults.clear()
+        self.assertEqual(len(self.draws), 1)
+        self.assertFalse(self.rows("SELECT * FROM events"))
+        self.assertFalse(self.rows("SELECT * FROM receipts WHERE request='yes'"))
+        self.assertEqual(self.rows("SELECT frills FROM spools"), [(37,), (37,)])
+
+    def test_source_scope(self):
+        n, = self.start("loose", self.a, 8, None).tests
+
+        def adjust(call):
+            payment = pay(call, n, 2)
+            call.journal.adjust(n, {"lift": 1}, COST, (payment,))
+            call.dice(1, 43)
+            return Outcome("done")
+
+        with self.assertRaises(j.InvalidSource):
+            run(self.db, self.offer_request(n, 1), adjust, quote=priced, dice=self.dice(9))
+        self.assertFalse(self.rows("SELECT * FROM events"))
+        about = r.About("test", n)
+        self.press("another", self.a, about, self.offers(about, self.a)["recast"])
+
+        def choose_face(call):
+            other = call.journal.reserve("knot", "Knot")
+            call.journal.reading(other, {"face": 8}, (), (), source="chosen", chosen=8)
+            return Outcome("done")
+
+        other, = run(self.db, self.req, choose_face).tests
+
+        def reread(call):
+            call.journal.reading(other, {"face": 36}, (), (), source="same", rereads=version)
+            return Outcome("done")
+
+        for version in (2, 1):
+            with self.subTest(version=version), self.assertRaises(j.InvalidSource):
+                run(self.db, self.offer_request(other, 1), reread, quote=free)
+
+    def test_distinct_keys(self):
+        _, first = self.open()
+        choices = self.offers(first, self.a)
+        faults["duplicate"] = True
+        with self.assertRaisesRegex(results.DuplicateOfferKey, "lift") as caught:
+            self.offers(first, self.a)
+        self.assertEqual([o.key for o in caught.exception.available], ["turn", "lace"])
+        with self.assertLogs("engine.table.actions", "ERROR") as logs:
+            self.assertEqual(self.press("bad", self.a, first, choices["lift"]).why, "out_of_date")
+            self.assertEqual(self.press("ok", self.a, first, choices["turn"]).status, "done")
+        self.assertTrue(all("lift" in text for text in logs.output))
+
+    def test_offer_button(self):
+        maximum = 2**63 - 1
+        for kind in ("test", "contest"):
+            target = r.About(kind, maximum)
+            offer = Offer(COST, 919, (Version(kind, maximum, maximum),), "q"*20)
+            button = OfferButton.shown(target, offer)
+            self.assertLessEqual(len("z"*15 + button.encode()), 100)
+            self.assertEqual(OfferButton.decode(button.encode()), button)
+        for change in (dict(version=0), dict(key="z"*21), dict(digest=""), dict(about=r.About("test", maximum+1))):
+            with self.assertRaises(ValueError):
+                replace(button, **change).encode()
+        with self.assertRaises(ValueError):
+            OfferButton.decode(replace(button, version=4).encode().replace(":", ":0", 1))
+
+        match, first = self.open()
+        inv = OfferButton.shown(match, self.offers(match, self.b)["answer"])
+        self.assertEqual(self.press("guest", self.b, match, inv, typed=r.Answer(SELVEDGE)).status, "done")
+        again = self.press("later", self.b, match, inv, now=999, typed=r.Answer(SELVEDGE))
+        self.assertEqual(again.why, "already_answered")
+        lift = self.offers(first, self.a)["lift"]
+        original = OfferButton.shown(first, lift)
+        decoded = OfferButton.decode(original.encode())
+        for change in (dict(until=885), dict(price=()), dict(may="roller"), dict(confirm=True),
+                       dict(reads=(*lift.reads, Version("rules", 1, 47))), dict(key="trim"), dict(label="Loft")):
+            faults["lift"] = change
+            self.assertNotEqual(OfferButton.shown(first, replace(lift, **change)).digest, original.digest)
+            stale = self.press("changed", self.a, first, decoded)
+            self.assertEqual((stale.why, stale.current), ("out_of_date", self.state(match)))
+        faults.clear()
+        for wrong in (replace(decoded, version=3), replace(decoded, key="turn"), replace(decoded, digest="q"*16)):
+            self.assertEqual(self.press("bad", self.a, first, wrong).why, "out_of_date")
+        faults["lift"] = dict(reads=(*lift.reads, Version("rules", 1, 93)))
+        invalid = OfferButton.shown(first, self.offers(first, self.a)["lift"])
+        self.assertEqual(self.press("missing", self.a, first, invalid).why, "out_of_date")
+        faults.clear()
+        self.assertEqual(self.press("ok", self.a, first, decoded).status, "done")
+        self.assertEqual(self.press("ok", self.a, first, decoded).status, "replayed")
+        self.assertEqual(self.rows("SELECT frills FROM spools WHERE owner=?", self.person), [(36,)])
+        refs = json.loads(self.rows("SELECT reads FROM events")[0][0])
+        self.assertCountEqual([Version(**v) for v in refs], lift.reads)
+
+    def test_storage(self):
+        match, first = self.open()
+        self.press("lift", self.a, first, self.offers(first, self.a)["lift"])
+        self.start("other-test", self.b, 9, None)
+        invalid = {
+            "contests": ("state='stray'", "state='answered'", "second_test_id=2",
+                         "state='answered', second_test_id=first_test_id", "second_post='missing'",
+                         "until='later'", "version=0"),
+            "test_versions": ("source='stray', throws=NULL", "source=NULL, throws=NULL",
+                              "kind='adjust', source='chosen', throws=NULL", "source='chosen'",
+                              "source='chosen', throws=NULL", "chosen=1", "source='chosen', throws=NULL, chosen=4.5",
+                              "throws=NULL", "throws='[]'", "throws='{}'", "throws='bad'",
+                              "source='same', throws=NULL", "source='chosen', throws=NULL, rereads=1",
+                              "source='same', throws=NULL, rereads=version", "version=0"),
+            "tests": ("last_roll_or_choice_at='later'",),
+        }
+        with get_conn(self.db) as tx:
+            for table, assignments in invalid.items():
+                for change in assignments:
+                    with self.subTest(table=table, change=change), self.assertRaises(sqlite3.IntegrityError):
+                        tx.execute(f"UPDATE {table} SET {change} WHERE rowid=1")
+                    tx.rollback()
+        for query, index in (("SELECT 1 FROM tests WHERE replaces=3", "tests_replaces"),
+                             ("SELECT * FROM tests WHERE roller='a' ORDER BY test_id DESC LIMIT 7",
+                              "tests_roller_latest")):
+            plan = self.rows("EXPLAIN QUERY PLAN " + query)
+            self.assertEqual(len(plan), 1)
+            self.assertIn(index, plan[0][-1])
+
+
+
+    def test_readers(self):
+        faults.update(write_on_read=True, order=[])
+        n, = self.start("paid", self.a, 14, None, stiffen=True).tests
+        self.assertEqual(faults["order"], ["values", "result", "values"])
+
+        def display(call):
+            position = results.position(call.tx, r.About("test", n), call.now)
+            sheets.show_result(call.tx, position, self.a, "private", "full")
+            return Outcome("done")
+
+        run(self.db, self.req, display)
+        self.assertEqual(self.rows("SELECT frills, note FROM spools WHERE owner=?", self.person), [(36, None)])
+
+    def test_caught(self):
+        def writer(call):
+            n = call.journal.reserve("loom", "Loom")
+            if operation == "event":
+                with self.assertRaises(j.InvalidCause):
+                    pay(call, n, 1, causes=(Version("test", n, 7),))
+            else:
+                with self.assertRaises(j.InvalidSource):
+                    call.journal.reading(n, {}, (), (), source="thrown")
+            call.journal.reading(n, call.dice(1, 43), (), (), source="thrown")
+            return Outcome("done")
+
+        for operation in ("event", "reading"):
+            with self.subTest(operation=operation), self.assertRaisesRegex(j.JournalError, "operation failed"):
+                run(self.db, self.req, writer)
+        self.assertFalse(self.rows("SELECT * FROM tests"))
+        self.assertEqual(self.rows("SELECT frills FROM spools WHERE owner=?", self.person), [(37,)])
+
+    def test_choice_number(self):
+        def choose(call):
+            n = call.journal.reserve("loop", "Loop")
+            if source == "thrown":
+                call.dice(1, 43)
+            call.journal.reading(n, {}, (), (), source=source, chosen=value)
+            return Outcome("done")
+
+        for source, value in (("chosen", None), ("chosen", False), ("chosen", 3.5), ("chosen", 2**63), ("thrown", 7)):
+            with self.subTest(source=source, value=value), self.assertRaises(j.InvalidSource):
+                run(self.db, self.req, choose)
+        source, value = "chosen", -12
+        n, = run(self.db, self.req, choose).tests
+        item = results.position(self.reader, r.About("test", n), 835).test.history[0]
+        self.assertEqual((item.chosen, item.record), (-12, {}))
+        _, first = self.open()
+        lace = self.offers(first, self.a)["lace"]
+        for shown in (lace, OfferButton.shown(first, lace)):
+            self.assertEqual(self.press("empty", self.a, first, shown).why, "number")
+        self.assertFalse(self.rows("SELECT * FROM events"))
+
+    def test_selector(self):
+        match, first = self.open()
+        initial = self.offers(match, self.b)["answer"]
+        for field, value in (("confirm", True), ("number", True), ("price", COST)):
+            faults["invite"] = {field: value}
+            with self.assertRaisesRegex(ValueError, field):
+                self.offers(match, self.b)
+            faults.clear()
+            with self.assertRaisesRegex(ValueError, field):
+                self.press("bad", self.b, match, replace(initial, **{field: value}), typed=r.Answer(SELVEDGE))
+        faults["invite"] = dict(label="Thread")
+        for shown in (initial, OfferButton.shown(match, initial)):
+            self.assertEqual(self.press("old", self.b, match, shown, typed=r.Answer(SELVEDGE)).why, "out_of_date")
+        self.assertEqual(starts, ["first"])
+        faults.clear()
+        faults["lift"] = dict(key="")
+        with self.assertRaisesRegex(ValueError, "Invalid choice"):
+            self.offers(first, self.a)
+        faults.clear()
+        self.start("new-side", self.b, 3, match.id)
+        faults["comparison"] = dict(by=17)
+        with self.assertRaisesRegex(results.InvalidResult, "Incomplete verdict"):
+            self.state(match)
+
+    def test_receipt_shape(self):
+        need = Need(("loop",), "Loop?", {})
+        pending = run(self.db, self.req, lambda c: Outcome("needs", need=need))
+        for fields in (dict(need=need), dict(confirmation=pending.confirmation), dict(redraw=None),
+                       dict(redraw=(1,)), dict(made=Made(True)), dict(made=Made(rows={"tuft": {1: -1}})),
+                       dict(made=None), dict(events=(False,)), dict(tests=None), dict(contests=(2**63,))):
+            with self.subTest(fields=fields), self.assertRaisesRegex(j.JournalError, "completed outcome"):
+                run(self.db, self.req, lambda c: replace(pleat(c), **fields))
+        with patch.object(actions, "_replay", return_value=Outcome("replayed")):
+            with self.assertRaisesRegex(j.JournalError, "reconstruct"):
+                run(self.db, self.req, pleat)
+        self.assertFalse(self.rows("SELECT * FROM events"))
+        self.assertFalse(self.rows("SELECT * FROM receipts WHERE request='stitch'"))
+        self.assertEqual(self.rows("SELECT frills FROM spools WHERE owner=?", self.person), [(37,)])
+
+    def test_cardinality(self):
+        def write(call):
+            for change in changes:
+                if change == "advance":
+                    call.journal.adjust(n, {}, (), ())
+                else:
+                    test = call.journal.reserve("knot", "Knot", replaces=n if change == "replace" else None)
+                    call.journal.reading(test, {}, (), (), source="chosen", chosen=8)
+            return Outcome("done")
+
+        request = replace(self.req, action=Action("start_test", self.person))
+        for changes in ((), ("new", "new")):
+            with self.assertRaisesRegex(j.JournalError, "exactly one"):
+                run(self.db, request, write)
+        n, = self.start("single", self.a, 7, None).tests
+        for changes in (("new", "advance"), ("replace", "advance"), ("replace", "replace"), ("replace", "new")):
+            with self.subTest(changes=changes), self.assertRaises(j.ChangedOffer):
+                run(self.db, self.offer_request(n, 1), write, quote=free)
+        self.assertEqual(self.rows("SELECT test_id, version FROM test_versions"), [(n, 1)])
+
+
+
 if __name__ == "__main__":
     game.resolve_startup()
     assert not game.facilities.outbox and not game.facilities.questions
     if using_journal:
+        for name in game_tests:
+            with unittest.TestCase().assertRaisesRegex(SystemExit, "field " + name):
+                replace(game, **{name: "__main__:missing"}).resolve_startup()
         for broken, field in (
             (replace(game, schema=Schema((str(root),))), "schema.folders"),
             (replace(game, schema=Schema(folders + ("engine/schema",))), "repeats"),

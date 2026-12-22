@@ -14,7 +14,7 @@ from engine.storage.connection import get_conn
 from engine.table import actions, contracts
 from engine.table.confirmation import Button
 from engine.table.records import Action, Call, Expect, Outcome, Request, Viewer
-from engine.text.i18n import localize, render
+from engine.text.i18n import Msg, localize, render
 
 log = logging.getLogger(GAME.logger_name(__name__))
 
@@ -84,13 +84,18 @@ async def cancel(it, button):
     with get_conn(it.client.db_path) as tx:
         done = actions.answered(tx, button)
     if done:
-        body = render("action_already", lang)
-    else:
-        cancelled = it.client.cancelled_prompts
-        cancelled.add(button)
-        asyncio.get_running_loop().call_later(1801, cancelled.discard, button)
-        body = render("action_cancelled", lang)
-    return await _dismiss(it, body)
+        return await _dismiss(it, render("action_already", lang))
+    cancelled = it.client.cancelled_prompts
+    cancelled.add(button)
+    asyncio.get_running_loop().call_later(1801, cancelled.discard, button)
+    for _ in range(2):
+        try:
+            sent = await replies.edit_private(it, render("action_cancelled", lang), log_failure=False)
+            if sent is not None:
+                return sent
+        except Exception:
+            log.exception("Could not cancel prompt for request %s", it.id)
+    return await replies.private(it, render("action_ignore", lang))
 
 
 class Decision(announcer.View):
@@ -114,16 +119,35 @@ class Decision(announcer.View):
         await replies.reply_error(interaction, error, interaction.client.db_path)
 
 
-def _reason(result, lang):
-    if result.why == "collection_full":
-        return render("sheets_full", lang)
-    if result.why == "expired":
-        return render("action_expired", lang)
-    if result.why == "out_of_date":
-        return render("action_changed", lang)
-    if not result.why or result.why in ("unavailable", "closed", "unsupported_authority"):
-        return render("action_gone", lang)
-    return localize(result.why, lang)
+_REASONS = {
+    "collection_full": "sheets_full",
+    "sheet": "jr_sheet_denied",
+    "channel": "jr_channel",
+    "number": "jr_integer",
+    "not_found": "jr_missing",
+    "already_answered": "jr_answered",
+    "starter": "jr_starter",
+    "closed": "jr_closed",
+    "unknown": "jr_unknown",
+    "unavailable": "action_gone",
+    "unsupported_authority": "action_gone",
+    "expired": "action_expired",
+    "out_of_date": "action_changed",
+}
+_ROLL_WORDING = {
+    "unavailable": "jr_unavailable",
+    "unsupported_authority": "jr_unavailable",
+    "expired": "jr_expired",
+    "out_of_date": "jr_changed",
+}
+
+
+def reason(why, lang, *, roll=False):
+    """Only explicit catalogue messages and recognized reasons reach the player."""
+    if isinstance(why, Msg):
+        return localize(why, lang)
+    key = _REASONS.get(why, "action_gone")
+    return render(_ROLL_WORDING.get(why, key) if roll else key, lang)
 
 
 def _viewer(path, actor, character):
@@ -189,7 +213,7 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
                          public=public, redraw=redraw)
         prompt = localize(result.need.text, lang)
         if result.why:
-            prompt = _reason(result, lang) + "\n" + prompt
+            prompt = reason(result.why, lang) + "\n" + prompt
         await _answer(it, prompt, Decision(result.confirmation, lang, resume), replace_prompt=bool(confirm))
     elif result.status == "refused":
         if cancelled:
@@ -198,7 +222,7 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
             body = render("action_again", lang)
         else:
             viewer = _viewer(path, request.actor, action.character)
-            body = _lines(it, result, viewer, "refusal", lang) or _reason(result, lang)
+            body = _lines(it, result, viewer, "refusal", lang) or reason(result.why, lang)
         view = None
         if result.why == "out_of_date" and redraw:
             screen, view = redraw(it, result)

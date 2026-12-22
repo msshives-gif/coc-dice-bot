@@ -16,9 +16,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_private_screens():
+    _exercise()
+
+
+def test_roll_screens():
+    _exercise("rolls")
+
+
+def _exercise(*args):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("COC_", "DISCORD_", "PLEAT_"))}
     with tempfile.TemporaryDirectory() as folder:
-        run = subprocess.run([sys.executable, "-I", "-B", "tests/screen_game.py", folder], cwd=ROOT, env=env,
+        run = subprocess.run([sys.executable, "-I", "-B", "tests/screen_game.py", folder, *args], cwd=ROOT, env=env,
                              capture_output=True, encoding="utf8", timeout=30)
         assert run.returncode == 0, run.stdout + run.stderr
 

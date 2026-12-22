@@ -267,7 +267,7 @@ def _expect(character, revision):
 
 def register_change(bot, kind):
     """Register a command's input-free sheet change for restart recovery."""
-    if kind in ("edit", "start", "copy", "delete", "finish"):
+    if kind in ("edit", "start", "copy", "delete", "finish", "start_test", "answer", "answer_p"):
         raise ValueError("Reserved sheet action")
     bot.sheet_changes.add(kind)
 

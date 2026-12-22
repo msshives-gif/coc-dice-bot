@@ -68,10 +68,23 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   `language` and `updated_at`. Language codes come from the selected catalogue.
 - `characters` has `character_id`, `owner`, `name`, `variant`, `revision`.
 - `tests` has `test_id`, `request`, `roller`, `character_id`, `typed_name`, `subject`,
-  `label`, `channel`, `rules_version`, `replaces`, `created_at`.
+  `label`, `channel`, `rules_version`, `replaces`, `contest_id`, `post`, `last_roll_or_choice_at`,
+  `created_at`. Both sides link to the same contest. Each keeps its own input time.
+  Only a standalone test can have a public message ID in `post`.
+  `tests_replaces` indexes `replaces`. `tests_roller_latest` orders each `roller`'s
+  records by descending `test_id`.
+- `contests` has `contest_id`, `version`, `state` (`open` or `answered`),
+  `first_test_id`, `second_test_id`, `starter`, `channel`, `may` (`others` excludes the
+  starter), `until`, `first_post`, `second_post`. The two test references are each
+  unique and must differ. Only an answered contest has a second test. A post
+  reference identifies a message in that channel and requires its side to exist.
 - `test_versions` has `test_id`, `version`, `request`, `kind` (`reading` or `adjust`),
-  `record`, `price`, `paid_by`, `created_at`. The latest version is the highest
-  number for that test. The game owns the JSON in `record`.
+  `record`, `source`, `rereads`, `throws`, `chosen`, `price`, `paid_by`, `created_at`. The latest
+  version is the highest number for that test. The game owns the JSON in `record`.
+  A reading's `source` is `thrown`, `chosen` or `same`. For `thrown`, the engine
+  saves a JSON array of `sides` and `faces` in `throws`. For `same`, `rereads`
+  refers to a previous version of this test. Only a chosen reading stores an
+  integer in `chosen`. Adjustments leave all four source fields null.
 - `events` has `event_id`, `request`, `action`, `kind`, `character_id`, `actor`, `authority`
   (`owner` or `anyone`), `reason`, `lines`, `follows`, `reads`, `reverts`, `pays`,
   `paid_test_id`, `paid_version`, `created_at`. Each line stores `key`, `old`, `new`,
@@ -91,6 +104,16 @@ The Base85 payload includes a prompt number derived from the original request
 so equal terms shown in the same second can be answered separately.
 Keep the binary field order and
 the JSON field names used by `fingerprint` stable for outstanding confirmations.
+
+`OfferButton` encodes `kind:id:version:key:digest`. The two numbers are positive
+decimal SQLite integers. Keys use 1 to 20 ASCII letters, digits, underscores or
+hyphens. The final 16 URL-safe Base64 characters encode the first 12 bytes of
+SHA-256 over the compact sorted-key JSON pair of the target and displayed offer.
+The offer includes the `number` flag for typed input. Journal controls reserve
+every ID starting with `jr:` or `jrf:`. Channel choices use `jr:c:` and private
+choices use `jr:p:` before an encoded `OfferButton`. A `jrf:` modal has a
+random 32-digit hexadecimal suffix. Confirmation kinds `answer`, `answer_p`
+and `start_test` identify public choices, private choices and new rolls respectively.
 
 ### SQL functions that triggers call
 

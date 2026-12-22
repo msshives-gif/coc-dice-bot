@@ -7,7 +7,10 @@ from typing import Literal
 
 from engine.launch import current
 from engine.storage.one_tx import Shared
-from engine.table.records import Action, Call, Made, Need, Outcome, Place, Rules, Scalar, Subject, Viewer
+from engine.table.records import (
+    About, Action, Answer, Call, Comparison, Contest, Display, Made, Need, Offer, Option,
+    Options, Outcome, Place, Position, Result, Rules, Scalar, Subject, Test, Viewer,
+)
 
 Reader = Connection | Shared
 Operation = Literal["set", "add", "subtract", "clear"]
@@ -142,6 +145,15 @@ def _function(field_name: str):
     return game.resolve_target(field_name, name)
 
 
+def _read(name, tx, *args):
+    """Isolate display helpers even when a game invokes them from its writer."""
+    scope = getattr(tx, "_journal_reader", None)
+    if scope is None:
+        return _function(name)(tx, *args)
+    with scope() as reader:
+        return _function(name)(reader, *args)
+
+
 def value_list() -> tuple[Definition, ...]:
     """List the game's permanent value keys and their input formats."""
     return _function("value_list")()
@@ -222,17 +234,17 @@ def forget_sheet(call: Call) -> Outcome:
 
 def sheet_view(tx: Reader, character: int, page: str, viewer: Viewer, place: Place) -> Page:
     """Render one page with its navigation choices."""
-    return _function("sheet_view")(tx, character, page, viewer, place)
+    return _read("sheet_view", tx, character, page, viewer, place)
 
 
 def restore_screen(tx: Reader, key: str, hint: str, viewer: Viewer, place: Place) -> Screen | None:
     """Look up a screen from a navigation hint, returning None when unavailable."""
-    return _function("restore_screen")(tx, key, hint, viewer, place)
+    return _read("restore_screen", tx, key, hint, viewer, place)
 
 
 def name_of(tx: Reader, kind: str, key: str, owner: int | None, viewer: Viewer, place: Place) -> str | None:
     """Return an allowed display name or None for the caller's generic fallback."""
-    return _function("name_of")(tx, kind, key, owner, viewer, place)
+    return _read("name_of", tx, kind, key, owner, viewer, place)
 
 
 def rules_in_force(tx: Reader, campaign: int | None, character: int | None) -> Rules:
@@ -261,7 +273,7 @@ def make_change(call: Call, change: Change) -> Outcome:
 
 def tell(tx: Reader, result: tuple[int, ...] | Outcome, viewer: Viewer, place: Place) -> tuple[str, ...]:
     """Turn event numbers or an outcome into lines for one audience."""
-    return _function("tell")(tx, result, viewer, place)
+    return _read("tell", tx, result, viewer, place)
 
 
 def announced_changes(tx: Reader, event: int, before: Values, after: Values,
@@ -269,4 +281,47 @@ def announced_changes(tx: Reader, event: int, before: Values, after: Values,
     """Select announcement lines for one event when sheet delivery is enabled."""
     if not current().facilities.outbox:
         return None
-    return _function("announced_changes")(tx, event, before, after, viewer, place)
+    return _read("announced_changes", tx, event, before, after, viewer, place)
+
+
+def check_options() -> tuple[Option, ...]:
+    """Describe command inputs. Forms match displayed labels and choices
+    literally, ignoring case. The longest matching label or choice wins.
+    """
+    return _function("check_options")()
+
+
+def start_test(call: Call, subject: Subject, options: Options,
+               contest: int | Literal["open"] | None, replaces: int | None) -> Outcome:
+    """Write a test or answer an invitation. Reroll a side with a new reading.
+
+    Transferring a contest to a replacement awaits a game that needs it.
+    """
+    return _function("start_test")(call, subject, options, contest, replaces)
+
+
+def read_result(tx: Reader, record: Test | Contest, now: int,
+                sides: tuple[Result | None, Result | None]) -> Result | Comparison:
+    """Interpret one history, or compare previously evaluated sides without recursion."""
+    return _read("read_result", tx, record, now, sides)
+
+
+def show_result(tx: Reader, position: Position, viewer: Viewer, place: Place,
+                size: Literal["post", "line", "full"]) -> Display:
+    """Format the evaluated histories at position.now with a numbered footer."""
+    return _read("show_result", tx, position, viewer, place, size)
+
+
+def offers_for(tx: Reader, position: Position, viewer: Viewer, place: Place, now: int) -> tuple[Offer, ...]:
+    """Quote decisions with unique keys per record, one per kind of point.
+
+    Each quote includes its price, dependencies, right and deadline.
+    The answer key only opens an invitation. Leave its price empty and
+    confirm and number false. start_test sets the terms for the new side.
+    """
+    return _read("offers_for", tx, position, viewer, place, now)
+
+
+def answer(call: Call, about: About, key: str, typed: Answer) -> Outcome:
+    """Apply a freshly authorized offer and return the resulting journal outcome."""
+    return _function("answer")(call, about, key, typed)

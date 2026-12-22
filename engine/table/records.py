@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Literal
 from engine.storage.one_tx import Shared
 
 if TYPE_CHECKING:
-    from engine.table.journal import Journal
+    from engine.table.journal import Dependency, Journal
 
 
 Place = Literal["channel", "private", "refusal"]
@@ -16,6 +16,11 @@ Authority = Literal["owner", "anyone"]
 Scalar = str | int | None
 Price = tuple[dict[str, int], ...]
 Dice = Callable[[int, int], list[int]]
+
+
+def in_time(now: int, until: int | None) -> bool:
+    """Both times are whole UTC epoch seconds. The final second counts."""
+    return until is None or now <= until
 
 
 @dataclass(frozen=True)
@@ -42,6 +47,11 @@ class Offer:
     price: Price
     until: int | None
     reads: tuple[Version, ...]
+    key: str = ""
+    label: str = ""
+    may: Literal["owner", "roller", "anyone"] = "owner"
+    confirm: bool = False
+    number: bool = False
 
 
 @dataclass(frozen=True)
@@ -60,6 +70,7 @@ class Action:
     number: int | None = None
     typed_name: str | None = None
     data: dict[str, object] = field(default_factory=dict)
+    contest: int | Literal["open"] | None = None
 
 
 @dataclass(frozen=True)
@@ -124,6 +135,137 @@ class Say:
     audience: str
 
 
+Source = Literal["thrown", "chosen", "same"]
+Side = Literal["first", "second"]
+ContestState = Literal["open", "answered", "expired", "unknown"]
+Options = dict[str, Scalar]
+
+
+@dataclass(frozen=True)
+class Option:
+    key: str
+    label: str
+    kind: str
+    default: Scalar
+    choices: tuple[Scalar, ...] = ()
+    range: tuple[int, int] | None = None
+    conflicts: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class About:
+    kind: Literal["test", "contest"]
+    id: int
+
+
+@dataclass(frozen=True)
+class Contest:
+    id: int
+    version: int
+    state: ContestState
+    first: int
+    second: int | None
+    starter: str
+    channel: str
+    may: str
+    until: int
+    first_post: str | None
+    second_post: str | None
+
+
+@dataclass(frozen=True)
+class Throw:
+    sides: int
+    faces: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class Entry:
+    version: int
+    kind: Literal["reading", "adjust"]
+    record: object
+    source: Source | None
+    rereads: int | None
+    throws: tuple[Throw, ...]
+    created_at: int
+    chosen: int | None
+
+
+@dataclass(frozen=True)
+class Test:
+    id: int
+    roller: str
+    character: int | None
+    typed_name: str | None
+    subject: str
+    label: str
+    channel: str
+    rules_version: int
+    replaces: int | None
+    contest: int | None
+    last_roll_or_choice_at: int
+    created_at: int
+    history: tuple[Entry, ...]
+
+    @property
+    def version(self) -> int:
+        return self.history[-1].version
+
+
+@dataclass(frozen=True)
+class Result:
+    test: int
+    version: int | None
+    passed: bool | Literal["waiting"]
+    word: str
+    counts_as_failed: bool
+    closed: tuple[Dependency, ...]
+    detail: object
+
+
+@dataclass(frozen=True)
+class Comparison:
+    contest: int
+    state: ContestState
+    version: int | None
+    until: int | None
+    sides: tuple[Result | None, Result | None]
+    promised: tuple[Side, ...]
+    winner: Side | Literal["gm"] | None
+    by: str | None
+    margin: int | None
+
+
+@dataclass(frozen=True)
+class Position:
+    """A single evaluation, including the facts needed to quote a change."""
+    about: About
+    result: Result | Comparison
+    test: Test | None
+    contest: Contest | None
+    comparison: Comparison | None
+    reads: tuple[Version, ...]
+    last_roll_or_choice_at: int | None
+    histories: tuple[Test, ...]
+    now: int
+
+
+@dataclass(frozen=True)
+class Display:
+    title: str
+    colour: int
+    lines: tuple[str, ...]
+    fields: tuple[tuple[str, str], ...]
+    footer: str
+
+
+@dataclass(frozen=True)
+class Answer:
+    subject: Subject | None = None
+    options: Options = field(default_factory=dict)
+    number: int | None = None
+
+
 @dataclass(frozen=True)
 class Outcome:
     status: Literal["done", "refused", "needs", "replayed"]
@@ -136,6 +278,7 @@ class Outcome:
     say: tuple[Say, ...] = ()
     need: Need | None = None
     confirmation: Confirmation | None = None
+    current: Result | Comparison | None = None
 
 
 @dataclass(frozen=True)

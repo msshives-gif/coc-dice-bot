@@ -187,6 +187,45 @@ any such consequence stands, excluding its own payments. Eligibility checks in
 `reads` leave the test open. A closed test can have further consequences.
 Removing a sheet preserves its historical numbers.
 
+### Readings and contests
+
+The runner takes a copy of each dice call before handing the values to the game.
+A `thrown` reading requires dice and retains the action's complete sequence of
+throws. A `chosen` reading uses a supplied value. A `same` reading refers to
+earlier dice on that test. Choices, rereadings and adjustments forbid dice. Only new
+dice or a choice advance the test's clock. The game sets offer deadlines using
+the later clock when two tests are compared.
+
+Use `engine/table/actions.py::start_test` to start a test or answer an invitation
+by number. `engine/table/actions.py::answer` takes a displayed offer and routes
+invitations through the same writer. After receipt lookup the runner checks
+the invitation, channel and authority before returning an existing answer.
+For an open invitation it checks the responder, deadline and versions before
+the game starts the second test. A direct answer assumes the opening version.
+The runner checks that the invitation is readable before calling the writer.
+Each changed history and comparison must also evaluate successfully before
+the receipt is saved. A side can acquire readings but cannot be replaced.
+The conditional update, test, payments and receipt commit together.
+
+`engine/table/results.py::position` reads both histories in one snapshot.
+The game evaluates each test independently and compares the results. The engine
+then adds losses to the failure flags. No verdict or expiry is written. A tie
+requires no follow-up. Deleted sheets leave their tests and invitations intact.
+An unreadable history has no offers. A change uses a fresh quote under the lock
+and must include both test versions and the contest version after an answer.
+The game formats a position with its histories and evaluation time. Build
+`OfferButton` from the displayed offer. Pass the decoded button and the
+caller's sheet expectations to `answer`. The runner verifies the digest
+before using the reconstructed terms. Invitation checks take precedence.
+
+Give each offer a distinct key, including payment alternatives. If keys clash,
+report `DuplicateOfferKey` to the developer. Show the result with the choices
+in the exception's `available` field and indicate that some choices are
+unavailable. Only the ambiguous choices are withheld for this error.
+
+`engine/table/results.py::note_post` saves a successful public send separately
+without advancing the contest version.
+
 ### Discord commands using the journal
 
 The game's command modules choose the command names and options. They call
@@ -218,13 +257,40 @@ long as its view. The runner checks for a receipt even when that input is gone.
 To check fresh terms for a form, the writer runs without dice inside a savepoint
 whose changes are discarded. Keep side effects inside the supplied transaction.
 
+### Showing a roll and finding it again
+
+Game commands use `engine/discord/rolls.py` for `suggestions`, `options`,
+`start` and `history`. The writer resolves the subject under the lock. The
+invitation form accepts a sheet number or a typed value. Additional options
+use `label=value` entries with the displayed labels. Put each on its own line
+or separate entries with a comma before the next label. The form matches
+the longest complete label or choice first, including punctuation. The game validates
+the selections. Set `Offer.number` to request a number before acting.
+
+`engine/discord/roll_posts.py` passes an anonymous viewer to the public
+formatter. Each public message has its own roller's channel-safe labels. An
+open invitation also has a button for other people. The runner checks who
+pressed each button. Private history lists the viewer's latest ten rolls here.
+Either side's number opens the comparison. Only a participant gets full
+detail, limited by the game to that viewer's side. Other viewers get the
+public rendering. The channel check applies even after a restart.
+
+The engine records a public message ID after delivery and refreshes reachable
+messages from storage. A failed send gets a private rendering with the roll
+number. A lost reply can be recovered through history. Button IDs route
+directly to the runner without stored questions. A number on an existing
+roll survives in Confirm. The runner compares the reconstructed terms with
+the original fingerprint. A new roll's typed inputs expire with its prompt.
+
 ### Journal limits
+
+A redraw uses the language of the person whose action prompted it.
 
 The journal protects against mistakes in game callbacks. It trusts game code
 to leave the SQLite authorizer in place, keep triggers off journal tables and
-use the journal for all writes to its records. The game owns a reading's
-contents. The journal checks that the reading exists without requiring proof
-of a fresh throw.
+use the journal for all writes to its records. The game owns the interpretation
+of a reading. The engine checks the source and records the dice without
+interpreting the game's numbers.
 During `copy_sheet` the journal is bound to the source sheet, so the game cannot record an event on the new sheet.
 
 The receipt records a completed confirmation. Pressing Confirm again replays

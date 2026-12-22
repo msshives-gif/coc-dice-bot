@@ -8,7 +8,7 @@ import re
 import struct
 from dataclasses import asdict, dataclass
 
-from engine.table.records import Confirmation
+from engine.table.records import About, Confirmation, Offer, Version
 
 # For distinct prompts with identical terms in the same second, include a
 # discriminator from the originating request. Use the spare high target bit
@@ -21,6 +21,44 @@ _DIGEST = 12
 def fingerprint(parts: Confirmation) -> bytes:
     encoded = json.dumps(asdict(parts), sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(encoded.encode()).digest()[:_DIGEST]
+
+
+@dataclass(frozen=True)
+class OfferButton:
+    """Keep the original terms comparable without keeping the offer in memory."""
+    about: About
+    version: int
+    key: str
+    digest: str
+
+    @classmethod
+    def shown(cls, about: About, offer: Offer) -> OfferButton:
+        version, = (v.version for v in offer.reads if (v.kind, v.id) == (about.kind, about.id))
+        data = json.dumps([asdict(about), asdict(offer)], sort_keys=True, separators=(",", ":"), allow_nan=False)
+        digest = base64.urlsafe_b64encode(hashlib.sha256(data.encode()).digest()[:_DIGEST]).decode()
+        return cls(about, version, offer.key, digest)
+
+    @property
+    def target(self) -> Version:
+        return Version(self.about.kind, self.about.id, self.version)
+
+    def encode(self) -> str:
+        if (self.about.kind not in ("test", "contest")
+                or any(type(n) is not int or not 0 < n < _CHOSEN for n in (self.about.id, self.version))
+                or not re.fullmatch(r"[a-zA-Z0-9_-]{1,20}", self.key)
+                or not re.fullmatch(r"[a-zA-Z0-9_-]{16}", self.digest)):
+            raise ValueError("Invalid offer button")
+        return f"{self.about.kind}:{self.about.id}:{self.version}:{self.key}:{self.digest}"
+
+    @classmethod
+    def decode(cls, value: str) -> OfferButton:
+        if len(value) > 85:
+            raise ValueError("Oversized offer button")
+        kind, number, version, key, digest = value.split(":")
+        button = cls(About(kind, int(number)), int(version), key, digest)
+        if button.encode() != value:
+            raise ValueError("Invalid offer button")
+        return button
 
 
 @dataclass(frozen=True)
@@ -38,7 +76,8 @@ class Button:
     @classmethod
     def shown(cls, parts: Confirmation) -> Button:
         action = parts.action
-        return cls(action.kind, action.test or action.character, action.offer, action.number,
+        target = action.contest if isinstance(action.contest, int) else action.test or action.character
+        return cls(action.kind, target, action.offer, action.number,
                    parts.actor, parts.channel, parts.until, fingerprint(parts), parts.prompt)
 
     def encode(self) -> str:
