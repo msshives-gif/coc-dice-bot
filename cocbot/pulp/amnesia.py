@@ -5,7 +5,7 @@ The bot holds the suspension as a campaign condition of its own (campaign_condit
 column; no new schema), set when a bout's result is Amnesia in a campaign (apps/discord_bot/play/sanity/pulp_amnesia.py) and
 removed by "Talents return" (real-time bout), a successful "Crisis: Luck roll" (summary bout) or by the Keeper as any
 other condition. The label is stored in English ("Talents suspended (7 rounds)" or "Talents suspended (until a
-crisis)") and named in the reader's language from its key (cocbot.pulp.states.condition_name).
+crisis)") and named in the reader's language from its key (cocbot.pulp.condition_text.condition_name).
 
 While it is held, the readers of a hero's talents that were moved onto this module ask here (not every reader was): ``in_force`` leaves the pulp
 talents out (insane talents stay: ours), and ``refusal`` is the words an active use is refused with. A roll made while
@@ -126,7 +126,7 @@ def refusal(conn, investigator_id: Optional[int], talent_key: str) -> Optional[M
     s = held(conn, investigator_id)
     if s is None:
         return None
-    from cocbot.ui.pulp_text import talent_display
+    from cocbot.ui.talent_text import talent_display
     return Msg("am_refused", talent=talent_display(talent_key), ends=ends(s))
 
 

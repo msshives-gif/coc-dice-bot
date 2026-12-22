@@ -176,7 +176,7 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
         if seen is not None:
             now = change_snapshot(conn, inv)["talents"].get(key)
             if now != seen["talents"].get(key):
-                from cocbot.ui.pulp_text import talent_display
+                from cocbot.ui.talent_text import talent_display
                 changed(talent_display(next(t for t in inv.talents if t == key)) if now else "—")
 
     if str(what).strip().casefold() in ("believer", "belief", "信徒", "神话信徒"):
@@ -194,7 +194,7 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
         from cocbot.characters.collection import touch
         from cocbot.pulp.psychic_points import TALENT, chosen, leaving_power
         from cocbot.pulp.service import PulpService
-        from cocbot.ui.pulp_text import talent_display
+        from cocbot.ui.talent_text import talent_display
         guard_talent(TALENT)
         _, power = _target(conn, value)
         if TALENT not in inv.talents:

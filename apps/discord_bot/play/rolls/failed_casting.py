@@ -14,7 +14,7 @@ from cocbot.i18n import Msg, label
 from cocbot.pulp import rules as R
 from cocbot.pulp import table_effects as TE
 from cocbot.rolls.service import RollService
-from cocbot.ui.pulp_text import table_text
+from cocbot.ui.table_text import table_text
 from cocbot.ui.roll_text import casting_failure
 
 

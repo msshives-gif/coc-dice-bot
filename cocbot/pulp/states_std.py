@@ -1,8 +1,8 @@
 """The states a wound leaves on a standard 7e investigator in a campaign (Keeper Rulebook pp. 119-121;
 docs/CAMPAIGNS.md "Conditions the bot sets", docs/ROLLS.md section 10).
 
-cocbot.pulp.states hands every call here when the campaign's ruleset is not Pulp (after_hp, con_failed, dying_failed,
-change_lines; a revert's marks are states.after_revert's, for both rulesets), so every writer that changes hit points serves both rulesets through its one call. The
+The states module delegates standard 7e mark changes here. It handles after_revert for both rulesets.
+The condition_text module calls change_lines here for standard 7e changes. The
 states are held as Pulp's are (campaign_conditions.state_key / state_source), with two keys of 7e's own:
 
 * major_wound: one hit of half the maximum or more (rounded up; ours) and not more than the maximum;
@@ -27,9 +27,11 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from cocbot import event_kinds as ek
 from cocbot.campaigns.service import CampaignService
 from cocbot.i18n import render, Msg
-from cocbot.pulp import states as S
-from cocbot.pulp.states import (DEAD, DYING, MAJOR_WOUND, STABILISED, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, Held,
-                                StateChange, held, names_text)
+from cocbot.pulp import condition_text, states as S
+from cocbot.pulp.states import (
+    DEAD, DYING, MAJOR_WOUND, STABILISED, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, Held, StateChange, held,
+)
+from cocbot.pulp.condition_text import names_text
 from cocbot.preferences import get_language
 from cocbot.errors import InvalidState
 
@@ -268,7 +270,7 @@ def judge_standard_check(conn, roll, actor_id, lang):
         return None
     keys, hp, name = S.drop_unfit(svc, cid, iid, actor_id)
     if keys:
-        return "stale", S.unfit_line(name, hp, keys, lang)
+        return "stale", condition_text.unfit_line(name, hp, keys, lang)
     if S.DYING in h:
         judged.judge(svc, roll, judged.DYING, cid, iid, lambda: S.dying_failed(svc, cid, iid, actor_id))
         return "dying", None

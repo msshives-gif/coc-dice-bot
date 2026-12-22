@@ -155,7 +155,7 @@ Each family says where the name is written, where it is read, one example, and w
 - **`detail_json`:** the field names of `cocbot/pulp/service.py::PulpActionResult` except `event_id`, `replayed` and
   `states` (`_DETAIL_FIELDS`). `cocbot/pulp/service.py::_result_from_row` rebuilds the dataclass from the keys it
   still knows, so a renamed field does not crash: old rows lose that value without a word. SQL also reads
-  `$.heal_kind` (`cocbot/pulp/spend_warnings.py::heal_notes`), and `cocbot/ui/pulp_text.py::heal_text` builds
+  `$.heal_kind` (`cocbot/pulp/spend_warnings.py::heal_notes`), and `cocbot/ui/wound_text.py::heal_text` builds
   `pp_heal_<heal_kind>`.
 - **`request_id` (idempotency keys):** UNIQUE, and matched again to make a repeated press do nothing. The formats are
   frozen, because a changed format lets a retried request act twice:
@@ -226,7 +226,7 @@ A stored question is a decision posted with buttons that must still work after a
 - **`bot_key`:** `indefinite`, `temporary`, `permanent` (`cocbot/campaigns/sanity_day.py`), `mythos_hardened`
   (`cocbot/campaigns/hardened.py::HARDENED`), `talents_suspended` (`cocbot/pulp/amnesia.py::KEY`).
 - **`carried` / `carried_marks.detail`:** `{}` or `{"con_made": 1}` (`cocbot/campaigns/carried.py::CON_MADE`).
-- **Read:** `cocbot/pulp/states.py::held`, `cocbot/pulp/states.py::condition_name` (builds `s1_state_*`,
+- **Read:** `cocbot/pulp/states.py::held`, `cocbot/pulp/condition_text.py::condition_name` (builds `s1_state_*`,
   `s3_state_*`, `s2_cond_<bot_key>`, `fx18k_temporary`, `tr2_temporary_hour`, `b16n_cond_hardened`, `am_cond_*`
   after a membership test, so an unknown key falls back to the label), SQL `bot_key IN (...)` in several views, and
   the sheet outbox, whose `detail` for a condition is the JSON `[state_key, bot_key]`.

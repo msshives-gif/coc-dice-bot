@@ -9,7 +9,7 @@ import unittest
 from cocbot.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.ui import pulp_text as T
+from cocbot.ui import talent_text
 from tests import test_pulp_discord_play as play
 from tests import test_talent_roll_options as t4
 from tests.fakes import HAVE_DISCORD
@@ -110,7 +110,7 @@ class KeeperAgreementTests(_Helpers):
         return press.response.calls[0][2]["embed"].description
 
     def apply(self, free, extra):
-        name = T.talent_display(free)
+        name = talent_text.talent_display(free)
         button = next(b for b in self.view.apply_buttons if b.label.startswith(name))
         if extra not in (None, "-"):
             play.feed(extra)
@@ -145,9 +145,9 @@ class KeeperAgreementTests(_Helpers):
         """Insane language held, not declared: its failure emphasis follows 75 at the required difficulty."""
         self.give("insane_language", "insane", "insanity")
         part = _part("insane_language", "speak")
-        name = T.talent_display("insane_language")
-        emphasis = render("pp_part_failed", "en", tag=T.tag("manual"), talent=name, text=part.on_fail)
-        plain = render("pp_part_on_fail", "en", tag=T.tag("manual"), talent=name, text=part.on_fail)
+        name = talent_text.talent_display("insane_language")
+        emphasis = render("pp_part_failed", "en", tag=talent_text.tag("manual"), talent=name, text=part.on_fail)
+        plain = render("pp_part_on_fail", "en", tag=talent_text.tag("manual"), talent=name, text=part.on_fail)
         # (skill, dice, difficulty, number, due): authored from 75 / 37 (Hard) / 15 (Extreme)
         rows = [(1, (5, 5), None, 55, False), (1, (5, 7), None, 75, False), (1, (6, 7), None, 76, True),
                 (90, (6, 7), None, 76, True), (90, (0, 8), None, 80, True), (90, (7, 3), "hard", 37, False),

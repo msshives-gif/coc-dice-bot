@@ -37,12 +37,13 @@ from cocbot.combat_dual import with_args
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.mechanics.dice import MAX_BONUS_PENALTY_DICE
-from cocbot.pulp.roll_talents import RollStored, declare_choices, settle_choices, combined_choices
+from cocbot.pulp.roll_talent_service import RollStored
+from cocbot.pulp.roll_talents import declare_choices, settle_choices, combined_choices
 from cocbot.rolls.check_run import CheckArgs, run_check
 from cocbot.rolls.combined import not_with
 from cocbot.rolls.service import luck_scope
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import declare_choice_label
+from cocbot.ui.roll_talent_text import declare_choice_label
 
 log = logging.getLogger("cocbot")
 

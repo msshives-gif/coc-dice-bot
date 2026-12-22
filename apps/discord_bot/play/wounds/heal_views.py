@@ -26,23 +26,15 @@ from cocbot.pulp.judged import medicine_point, first_aid_before
 from cocbot.db.one_tx import one_tx
 from cocbot.pulp.service import PulpService
 from cocbot.pulp.states import (
-    DEAD,
-    DYING,
-    STABILISED,
-    held,
-    UNCONSCIOUS_CON,
-    UNCONSCIOUS_ZERO,
-    held_keys,
-    names_text,
-    MAJOR_WOUND,
-    dying_removed,
+    DEAD, DYING, STABILISED, held, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held_keys, MAJOR_WOUND, dying_removed,
 )
+from cocbot.pulp.condition_text import names_text
 from cocbot.pulp.states_std import healing
 from cocbot.pulp.roll_actions import HEAL_SKILLS, heal_candidates, heal_done, heal_key, heal_roll, offer_heal
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import heal_text
+from cocbot.ui.wound_text import heal_text
 from cocbot.ui.quick_adjust_text import result_text
 
 log = logging.getLogger(__name__)

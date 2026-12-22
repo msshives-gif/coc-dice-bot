@@ -234,7 +234,7 @@ def _keeper_offer(conn, q, data, *, default=True):
     if q["kind"] == "con.dying":
         return not data.get("dead")  # Avoid death alone is the player's choice.
     if q["kind"] == "con.wound" and q["event_id"]:
-        from cocbot.pulp.states import con_owed
+        from cocbot.pulp.con_checks import con_owed
         return con_owed(conn, cid, iid) == q["event_id"]
     if q["kind"] == "tough":
         from cocbot.pulp import tough_guy

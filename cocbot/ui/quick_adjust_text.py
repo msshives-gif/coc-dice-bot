@@ -77,7 +77,7 @@ def format_hit(lang, *, change=None, wound=None, final=(), marks=(), source="typ
     In a group only show instructions the final marks still permit."""
     from cocbot.campaigns.hits import SOURCES
     from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO
-    from cocbot.ui.pulp_text import wound_line_code
+    from cocbot.ui.wound_text import wound_line_code
     policy = SOURCES[source]
     line = change_line(change, lang) if change else ""
     result = ""
@@ -145,7 +145,7 @@ def _lines(res: QuickResult, lang: str, insanity_line: bool = True, final=None) 
     elif getattr(res, "hardened", False):
         lines.append(render("b16n_hardened_typed", lang, name=inv.name))
     if res.states:                          # the states the change set or removed
-        from cocbot.pulp.states import change_lines
+        from cocbot.pulp.condition_text import change_lines
         states = tuple(s for s in res.states if s.kept or s.added == (s.key in final))
         lines += change_lines(states, lang, announced=True)
     elif res.zero_hit is not None:          # a hit on a hero at 0 that changes no state says so

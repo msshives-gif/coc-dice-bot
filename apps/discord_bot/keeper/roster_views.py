@@ -17,7 +17,7 @@ from cocbot.campaigns.service import RESOURCES, RosterEntry, resource_max, resou
 from cocbot.errors import CharacterError, InvalidState, NotFound
 from cocbot.i18n import Msg, label, render
 from cocbot.ui.keeper_text import mention, roster_screen
-from cocbot.ui.pulp_text import notes_text
+from cocbot.ui.ruleset_text import notes_text
 
 
 def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.Embed, "RosterView"]:

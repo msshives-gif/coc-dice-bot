@@ -1,7 +1,7 @@
 """Discord flows for Pulp table actions: confirm privately, then post the outcome publicly.
 
 Presentation only: every rule and number comes from PulpService / cocbot.pulp.rules, and the
-texts from cocbot.ui.pulp_text. The service request_id is the prompt's key: the id of the
+texts from cocbot.ui.luck_text. The service request_id is the prompt's key: the id of the
 interaction that opened the prompt (a next-round prompt derives its key from the prompt before
 it), never the id of a button press, so a second press of one prompt returns the stored result
 and changes nothing twice; the prompt's buttons are also disabled on the first press. Every
@@ -29,7 +29,7 @@ from cocbot.i18n import label, localize, render, Msg
 from cocbot.mechanics import dice
 from cocbot.pulp.service import PulpService, SanityBout, PulpExpectation
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import (
+from cocbot.ui.luck_text import (
     confirm_text, needs_pulp_text, outcome_text, recent_recovery_text, recovery_table,
 )
 from cocbot.campaigns.questions import finish, check, get

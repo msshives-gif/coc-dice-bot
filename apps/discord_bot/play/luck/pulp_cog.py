@@ -28,21 +28,11 @@ from cocbot.pulp import data
 from cocbot.pulp import rules as R, table_effects as TE
 from cocbot.pulp.service import PulpService, random_talents
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import (
-    REFERENCE_TOPICS,
-    heal_text,
-    keeper_applies,
-    luck_cost_talents,
-    needs_pulp_text,
-    random_talents_messages,
-    recent_recovery_text,
-    recovery_text,
-    reference_text,
-    table_text,
-    talent_display,
-    talents_messages,
-    wound_text,
-)
+from cocbot.ui.pulp_text import REFERENCE_TOPICS, reference_text
+from cocbot.ui.wound_text import heal_text, wound_text
+from cocbot.ui.talent_text import keeper_applies, luck_cost_talents, talent_display, talents_messages
+from cocbot.ui.luck_text import needs_pulp_text, recent_recovery_text, recovery_text
+from cocbot.ui.table_text import random_talents_messages, table_text
 from cocbot.ui.post_text import split_message
 from cocbot.db.one_tx import one_tx
 from cocbot.pulp.understanding import use

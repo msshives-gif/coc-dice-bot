@@ -135,7 +135,7 @@ def _suspended_die(conn, first: Roll) -> int:
 
 def _psychic_line(svc: RollService, user_id: object, roll_id: int) -> None:
     """A pushed campaign roll of a psychic skill by a hero without the talent writes the Keeper's line,
-    as the first roll does (cocbot.pulp.roll_talents.RollTalentService._psychic_line)."""
+    as the first roll does (cocbot.pulp.roll_talent_service.RollTalentService._psychic_line)."""
     from cocbot.pulp.spend_warnings import psychic_untalented
     roll = svc._get(roll_id)
     if roll is not None and roll.campaign_id is not None and psychic_untalented(svc.conn, roll):
@@ -165,7 +165,7 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
         if why is not None:
             raise InvalidState(why)
         suspended = _suspended_die(conn, first)
-        from cocbot.pulp.roll_talents import _within
+        from cocbot.pulp.roll_talent_service import _within
         raw = first.dice.get("raw_bp", first.bonus_penalty)
         other = None
         also = first.combined

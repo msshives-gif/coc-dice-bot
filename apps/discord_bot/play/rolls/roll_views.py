@@ -29,8 +29,8 @@ from cocbot.i18n import label, localize, render
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService
 from cocbot.ui.roll_text import luck_prompt, actor_name, casting_failure
-from cocbot.pulp.roll_talents import RollTalentService, RollStored
-from cocbot.ui.pulp_text import apply_button_label
+from cocbot.pulp.roll_talent_service import RollTalentService, RollStored
+from cocbot.ui.roll_talent_text import apply_button_label
 from cocbot.pulp.psychoanalysis import as_psy, offer_failure, recorded_patient
 from cocbot.campaigns.sanity_loss import can_offer, standing_loss
 from cocbot.rolls.push import can_push, refusal, PUSH_LINE_MAX, push

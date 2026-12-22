@@ -20,7 +20,7 @@ from cocbot.errors import CharacterError
 from cocbot.config import settings
 from cocbot.i18n import render
 from cocbot.preferences import get_language, language_from_locale
-from cocbot.pulp import states
+from cocbot.pulp import con_checks
 from cocbot.rolls import improvement, opposed, push
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
@@ -87,7 +87,7 @@ def _live(conn, q):
         if kind == "con.wound" and q["event_id"] and q["campaign_id"] and q["investigator_id"]:
             if standing.pulp_changed(conn, q["campaign_id"]):
                 return None  # The original button can survive a ruleset switch.
-            return states.con_roll_due(conn, q["campaign_id"], q["investigator_id"]) == q["event_id"]
+            return con_checks.con_roll_due(conn, q["campaign_id"], q["investigator_id"]) == q["event_id"]
         if kind == "int" and q["event_id"]:
             news = sanity_day.News(**json.loads(q["snapshot"])["data"])
             sanity_day.check_int(conn, q["user_id"], news)

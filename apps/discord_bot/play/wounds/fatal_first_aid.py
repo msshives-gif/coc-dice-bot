@@ -29,7 +29,7 @@ from cocbot.rolls.combined import as_skill
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import state_lines
+from cocbot.ui.wound_text import state_lines
 
 
 def first_aid_roll(roll):

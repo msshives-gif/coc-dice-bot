@@ -264,7 +264,7 @@ def _roll(svc: RollService, plan: CheckPlan, user_id, guild_id, channel_id, bonu
     """One side, rolled as /check rolls it for that investigator: the automatic talent die included unless the
     starter's /check said talents:False. A run talent's die (cocbot.pulp.runs), and
     ``open_run``, the one declared on this side (declared_run)."""
-    from cocbot.pulp.roll_talents import RollTalentService
+    from cocbot.pulp.roll_talent_service import RollTalentService
     if open_run and open_run != "insane_appearance" and plan.target.kind == "characteristic":
         # Both sides already own a transaction. Nest the usual declaration,
         # including the die limit and the one failure draw, inside it.
@@ -284,7 +284,7 @@ def declared_run(conn, plan: CheckPlan, declare: Optional[str], keeper_picked=Fa
     """An opposed Dodge can open a run or augment a roll in a standing run."""
     if not (declare and str(declare).strip()):
         return None
-    from cocbot.pulp.roll_talents import RollTalentService
+    from cocbot.pulp.roll_talent_service import RollTalentService
     from cocbot.pulp.runs import run_key
     held, effect = RollTalentService(conn).resolve_declare(plan, declare, keeper_picked=keeper_picked)
     if (plan.target.kind == "characteristic" and held.talent.startswith("insane_")
@@ -293,7 +293,7 @@ def declared_run(conn, plan: CheckPlan, declare: Optional[str], keeper_picked=Fa
     if held.talent == "insane_constitution":
         raise InvalidState(Msg("fx18p_opposed_con"))
     if not run_key(held.talent) and held.talent not in ("insane_skill_augmentation", "insane_appearance"):
-        from cocbot.ui.pulp_text import talent_display
+        from cocbot.ui.talent_text import talent_display
         raise InvalidState(Msg("fx18p_opposed", talent=talent_display(held.talent)))
     return held.talent
 

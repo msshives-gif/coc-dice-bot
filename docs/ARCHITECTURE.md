@@ -42,11 +42,27 @@ saves their values and the notes for Review.
 `cocbot/combat_hits.py`, for bursts and volleys see `cocbot/combat_fire.py`, and for
 opposed attacks and Heavy Hitter payments see `cocbot/combat_attacks.py`.
 
+### Pulp checks, wounds and text
+
+`cocbot/pulp/roll_talents.py` reads the chain of rolls and offers choices.
+`cocbot/pulp/roll_talent_service.py::RollTalentService` resolves those choices, records the roll
+and builds the result for `cocbot/ui/roll_talent_text.py`. Shared talent names, tags and part
+instructions live in `cocbot/ui/talent_text.py` so the Console and the sheet can use them too.
+
+`cocbot/pulp/con_checks.py` identifies and judges Pulp CON rolls. The mark writers live in
+`cocbot/pulp/states.py` and `cocbot/pulp/states_std.py`. Use `cocbot/pulp/condition_text.py`
+for labels and changes on either ruleset and `cocbot/ui/wound_text.py` for wounds and healing.
+
+`cocbot/ui/ruleset_text.py` supplies ruleset names and join notes. The Keeper Console reads
+Pulp settings and History from `cocbot/ui/pulp_text.py`, which also holds reference topics.
+For spending and recovery see `cocbot/ui/luck_text.py`. For tables and random talents see
+`cocbot/ui/table_text.py`.
+
 ### Import exceptions
 
-Three top-level imports still go up this order. Stored questions call the campaign service for
+Stored questions call the campaign service for
 permissions and participation. The characteristics module saves and validates characteristic
-arrangements during creation. Keeper text uses Pulp rules and talent details for the Console.
+arrangements during creation.
 See `tools/layers_allowed.txt` for the individual imports and the exceptions inside functions.
 
 ## Discord

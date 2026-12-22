@@ -34,7 +34,7 @@ from cocbot.pulp import data as pulp_data
 from cocbot.characters import experience as xp, sheet_values as sr
 from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
 from cocbot.export import sheet_import as si
-from cocbot.ui.pulp_text import talent_display
+from cocbot.ui.talent_text import talent_display
 from cocbot.export.sheet_import import kind_label, warning_lines
 from cocbot.characters.models import STATUS_DRAFT
 

@@ -1,4 +1,4 @@
-"""The states a wound leaves on a Pulp hero in a campaign, held as campaign conditions the bot set.
+"""Wound marks for Pulp and standard 7e campaigns, including reconciliation and reversals.
 
 Rules (docs/PULP.md 2.16, "States the bot holds"; Pulp Cthulhu pp. 66-67): a hit's outcome of dead, dying or
 unconscious (cocbot.pulp.rules.wound_outcome) is stored on the participant as a condition with a state_key
@@ -11,9 +11,8 @@ unconscious (cocbot.pulp.rules.wound_outcome) is stored on the participant as a 
 * unconscious_con: a failed CON roll to stay conscious above 0 (the wound's "Roll CON"); the Keeper removes it.
 
 Any gain that takes hit points above 0 removes Dying and the Unconscious that came from reaching 0. Each state set or
-removed is a condition_add / condition_remove line in the campaign history (the Keeper can revert it). Personal heroes
-outside a campaign hold no states (docs/PULP.md section 7); in a standard 7e campaign every writer here hands the call to
-cocbot.pulp.states_std.
+removed is a condition_add / condition_remove line in campaign History. See states_std for standard
+7e writes, con_checks for the Pulp CON rolls and condition_text for sheet and post wording.
 
 Every writer here runs inside its caller's transaction.
 """
@@ -21,13 +20,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
-import re
 
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import HP_HIT as HIT_AT_ZERO, DYING_ROLL
-from cocbot.rolls.outcome import outcome
 from cocbot.i18n import render, Msg
-from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
 
 DYING, DEAD, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON = "dying", "dead", "unconscious_zero", "unconscious_con"
@@ -88,33 +84,6 @@ def keys_of(conditions) -> Tuple[str, ...]:
     """The bot's state keys among a participant's conditions (cocbot.campaigns.service.Condition), worst first."""
     have = {getattr(c, "state_key", None) for c in conditions}
     return tuple(k for k in KEYS if k in have)
-
-
-def hp_tag(keys: Sequence[str], lang: str) -> str:
-    """What the sheets and the Console show beside hit points ("" when nothing is held)."""
-    return f" 🩸 {render('s1_sheet_states', lang, states=names_text(keys, lang))}" if keys else ""
-
-
-def mark_sheet(embed, keys: Sequence[str], lang: str) -> None:
-    """The sheet's Status field with the states beside HP (before MP)."""
-    tag = hp_tag(keys, lang)
-    if not tag:
-        return
-    for n, f in enumerate(embed.fields):
-        if f.name == "Status" and " · **MP**" in (f.value or ""):
-            embed.set_field_at(n, name=f.name, value=f.value.replace(" · **MP**", tag + " · **MP**", 1)[:1024],
-                               inline=f.inline)
-            return
-
-
-def names_text(keys: Sequence[str], lang: str) -> str:
-    """"Dying, Unconscious": each state once (the two Unconscious keys read the same)."""
-    out: List[str] = []
-    for k in keys:
-        n = state_name(k, lang)
-        if n not in out:
-            out.append(n)
-    return ", ".join(out)
 
 
 def _who(conn, campaign_id: int, investigator_id: int) -> Tuple[str, str]:
@@ -460,14 +429,6 @@ def drop_unfit(svc, campaign_id: int, investigator_id: int, actor_id: object
     return keys, hp, who[0]
 
 
-def unfit_line(name: str, hp: Optional[int], keys: Sequence[str], lang: str) -> str:
-    """The one public line for marks removed because they no longer fit (nothing rolled, spent or killed for them)."""
-    if lang == "both":
-        return render("fx_x_unfit", "en", name=name, hp=hp, states=names_text(keys, "en")) + "\n" + \
-            render("fx_x_unfit", "zh", name=name, hp=hp, states=names_text(keys, "zh"))
-    return render("fx_x_unfit", lang, name=name, hp=hp, states=names_text(keys, lang))
-
-
 def con_failed(svc, campaign_id: int, investigator_id: int, actor_id: object,
                source: Optional[int]) -> Tuple[StateChange, ...]:
     """The wound's "Roll CON" failed above 0 hit points: Unconscious (the Keeper's to remove)."""
@@ -515,224 +476,6 @@ def dying_failed(svc, campaign_id: int, investigator_id: int, actor_id: object) 
     return tuple(out)
 
 
-STALE = "stale"                 # the Dying mark no longer fitted (old_value: the hit points then); removed
-
-
-def dying_roll_outcome(conn, roll_id: int) -> Optional[str]:
-    r = conn.execute("SELECT new_value FROM campaign_events WHERE kind=? AND ref_id=?",
-                     (DYING_ROLL, int(roll_id))).fetchone()
-    return None if r is None else r[0]
-
-
-def judge_dying_roll(conn, roll, force: bool = False) -> Optional[str]:
-    """An ordinary CON check made by a hero marked Dying in that campaign (Pulp) is the dying roll, read once when it
-    is made: a failure marks Dead in place of Dying ("died"), a success holds on ("held"). A hero above 0 hit points
-    loses the Dying mark that no longer fits instead, and nothing is judged (STALE). None: not a dying
-    roll. force: the Keeper's open roll for the hero (the dying button pressed for them) is read too."""
-    from cocbot.campaigns.service import CampaignService
-    if (getattr(roll, "subject_kind", None) != "characteristic" or getattr(roll, "subject_key", None) != "CON"
-            or (getattr(roll, "luck_scope", None) != "campaign" and not force) or roll.campaign_id is None
-            or roll.investigator_id is None or getattr(roll, "combined", None) is not None):
-        return None
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        svc = CampaignService(conn)
-        p = svc._participant(roll.campaign_id, roll.investigator_id)
-        done = dying_roll_outcome(conn, roll.id)
-        if (done is not None or p is None or p.status != "active" or not _pulp(svc, roll.campaign_id)
-                or DYING not in held(conn, roll.campaign_id, roll.investigator_id)):
-            conn.rollback()
-            return done
-        keys, hp, _name = drop_unfit(svc, roll.campaign_id, roll.investigator_id, roll.user_id)
-        if DYING in keys:               # Dying above 0 hit points no longer fits; nothing is judged
-            svc._log(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", hp, STALE,
-                     ref_id=int(roll.id))
-            conn.commit()
-            return STALE
-        from cocbot.pulp import judged
-        status = "held" if outcome(roll).regular_passed else "died"
-        svc._log(roll.campaign_id, roll.user_id, DYING_ROLL, roll.investigator_id, "con", None, status,
-                 ref_id=int(roll.id))
-        judged.judge(svc, roll, judged.DYING, roll.campaign_id, roll.investigator_id,
-                     lambda: dying_failed(svc, roll.campaign_id, roll.investigator_id, roll.user_id))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
-    return status
-
-
-def con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
-    """(Pulp Cthulhu p. 66): the hit (its campaign event) whose CON roll to stay conscious is still owed:
-    a hit point loss in the campaign, not reverted, of at least half the maximum that left the hero above 0, with no
-    such CON roll judged since. Only the latest adjustment on this game day qualifies.
-    A linked MP shortfall and its preceding hit belong to the same adjustment."""
-    from cocbot.campaigns.hits import injury_events
-    from cocbot.campaigns.service import CampaignService, resource_max
-    from cocbot.pulp import judged as J
-    svc = CampaignService(conn)
-    p = svc._participant(campaign_id, investigator_id)
-    if p is None:
-        return None
-    top = resource_max(svc._view(p), "hp")
-    if top is None or int(top) < 1:
-        return None
-    last = conn.execute("SELECT COALESCE(MAX(event_id), 0) FROM campaign_events WHERE kind=? AND field=? AND "
-                        "campaign_id=? AND investigator_id=?",
-                        (ek.JUDGED_ROLL, J.CON, int(campaign_id), int(investigator_id))).fetchone()[0]
-    from cocbot.campaigns.sanity_day import current_day
-    # An absorbed replacement points back to the original hit. Skip both sides of
-    # that reversal, without looking past ordinary History reverts or healing.
-    rows = conn.execute("SELECT event_id, kind, old_value, new_value, reverted_by_event_id, ref_id, magic_after "
-                        "FROM campaign_events e WHERE field='hp' AND campaign_id=? AND investigator_id=? "
-                        "AND NOT EXISTS (SELECT 1 FROM campaign_events a WHERE a.campaign_id=e.campaign_id "
-                        "AND a.investigator_id=e.investigator_id AND a.field='absorbed' "
-                        "AND a.ref_id=COALESCE(e.reverts_event_id, e.event_id)) "
-                        "ORDER BY event_id DESC LIMIT 2", (campaign_id, investigator_id)).fetchall()
-    injuries = {event for event, _ in injury_events(conn, campaign_id, investigator_id)}
-    for ev, kind, old, new, reverted, ref, prior in rows:
-        if (kind != ek.RESOURCE or reverted is not None or ev not in injuries or ev <= last
-                or ev <= current_day(conn, campaign_id)[0]):
-            return None
-        try:
-            old, new = int(old), int(new)
-        except (TypeError, ValueError):
-            return None
-        if 1 <= new < old and R.wound_outcome(int(top), old, old - new).outcome == "con_roll":
-            return int(ev)
-        if not prior or new <= 0 or prior != rows[-1][0]:
-            break
-    return None
-
-
-def con_roll_due(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
-    """con_owed, while the hero can still make the roll now: an active participant of a Pulp campaign,
-    above 0 hit points, not marked Unconscious, Dying or Dead. None otherwise."""
-    from cocbot.campaigns.service import CampaignService
-    svc = CampaignService(conn)
-    p = svc._participant(campaign_id, investigator_id)
-    if p is None or p.status != "active" or not _pulp(svc, campaign_id) or p.hp is None or int(p.hp) <= 0:
-        return None
-    if {DYING, DEAD, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO} & set(held(conn, campaign_id, investigator_id)):
-        return None
-    return con_owed(conn, campaign_id, investigator_id)
-
-
-def judge_con_roll(conn, roll) -> Optional[str]:
-    """(Pulp Cthulhu p. 66): an ordinary CON check made by a Pulp hero whose CON roll to stay conscious is
-    due (con_roll_due) is that roll, read once when it is made, as the wound's Roll CON button reads it (cocbot.pulp.
-    judged, kind CON): a failure marks Unconscious ("failed"), a success "held". None: not such a roll."""
-    from cocbot.campaigns.service import CampaignService
-    from cocbot.pulp import judged as J
-    if (getattr(roll, "subject_kind", None) != "characteristic" or getattr(roll, "subject_key", None) != "CON"
-            or getattr(roll, "luck_scope", None) != "campaign" or roll.campaign_id is None
-            or roll.investigator_id is None or roll.replaced_by is not None
-            or getattr(roll, "combined", None) is not None):     # never a combined roll
-        return None
-    if conn.in_transaction:
-        conn.commit()
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        svc = CampaignService(conn)
-        cid, iid = int(roll.campaign_id), int(roll.investigator_id)
-        hit = None if J.judged(conn, roll.id) is not None else con_roll_due(conn, cid, iid)
-        if hit is None:
-            conn.rollback()
-            return None
-        J.judge(svc, roll, J.CON, cid, iid, lambda: con_failed(svc, cid, iid, roll.user_id, hit))
-    except Exception:
-        conn.rollback()
-        raise
-    conn.commit()
-    return "held" if outcome(roll).regular_passed else "failed"
-
-
-def condition_name(state_key: Optional[str], bot_key: Optional[str], label: str, lang: str) -> object:
-    """A condition the bot set, named by its key in the reader's language (a dict of both languages for "both", so
-    each language's line uses its own name). A recognized phobia or mania also shows its meaning."""
-    if state_key in KEYS:
-        return {c: state_name(state_key, c) for c in ("en", "zh")} if lang == "both" else state_name(state_key, lang)
-    if bot_key in ("indefinite", "permanent", "temporary"):
-        m = re.search(r"\d+", label or "")
-        # A PDF status box gives no hours.
-        code = "fx18k_temporary" if bot_key == "temporary" and not m else f"s2_cond_{bot_key}"
-        if bot_key == "temporary" and m and m.group(0) == "1":
-            code = "tr2_temporary_hour"
-        params = {"hours": m.group(0)} if m else {}
-        if lang == "both":
-            return {c: render(code, c, **params) for c in ("en", "zh")}
-        return render(code, lang, **params)
-    if bot_key == "mythos_hardened":            # (cocbot.campaigns.hardened)
-        return {c: render("b16n_cond_hardened", c) for c in ("en", "zh")} if lang == "both" else \
-            render("b16n_cond_hardened", lang)
-    from cocbot.pulp import amnesia             # talents suspended by Amnesia
-    if bot_key == amnesia.KEY:
-        rounds = amnesia.rounds_of(label)
-        code, params = ("am_cond_crisis", {}) if rounds is None else ("am_cond_rounds", {"rounds": rounds})
-        if lang == "both":
-            return {c: render(code, c, **params) for c in ("en", "zh")}
-        return render(code, lang, **params)
-    from cocbot.campaigns.sanity_bouts import explained_condition
-    return explained_condition(label, lang)
-
-
-def condition_text(state_key: Optional[str], bot_key: Optional[str], label: str, lang: str) -> str:
-    """condition_name as one string ("both": "Dying / 濒死")."""
-    n = condition_name(state_key, bot_key, label, lang)
-    if isinstance(n, dict):
-        return n["en"] if n["en"] == n["zh"] else f"{n['en']} / {n['zh']}"
-    return n
-
-
-# --- words -----------------------------------------------------------------------------------------------------------
-
-def change_lines(changes: Sequence[StateChange], lang: str, *, announced=False) -> List[str]:
-    """What a post says about the states its change set or removed, one participant at a time (both languages: the
-    English lines, then the Chinese)."""
-    if lang == "both":
-        return change_lines(changes, "en", announced=announced) + change_lines(changes, "zh", announced=announced)
-    if any(getattr(c, "std", False) for c in changes):
-        from cocbot.pulp import states_std
-        return states_std.change_lines(changes, lang, announced=announced)
-    lines: List[str] = []
-    by_inv: Dict[int, List[StateChange]] = {}
-    for c in changes:
-        by_inv.setdefault(c.investigator_id, []).append(c)
-    for group in by_inv.values():
-        name = group[0].name
-        added = [c.key for c in group if c.added and not c.restored]
-        restored = [c.key for c in group if c.restored]
-        removed = [c.key for c in group if not c.added and not c.kept and not c.reverted and not c.avoided
-                   and not c.lifted]
-        undone = [c.key for c in group if c.reverted]
-        avoided = [c.key for c in group if c.avoided]
-        if added:
-            if not announced:
-                lines.append(render("s1_marked", lang, name=name, states=names_text(added, lang)))
-            if DYING in added:
-                lines.append(render("s1_dying_hint", lang, name=name))
-            if DEAD in added:
-                lines.append(render("s1_dead_hint", lang))
-                lines.append(render("sw_w_blaze", lang))        # the free final action (p. 69)
-            if UNCONSCIOUS_CON in added:
-                lines.append(render("s1_con_keeper", lang))
-        if removed and not announced and not (DEAD in added and removed == [DYING]):
-            lines.append(render("s1_cleared", lang, name=name, states=names_text(removed, lang)))
-        if undone:
-            lines.append(render("s1_cleared_revert", lang, name=name, states=names_text(undone, lang)))
-        if avoided:
-            lines.append(render("s1_cleared_avoid", lang, name=name, states=names_text(avoided, lang)))
-        if restored:
-            lines.append(render("s3_restored", lang, name=name, states=names_text(restored, lang)))
-            if DYING in restored:
-                lines.append(render("s1_dying_hint", lang, name=name))
-        if any(c.kept for c in group):
-            lines.append(render("s1_dead_stays", lang, name=name))
-    return lines
-
-
 def dying_added(changes: Sequence[StateChange]) -> Optional[StateChange]:
     return next((c for c in changes if c.added and c.key == DYING), None)
 
@@ -745,11 +488,10 @@ def dying_removed(changes: Sequence[StateChange]) -> List[StateChange]:
     return [c for c in changes if not c.added and not c.kept and c.key == DYING]
 
 
-__all__ = ["CLEARED_BY_GAIN", "DEAD", "DYING", "Held", "KEYS", "LABELS", "StateChange", "UNCONSCIOUS_CON",
-           "UNCONSCIOUS_ZERO", "after_hp", "after_revert", "change_lines", "con_failed", "dying_added",
-           "con_zero_dead", "con_zero_refusal",
-           "DYING_ROLL", "HIT_AT_ZERO", "after_avoid_death", "condition_name", "condition_text", "dying_roll_outcome",
-           "wound_marks", "judge_dying_roll", "con_owed", "con_roll_due", "judge_con_roll", "reconcile", "ruleset_changed", "dead_added", "STALE", "drop_unfit",
-           "later_lines", "mark_back_refusal", "removed_by", "unfit", "unfit_line",
-           "dying_failed", "dying_removed", "held", "held_keys", "hp_tag", "keys_of", "mark_sheet", "names_text",
-           "state_name"]
+__all__ = [
+    "CLEARED_BY_GAIN", "DEAD", "DYING", "Held", "KEYS", "LABELS", "StateChange", "UNCONSCIOUS_CON",
+    "UNCONSCIOUS_ZERO", "after_hp", "after_revert", "con_failed", "dying_added", "con_zero_dead",
+    "con_zero_refusal", "DYING_ROLL", "HIT_AT_ZERO", "after_avoid_death", "wound_marks", "reconcile",
+    "ruleset_changed", "dead_added", "drop_unfit", "later_lines", "mark_back_refusal", "removed_by", "unfit",
+    "dying_failed", "dying_removed", "held", "held_keys", "keys_of", "state_name",
+]

@@ -18,7 +18,7 @@ from cocbot.pulp import data, tough_guy as TG
 from cocbot.pulp.amnesia import refusal as suspended
 from cocbot.pulp.service import PulpService
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import needs_pulp_text
+from cocbot.ui.luck_text import needs_pulp_text
 
 log = logging.getLogger(__name__)
 

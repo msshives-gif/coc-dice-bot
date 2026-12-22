@@ -63,7 +63,7 @@ def _talent_lines(inv: Investigator, lang: str) -> List[str]:
     from cocbot.pulp.rules import insane_talents
     insane = insane_talents()
     from cocbot.pulp.rules import talent_parts
-    from cocbot.ui.pulp_text import tag_mark
+    from cocbot.ui.talent_text import tag_mark
     lang = "en" if lang == "both" else lang      # names and summaries are English data: no doubled lines
     lines = []
     for key in inv.talents:
@@ -78,7 +78,7 @@ def _talent_lines(inv: Investigator, lang: str) -> List[str]:
             marks += " " + render("tr3_declare", lang, talent=key)
         t = pulp_data.talent(key)
         if t is not None:       # with its choice ("Psychic Power: Telekinesis"), or that it is not made yet
-            from cocbot.ui.pulp_text import choice_missing, talent_display
+            from cocbot.ui.talent_text import choice_missing, talent_display
             lines.append(render("pc_sheet_tal_line", lang, name=talent_display(key),
                                 marks=marks + choice_missing(key, lang), summary=t.summary))
         elif key in insane:

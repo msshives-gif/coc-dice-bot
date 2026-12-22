@@ -18,8 +18,8 @@ from cocbot.i18n import label, render
 from cocbot.rolls.rules import luck_kind_reason, NO_DICE_SUBJECTS
 from cocbot.rolls.service import Roll, RollService
 from cocbot.ui.roll_text import result_lines, actor_name
-from cocbot.pulp.roll_talents import MAX_COMPONENTS, RollTalentService
-from cocbot.ui.pulp_text import roll_talent_lines
+from cocbot.pulp.roll_talent_service import MAX_COMPONENTS, RollTalentService
+from cocbot.ui.roll_talent_text import roll_talent_lines
 from cocbot.rolls.combined import shown_numbers, dice_line, lines as combined_lines, title as combined_title
 from cocbot.pulp.table_effects import bout_done
 from cocbot.pulp.augment import lines as augment_lines

@@ -110,8 +110,8 @@ Find the openers with `grep -rn "BEGIN IMMEDIATE" apps cocbot scripts` and
 - **The hand-rolled writer.** `if conn.in_transaction: conn.commit()`, then `BEGIN IMMEDIATE`, write,
   commit or roll back. It appears inline (`RollService.spend_luck`, `cocbot/pulp/service.py::PulpService._run`,
   `cocbot/campaigns/concealed.py::concealed_check`, `cocbot/campaigns/sanity_day.py::assess`, the judges in
-  `cocbot/pulp/states.py`) and as small private copies:
-  `cocbot/pulp/roll_talents.py::RollTalentService._begin`, `_begin` in `cocbot/rolls/opposed.py`,
+  `cocbot/pulp/con_checks.py`) and as small private copies:
+  `cocbot/pulp/roll_talent_service.py::RollTalentService._begin`, `_begin` in `cocbot/rolls/opposed.py`,
   `cocbot/rolls/improvement.py` and `cocbot/campaigns/wounds.py`, and `_tx` in `cocbot/pulp/amnesia.py`. On a
   plain connection the first line commits whatever the caller had not committed yet.
 - **One transaction for several writers.** `cocbot/db/one_tx.py::one_tx` issues one `BEGIN IMMEDIATE`

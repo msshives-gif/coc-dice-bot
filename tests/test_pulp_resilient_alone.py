@@ -8,7 +8,7 @@ import json
 import unittest
 
 from cocbot.errors import InvalidState
-from cocbot.ui import pulp_text as T
+from cocbot.ui import luck_text, pulp_text
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 from tests.test_pulp_luck_confirmations import ALICE, CH, GUILD, LOUNGE, PulpLuckConfirmationsBase, code
@@ -59,20 +59,20 @@ class ResilientAloneTests(PulpLuckConfirmationsBase):
 
     def test_texts_say_which_case_it_is(self):
         self.hero()
-        alone = T.confirm_text(self.preview(5, 3, False), "en")
+        alone = luck_text.confirm_text(self.preview(5, 3, False), "en")
         self.assertIn("Resilient talent alone", alone)
         self.assertNotIn("off in this campaign", alone)
         self.assertIn("5 − 3 = 2", alone)
         self.assertIn("Luck 50 − 3 = 47", alone)
-        halved = T.confirm_text(self.preview(5, 1, True), "en")
+        halved = luck_text.confirm_text(self.preview(5, 1, True), "en")
         self.assertIn("a loss of 5 costs 10 Luck", halved)
         self.assertNotIn("Resilient talent alone", halved)
         for lang in ("zh", "both"):
-            self.assertTrue(T.confirm_text(self.preview(5, 3, False), lang))
+            self.assertTrue(luck_text.confirm_text(self.preview(5, 3, False), lang))
         res = self.spend(5, 3, False)
-        out = T.outcome_text(res, "en")
+        out = luck_text.outcome_text(res, "en")
         self.assertIn("5 → **2**", out)
-        detail = T.pulp_event_detail("pulp_halve_sanity", json.dumps({"sanity_loss": 5, "sanity_loss_after": 2,
+        detail = pulp_text.pulp_event_detail("pulp_halve_sanity", json.dumps({"sanity_loss": 5, "sanity_loss_after": 2,
                                                                      "halved": False, "resilient_points": 3}), "en")
         self.assertIn("Resilient 3", detail)
         self.assertNotIn("halved", detail)

@@ -32,4 +32,3 @@ local cocbot.pulp.understanding -> rules.keeper
 local cocbot.ui.keeper_text -> rules.play
 top cocbot.campaigns.questions -> cocbot.campaigns.service CampaignService=cocbot.campaigns.service::CampaignService, KEEPER_ROLES=cocbot.campaigns.service::KEEPER_ROLES
 top cocbot.characters.characteristics -> cocbot.mechanics.arrangement arrangement=cocbot.mechanics.arrangement
-top cocbot.ui.keeper_text -> cocbot.ui.pulp_text keeper_pulp_field=cocbot.ui.pulp_text::keeper_pulp_field, pulp_event_detail=cocbot.ui.pulp_text::pulp_event_detail, rules_pulp_summary=cocbot.ui.pulp_text::rules_pulp_summary

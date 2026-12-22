@@ -23,6 +23,7 @@ from __future__ import annotations
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import JUDGED_ROLL as JUDGED, JUDGED_UNDONE as UNDONE
 from cocbot.rolls.outcome import outcome
+from cocbot.pulp import con_checks
 from cocbot.i18n import Msg
 from cocbot.errors import InvalidState
 
@@ -81,7 +82,7 @@ def waiting(conn, plan, typed, prompted=False) -> bool:
     h = S.held(conn, cid, iid)
     if S.DYING in h or (S.STABILISED in h and plan.rules.ruleset != "pulp"):
         return not S.unfit(CampaignService(conn), cid, iid)[0]
-    return S.con_roll_due(conn, cid, iid) is not None
+    return con_checks.con_roll_due(conn, cid, iid) is not None
 
 
 def binary_roll(conn, roll) -> bool:

@@ -81,6 +81,8 @@ INTENDED = {
     "cocbot/pulp/__init__.py": "play",
     "cocbot/pulp/amnesia.py": "play/sanity",
     "cocbot/pulp/augment.py": "play/rolls",
+    "cocbot/pulp/con_checks.py": "play/wounds",
+    "cocbot/pulp/condition_text.py": "play/wounds",
     "cocbot/pulp/conscious.py": "play/wounds",
     "cocbot/pulp/data.py": "mechanics",
     "cocbot/pulp/insane_failures.py": "play/sanity",
@@ -91,6 +93,7 @@ INTENDED = {
     "cocbot/pulp/psychoanalysis.py": "play/sanity",
     "cocbot/pulp/quick_skills.py": "creation",
     "cocbot/pulp/roll_actions.py": "play/rolls",
+    "cocbot/pulp/roll_talent_service.py": "play/rolls",
     "cocbot/pulp/roll_talents.py": "play/rolls",
     "cocbot/pulp/rules.py": "mechanics",
     "cocbot/pulp/runs.py": "play/combat",
@@ -120,17 +123,23 @@ INTENDED = {
     "cocbot/ui/creation_text.py": "creation",
     "cocbot/ui/experience_text.py": "creation",
     "cocbot/ui/keeper_text.py": "campaigns",
+    "cocbot/ui/luck_text.py": "play/luck",
     "cocbot/ui/opposed_text.py": "play/rolls",
     "cocbot/ui/post_text.py": "posts",
-    "cocbot/ui/pulp_text.py": "play/rolls",
+    "cocbot/ui/pulp_text.py": "campaigns",
     "cocbot/ui/quick_adjust_text.py": "play/wounds",
+    "cocbot/ui/roll_talent_text.py": "play/rolls",
     "cocbot/ui/roll_text.py": "play/rolls",
+    "cocbot/ui/ruleset_text.py": "mechanics",
     "cocbot/ui/sanity_loss_text.py": "play/sanity",
     "cocbot/ui/sheet_changes.py": "sheet",
     "cocbot/ui/sheet_rest_text.py": "sheet",
     "cocbot/ui/sheet_text.py": "sheet",
     "cocbot/ui/skill_picker.py": "creation",
     "cocbot/ui/skills_panel.py": "creation",
+    "cocbot/ui/table_text.py": "play/sanity",
+    "cocbot/ui/talent_text.py": "posts",
+    "cocbot/ui/wound_text.py": "play/wounds",
     "cocbot/weapon_list.py": "play/combat",
 }
 
@@ -139,8 +148,6 @@ TO_SPLIT = {
     "cocbot/campaigns/sanity_day.py",
     # creation/pulp_heroes, luck/pulp_actions
     "cocbot/pulp/service.py",
-    # mechanics/ruleset_text, creation/talent_text, rolls/talent_text, sanity/table_text, campaigns/pulp_text, wounds/wound_text, luck/luck_text
-    "cocbot/ui/pulp_text.py",
 }
 
 # Maximum lines until each Discord file is split by subject.

@@ -22,7 +22,8 @@ from cocbot.campaigns.service import CampaignService, KEEPER_ROLES, resource_max
 from cocbot.characters.check_target import CheckTargetError, resolve_check_target
 from cocbot.errors import ValidationError, InvalidState, NotFound
 from cocbot.i18n import Msg, render
-from cocbot.pulp.states import DEAD, DYING, KEYS, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, condition_text, keys_of
+from cocbot.pulp.states import DEAD, DYING, KEYS, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, keys_of
+from cocbot.pulp.condition_text import condition_text
 from cocbot.rolls.rules import NO_DICE_SUBJECTS
 from cocbot.campaigns.sanity_loss import parse_loss
 from cocbot.campaigns.quick_adjust import quick_adjust

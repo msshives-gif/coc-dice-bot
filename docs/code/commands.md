@@ -137,6 +137,8 @@ typed in.
 The six Luck spends all go through `apps/discord_bot/play/luck/pulp_views.py::start_spend`: a private preview from
 `cocbot/pulp/service.py::PulpService.preview`, then Confirm runs the spend. That confirmation is a stored `spend`
 question (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`).
+`cocbot/ui/luck_text.py` formats the prompt, result and recovery report.
+`cocbot/ui/table_text.py` formats rolled entries and random talent draws.
 
 | Subcommand | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
@@ -150,7 +152,7 @@ question (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`).
 | wound | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.wound` | `cocbot/campaigns/hits.py::plan`; applied by `apps/discord_bot/play/luck/pulp_cog.py::apply_wound` and `apps/discord_bot/play/wounds/hit_resistance.py::write_wound` | `tests/test_pulp_discord_play.py` | Yes when the hit asks first: `wound` (`apps/discord_bot/play/wounds/hit_resistance.py::wound_choice`); with `apply:false` and the insane CON talent: `preview` (`apps/discord_bot/play/wounds/hit_resistance.py::con_view`) |
 | heal | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.heal` | `cocbot/pulp/service.py::PulpService.heal` | `tests/test_pulp_discord_play.py` | No |
 | table | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.table` | `cocbot/pulp/rules.py::roll_table`, `cocbot/pulp/rules.py::random_talents` | `tests/test_pulp_table_results.py` | Yes: `table` and `table.mark` on the Apply and mark buttons (`apps/discord_bot/play/sanity/table_views.py::TableResultView`); an amnesia result adds `amnesia` (`apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView`) |
-| talents | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.talents` | `cocbot/ui/pulp_text.py::talents_messages` | `tests/test_pulp_discord_play.py` | No (the choice and understanding buttons are plain views) |
+| talents | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.talents` | `cocbot/ui/talent_text.py::talents_messages` | `tests/test_pulp_discord_play.py` | No (the choice and understanding buttons are plain views) |
 | talent_add | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.talent_add` | `cocbot/pulp/service.py::PulpService.add_talent` | `tests/test_pulp_discord_play.py` | No |
 | talent_remove | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.talent_remove` | `cocbot/pulp/service.py::PulpService.remove_talent` | `tests/test_pulp_discord_prompts.py` | No |
 | reference | `apps/discord_bot/play/luck/pulp_cog.py::PulpCog.reference` | `cocbot/ui/pulp_text.py::reference_text` | None found | No |
@@ -164,7 +166,7 @@ It calls the registration functions below for the other commands.
 |---|---|---|---|---|
 | /report | inner `report_bug` | `cocbot/bug_reports.py::report`, `cocbot/report_context.py::share_text` | `tests/test_bug_reports.py` | No |
 | /roll | `roll` in `apps/discord_bot/play/rolls/roll_command.py::register_roll` | `apps/discord_bot/play/rolls/roll_command.py::roll_terms`, `cocbot/rolls/expression.py::parse`, `cocbot/rolls/expression.py::roll` | `tests/test_roll_terms.py` | No |
-| /check | `check`, then `plain_check` in `apps/discord_bot/play/rolls/check_command.py::register_check` | `cocbot/rolls/check_run.py::run_check`, `cocbot/campaigns/checks.py::plan_check`, `cocbot/pulp/roll_talents.py::RollTalentService.check` | `tests/test_roll_discord.py` (37 test files call `/check`) | See below |
+| /check | `check`, then `plain_check` in `apps/discord_bot/play/rolls/check_command.py::register_check` | `cocbot/rolls/check_run.py::run_check`, `cocbot/campaigns/checks.py::plan_check`, `cocbot/pulp/roll_talent_service.py::RollTalentService.check` | `tests/test_roll_discord.py` (37 test files call `/check`) | See below |
 | /rolls | `rolls` in `apps/discord_bot/play/rolls/roll_history.py::register_rolls` | `apps/discord_bot/play/rolls/roll_history.py::recent_embed`, `apps/discord_bot/play/rolls/roll_history.py::detail_embed`, `apps/discord_bot/recovery/dead_buttons.py::recover_roll_controls` | `tests/test_roll_discord.py` | It is a restart route itself: `roll:N` attaches the roll's stored questions and live Luck and Push again |
 | /language | inner `language` | `cocbot/preferences.py::set_language` | `tests/test_discord_layer.py` | No |
 | /adjust | `adjust` in `apps/discord_bot/keeper/adjust_commands.py::register_adjust` | `apps/discord_bot/keeper/adjust_commands.py::player_command`, `cocbot/campaigns/quick_adjust.py::player_adjust`, `cocbot/campaigns/adjust_parse.py::parse_adjust` | `tests/test_keeper_adjust.py` | Only when it asks before writing: `typed.zero` or `typed.resist`, `bout`, `magic`, and `personal` outside a campaign (`apps/discord_bot/play/wounds/zero_hit.py::personal_offer`). The confirmation before lowering a value uses `apps/discord_bot/keeper/adjust_commands.py::ADJUST_CONFIRM_PREFIX` for `tr3_adjust:<interaction>:set` and `:cancel`. After a restart either button reports expiry |

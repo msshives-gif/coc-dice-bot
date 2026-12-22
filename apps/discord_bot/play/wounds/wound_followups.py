@@ -22,25 +22,15 @@ from cocbot.pulp import rules as R, judged
 from cocbot.pulp.conscious import why_not
 from cocbot.pulp.psychic import stored
 from cocbot.pulp.states import (
-    DEAD,
-    DYING,
-    held,
-    UNCONSCIOUS_CON,
-    UNCONSCIOUS_ZERO,
-    dying_roll_outcome,
-    con_owed,
-    con_failed,
-    drop_unfit,
-    unfit,
-    unfit_line,
-    dead_added,
+    DEAD, DYING, held, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, con_failed, drop_unfit, unfit, dead_added,
     dying_added,
-    con_roll_due,
 )
+from cocbot.pulp.con_checks import dying_roll_outcome, con_owed, con_roll_due
+from cocbot.pulp.condition_text import unfit_line
 from cocbot.pulp.states_std import con_failed as major_failure
 from cocbot.rolls.outcome import outcome
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import state_lines
+from cocbot.ui.wound_text import state_lines
 
 log = logging.getLogger(__name__)
 

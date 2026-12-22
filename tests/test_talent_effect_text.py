@@ -11,8 +11,9 @@ from types import SimpleNamespace
 from cocbot.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.pulp.roll_talents import Choice, TalentDisplay, declare_choices
-from cocbot.ui import post_text, pulp_text as T
+from cocbot.pulp.roll_talents import Choice, declare_choices
+from cocbot.pulp.roll_talent_service import TalentDisplay
+from cocbot.ui import post_text, pulp_text, roll_talent_text, table_text, talent_text
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS, TAGS, _names
@@ -62,7 +63,7 @@ class SurfaceWalkTests(unittest.TestCase):
             key = R.insane_talent_key(entry.name)
             for lang in LANGS:
                 for campaign in (False, True):
-                    text = T.table_text(R.TableRoll("insane_talents", table.die, entry.low, entry), lang, campaign)
+                    text = table_text.table_text(R.TableRoll("insane_talents", table.die, entry.low, entry), lang, campaign)
                     with self.subTest(table="insane", talent=key, lang=lang, campaign=campaign):
                         walked += 1
                         self.assert_tagged(text, key, lang, "insane table", heads=("🎲",))
@@ -70,7 +71,7 @@ class SurfaceWalkTests(unittest.TestCase):
                         self.assertNotIn(entry.summary, text)            # the untagged summary is gone
         for key, t in data.talents().items():
             for lang in LANGS:
-                text = "\n".join(T.random_talents_messages([R.RolledTalent(1, t.roll, key)], lang, wanted=1))
+                text = "\n".join(table_text.random_talents_messages([R.RolledTalent(1, t.roll, key)], lang, wanted=1))
                 with self.subTest(table="random", talent=key, lang=lang):
                     walked += 1
                     self.assert_tagged(text, key, lang, "random table", heads=("• ",))
@@ -84,7 +85,7 @@ class SurfaceWalkTests(unittest.TestCase):
                                             "resilient_points": 2}, "resilient"))
         for kind, detail, key in cases:
             for lang in LANGS:
-                text = T.pulp_event_detail(kind, json.dumps(detail), lang)
+                text = pulp_text.pulp_event_detail(kind, json.dumps(detail), lang)
                 with self.subTest(kind=kind, talent=key, lang=lang):
                     for seg in re.split(r" · (?=🤖|✋)|\(|, | / |\n", text):
                         if any(n in seg for n in _names(key)):
@@ -110,7 +111,7 @@ class PartTextTests(unittest.TestCase):
             self.assertEqual([(c.talent_key, c.part_id, c.effect) for c in declare_choices([key], kind, subject)],
                              [(key, pid, "")])
             self.assertEqual([c.value for c in declare_choices([key])], [f"{key}:{pid}:"])
-            label = T.declare_choice_label(Choice(key, pid, ""), "en")
+            label = roll_talent_text.declare_choice_label(Choice(key, pid, ""), "en")
             self.assertIn("no change to the dice", label)
         for key, entry in R.insane_talents().items():          # every part with a risk is declared
             for p in entry.parts:
@@ -119,7 +120,7 @@ class PartTextTests(unittest.TestCase):
 
     def test_insane_language_line_keeps_the_context(self):
         part = next(p for p in R.talent_parts("insane_language"))
-        line = "\n".join(T.talent_check_lines(["insane_language"], "skill", "language_foreign", "en"))
+        line = "\n".join(roll_talent_text.talent_check_lines(["insane_language"], "skill", "language_foreign", "en"))
         self.assertNotIn("/check 75", line)
         for words in ("instead of the skill", "75", "/check declare:", "Keeper"):
             self.assertIn(words, part.how)
@@ -147,18 +148,18 @@ class PartTextTests(unittest.TestCase):
                     self_ = render("pp_part_who_resilient_self", lang)
                 for campaign, want, not_want in ((True, keeper, self_), (False, self_, keeper)):
                     with self.subTest(talent=key, lang=lang, campaign=campaign):
-                        lst = T.talents_text(SimpleNamespace(name="Ada", talents=(key,)), lang, campaign)
+                        lst = talent_text.talents_text(SimpleNamespace(name="Ada", talents=(key,)), lang, campaign)
                         self.assertIn(want, lst)
                         self.assertNotIn(not_want, lst)
                         for subject in part.subjects:
                             kind = "characteristic" if subject in data.CHARACTERISTICS + ("SAN", "LUCK") else "skill"
-                            chk = "\n".join(T.talent_check_lines([key], kind, subject, lang, campaign=campaign))
+                            chk = "\n".join(roll_talent_text.talent_check_lines([key], kind, subject, lang, campaign=campaign))
                             self.assertIn(want, chk)
                             roll = SimpleNamespace(met=True, campaign_id=7 if campaign else None,
                                                    luck_scope="campaign" if campaign else "personal",
                                                    effective=1, difficulty="regular")   # consequence()
                             d = TalentDisplay((), {1: 0}, (R.HeldPart(key, part),), (), frozenset(), True)
-                            self.assertIn(want, "\n".join(T.roll_talent_lines(d, roll, lang)))
+                            self.assertIn(want, "\n".join(roll_talent_text.roll_talent_lines(d, roll, lang)))
 
     def test_held_insane_talent_has_no_fixed_cost(self):
         from cocbot.errors import InvalidState
@@ -179,7 +180,7 @@ class PartTextTests(unittest.TestCase):
         heads = ("• ",)
         for lang in LANGS:
             for limit in (2000, 700):            # 700: above the longest single part line (605)
-                msgs = T.talents_messages(inv, lang, limit=limit)
+                msgs = talent_text.talents_messages(inv, lang, limit=limit)
                 with self.subTest(lang=lang, limit=limit):
                     self.assertGreater(len(msgs), 1)
                     for m in msgs:
@@ -187,16 +188,16 @@ class PartTextTests(unittest.TestCase):
                     for m in msgs[1:]:
                         self.assertTrue(m.startswith(heads), m[:80])
                     joined = "\n".join(msgs)
-                    for line in T.talents_text(inv, lang).split("\n"):
+                    for line in talent_text.talents_text(inv, lang).split("\n"):
                         self.assertIn(line, joined)
         # one talent too long for one message: its heading starts every message
-        msgs = T.talents_messages(SimpleNamespace(name="Ada", talents=("master_of_disguise",)), "en", limit=320)
+        msgs = talent_text.talents_messages(SimpleNamespace(name="Ada", talents=("master_of_disguise",)), "en", limit=320)
         head = "• " + render("pp_talent_head", "en", talent="Master of Disguise", kind=render("pp_talent_kind_pulp", "en"))
         self.assertGreater(len(msgs), 2)
         for m in msgs[1:]:
             self.assertTrue(m.startswith(head), m)
         # control: the old splitter starts a message with a part line
-        old = post_text.split_message(T.talents_text(inv, "zh"), 700)
+        old = post_text.split_message(talent_text.talents_text(inv, "zh"), 700)
         self.assertTrue(any(not m.startswith(heads) for m in old[1:]))
 
     def test_numbers_in_part_texts_agree_with_the_data(self):

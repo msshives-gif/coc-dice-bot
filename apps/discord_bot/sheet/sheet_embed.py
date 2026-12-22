@@ -20,7 +20,8 @@ from cocbot.ui.creation_text import (occupation_title,
                                      creation_notes_text)
 from cocbot.export.sheet_import import sheet_field
 from cocbot.campaigns.sanity_day import day_line
-from cocbot.pulp.states import keys_of, mark_sheet
+from cocbot.pulp.states import keys_of
+from cocbot.pulp.condition_text import mark_sheet
 from cocbot.campaigns.carried import sheet_line
 from cocbot.skill_names import skill_name
 from cocbot.rolls.improvement import ticked

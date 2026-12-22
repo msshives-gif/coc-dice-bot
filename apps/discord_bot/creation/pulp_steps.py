@@ -15,7 +15,7 @@ from cocbot.db import repo_investigators as repo
 from cocbot.i18n import render
 from cocbot.mechanics import generation
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
-from cocbot.ui.pulp_text import talent_display
+from cocbot.ui.talent_text import talent_display
 
 CONTENT_LIMIT = 2000           # Discord message content
 FIELD_LIMIT = 1024             # embed field value

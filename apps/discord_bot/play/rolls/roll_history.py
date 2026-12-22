@@ -17,7 +17,7 @@ from cocbot.rolls.service import RollService
 from cocbot.ui.roll_text import detail_fields, recent_line
 from cocbot.pulp.runs import history_grade
 from cocbot.pulp.roll_talents import chain_rows
-from cocbot.ui.pulp_text import roll_talent_field
+from cocbot.ui.roll_talent_text import roll_talent_field
 from cocbot.rolls.improvement import opposed_earns
 from apps.discord_bot.play.rolls.psychic_costs import detail_line
 

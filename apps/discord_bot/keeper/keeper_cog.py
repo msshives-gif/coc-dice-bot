@@ -28,10 +28,10 @@ from cocbot.db.connection import get_conn
 from cocbot.db.repo_investigators import get as repo_get
 from cocbot.i18n import Msg, render
 from cocbot.pulp.low_hp import keeper_set_low_hp
-from cocbot.pulp.states import unfit_line
+from cocbot.pulp.condition_text import unfit_line
 from cocbot.rulesets import PULP, default_ruleset
 from cocbot.ui.keeper_text import mention, rules_summary
-from cocbot.ui.pulp_text import notes_text, ruleset_name
+from cocbot.ui.ruleset_text import notes_text, ruleset_name
 from apps.discord_bot.play.sanity.game_day_views import day_command
 from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
 from apps.discord_bot.play.rolls.improvement_views import keeper_development

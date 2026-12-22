@@ -21,7 +21,7 @@ from cocbot.pulp import data as pulp_data
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import PulpService
 from cocbot.ui import keeper_text as K
-from cocbot.ui import pulp_text as T
+from cocbot.ui import luck_text, pulp_text, talent_text
 from tests.helpers import SeqRandom, store_rules
 from tests.test_pulp_ruleset_changes import ALICE, BOB, CAROL, CH, FULL, GUILD, KEEPER, Base
 
@@ -213,7 +213,7 @@ class ConfirmWordingTests(PulpLuckConfirmationsBase):
             p = self.pulp.preview(ALICE, kind, GUILD, CH, **SPENDS[kind][0])
             for lang in ("en", "zh"):
                 with self.subTest(kind=kind, lang=lang):
-                    text = T.confirm_text(p, lang)
+                    text = luck_text.confirm_text(p, lang)
                     self.assertIn(self.POSTED[lang], text)
                     self.assertNotIn({"en": "shown only to you", "zh": "只显示给你"}[lang], text)
 
@@ -250,11 +250,11 @@ class KeeperFieldTests(PulpLuckConfirmationsBase):
 
     def test_every_talent_shown_once_within_the_field(self):
         inv = self.with_talents(list(pulp_data.talents()) + list(R.insane_talents()))   # all 59
-        names = [T.talent_display(k) for k in inv.talents]
+        names = [talent_text.talent_display(k) for k in inv.talents]
         self.assertEqual(len(names), 59)
         for lang in LANGS:                                                # planted: zh
             with self.subTest(lang=lang):
-                title, value = T.keeper_pulp_field(inv, lang)
+                title, value = pulp_text.keeper_pulp_field(inv, lang)
                 self.assertLessEqual(len(value), 1024)
                 self.assertEqual(self.listed(value), (names, 0))          # all of them, each once, nothing cut
                 screen_value = dict(K.detail_screen(self.entry(inv), [], lang).fields)[title]
@@ -270,9 +270,9 @@ class KeeperFieldTests(PulpLuckConfirmationsBase):
 
     def test_small_list_shown_once_in_bilingual_mode(self):
         inv = self.with_talents(["keen_vision", "lucky", "hardened"])
-        title, value = T.keeper_pulp_field(inv, "both")
+        title, value = pulp_text.keeper_pulp_field(inv, "both")
         for k in inv.talents:
-            self.assertEqual(value.count(T.talent_display(k)), 1, k)
+            self.assertEqual(value.count(talent_text.talent_display(k)), 1, k)
         self.assertNotIn("(+", value)
 
 

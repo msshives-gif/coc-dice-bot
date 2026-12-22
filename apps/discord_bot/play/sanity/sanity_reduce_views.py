@@ -20,7 +20,7 @@ from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.pulp import rules as R
-from cocbot.ui.pulp_text import confirm_text
+from cocbot.ui.luck_text import confirm_text
 from cocbot.ui.post_text import split_message
 from cocbot.ui.sanity_loss_text import loss_text
 

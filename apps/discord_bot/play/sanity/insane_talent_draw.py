@@ -15,7 +15,7 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, render
 from cocbot.pulp import rules as R
 from cocbot.db.one_tx import one_tx
-from cocbot.ui.pulp_text import table_text
+from cocbot.ui.table_text import table_text
 
 
 def current_insanity(conn, target, channel):

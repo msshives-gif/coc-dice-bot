@@ -20,7 +20,7 @@ from cocbot.config import settings
 from cocbot.db.connection import get_conn
 from cocbot.db.migrate import MIGRATIONS_DIR
 from cocbot.db.sheet_outbox import request
-from cocbot.pulp.states import con_roll_due
+from cocbot.pulp.con_checks import con_roll_due
 from cocbot.rolls.service import RollService
 from tests.helpers import fresh_db, old_private_roll, prepared_db
 from tests.fakes import HAVE_DISCORD

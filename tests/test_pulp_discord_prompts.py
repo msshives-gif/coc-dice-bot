@@ -111,7 +111,7 @@ class PulpDiscordPromptsTests(_Base):
         from cocbot.db import repo_investigators as repo
         from cocbot.pulp import data
         from cocbot.pulp import rules as R
-        from cocbot.ui.pulp_text import talent_display
+        from cocbot.ui.talent_text import talent_display
         keys = list(data.talents()) + list(R.insane_talents())
         with self.conn() as c:                                          # planted: all 59 talents
             for k in keys:

@@ -8,7 +8,7 @@ import unittest
 from cocbot.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.ui import pulp_text as T
+from cocbot.ui import talent_text
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
 from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS, TAGS
@@ -159,7 +159,7 @@ class CommandTests(_Helpers):
         """No button at all for a Keeper's-choice part after the roll; its line says to name it before the
         roll; either effect pressed anyway through the service is refused with tk_apply_before_roll, nothing written."""
         from cocbot.errors import CharacterError
-        from cocbot.pulp.roll_talents import RollTalentService
+        from cocbot.pulp.roll_talent_service import RollTalentService
         for (key, pid), subject in KEEPER_CHOICE.items():
             self.give(key)
             self.skill(subject, 50)
@@ -169,7 +169,7 @@ class CommandTests(_Helpers):
             for (key, pid), subject in KEEPER_CHOICE.items():
                 i = self.roll(subject, (5,) + (9,) * (abs(net) + 1), bp=net, difficulty=difficulty)
                 view = i.response.calls[0][2].get("view")
-                name = T.talent_display(key)
+                name = talent_text.talent_display(key)
                 labels = [b.label for b in (view.apply_buttons if view else ()) if b.label.startswith(name)]
                 part = next(p for p in R.talent_parts(key) if p.id == pid)
                 line = next(l for l in self.desc(i).split("\n") if part.text in l)

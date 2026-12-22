@@ -27,11 +27,11 @@ Two things to know before reading the hops:
 | 2 | `check`, defined inside `register_check` | Refuses bad option mixes, builds `cocbot/rolls/check_run.py::CheckArgs`, and calls `apps/discord_bot/play/combat/weapon_pick_views.py::picking`. Its `go` sends several shots, automatic fire and `opposed:` elsewhere (below) and everything else to `plain_check`, also defined inside `register_check` | Nothing. The `declare:` list the player picked from came from the option's autocomplete, in `register_check_autocompletes`, which asks `cocbot/pulp/roll_talents.py::declare_choices` |
 | 3 | `plain_check` | Calls `cocbot/rolls/check_run.py::run_check` with `tx=None` (no stored question on a typed `/check`) | Nothing itself |
 | 4 | `cocbot/rolls/check_run.py::run_check` | Opens a connection. `cocbot/campaigns/checks.py::plan_check` reads who rolls here: the participant's hero, the campaign's rules and version, the resolved skill (a `cocbot/campaigns/checks.py::CheckPlan`). Then the title (`cocbot/skill_names.py::specialization_title`), the dice checks, a combined roll, a waiting CON or INT roll, a range band and a weapon pick, all before any dice | Reads only. For a CON or INT check in a campaign, `run_check` first wraps the rest in `one_tx` and plans again inside it, so the roll and the judgement it triggers stand or fall together |
-| 5 | `cocbot/pulp/roll_talents.py::RollTalentService.check` | Reads the declared part (`RollTalentService.resolve_declare`). If a Keeper must pick its effect, it returns an `ask` and rolls nothing (step 8). Adds the automatic talent die | Nothing yet |
+| 5 | `cocbot/pulp/roll_talent_service.py::RollTalentService.check` | Reads the declared part (`RollTalentService.resolve_declare`). If a Keeper must pick its effect, it returns an `ask` and rolls nothing (step 8). Adds the automatic talent die | Nothing yet |
 | 6 | same, after `RollTalentService._begin` | `BEGIN IMMEDIATE`. Checks the declared part again on the talents as stored now. `RollTalentService._pay` charges its Luck through `cocbot/pulp/service.py::PulpService._apply`. Then the run die (`cocbot/pulp/runs.py::carry`), the roll itself through `cocbot/rolls/service.py::RollService.roll_check` with `commit=False`, and the talent rows | One transaction, committed at the end of `check`: a `pulp_events` row of kind `talent_spend`; in a campaign, `cocbot/campaigns/service.py::CampaignService.pulp_change_in_tx` lowers `investigators.luck` and logs a `pulp_talent_spend` History event; the `rolls` row (plus its weapon, combined subject and round of ammunition where there are any); `roll_talents` rows (`auto`, `declared`); a run's record; insane-talent failure records; a psychic-skill warning line. Migration 185's triggers add a pending `sheet_outbox` row for the Luck change in the same transaction |
-| 7 | back in `run_check`, after that commit | The follow-ups: `cocbot/combat.py::record_range`, the dying and CON judges in `cocbot/pulp/states.py` and `cocbot/pulp/states_std.py`, the INT judge in `cocbot/campaigns/sanity_day.py`, an augmented use's Sanity (`cocbot/pulp/augment.py::settle`) | Each commits its own write, or joins the `one_tx` of step 4 when there is one. For an ordinary skill check without a range none of them writes |
+| 7 | back in `run_check`, after that commit | The follow-ups: `cocbot/combat.py::record_range`, the dying and CON judges in `cocbot/pulp/con_checks.py` and `cocbot/pulp/states_std.py`, the INT judge in `cocbot/campaigns/sanity_day.py`, an augmented use's Sanity (`cocbot/pulp/augment.py::settle`) | Each commits its own write, or joins the `one_tx` of step 4 when there is one. For an ordinary skill check without a range none of them writes |
 
-A failure after the commit is raised as `cocbot/pulp/roll_talents.py::RollStored`, never as a refusal:
+A failure after the commit is raised as `cocbot/pulp/roll_talent_service.py::RollStored`, never as a refusal:
 the roll is stored, and `plain_check` answers with the `/rolls` warning.
 
 ## The post and its buttons
@@ -39,7 +39,7 @@ the roll is stored, and `plain_check` answers with the `/rolls` warning.
 | # | Where | What happens | What is written |
 |---|-------|--------------|-----------------|
 | 8 | `plain_check` | If step 5 returned an `ask`, `apps/discord_bot/play/rolls/keeper_pick_views.py::keeper_request` posts a `apps/discord_bot/play/rolls/keeper_pick_views.py::KeeperPickView` and stops | A stored question of kind `talent`, committed on its own |
-| 9 | `apps/discord_bot/play/rolls/check_post.py::roll_embed` | Draws the result from the stored roll and its talent rows with `apps/discord_bot/play/rolls/check_embed.py::build_check_embed`. The verdict and level come from `cocbot/rolls/outcome.py::outcome`, which reads the `Context` that `cocbot/rolls/service.py::_roll` loaded with the row | Nothing |
+| 9 | `apps/discord_bot/play/rolls/check_post.py::roll_embed` | Draws the result from the stored roll and its talent rows with `cocbot/ui/roll_talent_text.py::roll_talent_lines` and `apps/discord_bot/play/rolls/check_embed.py::build_check_embed`. The verdict and level come from `cocbot/rolls/outcome.py::outcome`, which reads the `Context` that `cocbot/rolls/service.py::_roll` loaded with the row | Nothing |
 | 10 | `apps/discord_bot/play/rolls/roll_views.py::roll_view` | Builds `apps/discord_bot/play/rolls/roll_views.py::RollActionsView`: Push, Spend Luck (when `RollService.luck_status` allows it), one Apply button per free talent part `RollTalentService.refusal` allows, and the next-step buttons | Each Apply button registers a stored question of kind `roll.effect` through `apps/discord_bot/posts/questions.py::Decision`. Each is its own small committed write, made before the post is sent. The Spend Luck button has no stored question of its own |
 | 11 | `plain_check` | `apps/discord_bot/posts/announcer.py::Receipt` reads this interaction's pending `sheet_outbox` rows and appends their lines (here, the Luck the talent cost) to a public roll's embed. Then the post is sent | `apps/discord_bot/posts/post_views.py::hold` calls `apps/discord_bot/posts/questions.py::posted`, which writes the message id onto each open question. `Receipt.claim` marks the outbox rows `claimed` |
 | 12 | `apps/discord_bot/play/wounds/wound_views.py::after_check`, `apps/discord_bot/play/rolls/after_roll.py::after_read`, `apps/discord_bot/play/rolls/after_roll.py::after_augment` | Follow-up posts for a roll the bot judged (CON, INT, augmentation) | Nothing for an ordinary skill check |
@@ -57,7 +57,7 @@ the roll is stored, and `plain_check` answers with the `/rolls` warning.
 
 Pressing Apply instead (`apps/discord_bot/play/rolls/roll_views.py::RollActionsView._apply`) takes the same road through
 `with_cost` and `answering` on its `roll.effect` question. Inside the transaction
-`cocbot/pulp/roll_talents.py::RollTalentService.apply` writes a new `rolls` row
+`cocbot/pulp/roll_talent_service.py::RollTalentService.apply` writes a new `rolls` row
 (`cocbot/rolls/service.py::RollService.insert_replacement`) and an `applied` `roll_talents` row naming the roll
 it replaces, then `settle_change` runs. The old roll row is never changed.
 
@@ -84,7 +84,7 @@ The wording for those keys lives in `cocbot/catalogue.py`.
 - **Opposed roll.** `/check opposed:true` leaves at `go` for
   `apps/discord_bot/play/rolls/opposed_views.py::start_opposed`. It does not use `run_check`. It plans with the same
   `plan_check`, then `cocbot/rolls/opposed.py::start` opens its own `BEGIN IMMEDIATE`, rolls through
-  `cocbot/pulp/roll_talents.py::RollTalentService.roll_auto` (the automatic die and a declared run talent; no
+  `cocbot/pulp/roll_talent_service.py::RollTalentService.roll_auto` (the automatic die and a declared run talent; no
   Luck is paid), and marks the row as starting an opposed roll. The answer is
   `cocbot/rolls/opposed.py::answer`, one transaction again. Luck on either side goes through the same
   `LuckConfirmView`, with an `after` callback that redraws the opposed post. Luck spent to break a tie is

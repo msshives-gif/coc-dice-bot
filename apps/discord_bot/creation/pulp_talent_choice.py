@@ -26,7 +26,7 @@ from cocbot.i18n import label, render, skill_names
 from cocbot.pulp import data
 from cocbot.pulp.service import PulpService, CHOICE_TEXT_MAX
 from cocbot.specializations import name_options, LABEL_MAX, suggestions
-from cocbot.ui.pulp_text import talent_display
+from cocbot.ui.talent_text import talent_display
 from apps.discord_bot.posts.screen_tags import tag, tag_form
 
 OPTIONS_MAX = 25

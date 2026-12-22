@@ -13,7 +13,7 @@ from cocbot.rolls.check_run import args_pick
 from cocbot.rolls.outcome import outcome
 from cocbot.skill_names import specialization_title
 from cocbot.campaigns.checks import plan_check
-from cocbot.pulp.roll_talents import RollTalentService
+from cocbot.pulp.roll_talent_service import RollTalentService
 from cocbot.pulp import runs as RUNS
 from cocbot.combat_skill import AUTO, switched, SINGLE     # a machine gun's single shots: Rifle
 from cocbot.combat_ammo import EmptyGun, counted, spend_ammo, ShortGun

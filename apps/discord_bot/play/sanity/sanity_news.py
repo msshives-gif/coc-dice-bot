@@ -5,7 +5,7 @@ from typing import List, Optional
 
 from cocbot.campaigns import sanity_day as SD
 from cocbot.i18n import Msg, render
-from cocbot.pulp.states import condition_name, condition_text
+from cocbot.pulp.condition_text import condition_name, condition_text
 from cocbot.rulesets import PULP
 from cocbot.ui.keeper_text import mention
 

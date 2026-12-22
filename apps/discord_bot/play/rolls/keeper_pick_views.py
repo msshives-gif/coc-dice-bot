@@ -25,7 +25,7 @@ from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.ui.roll_text import difficulty_name
 from cocbot.pulp.roll_talents import Choice
 from cocbot.db.one_tx import one_tx
-from cocbot.ui.pulp_text import part_name
+from cocbot.ui.talent_text import part_name
 
 log = logging.getLogger(__name__)
 

@@ -10,7 +10,8 @@ import discord
 from apps.discord_bot.posts import announcer, replies
 from cocbot.db.connection import get_conn
 from cocbot.i18n import render
-from cocbot.pulp.states import DEAD, held, con_roll_due
+from cocbot.pulp.states import DEAD, held
+from cocbot.pulp.con_checks import con_roll_due
 from cocbot.rulesets import PULP
 from cocbot.ui.quick_adjust_text import result_text, armour_note
 

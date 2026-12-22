@@ -14,7 +14,7 @@ from unittest import mock
 from cocbot.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from cocbot.ui import post_text, pulp_text as T
+from cocbot.ui import post_text, talent_text
 from tests import test_pulp_discord_play as play
 from tests.helpers import fresh_db
 from tests.fakes import HAVE_DISCORD
@@ -27,7 +27,7 @@ ALL_TALENTS = tuple(data.talents()) + tuple(R.insane_talents())
 
 
 def _names(key):
-    return (T.talent_display(key),) + ((ZH_NAMES[key],) if key in ZH_NAMES else ())
+    return (talent_text.talent_display(key),) + ((ZH_NAMES[key],) if key in ZH_NAMES else ())
 
 
 class OwnSpecializationTests(unittest.TestCase):
@@ -140,7 +140,7 @@ class TagInvariantTests(unittest.TestCase):
     def test_talents_list_tags_each_part_and_names_its_command(self):
         inv = SimpleNamespace(name="Ada", talents=("tough_guy", "lore", "resilient", "insane_strength"))
         for lang in LANGS:
-            text = T.talents_text(inv, lang)
+            text = talent_text.talents_text(inv, lang)
             dl = post_text.data_lang(lang)
             marks = (render("pp_tag_auto", dl), render("pp_tag_manual", dl), render("pp_tag_creation", dl))
             for key in inv.talents:
@@ -153,7 +153,7 @@ class TagInvariantTests(unittest.TestCase):
                     self.assertTrue(line.startswith(marks[data.PART_MODES.index(p.mode)]), line)
                     for c in R.part_commands(p):
                         self.assertIn(f"`{c}`", line)
-        en = T.talents_text(inv, "en")
+        en = talent_text.talents_text(inv, "en")
         self.assertIn("🤖 Auto: The bot takes the 10 Luck and records the spend. · uses `/pulp talent_luck`", en)
         self.assertIn("Creation: Knows one Lore specialization", en)
         self.assertIn("· uses `/pulp sanity`", en)

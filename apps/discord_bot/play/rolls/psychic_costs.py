@@ -33,7 +33,7 @@ from cocbot.pulp import rules as R
 from cocbot.campaigns.service import resource_max, CampaignService, resource_value
 from cocbot.db import repo_investigators as repo
 from cocbot.pulp.service import PulpService
-from cocbot.ui.pulp_text import state_lines, wound_text
+from cocbot.ui.wound_text import state_lines, wound_text
 from cocbot.pulp.states import UNCONSCIOUS_CON, held
 from cocbot.campaigns.hits import dead, plan
 from cocbot.db.one_tx import one_tx

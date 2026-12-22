@@ -19,9 +19,9 @@ from cocbot.i18n import Msg, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.pulp import table_effects as TE
-from cocbot.pulp.states import condition_name
+from cocbot.pulp.condition_text import condition_name
 from cocbot.rolls.service import RollService
-from cocbot.ui.pulp_text import table_text
+from cocbot.ui.table_text import table_text
 from cocbot.ui.quick_adjust_text import result_text
 
 # --- Roll the bout ------------------------------------------------------------------------------------------------

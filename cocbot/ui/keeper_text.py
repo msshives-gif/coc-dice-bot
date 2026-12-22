@@ -15,7 +15,7 @@ from cocbot.campaigns.service import RESOURCES, Event, ResourceChange, RosterEnt
 from cocbot.errors import ValidationError
 from cocbot.i18n import Msg, label, render, decode_msgs, localize, timestamp, trim_lines
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import keeper_pulp_field, pulp_event_detail, rules_pulp_summary
+from cocbot.ui.pulp_text import keeper_pulp_field, pulp_event_detail, roll_event_detail, rules_pulp_summary
 
 
 def mention(user_id: object) -> str:
@@ -99,7 +99,8 @@ def resource_line(inv, lang: str) -> str:
 
 def roster_line(entry: RosterEntry, lang: str) -> str:
     inv = entry.investigator
-    from cocbot.pulp.states import hp_tag, keys_of        # the bot's states beside HP
+    from cocbot.pulp.condition_text import hp_tag
+    from cocbot.pulp.states import keys_of        # the bot's states beside HP
     hp = resource_line(inv, lang)
     tag = hp_tag(keys_of(entry.conditions), lang)
     if tag:
@@ -199,7 +200,7 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
         cond_keys = (None, None)
     if cond_keys is not None or ev.kind == ek.SANITY_INSANITY or ev.kind == ek.SANITY_WITHDRAWN:
         # a condition the bot set, named by its key in the reader's language
-        from cocbot.pulp.states import condition_name
+        from cocbot.pulp.condition_text import condition_name
         state_key, bot_key = cond_keys if cond_keys is not None else (None, ev.field)
         for k in ("old", "new"):
             if params[k]:
@@ -269,7 +270,6 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
             text += f" · {extra}"
     if ev.kind == ek.ROLL and getattr(ev, "roll_detail", None):
         # a private roll's talent parts (declared, the Keeper's consequence, a replacement's part)
-        from cocbot.ui.pulp_text import roll_event_detail
         extra = roll_event_detail(ev.roll_detail, lang)
         if extra:
             text += f" · {extra}"
@@ -317,7 +317,8 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
         value, maximum = resource_value(inv, field), resource_max(inv, field)
         v = "—" if value is None else str(value)
         resources.append(f"**{resource_name(field, lang)}** {v}" + (f" / {maximum}" if maximum is not None else ""))
-    from cocbot.pulp.states import hp_tag, keys_of
+    from cocbot.pulp.condition_text import hp_tag
+    from cocbot.pulp.states import keys_of
     resources[0] += hp_tag(keys_of(entry.conditions), lang)
     conditions = ", ".join(f"`{c.shown(lang)}`" for c in entry.conditions) or render("kp_none", lang)
     title = inv.name + (f" — {inv.occupation}" if inv.occupation else "")

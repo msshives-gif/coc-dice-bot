@@ -17,7 +17,7 @@ from cocbot.i18n import render
 from cocbot.pulp import data as pulp_data
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import CampaignRecovery, PulpActionResult
-from cocbot.ui import post_text, pulp_text as T
+from cocbot.ui import luck_text, post_text, table_text, talent_text, wound_text
 from tests.helpers import SeqRandom
 from tests.test_pulp_ruleset_changes import ALICE, BOB, CH, FULL, GUILD, KEEPER, Base, codes
 
@@ -45,7 +45,7 @@ class HealCapTests(PulpSkillsAndTalentsBase):
         self.conn.commit()
         res = self.pulp.heal(ALICE, "first_aid", SeqRandom([3]), guild_id=GUILD, channel_id=CH, request_id="h1")
         self.assertEqual((res.heal_amount, res.heal, res.hp_after, res.applied), (3, 1, 24, True))   # applied
-        self.assertIn("Healing of 3 stops at the maximum (24)", T.heal_text(res, "en"))
+        self.assertIn("Healing of 3 stops at the maximum (24)", wound_text.heal_text(res, "en"))
 
 
 # --- the talents note belongs to Pulp campaigns ---------------------------------------------------
@@ -80,15 +80,15 @@ class RecoveryRowTests(PulpSkillsAndTalentsBase):
         rec = self.pulp.recover_luck_campaign(KEEPER, camp.id, SeqRandom([50, 4, 7]), request_id="r1")
         self.assertEqual(rec.results[0].luck_gain, 16)
         for lang in LANGS:
-            text = T.recovery_table(rec, "Night", lang)
+            text = luck_text.recovery_table(rec, "Night", lang)
             self._sum_check(text, 16)
-        en = T.recovery_table(rec, "Night", "en")
+        en = luck_text.recovery_table(rec, "Night", "en")
         self.assertIn("1D10+5 + 1D10 (4 + 5 + 7) = +16", en)
         self.assertIn("🤖 Auto · **Lucky** (", en)                     # the Lucky die, tagged, own line
         # 2D10+10 branch: Luck 96, 1D100 99 -> 3 + 3 + 10, Lucky 2 -> 18 (Luck stops at 99)
         rec = self.pulp.recover_luck_campaign(KEEPER, camp.id, SeqRandom([99, 3, 3, 2]), request_id="r2")
         for lang in LANGS:
-            self._sum_check(T.recovery_table(rec, "Night", lang), 18)
+            self._sum_check(luck_text.recovery_table(rec, "Night", lang), 18)
 
 
 # --- talent changes after creation are recorded ----------------------------------------------------
@@ -214,7 +214,7 @@ class RandomTalentTests(unittest.TestCase):
         self.assertEqual(R.random_talents(2, SeqRandom([]), exclude=keys), [])   # planted: all 40 held, no dice
         rolled = R.random_talents(4, random.Random(11), exclude=keys[2:])   # planted: 38 held, 4 asked
         self.assertEqual(sorted(r.key for r in rolled), sorted(keys[:2]))
-        text = T.random_talents_text(rolled, "en", wanted=4)
+        text = table_text.random_talents_text(rolled, "en", wanted=4)
         self.assertIn("Only 2 of the 4 talents", text)
 
 
@@ -267,11 +267,11 @@ class MessageSizeTests(PulpSkillsAndTalentsBase):
         inv = self.hero_with_everything()                              # planted: 40 pulp + 19 insane talents
         self.assertEqual(len(inv.talents), 59)
         for lang in LANGS:
-            text = T.talents_text(inv, lang)
+            text = talent_text.talents_text(inv, lang)
             parts = self.assert_parts(text)
             self.assertGreater(len(parts), 1, lang)
             if lang == "both":      # listed part by part; English-only part texts are not doubled
-                en = T.talents_text(inv, "en")
+                en = talent_text.talents_text(inv, "en")
                 for key in inv.talents:
                     for part in R.talent_parts(key):
                         self.assertGreaterEqual(text.count(part.text), 1, (key, part.id))
@@ -284,7 +284,7 @@ class MessageSizeTests(PulpSkillsAndTalentsBase):
                      for i in range(30))
         rec = CampaignRecovery(1, rows, (1, 2, 3))
         for lang in LANGS:
-            parts = self.assert_parts(T.recovery_table(rec, "C" * 100, lang))
+            parts = self.assert_parts(luck_text.recovery_table(rec, "C" * 100, lang))
             self.assertGreater(len(parts), 1)
 
 

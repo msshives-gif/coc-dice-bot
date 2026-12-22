@@ -30,7 +30,7 @@ from cocbot.pulp import table_effects as TE
 from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.outcome import outcome
-from cocbot.ui.pulp_text import table_text, dice_unit
+from cocbot.ui.table_text import table_text, dice_unit
 
 log = logging.getLogger(__name__)
 

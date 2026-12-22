@@ -223,7 +223,7 @@ ON_MELEE_HIT = ("heavy_hitter",)                  # its Luck part answers a mele
 
 
 def talent_spend(conn: sqlite3.Connection, hero, key: str, cost: int) -> List[Msg]:
-    from cocbot.ui.pulp_text import talent_display
+    from cocbot.ui.talent_text import talent_display
     if key in DECLARED_ON_ROLL:
         return [Msg("wn_talent_declare", talent=talent_display(key), cost=cost)]
     # Heavy Hitter (ON_MELEE_HIT) is no longer warned about here: a payment with no melee hit to go to is

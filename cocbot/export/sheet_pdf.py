@@ -255,7 +255,7 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
         t[home] = inv.residence
     if kind == "pulp":
         from cocbot.pulp import data as pulp_data
-        from cocbot.ui.pulp_text import talent_display
+        from cocbot.ui.talent_text import talent_display
         arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
         if arch is not None:
             t["investigator_archetype"] = arch.name

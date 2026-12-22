@@ -20,7 +20,7 @@ from cocbot.i18n import Msg, render
 from cocbot.pulp import judged, states as S, states_std as S7
 from cocbot.pulp.states import con_failed as pulp_failure
 from cocbot.rolls.outcome import outcome
-from cocbot.ui.pulp_text import state_lines
+from cocbot.ui.wound_text import state_lines
 
 log = logging.getLogger(__name__)
 

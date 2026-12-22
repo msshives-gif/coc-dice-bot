@@ -15,8 +15,10 @@ from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, localize, render
 from cocbot.pulp import insane_failures as F
-from cocbot.pulp.roll_talents import RollTalentService
-from cocbot.ui.pulp_text import talent_display, wound_text, roll_talent_lines
+from cocbot.pulp.roll_talent_service import RollTalentService
+from cocbot.ui.talent_text import talent_display
+from cocbot.ui.wound_text import wound_text
+from cocbot.ui.roll_talent_text import roll_talent_lines
 from cocbot.ui.post_text import data_lang
 
 

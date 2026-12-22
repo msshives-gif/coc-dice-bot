@@ -108,7 +108,7 @@ class Condition:
 
     def shown(self, lang: str) -> str:
         """The name the reader sees: a condition the bot set by its key, in the reader's language."""
-        from cocbot.pulp.states import condition_text
+        from cocbot.pulp.condition_text import condition_text
         return condition_text(self.state_key, self.bot_key, self.label, lang)
 
 

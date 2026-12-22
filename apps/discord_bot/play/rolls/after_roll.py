@@ -21,7 +21,9 @@ from cocbot.db.connection import get_conn
 from cocbot.i18n import render
 from cocbot.pulp import judged as J
 from cocbot.pulp.amnesia import held_at
-from cocbot.pulp.states import DYING, STABILISED, dying_roll_outcome, held_keys, names_text, MAJOR_WOUND
+from cocbot.pulp.states import DYING, STABILISED, held_keys, MAJOR_WOUND
+from cocbot.pulp.con_checks import dying_roll_outcome
+from cocbot.pulp.condition_text import names_text
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.push import can_push
 from cocbot.rolls.service import RollService
@@ -130,7 +132,7 @@ def _std_state_roll(roll, keys) -> bool:
 
 
 async def after_con(db_path: str, interaction: discord.Interaction, roll, lang: str) -> None:
-    """A typed CON check that was read as the CON roll to stay conscious (cocbot.pulp.states.
+    """A typed CON check that was read as the CON roll to stay conscious (cocbot.pulp.con_checks.
     judge_con_roll) and failed: its follow-up carries Stay conscious (Luck), as the wound's Roll CON does on a failure.
     Nothing otherwise; a failure here leaves the roll and the mark as they stand."""
     try:

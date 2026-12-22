@@ -49,7 +49,7 @@ def concealed_check(conn: sqlite3.Connection, actor_id: object, campaign_id: int
             difficulty = "regular"
         if title is not None:
             plan = title(plan)
-        from cocbot.pulp.roll_talents import RollTalentService       # /check's automatic talent die
+        from cocbot.pulp.roll_talent_service import RollTalentService       # /check's automatic talent die
         roll = RollTalentService(conn).roll_auto(plan, actor_id, guild_id=guild_id, channel_id=channel_id,
                                                  bonus_penalty=bonus_penalty, difficulty=difficulty)
         line = Msg("ks_history", id=roll.id, what=plan.target.label[:60], target=roll.target,

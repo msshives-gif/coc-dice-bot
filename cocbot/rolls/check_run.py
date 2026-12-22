@@ -17,12 +17,12 @@ from cocbot.campaigns.checks import plan_check
 from cocbot.i18n import Msg
 from cocbot.rolls import combined as CR
 from cocbot.rolls.service import check_typed_dice
-from cocbot.pulp.roll_talents import RollTalentService
+from cocbot.pulp.roll_talent_service import RollTalentService
 from cocbot.db.one_tx import one_tx
 from cocbot.pulp.judged import waiting
 from cocbot.combat_skill import SINGLE, switched      # a machine gun's single shot: Rifle
 from cocbot.combat_ammo import refuse_empty
-from cocbot.pulp.states import judge_con_roll, judge_dying_roll
+from cocbot.pulp.con_checks import judge_con_roll, judge_dying_roll
 from cocbot.campaigns.sanity_day import judge_typed_int     # or the loss's INT roll
 from cocbot.pulp.augment import settle as settle_augment, san_line
 from cocbot.campaigns import sanity_day as SD

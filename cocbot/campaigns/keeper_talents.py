@@ -8,7 +8,7 @@ from cocbot.db import repo_investigators as repo
 from cocbot.i18n import Msg
 from cocbot.pulp import data, rules
 from cocbot.pulp.service import PulpService
-from cocbot.ui.pulp_text import talent_display
+from cocbot.ui.talent_text import talent_display
 
 
 def catalogue():

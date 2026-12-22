@@ -28,11 +28,11 @@ from cocbot.errors import CharacterError, InvalidState
 from cocbot.db.connection import get_conn
 from cocbot.i18n import Msg, label, render
 from cocbot.pulp import rules as R, table_effects as TE
-from cocbot.pulp.states import condition_name
+from cocbot.pulp.condition_text import condition_name
 from cocbot.rolls.check_run import CheckArgs
 from cocbot.rolls.outcome import outcome
 from cocbot.rulesets import PULP
-from cocbot.ui.pulp_text import displayed_unit, table_text
+from cocbot.ui.table_text import displayed_unit, table_text
 
 log = logging.getLogger(__name__)
 

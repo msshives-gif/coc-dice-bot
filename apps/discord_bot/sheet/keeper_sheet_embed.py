@@ -12,7 +12,8 @@ from cocbot.ui.creation_text import occupation_title
 from cocbot.ui.keeper_text import sheet_conditions
 from cocbot.campaigns.sanity_day import day_line
 from cocbot.campaigns.sanity_used import tally_line
-from cocbot.pulp.states import keys_of, mark_sheet
+from cocbot.pulp.states import keys_of
+from cocbot.pulp.condition_text import mark_sheet
 
 
 def keeper_sheet_embed(conn, actor_id: object, campaign_id: int, investigator_id: int, lang: str) -> discord.Embed:

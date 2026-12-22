@@ -7,7 +7,7 @@ from discord import app_commands
 
 from cocbot.catalogue import CATALOG
 from cocbot.i18n import render
-from cocbot.ui.pulp_text import ruleset_name
+from cocbot.ui.ruleset_text import ruleset_name
 
 
 # rules a standard 7e campaign refuses (they have an effect only under Pulp)

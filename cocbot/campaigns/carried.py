@@ -36,7 +36,7 @@ from typing import List, Optional, Sequence, Set, Tuple
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import MARKS_CARRIED as EVENT
 from cocbot.i18n import Msg, render, localize, label
-from cocbot.pulp import states as S
+from cocbot.pulp import condition_text, states as S
 from cocbot.rulesets import PULP
 from cocbot.characters.sheet_log import playing_campaign_id
 
@@ -63,7 +63,7 @@ class Mark:
     mark_id: Optional[int] = None         # its carried_marks row, while carried
 
     def name(self, lang: str) -> str:
-        return S.condition_text(self.state_key, self.bot_key, self.label, lang)
+        return condition_text.condition_text(self.state_key, self.bot_key, self.label, lang)
 
 
 @dataclass

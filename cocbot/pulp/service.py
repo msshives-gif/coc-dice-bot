@@ -563,7 +563,7 @@ class PulpService:
             repo.set_talent_note(self.conn, inv.id, key, text)
             fresh = self.investigators.get(actor_id, inv.id)
             now = next(k for k in fresh.talents if k == key)
-            from cocbot.ui.pulp_text import talent_display
+            from cocbot.ui.talent_text import talent_display
             if inv.status != STATUS_DRAFT:
                 for camp in self.campaigns.participations(inv.id):
                     if camp is not None and camp.status == "active":

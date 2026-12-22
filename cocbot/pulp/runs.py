@@ -466,7 +466,7 @@ def left_out(conn: sqlite3.Connection, roll) -> List[Tuple[Run, str]]:
         from cocbot.campaigns.concealed import concealed_campaign
         campaign = concealed_campaign(conn, root)
     from cocbot.pulp.amnesia import in_force
-    from cocbot.pulp.roll_talents import RollTalentService
+    from cocbot.pulp.roll_talent_service import RollTalentService
     talents = in_force(conn, roll.investigator_id, RollTalentService(conn)._talents(roll.investigator_id))
     combined = getattr(roll, "combined", None)
     subjects = [(roll.subject_kind, roll.subject_key)] + ([(combined.kind, combined.key)] if combined else [])

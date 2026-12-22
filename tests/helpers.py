@@ -157,7 +157,7 @@ def old_private_roll(conn: sqlite3.Connection, user_id: object, guild_id: object
     import dataclasses
     from cocbot.skill_names import specialization_title
     from cocbot.campaigns.checks import plan_check
-    from cocbot.pulp.roll_talents import RollTalentService
+    from cocbot.pulp.roll_talent_service import RollTalentService
     plan = dataclasses.replace(plan_check(conn, user_id, guild_id, channel_id, raw), hidden=True)
     plan = specialization_title(conn, plan, lang)
     return RollTalentService(conn).check(plan, user_id, guild_id=guild_id, channel_id=channel_id,
