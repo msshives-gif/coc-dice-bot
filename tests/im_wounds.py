@@ -4,12 +4,15 @@ Each check makes its own sheet. Its values come from the invented fixture, its r
 """
 import __main__ as kit
 import asyncio
+import sqlite3
+from types import SimpleNamespace
 
 import discord
 
 from engine.discord import recovery, sheets
 from engine.discord.controls import bare, stamped
 from engine.storage.connection import get_conn
+from fakes import set_input
 from roll_screen_game import A, click, key, reply, restart, submit
 
 # Bonuses 5, 4 and 6 give a maximum of 5 + 2 × 4 + 6 = 19 and an allowance of 4 (p. 88). Initiative 2 + 3.
@@ -146,8 +149,9 @@ async def play(bot):
     assert prompt["body"].endswith("(Inky Smear)? Its conditions stay on the sheet.")
     confirmed = await kit.press(bot, prompt, "Confirm")
     kind, _, done = confirmed.response.calls[0]
-    # From the page, as by command, the table sees it: the post, then the presser's screen.
-    assert kind == "edit_message" and done["content"] == "Saved.", done
+    # One private screen: the question becomes the outcome above the section as it is now; the table sees the post.
+    assert kind == "edit_message" and done["content"].startswith("Hazel · Removed Critical Wound"), done
+    assert "**Critical Wounds**" in done["content"] and done["view"] and not confirmed.followup.calls
     assert "Hazel · Removed Critical Wound" in confirmed.sent[0].data["content"], confirmed.sent
     return await after_restart(bot, n)
 
@@ -404,13 +408,205 @@ async def copied_sheet(bot):
         (f"Critical Wound #{last_wound(copy)}",)]
 
 
+def _refused(failure):
+    async def refuse(*args, **kwargs):
+        raise failure
+    return refuse
+
+
+def _http(status):
+    return discord.HTTPException(SimpleNamespace(status=status, reason="refused"), "refused")
+
+
+def _pressing(bot):
+    """A press on a private message, typed as Discord delivers it."""
+    it = kit.message(bot)
+    it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    it.type = discord.InteractionType.component
+    return it
+
+
+async def _remove_prompt(bot, n, note="by hand"):
+    """A row's Remove pressed on its section: the section becomes the question."""
+    wounds = await section(bot, n, "Critical Wounds")
+    typed = await fill(bot, wounds, "Add a Critical Wound", "lantern", "4", "yes", note)
+    it = _pressing(bot)
+    await kit.button(typed["view"], "Remove").callback(it)
+    assert it.response.calls[0][0] == "edit_message", it.response.calls
+    return whole(it)
+
+
+def _wounds(n):
+    return kit.query(f"SELECT critical_id FROM im_critical_wounds WHERE character_id={n}")
+
+
+async def posted_once(bot):
+    """A confirmed removal the table is told about is posted exactly once, whatever Discord does with the presser's
+    private answer (the edit and the new message refused, or timed out); pressing it again posts nothing more."""
+    for failure in (_http(404), _http(503), TimeoutError()):
+        n = sheet()
+        prompt = await _remove_prompt(bot, n)
+        it = _pressing(bot)
+        it.response.edit_message = it.response.send_message = it.followup.send = _refused(failure)
+        await kit.button(prompt["view"], "Confirm").callback(it)
+        assert not _wounds(n), failure
+        assert len(it.sent) == 1 and it.sent[0].data["content"].startswith("Hazel · Removed Critical Wound"), failure
+        again = _pressing(bot)
+        await kit.button(prompt["view"], "Confirm").callback(again)
+        assert not again.sent, failure
+
+
+async def replaced_question(bot):
+    """The terms change under a Confirm whose in-place edit Discord refuses, so the new question comes anew: the old
+    question is closed as replaced, and neither of its buttons claims anything else afterwards."""
+    n = sheet()
+    prompt = await _remove_prompt(bot, n)
+    await say(bot, n, "condition add", name="Puzzled")
+    it = _pressing(bot)
+    it.response.edit_message = _refused(_http(404))
+    await kit.button(prompt["view"], "Confirm").callback(it)
+    (kind, args, data), = it.response.calls       # the edit refused: the new question came as a new message
+    assert kind == "send_message" and args[0].startswith("Something changed. Check the new details.\n"), args
+    await kit.button(data["view"], "Confirm").callback(_pressing(bot))
+    assert not _wounds(n)
+    for label in ("Cancel", "Confirm"):
+        old = _pressing(bot)
+        await kit.button(prompt["view"], label).callback(old)
+        kind, args, data = old.response.calls[0]
+        assert kind == "send_message" and data["ephemeral"] and args[0] == (
+            "This question was replaced by a newer one. Answer that one instead. If you don't see it, start again."), (
+            label, old.response.calls)
+
+
+async def ends_with_a_screen(bot):
+    """A removal asked in place of its section: past its deadline its Confirm says so with the section as it is now;
+    a late Confirm after a Cancel answers privately, leaving the restored section; a Cancel whose edits Discord
+    refuses still brings the section, anew."""
+    n = sheet()
+    prompt = await _remove_prompt(bot, n)
+    from engine.table import actions
+    clock = actions.run.__kwdefaults__["clock"]
+    actions.run.__kwdefaults__["clock"] = lambda: clock() + 1900       # 31 minutes and more on
+    try:
+        late = _pressing(bot)
+        await kit.button(prompt["view"], "Confirm").callback(late)
+    finally:
+        actions.run.__kwdefaults__["clock"] = clock
+    kind, _, data = late.response.calls[0]
+    assert kind == "edit_message" and data["content"].startswith("This has expired.") and data["view"], data
+    assert "**Critical Wounds**" in data["content"] and _wounds(n)
+    prompt = await _remove_prompt(bot, n, "second")
+    cancel = _pressing(bot)
+    await kit.button(prompt["view"], "Cancel").callback(cancel)
+    assert cancel.response.calls[0][0] == "edit_message" and cancel.response.calls[0][2]["view"]
+    for label in ("Confirm", "Cancel"):
+        again = _pressing(bot)
+        await kit.button(prompt["view"], label).callback(again)
+        assert [c[0] for c in again.response.calls] == ["send_message"], again.response.calls
+    prompt = await _remove_prompt(bot, n, "third")
+    refused = _pressing(bot)
+    refused.response.edit_message = refused.followup.send = _refused(_http(503))
+    await kit.button(prompt["view"], "Cancel").callback(refused)
+    kind, args, data = refused.response.calls[-1]
+    assert kind == "send_message" and "Cancelled." in args[0] and "**Critical Wounds**" in args[0] and data["view"]
+
+
+async def swept_question(bot):
+    """A question closed as past its deadline when a later question is asked in the channel (the sweep), then pressed
+    after a restart: Confirm says it expired and Cancel that it is cancelled, each in its place above the section as
+    it is now. Nothing is acted on or written."""
+    n = sheet()
+    prompt = await _remove_prompt(bot, n)
+    execute("UPDATE question_records SET snapshot=json_set(snapshot,'$.until',1) WHERE kind='confirm' AND status='open'")
+    await _remove_prompt(bot, sheet("Other"))          # remember() sweeps the earlier question
+    assert kit.query("SELECT status, answer FROM question_records WHERE kind='confirm' "
+                     f"AND json_extract(snapshot, '$.terms.character')={n}") == [("stale", "expired")]
+    bot = await restart(bot)
+    receipts = one("SELECT count(*) FROM receipts")
+    for label, said in (("Confirm", "This has expired. Please start again.\n"), ("Cancel", "Cancelled.\n")):
+        it = await click(bot, key(prompt, label))
+        kind, _, data = it.response.calls[0]
+        assert kind == "edit_message" and data["content"].startswith(said) and data["view"], (label, it.response.calls)
+        assert "**Critical Wounds**" in data["content"]
+    assert _wounds(n) and one("SELECT count(*) FROM receipts") == receipts
+    return bot
+
+
+async def unstored_question(bot):
+    """A question with no stored terms (drawn before they were stored: here the row taken away) never acts after a
+    restart, even an input-free Finish or Delete; it is told to start again, and writes nothing."""
+    n = sheet()
+    execute(f"UPDATE im_sheets SET finished=0 WHERE character_id={n}")
+    page = whole(await kit.command(bot, "sheet", sheet=n))
+    finish = await press(bot, page, "Finish")
+    delete = await press(bot, page, "Delete")
+    execute("DELETE FROM question_records WHERE kind='confirm'")
+    bot = await restart(bot)
+    for prompt in (finish, delete):
+        answer = whole(await click(bot, key(prompt, "Confirm")))
+        assert answer["body"] == "This action is no longer available. Please start again.", answer
+    assert one(f"SELECT finished FROM im_sheets WHERE character_id={n}") == 0 and one(
+        f"SELECT count(*) FROM characters WHERE character_id={n}") == 1
+    return bot
+
+
+async def settled_with_receipt(bot):
+    """The question a Confirm answers ends in the runner's own transaction: if that fails, nothing was saved, so
+    the error's advice to try again (the view's on_error) is true."""
+    from engine.storage import questions
+    n = sheet()
+    prompt = await _remove_prompt(bot, n)
+    real = questions.finish
+
+    def failing(*args, **kwargs):
+        raise sqlite3.OperationalError("disk I/O error")
+    questions.finish = failing
+    it = _pressing(bot)
+    try:
+        await kit.button(prompt["view"], "Confirm").callback(it)
+    except sqlite3.OperationalError:
+        pass
+    else:
+        raise AssertionError("the failed close should reach the view's on_error")
+    finally:
+        questions.finish = real
+    assert _wounds(n) and not it.sent and not it.response.calls
+
+
+async def roll_copy(bot):
+    """A Burn asked from the private copy of a roll replaces that copy; Cancel brings the copy back; Confirm turns it
+    into the result: one private message, the public post redrawn."""
+    kit.roll(8, 6)
+    roll = kit.post(await kit.command(bot, "test", sheet=sheet(), subject="Chiming"))
+    number = one(f"SELECT test_id FROM tests WHERE post='{roll.id}'")
+    copy = reply(await kit.command(bot, "rolls", number=number))
+    for label in ("Cancel", "Confirm"):
+        form = await kit.press(bot, copy, "Burn 1 Fate · choose 1–100")
+        modal, = (args[0] for kind, args, _ in form.response.calls if kind == "send_modal")
+        it = _pressing(bot)
+        it.type = discord.InteractionType.modal_submit
+        set_input(modal.children[0].component, "7")
+        await modal.on_submit(it)
+        kind, _, data = it.response.calls[0]
+        assert kind == "edit_message" and data["content"].startswith("Burn one Fate to use 7?") and data["embed"] is None
+        answer = _pressing(bot)
+        await kit.button(data["view"], label).callback(answer)
+        kind, _, data = answer.response.calls[0]
+        assert kind == "edit_message" and data.get("embed") is not None and not answer.followup.calls, data
+        assert ("Cancelled." if label == "Cancel" else f"Roll #{number}") in data["content"], data
+    assert "Chosen 07" in kit.body(roll.data)
+
+
 CHECKS = (play, earlier_overage, blank_scores, lowered_score, stale_section, further_damage, barred_healing,
           treatment, gained_again, edited_entry, gained_page, posts_name_the_sheet, many_rows, copied_sheet)
+# The one confirmation's edges (update 10's fix run), after the second half.
+CONFIRMS = (posted_once, replaced_question, ends_with_a_screen, swept_question, unstored_question, settled_with_receipt,
+            roll_copy)
 
 
 async def check(bot, part):
     """The checks in two halves, each in its own interpreter beside the others."""
     half = len(CHECKS) // 2
-    for run in CHECKS[:half] if part == 0 else CHECKS[half:]:
+    for run in CHECKS[:half] if part == 0 else CHECKS[half:] + CONFIRMS:
         bot = await run(bot) or bot
     return bot

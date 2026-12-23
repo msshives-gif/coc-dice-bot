@@ -300,7 +300,7 @@ class Answer:
 
 @dataclass(frozen=True)
 class Outcome:
-    status: Literal["done", "refused", "needs", "replayed"]
+    status: Literal["done", "refused", "needs", "replayed", "cancelled"]
     why: str | None = None
     tests: tuple[int, ...] = ()
     contests: tuple[int, ...] = ()

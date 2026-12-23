@@ -26,8 +26,9 @@ def _section(value):
 
 
 def _context(values, found):
-    """What a control's bound values say about what it does: its key, form, section, place (private or channel), and
-    a roll control's kind of custom id (public 'jr:c' or private 'jr:p')."""
+    """What a control's bound values say about what it does: its key, form, section, place (private or channel), a
+    roll control's kind of custom id (public 'jr:c' or private 'jr:p'), and for a confirmation the kind of action it
+    confirms and the screen that asked."""
     for k, v in values.items():
         if isinstance(v, functools.partial):     # a bound follow-up, such as a prompt's redraw of its section
             _context(v.keywords, found)
@@ -44,6 +45,13 @@ def _context(values, found):
             found.setdefault("kind", v.kind)
             data = getattr(v, "data", None)
             section = data.get("section") if isinstance(data, dict) else None
+            if isinstance(section, str):
+                found.setdefault("section", section)
+        elif k == "ask" and isinstance(getattr(v, "asker", None), str):
+            # a confirmation's Confirm and Cancel: the screen that asked, and for a section change its section
+            found.setdefault("asker", v.asker)
+            change = v.terms.get("change") if isinstance(v.terms, dict) else None
+            section = change.get("data", {}).get("section") if isinstance(change, dict) else None
             if isinstance(section, str):
                 found.setdefault("section", section)
 
@@ -94,7 +102,15 @@ def action_of(view, item):
         name = type(item).__module__ + "." + type(item).__qualname__
     else:
         name = _resolve(getattr(item, "callback", None), found)
+    if isinstance(getattr(view, "asks", None), dict):
+        found["question"] = question(view.asks)    # a question's identity, the same on both its buttons
     return name + "".join(f",{k}={v}" for k, v in sorted(found.items()))
+
+
+def question(asks):
+    """A question's identity (engine/discord/confirm.py::identity): asker, action, offer, the game's reasons, an
+    invitation's answer or an ordinary start, and what the asker says it is about."""
+    return "/".join(str(asks.get(k, "")) for k in ("asker", "kind", "offer", "reasons", "invitation", "what"))
 
 
 class Options(SimpleNamespace):

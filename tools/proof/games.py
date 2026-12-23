@@ -28,7 +28,9 @@ A game is added by its own files alone: this registry finds every game_*.py besi
 * Balances(seed, report=None): check(row), count, state, receipts. shift(seed, uniform_width, cross_digits=False)
   for renumber.py.
 * UI and PACKAGES: whose controls are sites and whose exceptions refusals. ACTIONS (each control shown and attempted is
-  named by driver.action_of) and FOUR_WAYS (coverage enforces the attempt accounting).
+  named by driver.action_of) and FOUR_WAYS (coverage enforces the attempt accounting). QUESTIONS: every kind of
+  question the game asks (driver.question's identity); with FOUR_WAYS, coverage fails on a kind declared and not
+  attempted every way, or shown and not declared.
 * actor(r, label), restart(g) (async) and tolerate(r, name, g, exc, emit) for playback.
 """
 import argparse

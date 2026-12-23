@@ -409,10 +409,10 @@ async def check():
                               key(prompt, "Confirm"), key(prompt, "Cancel")], form)
         cancel = await click(bot, key(prompt, "Cancel"))
         assert cancel.response.calls[0][2]["content"] == "Cancelled."
-        cancelled = await click(bot, key(prompt, "Confirm"))
-        assert cancelled.response.calls[0][2]["content"] == "Cancelled."
+        cancelled = await click(bot, key(prompt, "Confirm"))   # a Cancel is kept: Confirm after it says so, privately
+        assert reply(cancelled)["body"] == "This was already cancelled."
         prompt = reply(await submit(bot, form, "19"))
-        assert count() == (1, 4, 2, 4) and len(draws) == 2
+        assert count() == (1, 4, 2, 5) and len(draws) == 2   # the Cancel is a receipt
         confirm = key(prompt, "Confirm")
         assert not log.seen
         bot = await restart(bot)
@@ -424,17 +424,20 @@ async def check():
             it.data = dict(custom_id=stamped(crossed), component_type=2)
             bot.dispatch("interaction", it)
             await asyncio.gather(*recovery._TASKS)
-            assert kit.missed == [it.id] and count() == (1, 4, 2, 4)
+            assert kit.missed == [it.id] and count() == (1, 4, 2, 5)
             kit.missed.clear()
+        # A menu carrying a Confirm's ID is the route's, and only a button presses a confirmation: it writes nothing.
+        menu = reply(await click(bot, confirm, component=3))
+        assert menu["body"] == "This is no longer available." and count() == (1, 4, 2, 5)
         for wrong, word in ((dict(user=B), "Only the person who opened this can use it."), (dict(channel=951), "original channel")):
             assert word in reply(await click(bot, confirm, **wrong))["body"]
         yes = await click(bot, confirm)
         assert yes.response.calls[0][0] == "edit_message"
-        assert count() == (1, 5, 3, 5) and "v5" in body(first.data)
+        assert count() == (1, 5, 3, 6) and "v5" in body(first.data)
         assert kit.query("SELECT source,throws FROM test_versions WHERE version=5") == [("chosen", None)]
         assert len(draws) == 2 and not log.seen
         await click(bot, confirm)
-        assert count() == (1, 5, 3, 5)
+        assert count() == (1, 5, 3, 6)
         assert kit.query("SELECT json_extract(record,'$.face') FROM test_versions WHERE version=5") == [(19,)]
         assert kit.query("SELECT trim FROM hems WHERE owner=1") == [("34",)]
         await bot.close()
@@ -598,10 +601,17 @@ async def questions(bot):
         await kit.button(question["view"], "Confirm").callback(it)
         data = reply(it)
         if change == "question":
+            # Asked again; the old question is closed as replaced (its receipt), and says so if pressed again.
             assert data["body"] == "Something changed. Check the new details.\nStill loop?"
+            assert count() == (*before[:3], before[3] + 1)
+            old, question = question, data
+            again = interaction(bot, B)
+            await kit.button(old["view"], "Confirm").callback(again)
+            assert reply(again)["body"] == render("action_replaced", "en")
+            before = count()
         else:
             assert data["body"] == "This is out of date." and "embed" not in data
-        assert count() == before
+            assert count() == before
         faults.clear()
 
     first, = (await spool(bot, opposed=0, user=B, sheet=2)).sent
@@ -887,10 +897,16 @@ async def invitations(log):
     assert refs()[0][-1] == 2
     before = count()
     bot = await restart(bot)
-    for custom in (seal, old):
-        stale = reply(await click(bot, custom, user=B))
-        assert "out of date" in stale["body"] and "TUFT #2 v2" in body(stale)
-    assert count() == before
+    # The Pick is still offered: its question is asked again in its place, with the new terms; nothing is written but
+    # the old question's receipt saying it was replaced.
+    sealed = await click(bot, seal, user=B)
+    kind, _, data = sealed.response.calls[0]
+    assert kind == "edit_message" and data["content"] == "Something changed. Check the new details.\nPick 21?"
+    assert count() == (*before[:3], before[3] + 1)
+    assert reply(await click(bot, seal, user=B))["body"] == render("action_replaced", "en")
+    stale = reply(await click(bot, old, user=B))
+    assert "out of date" in stale["body"] and "TUFT #2 v2" in body(stale)
+    before = count()
     first.blocked = discord.NotFound(SimpleNamespace(status=404, reason="gone"), "gone")
     lifted = await click(bot, key(second.data, "Lift"), user=B)
     assert len(lifted.followup.calls) == 1
@@ -919,20 +935,20 @@ async def invitations(log):
     bot = await restart(bot)
     for wrong, word in ((dict(user=C), "Only the person who opened this can use it."), (dict(user=B, channel=891), "original channel")):
         assert word in reply(await click(bot, key(lost, "Confirm"), **wrong))["body"]
-    assert "start again" in reply(await click(bot, key(lost, "Confirm"), user=B))["body"]
     assert count() == before
-    direct = reply(await spool(bot, subject="loop", sheet=2, opposed=3, fix=13, user=B))
-    confirm = interaction(bot, B)
-    confirm.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
-    await kit.button(direct["view"], "Confirm").callback(confirm)
+    # The question was asked before the restart: its stored terms (the typed subject included) answer the Confirm
+    # as the live button would have.
+    confirm = await click(bot, key(lost, "Confirm"), user=B)
     assert "answered" in body(last.data) and refs()[-1] == (str(last.id), str(confirm.sent[0].id), 2)
     assert confirm.response.calls[0][0] == "edit_message" and confirm.attempts == [False]
     assert confirm.sent[0].delivery == "channel" and confirm.sent[0].reference is None
     assert "Saved roll #7." in confirm.response.calls[0][2]["content"]
     assert kit.query("SELECT source FROM test_versions WHERE test_id=7") == [("chosen",)]
     before = count()
-    assert "out of date" in reply(await click(bot, another, user=B))["body"]
-    assert count() == before
+    # Its roll changed, but the Pick is still offered: asked again in place; only the replaced receipt is written.
+    again = await click(bot, another, user=B)
+    assert again.response.calls[0][2]["content"] == "Something changed. Check the new details.\nPick 8?"
+    assert count() == (*before[:3], before[3] + 1)
     assert not log.seen
 
     end, = (await spool(bot, opposed=0)).sent

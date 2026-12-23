@@ -29,6 +29,7 @@ PACKAGES = ("engine.", "cocbot.", "apps.discord_bot.")     # whose exceptions co
 HANDLES = {"roll": "roll", "campaign": "campaign"}         # command options that carry a stored number
 ACTIONS = False      # the tape names no press's callback (the reference predates it)
 FOUR_WAYS = False    # the casebook makes no claim that every control is pressed four ways
+QUESTIONS = ()       # its confirmations are not on the shared one yet (docs/code/restart.md, "Confirmations")
 facts = facts_coc
 Balances = balances_coc.Balances
 links = references_coc.Links

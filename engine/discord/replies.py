@@ -172,6 +172,28 @@ async def private(interaction: discord.Interaction, text: str, view: discord.ui.
     return sent
 
 
+async def in_place(interaction, text: str, view: discord.ui.View | None = None, *, log_failure: bool = True,
+                   tries: int = 1, **fields):
+    """In place of the private message pressed (a prompt, a screen), else (or when Discord refuses the edit, or it
+    times out: the message dismissed, too old, or Discord busy) as a new private message with the same text and
+    controls. Never onto a new message this interaction's response has already become (a public post, a notice).
+    `tries` edits before falling back; `fields` are further message fields (a card, or `embed=None` to clear one)."""
+    flags = getattr(getattr(interaction, "message", None), "flags", None)
+    if getattr(flags, "ephemeral", False) and delivery.record(interaction).original != "message":
+        for _ in range(tries):
+            try:
+                sent = await edit_private(interaction, text, view, log_failure=log_failure, **fields)
+            except (TimeoutError, OSError):
+                log.warning("Interaction %s: editing the private message timed out", getattr(interaction, "id", None))
+                sent = None
+            if sent is not None:
+                return sent
+        log.warning("Interaction %s: the private message could not be replaced; sending it anew",
+                    getattr(interaction, "id", None))
+    fields = {k: v for k, v in fields.items() if v is not None}     # a new message has no card to clear
+    return await private(interaction, text, view, log_failure=log_failure, **fields)
+
+
 def on_private_screen(interaction) -> bool:
     """A press on a private screen, or a form opened from one: its answer replaces that screen instead of piling
     up another message (Discord lets a form's submission edit the message its button was on)."""
@@ -187,22 +209,23 @@ async def screen(interaction, text: str, view: discord.ui.View | None = None):
 
 
 async def edit_private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
-                       clear_embed: bool = False, log_failure: bool = True, fallback: bool = False):
+                       clear_embed: bool = False, log_failure: bool = True, fallback: bool = False, **fields):
     """Replace a private prompt, clearing its old controls. Send overflow privately. With `fallback`, a replacement
-    Discord refused (the prompt deleted or too old) is sent as a new private message instead."""
+    Discord refused (the prompt deleted or too old) is sent as a new private message instead. `fields` (a card, or
+    `embed=None`) go with the last part."""
     edit = interaction.edit_original_response if interaction.response.is_done() else interaction.response.edit_message
+    if clear_embed:
+        fields = dict(fields, embed=None)
 
-    async def replace(part, *, ephemeral, view=None):
-        if clear_embed:
-            return await edit(content=part, view=view, embed=None)
-        return await edit(content=part, view=view)
+    async def replace(part, *, ephemeral, view=None, **more):
+        return await edit(content=part, view=view, **more)
 
     sent = await send_parts(replace, interaction.followup.send, text, view, track=False, ephemeral=True,
-                            log_failure=log_failure)
+                            log_failure=log_failure, **fields)
     if sent is None and fallback:
         log.warning("Interaction %s: the private prompt could not be replaced; sending it anew",
                     getattr(interaction, "id", None))
-        sent = await private(interaction, text, view)
+        sent = await private(interaction, text, view, **{k: v for k, v in fields.items() if v is not None})
     return sent
 
 

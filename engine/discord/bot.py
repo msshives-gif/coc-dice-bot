@@ -49,7 +49,6 @@ class GameBot(commands.Bot):
             help.check(resolve(GAME.help)())
         self.dead_press = resolve(GAME.commands.dead_press) if GAME.commands.dead_press else None
         self.sheet_changes = set()
-        self.cancelled_prompts = set()
         intents = discord.Intents.default()
         # no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
         # hero named "@everyone", are shown as text only)

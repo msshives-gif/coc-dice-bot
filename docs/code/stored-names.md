@@ -168,7 +168,23 @@ Its identifying filename at version 001 belongs to the game. The engine owns
 - `receipts` has `request`, `outcome`, `created_at` and `confirmation`. The unique
   index `receipts_confirmation` covers non-null confirmation codes. Receipt JSON holds `status` (`done`), `tests`,
   `contests`, `events`, `made` (`character` and `rows` by collection), `redraw`. A refusal that closes
-  a question stores `status` (`refused`), `why` and `close_question` (the question number).
+  a question stores `status` (`refused`), `why` and `close_question` (the question number). A Cancel stores
+  `status` (`cancelled`), `by` (the person) and `confirm_question` (the stored question it withdrew, or null), with the
+  cancelled button's code as `confirmation` (`engine/table/prompts.py::cancel`). A question asked again with new terms
+  gets `status` (`replaced`), `by` and `confirm_question` under its old code (`engine/table/prompts.py::replace_in`). A
+  confirmed receipt also holds `confirm_question`, the stored question it answered (not the campaign's `question`).
+- A shared screen's pending confirmation is a `question_records` row of kind `confirm`, audience `actor`, with
+  `user_id` and `channel_id` (`engine/table/prompts.py::remember`). Its snapshot holds `button` (the Confirm's
+  code), `until` (its deadline), `asker` (`sheet` or `roll`, the names given to `engine/discord/confirm.py::asks`),
+  `in_place` and `terms`. The sheet's terms are `do` (`finish`, `delete`, `change`, `start` or `copy`) and
+  `character`; `page` for finish and delete; for a change `change` (its `kind`, `character`, `fields`, `reason` and
+  `data`), `revision`, `screen` (the `Place`'s `page`, `section`, `window` and `row`, or null) and `command`; `name`,
+  `variant` and `limit` for start, `name` and `limit` for copy. The roll's are `start` (`subject`, `options`,
+  `character`, `number`, `contest`, `expect`, `button`, `place`) or `answer` (`button`, `place`, `number`), and
+  `copy` (the roll whose private copy the question replaced, or null). A stored question this version cannot read
+  (a field renamed or missing: a newer version asked it) gets the newer-version answer (`control_newer`) and never
+  acts. Status: `open` until answered (with the receipt), `withdrawn` (Cancel), `stale` (`replaced`, or `expired`
+  past its deadline).
 
 Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
 for sheet controls (`jlist`, `jpage`, `jedit`, `jform`, `jrows`, and `jpick` for the list picker). A `jrows` ID's

@@ -337,8 +337,9 @@ takes. A game declares the screens it uses in `Game.operations`, one by one or b
 `sheet_screens` and `roll_screens` name a family's screens together with the commands that open
 them. A screen's controls open other screens (`engine/game.py::LEADS`; a page whose sections offer
 a picker opens the picker too, `LEADS_WITH`), and start-up stops, naming the screen, when a game
-switches one on without them. A confirmation is answered by the screen that asked for it
-(`engine/game.py::ASKED_BY`), so `confirm` needs `sheet_view` or `roll_post`. A press on a screen
+switches one on without them. A confirmation is answered by the screen that asked for it, named in its
+stored question (`engine/discord/confirm.py`), so `confirm` needs `sheet_view` or `roll_post`; its Cancel needs
+neither ([restart](code/restart.md#confirmations)). A press on a screen
 the game uses reaches that screen. An ID in the engine's namespace
 (`engine/discord/recovery.py::ENGINE_SHAPE`) that the game does not route may come from a newer
 version, after a roll-back, and is answered with `control_newer`. A route's ID on an interaction

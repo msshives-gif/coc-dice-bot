@@ -372,6 +372,18 @@ roller (`game_im.py::Mixin.person`). An attempt after a restart counts as
 restart" on one nobody pressed. A later slice adds its controls there (the
 check names any it misses) and its scenarios in their own module.
 
+A question (a Confirm and its Cancel) also carries its identity
+(`driver.question`: the asker, the action, the offer, the reasons the game gave,
+an invitation's answer or an ordinary start, and what the asker says it is
+about). The game declares every kind it asks (`game_im.py::QUESTIONS`).
+`coverage.py` fails on a declared kind not attempted every way, and on a kind a
+scenario shows but the game does not declare; `tests/test_proof.py` fails on a
+reason the game's code gives a question (`Need((...))`, `reasons.append(...)`)
+that no declared kind has. So the check catches a new reason, and a new kind any
+scenario shows. It does not catch a new kind built only from existing reasons
+(a removal in a new section, a new combination of reasons, a new place) that no
+scenario shows: such a kind needs its scenario and its line in `QUESTIONS`.
+
 Refusals the game answers with a text (`Outcome("refused", Msg(key))`, a
 `_refuse(key)` helper, a raised `Msg(key)`, a command's private refusal) are
 listed in the inventory as `refusal` entries named `text.KEY`; coverage

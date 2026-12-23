@@ -35,6 +35,7 @@ def schema(db):
 SHOWN = ("sheet", "roll", "contest", "critical", "condition", "spec", "weapon", "armour", "gear")   # rows a person sees numbered
 SECTION = ("critical", "condition", "spec", "weapon", "armour", "gear")                         # rows a sheet section lists
 NUMBER = re.compile(r"(#|number:|contest:|critical:|sheet:|row:|@)(\d{4,})")
+CODE = re.compile(r"c:[A-Za-z0-9_-]+:[A-Za-z0-9_-]*:\S+|(?:test|contest):\d+:\d+:[A-Za-z0-9_-]{1,20}:[A-Za-z0-9_-]{16}")
 # The tables whose rows get handles before each read, in row order, so a line written in the same step can name them.
 KNOWN = (("characters", "character_id", "sheet"), ("tests", "test_id", "roll"), ("contests", "contest_id", "contest"),
          ("im_critical_wounds", "critical_id", "critical"), ("im_conditions", "condition_id", "condition"),
@@ -75,8 +76,14 @@ class Handles(journal_facts.Handles):
         return super().tag(value)
 
     def nested(self, obj, key="", table=""):
-        if key == "row" and type(obj) is int:      # a History line's row: a section's row
+        if key == "row" and type(obj) is int:      # a History line's row, or a stored question's: a section's row
             return self.find(obj, SECTION) or obj
+        if key in ("confirm_question", "copy") and type(obj) is int:
+            # A receipt's stored question, and the roll a question's private copy shows (engine/table/prompts.py)
+            return self.get("question" if key == "confirm_question" else "roll", obj)
+        if key == "button" and isinstance(obj, str) and CODE.fullmatch(obj):
+            # A stored question's button code (engine/table/prompts.py) is an ID: it stays out of the comparison.
+            return "⟨offer⟩" if obj.startswith(("test:", "contest:")) else "⟨confirmation⟩"
         return super().nested(obj, key, table)
 
 

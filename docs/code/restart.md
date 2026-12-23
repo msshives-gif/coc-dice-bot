@@ -346,11 +346,11 @@ writes nothing.
 | `jrf:` | `roll_form` | a form (`rolls.recover`) | a press goes on to the game's handler |
 | `screen:jpick:` | `pick_screens` | a press or a form; `picker.restore` checks which | — |
 | `screen:jlist:`, `jpage:`, `jrows:`, `jedit:`, `jform:` | `sheet_list`, `sheet_view`, `sheet_edit` | a press or a form; `sheets.restore` checks which | — |
-| `c:`, `x:` | `confirm` | a press, of any component (`_decision`) | a form goes on to the game's handler |
+| `c:`, `x:` | `confirm` | a button press (`_decision`); a menu gets `action_gone` | a form goes on to the game's handler |
 
 A press reaches a screen only when the game uses it, and a game cannot switch a screen on without the screens its
 controls open (`engine/game.py::LEADS`), so its own controls always come back. A confirmation goes to the screen
-that asked for it (`engine/game.py::ASKED_BY`). Any other id of the engine's shape
+that asked for it (below). Any other id of the engine's shape
 (`engine/discord/recovery.py::ENGINE_SHAPE`) may come from a newer version, after a roll-back: the presser gets
 `control_newer` (use the command that shows the saved result or screen, and don't repeat the action), never
 silence. A game's own handler (`Commands.dead_press`) gets everything else, and a game without one gets
@@ -457,6 +457,80 @@ sweep deletes delivered rows older than 30 days (`engine/storage/requests.py::pr
 batch to its channel with a late label. Each later interaction, except `/report`, also sweeps the pending rows
 of its own channel. A crash between Discord accepting a message and the row being marked delivered can repeat
 that message.
+
+### Confirmations
+
+`engine/discord/confirm.py` is the one confirmation of the shared screens. A screen that asks registers itself
+(`engine/discord/confirm.py::asks`: the sheet as `sheet`, the roll post as `roll`) and gives each question its
+terms as plain data. Before the question is shown, its terms are stored with the Confirm's code
+(`engine/table/prompts.py::remember`, a `question_records` row of kind `confirm`).
+
+**One way, when first pressed after a restart.** A question's Confirm reads the terms it was asked on and is
+answered by the screen that asked, as its live button would be: the runner rebuilds the terms under its lock and
+compares them with the fingerprint in the button. So it acts when they still stand; asks again, in its place, with
+the new terms when they changed ("Something changed. Check the new details." and a new Confirm), and the old
+question is closed as replaced under the same lock (its buttons then say "This question was replaced by a newer
+one. Answer that one instead."); says why when it can no longer be done (expired, the row or sheet gone), in its
+place, with the screen it replaced as that screen is now; and says "This was already cancelled." or shows the saved
+result when it was settled already. A roll's offer whose terms changed is asked again only while the roll still
+makes it, by a run that may only ask (`engine/table/actions.py::run`'s `ask_only`); otherwise the refusal and the
+roll as it is now replace the question. A second press shows the saved result. Never nothing.
+
+**A button with no stored question never acts.** One drawn before questions were stored (before update 10), or a
+code the bot never issued, cannot be told from a question cancelled on a version that kept a Cancel only in memory.
+After the presser is admitted, it gets the saved answer of a matching receipt if there is one, and otherwise
+"This action is no longer available. Please start again." (Confirm) or "This is no longer available." (Cancel,
+which writes nothing). The reader for such buttons (`engine/discord/recovery.py::_UNSTORED`) stays, as plan 2.4
+says, until 60 days after update 10 and a read-only check on a copy of the live database finds no open question an
+old button could address. A stored question of a shape this version cannot read (a newer version asked it) gets
+`control_newer`.
+
+**Known limit of a roll-back.** A Cancel recorded by this version, then the Confirm of the same question pressed on
+an older version within its 30 minutes: the older version cannot read the cancelled receipt (`KeyError('made')`),
+writes nothing and answers with its generic error line. A Cancel pressed while an older version runs is kept only in
+its memory: if this version then comes back, the stored question is still open and its Confirm can act.
+
+**Cancel is kept.** It writes, under the lock, a receipt whose `confirmation` is the button's code and whose outcome
+is cancelled (`engine/table/prompts.py::cancel`), so a Confirm after it, from any copy, before or after a restart,
+answers "This was already cancelled." Cancel needs no screen of the game's. A Cancel whose edit Discord refuses
+sends its answer and the screen anew, saying to ignore the old buttons.
+
+**How a stored question ends.** In the runner's transaction with the receipt: answered when its Confirm is saved
+(`engine/table/prompts.py::settle_in`; the receipt names the question, so a second press finds it), stale when asked
+again (`replace_in`). A Cancel withdraws it with its receipt. A question past its deadline is stale when its Confirm
+is refused, or when a new question is asked in its channel. Only an open question can still act; a settled one only
+shows its saved answer. A question closed as expired, pressed later, says so in its place ("This has expired. Please
+start again." for Confirm, "Cancelled." for Cancel) above the screen it replaced as that screen is now, and writes
+nothing.
+
+**One private screen, one post.** A question asked from a private page, section or private copy of a roll replaces
+that screen (if Discord refuses that edit, once more, then as a new message; a stale screen's own controls still
+refuse). Cancel puts the screen back as it is now, under "Cancelled."; Confirm replaces the question with the outcome
+above the screen as it is now (a roll's: its private copy), and a change the table is told about is posted exactly
+once, whatever becomes of the private answer. A question asked by a command, or beside a public post (a roll's), is
+a new private message. A late or second press of a settled question is answered privately and never draws over the
+message that answered it first. A destructive question (Delete, Remove) has a red Confirm.
+
+The first game's `apps/discord_bot/posts/panels.py::ConfirmView` draws its two buttons through the shared one
+(`engine/discord/confirm.py::buttons`, in its own words: red ✔️ Confirm, then Cancel), refuses through the shared
+audience check (`OwnedView`), and keeps its callers' callbacks and its stored question, whose Cancel withdraws it for
+good. Its callers keep the first game's restart model until their family moves:
+
+| Caller | Confirms | Stored question | Moves with |
+|---|---|---|---|
+| `apps/discord_bot/campaigns/campaign_confirmations.py` (`_confirm_command`, `confirm_end`) | leaving, removing a player, ending a campaign | `campaign.leave`, `campaign.remove`, `campaign.end` | update 23 (campaign confirmations) |
+| `apps/discord_bot/keeper/keeper_views.py::ask_confirmation` | a Console change | `console` | the Keeper's adjustments and Console, after the stop |
+| `apps/discord_bot/keeper/adjust_commands.py::player_command` | `/adjust` setting a value lower | none (its own `ADJUST_CONFIRM_PREFIX` ids) | adjustments, after the stop |
+| `apps/discord_bot/keeper/party_views.py::ReadoutView._prompt_picked` | a party roll that includes someone down | none | party prompts, after the stop |
+| `apps/discord_bot/play/luck/pulp_cog.py::confirm_recovery` | a hero's own Luck recovery again | `personal.luck` | Pulp spends, after the stop |
+| `apps/discord_bot/play/luck/pulp_views.py::confirm_then_post` | a Pulp Luck spend, the Keeper's campaign Luck recovery | `spend`, `campaign.luck` | Pulp spends, after the stop |
+| `apps/discord_bot/play/sanity/sanity_reduce_views.py::ReduceView.prompt` | Reduce with Luck | `reduce` | Sanity, after the stop |
+| `apps/discord_bot/play/wounds/rest_recovery_views.py::recovery_command` | a rest recovery posted again | none | wounds and healing, after the stop |
+| `apps/discord_bot/creation/experience_views.py::DiscardConfirmView` | discarding the experience package being made (red Discard, grey Keep) | none | creation, updates 27 to 30 |
+
+A caller with no stored question keeps its old answers: its Cancel lives only as long as the view, and after a
+restart its buttons get the first game's dead-press reply. `DiscardConfirmView` is a home-made two-button
+confirmation, not a `ConfirmView`: it goes with creation's move onto the shared one.
 
 ## When a press shows nothing
 

@@ -16,12 +16,12 @@ from typing import NamedTuple
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, controls, picker, replies, roll_posts, rolls, sheets
-from engine.discord.interactions import cancel, perform
-from engine.game import ASKED_BY, ASKERS, SCREENS
+from engine.discord import announcer, confirm, controls, picker, replies, roll_posts, rolls, sheets
+from engine.game import SCREENS
+from engine.storage.connection import get_conn
+from engine.table import prompts
+from engine.table.receipts import answered
 from engine.table.confirmation import Button
-from engine.table.contracts import Change
-from engine.table.records import Action
 from engine.storage.generation import MARKER
 from engine.text.i18n import render
 
@@ -111,36 +111,67 @@ async def _newer(it):
     await replies.private(it, render("control_newer", replies.language(it.client.db_path, it)))
 
 
+# A button with no stored question (drawn before questions were stored, or never issued) cannot be told from one
+# cancelled on the version that drew it, which kept a Cancel in memory only: it never acts. Only an answer saved for
+# it is shown again, by the screen that asked (these kinds by the roll post, the rest by the sheet). Kept, as plan 2.4
+# says, until 60 days after this update and a read-only check on a copy of the live database finds no open question
+# an old button could address.
+_UNSTORED = {"start_test": "roll", "answer": "roll", "answer_p": "roll"}
+
+
+async def _expired(it, asked, cancelling, lang):
+    """A question closed as past its deadline: said in its place, above the screen it replaced as that screen is
+    now. Nothing is acted on and nothing is written."""
+    text, view, fields = render("action_cancelled" if cancelling else "action_expired", lang), None, {}
+    if screen := confirm.back(it, confirm.Ask(asked.asker, asked.terms, in_place=asked.in_place)):
+        text, view, fields = text + "\n" + screen[0], screen[1], screen[2]
+    return await replies.in_place(it, text, view, **fields)
+
+
 async def _decision(it, custom):
+    """A Confirm or Cancel no live view took. An open stored question names the screen that asked it, and that screen
+    answers it as its live button would; a settled or unstored one only shows its saved answer again. Cancel needs no
+    screen of the game's."""
+    # Only a button presses a confirmation: a menu carrying its ID writes nothing.
+    if it.data.get("component_type") != 2:
+        return await _gone(it)
     try:
         button = Button.decode("c" + custom[1:])
     except ValueError:
         return await _gone(it)
     if button.target and button.target >= 2**63:
         return await _gone(it)
-    # The screen that asked for the confirmation answers it (engine/game.py::ASKED_BY).
-    asker = ASKED_BY.get(button.kind, ASKERS[0])
-    if not GAME.uses(asker):
+    path = it.client.db_path
+    if not await confirm.prompt_answers(it, button):    # a stranger gets the ordinary refusal, whatever is stored
+        return None
+    try:
+        asked = prompts.recall(path, button)
+    except prompts.Unreadable:
         return await _newer(it)
-    if custom.startswith("x:"):
-        return await cancel(it, button)
-    if asker == "roll_post":
-        return await rolls.recover(it, button)
-    if button.target and not button.offer and button.number is None:
-        if button.kind == "finish":
-            return await sheets.finish(it, button.target, confirm=button)
-        if button.kind == "delete":
-            return await sheets.delete(it, button.target, confirm=button)
-        if button.kind in it.client.sheet_changes:
-            return await sheets.change(it, Change(button.kind, button.target, (), ""), confirm=button)
-
-    def lost(call):
-        raise RuntimeError("Missing input cannot authorize a write")
-
-    # No preview survives a restart for a typed action. The runner still checks
-    # for a committed receipt before refusing the press.
-    return await perform(it, Action(button.kind, button.target), lost, confirm=button,
-                         redraw=lambda it, result: sheets.redraw(it, result, character=button.target))
+    cancelling = custom.startswith("x:")
+    if asked is None or asked.status != "open":
+        with get_conn(path) as tx:
+            saved = answered(tx, button)
+        lang = replies.language(path, it)
+        if saved is None and asked is not None and asked.ended == "expired":
+            return await _expired(it, asked, cancelling, lang)
+        if saved is None:       # nothing to act on, and nothing to call cancelled: no receipt is written
+            return await replies.private(it, render("action_gone" if cancelling else "action_again", lang))
+        if cancelling or saved.status == "cancelled":
+            return await confirm.closed(it, saved, lang)
+        name = asked.asker if asked else _UNSTORED.get(button.kind, "sheet")
+    else:
+        name = asked.asker
+        if cancelling:
+            return await confirm.cancel(it, button, confirm.Ask(name, asked.terms, in_place=asked.in_place))
+    asker = confirm.ASKERS.get(name)
+    if asker is None or not GAME.uses(asker.screen):
+        return await _newer(it)
+    try:
+        # An open question acts on its terms; a settled one replays its receipt, which the runner finds first.
+        return await asker.again(it, button, asked)
+    except prompts.Unreadable:
+        return await _newer(it)
 
 
 async def _recover(it, callback, *args):

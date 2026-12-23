@@ -250,6 +250,24 @@ class Posts:
             return await replies.private(self.it, render("jr_unknown", self.lang))
         return sent
 
+    def copy(self, number, notice="", *, follow=False):
+        """The private copy of a roll as (text, view, fields), to draw in place of a private message; None when the
+        roll is not in this channel."""
+        data = self.draw(number, follow=follow)
+        if data is None:
+            return None
+        text = _private_text(notice or render("roll_footer", self.lang, id=number), data.pop("content"))
+        return text, data.pop("view"), data
+
+    async def here(self, number, notice="", *, follow=False):
+        """The private copy in place of the private message pressed (a question, or the copy it replaced), so one
+        private message holds the roll; as a new one when that message cannot be edited."""
+        screen = self.copy(number, notice, follow=follow)
+        if screen is None:
+            raise ValueError("Missing committed result")
+        text, view, fields = screen
+        return await replies.in_place(self.it, text, view, **fields)
+
     async def publish(self, number, match, *, from_private):
         data = self.draw(number, public=True)
         if not data:
@@ -321,17 +339,18 @@ class Posts:
             await replies.private(self.it, render("jr_update_failed", self.lang, id=number))
 
     async def committed(self, outcome, *, new, confirm, place):
+        """A confirmed answer on a roll ends as one private message: its question becomes the private copy."""
         number = outcome.tests[0]
-        if confirm:
-            await interactions._dismiss(self.it, interactions._saved(outcome, self.lang))
         if outcome.status == "replayed":
-            if await self.private(number, saved=True) is None:
+            if await (self.here(number) if confirm else self.private(number, saved=True)) is None:
                 raise RuntimeError("Private roll reply failed")
             return
         with get_conn(self.path) as tx:
             previous, = tx.execute("SELECT CASE WHEN request=? THEN replaces END FROM tests WHERE test_id=?",
                                    (str(self.it.id), number)).fetchone()
         if new or previous:
+            if confirm:
+                await interactions._dismiss(self.it, interactions._saved(outcome, self.lang))
             match = outcome.contests[0] if outcome.contests else None
             try:
                 await self.publish(number, match, from_private=bool(confirm) or place == "private")
@@ -342,7 +361,7 @@ class Posts:
                     await self.redraw(previous, saved=True)
         else:
             try:
-                if await self.private(number, saved=True) is None:
+                if await (self.here(number) if confirm else self.private(number, saved=True)) is None:
                     raise RuntimeError("Private roll reply failed")
             finally:
                 await self.redraw(number, saved=True)

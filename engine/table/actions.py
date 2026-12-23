@@ -16,9 +16,10 @@ from engine.rolling.dice import listen, roll_dice
 from engine.storage import campaigns, questions
 from engine.storage.connection import PathLike, get_conn, using_connection
 from engine.storage.one_tx import Shared, one_tx
-from engine.table import contracts, results
+from engine.table import contracts, prompts, results
 from engine.table.confirmation import Button, OfferButton
 from engine.table.journal import ChangedOffer, InvalidSource, Journal, JournalError, closed, version_of
+from engine.table.receipts import _receipt, _replay, _valid_id, answered, recorded
 from engine.table.records import (
     About, Answer, Call, Confirmation, Dice, Expect, Made, Need, Offer, Options, Outcome, Place,
     Request, Rules, Subject, Throw, Version, Viewer, in_time,
@@ -268,50 +269,6 @@ def _validate_results(tx, tests, contests, now):
             checked.add(About("contest", state.contest.id))
 
 
-def _valid_id(value):
-    return type(value) is int and 0 < value < 2**63
-
-
-def _receipt(outcome: Outcome, metadata) -> str:
-    made = outcome.made
-    if (outcome.status != "done" or outcome.need is not None or outcome.confirmation is not None
-            or not isinstance(outcome.redraw, tuple)
-            or not all(isinstance(tag, str) and tag.strip() for tag in outcome.redraw)
-            or not isinstance(made, Made) or (made.character is not None and not _valid_id(made.character))
-            or not isinstance(made.rows, dict)
-            or any(not isinstance(name, str) or not name.strip() or not isinstance(rows, dict)
-                   or not all(_valid_id(k) and _valid_id(v) for k, v in rows.items())
-                   for name, rows in made.rows.items())):
-        raise JournalError("Invalid completed outcome")
-    encoded = json.dumps(dict(status=outcome.status, tests=outcome.tests, contests=outcome.contests,
-                              events=outcome.events, made=asdict(made), redraw=outcome.redraw, **metadata))
-    if _replay(encoded) != Outcome("replayed", tests=outcome.tests, contests=outcome.contests,
-                                   events=outcome.events, made=made, redraw=outcome.redraw):
-        raise JournalError("Cannot reconstruct completed outcome")
-    return encoded
-
-
-def _replay(receipt: str) -> Outcome:
-    saved = json.loads(receipt)
-    if saved.get("status") == "refused":
-        return Outcome("refused", why=saved["why"], close_question=saved["close_question"])
-    made = saved["made"]
-    rows = {name: {int(k): v for k, v in mapping.items()} for name, mapping in made["rows"].items()}
-    return Outcome("replayed", tests=tuple(saved["tests"]), contests=tuple(saved["contests"]),
-                   events=tuple(saved["events"]), made=Made(made["character"], rows),
-                   redraw=tuple(saved["redraw"]))
-
-
-def recorded(tx, request: str) -> Outcome | None:
-    row = tx.execute("SELECT outcome FROM receipts WHERE request=?", (request,)).fetchone()
-    return _replay(row[0]) if row else None
-
-
-def answered(tx, button: Button) -> Outcome | None:
-    row = tx.execute("SELECT outcome FROM receipts WHERE confirmation=?", (button.encode(),)).fetchone()
-    return _replay(row[0]) if row else None
-
-
 def _include(expect: Expect, shown: Offer | OfferButton) -> Expect:
     if isinstance(shown, OfferButton):
         reads, until = (shown.target,), None
@@ -422,9 +379,10 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
         confirm: Button | None = None, preview: Preview | None = None, quote: Quote | None = None,
         shown: Offer | OfferButton | Button | None = None, place: Place = "channel",
         lookup: VersionLookup | None = None, clock: Callable[[], float] = time.time,
-        dice: Dice = roll_dice) -> Outcome:
+        dice: Dice = roll_dice, ask_only: bool = False) -> Outcome:
     """Run a synchronous writer. The preview callback must read the present
     state, including all conditions and numbers, from the locked database.
+    With ask_only, only a question may come of it: any other outcome is refused as out of date and undone.
     """
     if _running.get():
         raise RuntimeError("Nested writers must use the existing call")
@@ -549,8 +507,10 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 if confirmed and offered is not None and confirmed.need.price != offered:
                     raise ChangedOffer(test)
                 if confirmed and changed:
+                    # Asked again with the new terms; the old question is closed as replaced, under this lock.
                     fresh = context.confirmation(request.expect, confirmed.need, offer=offer)
-                    raise _Cancel(Outcome("needs", why="out_of_date", need=confirmed.need, confirmation=fresh))
+                    prompts.replace_in(tx, confirm, request.request, request.actor, now)
+                    return Outcome("needs", why="out_of_date", need=confirmed.need, confirmation=fresh)
                 agreed = tuple(dict(item) for item in confirmed.need.price) if confirmed else None
 
                 throws = []
@@ -579,6 +539,8 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                     _require_lock(conn)
                     if attempt and result.close_question is not None:
                         attempt.discard()
+                if ask_only and result.status != "needs":
+                    _refuse("out_of_date")
                 if result.close_question is not None:
                     _close_question(tx, request, scope, result, before)
                     receipt = json.dumps(dict(status="refused", why=result.why, close_question=result.close_question,
@@ -619,6 +581,10 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 tests, events, contests = journal.check(offered, opening if scope else sheet, agreed, after)
                 result = replace(result, tests=tests, events=events, contests=contests)
                 _require_lock(conn)
+                # The question this Confirm answered ends with its receipt, in this transaction.
+                question = prompts.settle_in(tx, confirm, request.actor, request.request) if confirm else None
+                if question is not None:
+                    metadata = dict(metadata, confirm_question=question)   # not the campaign's own `question`
                 tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES (?, ?, ?, ?)",
                            (request.request, _receipt(result, metadata), now, confirm.encode() if confirm else None))
         return result
@@ -636,7 +602,7 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
 def start_test(path: PathLike, request: Request, subject: Subject | str, options: Options, *,
                contest: int | Literal["open"] | None = None, replaces: int | None = None,
                shown: Offer | OfferButton | None = None, confirm: Button | None = None, place: Place = "channel",
-               clock: Callable[[], float] = time.time, dice: Dice = roll_dice) -> Outcome:
+               clock: Callable[[], float] = time.time, dice: Dice = roll_dice, ask_only: bool = False) -> Outcome:
     """Start a test or submit either kind of invitation answer to the same runner."""
     expect = request.expect
     if shown:
@@ -663,19 +629,20 @@ def start_test(path: PathLike, request: Request, subject: Subject | str, options
         return outcome
 
     return run(path, replace(request, action=action, expect=expect), write, shown=shown, place=place,
-               preview=lambda ctx: preview_input(ctx, write, ctx.request.expect), confirm=confirm, clock=clock, dice=dice)
+               preview=lambda ctx: preview_input(ctx, write, ctx.request.expect), confirm=confirm, clock=clock, dice=dice,
+               ask_only=ask_only)
 
 
 def answer(path: PathLike, request: Request, about: About, offer: Offer | OfferButton | Button, typed: Answer | None = None, *,
            place: Place = "channel", confirm: Button | None = None,
-           clock: Callable[[], float] = time.time, dice: Dice = roll_dice) -> Outcome:
+           clock: Callable[[], float] = time.time, dice: Dice = roll_dice, ask_only: bool = False) -> Outcome:
     """Submit the displayed key and terms. An invitation starts a new test."""
     typed = typed or Answer()
     if about.kind == "contest":
         if isinstance(offer, Button) or offer.key != "answer" or typed.subject is None:
             raise ValueError("Invitation requires an answer and a subject")
         return start_test(path, request, typed.subject, typed.options, contest=about.id, shown=offer,
-                          confirm=confirm, place=place, clock=clock, dice=dice)
+                          confirm=confirm, place=place, clock=clock, dice=dice, ask_only=ask_only)
     restored = isinstance(offer, Button)
     if (isinstance(offer, Offer) and offer.immediate and any(v.kind == "sheet" for v in offer.reads)
             and sum(v.kind == "test" and v.id == about.id for v in offer.reads) == 1):
@@ -693,4 +660,5 @@ def answer(path: PathLike, request: Request, about: About, offer: Offer | OfferB
         return contracts.answer(call, about, key, typed)
 
     return run(path, replace(request, action=action, expect=expect), write, shown=offer, place=place,
-               preview=lambda ctx: preview_input(ctx, write, ctx.request.expect), confirm=confirm, clock=clock, dice=dice)
+               preview=lambda ctx: preview_input(ctx, write, ctx.request.expect), confirm=confirm, clock=clock, dice=dice,
+               ask_only=ask_only)

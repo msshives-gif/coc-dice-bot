@@ -220,12 +220,32 @@ class ProofTests(unittest.TestCase):
             with self.subTest(**kwargs), self.assertRaisesRegex(ValueError, why):
                 facts_im.schema(database(**kwargs))
 
+    def test_every_reason_a_question_is_given_is_a_declared_kind(self):
+        # A question the second game's code can ask, for a reason no declared kind gives, has no scenario: coverage
+        # cannot see it, so this reads the reasons the code passes (Need((...)) and reasons.append(...)).
+        import ast
+        from tools.proof import games
+        root = Path(__file__).resolve().parents[1]
+        given = set()
+        for path in [*(root / "imbot").glob("*.py"), root / "engine" / "discord" / "sheets.py"]:
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf8"))):
+                if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "Need" and node.args:
+                    if isinstance(node.args[0], ast.Tuple):
+                        given.update(e.value for e in node.args[0].elts if isinstance(e, ast.Constant))
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "append"
+                        and getattr(node.func.value, "id", None) == "reasons" and node.args
+                        and isinstance(node.args[0], ast.Constant)):
+                    given.add(node.args[0].value)
+        declared = {reason for kind in games.load("im").QUESTIONS for reason in kind.split("/")[3].split("+")}
+        self.assertTrue(given)
+        self.assertEqual(sorted(given - declared), [])
+
     def test_every_adapter_supplies_the_contract_games_py_documents(self):
         # A third game is added by its own files; the driver and player read these names without checking first.
         from tools.proof import games
         need = ("NAME", "LABEL", "CASE_PREFIX", "open_tree", "registration", "header", "cases", "spec", "classes",
                 "facts", "check_reference", "inventory", "Mixin", "Setup", "prepare", "randomness", "HANDLES", "absent",
-                "suggestion", "links", "Balances", "shift", "UI", "PACKAGES", "ACTIONS", "FOUR_WAYS", "actor", "restart",
+                "suggestion", "links", "Balances", "shift", "UI", "PACKAGES", "ACTIONS", "FOUR_WAYS", "QUESTIONS", "actor", "restart",
                 "tolerate")
         self.assertEqual(set(games.NAMES), {"coc", "im"})
         for name in games.NAMES:

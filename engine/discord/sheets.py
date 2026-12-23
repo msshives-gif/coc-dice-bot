@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import replace
+from dataclasses import asdict, replace
 from functools import partial
 from typing import NamedTuple
 from zlib import crc32
@@ -10,12 +10,13 @@ from zlib import crc32
 import discord
 
 from engine.discord import announcer, replies, screen_tags
+from engine.discord.confirm import Ask, asks
 from engine.text import limits
 from engine.discord.interactions import perform, present
 from engine.storage.connection import get_conn
 from engine.storage.generation import BARE_LIMIT
 from engine.storage.one_tx import one_tx
-from engine.table import actions, audience, contracts
+from engine.table import actions, audience, contracts, prompts
 from engine.table.records import Action, Expect, Need, Outcome, Version, Viewer
 from engine.text.i18n import Msg, localize, render
 from engine.text.post_text import escape_markdown
@@ -222,8 +223,8 @@ def _page(tx, it, viewer, index, lang):
     if _forms(state):
         view.add(render("sheets_edit", lang), partial(show, character=character, key="edit"))
     if state.next is not None:
-        view.add(render("sheets_finish", lang), partial(finish, character=character))
-    view.add(render("sheets_delete", lang), partial(delete, character=character))
+        view.add(render("sheets_finish", lang), partial(finish, character=character, index=index))
+    view.add(render("sheets_delete", lang), partial(delete, character=character, index=index))
     view.add(render("sheets_list", lang), collection)
     return ("\n".join(localize(line, lang) for line in lines if line),
             _tag(view, it, "page", character, index))
@@ -422,19 +423,22 @@ def redraw(it, result, *, character=None, removed=False):
     return "\n".join(lines), view
 
 
-async def start(it, name, variant, *, limit):
-    """Create a sheet with the command's collection limit and open it."""
+async def start(it, name, variant, *, limit, confirm=None, asked=None):
+    """Create a sheet with the command's collection limit and open it. A question the game asks first is stored
+    like every other, so its Confirm still answers after a restart."""
     action = Action("start", data=dict(name=name, variant=variant, limit=limit))
     write = partial(contracts.start_sheet, name=name, variant=variant, limit=limit)
-    return await perform(it, action, write, redraw=redraw,
+    ask = _ask(it, {"do": "start", "character": None, "name": name, "variant": variant, "limit": limit}, asked=asked)
+    return await perform(it, action, write, redraw=redraw, confirm=confirm, ask=ask,
                          preview=lambda ctx: actions.preview_input(ctx, write, Expect()))
 
 
-async def copy(it, character, name, *, limit):
-    """Give the copy a new name and open its own page."""
+async def copy(it, character, name, *, limit, confirm=None, asked=None):
+    """Give the copy a new name and open its own page; a question first is stored, as for start."""
     action = Action("copy", character, data=dict(name=name, limit=limit))
     write = partial(contracts.copy_sheet, name=name, limit=limit)
-    return await perform(it, action, write, redraw=redraw,
+    ask = _ask(it, {"do": "copy", "character": character, "name": name, "limit": limit}, asked=asked)
+    return await perform(it, action, write, redraw=redraw, confirm=confirm, ask=ask,
                          preview=lambda ctx: actions.preview_input(ctx, write, Expect()))
 
 
@@ -443,10 +447,23 @@ def _finish_terms(context):
     return (Expect(), state.need) if state.need else None
 
 
-async def finish(it, character, *, confirm=None):
+def _ask(it, terms, *, danger=False, asked=None):
+    """A sheet screen's question. Asked from a private page or section, it replaces that screen, and Cancel puts it
+    back. Asked again after a restart, it keeps where it was first shown."""
+    if asked is not None:
+        in_place = asked.in_place
+    else:
+        in_place = (terms.get("page") is not None or terms.get("screen") is not None) and replies.on_private_screen(it)
+    data = (terms.get("change") or {}).get("data")
+    section = data.get("section") if isinstance(data, dict) else None
+    return Ask("sheet", terms, danger=danger, in_place=in_place, what=f"{terms['do']}:{section or ''}")
+
+
+async def finish(it, character, *, confirm=None, index=None, asked=None):
     """The game rechecks completion, including any reasons to ask first."""
     return await perform(it, Action("finish", character), contracts.finish_sheet, confirm=confirm,
-                         preview=_finish_terms, redraw=partial(redraw, character=character))
+                         preview=_finish_terms, redraw=partial(redraw, character=character),
+                         ask=_ask(it, {"do": "finish", "character": character, "page": index}, asked=asked))
 
 
 def _delete_terms(tx, character, actor):
@@ -461,13 +478,15 @@ def _delete(call):
     return contracts.forget_sheet(call)
 
 
-async def delete(it, character, *, confirm=None):
+async def delete(it, character, *, confirm=None, index=None, asked=None):
     """Only a confirmed request can reach the cleanup contract."""
     def terms(context):
         return Expect(), _delete_terms(context.tx, character, context.request.actor)
 
     return await perform(it, Action("delete", character), _delete, confirm=confirm, preview=terms,
-                         redraw=partial(redraw, removed=True))
+                         redraw=partial(redraw, removed=True),
+                         ask=_ask(it, {"do": "delete", "character": character, "page": index}, danger=True,
+                                  asked=asked))
 
 
 def _expect(character, revision):
@@ -481,7 +500,7 @@ def register_change(bot, kind):
     bot.sheet_changes.add(kind)
 
 
-async def change(it, change, *, revision=None, confirm=None, screen=None, command=False):
+async def change(it, change, *, revision=None, confirm=None, screen=None, command=False, asked=None):
     """Submit all typed fields together. A blank remains a blank for the game.
 
     A change made from a section names its place and returns to it. With a revision, nothing is
@@ -504,8 +523,67 @@ async def change(it, change, *, revision=None, confirm=None, screen=None, comman
 
     again = (None if command else partial(_redraw_rows, character=character, screen=screen) if screen
              else partial(redraw, character=character))
+    saved = dict(asdict(change), character=change.target)
+    del saved["target"]
+    ask = _ask(it, {"do": "change", "character": character, "change": saved, "revision": revision,
+                    "screen": screen._asdict() if screen else None, "command": command},
+               danger=change.kind == "remove", asked=asked)
     return await perform(it, change.action(), write, expect=expect, preview=terms, confirm=confirm, redraw=again,
-                         announce=True)
+                         announce=True, ask=ask)
+
+
+def _asked_change(terms):
+    saved = terms["change"]
+    return contracts.Change(saved["kind"], saved["character"], tuple(contracts.Edit(**edit) for edit in saved["fields"]),
+                            saved["reason"], saved["data"])
+
+
+async def _again(it, button, asked):
+    """A sheet question's Confirm with no live view, asked again from its stored terms as the live button would. A
+    button with no stored question comes here only when an answer was saved for it (engine/discord/recovery.py), so
+    the runner replays that answer before it would need any input: nothing is written."""
+    if asked is None:
+        def lost(call):
+            raise RuntimeError("Missing input cannot authorize a write")
+
+        return await perform(it, Action(button.kind, button.target), lost, confirm=button,
+                             redraw=partial(redraw, character=button.target, removed=button.kind == "delete"))
+    try:
+        terms = asked.terms
+        do, character = terms["do"], terms["character"]
+        if do in ("finish", "delete"):
+            page = terms["page"]
+        elif do == "change":
+            change_ = _asked_change(terms)
+            revision, command = terms["revision"], terms["command"]
+            screen = Place(**terms["screen"]) if terms["screen"] else None
+        elif do == "start":
+            name, variant, limit = terms["name"], terms["variant"], terms["limit"]
+        elif do == "copy":
+            name, limit = terms["name"], terms["limit"]
+        else:
+            raise KeyError(do)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise prompts.Unreadable(button.kind) from exc
+    if do == "finish":
+        return await finish(it, character, confirm=button, index=page, asked=asked)
+    if do == "delete":
+        return await delete(it, character, confirm=button, index=page, asked=asked)
+    if do == "start":
+        return await start(it, name, variant, limit=limit, confirm=button, asked=asked)
+    if do == "copy":
+        return await copy(it, character, name, limit=limit, confirm=button, asked=asked)
+    return await change(it, change_, revision=revision, confirm=button, screen=screen, command=command, asked=asked)
+
+
+def _back(it, terms):
+    """The page or section a question replaced, as it is now."""
+    if terms.get("screen"):
+        return _draw(it, terms["character"], "rows", place=Place(**terms["screen"]))
+    return _draw(it, terms["character"], "page", terms["page"])
+
+
+asks("sheet", "sheet_view", _again, _back)
 
 
 class _RowGone(LookupError):

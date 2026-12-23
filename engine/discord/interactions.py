@@ -1,7 +1,6 @@
 """Run a journal action and present the committed answer to its audience."""
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Callable
 from functools import partial
@@ -9,9 +8,9 @@ from functools import partial
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, delivery, replies
+from engine.discord import confirm as confirmation, delivery, replies
 from engine.storage.connection import get_conn
-from engine.table import actions, audience, contracts
+from engine.table import actions, contracts, prompts
 from engine.table.confirmation import Button
 from engine.table.records import Action, Call, Expect, Outcome, Request, Viewer
 from engine.text import refusals
@@ -90,14 +89,12 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None):
         raise RuntimeError("Private delivery failed")
 
 
-async def _answer(it, body, view=None, *, replace_prompt=False, log_failure=True):
-    """In place of the private prompt or screen pressed when asked, else (or when Discord refuses the edit: the
-    screen dismissed, or too old) as a new private message with the same text and controls."""
-    flags = getattr(getattr(it, "message", None), "flags", None)
-    # Never onto a new message this interaction's response has already become (a public post, a notice).
-    if replace_prompt and getattr(flags, "ephemeral", False) and delivery.record(it).original != "message":
-        return await replies.edit_private(it, body, view, log_failure=log_failure, fallback=True)
-    return await replies.private(it, body, view, log_failure=log_failure)
+async def _answer(it, body, view=None, *, replace_prompt=False, log_failure=True, tries=1, **fields):
+    """In place of the private prompt or screen pressed when asked (replies.in_place), else a new private message."""
+    if replace_prompt:
+        return await replies.in_place(it, body, view, log_failure=log_failure, tries=tries, **fields)
+    return await replies.private(it, body, view, log_failure=log_failure,
+                                 **{k: v for k, v in fields.items() if v is not None})
 
 
 async def _dismiss(it, body):
@@ -115,54 +112,22 @@ async def _dismiss(it, body):
         log.exception("Could not deliver private answer for request %s", it.id)
 
 
-async def prompt_answers(it, button) -> bool:
-    """A pending confirmation answers only the person it was drawn for, in its channel: the live and the recovered
-    Confirm and Cancel, of every screen, the same way. It is a private control, so a stranger learns nothing of
-    it. The runner still compares the actor and channel under its lock."""
-    return await replies.admit(it, audience.ACTOR, audience.About(channel=button.channel, actor=button.actor,
-                                                                  private=True), channel=True)
-
-
-async def cancel(it, button):
-    if not await prompt_answers(it, button):
-        return None
-    lang = replies.language(it.client.db_path, it)
-    with get_conn(it.client.db_path) as tx:
-        done = actions.answered(tx, button)
-    if done:
-        return await _dismiss(it, render("action_already", lang))
-    cancelled = it.client.cancelled_prompts
-    cancelled.add(button)
-    asyncio.get_running_loop().call_later(1801, cancelled.discard, button)
-    for _ in range(2):
-        try:
-            sent = await replies.edit_private(it, render("action_cancelled", lang), log_failure=False)
-            if sent is not None:
-                return sent
-        except Exception:
-            log.exception("Could not cancel prompt for request %s", it.id)
-    return await replies.private(it, render("action_ignore", lang))
-
-
-class Decision(announcer.View):
-    """Only the live view holds typed input. The button binds the complete action."""
-
-    def __init__(self, parts, lang, answer):
-        super().__init__(timeout=30 * 60)
-        # The runner checks even thread destinations after looking up the receipt.
-        self.post_channel_id = None
-        button = Button.shown(parts)
-        code = button.encode()
-        yes = discord.ui.Button(label=render("action_confirm", lang), custom_id=code,
-                                style=discord.ButtonStyle.primary)
-        no = discord.ui.Button(label=render("action_cancel", lang), custom_id="x" + code[1:])
-        yes.callback = partial(answer, confirm=button)
-        no.callback = partial(cancel, button=button)
-        self.add_item(yes)
-        self.add_item(no)
-
-    async def on_error(self, interaction, error, item):
-        await replies.reply_error(interaction, error, interaction.client.db_path)
+async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, clock=None):
+    """The question before a write, with its Confirm and Cancel (engine/discord/confirm.py). When the terms changed
+    under a pressed Confirm, the new question replaces the old one; a question asked from a private screen its asker
+    can put back replaces that screen. Otherwise it is a new private message. Its terms are stored first, so a press
+    after a restart reads the same ones."""
+    prompt = localize(result.need.text, lang)
+    if result.why:
+        prompt = reason(result.why, lang) + "\n" + prompt
+    view = confirmation.Decision(result.confirmation, lang, answer, ask=ask)
+    if ask is not None:
+        prompts.remember(it.client.db_path, view.button, ask.stored(), clock=clock)   # the runner's clock
+    # The screen becomes the question: one more try if Discord refuses that first edit, then a new message (the
+    # screen's own controls still refuse a stale press). A question has no card, so a card on the screen goes.
+    first = bool(ask and ask.in_place and confirm is None and replies.on_private_screen(it))
+    here = confirm is not None or first
+    return await _answer(it, prompt, view, replace_prompt=here, tries=2 if first else 1, embed=None)
 
 
 def reason(why, lang, *, roll=False):
@@ -204,15 +169,16 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
             await _publish(it, result, viewer, lang, confirmed=bool(confirm))
             return
         posted = False
-        if announce and result.status == "done":
-            channel = _channel_lines(it, result, viewer, lang)
-            if channel:
-                if confirm:
-                    await _dismiss(it, _saved(result, lang))
-                await _publish(it, result, viewer, lang, confirmed=bool(confirm), body=channel)
-                if redraw is None:
-                    return  # a command: the post is its answer
-                posted = True
+        channel = _channel_lines(it, result, viewer, lang) if announce and result.status == "done" else ""
+        if channel and confirm and redraw:
+            return await _confirmed(it, result, viewer, lang, redraw, channel)
+        if channel:
+            if confirm:
+                await _dismiss(it, _saved(result, lang))
+            await _publish(it, result, viewer, lang, confirmed=bool(confirm), body=channel)
+            if redraw is None:
+                return  # a command: the post is its answer
+            posted = True
         text = _lines(it, result, viewer, "private", lang)
         screen, view = redraw(it, result) if redraw else ("", None)
         body = "\n".join(filter(None, (text, screen)))
@@ -236,43 +202,65 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
             pass
 
 
+async def _confirmed(it, result, viewer, lang, redraw, channel):
+    """A confirmed change the table is told about, asked from a screen: one private screen and one post. The question
+    becomes the outcome above the screen as it is now; then the table's post is made, exactly once, whatever became
+    of the private answer (refused, timed out, or the screen not drawn)."""
+    shown = False
+    try:
+        text = _lines(it, result, viewer, "private", lang)
+        screen, view = redraw(it, result)
+        body = "\n".join(filter(None, (text, screen)))
+        shown = await _answer(it, body, view, replace_prompt=True, log_failure=False) is not None
+    except Exception:
+        log.exception("Private answer failed for committed request %s", it.id)
+    await _publish(it, result, viewer, lang, confirmed=True, body=channel)
+    if not shown:
+        await replies.private(it, _saved(result, lang), log_failure=False,
+                              allowed_mentions=discord.AllowedMentions.none())
+
+
 async def perform(it: discord.Interaction, action: Action, write: Writer, *, expect: Expect = Expect(),
                   preview: actions.Preview | None = None, confirm: Button | None = None,
-                  public: bool = False, redraw: Redraw | None = None, announce: bool = False) -> Outcome:
+                  public: bool = False, redraw: Redraw | None = None, announce: bool = False,
+                  ask: confirmation.Ask | None = None) -> Outcome:
     """Commands, components and forms all use the interaction as the request.
 
     The target is a selection. The runner checks its owner and channel under lock.
     A confirmation with no surviving preview can only recover an existing receipt.
+    With `ask`, a question the write needs is stored with the asker's terms (engine/discord/confirm.py).
     """
-    if confirm is not None and not await prompt_answers(it, confirm):
+    if confirm is not None and not await confirmation.prompt_answers(it, confirm):
         return None
     path = it.client.db_path
     request = Request(str(it.id), str(it.user.id), str(it.channel_id), action, expect)
-    cancelled = confirm and confirm in it.client.cancelled_prompts
-    result = actions.run(path, request, write, confirm=confirm, preview=None if cancelled else preview)
+    result = actions.run(path, request, write, confirm=confirm, preview=preview)
     if result.status in ("done", "replayed"):
         await present(it, result, action.character, public=public, confirm=confirm, redraw=redraw,
                       announce=announce)
         return result
     lang = replies.language(path, it)
-    if result.status == "needs":
+    if result.status == "cancelled":
+        await confirmation.closed(it, result, lang)
+    elif result.status == "needs":
         resume = partial(perform, action=action, write=write, expect=expect, preview=preview,
-                         public=public, redraw=redraw, announce=announce)
-        prompt = localize(result.need.text, lang)
-        if result.why:
-            prompt = reason(result.why, lang) + "\n" + prompt
-        await _answer(it, prompt, Decision(result.confirmation, lang, resume), replace_prompt=bool(confirm))
+                         public=public, redraw=redraw, announce=announce, ask=ask)
+        await ask_confirmation(it, result, lang, resume, ask=ask, confirm=confirm)
     else:  # "refused", the runner's only other status
-        if cancelled:
-            body = render("action_cancelled", lang)
-        elif confirm and preview is None:
+        if confirm and preview is None:
             body = render("action_again", lang)
         else:
             viewer = _viewer(path, request.actor, action.character)
             body = _lines(it, result, viewer, "refusal", lang) or reason(result.why, lang)
-        view = None
+        view, fields = None, {}
         if result.why == "out_of_date" and redraw:
             screen, view = redraw(it, result)
             body = "\n".join(filter(None, (body, screen)))
-        await replies.private(it, body, view)
+        elif confirm is not None and (screen := confirmation.back(it, ask)):
+            # It replaced a screen: that screen comes back with the reason, so no one is left without one.
+            body, view, fields = body + "\n" + screen[0], screen[1], screen[2]
+        if confirm is not None and result.why == "expired":
+            prompts.expire(path, confirm, request.actor)
+        # A question that can no longer be confirmed says why in its own place, so no live Confirm is left behind.
+        await _answer(it, body, view, replace_prompt=confirm is not None, **fields)
     return result

@@ -2,7 +2,8 @@
 
 
 async def other_use(g):
-    """A confirmation lost to a restart asks to start again; a fresh one pays; each pool pays until it is empty."""
+    """A confirmation asked before a restart pays after it, on the terms it was asked on; a fresh one pays; each pool
+    pays until it is empty."""
     prompt = await g.cmd("fate other", use="Anthem")
     await g.restart(prompt, "Confirm")
     prompt = await g.cmd("fate other", use="Anthem")

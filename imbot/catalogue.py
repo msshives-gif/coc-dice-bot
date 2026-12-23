@@ -42,7 +42,8 @@ ENGLISH = {
         f"points and leaves extra points as they are. "
         f"{RECENT}"
         f" Lower a temporary increase by hand when it ends. /fate other charges one point. Apply its effect "
-        f"yourself. After a restart, repeat an unconfirmed /fate other."
+        f"yourself. A /fate other question can still be confirmed after a restart until it expires; check the "
+        f"result before asking again."
     ),
     "help_wounds": "Wounds",
     "help_wounds_text": (

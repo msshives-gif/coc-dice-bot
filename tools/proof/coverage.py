@@ -79,6 +79,24 @@ class Attempts:
         for way in ways:
             self.ways[key].setdefault(way, (scenario, row["step"]))
 
+    def questions(self, declared, require):
+        """Every kind of question the game declares (its adapter's QUESTIONS) is shown and attempted every way, and
+        none is shown that it does not declare: a kind with no scenario, or a new one undeclared, fails."""
+        def kinds(keys):
+            return {part[len(",question="):] for action, _ in keys for part in re.findall(r",question=[^,]*", action)}
+        complete = kinds(key for key, ways in self.ways.items() if all(k in ways for k in KINDS))
+        shown = kinds(self.shown) | kinds(self.ways)
+        undeclared, missing = sorted(shown - declared), sorted(declared - complete)
+        print(f"questions: {len(declared)} kinds declared, {len(complete & declared)} attempted every way; "
+              f"{len(missing)} declared but not attempted every way, {len(undeclared)} shown but not declared")
+        for name in missing:
+            print(f"  declared, not attempted every way: {name}")
+        for name in undeclared:
+            print(f"  shown, not declared: {name}")
+        if require and (missing or undeclared):
+            raise ValueError(f"{len(missing)} declared questions not attempted every way, {len(undeclared)} undeclared")
+        return complete & declared
+
     def report(self, require):
         gaps = [(key, [k for k in KINDS if k not in ways]) for key, ways in sorted(self.ways.items())]
         gaps = [(key, missing) for key, missing in gaps if missing]
@@ -163,6 +181,9 @@ def report(index, paths, out, require_four_ways=False):
                         raise ValueError(f"{scenario} step {row['step']}: unclassified {label}")
                     hits[label][how][scenario].append(row["step"])
     print(f"{len(scenarios)} scenarios, {count} steps")
+    if "question" in index:
+        for name in attempts.questions(set(index["question"]), require_four_ways):
+            hits["question:" + name]["attempted"]["every way"].append(0)   # reached: attempted all five ways
     if attempts.offers or attempts.ways or require_four_ways:
         attempts.report(require_four_ways)
     for label, attempts in sorted(missing.items()):

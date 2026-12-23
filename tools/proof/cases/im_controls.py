@@ -96,6 +96,17 @@ async def restricted_prompt(g):
     return await g.cmd("test", subject="Drumming", feed=FACES)
 
 
+async def restricted_chosen_prompt(g):
+    """A restricted subject with a chosen number: one question for both reasons."""
+    return await g.cmd("test", subject="Drumming", choose=12, no_spend=True)
+
+
+async def restricted_answer_prompt(g):
+    """An invitation answered with a restricted subject: the answerer is asked first."""
+    await g.cmd("test", subject="Spark", opposed=True, who="peer", feed=FACES)
+    return await g.cmd("answer", contest=g.last("contests", "contest_id"), subject="Drumming")
+
+
 async def answer_prompt(g):
     await opposed_post(g)
     return await g.cmd("answer", contest=g.last("contests", "contest_id"), subject="Spark", choose=85, who="peer")
@@ -329,11 +340,19 @@ async def editor(g):
 
 
 async def stale_answer(g):
-    """An answer whose prompt went out of date: its person is shown the invitation again, privately."""
+    """An answer whose question went out of date (the opener burned meanwhile) while the invitation is still open:
+    its Confirm asks again in place, at the new price."""
     first = await g.cmd("test", subject="Spark", opposed=True, feed=FACES)
     pending = await g.cmd("answer", contest=g.last("contests", "contest_id"), subject="Spark", choose=85, who="peer")
     await g.press(await g.fill(await g.press(first, "Burn 1 Fate · choose 1–100"), "1"), "Confirm")
-    return (await g.press(pending, "Confirm", who="peer")).private()
+    return await g.press(pending, "Confirm", who="peer")
+
+
+async def private_invitation(g):
+    """The invitation on its answerer's private /rolls copy of the opened roll."""
+    first = await g.cmd("test", subject="Spark", opposed=True, feed=FACES)
+    await g.press(await g.fill(await g.press(first, "Burn 1 Fate · choose 1–100"), "1"), "Confirm")
+    return await g.cmd("rolls", number=g.last("tests", "test_id"), who="peer")
 
 
 async def private_kept(g):
@@ -367,8 +386,8 @@ async def answer_form(g):
 
 async def answer_form_again(g):
     """The Answer form opened from the invitation's private copy (an answer whose prompt went out of date)."""
-    await five_forms(g, press_then(stale_answer, "Answer an opposed roll", who="peer"), ("Spark", ""), other="hero",
-                     owner="peer", feed=FACES)
+    await five_forms(g, press_then(private_invitation, "Answer an opposed roll", who="peer"), ("Spark", ""),
+                     other="hero", owner="peer", feed=FACES)
 
 
 async def screen_elsewhere(g):
@@ -430,6 +449,10 @@ def register(add):
     add("contest.form", answer_form)
     add("contest.answer.confirm", confirm(answer_prompt, other="hero", owner="peer", feed=FACES))
     add("contest.answer.cancel", confirm(answer_prompt, "Cancel", other="hero", owner="peer"))
+    add("contest.answer-restricted.confirm", confirm(restricted_answer_prompt, other="peer", feed=FACES))
+    add("contest.answer-restricted.cancel", confirm(restricted_answer_prompt, "Cancel", other="peer"))
+    add("prompt.restricted-chosen.confirm", confirm(restricted_chosen_prompt))
+    add("prompt.restricted-chosen.cancel", confirm(restricted_chosen_prompt, "Cancel"))
     for what, reach in (("chosen", chosen_prompt), ("restricted", restricted_prompt), ("other", other_prompt),
                         ("session", session_prompt), ("heal", heal_prompt), ("critical-remove", critical_remove_prompt),
                         ("condition-remove", press_then(puzzled, "Remove")),
@@ -528,7 +551,9 @@ def register(add):
     add("private.burn.submit", form(private_view, "Burn 1 Fate · choose 1–100", ("7",)))
     add("private.burn.confirm", confirm(private_burn))
     add("private.burn.cancel", confirm(private_burn, "Cancel"))
-    add("contest.invite-again", button(stale_answer, "Answer an opposed roll", other="hero", owner="peer"))
+    add("contest.invite-again", button(private_invitation, "Answer an opposed roll", other="hero", owner="peer"))
+    add("contest.answer-again.confirm", confirm(stale_answer, other="hero", owner="peer", feed=FACES))
+    add("contest.answer-again.cancel", confirm(stale_answer, "Cancel", other="hero", owner="peer"))
     add("contest.form-again", answer_form_again)
     add("gear.window-next", button(many_gear, "Next"))
     add("gear.window-previous", button(press_then(many_gear, "Next"), "Previous"))

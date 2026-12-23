@@ -75,9 +75,8 @@ LEADS = {
 }
 # A page whose sections offer a picker (the game supplies pick_list) opens the picker too.
 LEADS_WITH = {"sheet_view": (("pick_list", "pick_screens"),)}
-# A confirmation is answered by the screen that asked for it: these kinds by the roll post, the rest by
-# the sheet. A game that switches confirm on needs one of them.
-ASKED_BY = {"start_test": "roll_post", "answer": "roll_post", "answer_p": "roll_post"}
+# A confirmation is answered by the screen that asked for it (engine/discord/confirm.py::asks): these screens
+# ask. A game that switches confirm on needs one of them.
 ASKERS = ("sheet_view", "roll_post")
 # The runner consults event_scope only when a game supplies it.
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope")

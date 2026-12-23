@@ -23,6 +23,19 @@ PACKAGES = ("engine.", "imbot.", "apps.im_bot.")          # whose exceptions cou
 HANDLES = {"sheet": "sheet", "number": "roll", "contest": "contest", "critical": "critical", "weapon": "weapon"}
 ACTIONS = True       # each press names its callback, so coverage can tell controls with one caption apart
 FOUR_WAYS = True     # coverage enforces that every control the tape shows is attempted every way (FOUR_WAYS_KINDS)
+# Every kind of question the game asks (tools/proof/driver.py::question): coverage fails on one not attempted every
+# way, or one shown and not listed here. tests/test_proof.py checks that every reason the game's code gives a question
+# is in one of them.
+QUESTIONS = (
+    "roll/answer/burn/burn/False/channel", "roll/answer_p/burn/burn/False/private",
+    "roll/start_test//burn/False/channel", "roll/start_test//burn/True/invitation channel",
+    "roll/start_test//restricted/False/channel", "roll/start_test//restricted+burn/False/channel",
+    "roll/start_test//restricted/True/invitation channel",
+    "sheet/delete//delete/False/delete:", "sheet/finish//blanks/False/finish:",
+    "sheet/fate_other//burn/False/change:", "sheet/heal//heal/False/change:", "sheet/session//session/False/change:",
+    *(f"sheet/remove//remove/False/change:{section}"
+      for section in ("armour", "conditions", "critical", "gear", "special", "weapons")),
+)
 TABLES = {"sheet": ("characters", "character_id"), "roll": ("tests", "test_id"), "contest": ("contests", "contest_id"),
           "critical": ("im_critical_wounds", "critical_id"), "weapon": ("im_weapons", "weapon_id")}
 facts = facts_im
@@ -93,7 +106,11 @@ def classes(r):
 
 
 def inventory(root, tree, r):
-    return inventory_im.build(root, tree, r)
+    inv = inventory_im.build(root, tree, r)
+    for name in QUESTIONS:
+        inv.add("question", name, "tools/proof/game_im.py")
+        inv.items["question"][name]["uses"] = 1
+    return inv
 
 
 def actor(r, label):

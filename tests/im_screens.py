@@ -408,11 +408,10 @@ async def outside(bot):
     assert pool() == (6, 2, 3)
     prompt = reply(await command(bot, "fate other", use="Anthem"))
     bot = await restart(bot)
+    # Asked before the restart: the stored terms (the use typed with the command) answer the Confirm as the live
+    # button would.
     answer = await click(bot, key(prompt, "Confirm"))
-    assert "start again" in reply(answer)["body"]
-    assert pool() == (6, 2, 3)
-    prompt = reply(await command(bot, "fate other", use="Anthem"))
-    assert not (await press(bot, prompt, "Confirm")).sent
+    assert not answer.sent and answer.response.calls[0][0] == "edit_message"
     assert pool() == (5, 1, 3)
     for source in ("now", "extra", "extra", "extra"):
         paid = reply(await command(bot, "fate other", use="Chorus", source=source))
@@ -561,7 +560,10 @@ async def cross_roll_spending(bot):
     assert "out of date" in reply(await click(bot, add))["body"]
     stale = reply(await click(bot, burn))
     assert isinstance(stale, dict) and "out of date" in stale["body"]
-    assert "out of date" in reply(await press(bot, decision, "Confirm"))["body"]
+    # The Burn is still offered, at the new price: asked again in place, nothing spent.
+    again = await press(bot, decision, "Confirm")
+    kind, _, data = again.response.calls[0]
+    assert kind == "edit_message" and "changed" in data["content"] and "5/3/0" in data["content"], data
     assert pool(3) == (5, 3, 0) and "Chosen" not in body(third.data)
     for _ in range(2):
         await click(bot, key(first.data, ADD))
@@ -588,8 +590,10 @@ async def waiting_answer(bot):
     form = reply(await click(bot, key(first.data, BURN)))
     prompt = reply(await submit(bot, form, "1"))
     await click(bot, key(prompt, "Confirm"))
-    refused = reply(await press(bot, pending, "Confirm", B))
-    assert "out of date" in refused["body"] and "Chosen 01" in body(refused)
+    # The invitation is still open: the typed answer is asked again in place, at the new price; nothing is spent.
+    again = await press(bot, pending, "Confirm", B)
+    kind, _, data = again.response.calls[0]
+    assert kind == "edit_message" and data["content"].startswith("Something changed. Check the new details.\n"), data
     assert pool(2) == before and ANSWER in names(first.data)
 
 

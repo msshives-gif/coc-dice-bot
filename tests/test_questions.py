@@ -25,7 +25,7 @@ def test_campaign_amounts_keep_the_original_player_order():
 # These controls belong to the optional journal. Navigation is rebuilt from IDs,
 # and the action runner checks revisions and receipts without a stored question.
 JOURNAL_CONTROLS = {
-    ("engine/discord/interactions.py", "Decision"),
+    ("engine/discord/confirm.py", "Decision"),
     ("engine/discord/roll_posts.py", "Controls"),
     ("engine/discord/rolls.py", "Input"),
     ("engine/discord/sheets.py", "Controls"),

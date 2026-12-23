@@ -55,7 +55,7 @@ from engine.bootstrap import bootstrap
 from engine.storage import migrate
 from engine.storage.connection import connect, get_conn, using_connection
 from engine.storage.one_tx import one_tx
-from engine.table import actions, contracts as sheets, results
+from engine.table import actions, contracts as sheets, receipts, results
 from engine.table import records as r
 from engine.table import journal as j
 from engine.table.actions import LostTransaction, preview_input, run
@@ -580,16 +580,21 @@ class JournalTests(unittest.TestCase):
                                  clock=lambda: 818).why, "unavailable")
         self.assertEqual(run(self.db, press, self.fail, confirm=button, preview=self.fail,
                              clock=lambda: 818).why, "expired")
-        changed = replace(press, action=replace(req.action, number=39))
-        self.assertEqual(run(self.db, changed, self.fail, confirm=button, preview=preview,
-                             clock=lambda: 817).why, "out_of_date")
-        self.assertEqual(run(self.db, press, reconsider, confirm=button, preview=preview,
+        changed = replace(press, request="changed", action=replace(req.action, number=39))
+        again = run(self.db, changed, self.fail, confirm=button, preview=preview, clock=lambda: 817)
+        self.assertEqual((again.status, again.why), ("needs", "out_of_date"))
+        # Asked again: the old question is closed as replaced under the same lock, and its Confirm says so.
+        replaced = run(self.db, press, self.fail, confirm=button, preview=preview, clock=lambda: 817)
+        self.assertEqual((replaced.status, replaced.why), ("cancelled", "replaced"))
+        fresh = Button.decode(Button.shown(again.confirmation).encode())
+        answered = replace(changed, request="confirm")
+        self.assertEqual(run(self.db, answered, reconsider, confirm=fresh, preview=preview,
                              clock=lambda: 817).status, "done")
-        self.assertEqual(run(self.db, press, self.fail, confirm=button, clock=self.fail).status, "replayed")
-        stale = run(self.db, replace(press, request="repeat"), self.fail,
-                    confirm=button, preview=preview, clock=lambda: 817)
+        self.assertEqual(run(self.db, answered, self.fail, confirm=fresh, clock=self.fail).status, "replayed")
+        stale = run(self.db, replace(answered, request="repeat"), self.fail,
+                    confirm=fresh, preview=preview, clock=lambda: 817)
         self.assertEqual(stale.status, "replayed")
-        self.assertEqual(self.rows("SELECT confirmation FROM receipts WHERE request='confirm'"), [(button.encode(),)])
+        self.assertEqual(self.rows("SELECT confirmation FROM receipts WHERE request='confirm'"), [(fresh.encode(),)])
         self.assertEqual(self.rows("SELECT frills FROM spools"), [(36,)])
 
     def test_game_managed_collection(self):
@@ -1836,7 +1841,7 @@ class ContestTests(unittest.TestCase):
                        dict(made=None), dict(events=(False,)), dict(tests=None), dict(contests=(2**63,))):
             with self.subTest(fields=fields), self.assertRaisesRegex(j.JournalError, "completed outcome"):
                 run(self.db, self.req, lambda c: replace(pleat(c), **fields))
-        with patch.object(actions, "_replay", return_value=Outcome("replayed")):
+        with patch.object(receipts, "_replay", return_value=Outcome("replayed")):
             with self.assertRaisesRegex(j.JournalError, "reconstruct"):
                 run(self.db, self.req, pleat)
         self.assertFalse(self.rows("SELECT * FROM events"))

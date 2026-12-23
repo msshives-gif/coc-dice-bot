@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import logging
+import dataclasses
 import re
 import time
+from dataclasses import asdict
 from functools import partial
 from uuid import uuid4
 
@@ -11,13 +13,13 @@ import discord
 from discord import app_commands
 
 from engine.config import GAME
-from engine.discord import announcer, interactions, replies, roll_posts
+from engine.discord import announcer, confirm as confirmation, interactions, replies, roll_posts
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import actions, audience, contracts
-from engine.table.confirmation import Button
+from engine.table import actions, audience, contracts, prompts, results
+from engine.table.confirmation import Button, OfferButton
 from engine.table.journal import TooLate
-from engine.table.records import About, Action, Answer, Expect, Offer, Outcome, Request, Version, Viewer
+from engine.table.records import About, Action, Answer, Expect, Offer, Outcome, Request, Subject, Version, Viewer
 from engine.text.i18n import localize, render
 
 log = logging.getLogger(GAME.logger_name(__name__))
@@ -71,18 +73,19 @@ def _target(it, about):
         return None, None
 
 
-async def _refused(it, result, about):
+async def _refused(it, result, about, *, here=False):
+    """With `here` (a question's Confirm refused), the refusal and the roll as it is now replace the question."""
     posts = roll_posts.Posts(it, press)
     text = interactions.reason(result.why, posts.lang, roll=True)
     if about and about.kind == "contest" and result.why == "not_found":
         text = render("jr_invitation_missing", posts.lang)
-    if about and result.why in roll_posts.NOTICE_WHYS:
+    if about and (result.why in roll_posts.NOTICE_WHYS or here):
         number, _ = _target(it, about)
         if number:
-            await posts.private(number, text, follow=result.why == "out_of_date")
+            await (posts.here if here else posts.private)(number, text, follow=result.why == "out_of_date")
             await posts.redraw(number)
             return
-    await replies.private(it, text)
+    await (replies.in_place if here else replies.private)(it, text)
     if about and about.kind == "test" and f"test:{about.id}" in result.redraw:
         await posts.redraw(about.id, controls_only=True)
 
@@ -99,11 +102,10 @@ async def _saved(it, result, new, confirm, place="channel"):
             pass
 
 
-async def _run(it, operation, resume, about, *, new, confirm, place):
-    if confirm is not None and not await interactions.prompt_answers(it, confirm):
+async def _run(it, operation, resume, about, *, new, confirm, place, terms, replacing=None):
+    """`replacing`: the question whose terms changed, asked again here in its place (`_anew`)."""
+    if confirm is not None and not await confirmation.prompt_answers(it, confirm):
         return None
-    if confirm and confirm in it.client.cancelled_prompts:
-        return await interactions.cancel(it, confirm)
     try:
         result = operation()
     except Exception as error:
@@ -113,58 +115,157 @@ async def _run(it, operation, resume, about, *, new, confirm, place):
         return
     if result.status in ("done", "replayed"):
         await _saved(it, result, new, confirm, place)
+    elif result.status == "cancelled":
+        await confirmation.closed(it, result, replies.language(it.client.db_path, it))
     elif result.status == "needs":
-        lang = replies.language(it.client.db_path, it)
-        question = localize(result.need.text, lang)
-        if result.why == "out_of_date":
-            question = render("action_changed", lang) + "\n" + question
-        await interactions._answer(it, question,
-                                   interactions.Decision(result.confirmation, lang, resume),
-                                   replace_prompt=bool(confirm))
+        # Beside a public post the question is a private message of its own; asked from a private copy of the roll,
+        # it replaces that copy, and Cancel and the result return to it.
+        what = ("invitation " if isinstance(terms.get("start", {}).get("contest"), int) else "") + place
+        ask = confirmation.Ask("roll", terms, in_place=bool(terms.get("copy")), what=what)
+        if replacing is not None:     # the old question's terms changed: said above the new one, which replaces it
+            prompts.replace(it.client.db_path, replacing, str(it.id), str(it.user.id), clock=time.time)
+            result = dataclasses.replace(result, why="out_of_date")
+        await interactions.ask_confirmation(it, result, replies.language(it.client.db_path, it), resume,
+                                            ask=ask, confirm=confirm or replacing, clock=time.time)
+    elif confirm is not None and result.why == "out_of_date" and replacing is None:
+        await _anew(it, confirm, terms, about, place)
     else:
-        await _refused(it, result, about)
+        if replacing is not None:
+            prompts.retire(it.client.db_path, replacing, str(it.user.id))
+        await _refused(it, result, about, here=confirm is not None or replacing is not None)
     return result
 
 
+def _copy(it, about, place, confirm, copy):
+    """The roll a private copy shows, when the question is asked from that copy: it replaces the copy."""
+    if copy is not None or confirm is not None or about is None or place != "private":
+        return copy
+    return _target(it, about)[0] if replies.on_private_screen(it) else None
+
+
 async def start(it, subject, options, *, character=None, number=None, contest=None,
-                expect=Expect(), button=None, place="channel", confirm=None):
+                expect=Expect(), button=None, place="channel", confirm=None, copy=None, replacing=None):
     """Roll a sheet subject or a typed name and value. A contest number answers an invitation."""
     about = About("contest", contest) if isinstance(contest, int) else None
+    copy = _copy(it, about, place, confirm, copy)
     action = Action("start_test", character, number=number, typed_name=None if character else subject)
     request = _request(it, action, expect)
     operation = partial(actions.start_test, it.client.db_path, request, subject, options, contest=contest,
-                        shown=button, place=place, confirm=confirm, clock=time.time)
+                        shown=button, place=place, confirm=confirm, clock=time.time, ask_only=replacing is not None)
     resume = partial(start, subject=subject, options=options, character=character, number=number, contest=contest,
-                     expect=expect, button=button, place=place)
-    return await _run(it, operation, resume, about, new=True, confirm=confirm, place=place)
+                     expect=expect, button=button, place=place, copy=copy)
+    terms = {"start": dict(subject=subject if isinstance(subject, str) else asdict(subject), options=options,
+                           character=character, number=number, contest=contest, expect=asdict(expect),
+                           button=button.encode() if button else None, place=place), "copy": copy}
+    return await _run(it, operation, resume, about, new=True, confirm=confirm, place=place, terms=terms,
+                      replacing=replacing)
 
 
-async def _answer(it, button, place, *, number=None, confirm=None):
+async def _answer(it, button, place, *, number=None, confirm=None, copy=None, replacing=None):
     about = About("test", button.target) if isinstance(button, Button) else button.about
+    copy = _copy(it, about, place, confirm, copy)
     _, character = _target(it, about)
     request = _request(it, Action("answer", character))
     operation = partial(actions.answer, it.client.db_path, request, about, button, Answer(number=number),
-                        place=place, confirm=confirm, clock=time.time)
-    resume = partial(_answer, button=button, place=place, number=number)
-    return await _run(it, operation, resume, about, new=False, confirm=confirm, place=place)
+                        place=place, confirm=confirm, clock=time.time, ask_only=replacing is not None)
+    resume = partial(_answer, button=button, place=place, number=number, copy=copy)
+    terms = {"answer": dict(button=button.encode(), place=place, number=number), "copy": copy}
+    return await _run(it, operation, resume, about, new=False, confirm=confirm, place=place, terms=terms,
+                      replacing=replacing)
+
+
+def _current(it, about, key, place):
+    """The offer with this key the roll makes now, to this presser, as a fresh button; None if it makes none."""
+    _, character = _target(it, about)
+    viewer = Viewer(str(it.user.id), character)
+    with get_conn(it.client.db_path) as tx:
+        offers = results.offers_for(tx, about, viewer, place, int(time.time()), str(it.channel_id))
+    offer = next((o for o in offers if o.key == key), None)
+    return OfferButton.shown(about, offer) if offer else None
+
+
+async def _anew(it, old, terms, about, place):
+    """The terms changed under a roll question's Confirm. An offer the roll still makes is asked again in place, with
+    its new price; the new run may only ask (actions.run's ask_only), never act unseen, and keeps every check of the
+    offer and the contest. One that can no longer be offered gives the refusal and the roll as it is now, in place."""
+    copy = terms.get("copy")
+    if "answer" in terms:
+        shown, saved = _shown(terms["answer"]["button"]), terms["answer"]
+        target = shown.about if isinstance(shown, OfferButton) else About("test", shown.target)
+        fresh = _current(it, target, shown.key if isinstance(shown, OfferButton) else shown.offer, place)
+        if fresh is not None:
+            return await _answer(it, fresh, place, number=saved["number"], copy=copy, replacing=old)
+    else:
+        saved = dict(terms["start"])
+        contest = saved["contest"]
+        fresh = _current(it, About("contest", contest), "answer", place) if saved["button"] else None
+        if not saved["button"] or fresh is not None:
+            return await start(it, saved["subject"] if isinstance(saved["subject"], str) else Subject(**saved["subject"]),
+                               saved["options"], character=saved["character"], number=saved["number"],
+                               contest=contest, button=fresh, place=place, copy=copy, replacing=old)
+    prompts.retire(it.client.db_path, old, str(it.user.id))
+    return await _refused(it, Outcome("refused", why="out_of_date"), about, here=True)
+
+
+def _shown(code):
+    """A stored offer: the posted offer button, or a confirmation's own button for an answer asked again."""
+    if code is None:
+        return None
+    return Button.decode(code) if code.startswith("c:") else OfferButton.decode(code)
+
+
+async def _again(it, button, asked):
+    """A Confirm pressed with no live view: asked again from its stored terms, as the live button would. A button
+    with no stored question comes here only with a saved answer (engine/discord/recovery.py): it is replayed."""
+    if asked is None:
+        return await recover(it, button)
+    try:
+        terms = asked.terms
+        copy = terms.get("copy")
+        if "answer" in terms:
+            answer = terms["answer"]
+            shown, place, number = _shown(answer["button"]), answer["place"], answer["number"]
+        else:
+            start_ = dict(terms["start"])
+            subject = start_.pop("subject")
+            subject = subject if isinstance(subject, str) else Subject(**subject)
+            saved = start_.pop("expect")
+            expect = Expect(tuple(Version(**v) for v in saved["versions"]), saved["values"], saved["until"])
+            options, shown = start_.pop("options"), _shown(start_.pop("button"))
+            keys = dict(character=start_["character"], number=start_["number"], contest=start_["contest"],
+                        place=start_["place"])
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise prompts.Unreadable(button.kind) from exc
+    if "answer" in terms:
+        return await _answer(it, shown, place, number=number, confirm=button, copy=copy)
+    return await start(it, subject, options, expect=expect, button=shown, confirm=button, copy=copy, **keys)
+
+
+def _back(it, terms):
+    """The private copy of the roll a question replaced, as it is now."""
+    copy = terms.get("copy")
+    return roll_posts.Posts(it, press).copy(copy) if copy else None
 
 
 async def recover(it, button=None):
-    """A number survives in Confirm. Free text lives only on the original prompt."""
+    """A number survives in Confirm. A question drawn before its terms were stored (or a form) has only its id."""
     lang = replies.language(it.client.db_path, it)
     if button:
-        if not await interactions.prompt_answers(it, button):
+        if not await confirmation.prompt_answers(it, button):
             return None
         if button.kind in ("answer", "answer_p") and button.offer and button.target:
             place = "private" if button.kind == "answer_p" else "channel"
             return await _answer(it, button, place, number=button.number, confirm=button)
     with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
         saved = actions.recorded(tx, str(it.id)) or (button and actions.answered(tx, button))
+    if saved and saved.status == "cancelled":
+        return await confirmation.closed(it, saved, lang)
     if saved and saved.tests:
         return await _saved(it, saved, False, button)
-    if button and button in it.client.cancelled_prompts:
-        return await interactions.cancel(it, button)
     return await replies.private(it, render("action_again", lang))
+
+
+confirmation.asks("roll", "roll_post", _again, _back)
 
 
 async def press(it, custom):

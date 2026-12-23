@@ -68,7 +68,7 @@ from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.storage.requests import prune
 from engine.storage.migrate import migrate
-from engine.table import contracts as c
+from engine.table import contracts as c, prompts
 from engine.table.confirmation import Button
 from engine.table.journal import Line
 from engine.table.records import Action, Expect, Made, Need, Outcome, Result, Rules
@@ -689,13 +689,17 @@ async def decision_orders(bot, log):
     cancel.response.edit_message = AsyncMock(side_effect=refused_edit)
     await button(lost, "Cancel").callback(cancel)
     assert cancel.response.edit_message.await_count == 2
-    assert answer(cancel) == ("I couldn’t remove the buttons. Ignore the old Confirm button.", None)
-    retry = interaction(bot)
+    # The Cancel is kept; its answer comes anew, saying the old buttons are to be ignored.
+    assert answer(cancel) == ("I couldn’t remove the buttons. Ignore the old Confirm button.\nCancelled.", None)
+    cancelled = saved()     # the Cancel is kept, as a receipt, though its prompt could not be closed
+    assert cancelled[0] == snapshot[0] and cancelled[1] == sorted([*snapshot[1], (str(cancel.id),)])
+    retry = interaction(bot, request=cancel.id)     # the same press delivered again: it cancels, and retries the edit
     retry.message = cancel.message
     retry.response.edit_message = AsyncMock(side_effect=[TimeoutError(), True])
     await button(lost, "Cancel").callback(retry)
     assert retry.response.edit_message.await_count == 2 and not retry.response.calls
-    assert (await press(bot, lost, "Confirm"))[0] == "Cancelled." and saved() == snapshot
+    assert (await press(bot, lost, "Cancel"))[0] == "This was already cancelled."   # another press: said so
+    assert (await press(bot, lost, "Confirm"))[0] == "This was already cancelled." and saved() == cancelled
 
     for failure, blocked in ((refused_edit, False), (TimeoutError(), False), (refused_edit, True)):
         it = interaction(bot)
@@ -984,7 +988,10 @@ async def check():
     cancel.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
     await button(decision, "Cancel").callback(cancel)
     assert cancel.response.calls == [("edit_message", (), {"content": "Cancelled.", "view": None})]
-    assert "Cancelled" in (await press(bot, decision, "Confirm"))[0] and saved() == after
+    assert saved() == (after[0], sorted([*after[1], (str(cancel.id),)]))    # the Cancel is kept, as a receipt
+    after = saved()
+    assert (await press(bot, decision, "Confirm"))[0] == "This was already cancelled." and saved() == after
+    cancelled_finish = decision
     _, decision = await press(bot, edited, "Finish")
     # Confirm and Cancel answer a stranger, and their owner elsewhere, the same way (the prompt is private)
     for wrong, word in ((dict(user=983), "Only the person who opened this can use it."),
@@ -1002,7 +1009,11 @@ async def check():
     new = saved()
     assert new[0] == [(1, "burlap", "tuft", 0, 2)]
     text, fresh = await press(bot, decision, "Confirm")
-    assert "10 loops?" in text and "changed" in text and saved() == new
+    # Asked again: the old question is closed as replaced, in the runner's lock (its receipt), and nothing else.
+    assert "10 loops?" in text and "changed" in text and saved()[0] == new[0] and len(saved()[1]) == len(new[1]) + 1
+    assert (await press(bot, decision, "Cancel"))[0] == render("action_replaced", "en")
+    assert (await press(bot, decision, "Confirm"))[0] == render("action_replaced", "en")
+    new = saved()
     _, tack = await command(bot, "tack", 1)
     await refused(bot)
     await bot.close()
@@ -1019,11 +1030,17 @@ async def check():
         assert word in text and restored_view and restored[-1] == expected
     assert "start again" in (await stale(bot, form.custom_id, modal=True))[0]
     assert restored[-1] == ("form", 1, "0")
+    # A Cancel is kept across the restart: its Confirm still says so, and writes nothing.
+    assert (await stale(bot, button(cancelled_finish, "Confirm").custom_id))[0] == "This was already cancelled."
     assert "Only the person who opened this can use it." in (await stale(bot, form.custom_id, modal=True, user=743))[0]
-    assert "start again" in (await stale(bot, button(typed, "Confirm").custom_id))[0]
+    # A typed change asked before the restart reads its stored terms: the sheet changed since, so it asks again.
+    text, again = await stale(bot, button(typed, "Confirm").custom_id)
+    assert "changed" in text and "Confirm" in [b.label for b in again.children] and saved()[0] == snapshot[0]
+    snapshot = saved()
     code = button(fresh, "Confirm").custom_id
     expired = replace(Button.decode(bare(code)), until=1).encode()
-    assert "expired" in (await stale(bot, expired))[0] and saved() == snapshot
+    # A code no question was stored for (here a forged deadline) never acts, and is told to start again.
+    assert "start again" in (await stale(bot, expired))[0] and saved() == snapshot
     assert "Stitched" in (await stale(bot, button(tack, "Confirm").custom_id))[0]
     assert "Stitched" in (await stale(bot, button(tack, "Confirm").custom_id))[0]
     assert "already" in (await stale(bot, button(tack, "Cancel").custom_id))[0]
@@ -1039,7 +1056,7 @@ async def check():
     assert "knot" in (await stale(bot, typed_id, request=live_request))[0] and saved() == applied
     assert "Stitched" in (await stale(bot, button(tack, "Confirm").custom_id))[0] and saved() == applied
     text, revised = await stale(bot, code)
-    assert "8 loops?" in text and saved() == applied
+    assert "8 loops?" in text and saved()[0] == applied[0]
     code = button(revised, "Confirm").custom_id
     assert "Sewn" in (await stale(bot, code))[0]
     assert saved()[0] == [(1, "knot", "tuft", 1, 4)]
@@ -1055,6 +1072,7 @@ async def check():
                for column, table in (("test_id", "tests"), ("event_id", "events"))]
     await bot.close()
     bot = await boot()
+    # A game with confirm and the sheet's screens alone answers its sheet's questions after a restart.
     delete_id = button(decision, "Confirm").custom_id
     await stale(bot, delete_id)
     assert query("SELECT character_id FROM characters") == [(2,)]
@@ -1062,10 +1080,24 @@ async def check():
                                        for column, table in (("test_id", "tests"), ("event_id", "events"))]
     assert "Stitched" in (await stale(bot, code))[0]
     # A sheet-only game hears that an engine ID it does not route (a roll post's, a namespace this version
-    # lacks, a roll's confirmation) comes from a newer version; its own handler gets the rest.
-    roll_confirm = Button("start_test", 1, "", None, "1", "1", 1, bytes(12), 1).encode()
-    for custom in ("jr:old", "jzz:1:2", "screen:jzz:1:2:3::k", roll_confirm):
+    # lacks) comes from a newer version; its own handler gets the rest.
+    for custom in ("jr:old", "jzz:1:2", "screen:jzz:1:2:3::k"):
         assert (await stale(bot, custom))[0] == render("control_newer", "en"), custom
+    # A confirmation no question was stored for is never acted on, nor called cancelled, and writes nothing.
+    mine = Button("start_test", 1, "", None, str(USER), str(CHANNEL), 2**31 - 1, bytes(12), 2).encode()
+    before = saved()
+    assert (await stale(bot, mine))[0] == render("action_again", "en")
+    assert (await stale(bot, "x" + mine[1:]))[0] == render("action_gone", "en") and saved() == before
+    # A stored roll question in a sheet-only game: its Confirm is from a newer version here, its Cancel still
+    # works (Cancel needs no screen of the game's).
+    prompts.remember(DB, Button.decode(mine), prompts.Asked("roll", {"answer": {}}, False))
+    assert (await stale(bot, mine))[0] == render("control_newer", "en")
+    cancel = interaction(bot)
+    cancel.type, cancel.data = discord.InteractionType.component, {"custom_id": stamped("x" + mine[1:]),
+                                                                   "component_type": 2}
+    bot.dispatch("interaction", cancel)
+    await asyncio.gather(*recovery._TASKS)
+    assert cancel.response.calls == [("edit_message", (), {"content": "Cancelled.", "view": None})]
     unrelated = interaction(bot)
     unrelated.type, unrelated.data = discord.InteractionType.component, {"custom_id": stamped("pleat:7"), "component_type": 2}
     bot.dispatch("interaction", unrelated)
