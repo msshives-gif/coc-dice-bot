@@ -4,6 +4,21 @@ This is a fork of `Asurazpr/coc-dice-bot` that adds Pulp Cthulhu. What the Pulp 
 which readings of the rules it takes: `docs/PULP.md`. Why the code is the way it is (briefs, reviews,
 fix rounds): `docs/audit/`.
 
+## What this codebase is for
+
+- **One foundation, many games.** `engine/` holds everything a game does not own: the records,
+  saving, restarts, and the screens every game shows (a roll post, a sheet, a prompt, a list). A
+  change to one of these is made once, in `engine/`, and applies to every game.
+- **A game owns its rules and its content, nothing else.** Each game is its own package and its
+  own bot. Its rules never move into `engine/`, and it never reaches into another game.
+- **A game's screen sits on the shared screen when it is the same kind of thing**, supplying only
+  what is its own. A second copy of a shared basic inside a game is a defect to remove, not a
+  pattern to follow.
+- **`engine/` uses generic tabletop words** and assumes no game's dice, numbers or terms.
+- **Do not drift from this silently.** If you see a better way forward than what is written here,
+  raise it explicitly with whoever dispatched you or with the owner, and wait for the answer. Do
+  not build the deviation first.
+
 ## Rules that are easy to break
 
 - **No rulebook text.** Game data, docs, tests, strings and commit messages carry names, numbers,
