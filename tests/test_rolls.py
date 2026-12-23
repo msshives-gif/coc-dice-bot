@@ -124,8 +124,10 @@ class RecordTests(Base):
         self.assertEqual(roll.dice["candidates"], [75, 25, 95])
 
     def test_numeric_check_without_investigator(self):
-        roll = self.check(BOB, "45", 10)
+        roll = self.check(BOB, "045", 10)
         self.assertEqual((roll.investigator_id, roll.subject_kind, roll.luck_scope), (None, "numeric", "none"))
+        self.assertEqual(self.conn.execute("SELECT typed_name FROM tests WHERE test_id=?",
+                                           (roll.id,)).fetchone()[0], "045")
 
     def test_invalid_difficulty(self):
         with self.assertRaises(ValidationError):
@@ -142,31 +144,25 @@ class RecordTests(Base):
 
     def test_original_roll_is_permanent(self):
         roll = self.check(ALICE, "STR", 62)
-        for sql in ("UPDATE rolls SET natural=10 WHERE roll_id=?", "UPDATE rolls SET target=99 WHERE roll_id=?",
-                    "UPDATE rolls SET difficulty='hard' WHERE roll_id=?",
-                    "UPDATE rolls SET dice_json='{}' WHERE roll_id=?",
-                    "UPDATE rolls SET effective=10 WHERE roll_id=?",          # breaks effective = natural - luck
-                    "UPDATE rolls SET luck_spent=2, effective=60 WHERE roll_id=?",   # without a version bump
-                    "DELETE FROM rolls WHERE roll_id=?"):
+        for sql in ("UPDATE tests SET label='Other' WHERE test_id=?",
+                    "UPDATE test_versions SET record='{}' WHERE test_id=?",
+                    "DELETE FROM tests WHERE test_id=?",
+                    "DELETE FROM test_versions WHERE test_id=?",
+                    "INSERT OR REPLACE INTO tests SELECT * FROM tests WHERE test_id=?",
+                    "INSERT OR REPLACE INTO test_versions SELECT * FROM test_versions WHERE test_id=?"):
             with self.subTest(sql=sql), self.assertRaises(sqlite3.IntegrityError):
                 self.conn.execute(sql, (roll.id,))
             self.conn.rollback()
 
     def test_pushed_attempt_must_reference_an_original(self):
         roll = self.check(ALICE, "STR", 62)
-        cols = ("user_id, luck_scope, subject_kind, subject_label, target, dice_json, natural, natural_level, "
-                "rules_json, visibility, attempt, parent_roll_id, effective, effective_level")
-        row = (ALICE, "personal", "characteristic", "STR", 60, "{}", 40, "SUCCESS", CampaignRules().to_json(),
-               "public", "pushed")
-        with self.assertRaises(sqlite3.IntegrityError):                # no parent
-            self.conn.execute(f"INSERT INTO rolls ({cols}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                              row + (None, 40, "SUCCESS"))
-        self.conn.execute(f"INSERT INTO rolls ({cols}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                          row + (roll.id, 40, "SUCCESS"))
-        pushed_id = self.conn.execute("SELECT max(roll_id) FROM rolls").fetchone()[0]
-        with self.assertRaises(sqlite3.IntegrityError):                # cannot push a pushed attempt
-            self.conn.execute(f"INSERT INTO rolls ({cols}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                              row + (pushed_id, 40, "SUCCESS"))
+        sql = ("INSERT INTO tests (request,roller,typed_name,subject,label,channel,rules_version,"
+               "parent_test_id,created_at,permanent) VALUES('r','a','60','numeric','60','c',1,?,0,1)")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "original roll"):
+            self.conn.execute(sql, (roll.id + 1,))
+        second = self.conn.execute(sql, (roll.id,)).lastrowid
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "original roll"):
+            self.conn.execute(sql, (second,))
         self.conn.rollback()
 
     def test_only_the_roller_can_read(self):
@@ -333,6 +329,19 @@ class EligibilityTests(Base):
 
 
 class SpendTests(Base):
+    def test_adjustment_needs_one_paid_version_with_the_correct_result(self):
+        from cocbot.rolls.service import Change
+        from engine.table.journal import MultipleVersions
+        from engine.table.test_sets import run_set
+        roll = self.check(ALICE, "STR", 62)
+        with self.assertRaises(MultipleVersions), run_set(self.conn) as batch:
+            self.assertIsNone(batch.allow(roll, Change(self.rolls, "luck")))
+        with self.assertRaises(sqlite3.IntegrityError), run_set(self.conn) as batch:
+            self.assertIsNone(batch.allow(roll, Change(self.rolls, "luck")))
+            self.rolls.adjust(batch, roll, ALICE, "wrong", 2, 50, 7, "SUCCESS", 60, ("FAIL", "SUCCESS"))
+        self.assertEqual((self.personal_luck(), self.rolls.get(ALICE, roll.id).state_version), (50, 0))
+        self.assertFalse(self.rolls.events(ALICE, roll.id))
+
     def test_spend_personal_luck(self):
         roll = self.check(ALICE, "STR", 62)
         result = self.rolls.spend_luck(ALICE, roll.id, "regular", request_id="i-1")
@@ -345,6 +354,8 @@ class SpendTests(Base):
         self.assertEqual(self.personal_luck(), 48)
         ev = self.rolls.events(ALICE, roll.id)[0]
         self.assertEqual((ev.old_effective, ev.new_effective, ev.luck_before, ev.luck_after), (62, 60, 50, 48))
+        with self.assertRaises(sqlite3.IntegrityError), self.conn:
+            self.conn.execute("DELETE FROM events WHERE paid_test_id=?", (roll.id,))
 
     def test_spend_to_extreme_is_extreme_not_critical(self):
         self.inv.set_characteristics(ALICE, self.ada.id, {"STR": 5})
@@ -426,7 +437,8 @@ class SpendTests(Base):
                 t.join()
             self.assertEqual(sorted(outcomes), ["ok", "refused", "refused", "refused"])
             conn = fresh_db(path)
-            self.assertEqual(conn.execute("SELECT luck FROM investigators").fetchone()[0], 48)
+            self.assertEqual(conn.execute("SELECT luck FROM investigators WHERE investigator_id=?",
+                                          (roll.investigator_id,)).fetchone()[0], 48)
             self.assertEqual(conn.execute("SELECT count(*) FROM roll_events").fetchone()[0], 1)
             conn.close()
 

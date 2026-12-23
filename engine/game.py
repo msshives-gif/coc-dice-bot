@@ -23,6 +23,7 @@ OPERATIONS = {
     "make_change": (*_CHARACTER, "make_change"),
     "finish_sheet": (*_CHARACTER, "finish_sheet"),
     "write_test": _TEST,
+    "change_test": (*_TEST, "may_change"),
     "start_test": (*_START, "offers_for"),  # A resolved Subject needs no text lookup.
     "resolve_subject": ("resolve_subject",),
     "answer": _ANSWER,
@@ -148,6 +149,7 @@ class Game:
     announced_changes: str | None = None
     check_options: str | None = None
     start_test: str | None = None
+    may_change: str | None = None
     read_result: str | None = None
     show_result: str | None = None
     offers_for: str | None = None

@@ -133,12 +133,12 @@ def answer_once(db, key, actor, write, channel=TABLE):
     return result
 
 
-def tie(db, ada, erin):
+def tie(db, ada, erin, readings=(4, 5)):
     inv = InvestigatorService(db)
     pick = Pick(UNARMED, skill="brawl", damage="1D3+DB")
     inv.set_skill(ALICE, ada, "Brawl", 60)
     inv.set_skill(ERIN, erin, "Brawl", 60)
-    d100(4, 5)
+    d100(*readings)
     first = opposed.start(RollService(db), plan_check(db, ALICE, GUILD, TABLE, "Brawl"), ALICE,
                           guild_id=GUILD, channel_id=TABLE, pick=pick)
     opposed.answer(RollService(db), first.id, ERIN, lambda c: plan_check(c, ERIN, GUILD, TABLE, "Brawl"),
@@ -163,6 +163,32 @@ def test_opposed_payment(db):
     assert not improvement.is_ticked(db, ada, "brawl")
     assert InvestigatorService(db).get(ALICE, ada).luck == 50
     assert InvestigatorService(db).get(ERIN, erin).luck == 46
+
+
+@pytest.mark.skipif(not HAVE_DISCORD, reason="Discord adapter")
+def test_side_luck_refunds_heavy_hitter(db):
+    import asyncio
+    from apps.discord_bot.play.combat.combat_luck_views import open_luck
+
+    ada, _, _, erin, _ = _campaigns(db)
+    first = tie(db, ada, erin, (34, 45))
+    inv = InvestigatorService(db)
+    assert inv.get(ALICE, ada).luck == 40 and improvement.is_ticked(db, ada, "brawl")
+
+    async def after(interaction, roll, follow):
+        assert len(follow["opposed"]["hh_back"]) == 1
+
+    async def press():
+        opening = it(ERIN, TABLE)
+        await open_luck(opening, ":memory:", first + 1, after)
+        menu = opening.response.calls[0][2]["view"]
+        await menu.option_buttons[0].callback(it(ERIN, TABLE))
+
+    with using_connection(":memory:", db):
+        asyncio.run(press())
+    assert not improvement.is_ticked(db, ada, "brawl")
+    assert inv.get(ALICE, ada).luck == 50
+    assert inv.get(ERIN, erin).luck == 35
 
 
 def test_failed_refund_only_undoes_refund(db):

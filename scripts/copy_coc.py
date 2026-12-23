@@ -138,6 +138,14 @@ def journal(db, path, role):
         raise ValueError(f"Expected an initialized journal at {path}")
     generation, marks = read_generation(db), counters(db)
     # Compare the same logical allocator across a change of table name.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='rolls' AND type='table'").fetchone():
+        # A migrated backup already has a contest counter for the same openers.
+        opener, = db.execute("SELECT coalesce(max(roll_id),0) FROM rolls WHERE opposed_of=roll_id").fetchone()
+        if opener:
+            marks["contests"] = max(marks.get("contests", 0), opener)
+    for old, new in (("rolls", "tests"), ("roll_events", "payments")):
+        if old in marks:
+            marks[new] = max(marks.pop(old), marks.get(new, 0))
     if "campaign_events" in marks:
         marks["events"] = max(marks.pop("campaign_events"), marks.get("events", 0))
     if "campaigns" in marks:
@@ -177,6 +185,9 @@ def reserve(db, previous):
     served, issued = previous
     current = counters(db)
     for table, mark in issued.items():
+        if table in ("tests", "payments") and db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='rolls' AND type='table'").fetchone():
+            table = "rolls" if table == "tests" else "roll_events"
         if table == "characters" and not db.execute(
                 "SELECT 1 FROM sqlite_master WHERE name='coc_sheets'").fetchone():
             table = "investigators"

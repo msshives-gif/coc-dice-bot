@@ -304,6 +304,82 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"),
                          [("unconscious_con",)])
 
+    def _resist_after_change(self, push, channel=TABLE):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.pulp.service import PulpService
+        PulpService(self.reader).add_talent(ALICE, self.ada_id, "insane_constitution", "insane", "insanity")
+        self.put(mp=2, hp=24, luck=50)
+        if channel == rs.LOUNGE:
+            CampaignService(self.reader).leave(ALICE, self.cid)
+
+        def press(button):
+            return self.press(button, channel=channel)
+
+        power = self.check("Divination", 30, channel)
+        play.feed(6)
+        bill = press(power.psychic_button).response.calls[0][2]["view"]
+        initial = press(bill.con_button).response.calls[0][2]["view"]
+        play.feed(0, 6)
+        failed = press(initial.take).response.calls[0][2]["view"]
+        if push:
+            modal = press(failed.push_button).response.calls[0][1][0]
+            set_input(modal.line, "Try again")
+            change = play.it(ALICE, channel)
+            self.arun(modal.on_submit(change))
+            play.feed(0, 2, 5, 1)
+        else:
+            menu = press(failed.luck_button).response.calls[0][2]["view"]
+            change = press(menu.option_buttons[0])
+            play.feed(5, 1)
+        choice = change.response.calls[0][2]["view"]
+        reply = press(choice.resist)
+        self.assertIn("15/55", play.text_of(reply.response.calls[0]))
+        self.assertEqual(self.values()[:2], (22, 0))
+        self.assertEqual(self.values()[3], 50 if push else 45)
+        self.assertEqual(self.q("SELECT natural FROM rolls ORDER BY roll_id"),
+                         [(30,), (60,), (20,), (15,)] if push else [(30,), (60,), (15,)])
+        self.assertFalse(self.q("SELECT 1 FROM campaign_conditions WHERE removed_at IS NULL"))
+
+    def test_resist_after_cost_luck(self):
+        self._resist_after_change(False)
+
+    def test_resist_after_cost_push(self):
+        self._resist_after_change(True)
+
+    def test_resist_after_personal_cost_luck(self):
+        self._resist_after_change(False, rs.LOUNGE)
+
+    def test_resist_after_personal_cost_push(self):
+        self._resist_after_change(True, rs.LOUNGE)
+
+    def test_lethal_cost_after_luck_closes_the_other_pending_question(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.pulp import psychic
+        with self.reader as c:
+            c.execute("UPDATE investigator_talents SET note='telekinesis' WHERE investigator_id=? "
+                      "AND talent_key='psychic_power'", (self.ada_id,))
+        self.skill("Telekinesis", 50)
+        self.put(mp=2, hp=24, luck=50)
+
+        def pending():
+            power = self.check("Telekinesis", 30)
+            modal = self.press(power.psychic_button).response.calls[0][1][0]
+            set_input(modal.amount, "30")
+            self.arun(modal.on_submit(play.it(ALICE, TABLE)))
+            return power
+
+        first, second = pending(), pending()
+        con, _ = recover(self.db, ALICE, TABLE, "en", custom=bare(second.psychic_button.custom_id))
+        play.feed(0, 6)
+        failed = self.press(con.con_button).response.calls[0][2]["view"]
+        menu = self.press(failed.luck_button).response.calls[0][2]["view"]
+        self.assertEqual(psychic.stored(self.reader, first.roll_id).con, psychic.PENDING)
+        self.press(menu.option_buttons[0])
+        self.assertEqual(psychic.stored(self.reader, first.roll_id).con, psychic.CLOSED)
+        self.assertEqual(self.q("SELECT kind, status FROM questions WHERE roll_id=? AND "
+                                "kind IN ('psychic','psychic.pay') ORDER BY kind", first.roll_id),
+                         [("psychic", "stale"), ("psychic.pay", "stale")])
+
     def test_luck_on_the_cost_con_roll_settles_it_as_a_success(self):
         """(p. 83): the cost's CON roll fails (60 against 55): Unconscious, HP kept; Push offered; 5 Luck makes
         it 55, a success: Unconscious goes, the other 4 come off HP 24 -> 20 and the payment says passed.

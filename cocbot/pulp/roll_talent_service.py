@@ -22,6 +22,7 @@ from dataclasses import dataclass, field, replace
 from typing import Dict, FrozenSet, Optional, Sequence, Tuple
 
 from engine.storage.one_tx import one_tx
+from engine.table.test_sets import run_set
 from cocbot.specializations import save_planned
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as M
 from cocbot import event_kinds as ek
@@ -496,7 +497,7 @@ class RollTalentService:
               request_id: Optional[object] = None) -> ApplyOutcome:
         """Apply a free manual part to the caller's roll: a NEW roll row with the changed dice or difficulty and a
         talent row naming the roll it replaces, in one transaction. Raises NotFound for anyone but the roller."""
-        with one_tx(self.conn):
+        with run_set(self.conn) as batch:
             prior = self._prior(request_id, user_id, "applied")
             if prior is not None:
                 if prior.replaces_roll_id != int(roll_id):
@@ -505,9 +506,11 @@ class RollTalentService:
             old = self.rolls.get(user_id, roll_id)
             from cocbot.campaigns.standing import require_roll      # ended, or the hero gone
             require_roll(self.conn, old)
-            why = self.refusal(old, talent_key, part_id, effect)
+            from cocbot.rolls.service import Change
+            why = batch.allow(old, Change(self, "talent", (talent_key, part_id, effect)))
             if why is not None:
                 raise InvalidState(why)
+            batch.begin()
             raw = old.dice.get("raw_bp", old.bonus_penalty)
             raw, difficulty = R.with_effect(effect, raw, old.difficulty)
             net = _within(raw)
@@ -516,7 +519,7 @@ class RollTalentService:
                 extra = D.roll_d10() if old.bonus_penalty >= 0 else None
                 tens, net = R.applied_tens(tens, old.bonus_penalty, effect, extra)
             dice = check_dice.bp_candidates_from(int(old.dice["ones"]), tens, net)
-            new_id = self.rolls.insert_replacement(old, dice, net, difficulty, raw_bp=raw)
+            new_id = self.rolls.insert_replacement(batch, old, dice, net, difficulty, raw_bp=raw)
             self._insert(new_id, talent_key, part_id, "applied", effect, 0, old.id, user_id, request_id)
             from cocbot.rolls.improvement import withdraw_unearned      # the replaced roll's tick
             withdrawn = withdraw_unearned(self.conn, old.id)

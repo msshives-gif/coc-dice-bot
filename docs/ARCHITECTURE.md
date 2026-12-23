@@ -159,7 +159,8 @@ transaction so SQLite updates existing references without rebuilding the childre
 
 Listing `engine/schema/` enables journal storage. Each game lists the operations it calls
 in `Game.operations`. Startup checks the corresponding callbacks in `engine/game.py`
-before login. Call of Cthulhu declares `run`, `character`, `copy_sheet` and `forget_sheet`.
+before login. Call of Cthulhu declares `run`, `character`, `copy_sheet`, `forget_sheet`,
+`write_test` and `change_test`.
 Explicit selection runs under the journal lock with both the chosen and displaced sheets.
 Campaign joins and departures run there too. Ending a campaign includes every
 participating character in one call. The shared records store role names and
@@ -201,6 +202,17 @@ any such consequence stands, excluding its own payments. Eligibility checks in
 Removing a sheet preserves its historical numbers.
 
 ### Readings and contests
+
+For game-directed checks, `engine/table/test_sets.py::run_set` joins the command's
+transaction. A set can contain several tests. Each reading takes the dice thrown
+between `begin` and `new_test`. The receipt keeps the remaining dice, including
+damage and recovery. A derived reading can reuse a previous roll without a throw.
+The game checks eligibility in `may_change` before paying and settles consequences
+before the runner reads back the result. One changed test gets one adjustment or
+one successor. Existing effects can stand. Each numbered payment identifies its
+version and the event that paid for it when available.
+
+The shared offer flow uses a single test and its own closure checks.
 
 The runner takes a copy of each dice call before handing the values to the game.
 A `thrown` reading requires dice and retains the action's complete sequence of
@@ -656,7 +668,12 @@ Implemented in M3A; the full design is in `CAMPAIGNS.md`. In short:
 
 ## Rolls
 
-Implemented in M3B1; design in `ROLLS.md`. `rolls` stores one immutable record per check (dice, target, required difficulty, rule profile and version, visibility, context); later state (Luck spent, effective result) changes only with a `state_version` bump, enforced by triggers. `roll_events` is append-only with a unique interaction ID per change. `RollService.spend_luck` updates the roll, deducts Luck (on a campaign roll via `CampaignService.spend_luck_in_tx`, otherwise via a guarded update) and writes the events in one `BEGIN IMMEDIATE` transaction. A pushed attempt is its own `rolls` row with `attempt='pushed'` and `parent_roll_id` (`cocbot/rolls/push.py`; ROLLS.md section 8).
+The `rolls` and `roll_events` views expose journal readings and payments under
+their permanent numbers. Version one holds the check as thrown. Spending Luck
+adds version two. A push or talent replacement has its own number and link.
+An opposed check uses its first test number as the contest number.
+`RollService.spend_luck` deducts Luck, records the payer event and adds the
+adjustment in one transaction. Personal payments stay outside campaign History.
 
 Sanity losses and psychic costs have their own rows keyed by roll number.
 `cocbot/db/roll_details.py` writes them. The read-only view `coc_roll_details`

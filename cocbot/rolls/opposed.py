@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Callable, Optional, Tuple
 
-from cocbot.db.repo_investigators import write_resources
+from engine.table.test_sets import run_set
 from cocbot import combat_attacks
 from engine.storage.one_tx import one_tx
 from cocbot.specializations import save_planned
@@ -19,10 +19,10 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.membership import KEEPER_ROLES
 from engine.errors import InvalidState, NotFound
-from engine.text.i18n import Msg, age_seconds
+from engine.text.i18n import Msg, age_seconds, utc_epoch
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
-from cocbot.rolls.service import Roll, RollService
+from cocbot.rolls.service import Change, Roll, RollService
 
 OPPOSED_WINDOW_SECONDS = LUCK_WINDOW_SECONDS        # the window of a roll's other buttons
 # critical over extreme over hard over regular over a failure or a fumble (Keeper Rulebook pp. 90-91)
@@ -136,9 +136,8 @@ def tie_luck(svc: RollService, out: Opposed) -> Optional[TieLuck]:
 def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_id: Optional[object] = None) -> Opposed:
     """The spend tie_luck offers, by the helped side's roller, once (a replay of the request returns the result
     as it stands); the result judged again."""
-    from cocbot.characters.collection import touch
     conn = svc.conn
-    with one_tx(conn):
+    with run_set(conn) as batch:
         if request_id is not None and conn.execute("SELECT 1 FROM roll_events WHERE request_id=?",
                                                    (str(request_id),)).fetchone():
             return answered(svc, first_id)  # type: ignore[return-value]
@@ -151,28 +150,12 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
         roll = offer.roll
         if str(user_id) != str(roll.user_id):
             raise InvalidState(Msg("sw_d_tie_not_yours"))
-        if roll.luck_scope != "campaign":
-            touch(conn, roll.investigator_id, None)
-        cur = conn.execute(
-            "UPDATE rolls SET luck_spent=?, effective=1, effective_level=?, state_version=state_version+1, "
-            "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE roll_id=? AND state_version=? AND luck_spent=0",
-            (offer.cost, SuccessLevel.EXTREME.name, roll.id, roll.state_version))
-        if cur.rowcount != 1:
-            raise InvalidState(Msg("roll_changed"))
-        before = offer.luck
-        if roll.luck_scope == "campaign":
-            after = svc.campaigns.spend_luck_in_tx(user_id, roll.campaign_id, roll.investigator_id, offer.cost,
-                                                   before, roll.id)
-        else:
-            if write_resources(conn, roll.investigator_id, {"luck": before - offer.cost},
-                               owner=user_id, expected_luck=before, spend=offer.cost) != 1:
-                raise InvalidState(Msg("luck_changed"))
-            after = before - offer.cost
-        conn.execute(
-            "INSERT INTO roll_events (roll_id, actor_user_id, kind, old_effective, new_effective, old_level, "
-            "new_level, luck_before, luck_after, request_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (roll.id, str(user_id), "luck_spent", roll.effective, 1, outcome(roll).rolled.name,
-             SuccessLevel.EXTREME.name, before, after, None if request_id is None else str(request_id)))
+        why = batch.allow(roll, Change(svc, "tie", (offer,)))
+        if why is not None:
+            raise InvalidState(why)
+        level = SuccessLevel.EXTREME.name
+        svc.adjust(batch, roll, user_id, request_id, offer.cost, offer.luck, 1, level, 1,
+                   (outcome(roll).rolled.name, level))
         from cocbot.rolls.improvement import withdraw_unearned      # Luck spent: no tick from this roll
         withdraw_unearned(conn, roll.id)
         back, hh = _other_side(conn, out, roll, user_id, "tie")
@@ -296,10 +279,10 @@ def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optio
     refuse_shot(svc.conn, plan)
     conn = svc.conn
     save_planned(conn, pending)
-    with one_tx(conn):
+    with run_set(conn) as batch:
         open_run = declared_run(conn, plan, declare, keeper_picked)
         roll = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, talents, pick, open_run)
-        conn.execute("UPDATE rolls SET opposed_of=roll_id WHERE roll_id=?", (roll.id,))
+        batch.join(roll.id, roll.id, until=int(utc_epoch(roll.created_at)) + OPPOSED_WINDOW_SECONDS)
     return svc._get(roll.id)  # type: ignore[return-value]
 
 
@@ -331,7 +314,7 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
     is a non-player character's value: only a Keeper or assistant there may type one. ``pick``, the
     weapon the answering side picked before it (fighting back)."""
     conn = svc.conn
-    with one_tx(conn):
+    with run_set(conn) as batch:
         first = svc._get(first_id)
         if first is None or first.opposed_of != first.id:
             raise NotFound(Msg("po_not_found"))
@@ -354,7 +337,7 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
             raise InvalidState(Msg("po_number_keeper"))
         open_run = declared_run(conn, plan, declare, keeper_picked)      # Insanely hard to hit on the Dodge
         second = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, pick=pick, open_run=open_run)
-        conn.execute("UPDATE rolls SET opposed_of=? WHERE roll_id=?", (first.id, second.id))
+        batch.join(first.id, second.id)
     return _result(svc, first.id, second.id)
 
 

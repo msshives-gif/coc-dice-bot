@@ -5,6 +5,10 @@ import re
 import sys
 
 OWNERS = {
+    "tests": ("engine/table/journal.py", "engine/table/test_sets.py", "engine/table/results.py"),
+    "contests": ("engine/table/journal.py", "engine/table/test_sets.py", "engine/table/results.py"),
+    "test_versions": ("engine/table/journal.py", "engine/table/test_sets.py"),
+    "payments": "engine/table/test_sets.py",
     "question_records": "engine/storage/questions.py",
     "questions": "engine/storage/questions.py",
     "coc_sanity_losses": "cocbot/db/roll_details.py",
@@ -26,7 +30,8 @@ def check(root):
                     continue
                 for match in WRITE.finditer(node.value):
                     table = match[1].lower()
-                    if table in OWNERS and path.relative_to(root).as_posix() != OWNERS[table]:
+                    owner = OWNERS.get(table)
+                    if owner and path.relative_to(root).as_posix() not in ((owner,) if isinstance(owner, str) else owner):
                         yield f"{path}:{node.lineno}: write {table} through {OWNERS[table]}"
 
 

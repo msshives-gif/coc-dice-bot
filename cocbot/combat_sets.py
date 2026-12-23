@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from cocbot import combat_fire, combat_hits
 from cocbot import combat as C
-from engine.storage.one_tx import one_tx
+from engine.table.test_sets import run_set
 from engine.errors import InvalidState
 from engine.text.i18n import Msg, render
 from cocbot.db.repo_skill_defs import skill_names     # the skill named in each language
@@ -76,7 +76,7 @@ def auto_fire_roll(conn, user_id: object, guild_id, channel_id, args, lang: str,
                                           weapon.impales if weapon else None, weapon.damage if weapon else None,
                                           ruleset=plan.rules.ruleset)
     svc = RollTalentService(conn)
-    with one_tx(conn):
+    with run_set(conn):
         volleys_out, hits, fired, stopped, extreme_any, hit_count = [], [], 0, 0, False, 0
         wasted = 0
         if targets > 1:
@@ -296,7 +296,7 @@ def shots_roll(conn, user_id: object, guild_id, channel_id, args, lang: str, req
     share, share_src = combat_hits.share_why(fam, terms or [], weapon.name, weapon.db_share, skill=pick.skill)
     bonus = C.db_terms(inv.derived().damage_bonus, share)
     svc = RollTalentService(conn)
-    with one_tx(conn):
+    with run_set(conn):
         rows, hits, fired, stopped, first_roll, set_run = [], [], 0, 0, None, None
         for i in range(1, n + 1):
             shot_bp = bp                                 # held to the limit after the talents' dice

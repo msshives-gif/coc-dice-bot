@@ -5,6 +5,7 @@ import logging
 from typing import Optional, Sequence, Tuple
 
 import discord
+from engine.table.test_sets import run_set
 
 from engine.discord.post_views import hold
 from engine.discord import announcer, replies
@@ -136,9 +137,10 @@ class LuckConfirmView(QuestionView):
             user = interaction.user.id
 
             def write(tx, reduce):
-                result = RollService(tx).spend_luck(user, self.roll.id, difficulty, request_id=interaction.id,
-                                                    expected_version=self.version)
-                return result, settle_change(tx, interaction, self.db_path, result.roll, J.LUCK, self.lang, reduce)
+                with run_set(tx):
+                    result = RollService(tx).spend_luck(user, self.roll.id, difficulty, request_id=interaction.id,
+                                                        expected_version=self.version)
+                    return result, settle_change(tx, interaction, self.db_path, result.roll, J.LUCK, self.lang, reduce)
 
             async def post(interaction, written, note):
                 result, (undone, int_now, rec, psy, follow) = written

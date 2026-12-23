@@ -442,6 +442,23 @@ A stored question is a decision posted with buttons that must still work after a
   **Omitted fields have a meaning:** `CampaignRules.to_json` leaves out every fork field that holds its default
   (only the four upstream fields are always written), and a missing field reads as the default of the code that
   reads it. Changing a default therefore changes the rules of every stored campaign and roll that relied on it.
+- `engine/schema/016_tests.sql` and `data/sql/105_rolls.sql` keep `rolls.roll_id` as
+  `tests.test_id`, `roll_events.event_id` as `payments.payment_id` and the opener's
+  number as `contests.contest_id`. Preserve `parent_test_id` for a push and `replaces`
+  for a talent. Both can be present. `visibility` is `public`, `private` or `concealed`.
+  `was_character` distinguishes a deleted sheet from a typed name. `permanent` protects
+  the reading. `origin` is `import` or `action`. Imported unknowns stay NULL.
+  `local_channel` and `local_rules` restore an absent channel and rules version
+  from the local defaults (empty channel and version zero).
+- `test_versions.record` uses the old column names for the frozen values,
+  including the original `dice_json` and `rules_json` strings. A `reading` can
+  have source `thrown` or `derived`. An `adjust` record stores `luck_spent`,
+  `effective` and `effective_level`. `payments.record` keeps `old_effective`,
+  `new_effective`, `old_level`, `new_level`, `luck_before` and `luck_after`.
+  Preserve `luck_spent` and the unique `external_key` for replay. Personal
+  payer events use numbers below -1 to leave public allocation alone.
+  `tests:` identifies a set receipt. Its `throws` list contains unclaimed dice
+  with `sides` and `faces`. The old state version is the journal version minus one.
 - `data/sql/101_roll_details.py` keeps one optional row per `rolls.roll_id` in each of
   `coc_sanity_losses` and `coc_psychic_costs`. Each uses `roll_id` as its primary and foreign key.
   The read-only view `coc_roll_details` shows the original roll columns in order, including

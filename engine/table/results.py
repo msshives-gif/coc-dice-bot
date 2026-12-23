@@ -86,7 +86,7 @@ def note_post(path: PathLike, number: int | None, test: int, channel: str, post:
             return changed.rowcount == 1
 
 
-def _test(tx, number):
+def _test(tx, number, *, imported=False):
     row = tx.execute("""
         SELECT test_id, roller, character_id, typed_name, subject, label, channel, rules_version,
                replaces, contest_id, last_roll_or_choice_at, created_at FROM tests WHERE test_id=?
@@ -101,7 +101,7 @@ def _test(tx, number):
         rolls = tuple(Throw(r["sides"], tuple(r["faces"])) for r in json.loads(throws or "[]"))
         history.append(Entry(version, kind, json.loads(record), source, rereads, rolls, at, chosen))
     test = Test(*row, tuple(history))
-    if not history or test.last_roll_or_choice_at is None:
+    if not history or (not imported and test.last_roll_or_choice_at is None):
         raise Unreadable(number)
     return test
 

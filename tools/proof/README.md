@@ -217,6 +217,10 @@ header in every process. Count identical registration differences once per
 tape. A header change still makes each affected invocation exit nonzero.
 
 The fixture database selects a closed declaration in `schema_coc.py`.
+When `payments` is present, `roll_records.py` reconstructs the roll and spend
+facts from tests, versions, contests and payments. It checks each set receipt
+and matches each personal event to a spend, including both balances. An
+unmatched event, reading, contest side, payment or receipt fails the read.
 For the first journal schema, both players check all reference seeds and
 step deltas for retired data, even outside the selected range. A retired
 row or a value other than null or integer zero stops playback. Every seed

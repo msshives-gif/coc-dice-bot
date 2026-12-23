@@ -36,6 +36,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 |---|---|---|
 | Writing for a game that uses the shared journal | Use `engine/table/actions.py::run` for the transaction, `engine/table/records.py` for inputs and outcomes, `engine/table/confirmation.py` for confirmation IDs, `engine/table/contracts.py` for game callbacks and `engine/table/journal.py` for test and event writes. | — |
 | Reading tests and contests | `engine/table/results.py` evaluates histories, checks comparisons and selects offers for a viewer. | — |
+| Writing a set of checks | `engine/table/test_sets.py::run_set` groups readings, payments and contests. `cocbot/rolls/service.py` supplies eligibility and result callbacks. | — |
 | Campaign records, roles and links | `engine/storage/campaigns.py`, `engine/storage/channel_links.py` | `engine/discord/channels.py` |
 | Running journal actions and reopening private sheets | `engine/text/neutral.py` (default wording) | `engine/discord/interactions.py` (delivery and confirmation), `engine/discord/sheets.py` (screens and forms), `engine/discord/recovery.py` (old controls) |
 | Showing journal tests and answering invitations | `engine/table/actions.py`, `engine/table/results.py` | `engine/discord/rolls.py` (commands and forms), `engine/discord/roll_posts.py` (posts and private history) |

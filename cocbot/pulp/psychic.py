@@ -510,7 +510,7 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
 
 
 def _paid_by_con(conn: sqlite3.Connection, con_roll_id: int) -> Optional[Payment]:
-    r = conn.execute("SELECT roll_id FROM coc_roll_details WHERE json_extract(psychic_cost_json, '$.con_roll')=?",
+    r = conn.execute("SELECT roll_id FROM coc_psychic_costs WHERE json_extract(psychic_cost_json, '$.con_roll')=?",
                      (int(con_roll_id),)).fetchone()
     return None if r is None else stored(conn, int(r[0]))
 

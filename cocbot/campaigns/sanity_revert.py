@@ -97,7 +97,7 @@ def _loss_of_give_back(conn: sqlite3.Connection, pulp_event_id: Optional[int]) -
     """The loss a reduction's SAN give-back belongs to (its resource event), or None."""
     if not _reduction_gain(conn, pulp_event_id):
         return None
-    r = conn.execute("SELECT json_extract(r.sanity_loss_json, '$.event_id') FROM pulp_events pe JOIN coc_roll_details r "
+    r = conn.execute("SELECT json_extract(r.sanity_loss_json, '$.event_id') FROM pulp_events pe JOIN coc_sanity_losses r "
                      "ON pe.request_id = 'rs3-sanity-' || r.roll_id WHERE pe.event_id=?", (int(pulp_event_id),)).fetchone()
     return None if r is None or r[0] is None else int(r[0])
 

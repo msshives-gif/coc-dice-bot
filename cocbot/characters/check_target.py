@@ -90,6 +90,7 @@ class CheckTarget:
     base_value: Optional[int] = None
     key: Optional[str] = None       # skill key or characteristic key ("LUCK", "SAN", ...); None for numbers
     alias: str = ""                 # the named roll typed ("idea" for INT, "know" for EDU); "" otherwise
+    typed_number: Optional[str] = None
 
 
 def _untrained_specialization(conn: sqlite3.Connection, text: str, lang: str, pending):
@@ -152,7 +153,7 @@ def resolve_check_target(
         n = int(text)
         if not NUMERIC_MIN <= n <= NUMERIC_MAX:
             raise CheckTargetError(Msg("ct_target_range", lo=NUMERIC_MIN, hi=NUMERIC_MAX))
-        return CheckTarget(value=n, label=f"Target {n}", detail="", kind="numeric")
+        return CheckTarget(value=n, label=f"Target {n}", detail="", kind="numeric", typed_number=text)
 
     if investigator is _ACTIVE:
         inv = InvestigatorService(conn).active(user_id, guild_id)

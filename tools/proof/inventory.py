@@ -28,8 +28,9 @@ WRITE = re.compile(r'\b(INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE)\s+[
 SQL_WRITERS = {"question_records": {"engine/storage/questions.py"},
                "questions": {"cocbot/campaigns/questions.py"},
                "pulp_events": {"cocbot/pulp/service.py", "cocbot/combat_attacks.py"},
+               "payments": {"engine/table/test_sets.py"},
                "roll_events": {"cocbot/rolls/service.py", "cocbot/rolls/opposed.py"},
-               "events": {"engine/storage/history.py", "engine/table/journal.py"},
+               "events": {"engine/storage/history.py", "engine/table/journal.py", "engine/table/test_sets.py"},
                "campaign_events": {"cocbot/campaigns/roster.py", "cocbot/characters/sheet_log.py"}}
 
 
@@ -343,7 +344,10 @@ def build(root, tree, r):
             facts_coc.describe(db, inv, root, r)
             for table, group in (("pulp_events", "pulp"), ("roll_events", "roll")):
                 sql = db.execute("SELECT sql FROM sqlite_master WHERE name=?", (table,)).fetchone()[0]
-                kinds = re.search(r"\bkind IN \(([^)]+)\)", sql, re.I)[1]
+                if group == "roll" and "VIEW" in sql.upper():
+                    table = "payments"
+                    sql = db.execute("SELECT sql FROM sqlite_master WHERE name='roll_payment'").fetchone()[0]
+                kinds = re.search(r"\bkind (?:NOT )?IN \(([^)]+)\)", sql, re.I)[1]
                 for key in re.findall("'([^']+)'", kinds):
                     inv.add("event", group + "." + key, facts_coc.origin(root, table, "kind"))
     inv.finish()

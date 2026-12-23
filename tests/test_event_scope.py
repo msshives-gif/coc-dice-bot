@@ -64,7 +64,8 @@ def workshop_image():
         with conn:
             migrate._atomic_batch(conn, (schema / "013_campaigns.sql").read_text("utf8") +
                                   (schema / "014_history.sql").read_text("utf8") +
-                                  (schema / "015_questions.sql").read_text("utf8"))
+                                  (schema / "015_questions.sql").read_text("utf8") +
+                                  (schema / "016_tests.sql").read_text("utf8"))
         conn.execute("PRAGMA foreign_keys=ON")
         with conn:
             conn.execute("INSERT INTO question_records(question_id,kind,audience,snapshot) "
@@ -78,6 +79,7 @@ def workshop_image():
 @pytest.fixture
 def workshop(monkeypatch, workshop_image):
     game = replace(current(), key="workshop", title="Workshop", campaign_gm_role="manager", event_scope=__name__ + ":scope",
+                   read_result=__name__ + ":finish_result", may_change=__name__ + ":repair",
                    rules_in_force=__name__ + ":rules", read_values=__name__ + ":values")
     monkeypatch.setattr(contracts, "current", lambda: game)
     with tempfile.TemporaryDirectory() as folder:
@@ -85,6 +87,47 @@ def workshop(monkeypatch, workshop_image):
         path.write_bytes(workshop_image)
         with get_conn(path) as conn:
             yield path, conn, Request("collect", "M", "c", Action("shop"), campaign=4)
+
+
+def finish_result(tx, item, now, sides):
+    from engine.table.records import Comparison, Result
+    if hasattr(item, "history"):
+        return Result(item.id, item.version, True, "done", False, (), None)
+    return Comparison(item.id, item.state, item.version, None, sides, (), "first", "finish", 1)
+
+
+def repair(test, how):
+    return None if how == "repair" else "closed"
+
+
+def test_workshop_set(workshop):
+    import json
+    from types import SimpleNamespace
+    from engine.table.test_sets import run_set
+
+    _, db, _ = workshop
+    with run_set(db) as batch:
+        for size in (6, 8):
+            batch.begin()
+            dice.roll_dice(1, size)
+            n = batch.new_test("A", 1, None, "finish", "finish", "c", 1, {})
+            batch.join(1, n, until=batch.now + 60)
+            dice.roll_dice(1, 4)
+    assert [json.loads(r[0])[0]["sides"] for r in db.execute(
+        "SELECT throws FROM test_versions ORDER BY test_id")] == [6, 8]
+    assert [t["sides"] for t in json.loads(db.execute("SELECT outcome FROM receipts").fetchone()[0])["throws"]] == [4, 4]
+    with run_set(db) as batch:
+        item = SimpleNamespace(id=1)
+        assert batch.allow(item, "repeat") == "closed"
+        assert batch.allow(item, "repair") is None
+        db.execute("UPDATE wallets SET tokens=8 WHERE character_id=1")
+        batch.adjust(1, 2, {}, "A", "fee", {}, None, {"tokens": (10, 8)})
+        batch.begin()
+        dice.roll_dice(1, 12)
+        batch.new_test("A", 1, None, "finish", "finish", "c", 1, {})
+    saved = db.execute("SELECT outcome FROM receipts WHERE request=?", (batch.request,)).fetchone()
+    assert json.loads(saved[0])["tests"] == [1, 3]
+    assert db.execute("SELECT count(*) FROM payments WHERE version=2").fetchone()[0] == 1
 
 
 def test_return_batch(workshop):

@@ -68,7 +68,7 @@ class MigrationTests(unittest.TestCase):
             db.execute("PRAGMA foreign_keys=ON")
             migrate(db)
             self.assertIn("coc_roll_details", {r[0] for r in db.execute("SELECT name FROM sqlite_master")})
-            self.assertEqual([r[0] for r in db.execute("PRAGMA foreign_key_check")], ["roll_events"])
+            self.assertEqual([r[0] for r in db.execute("PRAGMA foreign_key_check")], ["payments"])
 
     def test_transfer_reserves_catalogue_ids_and_refuses_invalid_content(self):
         with tempfile.TemporaryDirectory() as folder, redirect_stdout(StringIO()):
@@ -245,6 +245,29 @@ class MigrationTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, "Duplicate migration version 1"):
                         migrate(conn)
                 self.assertFalse(_tables(conn))
+
+    def test_restoring_an_upgraded_backup_recognizes_the_original_opener(self):
+        with tempfile.TemporaryDirectory() as folder:
+            served, backup = Path(folder, "served"), Path(folder, "backup")
+            with closing(connect(served)) as db:
+                migrate(db, through=104)
+                with db:
+                    db.execute("INSERT INTO rolls(roll_id,user_id,luck_scope,subject_kind,subject_label,target,"
+                               "dice_json,natural,natural_level,rules_json,visibility,effective,effective_level,"
+                               "opposed_of) VALUES(7,'8','none','numeric','30',30,'{}',40,'FAIL','{}','public',"
+                               "40,'FAIL',7)")
+                with closing(connect(backup)) as other:
+                    db.backup(other)
+                    migrate(other)
+                with db:
+                    copy_coc.set_counter(db, "rolls", 20)
+                    copy_coc.set_counter(db, "roll_events", 30)
+            copy_coc.after_restore(served, backup)
+            with closing(connect(backup)) as db:
+                marks = copy_coc.counters(db)
+                self.assertGreater(marks["tests"], 20)
+                self.assertGreater(marks["payments"], 30)
+                self.assertEqual(db.execute("SELECT first_test_id FROM contests").fetchone()[0], 7)
 
     def test_restore_does_not_reissue_a_deleted_number(self):
         with tempfile.TemporaryDirectory() as folder:

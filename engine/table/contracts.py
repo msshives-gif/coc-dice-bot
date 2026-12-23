@@ -368,6 +368,11 @@ def start_test(call: Call, subject: Subject, options: Options,
     return _function("start_test")(call, subject, options, contest, replaces)
 
 
+def may_change(test, how):
+    """Ask the game under the lock, before debiting or throwing."""
+    return _function("may_change")(test, how)
+
+
 def read_result(tx: Reader, record: Test | Contest, now: int,
                 sides: tuple[Result | None, Result | None]) -> Result | Comparison:
     """Interpret one history, or compare previously evaluated sides without recursion."""

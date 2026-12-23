@@ -11,14 +11,14 @@ from dataclasses import dataclass, replace
 from typing import Optional
 
 from cocbot import event_kinds as ek
-from engine.storage.one_tx import one_tx
+from engine.table.test_sets import run_set
 from cocbot.campaigns.sanity_int import int_later
 from cocbot.rolls.outcome import outcome
 from engine.errors import InvalidState
 from engine.text.i18n import Msg, age_seconds
 from cocbot.mechanics.check_dice import roll_d100_bonus_penalty_candidates
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
-from cocbot.rolls.service import Roll, RollService
+from cocbot.rolls.service import Change, Roll, RollService
 
 PUSH_LINE_MAX = 200             # the player's line: what the investigator does to push it
 NO_PUSH_SUBJECTS = ("LUCK", "SAN")
@@ -155,13 +155,14 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
     if not str(line or "").strip():
         raise InvalidState(Msg("push_line_needed"))
     conn = svc.conn
-    with one_tx(conn):
+    with run_set(conn) as batch:
         first = svc.get(user_id, roll_id)
         from cocbot.campaigns.standing import require_roll  # an ended campaign, a hero gone
         require_roll(conn, first)
-        why = refusal(svc, first)
+        why = batch.allow(first, Change(svc, "push"))
         if why is not None:
             raise InvalidState(why)
+        batch.begin()
         suspended = _suspended_die(conn, first)
         from cocbot.pulp.roll_talent_service import _within
         raw = first.dice.get("raw_bp", first.bonus_penalty)
@@ -181,7 +182,7 @@ def push(svc: RollService, user_id: object, roll_id: int, line: str) -> PushOutc
             raw -= suspended
             bp = _within(raw)
             dice, readings = roll_d100_bonus_penalty_candidates(bp=bp), None
-        new_id = svc.insert_replacement(first, dice, bp, first.difficulty, pushed_from=first.id, readings=readings,
+        new_id = svc.insert_replacement(batch, first, dice, bp, first.difficulty, pushed_from=first.id, readings=readings,
                                         raw_bp=raw, other_bp=other)
         _psychic_line(svc, user_id, new_id)
         from cocbot.pulp.insane_failures import record_push

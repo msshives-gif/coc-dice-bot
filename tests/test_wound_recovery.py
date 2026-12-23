@@ -66,6 +66,27 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
         self.assertIn("can no longer change this roll", play.text_of(self.press(roll_view.push_button).response.calls[0]))
         self.assertEqual((self.marks(), self.values()[3]), (["dead"], 50))
 
+    def test_failed_push_keeps_the_death_and_partial_undo_warns_the_keeper(self):
+        from tests.fakes import set_input
+        for tens in (8, 2):
+            view = self.failed_dying_roll()
+            before = self.last_event()
+            modal = self.press(view.push_button).response.calls[0][1][0]
+            set_input(modal.line, "Hold on")
+            if tens == 2:
+                self.put(hp=2)
+            play.feed(0, tens)
+            pushed = play.it(ALICE, TABLE)
+            self.arun(modal.on_submit(pushed))
+            self.assertEqual(self.q("SELECT natural FROM rolls WHERE parent_roll_id=?", view.roll_id), [(10*tens,)])
+            changes = self.q("SELECT kind,reason FROM campaign_events WHERE event_id>? ORDER BY event_id", before)
+            if tens == 8:
+                self.assertFalse(changes)
+                self.assertIn("dead", self.marks())
+            else:
+                self.assertEqual(changes, [("revert", None), ("judged_undone", "partial")])
+                self.assertIn("Keeper, check", pushed.followup.calls[0][0][0])
+
     def test_only_a_standing_change_to_hp_or_a_wound_mark_blocks_the_luck(self):
         """A typed condition, or a Sanity change made and reverted, leaves the Luck open; a gain
         reverted still closes it (the revert changed the hit points)."""

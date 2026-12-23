@@ -1,4 +1,4 @@
-"""Inspect a stopped SQLite backup before migration 102. Exit 1 for blockers, 0 for warnings alone."""
+"""Inspect a stopped SQLite backup before migration. Exit 1 for blockers, 0 for warnings alone."""
 from collections import defaultdict
 from contextlib import closing
 from pathlib import Path
@@ -17,9 +17,22 @@ from engine.text.i18n import stored_time
 
 
 def blockers(db):
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='campaigns'").fetchone():
+        yield from _messages(db, "102_coc_campaigns.sql")
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rolls'").fetchone():
+        yield from _messages(db, "105_rolls.sql")
+
+
+def _messages(db, name):
     # Run exactly the migration's diagnostic SELECT, without its TEMP table or any writes.
-    sql = (ROOT / "data/sql/102_coc_campaigns.sql").read_text("utf8")
+    sql = (ROOT / "data/sql" / name).read_text("utf8")
     query = sql.split("CREATE TEMP TABLE migration_errors AS\n", 1)[1].split(";\n", 1)[0]
+    if name == "105_rolls.sql":
+        # The paired engine step creates any absent destinations empty.
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        for table in ("tests", "test_versions", "contests", "payments"):
+            if table not in tables:
+                query = query.replace(f"EXISTS(SELECT 1 FROM {table})", "0")
     for message, in db.execute(query):
         yield message
 

@@ -8,15 +8,17 @@ import re
 import sqlite3
 
 if __package__:
+    from . import roll_records
     from .handles import Handles
     from .schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
-                             HERO_QUERY, HISTORY_FIELDS, NOTES, QUESTION_LINKS, with_history, with_questions,
+                             HERO_QUERY, HISTORY_FIELDS, NOTES, QUESTION_LINKS, with_history, with_questions, with_tests,
                              IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
                              ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 else:
+    import roll_records
     from handles import Handles
     from schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
-                            HERO_QUERY, HISTORY_FIELDS, NOTES, QUESTION_LINKS, with_history, with_questions,
+                            HERO_QUERY, HISTORY_FIELDS, NOTES, QUESTION_LINKS, with_history, with_questions, with_tests,
                             IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
                             ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 
@@ -131,6 +133,8 @@ def schema(db):
     logical = declared
     if "event_reversals" in names:
         declared = with_history(logical)
+    if "payments" in names:
+        declared = with_tests(declared)
     if names != declared.keys():
         raise ValueError(f"unclassified or missing tables {sorted(names ^ declared.keys())}")
     result = {}
@@ -151,6 +155,14 @@ def schema(db):
             views.extend((physical, old, key) for old, (physical, key, _) in CAMPAIGN_TABLES.items())
         if "question_records" in names:
             views.append(("question_records", "questions", [0]))
+        if "payments" in names:
+            if any(result[t][2] != key for t, key in (("tests", [0]), ("test_versions", [0, 1]),
+                                                     ("payments", [0]), ("contests", [0]))):
+                raise ValueError("wrong test key")
+            for t in ("rolls", "roll_events"):
+                if [x[1] for x in db.execute(f"PRAGMA table_xinfo({t})")] != logical[t][1].split():
+                    raise ValueError(f"wrong view columns on {t}")
+                result[t] = logical[t][0], logical[t][1].split(), [0]
         if "event_reversals" in names:
             if any(result[t][2] != key for t, key in (("events", [0]), ("event_reversals", [0]),
                                                      ("event_notes", [0, 1]))):
@@ -158,7 +170,8 @@ def schema(db):
             # Keep handle allocation in the old order. The two logical rows
             # are decoded together from the three checked physical tables.
             result = {t: result[t] if t in result else (group, cols.split(), [0])
-                      for t, (group, cols) in logical.items() if t != "events"}
+                      for t, (group, cols) in logical.items() if t != "events" and not (
+                          "payments" in names and t in ("tests", "test_versions", "contests"))}
             for t in ("campaign_events", "sheet_quiet_events"):
                 views.append((t, t, [0]))
         for table, original, key in views:
@@ -220,6 +233,21 @@ def describe(db, inv, root, r):
                     column = "pending_character_id"
                 if table == "campaign_settings" and col == "rules_json":
                     column = "settings"
+                if "tests" not in layout and table == "rolls":
+                    source, column = {
+                        "roll_id": ("tests", "test_id"), "user_id": ("tests", "roller"),
+                        "investigator_id": ("tests", "character_id"), "campaign_id": ("tests", "campaign_id"),
+                        "channel_id": ("tests", "channel"), "subject_kind": ("tests", "subject"),
+                        "subject_label": ("tests", "label"), "rules_version": ("tests", "rules_version"),
+                        "visibility": ("tests", "visibility"), "attempt": ("tests", "parent_test_id"),
+                        "parent_roll_id": ("tests", "parent_test_id"), "opposed_of": ("contests", "first_test_id"),
+                        "state_version": ("test_versions", "version"), "created_at": ("tests", "created_at"),
+                        "updated_at": ("test_versions", "created_at"),
+                    }.get(col, ("test_versions", "record"))
+                if "tests" not in layout and table == "roll_events":
+                    source = "payments"
+                    column = {"event_id": "payment_id", "roll_id": "test_id", "actor_user_id": "actor",
+                              "kind": "kind", "request_id": "external_key", "created_at": "created_at"}.get(col, "record")
                 if "events" not in layout:
                     if table == "campaign_events":
                         source, column = HISTORY_FIELDS.get(col, ("events", col))
@@ -331,6 +359,8 @@ class Reader:
             raise ValueError("journal receipt changed")
         for request, outcome, created, confirmation in receipts[len(old):]:
             saved = json.loads(outcome)
+            if "tests" not in self.layout and request.startswith("tests:"):
+                continue  # roll_records checks every receipt, including retained ones
             if "campaign_records" in self.layout and "campaign" in saved:
                 if not request or type(created) is not int or confirmation is not None:
                     raise ValueError("invalid campaign request")
@@ -350,7 +380,7 @@ class Reader:
         self.rows["characters"] = ids
         return previous
 
-    def history_rows(self):
+    def history_rows(self, personal):
         marks = dict(self.db.execute("SELECT event_id, reversed_by FROM event_reversals"))
         notes = {}
         for event, key, value in self.db.execute("SELECT * FROM event_notes"):
@@ -362,7 +392,10 @@ class Reader:
         for row in self.db.execute("SELECT * FROM events ORDER BY event_id"):
             (number, request, action, kind, hero, actor, authority, reason, lines, follows, reads, reverts,
              pays, test, version, stamp, campaign, silent, ref, origin, given) = row
-            if (campaign is None or type(stamp) is not str or silent not in (0, 1) or given not in (0, 1)
+            if campaign is None:
+                roll_records.personal_payment(row, personal)
+                continue
+            if (type(stamp) is not str or silent not in (0, 1) or given not in (0, 1)
                     or any(v is not None for v in (follows, pays, test, version))):
                 raise ValueError("unexpected History metadata")
             if origin == "action":
@@ -385,14 +418,18 @@ class Reader:
                            *(extra.get(k) for k in NOTES)))
             if silent:
                 quiet.append((number,))
-        if marks or notes:
+        if marks or notes or personal:
             raise ValueError("orphan History rows")
         self.rows["history_metadata"] = meta
         return {"campaign_events": ledger, "sheet_quiet_events": quiet}
 
     def read(self):
         changes = {}
-        history = self.history_rows() if "events" not in self.layout and "campaign_records" in self.layout else {}
+        history, personal = {}, {}
+        if "events" not in self.layout and "campaign_records" in self.layout:
+            if "tests" not in self.layout:
+                history, personal = roll_records.decode(self.db)
+            history.update(self.history_rows(personal))
         split = "coc_sheets" in self.layout
         if split:
             revisions = self.check_journal()

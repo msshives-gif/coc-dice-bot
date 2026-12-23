@@ -373,15 +373,16 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
     """Private Console items in posting order. Never rebuild a view here."""
     from cocbot.campaigns.sanity_loss import can_enter
     rows = conn.execute(
-        "SELECT q.*, coalesce(i.name, r.investigator_name) AS name, "
-        "r.guild_id AS guild_id, r.roll_id AS stored_roll, "
-        "coalesce(q.investigator_id,r.investigator_id) AS subject_id "
-        "FROM questions q LEFT JOIN rolls r ON r.roll_id=q.roll_id AND r.channel_id=q.channel_id "
-        "LEFT JOIN characters i ON i.character_id=coalesce(q.investigator_id,r.investigator_id) "
+        "SELECT q.*, coalesce(i.name,json_extract(v.record,'$.investigator_name')) AS name, "
+        "json_extract(v.record,'$.guild_id') AS guild_id, t.test_id AS stored_roll, "
+        "coalesce(q.investigator_id,t.character_id) AS subject_id "
+        "FROM questions q LEFT JOIN tests t ON t.test_id=q.roll_id AND t.local_channel=0 AND t.channel=q.channel_id "
+        "LEFT JOIN test_versions v ON v.test_id=t.test_id AND v.version=1 "
+        "LEFT JOIN characters i ON i.character_id=coalesce(q.investigator_id,t.character_id) "
         f"WHERE q.campaign_id=? AND {OPEN_OR_APPLIED} AND (q.audience IN (?,?,?) "
         "OR (q.kind IN ('psychic.pay','psychic.amount','psychic','psychic.hit') "
-        "AND r.luck_scope='campaign' AND r.visibility='public')) "
-        "AND (? IS NULL OR coalesce(q.investigator_id,r.investigator_id)=?) "
+        "AND json_extract(v.record,'$.luck_scope')='campaign' AND t.visibility='public')) "
+        "AND (? IS NULL OR coalesce(q.investigator_id,t.character_id)=?) "
         "ORDER BY utc_epoch(q.asked_at) NULLS LAST, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
     items = list(_roll_reminders(conn, campaign_id, investigator_id, keeper))

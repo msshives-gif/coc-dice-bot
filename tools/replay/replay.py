@@ -275,6 +275,11 @@ def snapshot(db, ids, cid, *, sheets=False):
              "campaign_cast": ("campaign_investigators", ["campaign_id", "investigator_id"]),
              "campaign_settings": ("campaign_rules", ["campaign_id", "version"])}
     tables = {name for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "payments" in tables:
+        tables.difference_update(("tests", "test_versions", "payments", "contests"))
+        for name, key in (("rolls", "roll_id"), ("roll_events", "event_id")):
+            tables.add(name)
+            views[name] = name, [key]
     if "event_reversals" in tables:
         tables.difference_update(("events", "event_notes", "event_reversals"))
         for name in ("campaign_events", "sheet_quiet_events"):

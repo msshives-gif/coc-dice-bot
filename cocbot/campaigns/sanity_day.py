@@ -91,7 +91,7 @@ def _reverted(conn: sqlite3.Connection, event_id: int) -> bool:
 
 def _reduction_of(conn: sqlite3.Connection, loss_event: int):
     """The Luck reduction of a Sanity roll's loss (its pulp_events row: id, the loss left), or None."""
-    r = conn.execute("SELECT pe.event_id, pe.detail_json FROM coc_roll_details r JOIN pulp_events pe "
+    r = conn.execute("SELECT pe.event_id, pe.detail_json FROM coc_sanity_losses r JOIN pulp_events pe "
                      "ON pe.request_id = 'rs3-sanity-' || r.roll_id "
                      "WHERE r.sanity_loss_json IS NOT NULL AND json_extract(r.sanity_loss_json, '$.event_id')=?",
                      (int(loss_event),)).fetchone()

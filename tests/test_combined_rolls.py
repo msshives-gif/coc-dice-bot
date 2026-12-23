@@ -33,6 +33,72 @@ class CombinedRollTests(rs.KeeperAdjustBase):
         self.arun(self.bot.tree.get_command("check").callback(i, first, 0, None, True, **kw))
         return i.response.calls[0][2]
 
+    def test_recent_and_numbered_rolls_keep_the_roller_after_deletion(self):
+        import re
+        from cocbot.campaigns.checks import plan_check
+        from cocbot.campaigns.concealed import concealed_check
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.pulp.roll_talent_service import RollTalentService
+        from cocbot.rolls import opposed, push
+        from cocbot.rolls.service import RollService
+        from engine.errors import InvalidState
+        from engine.text.preferences import set_language
+        from tests.test_keeper_adjust import ERIN, GUILD
+
+        c, svc = self.reader, RollService(self.reader)
+        plan = plan_check(c, ALICE, GUILD, TABLE, "STR")
+        for _ in range(5):
+            d100(72)
+            svc.roll_check(plan, ALICE, channel_id=TABLE)
+        d100(20)
+        push.push(svc, ALICE, 5, "Again")
+        play.PulpDiscordTests.give(self, "power_lifter")
+        d100(72)
+        svc.roll_check(plan, ALICE, channel_id=TABLE)
+        play.feed(3)
+        RollTalentService(c).apply(ALICE, 7, "power_lifter", "lift", "bonus_die")
+        self.roll(ALICE, TABLE, 45, also="Psychology")
+        svc.spend_luck(ALICE, 9, "regular")
+        d100(72, 74)
+        opposed.start(svc, plan, ALICE, channel_id=TABLE)
+        opposed.answer(svc, 10, ERIN, lambda _: plan_check(c, ERIN, GUILD, TABLE, "STR"), channel_id=TABLE)
+        for owner, number in ((ALICE, 10), (ERIN, 11)):
+            svc.spend_luck(owner, number, "regular")
+        d100(31)
+        concealed_check(c, KEEPER, self.cid, self.ada_id, "STR", channel_id=TABLE)
+        private = plan_check(c, ALICE, GUILD, 99999, "STR", True)
+        d100(72)
+        svc.roll_check(private, ALICE, channel_id=99999)
+        with self.assertRaises(InvalidState):
+            opposed.start(svc, private, ALICE, channel_id=99999)
+        d100(70)
+        opposed.start(svc, plan, ALICE, channel_id=TABLE)
+        self.assertEqual([r.id for r in svc._recent(TABLE, 4, by_channel=True)], [14, 12, 11, 10])
+        CampaignService(c).leave(ALICE, self.cid)
+        heroes = InvestigatorService(c)
+        heroes.archive(ALICE, self.ada_id)
+        heroes.delete(ALICE, self.ada_id)
+
+        def open_roll(user, number=None):
+            it = play.it(user, TABLE)
+            self.arun(self.bot.tree.get_command("rolls").callback(it, number))
+            reply = it.response.calls[0][2]
+            self.assertTrue(reply["ephemeral"])
+            return reply.get("embed")
+
+        for lang, field in (("en", "Dice"), ("zh", "骰子")):
+            for uid in (ALICE, ERIN, KEEPER):
+                set_language(c, uid, lang)
+                for rid in (6, 8, 9, 10, 12, 13, 14):
+                    detail = open_roll(uid, rid)
+                    self.assertEqual(bool(detail), uid == (KEEPER if rid == 12 else ALICE))
+                    if detail:
+                        self.assertEqual(detail.fields[0].name, field)
+            listing = open_roll(ALICE).description
+            self.assertIn("Ada", listing)
+            self.assertEqual(re.findall(r"`#(\d+)`", listing), ["14", "13", "10", "9", "8", "7", "6", "5", "4", "3"])
+
     def test_keen_vision_only_changes_spot_hidden_in_either_order(self):
         play.PulpDiscordTests.give(self, "keen_vision")
         for a, b in (("Psychology", "Spot Hidden"), ("Spot Hidden", "Psychology")):
@@ -78,7 +144,7 @@ class CombinedRollTests(rs.KeeperAdjustBase):
         self.assertIn("against Psychology 30: Regular success", desc)
         self.assertIn("against Spot Hidden 60: Hard success", desc)
         self.assertIn("both succeed", desc)
-        self.assertEqual(self.q("SELECT roll_id, subject_key, mode FROM roll_combined"),
+        self.assertEqual(self.q("SELECT roll_id, subject_key, mode FROM roll_combined ORDER BY roll_id"),
                          [(1, "psychology", "both"), (2, "spot_hidden", "both")])
 
     def test_each_skill_earns_its_own_tick_and_luck_takes_both_back(self):

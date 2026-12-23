@@ -15,6 +15,7 @@ from weakref import WeakValueDictionary
 from dataclasses import asdict
 
 import discord
+from engine.table.test_sets import run_set
 
 from engine.discord.post_views import drop_buttons, hold
 from engine.discord import announcer, replies
@@ -367,9 +368,10 @@ class RollActionsView(QuestionView):
             lang = replies.language(self.db_path, interaction)
             from apps.discord_bot.play.rolls.psychic_costs import with_cost
             def write(tx, reduce):
-                out = RollTalentService(tx).apply(interaction.user.id, self.roll_id, choice.talent_key,
-                                                  choice.part_id, choice.effect, request_id=interaction.id)
-                return out, settle_change(tx, interaction, self.db_path, out.roll, judged.TALENT, lang, reduce)
+                with run_set(tx):
+                    out = RollTalentService(tx).apply(interaction.user.id, self.roll_id, choice.talent_key,
+                                                      choice.part_id, choice.effect, request_id=interaction.id)
+                    return out, settle_change(tx, interaction, self.db_path, out.roll, judged.TALENT, lang, reduce)
 
             async def post(interaction, written, note):
                 out, (undone, int_now, rec, psy, _) = written
@@ -484,8 +486,9 @@ class PushModal(QuestionModal):
         line = getattr(self, "submitted", self.line.value)
 
         def write(tx, reduce):
-            out = push(RollService(tx), interaction.user.id, p.roll_id, str(line))
-            return out, settle_change(tx, interaction, p.db_path, out.roll, judged.PUSH, p.lang, reduce)
+            with run_set(tx):
+                out = push(RollService(tx), interaction.user.id, p.roll_id, str(line))
+                return out, settle_change(tx, interaction, p.db_path, out.roll, judged.PUSH, p.lang, reduce)
 
         async def post(interaction, written, note):
             out, (undone, int_now, rec, psy, _) = written

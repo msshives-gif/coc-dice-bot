@@ -17,8 +17,6 @@
 """
 from __future__ import annotations
 
-from contextlib import nullcontext
-
 import dataclasses
 import json
 import sqlite3
@@ -28,7 +26,7 @@ from typing import Callable, List, Optional, Tuple
 
 from cocbot.db.repo_investigators import write_resources
 from cocbot import event_kinds as ek
-from engine.storage.one_tx import one_tx
+from engine.table.test_sets import run_set
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
@@ -244,6 +242,59 @@ def check_typed_dice(target, asked) -> None:
         raise InvalidState(Msg("fx17d_san_dice"))
 
 
+@dataclass
+class Change:
+    service: object
+    kind: str
+    args: tuple = ()
+    status: Optional[LuckStatus] = None
+
+
+def may_change(roll, how):
+    """Run the game's gate with the write lock held, before spending."""
+    if how.kind == "luck":
+        how.status = how.service._status(roll)
+        return Msg(how.status.reason) if how.status.reason is not None else None
+    if how.kind == "push":
+        from cocbot.rolls.push import refusal
+        return refusal(how.service, roll)
+    if how.kind == "talent":
+        return how.service.refusal(roll, *how.args)
+    if how.kind == "tie":
+        # The writer checked the deadline under this lock before checking the actor.
+        return None if how.args[0].roll.id == roll.id else Msg("sw_d_tie_gone")
+    raise ValueError(how.kind)
+
+
+def read_result(tx, item, now, sides):
+    from engine.table.records import Test, Result, Comparison
+    svc = RollService(tx)
+    if isinstance(item, Test):
+        verdict = outcome(svc._get(item.id))
+        return Result(item.id, item.version, verdict.passed, verdict.level.name, not verdict.passed, (), verdict)
+    from cocbot.rolls.opposed import answered
+    result = answered(svc, item.first)
+    winner = None
+    if result and result.winner:
+        winner = "first" if result.winner.id == item.first else "second"
+    return Comparison(item.id, item.state, item.version, item.until, sides, (), winner,
+                      result.by if result else None, None)
+
+
+def _new(batch, values, *, parent=None, replaces=None, concealed=False, typed_number=None):
+    (user, hero, name, campaign, channel, guild, scope, subject, key, label, target, base, difficulty,
+     bp, dice, natural, level, rules, version, visibility) = values
+    record = dict(investigator_name=name, guild_id=guild, luck_scope=scope, subject_key=key,
+                  subject_label=label, target=target, base_value=base, difficulty=difficulty,
+                  bonus_penalty=bp, dice_json=dice, natural=natural, natural_level=level, rules_json=rules,
+                  visibility=visibility, effective=natural, effective_level=level,
+                  local_rules=version is None)
+    typed = typed_number or str(target) if subject == "numeric" else name or label
+    return batch.new_test(user, hero, None if hero is not None else typed, subject, label,
+                          channel, version or 0, record, campaign=campaign, parent=parent,
+                          replaces=replaces, visibility="concealed" if concealed else visibility)
+
+
 class RollService:
     def __init__(self, conn: sqlite3.Connection, clock: Clock = _utcnow) -> None:
         self.conn = conn
@@ -269,33 +320,29 @@ class RollService:
             raise ValidationError(Msg("difficulty_invalid", modes=", ".join(DIFFICULTIES)))
         target = plan.target
         check_typed_dice(target, bonus_penalty)
-        if also is not None:
-            from cocbot.rolls import combined as CR
-            dice, readings = CR.draw(bonus_penalty, also)
-        else:
-            dice, readings = roll_d100_bonus_penalty_candidates(bp=bonus_penalty), None
-        check_rules = plan.rules.to_check_rules()
-        level = roll_level(dice.chosen, target.value, difficulty, check_rules)
-        inv = target.investigator
-        from cocbot.combat import chainsaw_level        # a chainsaw's doubled fumble range
-        level = chainsaw_level(pick, dice.chosen, threshold(int(target.value), difficulty), check_rules, level)
-        scope = luck_scope(plan)
-        dice_json, natural = _stored_dice(dice, readings, capped, raw_bp, other_bp, parent=thread_parent(channel_id))
-        values = (str(user_id), inv.id if inv else None, inv.name if inv else None,
-                  plan.campaign.id if plan.campaign else None,
-                  None if channel_id is None else str(channel_id), None if guild_id is None else str(guild_id),
-                  scope, target.kind, target.key,
-                  target.label if not target.detail else f"{target.label} ({target.detail})", int(target.value),
-                  target.base_value if target.detail == "trained" else None, difficulty,
-                  int(bonus_penalty), dice_json, natural, level.name, plan.rules.to_json(),
-                  plan.rules_version, "private" if plan.private else "public", natural, level.name)
-        with one_tx(self.conn) if commit else nullcontext():
-            cur = self.conn.execute(
-                "INSERT INTO rolls (user_id, investigator_id, investigator_name, campaign_id, channel_id, guild_id, "
-                "luck_scope, subject_kind, subject_key, subject_label, target, base_value, difficulty, "
-                "bonus_penalty, dice_json, natural, natural_level, rules_json, rules_version, visibility, "
-                "effective, effective_level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values)
-            roll_id = int(cur.lastrowid)
+        with run_set(self.conn, commit=commit) as batch:
+            batch.begin()
+            if also is not None:
+                from cocbot.rolls import combined as CR
+                dice, readings = CR.draw(bonus_penalty, also)
+            else:
+                dice, readings = roll_d100_bonus_penalty_candidates(bp=bonus_penalty), None
+            check_rules = plan.rules.to_check_rules()
+            level = roll_level(dice.chosen, target.value, difficulty, check_rules)
+            inv = target.investigator
+            from cocbot.combat import chainsaw_level        # a chainsaw's doubled fumble range
+            level = chainsaw_level(pick, dice.chosen, threshold(int(target.value), difficulty), check_rules, level)
+            scope = luck_scope(plan)
+            dice_json, natural = _stored_dice(dice, readings, capped, raw_bp, other_bp, parent=thread_parent(channel_id))
+            values = (str(user_id), inv.id if inv else None, inv.name if inv else None,
+                      plan.campaign.id if plan.campaign else None,
+                      None if channel_id is None else str(channel_id), None if guild_id is None else str(guild_id),
+                      scope, target.kind, target.key,
+                      target.label if not target.detail else f"{target.label} ({target.detail})", int(target.value),
+                      target.base_value if target.detail == "trained" else None, difficulty,
+                      int(bonus_penalty), dice_json, natural, level.name, plan.rules.to_json(),
+                      plan.rules_version, "private" if plan.private else "public")
+            roll_id = _new(batch, values, concealed=plan.concealed, typed_number=target.typed_number)
             if also is not None:                        # the second subject, with the roll
                 CR.store(self.conn, roll_id, also)
             if pick is not None:                        # the weapon, with the roll
@@ -313,7 +360,7 @@ class RollService:
             req.roll_id = roll_id
         return self._get(roll_id)  # type: ignore[return-value]
 
-    def insert_replacement(self, old: Roll, dice: D100BPCandidates, bonus_penalty: int, difficulty: str, *,
+    def insert_replacement(self, batch, old: Roll, dice: D100BPCandidates, bonus_penalty: int, difficulty: str, *,
                            pushed_from: Optional[int] = None, readings=None, raw_bp=None, other_bp=None) -> int:
         """A NEW roll row copied from ``old`` (same roller, hero, subject, target, rules snapshot, visibility,
         campaign and Luck scope) with other dice or another required difficulty: a talent applied after the
@@ -333,18 +380,11 @@ class RollService:
                                old.rules.to_check_rules(), level)
         parent = pushed_from if pushed_from is not None else old.parent_roll_id
         dice_json, natural = _stored_dice(dice, readings, raw_bp=raw_bp, other_bp=other_bp, parent=old.thread_parent)
-        cur = self.conn.execute(
-            "INSERT INTO rolls (user_id, investigator_id, investigator_name, campaign_id, channel_id, guild_id, "
-            "luck_scope, subject_kind, subject_key, subject_label, target, base_value, difficulty, "
-            "bonus_penalty, dice_json, natural, natural_level, rules_json, rules_version, visibility, "
-            "effective, effective_level, attempt, parent_roll_id) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (old.user_id, old.investigator_id, old.investigator_name, old.campaign_id, old.channel_id,
-             old.guild_id, old.luck_scope, old.subject_kind, old.subject_key, old.subject_label, old.target,
-             old.base_value, difficulty, int(bonus_penalty), dice_json, natural, level.name, old.rules.to_json(),
-             old.rules_version, old.visibility, natural, level.name, "original" if parent is None else "pushed",
-             parent))
-        roll_id = int(cur.lastrowid)
+        values = (old.user_id, old.investigator_id, old.investigator_name, old.campaign_id, old.channel_id,
+                  old.guild_id, old.luck_scope, old.subject_kind, old.subject_key, old.subject_label, old.target,
+                  old.base_value, difficulty, int(bonus_penalty), dice_json, natural, level.name,
+                  old.rules.to_json(), old.rules_version, old.visibility)
+        roll_id = _new(batch, values, parent=parent, replaces=old.id if pushed_from is None else None)
         from cocbot.combat_ammo import replaced_round   # a malfunction replaced by a shot fired
         replaced_round(self.conn, old, dice.chosen)
         if old.private and old.luck_scope == "campaign" and old.campaign_id is not None:
@@ -497,11 +537,11 @@ class RollService:
     def spend_luck(self, user_id: object, roll_id: int, difficulty: str, *, request_id: Optional[object] = None,
                    expected_version: Optional[int] = None, expect_rev: Optional[int] = None) -> SpendResult:
         """Spend the Luck needed to reach ``difficulty`` on the caller's own roll. All or nothing."""
-        with one_tx(self.conn):
-            result = self._spend(user_id, roll_id, difficulty, request_id, expected_version, expect_rev)
+        with run_set(self.conn) as batch:
+            result = self._spend(batch, user_id, roll_id, difficulty, request_id, expected_version, expect_rev)
         return result
 
-    def _spend(self, user_id, roll_id, difficulty, request_id, expected_version, expect_rev=None) -> SpendResult:
+    def _spend(self, batch, user_id, roll_id, difficulty, request_id, expected_version, expect_rev=None) -> SpendResult:
         roll = self.get(user_id, roll_id)
         from cocbot.campaigns.standing import require_roll  # an ended campaign, a hero gone
         require_roll(self.conn, roll)
@@ -517,9 +557,11 @@ class RollService:
             check_current(self.conn, roll.investigator_id, expect_rev)
         if expected_version is not None and roll.state_version != int(expected_version):
             raise InvalidState(Msg("roll_changed"))
-        status = self._status(roll)
-        if status.reason is not None:
-            raise InvalidState(Msg(status.reason))
+        change = Change(self, "luck")
+        why = batch.allow(roll, change)
+        if why is not None:
+            raise InvalidState(why)
+        status = change.status
         option = next((o for o in status.options if o.difficulty == difficulty), None)
         if option is None:
             raise InvalidState(Msg("luck_not_enough"))
@@ -535,30 +577,35 @@ class RollService:
             shown = (outcome(roll).rolled.name, outcome(now).rolled.name)
             reason = render("fx16b_luck_reason", "en", id=roll.id, subject=summary(now),
                             level=render(f"lvl_{shown[1]}", "en"))[:200]
-        if roll.luck_scope != "campaign":
-            touch(self.conn, roll.investigator_id, expect_rev)    # the personal sheet's Luck changes
-        cur = self.conn.execute(
-            "UPDATE rolls SET luck_spent=?, effective=?, effective_level=?, state_version=state_version+1, "
-            "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE roll_id=? AND state_version=? AND luck_spent=0",
-            (option.cost, stored, first_level.name, roll.id, roll.state_version))
-        if cur.rowcount != 1:
-            raise InvalidState(Msg("roll_changed"))
-        if roll.luck_scope == "campaign":
-            after = self.campaigns.spend_luck_in_tx(user_id, roll.campaign_id, roll.investigator_id, option.cost,
-                                                    before, roll.id, reason=reason)
-        else:
-            if write_resources(self.conn, roll.investigator_id, {"luck": before - option.cost},
-                               owner=user_id, expected_luck=before, spend=option.cost) != 1:
-                raise InvalidState(Msg("luck_changed"))
-            after = before - option.cost
-        self.conn.execute(
-            "INSERT INTO roll_events (roll_id, actor_user_id, kind, old_effective, new_effective, old_level, "
-            "new_level, luck_before, luck_after, request_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (roll.id, str(user_id), "luck_spent", roll.effective, option.effective, shown[0],
-             shown[1], before, after, None if request_id is None else str(request_id)))
+        after = self.adjust(batch, roll, user_id, request_id, option.cost, before, stored, first_level.name,
+                            option.effective, shown, expect_rev, reason)
         from cocbot.rolls.improvement import withdraw_unearned      # Luck can cost the roll its tick
         withdrawn = withdraw_unearned(self.conn, roll.id)
         return SpendResult(self._get(roll.id), option, before, after, tick_withdrawn=withdrawn)  # type: ignore[arg-type]
+
+    def adjust(self, batch, roll, user_id, request_id, cost, before, stored, level, effective, shown,
+               expect_rev=None, reason=None):
+        if roll.state_version or roll.luck_spent:
+            raise InvalidState(Msg("roll_changed"))
+        event = None
+        if roll.luck_scope == "campaign":
+            after = self.campaigns.spend_luck_in_tx(user_id, roll.campaign_id, roll.investigator_id, cost,
+                                                    before, roll.id, reason=reason)
+            event = self.conn.execute("SELECT event_id FROM events WHERE campaign_id=? AND kind=? AND ref=? "
+                                      "ORDER BY event_id DESC LIMIT 1", (roll.campaign_id, ek.LUCK_SPEND, roll.id)
+                                      ).fetchone()[0]
+        else:
+            touch(self.conn, roll.investigator_id, expect_rev)
+            after = before - cost
+            if write_resources(self.conn, roll.investigator_id, {"luck": after},
+                               owner=user_id, expected_luck=before, spend=cost) != 1:
+                raise InvalidState(Msg("luck_changed"))
+        record = dict(luck_spent=cost, effective=stored, effective_level=level)
+        payment = dict(old_effective=roll.effective, new_effective=effective, old_level=shown[0],
+                       new_level=shown[1], luck_before=before, luck_after=after)
+        batch.adjust(roll.id, roll.state_version + 2, record, str(user_id), "luck_spent", payment,
+                     None if request_id is None else str(request_id), {"luck": (before, after)}, event=event)
+        return after
 
 
 __all__ = ["LuckStatus", "Roll", "RollEvent", "RollService", "SpendResult", "check_typed_dice", "luck_scope"]

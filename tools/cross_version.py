@@ -85,6 +85,9 @@ def sequences():
         if kind not in ("keeper pick", "confirm reduction", "reduce alone", "already drawn"):
             yield kind, True, False
     yield "push", False, True
+    yield "damage", False, False
+    yield "psychic cost", False, False
+    yield "psychic resist", False, False
 
 
 class Message(D.Message):
@@ -256,6 +259,18 @@ async def check_random_posts(g, kind, recovery):
 
 async def prepare(g, kind):
     """Stop just before the decision. Return the live posts for the uninterrupted play."""
+    if kind == "damage":
+        return g.mark(await g.check("Handgun", 41, E, weapon=D.GUN), "damage_buttons.0", E)
+    if kind in ("psychic cost", "psychic resist"):
+        if kind == "psychic resist":
+            g.talent("insane_constitution")
+        await D.divination(g)
+        power = await g.check("Divination", 30)
+        bill = await g.press(power, "psychic_button", feed=(6,))
+        if kind == "psychic resist":
+            choice = await g.press(bill, "con_button")
+            return g.mark(await g.press(choice, "take", feed=D.dice(60)), "luck_button")
+        return g.mark(bill, "con_button")
     if kind in ("push", "luck"):
         post = await g.check("Spot Hidden", 75)
         g.mark(post, "push_button")
@@ -483,7 +498,18 @@ async def finish(g, kind, live=None, recovery=None):
     async def get(key, *alternatives):
         return live if recovery is None else await recovery.get(key, *alternatives)
 
-    if kind == "push":
+    if kind == "damage":
+        page = await get("damage_buttons.0", "~Roll damage")
+        if not page.has("~Roll damage"):
+            page = await g.detail(E, 1)
+        await g.press(page, "~Roll damage", E, feed=(5,))
+    elif kind == "psychic cost":
+        await g.press(await get("con_button", "~Roll CON"), "~Roll CON" if recovery else "con_button",
+                      feed=D.dice(10))
+    elif kind == "psychic resist":
+        choice = await D.buy(g, await get("luck_button"))
+        await g.press(choice, "resist", feed=D.dice(15))
+    elif kind == "push":
         await D.push(g, await get("push_button"), 18)
     elif kind == "luck":
         await D.buy(g, await get("luck_button"))
@@ -622,7 +648,16 @@ def verify(g, kind, state, failures):
         if not condition:
             failures.append(message)
 
-    if kind == "push":
+    if kind == "damage":
+        expect([r["roll_id"] for r in state.get("combat_damage", {}).values()] == [1], "expected one damage roll")
+    elif kind == "psychic cost":
+        expect([r["natural"] for r in rolls] == [30, 10] and hero["mp_current"] == 0,
+               "expected one psychic payment and CON check")
+    elif kind == "psychic resist":
+        expect([(r["natural"], r["effective"]) for r in rolls] == [(30, 30), (60, 55), (15, 15)]
+               and (hero["luck"], hero["mp_current"], hero["hp_current"]) == (45, 0, 22),
+               "expected one Luck spend and a resistance roll halving the hit")
+    elif kind == "push":
         expect([r["natural"] for r in rolls] == [75, 18] and rolls[1]["parent_roll_id"] == 1,
                "expected one push of roll 1")
     elif kind == "luck":
