@@ -270,8 +270,10 @@ roll itself.
    check its live store synchronously (dynamic items, message and global views, or modal ID).
    This depends on discord.py 2.7.1 internals. Only a definite miss reaches recovery.
    The interaction then carries the bare ID, while components on messages keep the stamp.
-3. Call of Cthulhu declares neither shared screen operation, so a miss goes directly to
-   its own handler. `apps/discord_bot/recovery/dead_buttons.py::reply` runs as its own task.
+3. `engine/discord/recovery.py::catch` routes the miss. Call of Cthulhu declares no shared screen,
+   so every id it makes goes to its own handler, the router's last entry; an id in the engine's
+   namespace that it does not route is answered as one from a newer version (see "Screens" below).
+   `apps/discord_bot/recovery/dead_buttons.py::reply` runs as its own task.
    The generation stamp also covers the random 32-character ids discord.py assigns to controls
    without an explicit id. These reach the same handler after a restart. The handler calls
    `apps/discord_bot/recovery/question_recovery.py::recover` with the id, which recognises three patterns:
@@ -333,6 +335,27 @@ category, page and chosen entry; a typed search is not in the ID, so a picker th
 and says so (unless an entry was open, which comes back as it was). A category the list no longer offers reopens
 on every category. Take, Remove and every row action carry the sheet revision the screen showed, so a stale screen
 writes nothing.
+
+`engine/discord/recovery.py` registers each shared screen's prefix with its opt-in and the interactions it takes
+(`engine/discord/recovery.py::register`):
+
+| Prefix | Opt-in | Takes | Otherwise |
+|---|---|---|---|
+| `jr:` | `roll_post` | a button press (`rolls.press`) | a menu or a form gets `action_gone` |
+| `jrf:` | `roll_form` | a form (`rolls.recover`) | a press goes on to the game's handler |
+| `screen:jpick:` | `pick_screens` | a press or a form; `picker.restore` checks which | — |
+| `screen:jlist:`, `jpage:`, `jrows:`, `jedit:`, `jform:` | `sheet_list`, `sheet_view`, `sheet_edit` | a press or a form; `sheets.restore` checks which | — |
+| `c:`, `x:` | `confirm` | a press, of any component (`_decision`) | a form goes on to the game's handler |
+
+A press reaches a screen only when the game uses it, and a game cannot switch a screen on without the screens its
+controls open (`engine/game.py::LEADS`), so its own controls always come back. A confirmation goes to the screen
+that asked for it (`engine/game.py::ASKED_BY`). Any other id of the engine's shape
+(`engine/discord/recovery.py::ENGINE_SHAPE`) may come from a newer version, after a roll-back: the presser gets
+`control_newer` (use the command that shows the saved result or screen, and don't repeat the action), never
+silence. A game's own handler (`Commands.dead_press`) gets everything else, and a game without one gets
+`action_gone`. A new shared screen gets a new prefix of that shape and a `register` line beside the others;
+registering one twice fails at import, and `tests/test_control_generation.py` lists every prefix against the ids
+in the prefix table of [stored names](stored-names.md).
 
 ### Rebuilding a stored question
 

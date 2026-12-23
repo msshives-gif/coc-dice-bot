@@ -39,7 +39,8 @@ game = Game(
     commands=Commands((), ("__main__:register",), dead_press="__main__:unknown"),
     texts=Texts({"en": "English"}, "__main__:entries"),
     schema=Schema((str(root), "engine/schema"), functions=("__main__:temporary_connection",)),
-    operations=("sheet_screens", "sheet_storage", "write_test", "pick_screens"),
+    # The shared screens one by one, as a game moving onto them does; the second game names the families.
+    operations=("sheet_list", "sheet_view", "sheet_edit", "confirm", "pick_screens", "sheet_storage", "write_test"),
     load_content=None, read_values="__main__:values", rules_in_force="__main__:rules",
     start_sheet="__main__:start", copy_sheet="__main__:copy", forget_sheet="__main__:forget",
     make_change="__main__:edit", sheet_forms="__main__:forms", value_list="__main__:definitions",
@@ -810,6 +811,12 @@ async def sections(bot, number):
 async def check():
     log = Log()
     logging.getLogger("engine").addHandler(log)
+    # A screen switched on without the screens its controls open would offer controls a restart cannot route.
+    screens = ("sheet_list", "sheet_view", "sheet_edit", "confirm")
+    for alone, missing in ((("sheet_view",), "sheet_list"), (screens[:3], "confirm"),
+                           (("confirm",), "sheet_view or roll_post"), (screens, "pick_screens")):
+        with raises(SystemExit, f"needs screen {missing} in operations"):
+            replace(game, operations=alone).resolve_startup()
     bot = await boot()
     assert not game.facilities.outbox and not game.facilities.questions
     assert not query("SELECT name FROM sqlite_master WHERE name IN ('sheet_outbox', 'questions', 'campaigns')")
@@ -933,9 +940,13 @@ async def check():
     assert all(history) and history == [query(f"SELECT {column}, character_id FROM {table}")
                                        for column, table in (("test_id", "tests"), ("event_id", "events"))]
     assert "Stitched" in (await stale(bot, code))[0]
+    # A sheet-only game hears that an engine ID it does not route (a roll post's, a namespace this version
+    # lacks, a roll's confirmation) comes from a newer version; its own handler gets the rest.
+    roll_confirm = Button("start_test", 1, "", None, "1", "1", 1, bytes(12), 1).encode()
+    for custom in ("jr:old", "jzz:1:2", "screen:jzz:1:2:3::k", roll_confirm):
+        assert (await stale(bot, custom))[0] == render("control_newer", "en"), custom
     unrelated = interaction(bot)
-    # A sheet-only game keeps its own handler even for a journal roll prefix.
-    unrelated.type, unrelated.data = discord.InteractionType.component, {"custom_id": stamped("jr:old"), "component_type": 2}
+    unrelated.type, unrelated.data = discord.InteractionType.component, {"custom_id": stamped("pleat:7"), "component_type": 2}
     bot.dispatch("interaction", unrelated)
     assert missed == [unrelated.id]
     missed.clear()
@@ -1062,6 +1073,9 @@ async def reels(bot, number):
     assert text == "**The shelf**\n**Reel 50 silk**\nFibre: silk", text
     text, view = await restored_pick(restart, button(card, "Take").custom_id)
     assert "no longer available" in text and "**Reel 12 linen**" in text and (saved(), query("SELECT count(*) FROM tucks")) == snapshot
+    # Take arriving as a form instead of a press writes nothing, as before the router.
+    assert "available" in (await stale(restart, button(card, "Take").custom_id, modal=True))[0]
+    assert (saved(), query("SELECT count(*) FROM tucks")) == snapshot
     text, _ = await press(restart, view, "Take")
     assert text.startswith("Stitched") and "Reel 12 linen" in text
     await restart.close()

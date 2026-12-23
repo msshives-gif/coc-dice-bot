@@ -15,7 +15,7 @@ from engine.storage.generation import BARE_LIMIT
 from engine.storage.connection import get_conn
 from engine.table import actions, contracts as c, journal as j, records as r
 from engine.table.confirmation import Button, OfferButton
-from engine.text.i18n import Msg
+from engine.text.i18n import Msg, render
 from fakes import check_controls, set_input
 
 COST = ({"trim": -1},)
@@ -370,6 +370,9 @@ async def check():
         assert "can’t use" in reply(await click(bot, old.replace("jr:c:", "jr:q:")))["body"]
         assert "haven’t" in (await history(bot, channel=951))["body"]
         before = count()
+        # The offer arriving as a menu or a form writes nothing and is no longer available, as before the router.
+        for crossed in (dict(component=3), dict(modal=True)):
+            assert reply(await click(bot, old, **crossed))["body"] == render("action_gone", "en")
         for wrong in (dict(user=B), dict(channel=951)):
             refused = reply(await click(bot, old, **wrong))
             assert ("another channel" if "channel" in wrong else "available to you") in refused["body"] and "embed" not in refused
@@ -407,6 +410,16 @@ async def check():
         confirm = key(prompt, "Confirm")
         assert not log.seen
         bot = await restart(bot)
+        # A confirmation submitted as a form, or the answer form's ID pressed as a button, is not the
+        # route's: it goes on to the game's own handler, as before the router, and writes nothing.
+        for crossed, modal in ((confirm, True), (bare(form.custom_id), False)):
+            it = interaction(bot)
+            it.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
+            it.data = dict(custom_id=stamped(crossed), component_type=2)
+            bot.dispatch("interaction", it)
+            await asyncio.gather(*recovery._TASKS)
+            assert kit.missed == [it.id] and count() == (1, 4, 2, 4)
+            kit.missed.clear()
         for wrong in (dict(user=B), dict(channel=951)):
             assert "can’t use" in reply(await click(bot, confirm, **wrong))["body"]
         yes = await click(bot, confirm)

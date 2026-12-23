@@ -1,5 +1,7 @@
 """Old controls on a new database, through the gateway and actual recovery."""
 import asyncio
+from pathlib import Path
+import re
 from unittest import mock
 
 import discord
@@ -28,6 +30,37 @@ def incoming(custom, kind, actor, age=5):
 
 
 class ControlGeneration(rs.KeeperAdjustBase):
+    def test_no_route_shadows_another_or_this_games_ids(self):
+        # Each is stored on posts already made (docs/code/stored-names.md): renaming one strands them.
+        self.assertCountEqual([(route.prefix, route.screen) for route in recovery.ROUTES], [
+            ("jr:", "roll_post"), ("jrf:", "roll_form"), ("screen:jpick:", "pick_screens"),
+            ("screen:jlist:", "sheet_list"), ("screen:jpage:", "sheet_view"), ("screen:jrows:", "sheet_view"),
+            ("screen:jedit:", "sheet_edit"), ("screen:jform:", "sheet_edit"), ("c:", "confirm"), ("x:", "confirm")])
+        for route in recovery.ROUTES:
+            self.assertIs(recovery.route(route.prefix + "1:2"), route)
+            with self.assertRaises(ValueError):
+                recovery.register(route.prefix, route.screen, route.answer)
+        from apps.discord_bot.creation.creation_views import STEPS as CREATION
+        from apps.discord_bot.recovery.screen_recovery import STEPS
+        from apps.discord_bot.sheet.sheet_pages import PAGES
+        screens = {"list", "view", "edit", "create", "delete", "weapons", "catalogue", "options", "campaign",
+                   "arrange", "console", "history", "keeper_sheet", "party", "prompt",
+                   *STEPS, *CREATION, *(page for page, _, _ in PAGES)}
+        # This game's bespoke shapes, as the prefix table of docs/code/stored-names.md lists them, so a new
+        # row is checked too; and the random IDs discord.py gives the rest.
+        page = (Path(__file__).parents[1] / "docs/code/stored-names.md").read_text(encoding="utf8")
+        table = page.split("### Custom-id prefixes on posted buttons")[1].split("\n###")[0]
+        listed = [re.sub(r"<[^>]*>", "1", shape) for line in table.splitlines() if line.startswith("| `")
+                  for shape in re.findall(r"`([a-z][a-z0-9_.]*:[^`]*)`", line.split(" | ")[0])]
+        self.assertIn("question:1:1", listed)
+        ours = ["af" * 16, *listed, *(f"screen:{name}:1:2::x" for name in screens)]
+        for custom in ours:
+            self.assertIsNone(recovery.route(custom), custom)
+            self.assertIsNone(recovery.ENGINE_SHAPE.match(custom), custom)
+        for outside in ("question:", "jr:more:", "screen:view:"):
+            with self.assertRaises(ValueError):
+                recovery.register(outside, "confirm", None)
+
     def test_gateway_faults_do_not_escape_or_dispatch_twice(self):
         state = self.bot._connection
         state.user = discord.ClientUser(state=state, data=gateway.BOT)
@@ -218,8 +251,10 @@ class ControlGeneration(rs.KeeperAdjustBase):
             self.assertFalse(edits)
         with mock.patch.object(self.bot, "dead_press", wraps=self.bot.dead_press) as route:
             self.arun(exercise(current.stamp))
-            # The journal's roll prefix must not divert a dead button away from this game.
-            self.arun(deliver(incoming(current.stamp + "jr:unknown", "button", rs.ALICE)))
-            self.assertEqual(calls, [("Use `/rolls roll:<number>` in the original channel. If the action is missing, "
-                                      "ask the Keeper to settle it.\nThe bot restarted. Keep the original result, "
-                                      "don’t reroll.", True)])
+            route.reset_mock()
+            # Every shape above reached this game's handler. An engine ID it does not route, from a
+            # screen it has not switched on or a namespace this version lacks, is a newer version's.
+            for custom in ("jr:unknown", "screen:jstep:1:2:3::k", "jzz:1"):
+                self.arun(deliver(incoming(current.stamp + custom, "button", rs.ALICE)))
+                self.assertEqual(calls, [(render("control_newer", "en"), True)])
+            route.assert_not_called()

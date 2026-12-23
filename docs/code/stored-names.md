@@ -513,9 +513,13 @@ original question and its source event (a week's recovery post); a question answ
 
 ### Custom-id prefixes on posted buttons
 
-After a restart Call of Cthulhu routes admitted dead controls to
-`apps/discord_bot/recovery/dead_buttons.py::reply` with the generation removed.
-Keep these bare formats readable throughout the generation.
+After a restart `engine/discord/recovery.py::catch` routes admitted dead controls, with the
+generation removed: the engine's own prefixes (`engine/discord/recovery.py::ROUTES`) first, then
+Call of Cthulhu's `apps/discord_bot/recovery/dead_buttons.py::reply`. Keep these bare formats readable
+throughout the generation, and never give a new one the engine's shape
+(`engine/discord/recovery.py::ENGINE_SHAPE`: one lowercase ASCII letter, `j` and lowercase ASCII letters, or
+`screen:j` and lowercase ASCII letters, each followed by a colon). A new row here is checked against the
+engine's prefixes by `tests/test_control_generation.py`.
 
 | Prefix | Made in | Parsed in |
 |---|---|---|

@@ -159,7 +159,8 @@ transaction so SQLite updates existing references without rebuilding the childre
 
 Listing `engine/schema/` enables journal storage. Each game lists the operations it calls
 in `Game.operations`. Startup checks the corresponding callbacks in `engine/game.py`
-before login. Call of Cthulhu declares `run`, `character`, `copy_sheet`, `forget_sheet`,
+before login. A shared screen's opt-in lists the callbacks a press on it can reach.
+Call of Cthulhu declares `run`, `character`, `copy_sheet`, `forget_sheet`,
 `write_test` and `change_test`.
 Explicit selection runs under the journal lock with both the chosen and displaced sheets.
 Campaign joins and departures run there too. Ending a campaign includes every
@@ -298,10 +299,22 @@ channel to the runner. After it returns, `tell` renders the outcome for the
 audience. A refused public send gets a new private rendering. A sheet redraw
 can name `sheet:<id>`, `edit:<id>` or `list`. A retry reads the current page.
 
-`engine/discord/recovery.py` lets live views handle their own controls. A game opts into
-shared recovery by declaring `sheet_screens` or `roll_screens`. Each declaration covers
-its own controls and confirmations. Call of Cthulhu sends dead controls directly to
-its game handler after the generation check.
+`engine/discord/recovery.py` lets live views handle their own controls and routes every
+other press after the generation check. It registers each shared screen's ID prefix with the
+opt-in that switches the screen on (`engine/game.py::SCREENS`: `sheet_list`, `sheet_view`,
+`sheet_edit`, `pick_screens`, `roll_post`, `roll_form`, `confirm`) and the interactions the route
+takes. A game declares the screens it uses in `Game.operations`, one by one or by family:
+`sheet_screens` and `roll_screens` name a family's screens together with the commands that open
+them. A screen's controls open other screens (`engine/game.py::LEADS`; a page whose sections offer
+a picker opens the picker too, `LEADS_WITH`), and start-up stops, naming the screen, when a game
+switches one on without them. A confirmation is answered by the screen that asked for it
+(`engine/game.py::ASKED_BY`), so `confirm` needs `sheet_view` or `roll_post`. A press on a screen
+the game uses reaches that screen. An ID in the engine's namespace
+(`engine/discord/recovery.py::ENGINE_SHAPE`) that the game does not route may come from a newer
+version, after a roll-back, and is answered with `control_newer`. A route's ID on an interaction
+the route does not take, and every other ID, goes to the game's `Commands.dead_press`, last, or
+gets `action_gone`. Call of Cthulhu declares no shared screen in `cocbot/coc.py::GAME`, so all
+its own dead controls reach its handler.
 
 For shared sheets after a restart, `restore_screen` receives `list`, `page`, `edit`, `form` or `rows` and a decimal
 position starting at zero. It returns a screen with an optional `index` or
@@ -358,8 +371,9 @@ During `copy_sheet` the journal is bound to the source sheet, so the game cannot
 The receipt records a completed confirmation. Pressing Confirm again replays
 that answer. Cancel removes the controls and blocks further presses in memory.
 Cancellation leaves no database entry. After a restart it relies on Discord
-having removed the buttons. The shared controls reserve `c:`, `x:` and
-`screen:j…`.
+having removed the buttons. The shared controls reserve every ID that starts with one
+lowercase ASCII letter and a colon (`c:`, `x:`), `j` and lowercase ASCII letters and a colon
+(`jr:`, `jrf:`), or `screen:j` and lowercase ASCII letters and a colon.
 
 For an installation without questions or an outbox, routine startup, play
 and successful private fallback produce no engine warnings or errors.

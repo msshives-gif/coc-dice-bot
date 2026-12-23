@@ -1874,6 +1874,10 @@ if __name__ == "__main__":
             (replace(game, schema=Schema((str(root),))), "schema.folders"),
             (replace(game, schema=Schema(folders + ("engine/schema",))), "repeats"),
             (replace(game, operations=("sheet_screens",)), "value_list"),
+            # Start-up names the first missing callback in each family's own order.
+            (replace(game, operations=("sheet_screens",), start_sheet=None), "start_sheet for sheet_screens"),
+            (replace(game, operations=("roll_screens",)), "suggest_subjects for roll_screens"),
+            (replace(game, operations=("pick_screens",), start_sheet=None), "start_sheet for pick_screens"),
             (replace(game, read_result=None), "read_result"),
             (replace(game, operations=("unknown",)), "unknown journal operation"),
         ):

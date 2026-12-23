@@ -13,7 +13,15 @@ _CHARACTER = (*_RUN, "read_values")
 _TEST = (*_CHARACTER, "read_result")
 _START = (*_TEST, "start_test")
 _ANSWER = (*_START, "offers_for", "answer")
-_SHEET_WRITES = (*_CHARACTER, "start_sheet", "copy_sheet", "forget_sheet", "make_change")
+# A family's full set, in the order start-up names a missing callback.
+_SHEET_SCREENS = (*_CHARACTER, "start_sheet", "copy_sheet", "forget_sheet", "make_change", "value_list",
+                  "sheet_forms", "creation_state", "finish_sheet", "sheet_view", "restore_screen", "name_of", "tell")
+_ROLL_SCREENS = (*_ANSWER, "suggest_subjects", "resolve_subject", "check_options", "show_result", "tell")
+_COMMAND_ONLY = ("start_sheet", "copy_sheet", "suggest_subjects")  # a command calls these, never a press
+# What a press on one screen of the family can reach: the sheet's list, page and editor open one
+# another, as a roll post and its answer form do, so each screen needs its family's set less the commands.
+_SHEET_PRESS = tuple(name for name in _SHEET_SCREENS if name not in _COMMAND_ONLY)
+_ROLL_PRESS = tuple(name for name in _ROLL_SCREENS if name not in _COMMAND_ONLY)
 OPERATIONS = {
     "run": _RUN,
     "character": _CHARACTER,
@@ -29,14 +37,48 @@ OPERATIONS = {
     "answer": _ANSWER,
     "show_result": ("read_result", "show_result"),
     "check_options": ("check_options",),
-    "sheet_screens": (*_SHEET_WRITES, "value_list", "sheet_forms", "creation_state",
-                      "finish_sheet", "sheet_view", "restore_screen", "name_of", "tell"),
-    "roll_screens": (*_ANSWER, "suggest_subjects", "resolve_subject", "check_options",
-                     "show_result", "tell"),
-    "pick_screens": (*_SHEET_WRITES, "sheet_view", "restore_screen", "tell", "pick_list", "pick_card"),
+    "sheet_screens": _SHEET_SCREENS,
+    "roll_screens": _ROLL_SCREENS,
+    "pick_screens": (*_CHARACTER, "start_sheet", "copy_sheet", "forget_sheet", "make_change",
+                     "sheet_view", "restore_screen", "tell", "pick_list", "pick_card"),
     "sheet_storage": ("sheet_storage",),
     "announced_changes": ("announced_changes",),
+    "sheet_list": _SHEET_PRESS,
+    "sheet_view": _SHEET_PRESS,
+    "sheet_edit": _SHEET_PRESS,
+    "roll_post": _ROLL_PRESS,
+    "roll_form": _ROLL_PRESS,
+    "confirm": (*_CHARACTER, "tell"),
 }
+# The screens a game switches on one by one. engine/discord/recovery.py routes each one's controls.
+SCREENS = {name: OPERATIONS[name] for name in
+           ("sheet_list", "sheet_view", "sheet_edit", "pick_screens", "roll_post", "roll_form", "confirm")}
+# Names for a family's screens together with the commands that open them.
+FAMILIES = {
+    "sheet_screens": ("sheet_list", "sheet_view", "sheet_edit", "confirm"),
+    "roll_screens": ("roll_post", "roll_form", "confirm"),
+}
+for _family, _members in FAMILIES.items():  # a family needs every callback its screens need
+    if {name for screen in _members for name in OPERATIONS[screen]} - set(OPERATIONS[_family]):
+        raise RuntimeError(f"{_family} lacks callbacks of its screens")
+# The screens each screen's controls open. A game that switches a screen on switches these on too, or
+# start-up stops, so every control a screen draws is routed after a restart: the page opens the list, the
+# editor and a confirmation; a form's edit can ask for one; the picker returns to its section.
+LEADS = {
+    "sheet_list": ("sheet_view",),
+    "sheet_view": ("sheet_list", "sheet_edit", "confirm"),
+    "sheet_edit": ("sheet_view", "confirm"),
+    "pick_screens": ("sheet_view", "confirm"),
+    "roll_post": ("roll_form", "confirm"),
+    "roll_form": ("roll_post", "confirm"),
+    "confirm": (),
+}
+# A page whose sections offer a picker (the game supplies pick_list) opens the picker too.
+LEADS_WITH = {"sheet_view": (("pick_list", "pick_screens"),)}
+# A confirmation is answered by the screen that asked for it: these kinds by the roll post, the rest by
+# the sheet. A game that switches confirm on needs one of them.
+ASKED_BY = {"start_test": "roll_post", "answer": "roll_post", "answer_p": "roll_post"}
+ASKERS = ("sheet_view", "roll_post")
 # The runner consults event_scope only when a game supplies it.
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope")
 
@@ -161,6 +203,13 @@ class Game:
     pick_card: str | None = None
     event_scope: str | None = None
 
+    def screens(self) -> set[str]:
+        """The shared screens the game switched on, alone or with their family."""
+        return {screen for name in self.operations for screen in FAMILIES.get(name, (name,)) if screen in SCREENS}
+
+    def uses(self, screen: str) -> bool:
+        return screen in self.screens()
+
     @property
     def uses_journal(self) -> bool:
         return any(map(is_engine_schema, self.schema.folders))
@@ -237,6 +286,14 @@ class Game:
             for field_name in OPERATIONS[operation]:
                 if not getattr(self, field_name):
                     raise SystemExit(f"{self.title} needs field {field_name} for {operation}.")
+        screens = self.screens()
+        for screen in sorted(screens, key=tuple(SCREENS).index):
+            leads = (*LEADS[screen], *(lead for need, lead in LEADS_WITH.get(screen, ()) if getattr(self, need)))
+            for lead in leads:
+                if lead not in screens:
+                    raise SystemExit(f"{self.title} needs screen {lead} in operations: {screen}'s controls open it.")
+        if "confirm" in screens and not screens.intersection(ASKERS):
+            raise SystemExit(f"{self.title} needs screen {' or '.join(ASKERS)} in operations: they ask for confirm.")
         root = paths.dirname(paths.dirname(__file__))
         for folder, engine in zip(self.schema.folders, shared):
             try:

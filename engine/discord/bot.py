@@ -46,7 +46,6 @@ class GameBot(commands.Bot):
     def __init__(self, db_path: Optional[str] = None) -> None:
         GAME.resolve_startup()
         self.dead_press = resolve(GAME.commands.dead_press) if GAME.commands.dead_press else None
-        self.screen_press = recovery.catch if {"sheet_screens", "roll_screens"}.intersection(GAME.operations) else None
         self.sheet_changes = set()
         self.cancelled_prompts = set()
         intents = discord.Intents.default()
