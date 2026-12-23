@@ -32,9 +32,11 @@ class OpposedRollsTests(unittest.TestCase):
     conn = base.RollDiscordTests.conn
 
     def setUp(self):
-        # A real file: the restart tests here must still meet SQLite's file locks (a read left open while
-        # another connection commits fails on a file and passes on the named in-memory copy).
-        base.RollDiscordTests.setUp(self, in_memory=False, seed=_opponents)
+        # A real file for the restart tests: they must still meet SQLite's file locks (a read left open while
+        # another connection commits fails on a file and passes on the named in-memory copy). The rest drive
+        # commands one after another and take the in-memory copy (tests/helpers.py::prepared_db).
+        restart = self._testMethodName.startswith("test_restart_")
+        base.RollDiscordTests.setUp(self, in_memory=not restart, seed=_opponents)
 
     def start(self, uid, text, natural, channel=LOUNGE, weapon=None):
         d100(natural)
