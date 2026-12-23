@@ -105,6 +105,9 @@ class Row:
     actions: tuple[tuple[str, str], ...] = ()  # (change kind, button label) offered while it is selected
     detail: tuple[str, ...] = ()  # more lines, shown while it is selected
     brief: str = ""  # the row's description in the select, when it should differ from its line
+    # Kinds among its actions (or "remove") shown but not pressable right now. Display only: a press that still
+    # arrives (a copy drawn before, after a restart) reaches the game, whose own check answers it.
+    greyed: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -121,7 +124,8 @@ class Section:
     "form:<key>" opens that form, anything else submits Change(kind, character, (), "", {"section": key}).
     Taking an entry from the picker submits Change("take", character, (), "", {"section": key,
     "list": pick, "entry": entry key}) against the revision the picker showed. While `full` is set,
-    Add and the picker show disabled and the section says why.
+    Add and the picker show disabled and the section says why. `greyed` names targets among `buttons` (and a
+    row's `greyed` kinds among its actions) shown disabled right now; the game still answers a press that arrives.
     """
     key: str
     title: str
@@ -135,6 +139,7 @@ class Section:
     edits: tuple[tuple[str, str], ...] = ()  # (form key, button label), each bound to the selected row
     buttons: tuple[tuple[str, str], ...] = ()  # ("form:<key>" or a change kind, button label)
     full: str = ""
+    greyed: tuple[str, ...] = ()  # targets among buttons shown but not pressable right now
 
 
 @dataclass(frozen=True)

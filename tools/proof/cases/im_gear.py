@@ -58,8 +58,8 @@ async def weapons(g):
     await form(g, half, "Ammunition", "", "2", "0", "Glitter Pellets", "1")
     _, kazoo = await take(g, n, "Weapons", "kazoo")
     await g.press(kazoo, "Roll Fizzles", feed=(3,))
-    if kazoo.has("Mark recharged"):                                  # a full weapon has nothing to recharge (afabbc3)
-        raise ValueError("Mark recharged offered on a full kazoo")
+    if not kazoo.get("Mark recharged")[2].disabled:                  # a full weapon has nothing to recharge: greyed
+        raise ValueError("Mark recharged pressable on a full kazoo")
     g.fixture("weapon", "Hazel", "kazoo", loaded=0)                   # spent: Mark recharged fills it
     await g.press(await chosen(g, await section(g, n, "Weapons"), g.last("im_weapons", "weapon_id", character_id=n,
                                                                         entry="kazoo")), "Mark recharged")
@@ -71,6 +71,7 @@ async def weapons(g):
 
 async def restarted(g, n, w, loaded):
     """The Weapons section and the picker after a restart: navigation comes back, writes do not."""
+    g.fixture("weapon", "Hazel", "pinwheel", loaded=1)                 # a shot: Reload is pressable on this copy
     selected = await chosen(g, loaded, w)
     listing = await g.press(selected, "From the list")
     card = await g.pick(listing, "e:rolled-newspaper")

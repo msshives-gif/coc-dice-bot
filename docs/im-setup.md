@@ -129,7 +129,8 @@ condition, a range for one that takes a range. Use `null` where the book prints 
   while switched on, and is switched on when taken (W32).
 - `/reload` (or Reload on the row) fills the magazine and uses as many spares as one fill takes (more for an
   enlarged magazine); it refuses a full magazine, a weapon with no magazine, and one without enough spares (W31).
-  A weapon that recharges has **Mark recharged** instead, shown once it is no longer full. Weapon numbers count across all sheets, so the number
+  A weapon that recharges has **Mark recharged** instead. On a full weapon either button is shown greyed out, and
+  works again once a round is spent. Weapon numbers count across all sheets, so the number
   alone finds the sheet; with no sheet chosen, the suggestions come from every sheet.
 - A modification the weapon cannot take is refused and nothing on the form is saved; where the fit is the GM's
   call, the row says it is not listed and to keep it only if the GM allows it. The fitting note shows beside it.

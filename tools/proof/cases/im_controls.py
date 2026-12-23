@@ -223,13 +223,26 @@ async def kazoo(g):
     return await taken(g, "Weapons", "e:kazoo")
 
 
-async def spent_kazoo(g):
-    """A kazoo taken full offers no Mark recharged (afabbc3); emptied, its section offers it."""
-    if (await kazoo(g)).has("Mark recharged"):
-        raise ValueError("Mark recharged offered on a full kazoo")
-    g.fixture("weapon", "Hazel", "kazoo", loaded=0)
+def greyed(posts, key):
+    """A full weapon shows its Reload or Mark recharged greyed: present, not pressable."""
+    if not posts.get(key)[2].disabled:
+        raise ValueError(f"{key} pressable on a full weapon")
+
+
+async def spent(g, entry, key):
+    """A weapon taken full shows `key` greyed; spent (no rounds loaded), its section offers it pressable."""
+    greyed(await taken(g, "Weapons", "e:" + entry), key)
+    g.fixture("weapon", "Hazel", entry, loaded=0)
     n = await hazel(g)
-    return await g.section(n, "Weapons", g.last("im_weapons", "weapon_id", character_id=n, entry="kazoo"))
+    return await g.section(n, "Weapons", g.last("im_weapons", "weapon_id", character_id=n, entry=entry))
+
+
+async def spent_kazoo(g):
+    return await spent(g, "kazoo", "Mark recharged")
+
+
+async def spent_weapon(g):
+    return await spent(g, "pinwheel", "Reload")
 
 
 async def stacked(g):
@@ -466,8 +479,9 @@ def register(add):
     add("gear.solars", button(lambda g: section_of(g, "Gear"), "Solars and sundries"))
     add("gear.solars.submit", form(lambda g: section_of(g, "Gear"), "Solars and sundries", ("40", "0")))
     add("gear.full", full_list)
-    for key in ("Edit", "Remove", "Ammunition", "Traits and fittings", "Switch off", "Roll Confetti", "Reload"):
+    for key in ("Edit", "Remove", "Ammunition", "Traits and fittings", "Switch off", "Roll Confetti"):
         add("weapon." + key.lower().replace(" ", "-"), button(weapon, key))
+    add("weapon.reload", button(spent_weapon, "Reload"))
     for key in ("Edit", "Remove", "Fittings and damage"):
         add("armour." + key.lower().replace(" ", "-"), button(armour, key))
     for key in ("Edit", "Remove"):

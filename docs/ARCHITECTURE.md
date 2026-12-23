@@ -301,7 +301,9 @@ unbound, Edit binds every field to the selected row, so the game reads `(key, ro
 and gets edits carrying that row. Remove and the actions send
 `Change(kind, character, (), "", {"section": key, "row": id})` with the sheet revision the
 screen showed. If the sheet has changed since, nothing is written and the section is drawn
-again. The game may ask first through `needs`. The game words Add and Remove; Edit, the
+again. The game may ask first through `needs`. A row's `greyed` names those of its actions (or
+Remove) shown greyed out right now, and a section's `greyed` those of its own buttons; this is
+display only, so a press that still arrives reaches the game and its own check answers it. The game words Add and Remove; Edit, the
 arrows and View sheet are the shared sheet words. After a write the section is drawn again,
 with the row a `row:<n>` redraw target names selected. Call of Cthulhu's weapons page has this shape: its select, Add,
 Edit and Remove are a section, and its list, armour and reload buttons are row or page

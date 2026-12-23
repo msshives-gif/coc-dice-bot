@@ -254,11 +254,13 @@ def weapon_row(row, stats):
     if kind and kind["group"] == "explosive":
         detail.append(render("gear_count_by_hand"))
     recharge = entry and entry["reload"] == "recharge"
-    actions = []
-    # A full item that recharges has nothing to mark: its button is left off until it is no longer full, as the
-    # table-roll button is once a roll is kept.
-    if shown.magazine is not None and not (recharge and gear.reload(shown.magazine, row["loaded"], 0, needs=0) == "full"):
+    actions, greyed = [], ()
+    if shown.magazine is not None:
         actions.append(("reload", render("gear_recharged" if recharge else "gear_reload")))
+        # A full weapon shows Reload (or Mark recharged) greyed, by the rule its press is refused by. Full is
+        # decided before spares, so the spares a fill needs do not matter here.
+        if gear.reload(shown.magazine, row["loaded"], row["spares"], needs=0, quantity=row["quantity"]) == "full":
+            greyed = ("reload",)
     if kind and kind["powered"]:
         actions.append(("power", render("gear_switch_off" if row["powered"] else "gear_switch_on")))
     if entry and entry["table"] and not row["rolled"]:  # a table rolled for each use is never kept (PG 89)
@@ -267,7 +269,7 @@ def weapon_row(row, stats):
         actions.append(("unroll", render("gear_unroll")))
     brief = " · ".join(p for p in (skill_text(row) if row["skill"] else "", render("gear_damage", written=shown.written,
                                                                                      total="")) if p)
-    return c.Row(row["weapon_id"], escape_markdown(row["name"]), line, tuple(actions), tuple(detail), brief)
+    return c.Row(row["weapon_id"], escape_markdown(row["name"]), line, tuple(actions), tuple(detail), brief, greyed)
 
 
 def _areas_text(piece):

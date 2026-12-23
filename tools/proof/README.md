@@ -352,7 +352,12 @@ position, what it does (`driver.action_of`), its caption, and the person it is
 for. An attempt is looked up by the address it pressed, so shown, attempted and
 the five ways use that one identity. `coverage.py --require-four-ways` (which
 `record_all.py` passes for this game) fails unless every control shown is
-attempted every way, and fails when no control was recorded at all.
+attempted every way, and fails when no control was recorded at all. A
+disabled (greyed) control is recorded as greyed: it cannot be attempted on
+that copy (an attempt on it stops the check), and it is covered only by the
+same control attempted every way where it is pressable, so one that is only
+ever greyed fails. A full weapon's Reload and Mark recharged are proved
+greyed where they are reached full, and tried every way on a spent weapon.
 
 What a control does is the function its callback ends in (or the form's class),
 followed through partials and local closures (a menu's callback), with what its

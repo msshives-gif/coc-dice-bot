@@ -31,7 +31,8 @@ root = Path(sys.argv[1])
     CREATE TABLE tucks (id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, colour TEXT, pressed INTEGER DEFAULT 0);
 """, encoding="utf8")
 entries = {"tucked": ("Tucked",), "sheets_value": ("Thread",),
-           "choose_thread": ("Pick one thread.",), "no_trim": ("No trim.",)}
+           "choose_thread": ("Pick one thread.",), "no_trim": ("No trim.",),
+           "tuck_flat": ("Already flat.",)}
 game = Game(
     key="pleats", title="Pleatworks", env_prefix="PLEAT_", env_file=str(root / "settings"),
     data_dir=str(root), db_default=str(root / "shelf.db"), first_migration="001_pleats.sql",
@@ -71,7 +72,7 @@ from engine.table.confirmation import Button
 from engine.table.journal import Line
 from engine.table.records import Action, Expect, Made, Need, Outcome, Result, Rules
 from engine.text import neutral
-from engine.text.i18n import render
+from engine.text.i18n import Msg, render
 from engine.text.preferences import language_from_locale
 import roll_screen_game
 
@@ -132,14 +133,22 @@ def values(tx, character, keys, viewer, place, purpose):
                           c.Value("colour", None, None, rev), *rows))
 
 
+def flat(pressed):
+    """While faults["flat"] is set a tuck pressed once is flat: its Press is greyed and a press refused."""
+    return bool(faults.get("flat")) and pressed >= 1
+
+
 def tuck(call, change):
     """A section's writes: a typed row, its removal after a question, and one row action."""
     revise = "UPDATE characters SET revision=revision+1 WHERE character_id=?"
     if change.kind in ("remove", "press"):
         assert change.data["section"] == "tucks"
         row = change.data["row"]
-        if not call.tx.execute("SELECT 1 FROM tucks WHERE id=? AND owner=?", (row, call.character)).fetchone():
+        found = call.tx.execute("SELECT pressed FROM tucks WHERE id=? AND owner=?", (row, call.character)).fetchone()
+        if not found:
             return Outcome("refused", why="No such tuck.")
+        if change.kind == "press" and flat(found[0]):
+            return Outcome("refused", Msg("tuck_flat"))
         if change.kind == "remove" and not call.confirmed:
             return Outcome("needs", need=Need(("unpick",), f"Unpick tuck {row}?", {"row": row}))
         if change.kind == "remove":
@@ -272,10 +281,12 @@ def page(tx, character, key, viewer, place):
     sections = ()
     pages = ("edge", *faults.get("pages", ()), "seam")
     if key == "seam":
-        rows = tuple(c.Row(n, colour, f"pressed {pressed}", (("press", "Press"),), (f"{colour} thread",))
+        rows = tuple(c.Row(n, colour, f"pressed {pressed}", (("press", "Press"),), (f"{colour} thread",),
+                           greyed=("press",) * flat(pressed))
                      for n, colour, pressed in tucks(tx, character))
         sections = (c.Section("tucks", "Tucks", rows, "tuck", "No tucks.", "Add", "Unpick", pick="reels",
-                              pick_label="From the shelf", full="The box is full." if faults.get("full") else ""),)
+                              pick_label="From the shelf", full="The box is full." if faults.get("full") else "",
+                              **(dict(buttons=(("tack", "Tack"),), greyed=("tack",)) if faults.get("flat") else {})),)
     return c.Page(f"Hem {row}", (("Fringe", fringe),), (trim, "Sewn" if sewn else "Loose"),
                   key or "edge", pages, sections)
 
@@ -1021,6 +1032,7 @@ async def check():
     assert "available" in (await stale(bot, "pleat:old"))[0]
     await sections(bot, 2)
     await reels(bot, 2)
+    await greyed(bot, 2)
     await delivery_errors(bot, log)
     await decision_orders(bot, log)
     await bot.close()
@@ -1154,6 +1166,34 @@ async def reels(bot, number):
     assert (saved(), query("SELECT count(*) FROM tucks")) == snapshot
     text, _ = await press(restart, view, "Take")
     assert text.startswith("Stitched") and "Reel 12 linen" in text
+    await restart.close()
+
+
+async def greyed(bot, number):
+    """A button the game greys is drawn disabled, and again after a restart. A press that still arrives, from a copy
+    drawn while it was pressable or on the greyed button itself, gets the game's own answer and writes nothing."""
+    it = interaction(bot)
+    await sheets.show(it, number, index=1)
+    _, rows = await press(bot, answer(it)[1], "Tucks")
+    _, rows = await type_into(bot, await press(bot, rows, "Add"), "slate")
+    tuck = query(f"SELECT max(id) FROM tucks WHERE owner={number}")[0][0]
+    text, before = await press(bot, rows, "Press")
+    assert f"▸ #{tuck} slate · pressed 1" in text and not button(before, "Press").disabled, text
+    faults["flat"] = True                         # pressed once is now flat: nothing else about the sheet changed
+    it = interaction(bot)
+    await sheets.show(it, number, key="rows", place=sheets.Place("seam", "tucks", row=tuck))
+    text, now = answer(it)
+    assert f"▸ #{tuck} slate · pressed 1" in text and button(now, "Press").disabled, text
+    assert button(now, "Tack").disabled           # a section's own button, greyed the same way
+    snapshot = saved(), query("SELECT * FROM tucks")
+    for view in (before, now):
+        answered = (await press(bot, view, "Press"))[0]
+        assert answered == "Already flat.", answered
+    assert (saved(), query("SELECT * FROM tucks")) == snapshot
+    restart = await boot()
+    text, view = await stale(restart, button(now, "Press").custom_id)
+    assert f"▸ #{tuck} slate · pressed 1" in text and button(view, "Press").disabled, text
+    faults.clear()
     await restart.close()
 
 

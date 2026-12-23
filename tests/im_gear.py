@@ -82,7 +82,12 @@ async def weapons(bot):
     for part in (f"▸ #{w} Pinwheel · Kiting (Tails) · Dam 10 · Horizon · Mag 2/2, 1 spare · Fizz (5)\n",
                  "Glitter Pellets: Hard to sweep up.", "Rounds loaded came down from 3 to 2 to fit the magazine."):
         assert part in loaded["body"], (part, loaded["body"])
+    # Full: Reload is shown greyed. A press that still arrives (a copy drawn earlier) gets the game's own answer.
+    assert kit.button(loaded["view"], "Reload").disabled
+    assert "already full" in (await press(bot, loaded, "Reload"))["body"]
     assert "already full" in whole(await kit.command(bot, "reload", sheet=n, weapon=w))["body"]
+    execute(f"UPDATE im_weapons SET loaded=1 WHERE weapon_id={w}")      # a shot: no longer full
+    assert not kit.button((await kit.choose(bot, loaded, w))["view"], "Reload").disabled
     execute(f"UPDATE im_weapons SET loaded=0 WHERE weapon_id={w}")
     # Several sheets, none chosen: the weapon number finds its sheet, as a wound number does for /wound treat.
     text = whole(await kit.command(bot, "reload", weapon=w))
@@ -146,7 +151,7 @@ async def weapons(bot):
     for part in (f"▸ #{z} Kazoo · Kiting (Tails) · Dam 5 · Horizon · Mag 2/2, 0 spare", "Feathered: Lighter",
                  "Encumbrance 3", "Glitter Pellets: Hard to sweep up."):
         assert part in kazoo["body"], (part, kazoo["body"])
-    assert "Mark recharged" not in str(kazoo["view"].children), kazoo["body"]  # taken full, nothing to recharge
+    assert kit.button(kazoo["view"], "Mark recharged").disabled  # taken full: shown greyed, nothing to recharge
     # PG 89: a table rolled for each use is posted every time, and nothing is kept on the weapon.
     kit.roll(3)
     pop = await press(bot, kazoo, "Roll Fizzles")
@@ -157,7 +162,7 @@ async def weapons(bot):
     plain = whole(await submit(bot, ammunition, "2", "2", "0", "Plain Pellets", "1"))
     assert "Loaded: Plain Pellets." in plain["body"] and ": —" not in plain["body"], plain["body"]
     execute(f"UPDATE im_weapons SET loaded=1 WHERE weapon_id={z}")
-    assert "Mark recharged" in str((await kit.choose(bot, plain, z))["view"].children)
+    assert not kit.button((await kit.choose(bot, plain, z))["view"], "Mark recharged").disabled
     # p. 130: a launcher fires what it is loaded with; that item's Damage and traits, the launcher's range.
     sling_card, sling = await take(bot, n, "weapons", "catapult")
     assert "It fires a grenade or missile: choose which" in sling_card["body"] and "Taken loaded" not in sling_card["body"]

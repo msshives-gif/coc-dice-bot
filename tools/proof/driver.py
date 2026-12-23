@@ -218,7 +218,7 @@ class Actions(screens.Screens):
     def offered(self, view, msg, post, edition, modal):
         """Each control as it is shown, when the game names what its controls do: its address, its identity (the one
         action_of gives its attempts), its caption, and the person it is for. Coverage counts the five ways from
-        these, so shown, attempted and the ways share one identity."""
+        these, so shown, attempted and the ways share one identity. A disabled control is recorded as greyed."""
         if not (self.recording and self.game.ACTIONS):
             return
         if modal:
@@ -227,7 +227,8 @@ class Actions(screens.Screens):
             controls = [(index, item, screens.caption(item), self.person(item, msg))
                         for index, item in enumerate(view.children)]
         for index, item, label, person in controls:
-            self.hits.add(("offered", "control:" + json.dumps(
+            # A disabled (greyed) control is shown but cannot be attempted on this copy: coverage keeps it apart.
+            self.hits.add(("greyed" if getattr(item, "disabled", False) else "offered", "control:" + json.dumps(
                 [post, edition, index, action_of(view, item), self.reader.ids.text(label), person],
                 ensure_ascii=False)))
 

@@ -32,10 +32,13 @@ class Attempts:
     """Which controls a tape shows and how each was attempted. The recorder names each control as it is shown
     ('offered': its post, edition and position, what it does, its caption, and the person it is for); an attempt is
     looked up by the address it pressed, so shown, attempted and the five ways all use that one identity: what the
-    control does with its caption. One caption on two screens, or on a public and a private post, is two controls."""
+    control does with its caption. One caption on two screens, or on a public and a private post, is two controls.
+    A greyed (disabled) control is shown but cannot be attempted on that copy; it counts as covered only when the same
+    control is attempted every way where it is pressable, so one that is always greyed never passes."""
     def __init__(self):
         self.ways = defaultdict(dict)       # (action, caption) -> {kind: (scenario, step)}
         self.shown = {}                     # (action, caption) -> (scenario, step)
+        self.greyed = {}                    # (action, caption) -> (scenario, step) first shown greyed
         self.offers = 0
 
     def scenario(self):
@@ -43,11 +46,11 @@ class Attempts:
 
     def row(self, scenario, row):
         for how, label in row.get("coverage", ()):
-            if how == "offered":
+            if how in ("offered", "greyed"):
                 post, edition, index, action, text, person = json.loads(label[len("control:"):])
                 key = (action, caption(text))
-                self.controls[post, edition, index] = key, person
-                self.shown.setdefault(key, (scenario, row["step"]))
+                self.controls[post, edition, index] = key, person, how == "greyed"
+                (self.greyed if how == "greyed" else self.shown).setdefault(key, (scenario, row["step"]))
                 self.offers += 1
         action = row["input"]
         mode = next((k for k in ("press", "submit", "dead") if k in action), None)
@@ -58,7 +61,9 @@ class Attempts:
         where = (address["post"], address["edition"], address.get("index"))
         if where not in self.controls:
             raise ValueError(f"{scenario} step {row['step']}: an attempt on {where}, which no step showed")
-        key, person = self.controls[where]
+        key, person, greyed = self.controls[where]
+        if greyed:
+            raise ValueError(f"{scenario} step {row['step']}: an attempt on {where}, which was shown greyed")
         if names[0] != key[0]:
             raise ValueError(f"{scenario} step {row['step']}: attempted {names[0]}, shown as {key[0]}")
         # The person a control is for; '!x' is anyone but x (an invitation on x's public post).
@@ -78,18 +83,23 @@ class Attempts:
         gaps = [(key, [k for k in KINDS if k not in ways]) for key, ways in sorted(self.ways.items())]
         gaps = [(key, missing) for key, missing in gaps if missing]
         unpressed = sorted(set(self.shown) - set(self.ways))
+        only_greyed = sorted(set(self.greyed) - set(self.shown))   # an attempt needs a pressable copy
         print(f"control attempts: {len(self.shown)} controls shown, {len(self.ways)} attempted, "
               f"{len(self.ways) - len(gaps)} every way ({', '.join(KINDS)}); {len(unpressed)} shown and never "
-              f"attempted")
+              f"attempted; {len(self.greyed)} also shown greyed, {len(only_greyed)} only ever greyed")
         for (action, label), missing in gaps:
             print(f"  {label!r} ({action}) never: {', '.join(missing)}")
         for action, label in unpressed:
             scenario, step = self.shown[action, label]
             print(f"  shown, never attempted: {label!r} ({action}) first at {scenario} step {step}")
+        for action, label in only_greyed:
+            scenario, step = self.greyed[action, label]
+            print(f"  only ever greyed, never attempted: {label!r} ({action}) first at {scenario} step {step}")
         if require and not self.offers:
             raise ValueError("no control was recorded as shown: the tape cannot show every control attempted")
-        if require and (gaps or unpressed):
-            raise ValueError(f"{len(gaps)} controls not attempted every way, {len(unpressed)} never attempted")
+        if require and (gaps or unpressed or only_greyed):
+            raise ValueError(f"{len(gaps)} controls not attempted every way, {len(unpressed)} never attempted, "
+                             f"{len(only_greyed)} only ever greyed")
 
 
 def report(index, paths, out, require_four_ways=False):
@@ -140,7 +150,7 @@ def report(index, paths, out, require_four_ways=False):
                         observed.add(("guard key", label))
                     if how == "rendered" and "text." + label[5:] in index.get("refusal", {}):
                         observed.add(("refused", "refusal:text." + label[5:]))   # a refusal answered as a text
-                    if how in ("attempted", "offered"):
+                    if how in ("attempted", "offered", "greyed"):
                         observed.discard((how, label))      # what a control does: counted in Attempts, not the index
                 for how, label in sorted(observed):
                     # Older tapes counted the attempt before History fell back.

@@ -182,6 +182,12 @@ def _checked(page):
                        and all(len(pair) == 2 for pair in row.actions)
                        for row in rows)):
         raise TypeError("sheet_view must return a Page of text")
+    # A greyed button names one the row or section offers: a misspelt kind would grey nothing.
+    offered = [(row.greyed, {kind for kind, _ in row.actions} | {"remove"}) for row in rows]
+    offered += [(s.greyed, {target for target, _ in s.buttons}) for s in page.sections]
+    if not all(isinstance(greyed, tuple) and all(isinstance(k, str) and k in kinds for k in greyed)
+               for greyed, kinds in offered):
+        raise TypeError("sheet_view greys a button it does not offer")
     return page, content
 
 
@@ -277,12 +283,14 @@ def _rows(tx, it, viewer, place, lang):
                  partial(picker.show, character=character, spot=picker.Spot(here._replace(window=0, row=0))),
                  disabled=bool(section.full))
     for target, title in section.buttons:
+        greyed = target in section.greyed   # shown, not pressable now; a press that still arrives reaches the game
         if target.startswith("form:"):
             view.add(localize(title, lang), partial(edit, character=character, form_key=target[5:],
-                                                    place=here._replace(row=0)))
+                                                    place=here._replace(row=0)), disabled=greyed)
         else:
             act = contracts.Change(target, character, (), "", {"section": section.key})
-            view.add(localize(title, lang), partial(change, change=act, revision=revision, screen=here))
+            view.add(localize(title, lang), partial(change, change=act, revision=revision, screen=here),
+                     disabled=greyed)
     if selected:
         if section.form:
             view.add(render("sheets_edit", lang), partial(edit, character=character, form_key=section.form,
@@ -293,7 +301,8 @@ def _rows(tx, it, viewer, place, lang):
         for kind, title in (("remove", section.remove),) * bool(section.remove) + selected.actions:
             act = contracts.Change(kind, character, (), "", {"section": section.key, "row": selected.id})
             # The number may name something else by now, so the write holds only for what was shown.
-            view.add(localize(title, lang), partial(change, change=act, revision=revision, screen=here))
+            view.add(localize(title, lang), partial(change, change=act, revision=revision, screen=here),
+                     disabled=kind in selected.greyed)
     if window:
         view.add(render("sheets_previous", lang), partial(move, place=here._replace(window=window-1, row=0)))
     if window + 1 < count:

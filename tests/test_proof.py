@@ -266,6 +266,12 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(set(invite.ways["answer", "Go"]), {"someone else", "its person"})
         with self.assertRaisesRegex(ValueError, "no control was recorded"):
             coverage.Attempts().report(True)
+        # A greyed control cannot be attempted where it is greyed, and one only ever greyed is never covered.
+        greyed = [("greyed",) + shown("m1", public, "Go", "hero")[1:]]
+        with self.assertRaisesRegex(ValueError, "shown greyed"):
+            ways([press(1, "hero", "m1", public, show=greyed)])
+        with self.assertRaisesRegex(ValueError, "1 only ever greyed"):
+            ways([{"step": 1, "actor": "hero", "messages": [], "input": {}, "coverage": greyed}]).report(True)
 
     def test_missing_null_and_boolean_are_distinct(self):
         ctx = dict(scenario="new", step=1, actor="hero", language="en")
