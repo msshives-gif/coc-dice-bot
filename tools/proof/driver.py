@@ -419,8 +419,8 @@ class World:
 
         def raised(code, offset, exc):
             cls = type(exc)
-            if self.current and not self.current.projecting and cls.__module__.startswith(
-                    ("engine.", "cocbot.", "apps.discord_bot.")):
+            if self.current and not self.current.projecting and not cls.__name__.startswith("_") and \
+                    cls.__module__.startswith(("engine.", "cocbot.", "apps.discord_bot.")):
                 self.current.hits.add(("raised", "refusal:" + cls.__module__.split(".")[-1] + "." + cls.__name__))
 
         self.r.i18n._render_one = render

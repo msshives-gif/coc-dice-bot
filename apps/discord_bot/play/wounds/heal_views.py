@@ -236,7 +236,7 @@ class HealPickView(Question, OwnedView):
             return
         values = getattr(self.select, "values", None) or []
         if not values:
-            return
+            return await replies.refuse(interaction, "gone")
         std_med = False                                 # a 7e Medicine is asked as First Aid is
         if self.parent_skill == "medicine":
             with get_conn(self.parent.db_path) as conn:

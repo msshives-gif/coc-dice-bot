@@ -8,7 +8,7 @@ import discord
 from engine.table.test_sets import run_set
 
 from engine.discord.post_views import hold
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 from engine.discord.controls import bare
 from apps.discord_bot.posts.questions import QuestionView, restoring
 from apps.discord_bot.play.rolls.check_post import roll_embed
@@ -194,6 +194,7 @@ class LuckConfirmView(QuestionView):
                         changes.attach(embed)
                         await self.public_message.edit(content=None, embed=embed, view=view,
                                                        allowed_mentions=discord.AllowedMentions.none())
+                        delivery.shown(interaction)   # the roll's own post shows the spend
                         changes.claim()
                         hold(view, self.public_message)
                         return

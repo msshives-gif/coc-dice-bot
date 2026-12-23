@@ -243,7 +243,7 @@ class PickView(announcer.View):
     async def _main(self, interaction) -> None:
         values = getattr(self.select, "values", None) or []
         if not values:
-            return
+            return await replies.refuse(interaction, "gone", self.db_path)
         v = values[0]
         if v == "list":
             await self._show(interaction, "list")
@@ -253,14 +253,15 @@ class PickView(announcer.View):
             await self._picked(interaction, P.Pick(P.UNARMED, "", skill=self.skill, damage="1D3+DB"))
         else:
             w = next((w for w in self.sheet if f"{P.SHEET_PREFIX}{w.id}" == v), None)
-            if w is not None:
-                await self._picked(interaction, P.from_sheet(w))
+            if w is None:
+                return await replies.reply_error(interaction, CharacterError(Msg("b1_weapon_gone")), self.db_path)
+            await self._picked(interaction, P.from_sheet(w))
 
     async def _listed(self, interaction) -> None:
         values = getattr(self.list_select, "values", None) or []
         entry = WL.get(values[0]) if values else None
         if entry is None:
-            return
+            return await replies.refuse(interaction, "gone", self.db_path)
         try:
             with get_conn(self.db_path) as conn:
                 WL.require(entry, weapons_on(conn, self.pin[0], self.investigator_id), self.ruleset)

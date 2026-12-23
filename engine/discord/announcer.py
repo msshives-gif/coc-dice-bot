@@ -1,6 +1,7 @@
 """Delivery belongs to the interaction that wrote the sheet, including a resumed answer."""
 from __future__ import annotations
 
+from contextvars import ContextVar
 import inspect
 import logging
 from functools import wraps
@@ -8,7 +9,7 @@ from functools import wraps
 import discord
 from discord import app_commands
 
-from engine.discord import controls, replies
+from engine.discord import controls, delivery, replies
 from engine.discord.channels import FORUMS, channel_scope
 from engine.config import GAME
 from engine.game import resolve
@@ -193,7 +194,10 @@ async def sweep(path, *, it=None, bot=None):
             _active.discard(key)
 
 
-async def run(it, callback, *args, announce=True, source_view=None, **kwargs):
+async def run(it, callback, *args, announce=True, source_view=None, control=False, **kwargs):
+    """Run one command, button, menu or form with its sheet delivery. For a control or form (`control`), what the
+    press showed is recorded (engine/discord/delivery.py); when it is over and showed nothing, replies.settle
+    logs it and sends the one private note. A slash command is recorded but never settled here."""
     if current.get() is not None:
         return await callback(*args, **kwargs)
     watch_response(it)
@@ -210,33 +214,47 @@ async def run(it, callback, *args, announce=True, source_view=None, **kwargs):
             if origin is not None and here is not None and str(here) != str(origin):
                 return await replies.private(it, render("screen_channel", replies.language(path, it)))
         _active.add(req.key)
+        delivery.watch(it, control=control)
+        settle = False
         try:
-            return await callback(*args, **kwargs)
+            result = await callback(*args, **kwargs)
+            settle = True
+            return result
         except (discord.HTTPException, PermissionError) as exc:
             if not in_thread():
+                # Settled below, after this press's own sheet delivery; on_error then adds no second note.
+                settle = isinstance(exc, discord.HTTPException)
                 raise
             # A locked thread can refuse a public response but still accept a private one.
             await replies.reply_error(it, exc, req.path)
         finally:
+            outbox = bool(req.path and announce and GAME.facilities.outbox)
             try:
-                if req.path and announce and GAME.facilities.outbox:
+                if outbox:
                     with get_conn(req.path) as conn:
                         rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? "
                                             "AND delivery='pending' ORDER BY id", (req.key,)).fetchall()
                     if rows:
                         await deliver(req.path, rows, it=it)
-                    await sweep(req.path, it=it)
             except Exception:
                 log.exception("Sheet delivery failed. Keeping pending rows for retry")
+            try:
+                if settle and control:
+                    # This press's own sheet delivery counts; other requests' late lines (sweep) do not.
+                    await replies.settle(it, callback, req.path)
+                if outbox:
+                    await sweep(req.path, it=it)
+            except Exception:
+                log.exception("Delivery after interaction %s failed", getattr(it, "id", None))
             finally:
                 _active.discard(req.key)
 
 
-def _entry(callback, index, *, announce=True, view=None):
+def _entry(callback, index, *, announce=True, view=None, control=False):
     @wraps(callback)
     async def wrapped(*args, **kwargs):
         it = args[index] if len(args) > index else kwargs["interaction"]
-        return await run(it, callback, *args, announce=announce, source_view=view, **kwargs)
+        return await run(it, callback, *args, announce=announce, source_view=view, control=control, **kwargs)
     wrapped.sheet_entry = True
     if inspect.isfunction(callback):
         wrapped.__signature__ = inspect.signature(callback, eval_str=True)
@@ -263,7 +281,50 @@ class Tree(app_commands.CommandTree):
         return lambda fn: register(_entry(fn, 0, announce=announce))
 
 
+def _db_path(it):
+    return getattr(getattr(it, "client", None), "db_path", None)
+
+
+_checking = ContextVar("checking", default=False)
+
+
+def _answers_refusal(check):
+    """An interaction_check that refuses without answering gets the shared "not yours" answer, once, from the
+    outermost check: an override may still allow a press its super() refused, and JoinedView asks its parts."""
+    @wraps(check)
+    async def checked(self, interaction):
+        outer = not _checking.get()
+        token = _checking.set(True)
+        try:
+            allowed = await check(self, interaction)
+        finally:
+            _checking.reset(token)
+        if outer and not allowed and not interaction.response.is_done():
+            await replies.refuse(interaction, "not_yours")
+        return allowed
+    checked.answers_refusal = True
+    return checked
+
+
+def _wrap_check(cls, base):
+    """Wrap the check a subclass defines or inherits from a mix-in; never the library's own default."""
+    own = inspect.getattr_static(cls, "interaction_check")   # also one inherited from a mix-in
+    if isinstance(own, (classmethod, staticmethod)):
+        raise TypeError(f"{cls.__qualname__}.interaction_check must be an async instance method")
+    check = cls.interaction_check
+    if check is not base.interaction_check and not getattr(check, "answers_refusal", False):
+        cls.interaction_check = _answers_refusal(check)
+
+
 class View(discord.ui.View):
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        _wrap_check(cls, discord.ui.View)
+
+    async def on_error(self, interaction, error, item):
+        """Every error gets a private answer. Views with their own handling override this."""
+        await replies.reply_error(interaction, error, _db_path(interaction))
+
     def to_components(self):
         controls.prepare(self)
         return super().to_components()
@@ -286,7 +347,7 @@ class View(discord.ui.View):
         callback = item.callback
         if getattr(callback, "sheet_entry", False):
             return
-        wrapped = _entry(callback, 0, view=self)
+        wrapped = _entry(callback, 0, view=self, control=True)
         wrapped.parent = self
         item.callback = wrapped
 
@@ -317,5 +378,11 @@ class Modal(discord.ui.Modal):
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
-        if "on_submit" in cls.__dict__:
-            cls.on_submit = _entry(cls.on_submit, 1)
+        submit = cls.on_submit   # defined here or inherited from a mix-in; a wrapped base's is left alone
+        if submit is not discord.ui.Modal.on_submit and not getattr(submit, "sheet_entry", False):
+            cls.on_submit = _entry(submit, 1, control=True)
+        _wrap_check(cls, discord.ui.Modal)
+
+    async def on_error(self, interaction, error):
+        """Every error gets a private answer. Forms with their own handling override this."""
+        await replies.reply_error(interaction, error, _db_path(interaction))

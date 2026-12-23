@@ -108,6 +108,7 @@ class BoutQuestionView(QuestionView):
         try:
             await interaction.response.edit_message(content=render(code, self.lang, name=self.name), view=None)
         except discord.HTTPException:
+            # The answer is saved. A press that showed nothing gets the one note (replies.settle).
             log.exception("Could not close the answered bout question")
 
     async def _over(self, interaction: discord.Interaction) -> None:

@@ -8,6 +8,7 @@ from sqlite3 import Connection
 import discord
 
 from engine.config import GAME
+from engine.discord import delivery
 from engine.game import resolve
 from engine.errors import CharacterError
 from engine.storage.channel_links import in_thread
@@ -20,6 +21,10 @@ from engine.text.variant_text import readable_variants
 from engine.text.post_text import split_message
 
 log = logging.getLogger(GAME.logger_name(__name__))
+# Why a press goes no further. A game names its own text for each in Texts.refusals.
+# "unseen" is the one note for a press that showed nothing: it claims no outcome.
+REFUSALS = {"not_yours": "jr_denied", "used": "action_already", "gone": "control_failed", "unseen": "reply_refused"}
+_CONTROLS = {discord.InteractionType.component, discord.InteractionType.modal_submit}
 
 
 def language(db: PathLike | Connection | None, interaction: discord.Interaction) -> str:
@@ -54,9 +59,11 @@ def error_text(err: Exception, lang: str, db_path: PathLike | None) -> str:
 
 async def reply_error(interaction: discord.Interaction, err: Exception, db_path: PathLike | None) -> None:
     if isinstance(err, discord.HTTPException) and not in_thread():
-        # Not answered again (the interaction may be dead, or half an answer arrived), but never silent:
-        # private() logs its own failed sends and does not raise, so this one came from somewhere else.
-        log.warning("Discord refused a send or an edit", exc_info=err)
+        # Discord refused a send or an edit. A control that showed nothing gets the one note (settle), once.
+        log.warning("Discord refused a send or an edit for interaction %s", getattr(interaction, "id", None),
+                    exc_info=err)
+        if delivery.record(interaction).control or getattr(interaction, "type", None) in _CONTROLS:
+            await settle(interaction, "on_error", db_path)
         return
     lang = DEFAULT_LANG
     if isinstance(err, CharacterError):
@@ -66,11 +73,10 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
             log.exception("Could not look up the presser's language")
             lang = language_from_locale(getattr(interaction, "locale", None))
             db_path = None  # Don't retry the failed database for skill names.
-    elif isinstance(err, discord.InteractionResponded) or getattr(interaction.response, "type", None) in (
-        discord.InteractionResponseType.channel_message, discord.InteractionResponseType.message_update
-    ):
+    elif isinstance(err, discord.InteractionResponded) or delivery.seen(interaction):
         # A later step can fail after the player has already seen a receipt. A defer alone isn't a receipt.
-        log.exception("Discord error after answering the interaction", exc_info=err)
+        log.exception("Discord error after answering interaction %s", getattr(interaction, "id", None),
+                      exc_info=err)
         return
     if in_thread() and isinstance(err, (discord.HTTPException, PermissionError)):
         log.warning("Thread refused delivery", exc_info=err)
@@ -89,16 +95,58 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
     await private(interaction, error_text(err, lang, db_path))
 
 
+def _presser_language(db_path: PathLike | None, interaction: discord.Interaction) -> str:
+    if db_path is None:
+        db_path = getattr(getattr(interaction, "client", None), "db_path", None)
+    try:
+        return language(db_path, interaction)
+    except Exception:
+        log.exception("Could not look up the presser's language")
+        return language_from_locale(getattr(interaction, "locale", None))
+
+
+def refusal(reason: str, lang: str) -> str:
+    return render(launch.current().texts.refusals.get(reason) or REFUSALS[reason], lang)
+
+
+async def refuse(interaction: discord.Interaction, reason: str, db_path: PathLike | None = None):
+    """The one answer for a press that goes no further: "not_yours" (someone else's control), "used" (already
+    answered) or "gone" (it no longer applies). Private, in the presser's language, in the game's words."""
+    return await private(interaction, f"⚠️ {refusal(reason, _presser_language(db_path, interaction))}")
+
+
+async def settle(interaction: discord.Interaction, where: object = None, db_path: PathLike | None = None):
+    """The end of a press. If nothing was shown (delivery.seen), and it was no deliberate selection, log it with
+    the interaction id and send ONE private note that claims no outcome: check before trying again, it may already
+    be saved. Never a second note for the same press."""
+    rec = delivery.record(interaction)
+    if rec.noted or rec.selection or delivery.seen(interaction):
+        return None
+    rec.noted = True
+    name = getattr(where, "__qualname__", where)
+    log.warning("Interaction %s (%s) showed nothing%s; sending the delivery note", getattr(interaction, "id", None),
+                name, f" after {len(rec.refused)} refused send(s)" if rec.refused else "",
+                exc_info=rec.refused[-1] if rec.refused else None)
+    sent = await private(interaction, f"⚠️ {refusal('unseen', _presser_language(db_path, interaction))}")
+    if sent is None:
+        log.warning("Interaction %s: the delivery note was refused too", getattr(interaction, "id", None))
+    return sent
+
+
 async def private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
                   track: bool = False, **options):
     """Answer only the presser. None means delivery failed, so leave any receipt unclaimed."""
     first = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
-    return await send_parts(first, interaction.followup.send, text, view, track=track, ephemeral=True, **options)
+    sent = await send_parts(first, interaction.followup.send, text, view, track=track, ephemeral=True, **options)
+    if sent is None and options.get("log_failure", True) is not False:
+        log.warning("Interaction %s: a private reply was refused", getattr(interaction, "id", None))
+    return sent
 
 
 async def edit_private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
-                       clear_embed: bool = False, log_failure: bool = True):
-    """Replace a private prompt, clearing its old controls. Send overflow privately."""
+                       clear_embed: bool = False, log_failure: bool = True, fallback: bool = False):
+    """Replace a private prompt, clearing its old controls. Send overflow privately. With `fallback`, a replacement
+    Discord refused (the prompt deleted or too old) is sent as a new private message instead."""
     edit = interaction.edit_original_response if interaction.response.is_done() else interaction.response.edit_message
 
     async def replace(part, *, ephemeral, view=None):
@@ -106,8 +154,13 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
             return await edit(content=part, view=view, embed=None)
         return await edit(content=part, view=view)
 
-    return await send_parts(replace, interaction.followup.send, text, view, track=False, ephemeral=True,
+    sent = await send_parts(replace, interaction.followup.send, text, view, track=False, ephemeral=True,
                             log_failure=log_failure)
+    if sent is None and fallback:
+        log.warning("Interaction %s: the private prompt could not be replaced; sending it anew",
+                    getattr(interaction, "id", None))
+        sent = await private(interaction, text, view)
+    return sent
 
 
 async def send_parts(first, rest, text: str, view: discord.ui.View | None, *, parts=None, track=True,

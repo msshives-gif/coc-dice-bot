@@ -12,6 +12,9 @@ else:
     from compare import records
 
 
+CRASH = "⚠️ Something went wrong"  # engine/discord/replies.py::error_text for an unexpected error
+
+
 def report(index, paths, out):
     hits = {k + ":" + name: defaultdict(lambda: defaultdict(list)) for k, entries in index.items()
             for name in entries}
@@ -42,8 +45,15 @@ def report(index, paths, out):
                 # Only claim a refusal when a warning actually reached the
                 # user. Keep all raised classes separate, including catches
                 # that led to a successful fallback.
-                warning = any((m.get("content") or "").lstrip().startswith("⚠") for m in row["messages"])
+                contents = [(m.get("content") or "").lstrip() for m in row["messages"]]
+                if any(c.startswith(CRASH) for c in contents):
+                    # The generic line for an unexpected error is a crash shown to the table, never a refusal.
+                    raise ValueError(f"{scenario} step {row['step']}: the table saw the generic error line")
+                warning = any(c.startswith("⚠") for c in contents)
                 for how, label in list(observed):
+                    if label.startswith("refusal:") and label.rsplit(".", 1)[-1].startswith("_"):
+                        observed.discard((how, label))  # private control flow on older tapes
+                        continue
                     if warning and how == "raised":
                         observed.add(("refused", label))
                     if how == "rendered" and index["text"].get(label[5:], {}).get("guards"):

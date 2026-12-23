@@ -528,6 +528,7 @@ class Game:
         self.line = dict(step=self.n, actor={K:"keeper", A:"assistant"}.get(who, who),
                          action=label, inputs=inputs, messages=[])
         i = play.it(self.uid(who), self.ch, next(self.ids), msg)
+        self.pressed = i    # read by tools/proof/play.py (a deliberate selection), never written to the tape
         if isinstance(self, SheetGame):
             i.client = self.bot
             self.line["inputs"]["channel"] = self.ch

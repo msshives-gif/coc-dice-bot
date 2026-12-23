@@ -17,7 +17,7 @@ from typing import Set
 
 import discord
 
-from engine.discord import replies
+from engine.discord import delivery, replies
 from engine.discord.controls import bare
 from engine.discord.channels import at_channel
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
@@ -48,9 +48,21 @@ _TASKS: Set[asyncio.Task] = set()
 
 def catch(client, interaction) -> None:
     """Schedule the game reply for an admitted control without a live owner."""
-    task = asyncio.get_running_loop().create_task(reply(client, interaction))
+    task = asyncio.get_running_loop().create_task(answer(client, interaction))
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
+
+
+async def answer(client, interaction) -> None:
+    """The reply with the same net as a live press: an error gets reply_error, and a press that showed nothing gets
+    the one note (engine/discord/replies.py::settle). Also for buttons a recovered control puts back."""
+    delivery.watch(interaction, control=True)
+    try:
+        await reply(client, interaction)
+    except Exception as error:
+        await replies.reply_error(interaction, error, client.db_path)
+    else:
+        await replies.settle(interaction, "dead control", client.db_path)
 
 
 def _why(client, interaction) -> str:
@@ -216,6 +228,7 @@ async def reply(client, interaction) -> None:
     if component and not keep_loss and not shared and not opposed and custom[0] not in ("question", "san.reduce", "san.talent"):
         try:
             await interaction.response.edit_message(view=None)      # the dead buttons go from the post
+            delivery.not_an_answer(interaction)                     # the reply below is the answer
         except discord.HTTPException:
             log.warning("Could not take dead buttons off a post")
     await replies.private(interaction, text(), **controls)

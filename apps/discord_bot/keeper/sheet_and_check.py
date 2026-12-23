@@ -16,7 +16,7 @@ from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 from cocbot import event_kinds as ek
 from engine.discord.channels import destination, post_channels
 from engine.discord.post_views import hold
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
@@ -218,6 +218,7 @@ class PostConcealedView(announcer.View):
                 sent = await interaction.followup.send(embed=embed, wait=True, **buttons)
             else:
                 sent = await channel.send(embed=embed, **buttons)
+                delivery.shown(interaction)
         except Exception:                               # noqa: BLE001 - logged; the Keeper is told, and can retry
             log.info("campaign %s: concealed check not posted", self.campaign_id, exc_info=True)
             try:
@@ -236,7 +237,8 @@ class PostConcealedView(announcer.View):
             await interaction.edit_original_response(content=render("ks_posted_done", ctx.lang), view=None,
                                                      **_posted_card(getattr(interaction, "message", None), roll,
                                                                     self.lang))
-        except discord.HTTPException:                   # pragma: no cover - the private message is gone
+        except discord.HTTPException:                   # posted: say that, not a failure; the card stays as it was
             log.warning("campaign %s: could not update the Keeper's concealed check", self.campaign_id)
+            await replies.private(interaction, render("ks_posted_done", ctx.lang))
 
 __all__ = ["PostConcealedView", "check_command", "sheet_command", "recover_post"]

@@ -235,7 +235,7 @@ class RecoveryDiceView(QuestionView):
     async def _picked(self, interaction: discord.Interaction) -> None:
         values = getattr(self.select, "values", None) or []
         if not values:
-            return
+            return await replies.refuse(interaction, "gone", self.parent.db_path)
         bp = dict(WD.RECOVERY_DICE)[values[0]]
         p = self.parent
         ctx = Ctx(db_path=p.db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=p.lang,

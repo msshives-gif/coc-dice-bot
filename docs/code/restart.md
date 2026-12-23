@@ -424,6 +424,53 @@ batch to its channel with a late label. Each later interaction, except `/report`
 of its own channel. A crash between Discord accepting a message and the row being marked delivered can repeat
 that message.
 
+## When a press shows nothing
+
+Discord shows "This interaction failed" when a press or a form gets no answer. The bot answers
+every press it can, and it never claims an outcome it does not know. Both games' controls and forms
+derive from `engine/discord/announcer.py::View` and `engine/discord/announcer.py::Modal`, and
+`tools/unanswered.py` fails on a class that does not.
+
+- **What a press showed is recorded.** `engine/discord/announcer.py::run` puts
+  `engine/discord/delivery.py::watch` in front of the interaction's response, followup and
+  original-response edit. A successful send, edit or form marks the press as shown. A defer only
+  acknowledges it. A send Discord refused is kept. A public post or an edit of a stored public
+  message is marked by the code that makes it (`delivery.shown`; `engine/discord/post_views.py::announce`
+  marks its channel line). Taking a dead control's buttons off its post is not an answer
+  (`delivery.not_an_answer`). A menu that only remembers a choice marks its defer
+  with `delivery.selection_only`, and is listed in `tools/unanswered_allowed.txt`.
+- **One note when nothing was shown.** When a button, menu or form is over (after this press's own
+  sheet-change delivery, before late lines from other requests), `engine/discord/replies.py::settle`
+  reads the record. If nothing was shown and it was no deliberate selection, it logs the interaction
+  id and the callback, and sends one private note, the game's `reply_refused`: check before trying
+  again, it may already be saved. The note is sent at most once per press. `on_error` adds no second
+  note for a Discord refusal. A slash command is recorded but not settled here.
+- **A refusing check** (`interaction_check` returning False without an answer) gets the game's
+  "not yours" text from the outermost check, also when the check comes from a mix-in.
+- **An error** that reaches a view or form without its own `on_error` gets `replies.reply_error`,
+  and the generic error line is not sent after something was shown.
+- **After a restart**, `apps/discord_bot/recovery/dead_buttons.py::catch` and
+  `engine/discord/recovery.py::catch` run their reply under the same record, error answer and note,
+  and so do the buttons a recovered control puts back (`dead_buttons.answer`). A plain discord.py
+  view built directly skips all of this: `tools/unanswered.py` reports one unless the allowlist names
+  it with the reason its callbacks are safe.
+
+Code that knows why a press goes no further says so with `engine/discord/replies.py::refuse`
+(`not_yours`, `used`, `gone`). A game names its texts in `Texts.refusals` (`engine/game.py`). Call of
+Cthulhu uses `panel_not_yours` and `nb_used`. The engine's defaults are `jr_denied`, `action_already`
+and `control_failed`. `edit_private(..., fallback=True)` sends a replacement Discord refused as a new
+private message.
+
+What this does not cover: a press whose answer goes out only through another object (a message edit
+or a channel post that is not marked) can get the note after all. A press Discord delivers too late to
+answer at all gets nothing, because any answer fails. Errors inside `interaction_check` itself are
+answered only through `on_error`.
+
+`tests/test_unanswered.py` presses through discord.py's own dispatch and runs `tools/unanswered.py`.
+The scan is a lower bound: it names the paths where the generic note would stand in for words the code
+could give (a return before any answer, a broad handler that swallows the error, a defer alone), and it
+prints what it could not resolve.
+
 ## Adding a button: the checklist
 
 **Does it have to be a stored question?** Yes, if pressing it writes game state (a sheet, HP, MP, Sanity,

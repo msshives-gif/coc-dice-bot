@@ -49,6 +49,8 @@ def _report_late(sample):
 class _TimedResponse:
     """Time the initial Discord answer, including a defer, independently of later edits and delivery."""
 
+    _timed = True  # seen through engine/discord/delivery.py's recorder too
+
     def __init__(self, it):
         self.start = monotonic()
         self.late = max(0.0, (discord.utils.utcnow() - it.created_at).total_seconds())
@@ -99,7 +101,7 @@ def watch_response(it):
     """Dispatch precedes checks, live callbacks and dead-button recovery. discord.py 2.7 caches
     the response in _cs_response. Keep the original object responsible for every operation."""
     try:
-        if isinstance(it.response, _TimedResponse):
+        if getattr(it.response, "_timed", False) is True:
             return it.response
         timer = _TimedResponse(it)
         if isinstance(it, discord.Interaction):

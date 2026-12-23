@@ -93,6 +93,8 @@ class Texts:
     defaults: str | None = None
     replaces: dict[str, tuple[str, ...]] = field(default_factory=dict)
     singular: dict[str, str] = field(default_factory=dict)
+    # Text keys for engine/discord/replies.py::refuse, by reason; the engine's own wording otherwise.
+    refusals: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

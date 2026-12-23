@@ -75,8 +75,9 @@ async def spent_controls(message, button):
         return {}
 
     async def recover(it):
-        from apps.discord_bot.recovery.dead_buttons import reply
-        await reply(it.client, it)
+        # A plain library view, outside announcer.run: its presses take the dead-button answer and its net.
+        from apps.discord_bot.recovery.dead_buttons import answer
+        await answer(it.client, it)
 
     for item in view.children:
         if controls.bare(item.custom_id or "") == controls.bare(button.custom_id):

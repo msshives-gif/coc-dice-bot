@@ -16,6 +16,18 @@ import references
 import tape
 
 
+ANSWERED = ("press", "submit", "dead")  # restart-only and command steps are not control attempts
+
+
+def answered(g, messages):
+    """Something other than a defer, or a defer the press marked as a deliberate selection (delivery.selection_only)."""
+    if any(m.get("kind") != "defer" for m in messages):
+        return True
+    extras = getattr(getattr(g, "pressed", None), "extras", None)
+    record = extras.get("delivery") if isinstance(extras, dict) else None
+    return bool(messages) and getattr(record, "selection", False) is True
+
+
 def result(row):
     return {k: v for k, v in row.items() if k not in ("coverage", "numbers")}
 
@@ -59,6 +71,9 @@ async def replay(g, steps, check):
                         {"interaction": f"{type(exc).__name__}: {exc}"}, row)
             return row["step"] - 1
         references.Links(g.reader.ids.raw).resolve(actual[0]["facts"])
+        if any(k in row["input"] for k in ANSWERED) and not answered(g, actual[0]["messages"]):
+            # Every press, submission and dead-control attempt answers (plan 2.8). No intention excuses this.
+            check.check({"answered": True}, {"answered": False}, row)
         check.check(result(row), actual[0])
         try:
             g.audit.check(actual[0])

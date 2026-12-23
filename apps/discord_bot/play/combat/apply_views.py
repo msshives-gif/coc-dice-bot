@@ -146,7 +146,8 @@ class ApplyPickView(QuestionView):
         if not values or self.used:
             if self.used:
                 await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
-            return
+                return
+            return await replies.refuse(interaction, "gone", self.parent.db_path)
         d = self.parent._damage()
         if d is not None and d.detail.get("blast_yards"):
             iid = int(values[0])
@@ -395,6 +396,7 @@ class HitPickView(QuestionView):
         if not values or self.used:
             if self.used:
                 await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
-            return
+                return
+            return await replies.refuse(interaction, "gone", self.parent.db_path)
         chosen = [int(v) for v in values]
         await apply_and_post(self, interaction, self.investigator_id, chosen, menu_expect(self.d, chosen))

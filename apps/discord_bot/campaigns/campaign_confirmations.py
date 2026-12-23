@@ -8,7 +8,7 @@ from cocbot.campaigns.journal import perform
 
 import discord
 
-from engine.discord import replies
+from engine.discord import delivery, replies
 from apps.discord_bot.posts.panels import Ctx
 from engine.discord.channels import destination, gm_mention, post_channels
 from engine.discord.post_views import announce
@@ -42,6 +42,7 @@ async def _post_to(interaction: discord.Interaction, targets: list[str], text: s
         else:
             first = send = channel.send
         await replies.send_parts(first, send, text, None, allowed_mentions=discord.AllowedMentions.none())
+        delivery.shown(interaction)
         return
     except Exception:                                   # noqa: BLE001 - the action stands; say so
         logging.getLogger(__name__).info("public line not posted", exc_info=True)
@@ -63,7 +64,7 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
             await replies.reply_error(it, e, ctx.db_path)
             return
         text, post = text if isinstance(text, tuple) else (text, None)
-        await replies.edit_private(it, text, clear_embed=True)
+        await replies.edit_private(it, text, clear_embed=True, fallback=True)   # done: say so, even anew
         if post is not None:
             await announce(it, ctx.db_path, post[0], post[1], ctx.lang)
 
@@ -141,7 +142,7 @@ async def confirm_end(interaction, ctx, camp, names):
             await replies.reply_error(it, e, ctx.db_path)
             return
         await replies.edit_private(it, render("sw_k_ended", ctx.lang, campaign=done.name, n=len(freed),
-                                              id=done.id), clear_embed=True)
+                                              id=done.id), clear_embed=True, fallback=True)
         post = render("sw_k_ended_post", ctx.lang, keeper=mention(it.user.id), campaign=done.name, n=len(freed))
         post += "\n" + render("fx13k_ended_post_more", ctx.lang, closed=closed)
         if carries:                                 # sent in parts (_post_to), nothing cut

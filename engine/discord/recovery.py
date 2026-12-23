@@ -128,7 +128,7 @@ async def _decision(it, custom):
 
 async def _recover(it, callback, *args):
     try:
-        await announcer.run(it, callback, it, *args)
+        await announcer.run(it, callback, it, *args, control=True)
     except Exception as error:
         await replies.reply_error(it, error, it.client.db_path)
 

@@ -116,8 +116,10 @@ class FatalPickView(Question, OwnedView):
         return roll, patient
 
     async def _picked(self, interaction: discord.Interaction) -> None:
-        if self.used or not self.select.values or int(interaction.user.id) != self.ctx.owner_id:
-            return
+        if int(interaction.user.id) != self.ctx.owner_id:
+            return await replies.refuse(interaction, "not_yours", self.ctx.db_path)
+        if self.used or not self.select.values:
+            return await replies.refuse(interaction, "used" if self.used else "gone", self.ctx.db_path)
         self.used = True
         iid = int(self.select.values[0])
         self.stop()

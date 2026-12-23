@@ -66,5 +66,6 @@ GAME = Game(
         names="cocbot.db.repo_skill_defs:skill_names_by_lang", name_params={"skill"},
         entries="cocbot.catalogue:CATALOG", defaults="cocbot.coc:PARAM_DEFAULTS",
         singular={"group_too_many": "fx18u_group_one", "ha_list_count": "fx18u_skill_one"},
+        refusals={"not_yours": "panel_not_yours", "used": "nb_used"},
     ),
 )

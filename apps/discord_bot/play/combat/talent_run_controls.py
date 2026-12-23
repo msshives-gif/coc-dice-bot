@@ -90,9 +90,10 @@ def controls(conn, roll, db_path, lang, opposed=None):
                             await interaction.response.send_message(line, embed=original.embed(now, started=True),
                                                                     view=original)
                     else:
-                        fresh = roll_view(db_path, now, view.display_name, lang)
+                        name = getattr(view, "display_name", None) or now.investigator_name   # a host may have none
+                        fresh = roll_view(db_path, now, name, lang)
                         sent = await interaction.response.send_message(
-                            line, embed=roll_embed(db_path, now, view.display_name, lang), view=fresh)
+                            line, embed=roll_embed(db_path, now, name, lang), view=fresh)
                         hold(fresh, sent)
                     return
                 if comparison is not None:
@@ -105,7 +106,7 @@ def controls(conn, roll, db_path, lang, opposed=None):
                     await interaction.response.send_message(line)
                     await redraw_fresh(view, interaction.message, interaction.followup.send)
                 else:
-                    name = view.display_name
+                    name = getattr(view, "display_name", None) or now.investigator_name
                     fresh = roll_view(db_path, now, name, lang)
                     hold(fresh, getattr(interaction, "message", None))
                     await interaction.response.edit_message(content=line, embed=roll_embed(db_path, now, name, lang),

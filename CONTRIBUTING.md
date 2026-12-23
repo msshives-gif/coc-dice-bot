@@ -62,7 +62,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 | Commands and startup | `engine/storage/connection.py`, `engine/storage/migrate.py`, `engine/bootstrap.py`, `cocbot/occupations/catalogue.py`, `engine/errors.py` | `engine/discord/bot.py`, `engine/discord/response_watch.py`, offline launch in `tests/startup_game.py` and `tests/test_game_startup.py` |
 | Recording and announcing sheet changes | `engine/storage/requests.py` (interaction context and pruning), `cocbot/db/sheet_outbox.py` (recorder), `cocbot/ui/sheet_changes.py` (lines) | `engine/discord/announcer.py` |
 | Persistent questions | `engine/storage/questions.py`, `cocbot/db/question_records.py`, `cocbot/campaigns/questions.py` | `apps/discord_bot/posts/questions.py` |
-| Posting and shared controls | `cocbot/campaigns/questions.py`, `engine/text/post_text.py` (splitting, escaping and reasons), `engine/table/console_text.py::mention`, `engine/storage/one_tx.py` | `engine/discord/announcer.py`, `engine/discord/post_views.py`, `apps/discord_bot/posts/panels.py`, `apps/discord_bot/posts/questions.py`, `engine/discord/screen_tags.py`, `apps/discord_bot/play/post_gate.py`, `apps/discord_bot/play/once_views.py` |
+| Posting and shared controls | `cocbot/campaigns/questions.py`, `engine/text/post_text.py` (splitting, escaping and reasons), `engine/table/console_text.py::mention`, `engine/storage/one_tx.py` | `engine/discord/announcer.py`, `engine/discord/delivery.py` (what a press showed), `engine/discord/post_views.py`, `apps/discord_bot/posts/panels.py`, `apps/discord_bot/posts/questions.py`, `engine/discord/screen_tags.py`, `apps/discord_bot/play/post_gate.py`, `apps/discord_bot/play/once_views.py` |
 | After a restart | `cocbot/campaigns/questions.py` | `apps/discord_bot/recovery/dead_buttons.py`, `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/recovery/roll_question_recovery.py`, `apps/discord_bot/recovery/screen_recovery.py`, `apps/discord_bot/recovery/play_control_recovery.py`, `apps/discord_bot/recovery/talent_recovery.py`, `apps/discord_bot/recovery/opposed_recovery.py`, `apps/discord_bot/recovery/console_recovery.py` |
 | Package initializers | — | `apps/discord_bot/__init__.py`, `apps/discord_bot/campaigns/__init__.py`, `apps/discord_bot/creation/__init__.py`, `apps/discord_bot/keeper/__init__.py`, `apps/discord_bot/play/__init__.py`, `apps/discord_bot/play/combat/__init__.py`, `apps/discord_bot/play/luck/__init__.py`, `apps/discord_bot/play/rolls/__init__.py`, `apps/discord_bot/play/sanity/__init__.py`, `apps/discord_bot/play/wounds/__init__.py`, `apps/discord_bot/posts/__init__.py`, `apps/discord_bot/recovery/__init__.py`, `apps/discord_bot/sheet/__init__.py` |
 
@@ -269,6 +269,10 @@ These apply to new code. Existing names are not renamed wholesale.
   - `posts.panels -> discord.sheet` opens or redraws the editor after creation, a save or a stale screen.
 - **Private replies.** Use `engine/discord/replies.py` for the presser’s language,
   private answers and error wording. Put the view on the last part with `replies.private`.
+  A press that goes no further says why with `replies.refuse` (`not_yours`, `used` or `gone`).
+  A press that showed nothing gets one private note from `replies.settle`, which claims no outcome;
+  a public post that answers a press marks it with `delivery.shown`:
+  [when a press shows nothing](docs/code/restart.md#when-a-press-shows-nothing).
 - **Forms.** A form field is added with `engine/discord/announcer.py::Modal.add_text`. A one-line hint
   under a field is its `description=`, from a `hint_` text key; Discord shows it only on a form whose
   `LABELS` is true.

@@ -61,7 +61,7 @@ class JoinOfferView(Question, OwnedView):
             except CharacterError as e:
                 await replies.reply_error(interaction, e, self.ctx.db_path)
                 return
-            await replies.edit_private(interaction, text)
+            await replies.edit_private(interaction, text, fallback=True)   # joined: say so, even anew
             self.stop()
             await announce_join(interaction, self.ctx, campaign_id, post, offers)
         return join

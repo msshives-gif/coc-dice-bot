@@ -102,6 +102,85 @@ class ProofTests(unittest.TestCase):
                 inv.scan("apps/discord_bot/new.py", "offer.ask(db, generate_kind(), actor)")
             with self.assertRaisesRegex(ValueError, "unclassified"):
                 inv.scan("cocbot/new.py", "svc._log(campaign, actor, dynamic())")
+            with self.assertRaisesRegex(ValueError, "unclassified History writer"):
+                inv.scan("cocbot/new.py", "from cocbot.db import history\nhistory.append(c, 1, 2, 3, 'k', 'f', 0, 1, '')")
+
+    def test_only_a_kind_writing_insert_satisfies_a_writer_allowance(self):
+        import ast
+        used = set()
+
+        def sql(path, text):
+            node = ast.Constant(text)
+            node.lineno = 1
+            inventory.check_sql(path, node, {}, used)
+        sql("engine/table/test_sets.py", "UPDATE payments SET version=1 WHERE payment_id=?")
+        self.assertEqual(used, set())
+        sql("engine/table/test_sets.py", "INSERT INTO payments(kind) VALUES (?)")
+        self.assertEqual(used, {("payments", "engine/table/test_sets.py")})
+        for path, text in (("cocbot/x.py", "INSERT INTO main.payments(kind) VALUES (?)"),
+                           ("cocbot/x.py", "UPDATE roll_events SET version=1")):
+            with self.assertRaisesRegex(ValueError, "unclassified writer"):
+                sql(path, text)
+        inv = inventory.Inventory()
+        with self.assertRaisesRegex(ValueError, "unclassified History writer"):
+            inv.scan("cocbot/db/other.py", "from . import history\nhistory.append(c, 1, 2, 3, 'k', 'f', 0, 1, '')")
+
+    def test_coverage_never_credits_the_generic_error_line_as_a_refusal(self):
+        import gzip
+        from tools.proof import coverage
+        index = {"refusal": {"actions.LostTransaction": {"at": [], "uses": 0}}, "text": {}}
+        rows = [dict(format=1), dict(seed="en"),
+                dict(scenario="x", fixture="en", standard=False, language="en", sheets=False, recovery=False),
+                dict(scenario="x", step=1, input={}, coverage=[["raised", "refusal:actions.LostTransaction"]],
+                     messages=[dict(content="⚠️ Something went wrong. Please try again.")]),
+                dict(end="x", steps=1), dict(scenarios=1, steps=1)]
+        with tempfile.TemporaryDirectory() as tmp:
+            tape = Path(tmp, "t.gz")
+            with gzip.open(tape, "wt", encoding="utf8") as out:
+                out.writelines(json.dumps(r) + "\n" for r in rows)
+            with self.assertRaisesRegex(ValueError, "generic error line"):
+                coverage.report(index, [tape], Path(tmp, "c.gz"))
+
+    def test_a_bare_defer_is_no_answer_unless_the_press_marked_a_selection(self):
+        from types import SimpleNamespace
+        source = Path("tools/proof/play.py").read_text("utf8")
+        namespace = {}
+        start = source.index("def answered(")
+        exec(source[start:source.index("\n\n\n", start)], namespace)   # the guard alone, without the offline game
+        answered = namespace["answered"]
+        defer = [{"kind": "defer", "private": False}]
+        press = SimpleNamespace(pressed=SimpleNamespace(extras={}))
+        self.assertFalse(answered(press, defer))
+        self.assertTrue(answered(press, defer + [{"kind": "followup"}]))
+        press.pressed.extras["delivery"] = SimpleNamespace(selection=True)
+        self.assertTrue(answered(press, defer))
+        self.assertFalse(answered(press, []))
+
+    def test_an_intention_may_not_change_who_sees_a_message(self):
+        base = dict(scenario="R.rolls.concealed.old", step=1, actor="keeper", language="en", occurrence=[1])
+        compare.Compare([dict(base, field="/messages", before={"missing": True},
+                              after={"to": "keeper", "private": True, "content": "x"})])   # a private answer
+        for change in (dict(base, field="/messages/private", before=True, after=False),
+                       dict(base, field="/messages/to", before="keeper", after="everyone"),
+                       dict(base, field="/messages", before={"missing": True},
+                            after={"to": "everyone", "private": False, "content": "x"})):
+            with self.assertRaisesRegex(ValueError, "who can see|someone else"):
+                compare.Compare([change])
+
+    def test_event_kinds_come_from_a_check_or_a_refusing_trigger(self):
+        # A moved table once left the recorder with no list to read. A missing list must stop it.
+        trigger = ("CREATE TRIGGER roll_payment BEFORE INSERT ON payments BEGIN SELECT RAISE(ABORT,'x') WHERE "
+                   "{} OR NEW.version IS NOT 2; END")
+        self.assertEqual(inventory.allowed_kinds(trigger.format("NEW.kind IS NOT 'luck_spent'"), "t"), ["luck_spent"])
+        self.assertEqual(inventory.allowed_kinds(trigger.format("NEW.kind NOT IN ('a', 'b')"), "t"), ["a", "b"])
+        table = "CREATE TABLE p (kind TEXT CHECK (kind IN ('a', 'b')), n INT, CHECK (kind = 'a' OR n > 0))"
+        self.assertEqual(inventory.allowed_kinds(table, "t"), ["a", "b"])
+        for partial in ("CREATE TRIGGER t BEFORE INSERT ON payments BEGIN SELECT NEW.kind IS NOT 'one'; END",
+                        trigger.format("NEW.kind NOT IN ('one', upper('two'), 'three')"),
+                        trigger.format("NEW.version IS NOT 2"),
+                        "CREATE TABLE p (kind TEXT CHECK (kind IN ('a') OR kind = 'b'))"):
+            with self.assertRaises(ValueError, msg=partial):     # a guard not parsed whole stops the inventory
+                inventory.allowed_kinds(partial, "t")
 
     def test_intention_matches_only_one_actor_and_occurrence(self):
         ctx = dict(scenario="example", step=2, actor="hero", language="en")
@@ -122,7 +201,7 @@ class ProofTests(unittest.TestCase):
 
     def test_missing_null_and_boolean_are_distinct(self):
         ctx = dict(scenario="new", step=1, actor="hero", language="en")
-        allow = dict(ctx, field="/messages", occurrence=[1], before={"missing": True}, after={"content": "yes"})
+        allow = dict(ctx, field="/messages", occurrence=[1], before={"missing": True}, after={"content": "yes", "to": "hero", "private": True})
         check = compare.Compare([allow], lambda _: None)
         check.check(dict(messages=[]), dict(messages=[allow["after"]]), ctx)
         self.assertFalse(check.finish())

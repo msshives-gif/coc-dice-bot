@@ -7,7 +7,7 @@ from typing import Optional
 
 import discord
 
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 from engine.discord.channels import THREADS, destination, post_channels
 from engine.config import GAME
 from engine.game import resolve
@@ -31,6 +31,7 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
             await announcer.post(interaction, text, view, signed=True)
         else:
             await replies.send_parts(channel.send, channel.send, text, view)
+            delivery.shown(interaction)   # the public line is what the press shows
         return True
     except Exception:                                   # noqa: BLE001 - any failure: the action stands; say so
         log.info("campaign %s: public line not posted", campaign_id, exc_info=True)

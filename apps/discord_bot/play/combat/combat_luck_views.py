@@ -13,7 +13,7 @@ from dataclasses import replace
 
 from engine.discord.post_views import drop_buttons, hold
 from apps.discord_bot.posts.panels import ctx_for
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 import discord
 
 from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
@@ -201,6 +201,7 @@ def side_after(p, first_id: int, message, *, recovering=False, comparison=False)
             if message is not None:
                 try:
                     await message.edit(embed=p_new.embed(roll, started=True), view=p_new)
+                    delivery.shown(interaction)
                     return
                 except discord.HTTPException:       # pragma: no cover - message gone
                     log.warning("Could not redraw opposed roll %s after its Luck", first_id)
@@ -213,7 +214,9 @@ def side_after(p, first_id: int, message, *, recovering=False, comparison=False)
             async def correct(**kw):
                 if target is not None:
                     try:
-                        return await target.edit(**{"view": None, **kw})  # clear the old controls too
+                        sent = await target.edit(**{"view": None, **kw})  # clear the old controls too
+                        delivery.shown(interaction)
+                        return sent
                     except discord.HTTPException:
                         log.warning("Could not edit comparison for roll %s", first_id)
                 return await interaction.followup.send(wait=True, **kw)

@@ -213,16 +213,27 @@ class KeeperPickView(QuestionView):
         try:
             flags = getattr(getattr(interaction, "message", None), "flags", None)
             private = getattr(flags, "ephemeral", False)
+            same = None
             if save:
                 with get_conn(self.db_path) as db, one_tx(db) as conn:
                     saved = get(conn, self.question_id)
                     if private and pick and saved and saved["status"] == "open":
                         previous = saved["snapshot"]["data"].get("selection")
                         if previous and previous[0] == pick:
-                            return True
-                    revise(conn, self.question_id, selection=[pick, picked_by, picked_by_id])
+                            same = previous
+                    if same is None:
+                        revise(conn, self.question_id, selection=[pick, picked_by, picked_by_id])
             self._draw(pick)
             self.tag()
+            if same is not None:
+                # Another private copy already chose this: show it here as saved, post nothing again. This copy
+                # failing to update leaves the request as it is (the press then gets replies.settle's note).
+                try:
+                    await interaction.edit_original_response(content=self._text(pick, same[1]), embed=None, view=self)
+                except discord.HTTPException:
+                    log.warning("Keeper request: could not show the saved pick on another copy", exc_info=True)
+                self.pick, self.picked_by, self.picked_by_id = same
+                return True
             if save and pick and private:
                 line = render("tk_request_picked", self.lang, keeper=picked_by, effect=_effect(pick), who=self.who)
                 await post_request_roll(interaction, lang, line, self, allowed_mentions=discord.AllowedMentions.none())

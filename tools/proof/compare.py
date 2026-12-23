@@ -37,6 +37,20 @@ def differences(a, b, field="", occurrence=()):
         yield field, occurrence, a, b
 
 
+SEEN_BY = ("/messages/to", "/messages/private", "/messages/channel")
+
+
+def secrecy(change):
+    """An intention never changes who can see a message (plan 2.6). It may add or remove a whole message only when
+    that message is a private one to the step's own actor, such as a refusal to the presser."""
+    if change["field"] in SEEN_BY:
+        raise ValueError(f"intention changes who can see a message: {change}")
+    if change["field"] == "/messages":
+        message = change["after"] if encode(change["before"]) == encode(MISSING) else change["before"]
+        if not (isinstance(message, dict) and message.get("private") is True and message.get("to") == change["actor"]):
+            raise ValueError(f"intention adds or removes a message someone else can see: {change}")
+
+
 class Compare:
     def __init__(self, intended=(), report=print, normalize=lambda s: s):
         self.report = report
@@ -52,6 +66,7 @@ class Compare:
                     or (not missing and any(isinstance(change[k], (list, dict)) for k in ("before", "after")))
                     or encode(change) in self.unused):
                 raise ValueError(f"invalid or duplicate intention {change}")
+            secrecy(change)
             self.unused.add(encode(change))
 
     def check(self, expected, actual, context=None):

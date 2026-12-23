@@ -1,0 +1,9 @@
+# file::Class.method::defer reason: a callback that answers with a defer alone, on purpose
+apps/discord_bot/keeper/party_views.py::ReadoutView._picked::defer the menu only remembers who is picked; the roll button uses it
+apps/discord_bot/keeper/party_views.py::ReadoutView._diff::defer the menu only remembers the difficulty; the roll button uses it
+apps/discord_bot/keeper/party_views.py::ReadoutView._bp::defer the menu only remembers the bonus or penalty dice; the roll button uses it
+# file::Class.method::ends reason: a helper whose silent ending is reached only on data the code never produces
+apps/discord_bot/play/wounds/adjust_post.py::_send::ends it sends nothing only for a post with no text, no controls, no said line and nothing stopped; post_content always renders the adjustment's result line
+apps/discord_bot/creation/review_views.py::ReviewFixView.go::ends every Fix target findings() builds is one of the kinds go handles (step, editor, bio, form, gear, page, weapons, choice, imported_alloc)
+# file::function::plain reason: a plain discord.py view built on purpose; every callback it wires goes through the net
+apps/discord_bot/recovery/talent_recovery.py::spent_controls::plain it copies a post's own buttons (View.from_message); every sibling's callback is dead_buttons.answer

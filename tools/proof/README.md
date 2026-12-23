@@ -174,6 +174,12 @@ A trailer detects incomplete files. For a full set also run
   Recovery means that a
   retry produced controls. A warning accompanying an observed exception is
   counted separately from the exception alone.
+* The inventory reads each table's event kinds from where the schema limits
+  them: a CHECK list, or for roll payments the one trigger on `payments`
+  that refuses any other `NEW.kind`. It checks that every listed SQL writer
+  still writes its table, that the old names are views, and that History
+  lines reach the engine only through the two scanned writers. A missing
+  list, table or writer stops it. Every engine exception counts as a refusal.
 * Some refusals return text directly. The inventory keeps the whole text
   vocabulary as a conservative second index alongside exception families.
   The guards attribute flags direct references in raises and refusal helpers.

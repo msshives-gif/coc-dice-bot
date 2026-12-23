@@ -13,7 +13,7 @@ from typing import Dict, List, Optional
 import discord
 
 from engine.discord.post_views import drop_buttons
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import QuestionView
 from engine.discord.screen_tags import tag
@@ -430,6 +430,8 @@ class PromptView(QuestionView):
                 if everyone and n == len(earlier):
                     kw["view"] = None
                 await msg.edit(**kw)
+                if hasattr(interaction, "response"):   # a press, not a prompt: its post shows the result
+                    delivery.shown(interaction)
             except discord.HTTPException:
                 log.warning("campaign %s: could not update the roll prompt", self.ro.campaign_id)
         for part in parts[len(slots):]:
@@ -600,7 +602,7 @@ class KeeperWhichView(QuestionView):
     async def _picked(self, interaction: discord.Interaction) -> None:
         values = getattr(self.select, "values", None) or []
         if not values:
-            return
+            return await replies.refuse(interaction, "gone", self.prompt_view.db_path)
         if self.used:
             await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
             return

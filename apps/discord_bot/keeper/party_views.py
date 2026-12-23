@@ -15,7 +15,7 @@ from engine.discord.post_views import hold
 from apps.discord_bot.keeper.party_prompts import (
     AwardPromptView, PromptView, SELECT_MAX, _dice_code, _names, _still_here,
 )
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, PANEL_TIMEOUT
 from engine.discord.screen_tags import tag, tag_form
 
@@ -299,6 +299,7 @@ class ReadoutView(OwnedView):
             await interaction.response.edit_message(view=self)
             return
         await interaction.response.defer()
+        delivery.selection_only(interaction)   # remembered until the roll button
 
     async def _diff(self, interaction: discord.Interaction) -> None:
         if not await self._gate(interaction):
@@ -306,6 +307,7 @@ class ReadoutView(OwnedView):
         value = self.diff_select.values[0] if self.diff_select.values else "regular"
         self.difficulty = value if value in DIFFICULTIES else "regular"
         await interaction.response.defer()
+        delivery.selection_only(interaction)   # remembered until the roll button
 
     async def _bp(self, interaction: discord.Interaction) -> None:
         if not await self._gate(interaction):
@@ -318,6 +320,7 @@ class ReadoutView(OwnedView):
         except (IndexError, ValueError):
             self.bp = 0
         await interaction.response.defer()
+        delivery.selection_only(interaction)   # remembered until the roll button
 
     async def _set_loss(self, interaction: discord.Interaction) -> None:
         if not await self._gate(interaction):

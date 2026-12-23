@@ -24,17 +24,23 @@ HELPERS = {"damage_question": (3, "damage."), "damage_form": (2, ""),
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 EXCEPTIONS = {n for n, t in vars(builtins).items() if isinstance(t, type) and issubclass(t, Exception)}
 EVENT_WRITERS = {"_log": 2, "log_sheet_change": 4, "_leave": 3}
-WRITE = re.compile(r'\b(INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE)\s+["\x60\[]?(\w+|\{\})', re.I)
+WRITE = re.compile(r'\b(INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE)\s+["\x60\[]?(?:\w+\.)?(\w+|\{\})', re.I)
+# Every file that writes rows naming an event or question kind. The old names are read-only
+# views now, so a write to one is unclassified. build() checks each name against the schema
+# and each allowance against the scan, so a moved table or writer fails instead of hiding.
 SQL_WRITERS = {"question_records": {"engine/storage/questions.py"},
-               "questions": {"cocbot/campaigns/questions.py"},
+               "questions": set(),
                "pulp_events": {"cocbot/pulp/service.py", "cocbot/combat_attacks.py"},
                "payments": {"engine/table/test_sets.py"},
-               "roll_events": {"cocbot/rolls/service.py", "cocbot/rolls/opposed.py"},
+               "roll_events": set(),
                "events": {"engine/storage/history.py", "engine/table/journal.py", "engine/table/test_sets.py"},
-               "campaign_events": {"cocbot/campaigns/roster.py", "cocbot/characters/sheet_log.py"}}
+               "campaign_events": set()}
+# History lines reach engine/storage/history.py only through these, so EVENT_WRITERS sees every kind.
+HISTORY_ROUTES = {("cocbot/campaigns/roster.py", "_log"), ("cocbot/characters/sheet_log.py", "log_sheet_change"),
+                  ("cocbot/db/history.py", "append")}
 
 
-def check_sql(path, node, parents):
+def check_sql(path, node, parents, used=None):
     if isinstance(node, ast.JoinedStr):
         sql = "".join(s.value if isinstance(s, ast.Constant) else "{}" for s in node.values)
     elif isinstance(node, ast.Constant) and isinstance(node.value, str) and not isinstance(parents.get(node), ast.JoinedStr):
@@ -49,21 +55,31 @@ def check_sql(path, node, parents):
                 continue  # copy rows from the fixed SHEET_TABLES list
         elif table not in SQL_WRITERS:
             continue
-        elif op == "update":
-            assignments = re.split(r"\bwhere\b|;", sql[match.end():], maxsplit=1, flags=re.I)[0]
-            if not re.search(r'\bkind\b["\x60\]]?\s*=|\{\}', assignments, re.I):
+        elif not SQL_WRITERS[table]:
+            pass  # a read-only view: any write to it is unclassified
+        else:
+            if used is not None and path in SQL_WRITERS[table] and op != "update":
+                used.add((table, path))  # only a write that creates rows satisfies an allowance
+            if op == "update":
+                assignments = re.split(r"\bwhere\b|;", sql[match.end():], maxsplit=1, flags=re.I)[0]
+                if not re.search(r'\bkind\b["\x60\]]?\s*=|\{\}', assignments, re.I):
+                    continue
+            elif op.startswith("insert") and path in SQL_WRITERS[table]:
                 continue
-        elif op.startswith("insert") and path in SQL_WRITERS[table]:
-            continue
         raise ValueError(f"{path}:{node.lineno} unclassified writer for {table}")
 
 
-def imports(tree):
+def imports(tree, module=""):
     names = {}
+    package = module.rsplit(".", 1)[0]
     for n in ast.walk(tree):
         if isinstance(n, ast.ImportFrom):
+            base = n.module or ""
+            if n.level:  # from . import history: resolved against this module's package
+                parts = package.split(".")
+                base = ".".join(parts[:len(parts) - n.level + 1] + ([n.module] if n.module else []))
             for item in n.names:
-                names[item.asname or item.name] = (n.module or "") + "." + item.name
+                names[item.asname or item.name] = base + "." + item.name
         elif isinstance(n, ast.Import):
             for item in n.names:
                 if item.asname:
@@ -103,6 +119,7 @@ class Inventory:
         self.constants = {}
         self.events = []
         self.guards = defaultdict(list)
+        self.written = set()
 
     def add(self, kind, label, where):
         row = self.items[kind].setdefault(label, {"at": []})
@@ -134,9 +151,9 @@ class Inventory:
         ui = path.startswith(("apps/discord_bot/", "engine/discord/"))
         tree = ast.parse(text, path)
         parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
-        aliases = imports(tree)
+        aliases = imports(tree, module)
         for n in ast.walk(tree):
-            check_sql(path, n, parents)
+            check_sql(path, n, parents, self.written)
             if ui and isinstance(n, FUNCTION):
                 for d in n.decorator_list:
                     decorator = name(d.func if isinstance(d, ast.Call) else d)
@@ -188,7 +205,7 @@ class Inventory:
                 continue
             target = qualified(n.func, aliases)
             fn = target.split(".")[-1] or name(n.func)
-            if not ui and fn not in ("ask", *EVENT_WRITERS):
+            if not ui and fn not in ("ask", "append", *EVENT_WRITERS):
                 continue
             ancestry = []
             parent = parents.get(n)
@@ -199,6 +216,9 @@ class Inventory:
             owner = next((x.name for x in scopes if isinstance(x, FUNCTION)), "")
             loc = f"{path}:{n.lineno}"
             try:
+                if fn == "append" and target in ("cocbot.db.history.append", "engine.storage.history.append") \
+                        and (path, owner) not in HISTORY_ROUTES:
+                    raise ValueError("unclassified History writer")
                 if fn in EVENT_WRITERS and (fn, stem) != ("_leave", "keeper_pick_views"):
                     index = EVENT_WRITERS[fn]
                     expr = n.args[index] if len(n.args) > index else next(
@@ -264,6 +284,10 @@ class Inventory:
         index, prefix = HELPERS.get(fn, (1, ""))
         if fn == "ask" and len(call.args) == 1 and stem in ("ammo_views", "sheet_pages"):
             return  # ammunition prompt, in memory
+        if fn == "ask" and isinstance(call.func, ast.Name) and any(
+                isinstance(d, FUNCTION) and d.name == "ask" for scope in parents if isinstance(scope, FUNCTION)
+                for d in ast.walk(scope) if d is not scope):
+            return  # a local helper named ask; the questions it asks are scanned where it calls them
         value = call.args[index] if len(call.args) > index else next(
             (k.value for k in call.keywords if k.arg == "kind"), None)
         if value is None:
@@ -298,8 +322,9 @@ class Inventory:
                     break
                 bases_set.update(extra)
         for (mod, cls), (bases, loc) in self.classes.items():
-            if errors.intersection(bases) and (not mod.startswith("engine.") or mod.startswith("engine.discord.") or mod in
-                                               ("engine.errors", "engine.rolling.expression")):
+            # The game's questions, rolls and joins run on engine storage and the journal runner,
+            # so every engine exception can reach a player. Private control-flow classes are not refusals.
+            if errors.intersection(bases) and not cls.startswith("_"):
                 self.add("refusal", mod.split(".")[-1] + "." + cls, loc)
             if forms.intersection(bases) and mod.startswith(("apps.discord_bot.", "engine.discord.")):
                 label = mod.split(".")[-1] + "." + cls
@@ -328,6 +353,85 @@ def has_text(r, key):
     return key in r.i18n.CATALOG or key in r.neutral.ENGLISH
 
 
+LITERALS = r"'[^']*'(?:\s*,\s*'[^']*')*"
+
+
+def checks(sql):
+    """The body of every CHECK (...) in a statement, parentheses balanced."""
+    out = []
+    for match in re.finditer(r"\bCHECK\s*\(", sql, re.I):
+        depth, start = 1, match.end()
+        for i in range(start, len(sql)):
+            depth += {"(": 1, ")": -1}.get(sql[i], 0)
+            if not depth:
+                out.append(sql[start:i])
+                break
+    return out
+
+
+def allowed_kinds(sql, where):
+    """The kinds one statement admits, parsed whole or refused: a table's one CHECK on kind that is exactly
+    `kind IN ('a', ...)`, or a BEFORE INSERT trigger whose RAISE(ABORT) fires first on any other kind
+    (`WHERE NEW.kind IS NOT 'a' OR ...` or `WHERE NEW.kind NOT IN ('a', ...) OR ...`)."""
+    if re.match(r"\s*CREATE\s+TABLE\b", sql, re.I):
+        # CHECKs all hold at once, so other CHECKs that mention kind can only narrow the one plain list.
+        lists = [m for body in checks(sql)
+                 if (m := re.fullmatch(rf"\s*kind\s+IN\s*\(\s*({LITERALS})\s*\)\s*", body, re.I))]
+        if len(lists) != 1:
+            raise ValueError(f"{where}: expected one CHECK that is exactly kind IN ('...', ...), found {len(lists)}")
+        return re.findall(r"'([^']*)'", lists[0][1])
+    shape = re.fullmatch(r"\s*CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?\w+\s+BEFORE\s+INSERT\s+ON\s+\w+\s+"
+                         r"BEGIN\s+SELECT\s+RAISE\s*\(\s*ABORT\s*,\s*'[^']*'\s*\)\s+WHERE\s+([^;]*);\s*END\s*", sql, re.I)
+    if not shape:
+        raise ValueError(f"{where}: not a BEFORE INSERT trigger that only raises")
+    first = re.match(rf"\s*NEW\.kind\s+(?:IS\s+NOT\s+('[^']*')|NOT\s+IN\s*\(\s*({LITERALS})\s*\))\s*(?:OR\b|$)",
+                     shape[1], re.I)
+    if not first:
+        raise ValueError(f"{where}: the trigger does not refuse every other kind in its first condition")
+    return re.findall(r"'([^']*)'", first[1] or first[2])
+
+
+def kind_source(db, table):
+    """The statement that limits a table's kinds, followed through a view of an old name."""
+    row = db.execute("SELECT type, sql FROM sqlite_master WHERE name=?", (table,)).fetchone()
+    if row is None:
+        raise ValueError(f"missing table {table}")
+    if row[0] == "table":
+        return table, table, row[1]
+    if (table, row[0]) != ("roll_events", "view") or not re.search(r"\bFROM\s+payments\b", row[1], re.I):
+        raise ValueError(f"unclassified {row[0]} {table}")
+    triggers = [(n, sql) for n, sql in db.execute(
+        "SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name='payments' ORDER BY name")
+        if re.search(r"\bNEW\.kind\b", sql, re.I)]
+    if len(triggers) != 1:
+        raise ValueError(f"expected one trigger limiting payments.kind, found {[n for n, _ in triggers]}")
+    return "payments", triggers[0][0], triggers[0][1]
+
+
+def statement_origin(root, name):
+    """Where the schema files last create a trigger, at its first line."""
+    found = None
+    for p in sorted([*(root / "data/sql").glob("[0-9]*.sql"), *(root / "engine/schema").glob("[0-9]*.sql")],
+                    key=lambda p: p.name):
+        text = p.read_text("utf-8-sig")
+        match = re.search(rf"CREATE TRIGGER (?:IF NOT EXISTS )?{name}\b", text, re.I)
+        if match:
+            found = f"{p.relative_to(root).as_posix()}:{text.count(chr(10), 0, match.start()) + 1}"
+    if found is None:
+        raise ValueError(f"no schema file creates trigger {name}")
+    return found
+
+
+def check_writers(db, inv):
+    for table, paths in SQL_WRITERS.items():
+        row = db.execute("SELECT type FROM sqlite_master WHERE name=?", (table,)).fetchone()
+        if row is None or row[0] != ("table" if paths else "view"):
+            raise ValueError(f"SQL_WRITERS expects {table} to be a {'table' if paths else 'view'}, found {row}")
+        for path in sorted(paths):
+            if (table, path) not in inv.written:
+                raise ValueError(f"SQL_WRITERS lists {path} for {table}, which it no longer writes")
+
+
 def build(root, tree, r):
     inv = scan(root)
     inv.commands(tree, root)
@@ -342,14 +446,13 @@ def build(root, tree, r):
     with r.prepared_db(r.seed, in_memory=True) as (uri, _):
         with facts_coc.readonly(uri, r) as db:
             facts_coc.describe(db, inv, root, r)
+            check_writers(db, inv)
             for table, group in (("pulp_events", "pulp"), ("roll_events", "roll")):
-                sql = db.execute("SELECT sql FROM sqlite_master WHERE name=?", (table,)).fetchone()[0]
-                if group == "roll" and "VIEW" in sql.upper():
-                    table = "payments"
-                    sql = db.execute("SELECT sql FROM sqlite_master WHERE name='roll_payment'").fetchone()[0]
-                kinds = re.search(r"\bkind (?:NOT )?IN \(([^)]+)\)", sql, re.I)[1]
-                for key in re.findall("'([^']+)'", kinds):
-                    inv.add("event", group + "." + key, facts_coc.origin(root, table, "kind"))
+                physical, statement, sql = kind_source(db, table)
+                where = (facts_coc.origin(root, physical, "kind") if statement == physical
+                         else statement_origin(root, statement))
+                for key in allowed_kinds(sql, statement):
+                    inv.add("event", group + "." + key, where)
     inv.finish()
     return inv
 

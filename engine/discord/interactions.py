@@ -9,7 +9,7 @@ from functools import partial
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 from engine.storage.connection import get_conn
 from engine.table import actions, contracts
 from engine.table.confirmation import Button
@@ -47,7 +47,9 @@ async def send_public(it, *args, from_private=False, **data):
         channel = getattr(it, "channel", None)
         if hasattr(channel, "send") and str(channel.id) == str(it.channel_id):
             try:
-                return await channel.send(*args, **data)
+                sent = await channel.send(*args, **data)
+                delivery.shown(it)
+                return sent
             except (discord.HTTPException, PermissionError):
                 # The interaction may still publish where the bot cannot send.
                 pass
@@ -236,7 +238,7 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         if result.why:
             prompt = reason(result.why, lang) + "\n" + prompt
         await _answer(it, prompt, Decision(result.confirmation, lang, resume), replace_prompt=bool(confirm))
-    elif result.status == "refused":
+    else:  # "refused", the runner's only other status
         if cancelled:
             body = render("action_cancelled", lang)
         elif confirm and preview is None:

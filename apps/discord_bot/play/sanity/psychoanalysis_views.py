@@ -153,7 +153,7 @@ class PatientPickView(Question, OwnedView):
             return
         values = getattr(self.select, "values", None) or []
         if not values:
-            return
+            return await replies.refuse(interaction, "gone")
         self.used = True
         await self._do(interaction, int(values[0]))
 
