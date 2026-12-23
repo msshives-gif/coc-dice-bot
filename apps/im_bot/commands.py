@@ -174,7 +174,8 @@ def register(bot):
     @app_commands.describe(weapon="The weapon number on your sheet.", sheet=SHEET_HINT)
     @app_commands.autocomplete(weapon=_weapons, sheet=_sheets)
     async def reload_command(interaction, weapon: PositiveID, sheet: PositiveID = None):
-        await _public(interaction, sheet, "reload", section="weapons", row=weapon)
+        await _public(interaction, sheet if sheet is not None else _weapon_sheet(interaction, weapon),
+                      "reload", section="weapons", row=weapon)
 
     @bot.tree.command(name="help", description="Show a private guide to sheets, tests, contests, Fate and wounds.")
     async def help_page(interaction):
@@ -259,15 +260,26 @@ def _wound_sheet(it, critical):
 
 
 async def _weapons(it, current: str):
-    """Weapons with a magazine on the chosen sheet, for /reload (W31)."""
-    sheet = it.namespace.sheet if it.namespace.sheet is not None else _only_sheet(it)
+    """Weapons with a magazine, for /reload (W31): of the chosen sheet, or with none chosen of every sheet the
+    player has, named. Weapon numbers count across sheets, so the number alone finds the sheet (_weapon_sheet)."""
+    sheet = it.namespace.sheet
     with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("SELECT w.weapon_id, w.name, w.loaded, w.magazine, w.spares FROM im_weapons w "
-                          "JOIN characters c USING(character_id) WHERE c.owner=? AND w.character_id=? "
-                          "AND w.magazine IS NOT NULL ORDER BY w.weapon_id", (str(it.user.id), sheet)).fetchall()
-    return [app_commands.Choice(name=f"#{n} · {name} · {'—' if loaded is None else loaded} loaded · {spares} spare"[:100],
+        rows = tx.execute("SELECT w.weapon_id, w.name, w.loaded, w.spares, c.name FROM im_weapons w "
+                          "JOIN characters c USING(character_id) WHERE c.owner=? AND (? IS NULL OR w.character_id=?) "
+                          "AND w.magazine IS NOT NULL ORDER BY w.weapon_id", (str(it.user.id), sheet, sheet)).fetchall()
+    named = len({who for *_, who in rows}) > 1 and sheet is None
+    return [app_commands.Choice(name=(f"#{n} · " + (f"{who} · " if named else "") +
+                                      f"{name} · {'—' if loaded is None else loaded} loaded · {spares} spare")[:100],
                                 value=n)
-            for n, name, loaded, _, spares in rows if current.casefold() in f"{n} {name}".casefold()][:25]
+            for n, name, loaded, spares, who in rows if current.casefold() in f"{n} {who} {name}".casefold()][:25]
+
+
+def _weapon_sheet(it, weapon):
+    """The player's sheet that holds this weapon, so /reload needs no sheet when the number says it."""
+    with get_conn(it.client.db_path) as tx:
+        row = tx.execute("SELECT w.character_id FROM im_weapons w JOIN characters c USING(character_id) "
+                         "WHERE w.weapon_id=? AND c.owner=?", (weapon, str(it.user.id))).fetchone()
+    return row[0] if row else None
 
 
 def wound_commands(bot, db_path):

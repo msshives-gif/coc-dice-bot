@@ -395,7 +395,7 @@ def _modifications(text):
         key = by_name.get(part.casefold())
         if not key:
             raise FormError("gear_modification", name=escape_markdown(part),
-                            listed="; ".join(f"{row['name']} ({row['fits']})" for row in data.values()))
+                            listed="; ".join(f"{row['name']} ({row['fits'].rstrip('.')})" for row in data.values()))
         out.append(key)
     out = list(dict.fromkeys(out))
     for kind in ("sight", "combat"):
@@ -553,7 +553,7 @@ def _check_weapon(call, old, values):
         mod = data["modifications"][key]
         problem = gear.fitting_problem(weapon, base, mod, data)
         if problem and (problem == "type" or not mod["discretion"]):
-            raise FormError("gear_fits", name=escape_markdown(mod["name"]), fits=escape_markdown(mod["fits"]))
+            raise FormError("gear_fits", name=escape_markdown(mod["name"]), fits=escape_markdown(mod["fits"].rstrip(".")))
     load = row["ammunition"]
     if load.startswith(UNKNOWN) or (load in data["weapons"] and not gear.launches(
             data["weapons"].get(row["entry"]), data["weapons"][load], data)):

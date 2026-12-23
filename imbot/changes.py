@@ -12,7 +12,7 @@ from imbot.content import content
 from imbot.payments import balances, lines, other_use, revise, save
 from imbot.sheet import (
     COLUMNS, DETAILS, FACTS, POINTS, SPECIAL, balance, creation_state, derived, fact_text, missing_scores, name_of,
-    read_values, skill_keys, stat_keys, wound_facts,
+    read_values, skill_keys, special_label, stat_keys, wound_facts,
 )
 from imbot.subjects import find_name, specialisation
 from imbot import gear_changes, wound_changes
@@ -246,6 +246,11 @@ def make_change(call, change):
         return other_use(call, content().uses[key], change.data.get("source"))
     if change.kind == "remove" and change.data.get("section") == "special" and not change.fields:
         row = change.data.get("row")
+        found = call.tx.execute("SELECT skill,name,subject FROM im_specialisations WHERE character_id=? "
+                                "AND specialisation_id=?", (call.character, row)).fetchone() if type(row) is int else None
+        if found and not call.confirmed:
+            return Outcome("needs", need=Need(("remove",), render("special_remove_ask", id=row, name=escape_markdown(
+                special_label(*found))), {"row": row}))
         try:
             changes = _special(call, {}, row if type(row) is int and 0 < row < 2**63 else -1)
         except MissingRow:
@@ -352,6 +357,11 @@ def tell(tx, result, viewer, place):
         removed = {item["row"] for item in changes if item["key"] == "skill" and item["new"] is None}
         for row_id in removed:
             output.append(render("sheet_removed", row=row_id))
+        added = {item["row"]: item for item in changes if item["key"] == "skill" and item["old"] is None and item["new"]}
+        for row_id in added:
+            new = {item["key"]: item["new"] for item in changes if item["row"] == row_id}
+            output.append(render("sheet_added", row=row_id, advances=new.get("advances") or 0, name=escape_markdown(
+                special_label(new["skill"], new.get("specialisation") or "", new.get("subject") or ""))))
         changes = [item for item in changes if item["row"] not in removed]
         if kind == "session":
             output.append(render("fate_refilled"))
@@ -365,6 +375,8 @@ def tell(tx, result, viewer, place):
                 output.append(render("sheet_unlisted", row=row_id))
         for change in changes:
             key, value = change["key"], change["new"]
+            if change["row"] in added:
+                continue  # said whole above
             if key == "finished":
                 output.append(render("sheet_finished"))
                 continue

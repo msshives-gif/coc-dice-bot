@@ -198,7 +198,8 @@ def weapon_row(row, stats):
     shown = gear.profile(row, stats, data)
     entry = data["weapons"].get(row["entry"])
     damage = render("gear_damage", written=shown.written,
-                    total="" if shown.damage is None else render("gear_damage_total", total=shown.damage))
+                    total="" if shown.damage is None or not row["bonus"] else render("gear_damage_total",
+                                                                                  total=shown.damage))
     head = " · ".join(part for part in (escape_markdown(skill_text(row)) if row["skill"] else "", damage) if part)
     parts = [head, escape_markdown(shown.range), _mag_text(row, shown)]
     if row["quantity"] != 1:
@@ -221,13 +222,14 @@ def weapon_row(row, stats):
         detail.append(render("gear_part", name=escape_markdown(mod["name"]), note=escape_markdown(mod["note"] or mod["fits"])))
         if gear.fitting_problem(row, gear.profile({**row, "modifications": [], "ammunition": ""}, {}, data).traits, mod, data):
             detail.append(render("gear_fits_gm" if mod["fits"] else "gear_fits_gm_bare", name=escape_markdown(mod["name"]),
-                                 fits=escape_markdown(mod["fits"])))
+                                 fits=escape_markdown(mod["fits"].rstrip("."))))
     if row["modifications"]:
         detail.append(escape_markdown(data["gear_notes"]["fitting"]))
     ammo = data["ammunition"].get(row["ammunition"])
     payload = data["weapons"].get(row["ammunition"])
     if ammo:
-        detail.append(render("gear_part", name=escape_markdown(ammo["name"]), note=escape_markdown(ammo["note"] or "—")))
+        detail.append(render("gear_part", name=escape_markdown(ammo["name"]), note=escape_markdown(ammo["note"]))
+                      if ammo["note"] else render("gear_ammo_loaded", name=escape_markdown(ammo["name"])))
         if not ammo_fits(row, ammo):
             detail.append(render("gear_ammo_unlisted", name=escape_markdown(ammo["name"])))
     elif payload:
@@ -325,7 +327,8 @@ def armour_row(piece):
 
 def item_row(item, counted=True):
     parts = [render("gear_count", count=item["quantity"]) if item["quantity"] != 1 else "",
-             render("gear_each", value=item["encumbrance"]), render("gear_worn_item") if item["worn"] else ""]
+             render("gear_each", value=item["encumbrance"]),
+             render("gear_worn_item", value=gear.item_weight({**item, "quantity": 1})) if item["worn"] else ""]
     if item["adds"]:
         parts.append(render("gear_adds", value=item["adds"]) if counted else render("gear_adds_not", value=item["adds"]))
     entry = armoury()["gear"].get(item["entry"])
@@ -496,7 +499,9 @@ def pick_card(tx, key, entry, character, viewer):
                                 note=escape_markdown(data["qualities"][name]["summary"])))
         if found["table"]:
             lines.append(render("gear_card_table", table=escape_markdown(found["table"])))
-        if found["magazine"] is not None:
+        if found["fires"]:
+            lines.append(render("gear_card_launcher"))
+        elif found["magazine"] is not None:
             lines.append(render("gear_card_recharge" if found["reload"] == "recharge" else "gear_card_loaded"))
         return tuple(lines)
     if key == "armour" and entry in data["armour"]:

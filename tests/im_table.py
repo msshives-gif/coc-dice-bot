@@ -119,7 +119,10 @@ class Table(unittest.TestCase):
                            preview=lambda ctx: actions.preview_input(ctx, writer, ctx.request.expect))
 
     def remove(self, who, row):
-        return self.edit(who, "remove", {"section": "special", "row": row})
+        """Remove a specialisation, confirming the question it asks first (as every row's Remove does)."""
+        data = {"section": "special", "row": row}
+        asked = self.edit(who, "remove", data)
+        return self.edit(who, "remove", data, seal(asked)) if asked.status == "needs" else asked
 
     def start(self, who, face, subject="Spark", contest=None, value=None, now=100, confirm=None,
               req=None, **opts):

@@ -74,18 +74,19 @@ async def weapons(bot):
     assert stale["body"].startswith("Something changed.") and last("im_weapons", "weapon_id", n) is None, stale["body"]
     _, taken = await take(bot, n, "weapons", "pinwheel")
     w = last("im_weapons", "weapon_id", n)
-    assert f"▸ #{w} Pinwheel · Kiting (Tails) · Dam 7 = 7 · Garden · Mag 3/3, 1 spare · Fizz (5), Smudge (Inky)" \
+    assert f"▸ #{w} Pinwheel · Kiting (Tails) · Dam 7 · Garden · Mag 3/3, 1 spare · Fizz (5), Smudge (Inky)" \
         in taken["body"], taken["body"]
     # Glitter Pellets: +3 Damage, Horizon, half the magazine (rounded up), Fizz kept at the higher rating (W36),
     # Smudge gone from this weapon only (W37). The loaded rounds come down to fit, and the answer says so.
     loaded = await form(bot, taken, "Ammunition", "3", "3", "1", "Glitter Pellets", "1")
-    for part in (f"▸ #{w} Pinwheel · Kiting (Tails) · Dam 10 = 10 · Horizon · Mag 2/2, 1 spare · Fizz (5)\n",
+    for part in (f"▸ #{w} Pinwheel · Kiting (Tails) · Dam 10 · Horizon · Mag 2/2, 1 spare · Fizz (5)\n",
                  "Glitter Pellets: Hard to sweep up.", "Rounds loaded came down from 3 to 2 to fit the magazine."):
         assert part in loaded["body"], (part, loaded["body"])
     assert "already full" in whole(await kit.command(bot, "reload", sheet=n, weapon=w))["body"]
     execute(f"UPDATE im_weapons SET loaded=0 WHERE weapon_id={w}")
-    text = await say(bot, n, "reload", weapon=w)
-    assert text.startswith(f"Hazel · Pinwheel (#{w}) reloaded: 2 loaded, 0 spare left."), text
+    # Several sheets, none chosen: the weapon number finds its sheet, as a wound number does for /wound treat.
+    text = whole(await kit.command(bot, "reload", weapon=w))
+    assert text["body"].startswith(f"Hazel · Pinwheel (#{w}) reloaded: 2 loaded, 0 spare left."), text
     # p. 137: a multiplied magazine takes that many spares to fill.
     execute(f"UPDATE im_weapons SET loaded=0, spares=2, modifications='spare-spring' WHERE weapon_id={w}")
     assert "has 2 spare magazines; filling it takes 3" in whole(await kit.command(bot, "reload", sheet=n, weapon=w))["body"]
@@ -93,7 +94,7 @@ async def weapons(bot):
     assert "reloaded: 5 loaded, 0 spare left" in await say(bot, n, "reload", weapon=w)
     execute(f"UPDATE im_weapons SET modifications='', loaded=2 WHERE weapon_id={w}")
     it = kit.message(bot)
-    it.namespace = kit.SimpleNamespace(sheet=n)
+    it.namespace = kit.SimpleNamespace(sheet=None)
     assert [c.name for c in await kit.commands._weapons(it, "pin")] == [f"#{w} · Pinwheel · 2 loaded · 0 spare"]
     # Switched off, the type's powered trait goes (W32).
     off = await press(bot, await kit.choose(bot, loaded, w), "Switch off")
@@ -102,7 +103,8 @@ async def weapons(bot):
     kit.roll(6)
     rolled = await press(bot, off, "Roll Confetti")
     assert "Pinwheel (#%d) · Confetti · rolled 6" % w in rolled["posted"] and "Gold paper" in rolled["posted"], rolled
-    assert "Rolled: Confetti 6: Gold. Type what it changes under Edit." in rolled["body"]
+    assert "Rolled: Confetti 6: Gold. Type what it changes under Traits and fittings (traits, qualities) or Edit " \
+        "(Damage, range)." in rolled["body"], rolled["body"]
     again = await press(bot, off, "Roll Confetti")
     assert "Roll Confetti" not in str(rolled["view"].children) and again["body"].startswith("Something changed."), again
     assert one(f"SELECT rolled FROM im_weapons WHERE weapon_id={w}") == "Confetti 6: Gold"  # rolled once
@@ -118,7 +120,7 @@ async def weapons(bot):
         "Check the trait Wobbly: unknown trait.")
     # p. 137: a fitting the weapon cannot take is refused with what it fits; one the GM may allow is kept, flagged.
     refused = await form(bot, added, "Traits and fittings", "", "", "Brass Funnel", "0", "")
-    assert "Brass Funnel does not fit this weapon. It fits: Anything with a spout." in refused["body"], refused["body"]
+    assert "It fits: Anything with a spout. Nothing on this form was saved." in refused["body"], refused["body"]
     assert "can be given only once" in (await form(bot, added, "Traits and fittings", "", "Feathered, feathered", "", "0", ""))["body"]
     fitted = await form(bot, added, "Traits and fittings", "fizz (2), sticky", "gilded, Gilded", "Hat Pin", "0", "")
     for part in (f"▸ #{u} Umbrella · Kiting (Tails) · Dam 2+TiB = 7 · Fizz (5), Sticky\n+4 SL on tests with it.",
@@ -139,7 +141,7 @@ async def weapons(bot):
     # and the weight its table prints already counts it (W30). Its usual ammunition comes loaded (W42).
     _, kazoo = await take(bot, n, "weapons", "kazoo")
     z = last("im_weapons", "weapon_id", n)
-    for part in (f"▸ #{z} Kazoo · Kiting (Tails) · Dam 5 = 5 · Horizon · Mag 2/2, 0 spare", "Feathered: Lighter",
+    for part in (f"▸ #{z} Kazoo · Kiting (Tails) · Dam 5 · Horizon · Mag 2/2, 0 spare", "Feathered: Lighter",
                  "Encumbrance 3", "Glitter Pellets: Hard to sweep up."):
         assert part in kazoo["body"], (part, kazoo["body"])
     assert "Mark recharged" in str(kazoo["view"].children)
@@ -148,8 +150,13 @@ async def weapons(bot):
     pop = await press(bot, kazoo, "Roll Fizzles")
     assert f"Kazoo (#{z}) · Fizzles · rolled 3\n**Pop**\nOne big pop." in pop["posted"] and "Edit" not in pop["posted"], pop
     assert "Roll Fizzles" in str(pop["view"].children) and one(f"SELECT rolled FROM im_weapons WHERE weapon_id={z}") == ""
+    ammunition = await press(bot, pop, "Ammunition")
+    assert ammunition.children[4].description == "How many of this weapon you carry. Each one counts towards Encumbrance."
+    plain = whole(await submit(bot, ammunition, "2", "2", "0", "Plain Pellets", "1"))
+    assert "Loaded: Plain Pellets." in plain["body"] and ": —" not in plain["body"], plain["body"]
     # p. 130: a launcher fires what it is loaded with; that item's Damage and traits, the launcher's range.
-    _, sling = await take(bot, n, "weapons", "catapult")
+    sling_card, sling = await take(bot, n, "weapons", "catapult")
+    assert "It fires a grenade or missile: choose which" in sling_card["body"] and "Taken loaded" not in sling_card["body"]
     c = last("im_weapons", "weapon_id", n)
     assert "It fires what it is loaded with" in sling["body"]
     typo = (await form(bot, sling, "Ammunition", "2", "2", "0", "Sodda Bottle", "1"))["body"]
@@ -184,6 +191,7 @@ async def load(bot):
     assert "The load no longer holds Damp; it stays for its other cause." in bags["posted"], bags
     _, bags = await take(bot, n, "gear", "satchel")
     assert "but only one worn bag counts" in bags["body"], bags["body"]  # W44
+    assert "Enc 2 each · worn, counts 1 each" in bags["body"], bags["body"]  # p. 122
     light = await kettle(bags, "2")
     assert "Condition removed: Inky (Speckled)" in light["posted"], light
     # A score edit moves the limit, and the table sees what that does. Inky was added by hand, with no source: the
@@ -255,11 +263,15 @@ async def specialisations(bot):
     added = await form(bot, section, "Add a specialisation", "Kiting", "Tails", "", "3")
     row = one(f"SELECT specialisation_id FROM im_specialisations WHERE character_id={n}")
     assert f"▸ #{row} Kiting (Tails) · 55 (Kiting 40 + 3 × 5)" in added["body"], added["body"]
+    assert f"Added specialisation #{row}: Kiting (Tails), advances 3." in added["body"], added["body"]
     edit = await press(bot, added, "Edit")
     assert edit.children[3].description == "0–4. Clear it for zero."  # the form is filled in: clearing means zero
     edited = whole(await submit(bot, edit, "Kiting", "Tails", "", "1"))
     assert f"▸ #{row} Kiting (Tails) · 45" in edited["body"], edited["body"]
-    gone = await press(bot, edited, "Remove")
+    # Remove asks first, as a weapon's, a condition's or a Critical Wound's does.
+    ask = await press(bot, edited, "Remove")
+    assert ask["body"].startswith(f"Remove specialisation #{row} Kiting (Tails)?"), ask["body"]
+    gone = whole(await kit.press(bot, ask, "Confirm"))
     assert "Removed specialisation #%d." % row in gone["body"] and "No specialisations." in gone["body"], gone["body"]
 
 

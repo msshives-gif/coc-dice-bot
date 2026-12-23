@@ -765,6 +765,23 @@
       "cost": 4,
       "availability": "Unheard-of",
       "note": "Hard to sweep up."
+    },
+    {
+      "id": "plain-pellets",
+      "name": "Plain Pellets",
+      "damage": 0,
+      "range": "",
+      "magazine": "",
+      "traits": [],
+      "removes": [],
+      "types": [
+        "Clockwork"
+      ],
+      "excludes": [],
+      "needs": "",
+      "cost": 1,
+      "availability": "",
+      "note": ""
     }
   ],
   "modifications": [

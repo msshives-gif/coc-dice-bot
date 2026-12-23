@@ -129,12 +129,14 @@ condition, a range for one that takes a range. Use `null` where the book prints 
   while switched on, and is switched on when taken (W32).
 - `/reload` (or Reload on the row) fills the magazine and uses as many spares as one fill takes (more for an
   enlarged magazine); it refuses a full magazine, a weapon with no magazine, and one without enough spares (W31).
-  A weapon that recharges has **Mark recharged** instead.
+  A weapon that recharges has **Mark recharged** instead. Weapon numbers count across all sheets, so the number
+  alone finds the sheet; with no sheet chosen, the suggestions come from every sheet.
 - A modification the weapon cannot take is refused and nothing on the form is saved; where the fit is the GM's
   call, the row says it is not listed and to keep it only if the GM allows it. The fitting note shows beside it.
 - **Roll** on a weapon with an item table posts the roll. A table rolled once keeps the result on the row; a
   second press is refused, and **Clear the roll** (posted) lets it be rolled again when the GM allows. A table
-  rolled for each use or target is posted every time and nothing is kept.
+  rolled for each use or target is posted every time and nothing is kept. What a result changes is typed under
+  **Traits and fittings** (traits, qualities) or **Edit** (Damage, range).
 - The Armour page gives each hit location the highest piece worn there plus one piece that adds to others
   (W15). Losses to the `rend` role's trait are typed per location under **Fittings and damage**; a piece that adds to others can be
   marked as worn over the rest, so the GM knows which one that trait lowers first (W16). Shields show their braced
@@ -149,7 +151,7 @@ condition, a range for one that takes a range. Use `null` where the book prints 
   the load comes down the bot takes away only what the load alone added and nothing has touched since; a
   condition that was there before, or was gained again, raised or edited meanwhile, stays. With a score
   behind the limit blank, the page says which, and the load's conditions stay until it can be worked out.
-- Specialisations have their own page: add one, select it to edit or remove it.
+- Specialisations have their own page: add one, select it to edit or remove it; removing one asks first.
 
 ## Wounds at the table
 
