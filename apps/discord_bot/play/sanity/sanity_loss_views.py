@@ -11,7 +11,7 @@ from apps.discord_bot.play.sanity.bout_gate import ask_bout, bout_running
 from apps.discord_bot.play.sanity.sanity_reduce_views import ReduceView
 from engine.discord import announcer, replies
 from engine.text import limits
-from apps.discord_bot.posts.questions import QuestionModal
+from apps.discord_bot.posts.questions import QuestionModal, Receipt
 
 from cocbot.campaigns import sanity_loss as SL
 from cocbot.campaigns.sanity_bouts import end_bout
@@ -64,7 +64,7 @@ def loss_notice(conn, db_path, keeper_id, roll_id, lang):
     try:
         SL.check_press(conn, keeper_id, roll_id)
     except SL.AlreadyApplied as exc:
-        return _already(exc.loss, lang, db_path)
+        return Receipt(_already(exc.loss, lang, db_path))
     except CharacterError as exc:
         if getattr(exc.args[0], "code", None) in ("rs3_expired", "fx13z_bout_still_closed"):
             return localize(exc.args[0], lang)

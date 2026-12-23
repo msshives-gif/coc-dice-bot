@@ -125,6 +125,27 @@ def refusal(svc, cid, inv, action, prior, condition, source):
     return None
 
 
+def _day_count(svc, cid, inv, join, earlier):
+    """The two counts a Keeper weighs after a return (the counting itself is sanity_day's): what the bot counts
+    against from the join line on, and the threshold of the whole game day (from the campaign's day marker, with what
+    was lost of it already). Without a recorded start for the day, the previous count's start, called that."""
+    db, iid, name = svc.conn, inv.id, inv.name
+    now = day.day_state(db, cid, iid)
+    if not now.threshold:
+        return None
+    held = any(m.bot_key == day.INDEFINITE for m in svc.conditions(cid, iid))
+    count = Msg("rejoin_count_held" if held else "rejoin_count_marks", name=name, now=now.start_san,
+                now_fifth=now.threshold)
+    whole = day.first_count(db, cid, iid, join)
+    if whole is None or not whole.threshold:
+        first = Msg("rejoin_previous_count", start=earlier.start_san, fifth=earlier.threshold)
+    elif whole.lost:
+        first = Msg("rejoin_first_count_lost", start=whole.start_san, fifth=whole.threshold, day_lost=whole.lost)
+    else:
+        first = Msg("rejoin_first_count", start=whole.start_san, fifth=whole.threshold)
+    return dict(count=count, first=first)
+
+
 def offers(svc, cid, inv, actor, join, previous):
     """The rejoin questions (one per prompt a Keeper can ask again) and the lines for the rest."""
     if not previous:
@@ -165,10 +186,13 @@ def offers(svc, cid, inv, actor, join, previous):
         start = rolled if start is None else start
         return start, battered_to(start, inv.hp or 0)
 
-    if earlier.lost and earlier.threshold:
-        say("rejoin_day", name=name, lost=earlier.lost, start=earlier.start_san, fifth=earlier.threshold)
-    elif earlier.threshold and earlier.start_san != inv.san:
-        say("rejoin_start", name=name, now=inv.san, start=earlier.start_san, fifth=earlier.threshold)
+    if earlier.threshold and (earlier.lost or earlier.start_san != inv.san):
+        count = _day_count(svc, cid, inv, join, earlier)
+        if count:
+            if earlier.lost:
+                say("rejoin_day", lost=earlier.lost, **count)
+            else:
+                say("rejoin_start", **count)
     if running:
         say("rejoin_running")
     if int_loss:
@@ -219,7 +243,8 @@ def offers(svc, cid, inv, actor, join, previous):
         before = next((k for k in before if k in old), None) if isinstance(before, list) else before
         mark = marks.get(before)
         if kind in ASK:
-            if kind == "fatal.rule":
+            # The prompt for a retired mark is closed (its snapshot kept for the re-offer): a press on it says so.
+            if kind == "fatal.rule" or before in old:
                 close(q)
             if mark:
                 ask("avoid" if data.get("dead") else ASK[kind], q, mark)

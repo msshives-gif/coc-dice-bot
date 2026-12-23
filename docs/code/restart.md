@@ -67,8 +67,8 @@ limits are ages read from the database.
 |---|---|---|
 | Luck, Push, the skill tick, an opposed roll's answer and Luck, Reduce with Luck, after-roll talents | 30 minutes from the roll | `cocbot/rolls/rules.py::LUCK_WINDOW_SECONDS` (also `cocbot/rolls/opposed.py::OPPOSED_WINDOW_SECONDS`, `cocbot/rolls/improvement.py::TICK_WINDOW_SECONDS`, `cocbot/campaigns/sanity_loss.py::WINDOW_SECONDS`) |
 | The damage post's view (Armour, Apply) | 30 minutes | `apps/discord_bot/play/combat/combat_views.py::DAMAGE_WINDOW` |
-| Damage in the Console's waiting list | From the original question, 2 hours if untouched or 24 hours if partly applied | `cocbot/campaigns/questions.py::_damage_waiting` |
-| Opposed rolls, failed pushes, failed Sanity rolls and successful Sanity rolls awaiting loss | 30 minutes from the roll | `cocbot/campaigns/questions.py::_roll_reminders` |
+| Damage in the Console's waiting list | From the original question, 2 hours if untouched or 24 hours if partly applied | `cocbot/campaigns/waiting.py::_damage_waiting` |
+| Opposed rolls, failed pushes, failed Sanity rolls and successful Sanity rolls awaiting loss | 30 minutes from the roll | `cocbot/campaigns/waiting.py::_roll_reminders` |
 | Weapon pick, Reload and shotgun questions (memory only) | 10 minutes | `apps/discord_bot/play/combat/weapon_pick_views.py::PICK_WINDOW`, `apps/discord_bot/play/combat/ammo_views.py::WINDOW` |
 | Private panels and their forms | 15 minutes (a Discord interaction token's life) | `apps/discord_bot/posts/panels.py::PANEL_TIMEOUT` |
 | A development phase's post | 12 hours | `apps/discord_bot/play/rolls/improvement_views.py::DEVELOPMENT_WINDOW_SECONDS` |
@@ -423,7 +423,7 @@ posted (`recover_post`), and its own questions (step 1), nothing else.
 
 ### The Keeper Console's waiting list
 
-`cocbot/campaigns/questions.py::keeper_waiting` builds **Waiting on you** in `/keeper panel` and on one
+`cocbot/campaigns/waiting.py::keeper_waiting` builds **Waiting on you** in `/keeper panel` and on one
 investigator's page (`apps/discord_bot/keeper/roster_views.py::render_roster`,
 `apps/discord_bot/keeper/keeper_views.py::render_detail`), so a Keeper can find what is open after a restart without
 pressing anything. It reads the database only and never rebuilds a view. The list includes
@@ -441,7 +441,7 @@ pressing anything. It reads the database only and never rebuilds a view. The lis
 
 `cocbot/ui/keeper_text.py::waiting_text` names each item with the text key `wl_` plus the kind with dots
 turned into underscores. There is no fallback: a kind in the list without its `wl_` key raises and breaks the
-panel. `cocbot/campaigns/questions.py::WaitingQuestion.player_roll` puts player rolls (`con.*`, `int`, `party`,
+panel. `cocbot/campaigns/waiting.py::WaitingQuestion.player_roll` puts player rolls (`con.*`, `int`, `party`,
 `week`, `develop`, `preview`) in a group of their own. `can_reopen` controls whether the Keeper sees
 `/rolls roll:N` or just the channel and roll number. Ending a fight and choosing a damage target
 remain possible after the roller leaves.
@@ -561,7 +561,7 @@ id names. A new id of that sort needs its branch in `reply` and a row in [stored
 6. If the audience is `keeper`, `either` or `member`, add the text key `wl_<kind with _ for .>` in English and
    Chinese to `cocbot/catalogue.py`. A player roll also goes in `WaitingQuestion.player_roll`. If the Keeper's part
    can end while a player's button stays open, add the rule to
-   `cocbot/campaigns/questions.py::_keeper_offer`.
+   `cocbot/campaigns/waiting.py::_keeper_offer`.
 7. Add the kind to the table above and to [stored names](stored-names.md).
 
 **How to test it.** Write a test for the restart path when the button guards something later work could

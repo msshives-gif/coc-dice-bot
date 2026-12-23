@@ -62,6 +62,9 @@ def open_tree(root, install):
     r.preferences = importlib.import_module("engine.text.preferences")
     r.neutral = importlib.import_module("engine.text.neutral")
     r.questions_store = importlib.import_module("cocbot.campaigns.questions")
+    # The waiting list left questions.py for waiting.py; an older tree still has it in questions.py.
+    r.waiting_store = (importlib.import_module("cocbot.campaigns.waiting")
+                       if importlib.util.find_spec("cocbot.campaigns.waiting") else r.questions_store)
     r.day = importlib.import_module("cocbot.campaigns.sanity_day")
     r.horrors = importlib.import_module("cocbot.campaigns.sanity_used")
     r.tough = importlib.import_module("cocbot.pulp.tough_guy")

@@ -148,8 +148,10 @@ def build_sheet_text(
             False,
         ),
     ]
-    if inv.skills:
-        items = sorted(inv.skills.items(), key=lambda kv: skill_names.get(kv[0], kv[0]).lower())
+    # Cthulhu Mythos at 0 is its base, not a trained skill, whatever wrote the 0 (a give-back, a hand edit, a sheet).
+    trained = {k: v for k, v in inv.skills.items() if not (k == "cthulhu_mythos" and not v)}
+    if trained:
+        items = sorted(trained.items(), key=lambda kv: skill_names.get(kv[0], kv[0]).lower())
         lines = [f"{skill_names.get(k, k)} **{v}**" for k, v in items]
         parts = _chunks(lines, 1000)        # every skill reachable: the rest in continuation fields
         fields.append((f"Trained skills ({len(lines)})", parts[0], False))
@@ -224,29 +226,34 @@ def _list_line(inv: Investigator, active_id: Optional[int]) -> str:
 
 
 def selection_summary(server: Optional[Investigator], default: Optional[Investigator], in_guild: bool,
-                      *, campaign_lang: Optional[str] = None) -> str:
+                      *, campaign_lang: Optional[str] = None, lang: str = "en") -> str:
     """Explain which investigator /check uses here and why.
 
     A server-specific selection overrides the default; the default (set with
     ``everywhere:True``) applies wherever there is no server selection.
+    campaign_lang: said in a campaign's channel, where the campaign hero is used: every selection that is set, with
+    where it applies (outside campaign channels) and how to change it, even when it names the campaign hero.
     """
-    if campaign_lang:  # A campaign hero already has the star. Label the selections by scope.
+    if campaign_lang:
         lines = []
         if server:
-            lines.append(render("sheet_selected_server", campaign_lang, name=server.name))
-        if default and (not server or default.id != server.id):
-            lines.append(render("sheet_selected_default", campaign_lang, name=default.name))
+            lines.append(render("sheet_elsewhere_server", campaign_lang, name=server.name))
+        if default:
+            lines.append(render("sheet_other_servers_default" if server else "sheet_elsewhere_default",
+                                campaign_lang, name=default.name))
         return "\n".join(lines)
     if not in_guild:
-        return f"**Default (everywhere):** {default.name if default else 'none — use `/character select`'}"
+        if default is None:
+            return render("sheet_summary_dm_none", lang)
+        return render("sheet_summary_dm", lang, name=default.name)
     if server is not None:
-        lines = [f"**Active here:** {server.name} — chosen for this server (overrides your default)"]
+        lines = [render("sheet_summary_server", lang, name=server.name)]
         if default is not None and default.id != server.id:
-            lines.append(f"Default elsewhere: {default.name} · `/character unselect` to use it here")
+            lines.append(render("sheet_summary_default_elsewhere", lang, name=default.name))
         return "\n".join(lines)
     if default is not None:
-        return f"**Active here:** {default.name} — your default (no server-specific choice)"
-    return "**Active here:** none — use `/character select`"
+        return render("sheet_summary_default", lang, name=default.name)
+    return render("sheet_summary_none", lang)
 
 
 def build_list_page(

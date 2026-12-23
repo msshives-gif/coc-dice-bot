@@ -327,6 +327,9 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
             set_language(conn, VISITOR, "both")
         guides = {actor: (await self._help(actor))[1] for actor in (ALICE, KEEPER, BOB, ASSISTANT, VISITOR)}
         self.assertIn("**Checks and dice**", guides[ALICE])
+        # hidden:True in a campaign's channels is refused, and the guide says so with the refusal's way round it
+        self.assertIn("While your investigator plays in a campaign, you cannot roll hidden in its channels: ask the "
+                      "Keeper to link a private channel", guides[ALICE])
         self.assertNotIn("/keeper panel", guides[ALICE])
         self.assertIn("**Keeper's tools**", guides[KEEPER])
         self.assertIn("**检定与掷骰**", guides[BOB])

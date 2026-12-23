@@ -16,7 +16,7 @@ from discord.ext import commands
 
 from apps.discord_bot.posts.panels import Ctx, ctx_for, service
 from apps.discord_bot.sheet.collection_views import ConfirmDeleteView, delete_warning, render_collection
-from apps.discord_bot.sheet.editor_views import BioModal, render_panel, selection_notice
+from apps.discord_bot.sheet.editor_views import BioModal, check_line, render_panel, selection_notice
 from cocbot.characters import journal
 from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError
@@ -219,12 +219,11 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         ctx = self.ctx(interaction)
         with service(ctx) as svc:
             existed = svc.clear_selection(interaction.user.id, interaction.guild_id, everywhere=everywhere)
-            now = roller_investigator(svc.conn, ctx.owner_id, ctx.guild_id, ctx.channel_id)
+            check = check_line(svc.conn, ctx)
         if everywhere or ctx.guild_id is None:
             key = "sheet_cleared_default" if existed else "sheet_no_default"
         else:
             key = "sheet_cleared_server" if existed else "sheet_no_server_choice"
-        check = render("sheet_check_here", ctx.lang, name=now.name) if now else render("sheet_check_base", ctx.lang)
         await replies.private(interaction, render(key, ctx.lang) + " " + check)
 
     @announcer.command(name="skill", description="Set a trained skill value on an investigator")

@@ -43,7 +43,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
 
     def test_refused_prompt_leaves_the_previous_post_answerable(self):
         import discord
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         from engine.text.preferences import set_language
         set_language(self.reader, KEEPER, "both")
         panel = self.readout("SAN")
@@ -82,7 +82,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
 
     def test_warning_corrects_posted_and_keeps_the_questions(self):
         import discord
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         for status, text in ((403, "Could not post"), (503, "it may already be saved")):
             with self.subTest(status=status):
                 press = play.it(KEEPER, TABLE)
@@ -122,7 +122,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         from unittest.mock import patch
         from tests.test_buttons_after_restart import BOT
         from apps.discord_bot.recovery.question_recovery import recover
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         press = play.it(KEEPER, TABLE)
         press.edit_original_response = AsyncMock()
         msg = Message()
@@ -157,7 +157,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
     def test_failure_before_the_part_with_roll_is_not_listed(self):
         import discord
         from unittest.mock import patch
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         panel = self.readout("SAN")
         panel.loss = "0/2"
         press = play.it(KEEPER, TABLE)

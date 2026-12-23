@@ -5,7 +5,7 @@ from threading import Barrier
 import pytest
 
 from cocbot import bug_reports
-from cocbot.campaigns import questions
+from cocbot.campaigns import questions, waiting
 from engine.errors import InvalidState
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -25,7 +25,7 @@ def test_two_copies_share_one_answer_and_one_successor():
             ):
                 questions.ask(tx, kind, {"data": {"group": key, "readout": {"label": "B"}}}, audience,
                               campaign=cid, investigator=hero, user=user, channel=TABLE, message=message)
-        items = questions.keeper_waiting(db, cid, keeper=KEEPER)
+        items = waiting.keeper_waiting(db, cid, keeper=KEEPER)
         assert [w.message_id for w in items if w.player_roll] == ["61", "63"]
         assert [w.message_id for w in items if not w.player_roll] == ["62", "64"]
 

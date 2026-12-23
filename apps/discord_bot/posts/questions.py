@@ -171,6 +171,11 @@ def posted(view, msg):
                                     getattr(getattr(msg, "channel", None), "id", None))
 
 
+class Receipt(str):
+    """A line that says what a press already did, or which command does it now: an answer, not a refusal. An old
+    control's reply (apps/discord_bot/recovery/dead_buttons.py) marks every refusal and none of these."""
+
+
 class QuestionView(Question, announcer.View):
     pass
 

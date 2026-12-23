@@ -12,7 +12,7 @@ from apps.discord_bot.keeper.console_panels import ROSTER_COLOR, with_waiting, c
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
 from apps.discord_bot.campaigns.rejoin import announce_join
 from apps.discord_bot.posts.questions import Question
-from cocbot.campaigns.questions import keeper_waiting
+from cocbot.campaigns.waiting import keeper_waiting
 from cocbot.campaigns.records import RESOURCES, resource_max, resource_value
 from cocbot.campaigns.roster import RosterEntry
 from engine.errors import CharacterError, InvalidState, NotFound

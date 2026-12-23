@@ -145,6 +145,30 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         self.assertIn("involuntary action", reminder)
         self.assertNotIn("/rolls", reminder)
 
+    def test_a_reverted_loss_is_no_involuntary_action_on_the_console(self):
+        """A failed SAN roll's loss reverted: the row no longer asks for an involuntary action but says the loss was
+        reverted and the roll still failed. It stays while the loss can be entered again, including while the entry
+        waits on a bout decision (entered again during a running bout), and goes once it cannot."""
+        from cocbot.campaigns.service import CampaignService
+        original = self.check(80)
+        self.enter(original, "3")
+        event = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='san'")[0][0]
+        with self.conn() as c:
+            CampaignService(c).revert(KEEPER, self.cid, event)
+        reminder = self.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
+        self.assertNotIn("involuntary action", reminder)
+        self.assertIn("Sanity loss reverted: enter it again, or leave it. The SAN roll still failed.", reminder)
+        self.assertIn(f"/rolls roll:{original.roll_id}", reminder)
+        with patch.object(sanity_loss, "WINDOW_SECONDS", -1):
+            reminder = self.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
+        self.assertNotIn("Sanity loss reverted", reminder)
+        self.assertNotIn("involuntary action", reminder)
+        with self.conn() as c:
+            record_bout(c, KEEPER, self.cid, self.ada_id, "bout_real_time", "Rage")
+        self.assertIn("over_button", dir(self.enter(original, "2")[0][2]["view"]))      # the bout question waits
+        reminder = self.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
+        self.assertIn("Sanity loss reverted", reminder)
+
     def test_one_loss_decision_per_roll_during_a_bout(self):
         call = self.adjust(san="-6")
         play.feed(3, 2, 7)
@@ -404,7 +428,7 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
 
     def test_two_channels_share_one_int_reminder(self):
         from cocbot.campaigns.service import CampaignService
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         CampaignService(self.reader).link_channel(KEEPER, self.cid, play.LOUNGE, play.GUILD)
         old = []
         view = self.undo_reduction(11, after=lambda b: old.append(b.int_button), channel=play.LOUNGE)

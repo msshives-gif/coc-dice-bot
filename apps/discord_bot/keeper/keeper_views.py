@@ -25,7 +25,8 @@ from cocbot.campaigns import questions as store
 from engine.rolling.adjust import parse_adjust
 from cocbot.campaigns.hits import loss
 from cocbot.campaigns.keeper_sheet import change_snapshot, keeper_change
-from cocbot.campaigns.questions import absolute_values, keeper_waiting
+from cocbot.campaigns.questions import absolute_values
+from cocbot.campaigns.waiting import keeper_waiting
 from cocbot.campaigns.quick_adjust import refuse_if_changed, keeper_adjust
 from cocbot.campaigns.sanity_day import day_line
 from cocbot.campaigns.sanity_used import tally_line

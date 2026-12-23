@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import List, Mapping, Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek
-from cocbot.campaigns.questions import WaitingQuestion
+from cocbot.campaigns.waiting import WaitingQuestion
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.records import RESOURCES, Event, ResourceChange, resource_max, resource_value
 from cocbot.campaigns.roster import RosterEntry

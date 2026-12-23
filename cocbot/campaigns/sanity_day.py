@@ -188,6 +188,18 @@ def _read_day(conn, campaign_id, investigator_id, start, end, number):
     return DayState(number, start, start_san, max(0, lost - back))
 
 
+def first_count(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, before: int) -> Optional[DayState]:
+    """The participant's Sanity over this whole game day up to event ``before``, across returns: read from the
+    campaign's day marker, not from the latest join (its start_san is the first Sanity recorded today, its lost what
+    was lost since). None when there is no day marker or no Sanity change recorded since it: no start is known."""
+    day_event, number = current_day(conn, campaign_id)
+    if not day_event or not conn.execute(
+            f"SELECT 1 FROM campaign_score_history e WHERE campaign_id=? AND investigator_id=? AND {_SAN_CHANGE} "
+            "AND event_id>? AND event_id<?", (int(campaign_id), int(investigator_id), day_event, int(before))).fetchone():
+        return None
+    return _read_day(conn, campaign_id, investigator_id, day_event, int(before), number)
+
+
 def day_line(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, lang: str) -> str:
     """'Sanity lost today: 7 · indefinite insanity at 9 (a fifth of 45)' for the sheets and the Console."""
     st = day_state(conn, campaign_id, investigator_id)

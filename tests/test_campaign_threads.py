@@ -162,7 +162,7 @@ class ThreadTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT channel_id,campaign_id FROM rolls"), [(str(SCENE), self.cid)])
 
     def test_party_reminder_follows_the_prompts_effective_link(self):
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         svc = CampaignService(self.reader)
         panel = self.keeper_cmd("party", self.scene(KEEPER), "SAN")[2]["view"]
         panel.loss, panel.picked = "0/2", [self.ada_id]

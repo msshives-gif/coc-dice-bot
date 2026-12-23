@@ -173,8 +173,8 @@ class DiscordLayerTests(unittest.TestCase):
         it = fake_interaction(ALICE)
         self.arun(self.sub("select").callback(self.cog, it, "Bram", True))
         msg = it.response.calls[0][1][0]
-        self.assertIn("default everywhere", msg)
-        self.assertIn("still applies here", msg)
+        self.assertIn("is your default: outside campaign channels, your rolls use it in DMs", msg)
+        self.assertIn("still applies in this server", msg)
         _, _, kwargs = self.check(ALICE, "listen")
         self.assertIn("Ada", kwargs["embed"].footer.text)
 

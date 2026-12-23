@@ -12,7 +12,7 @@ if __name__ == "__main__":
     sys.modules["dotenv"] = None  # Offline inspection never needs bot credentials.
 
 import cocbot
-from cocbot.campaigns.questions import _payments
+from cocbot.campaigns.waiting import _payments
 from engine.text.i18n import stored_time
 
 

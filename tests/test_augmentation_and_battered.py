@@ -139,6 +139,22 @@ class BatteredTests(rs.KeeperAdjustBase):
             again = reopened_battered(self.reader, self.db, event, "en")
         self.assertIn("HP 12 → 8", self.press(again.apply_button))
 
+    def test_battered_for_a_reverted_insanity_names_no_command_that_would_judge_a_hit(self):
+        """The loss behind the insanity reverted, then Apply: nothing changes, and the refusal does not send the Keeper
+        to /keeper adjust, which would judge the halving as a hit."""
+        from cocbot.campaigns.service import CampaignService
+        self.put(hp=16, san=45)
+        self.kadjust(san="-9")
+        loss = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='san'")[0][0]
+        view = self.table("bout_summary", 3, 6, inv="Ada")
+        CampaignService(self.reader).revert(KEEPER, self.cid, loss)
+        said = self.press(view.apply_button)
+        self.assertIn("no longer held by **Ada**", said)
+        self.assertNotIn("enter it with `/keeper adjust`", said)
+        self.assertIn("it is not a hit", said)
+        self.assertIn("could trigger a wound or a CON roll", said)      # possible, not certain: -8 of 16 is no wound
+        self.assertEqual(self.values()[0], 16)
+
     def test_battered_halves_the_hit_points_at_the_roll_and_never_takes_the_last(self):
         """Rolled at 15, 6 lost before Apply: 9 -> 7 (half of 15). Rolled at 1: nothing taken."""
         self.put(hp=15)

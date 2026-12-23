@@ -104,9 +104,11 @@ class DeadButtonTests(unittest.TestCase):
         self.assertEqual(("edit", {"view": None}), calls[0])                    # the dead buttons go
         self.assertEqual("followup", calls[1][0])
         self.assertIn("restart", calls[1][1])
-        self.assertIn("/rolls roll:", calls[1][1])
+        # The post shows no roll footer (a random id, no embed): no roll is known, so neither a number nor
+        # "don't reroll" is given, only where to look.
+        self.assertIn("look in `/rolls`", calls[1][1])
         self.assertNotIn("/check", calls[1][1])
-        self.assertIn("don’t reroll", calls[1][1])
+        self.assertIn("no longer works", calls[1][1])
         self.assertNotIn("/keeper", calls[1][1])
         self.assertEqual(2, len(calls))
 

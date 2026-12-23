@@ -45,7 +45,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         return i
 
     def test_keeper_sees_the_players_unsettled_cost_through_con(self):
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
 
         def waiting():
             return [q.roll_id for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)]
@@ -68,7 +68,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
 
     def test_expired_pay_explains_the_manual_charge_in_both_recovery_paths(self):
         from apps.discord_bot.recovery.question_recovery import recover
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         view = self.check("Divination", 30)
         self.advance_clock()
         self.assertFalse(keeper_waiting(self.reader, self.cid, keeper=KEEPER))
@@ -83,7 +83,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
 
     def test_no_psychic_debt_or_manual_charge_for_a_dead_hero(self):
         from apps.discord_bot.recovery.question_recovery import recover
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         view = self.check("Divination", 30)
         self.kadjust(hp="-25")
         self.assertNotIn("psychic", [q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)])

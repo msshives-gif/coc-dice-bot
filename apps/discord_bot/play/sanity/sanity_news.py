@@ -139,8 +139,12 @@ def withdrawn_lines(settled: Optional[Settled], lang: str) -> List[str]:
         else:
             out.append(render("s2_still_held_none", lang, name=name, day=st.day, lost=st.lost, labels=labels))
     if settled.earlier is not None:                 # an earlier day's marks are the Keeper's
-        code = ("fx2_earlier_day_zero" if getattr(settled, "san_zero", False) else
-                "fx_y_earlier_day" if settled.held else "fx_y_earlier_day_none")
+        # The same game day: the change was before the hero's latest return, which started the day's count again.
+        # A reduction, or its give-back reverted, is made after the return: the line dates the original loss.
+        stem = "sanity_loss_before_return" if getattr(settled, "of_loss", False) else "sanity_revert_before_return"
+        codes = ((stem + "_zero", stem, stem + "_none")
+                 if settled.earlier == st.day else ("fx2_earlier_day_zero", "fx_y_earlier_day", "fx_y_earlier_day_none"))
+        code = codes[0] if getattr(settled, "san_zero", False) else codes[1] if settled.held else codes[2]
         out.append(render(code, lang, then=settled.earlier, day=st.day, name=name))
     return out
 

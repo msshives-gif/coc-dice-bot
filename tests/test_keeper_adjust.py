@@ -573,6 +573,7 @@ class RecordTests(KeeperAdjustBase):
         from datetime import datetime, timezone
         from apps.discord_bot.play.rolls.roll_history import detail_embed
         from cocbot.campaigns import questions
+        from cocbot.campaigns.waiting import WaitingQuestion, keeper_waiting
         from cocbot.campaigns.checks import plan_check
         from cocbot.rolls.service import RollService
         from cocbot.ui.keeper_text import waiting_text
@@ -596,11 +597,11 @@ class RecordTests(KeeperAdjustBase):
         text, status = posted_at("bad")
         self.assertIn("—", text)
         self.assertFalse(status.eligible)
-        waiting = waiting_text(questions.keeper_waiting(self.reader, self.cid), "en")
+        waiting = waiting_text(keeper_waiting(self.reader, self.cid), "en")
         self.assertEqual([line.split(" · ")[-1] for line in waiting.splitlines()[1:]],
                          ["<t:1768478280:R>", "<t:1768478340:R>", "<t:1768478400:R>", "—"])
         # Two names that one cut would make the same stay apart in the list.
-        two = [questions.WaitingQuestion("int", f"Professor Archibald Fitzgerald {who}", None, None, None, None, None)
+        two = [WaitingQuestion("int", f"Professor Archibald Fitzgerald {who}", None, None, None, None, None)
                for who in ("Montgomery", "Montague")]
         shown = [line.split("`")[1] for line in waiting_text(two, "en").splitlines()[1:]]
         self.assertEqual(len(set(shown)), 2, shown)

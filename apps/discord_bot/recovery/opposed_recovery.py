@@ -6,6 +6,7 @@ import discord
 from apps.discord_bot.play.combat.damage_views import opposed_damage
 from apps.discord_bot.play.rolls.opposed_views import ComparisonView, OpposedView
 from apps.discord_bot.play.rolls.roll_views import public_rolls
+from apps.discord_bot.posts.questions import Receipt
 from cocbot import combat
 from cocbot.campaigns.standing import may_roll_damage, refusal, roll_campaign
 from engine.errors import CharacterError
@@ -24,7 +25,7 @@ def open_contests(conn, channel, user, lang):
         (str(channel),))
     choices = [render("wl_roll", lang, n=row[0]) for row in rows if can_answer(svc, svc._get(row[0]), user)]
     if choices:
-        return render("opposed_old_weapon", lang, rolls=", ".join(choices))
+        return Receipt(render("opposed_old_weapon", lang, rolls=", ".join(choices)))
 
 
 def recover_control(conn, db_path, roll, user, channel, lang, *, action=None, message=None):

@@ -7,7 +7,7 @@ from typing import List, Optional, Sequence
 import discord
 
 from engine.discord import announcer, replies
-from apps.discord_bot.posts.questions import QuestionView
+from apps.discord_bot.posts.questions import QuestionView, Receipt
 from apps.discord_bot.play.combat.combat_views import (
     DAMAGE_WINDOW, ArmourModal, DamageView, applied_post, damage_message_id, damage_question,
 )
@@ -48,7 +48,7 @@ def finished_damage(db_path, user, channel, lang, *, roll=None, question=None):
             return None
         d, _ = C.standing_damage(conn, d)
         if C.damage_complete(conn, d):
-            return damage_text(d, lang, luck=False, db_path=db_path)
+            return Receipt(damage_text(d, lang, luck=False, db_path=db_path))
     return None
 
 

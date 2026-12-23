@@ -204,6 +204,8 @@ WHAT: dict[str, str] = {
     "s1": "Pulp states: dying, dead, unconscious (`s1_state_*`)",
     "s2": "Sanity by game day; insanity conditions (`s2_cond_*`)",
     "s3": "standard 7e wounds: Major Wound, stabilised, rest, recovery",
+    "sanity": "Sanity posts: corrections, a reopened Resilient choice, a drawn talent, a revert from before a return",
+    "refuse": "shared refusal words: who may press (the GM's word overridden by the game)",
     "sfb": "short button and footer text: quiet changes, Tough Guy targets",
     "sheet": "character sheet embed, backstory and key connection in History",
     "skill": "skill value refusals",

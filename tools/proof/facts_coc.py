@@ -579,7 +579,7 @@ class Reader:
             waiting = [dict(kind=w.kind, hero=w.name, channel=w.channel_id, guild=w.guild_id,
                             roll=h("roll", w.roll_id), post=self.game.messages.get(str(w.message_id)),
                             subject=self.ids.text(w.subject), reopen=w.can_reopen, playerRoll=w.player_roll)
-                       for w in r.questions_store.keeper_waiting(db, cid, keeper=keeper)]
+                       for w in r.waiting_store.keeper_waiting(db, cid, keeper=keeper)]
             self.calculated("campaign", campaign, dict(history=history, waiting=waiting, recentRecovery=recent(campaign_id=cid),
                             day=r.day.current_day(db, cid)[1], phase=h("history", r.help.phase_event(db, cid))), changes)
             if not dirty.intersection({"history", "talentChange", "payment", "soak", "hero", "condition",

@@ -115,7 +115,7 @@ class PulpTableResultsTests(rs.KeeperAdjustBase):
 
     def test_recovered_phobia_roll_leads_to_the_original_add(self):
         from apps.discord_bot.recovery.question_recovery import recover
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         view = self.table("bout_real_time", 9, 3, inv="Ada")
         self.assertEqual([q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)], ["table.mark"])
         late, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(view.pick_button.custom_id))

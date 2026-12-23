@@ -871,7 +871,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(1,)])
 
     def test_reverting_the_first_shot_leaves_the_second_to_assign(self):
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         from cocbot.campaigns.service import CampaignService
         from cocbot.combat_apply import apply_damage
         with self.reader as conn:
@@ -896,7 +896,7 @@ class CombatTests(rs.KeeperAdjustBase):
         return pick.response.calls[0][2]["view"]
 
     def test_distance_for_a_departed_target_leaves_the_console(self):
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         from cocbot.campaigns.service import CampaignService
         roll = self.check("Throw", 5, 1, weapon="list:grenade")
         view = self.damage(roll, "grenade", 5, 6, 6, 6).response.calls[0][2]["view"]
@@ -910,7 +910,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIn("not participating", play.text_of(press.response.calls[0]))
 
     def test_reverting_a_grenade_share_keeps_another_players_distance(self):
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         from cocbot.campaigns.service import CampaignService
         roll = self.check("Throw", 5, 1, weapon="list:grenade")
         view = self.damage(roll, "grenade", 5, 6, 6, 6).response.calls[0][2]["view"]
@@ -925,7 +925,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (24, 19))
 
     def test_one_grenade_can_hit_the_thrower_and_another_hero_once_each(self):
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService
         from cocbot.characters.sheet_edit import SheetRestService

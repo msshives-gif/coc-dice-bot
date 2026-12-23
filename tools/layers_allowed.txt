@@ -11,6 +11,7 @@ local apps.discord_bot.play.sanity.insane_talent_draw -> discord.recovery
 local apps.discord_bot.posts.panels -> discord.sheet
 local cocbot.campaigns.belief -> rules.keeper
 local cocbot.campaigns.questions -> rules.play
+local cocbot.campaigns.waiting -> rules.play
 local cocbot.campaigns.roster -> rules.creation
 local cocbot.campaigns.roster -> rules.play
 local cocbot.campaigns.roster -> rules.sheet

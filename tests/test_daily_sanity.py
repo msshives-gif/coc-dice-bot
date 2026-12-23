@@ -40,7 +40,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
         return i
 
     def test_one_set_of_rulings_for_both_insanities(self):
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         from cocbot.campaigns.service import CampaignService
 
         def rulings():
@@ -61,7 +61,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
 
     def test_daily_rest_only_for_latest_unrested_day(self):
         from apps.discord_bot.posts.questions import posted
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         earlier = self.keeper_cmd("day", self.it(KEEPER, TABLE))[2]["view"]
         latest = self.keeper_cmd("day", self.it(KEEPER, TABLE))[2]["view"]
         posted(earlier, SimpleNamespace(id=91))
@@ -74,7 +74,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
 
     def test_development_copies_share_one_place_in_the_phase(self):
         from apps.discord_bot.posts.questions import posted
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         from cocbot.rolls.improvement import set_tick, ticks
 
         def due():
@@ -110,7 +110,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
     def test_returning_player_can_use_an_earlier_phases_improvement_offer(self):
         from unittest.mock import patch
         from apps.discord_bot.recovery.question_recovery import recover
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         from cocbot.campaigns.service import CampaignService
         from cocbot.rolls.improvement import set_tick
 
@@ -256,6 +256,31 @@ class DailySanityTests(rs.KeeperAdjustBase):
         mythos = call[2]["view"].buttons.mythos_button
         self.assertIn("Cthulhu Mythos 5 → 6", play.text_of(self.press(mythos, KEEPER).response.calls[0]))
         self.assertEqual(self.inv().derived().san_max, 93)
+
+    def test_a_reverted_first_mythos_gain_leaves_the_trained_skills(self):
+        """The loss behind the first award reverted: Cthulhu Mythos goes back to 0. A stored 0 from before the award
+        (here from an allocation) keeps its row and source; the change line says 5 → 0; and Mythos at its base of 0
+        is no trained skill, so the sheet does not list it."""
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.db import repo_investigators as repo
+        from cocbot.ui.sheet_text import build_sheet_text
+        with self.conn() as c:
+            repo.set_skill(c, self.ada_id, "cthulhu_mythos", 0, source="allocation")
+            c.commit()
+        buttons = self.adjust(san="-6")[2]["view"].buttons
+        play.feed(3, 2, 7)
+        onset = self.press(buttons.int_button, ALICE).followup.calls[-1][1]["view"].buttons
+        self.press(onset.mythos_button, KEEPER)
+        self.assertEqual(self.inv().skills.get("cthulhu_mythos"), 5)
+        CampaignService(self.reader).revert(KEEPER, self.cid, buttons.loss_event)
+        self.assertEqual(self.q("SELECT value, source FROM investigator_skills WHERE investigator_id=? "
+                                "AND skill_key='cthulhu_mythos'", self.ada_id), [(0, "allocation")])
+        self.assertEqual(self.q("SELECT old_value, new_value FROM sheet_outbox WHERE field='skill' "
+                                "AND detail='cthulhu_mythos' ORDER BY id DESC LIMIT 1"), [(5, 0)])
+        self.assertEqual(self.inv().derived().san_max, 99)
+        trained = [v for name, v, _ in build_sheet_text(self.inv(), {"cthulhu_mythos": "Cthulhu Mythos"}).fields
+                   if name.startswith("Trained skills")]
+        self.assertFalse(any("Cthulhu Mythos" in v for v in trained), trained)
 
     def test_belief_uses_mythos_before_a_later_talent(self):
         self.keeper_cmd("change", self.it(KEEPER, TABLE), "Ada", "Believer", "no")

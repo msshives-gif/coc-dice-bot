@@ -372,6 +372,39 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("Ada", self.text_of(self.call(self.characters, "unselect", it(ALICE))))
         self.assertIn("Ada", self.call(self.characters, "view", it(ALICE))[2]["embed"].title)
 
+    def test_list_and_select_in_a_campaign_channel_say_why_and_how_to_change(self):
+        """In Masks' channel /check uses Ada, the hero she joined with; the list and select say so, that select and
+        unselect do not change it, and where each selection applies instead (outside campaign channels: in another
+        campaign's channels its own hero is rolled) and how to change it, even when a selection names Ada herself.
+        Outside a campaign the list's summary is in the reader's language."""
+        from cocbot.characters.service import InvestigatorService
+        from engine.text.preferences import set_language
+        self.setup_campaign()
+        with self.conn() as conn:
+            InvestigatorService(conn).copy(ALICE, self.ada_id, "Zoe")
+        why = ("`/check` here uses **Ada**: in **Masks**'s channels you roll the investigator you joined with, and "
+               "`/character select` or `unselect` does not change that.")
+        self.call(self.characters, "select", it(ALICE, LOUNGE), "Zoe")
+        listed = self.call(self.characters, "list", it(ALICE), False)[2]["embed"].description
+        self.assertIn(why, listed)
+        self.assertIn("Outside campaign channels in this server, your rolls use **Zoe**, your choice for this server: "
+                      "change it with `/character select`.", listed)
+        chosen = self.text_of(self.call(self.characters, "select", it(ALICE), "Ada", True))
+        self.assertIn("**Ada** is your default: outside campaign channels, your rolls use it in DMs and in every "
+                      "server where you have not chosen someone else.", chosen)
+        self.assertIn("Server choice **Zoe** still applies in this server outside campaign channels.", chosen)
+        self.assertIn(why, chosen)
+        self.assertIn(why, self.text_of(self.call(self.characters, "unselect", it(ALICE))))
+        # unselect cleared the server choice; the default names Ada, the campaign hero: still shown, with its scope
+        listed = self.call(self.characters, "list", it(ALICE), False)[2]["embed"].description
+        self.assertIn("Outside campaign channels, your rolls use **Ada**, your default", listed)
+        with self.conn() as conn:
+            set_language(conn, ALICE, "zh")
+            conn.commit()
+        listed = self.call(self.characters, "list", it(ALICE, LOUNGE), False)[2]["embed"].description
+        self.assertIn("**此处使用：** Ada — 你的默认调查员", listed)
+        self.assertNotIn("Active here", listed)
+
     def test_creation_uses_selected_draft_and_its_campaign_catalogue(self):
         from cocbot.characters.service import InvestigatorService
         from cocbot.occupations.service import CreationService

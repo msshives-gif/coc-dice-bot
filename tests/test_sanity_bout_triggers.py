@@ -4,7 +4,7 @@ import unittest
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
 from tests.fakes import set_input
-from tests.test_keeper_adjust import ALICE, KEEPER, TABLE
+from tests.test_keeper_adjust import ALICE, ERIN, GUILD, KEEPER, TABLE
 from tests.test_sanity_loss_buttons import Message
 from engine.discord.controls import bare
 
@@ -57,7 +57,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
 
     def test_reduce_after_restart_preserves_the_keepers_belief_link(self):
         from apps.discord_bot.recovery.question_recovery import recover
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Believer", "no")
         _, loss = self.loss("4")
         source = self.last_event()
@@ -134,6 +134,84 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         self.press(add.talent_buttons[0], ALICE)
         self.assertIn("insane_power", self.inv().talents)
         self.assertIn("used already", play.text_of(self.press(result.talent_buttons[0], ALICE).response.calls[0]))
+
+    def old_press(self, view, button, who=ALICE, channel=TABLE):
+        """A press on a post made before the restart (the view no longer listening): the private reply's text."""
+        import discord
+        from apps.discord_bot.recovery.dead_buttons import reply
+        message = Message()
+        message.id, message.created_at = 10004, discord.utils.utcnow()
+        message.components = [discord.ActionRow(row) for row in view.to_components()]
+        view.stop()
+        it = play.it(who, channel, message=message)
+        it.type = discord.InteractionType.component
+        it.data = {"custom_id": bare(button.custom_id)}
+        self.arun(reply(self.bot, it))
+        return "\n".join(play.text_of(c) for c in it.response.calls) + "".join(c[0][0] for c in it.followup.calls)
+
+    def test_an_old_keeper_button_answers_who_can_act_and_names_no_roll(self):
+        """After a restart the roller and another player press the Keeper's bout button on the roller's loss post: each
+        gets the refusal that says who can act, marked once, with no /rolls hint (the roll is not the other player's,
+        and reopening it gives the roller no Keeper decision). The same for a loss typed by hand."""
+        _, view = self.loss("10")
+        roll = self.q("SELECT MAX(roll_id) FROM rolls")[0][0]
+        for who in (ALICE, ERIN):
+            said = self.old_press(view, view.sanity_buttons.bout_buttons[1], who)
+            self.assertTrue(said.startswith("⚠️ Only a Keeper or assistant of this campaign"), said)
+            self.assertEqual(said.count("⚠️"), 1)
+            self.assertNotIn("/rolls", said)
+            self.assertNotIn(f"#{roll}", said)
+        typed = self.kadjust(san="-9")[2]["view"]
+        said = self.old_press(typed, typed.buttons.bout_buttons[1])
+        self.assertTrue(said.startswith("⚠️ Only a Keeper or assistant of this campaign"), said)
+        self.assertNotIn("Find the roll's number", said)
+
+    def test_a_follow_up_in_another_channel_never_names_the_first_channels_roll(self):
+        """Masks links a second channel. Ada's SAN roll is in TABLE; the typed INT roll in the second channel brings
+        the bout and Mythos offers there. After a restart neither Erin nor Ada, pressing them there, is told roll #1."""
+        other = 700000000000000055
+        from cocbot.campaigns.service import CampaignService
+        with self.conn() as c:
+            CampaignService(c).link_channel(KEEPER, self.cid, other, GUILD)
+            c.commit()
+        self.loss("6")
+        play.feed(0, 3, 4)
+        int_roll = play.it(ALICE, other)
+        self.arun(self.bot.tree.get_command("check").callback(int_roll, "INT"))
+        view = int_roll.followup.calls[-1][1]["view"]
+        for who in (ERIN, ALICE):
+            for button in (view.buttons.bout_buttons[0], view.buttons.mythos_button):
+                said = self.old_press(view, button, who, other)
+                self.assertNotIn("roll:1", said)
+                self.assertNotIn("#1", said)
+                self.assertTrue(said.startswith("⚠️ "), said)
+
+    def test_the_roll_hint_is_only_for_the_pressers_own_roll_here(self):
+        """The stored question's roll is a hint only for its roller in its channel: a damage question carries the
+        attacker's roll (here the Keeper's), which the injured player is never told."""
+        from types import SimpleNamespace
+        from apps.discord_bot.recovery.dead_buttons import _roll_hint
+        play.feed(1, 1)
+        keeper_roll = play.it(KEEPER, TABLE)
+        self.arun(self.bot.tree.get_command("check").callback(keeper_roll, "50"))
+        number = self.q("SELECT MAX(roll_id) FROM rolls")[0][0]
+        q = dict(roll_id=number, kind="damage.resist", event_id=None, campaign_id=self.cid, investigator_id=self.ada_id)
+
+        def press(who, channel):
+            it = SimpleNamespace(message=None, user=SimpleNamespace(id=who), channel_id=channel)
+            return _roll_hint(self.db, it, ["question", "1", "x"], q)
+        self.assertEqual(press(ALICE, TABLE), (None, True))
+        self.assertEqual(press(KEEPER, TABLE), (str(number), True))
+        self.assertEqual(press(KEEPER, TABLE + 1), (None, True))
+
+    def test_without_a_roll_the_old_button_does_not_speak_of_one(self):
+        """The Keeper presses a bout button of a loss typed by hand after it was answered: nothing to reopen, and no
+        roll behind it, so no "don't reroll"."""
+        typed = self.kadjust(san="-9")[2]["view"]
+        self.press(typed.buttons.bout_buttons[1], KEEPER, 3, 4)
+        said = self.old_press(typed, typed.buttons.bout_buttons[1], KEEPER)
+        self.assertTrue(said.startswith("⚠️ "), said)
+        self.assertNotIn("reroll", said)
 
     def test_a_halving_that_withdraws_the_insanity_leaves_the_int_success_its_own_bout(self):
         """10 from 45 halved to 5, INT passed: the temporary-insanity post carries working bout buttons,

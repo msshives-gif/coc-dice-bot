@@ -28,16 +28,18 @@ def render_collection(ctx: Ctx, show_archived: bool = False, page: int = 0) -> T
         playing = CampaignService(svc.conn).context(ctx.owner_id, ctx.channel_id)
         if playing:
             active = playing.investigator
-            summary = render("sheet_check_here", ctx.lang, name=active.name)
+            summary = render("sheet_check_campaign", ctx.lang, name=active.name, campaign=playing.campaign.name)
             sel = svc.selections(ctx.owner_id, ctx.guild_id)
-            chosen = sel.get("server") or sel.get("default")
-            if chosen and chosen.id != active.id:
-                summary += "\n" + selection_summary(sel.get("server"), sel.get("default"),
-                                                   in_guild=ctx.guild_id is not None, campaign_lang=ctx.lang)
+            # Every selection that is set, even one naming the campaign hero: it applies outside campaign channels.
+            scopes = selection_summary(sel.get("server"), sel.get("default"), in_guild=ctx.guild_id is not None,
+                                       campaign_lang=ctx.lang)
+            if scopes:
+                summary += "\n" + scopes
         else:
             active = svc.active(ctx.owner_id, ctx.guild_id)
             sel = svc.selections(ctx.owner_id, ctx.guild_id)
-            summary = selection_summary(sel.get("server"), sel.get("default"), in_guild=ctx.guild_id is not None)
+            summary = selection_summary(sel.get("server"), sel.get("default"), in_guild=ctx.guild_id is not None,
+                                        lang=ctx.lang)
     shown = all_invs if show_archived else [i for i in all_invs if not i.is_archived]
     hidden = 0 if show_archived else sum(1 for i in all_invs if i.is_archived)
     list_page = build_list_page(shown, active.id if active else None, page, summary)

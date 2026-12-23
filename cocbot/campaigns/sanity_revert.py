@@ -62,6 +62,7 @@ class Settled:
     san_zero: bool = False              # Sanity is 0 now (Permanently insane holds, whichever day it was)
     pulp: bool = False
     restored_loss: Optional[News] = None  # today's loss after undoing the Sanity returned by Luck
+    of_loss: bool = False               # earlier is the day of the original loss, not of the change itself
 
 
 def _withdraw(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, insanity_event: int,
@@ -103,7 +104,7 @@ def _loss_of_give_back(conn: sqlite3.Connection, pulp_event_id: Optional[int]) -
 
 
 def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,
-                 raised: bool = False) -> Settled:
+                 raised: bool = False, reduced: bool = False) -> Settled:
     """After a SAN change was reverted or a loss reduced with Luck (inside the caller's transaction), one rule for the
     whole day (docs/PULP.md "Sanity over a day"):
 
@@ -113,6 +114,8 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
     * a change of an earlier day (for a reduction's give-back, the day of its loss) changes no insanity
       and announces none: earlier is that day's number, for the post to say the Keeper corrects those marks;
     * raised (a gain reverted): the crossing a loss makes is judged again, on the day the total rose;
+    * reduced (a loss reduced with Luck; event_id is the loss): of_loss says earlier is that loss's day, as for the
+      reverted give-back of a reduction, so the post dates the original loss rather than the change;
     * whatever was withdrawn on the way, Sanity left at 0 holds Permanently insane (set when not held).
     Every bot insanity the hero still holds is listed (held), for the post to say so."""
     conn = svc.conn
@@ -121,12 +124,14 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
     set_now: List[Insanity] = []
     restored_loss = None
     earlier: Optional[int] = None
+    of_loss = False
     p = svc._participant(campaign_id, investigator_id)
     if raised:
         r = conn.execute("SELECT ref_id FROM campaign_events WHERE event_id=?", (int(event_id),)).fetchone()
         loss = _loss_of_give_back(conn, r[0] if r is not None else None)
         if loss is not None and loss <= today:
             earlier = _window(conn, campaign_id, investigator_id, loss)[2]
+            of_loss = True
         elif loss is not None:
             lo = conn.execute("SELECT old_value, new_value FROM campaign_events WHERE event_id=?", (loss,)).fetchone()
             o, n = (_int(lo[0]), _int(lo[1])) if lo is not None else (None, None)
@@ -195,7 +200,8 @@ def settle_in_tx(svc: CampaignService, actor_id: object, campaign_id: int, inves
     return Settled(inv.name if inv is not None else "?", tuple(out), tuple(held), tuple(set_now),
                    day_state(conn, campaign_id, investigator_id), earlier,
                    p is not None and p.san is not None and int(p.san) <= 0,
-                   svc.channel_rules(campaign_id)[1].ruleset == "pulp", restored_loss)
+                   svc.channel_rules(campaign_id)[1].ruleset == "pulp", restored_loss,
+                   of_loss or (reduced and earlier is not None))
 
 
 def rejudge(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investigator_id: int, event_id: int,
@@ -203,7 +209,7 @@ def rejudge(conn: sqlite3.Connection, actor_id: object, campaign_id: int, invest
     """A loss reduced with Luck: the day settled (settle_in_tx), then the loss is judged again (its post)."""
     svc = CampaignService(conn)
     with one_tx(conn):
-        out = settle_in_tx(svc, actor_id, campaign_id, investigator_id, event_id)
+        out = settle_in_tx(svc, actor_id, campaign_id, investigator_id, event_id, reduced=True)
         # Compare after withdrawing any Mythos gain tied to an insanity the reduction undid.
         undo_source(svc, campaign_id, investigator_id, actor_id, event_id, reduced=True)
     return out, assess(conn, actor_id, campaign_id, investigator_id, event_id, lang)

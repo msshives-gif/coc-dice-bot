@@ -38,6 +38,7 @@ INTENDED = {
     "cocbot/campaigns/membership.py": "posts",
     "cocbot/campaigns/party.py": "keeper",
     "cocbot/campaigns/questions.py": "posts",
+    "cocbot/campaigns/waiting.py": "posts",
     "cocbot/campaigns/quick_adjust.py": "play/wounds",
     "cocbot/campaigns/rejoin.py": "play",
     "cocbot/campaigns/sanity_bouts.py": "play/sanity",

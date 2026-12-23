@@ -116,7 +116,7 @@ typed in.
 
 | Subcommand | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
-| panel | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.panel` | `apps/discord_bot/keeper/roster_views.py::render_roster` | `tests/test_keeper_discord.py` | No (`RosterView`). Its waiting list is read from open questions (`cocbot/campaigns/questions.py::keeper_waiting`) |
+| panel | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.panel` | `apps/discord_bot/keeper/roster_views.py::render_roster` | `tests/test_keeper_discord.py` | No (`RosterView`). Its waiting list is read from open questions (`cocbot/campaigns/waiting.py::keeper_waiting`) |
 | invite | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.invite` | `cocbot/campaigns/roster.py::CampaignRoster.invite` | `tests/test_keeper_discord.py` | No |
 | remove | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.remove` | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_remove`, `cocbot/campaigns/roster.py::CampaignRoster.remove_player` | `tests/test_keeper_discord.py` | Yes: `campaign.remove` |
 | assistant | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.assistant` | `cocbot/campaigns/roster.py::CampaignRoster.set_assistant` | `tests/test_keeper_discord.py` | No |

@@ -202,6 +202,42 @@ def is_standing(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
     return r is not None and r[0] is None
 
 
+def roll_of_loss(conn: sqlite3.Connection, campaign_id: int, investigator_id: int, event_id: int) -> Optional[int]:
+    """The roll whose Keeper's form took this Sanity loss (a SAN line of History), or the loss an insanity line
+    names as its own (its typed reference), for this campaign and investigator only; None for a loss typed by hand
+    or for anything else. No other reference is followed: a ref_id can name another table's row."""
+    def line(event):
+        return conn.execute("SELECT kind, field, ref_id FROM campaign_events WHERE event_id=? AND campaign_id=? "
+                            "AND investigator_id=?", (int(event), int(campaign_id), int(investigator_id))).fetchone()
+    row = line(event_id)
+    if row and row[0] == ek.SANITY_INSANITY and row[2] is not None:
+        event_id, row = int(row[2]), line(row[2])
+    if not row or row[0] != ek.RESOURCE or row[1] != "san":
+        return None
+    found = conn.execute("SELECT roll_id FROM coc_roll_details WHERE campaign_id=? AND investigator_id=? "
+                         "AND json_extract(sanity_loss_json, '$.event_id')=?",
+                         (int(campaign_id), int(investigator_id), int(event_id))).fetchone()
+    return int(found[0]) if found else None
+
+
+def failed_reminder(conn: sqlite3.Connection, keeper_id: object, roll) -> Optional[Tuple[str, bool]]:
+    """A failed roll's row on the Keeper's waiting list (cocbot.campaigns.waiting): (kind, whether /rolls can reopen
+    it now). A failed push is the Keeper's consequence; a failed SAN roll asks for an involuntary action. Once the loss
+    entered for it was reverted, the row says so (and that the roll still failed) while the loss can be entered again,
+    now or once a pending bout decision for it is answered; it is gone (None) when it cannot."""
+    if roll.attempt == "pushed":
+        return "push_failed", False
+    enter = can_enter(conn, keeper_id, roll.id)
+    rec = chain_loss(conn, roll.id)
+    if rec is not None and not is_standing(conn, rec):
+        if enter:
+            return "loss.reverted", True
+        pending = pending_bout(conn, roll.id)
+        later = pending is not None and can_enter(conn, keeper_id, roll.id, decision=pending)
+        return ("loss.reverted", False) if later else None
+    return "involuntary", enter
+
+
 def standing_loss(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
     """The loss the Keeper's form took for this roll (or its chain) that still stands, or None."""
     rec = chain_loss(conn, roll_id)

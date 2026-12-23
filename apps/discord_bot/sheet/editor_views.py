@@ -31,6 +31,7 @@ from engine.text.i18n import Msg, label, render, localize, label as _label, rend
 from cocbot.mechanics import generation, arrangement
 from cocbot.campaigns.creation import talents_in_force
 from cocbot.campaigns.checks import roller_investigator
+from cocbot.campaigns.service import CampaignService
 from cocbot.export.sheet_import import finish_warnings, kind_label, warning_lines
 from cocbot.pulp import data
 from cocbot.characters import experience
@@ -39,23 +40,31 @@ from cocbot.characters import experience
 # engine.text.i18n "b16p1_finished_basic" (in the viewer's language).
 
 
+def check_line(conn, ctx, *, kept=False):
+    """Which investigator /check uses here: in a campaign's channel the one joined with, and why."""
+    playing = CampaignService(conn).context(ctx.owner_id, ctx.channel_id)
+    if playing:
+        return render("sheet_check_campaign", ctx.lang, name=playing.investigator.name, campaign=playing.campaign.name)
+    here = roller_investigator(conn, ctx.owner_id, ctx.guild_id, ctx.channel_id)
+    if here is None:
+        return render("sheet_check_base", ctx.lang)
+    return render("sheet_check_kept" if kept else "sheet_check_here", ctx.lang, name=here.name)
+
+
 def selection_notice(svc, ctx, everywhere=False):
     # A redelivered press can refer to a choice since replaced or cleared.
     choices = svc.selections(ctx.owner_id, ctx.guild_id)
     default = everywhere or ctx.guild_id is None
     selected = choices["default" if default else "server"]
-    here = roller_investigator(svc.conn, ctx.owner_id, ctx.guild_id, ctx.channel_id)
     if selected is None:
         notice = render("sheet_no_default" if default else "sheet_no_server_choice", ctx.lang)
-        check = render("sheet_check_here", ctx.lang, name=here.name) if here else render("sheet_check_base", ctx.lang)
-        return notice + " " + check
+        return notice + " " + check_line(svc.conn, ctx)
     key = "sheet_selected_default" if default else "sheet_selected_server"
     notice = render(key, ctx.lang, name=selected.name)
     server = choices.get("server")
     if default and server and server.id != selected.id:
         notice += " " + render("sheet_server_override", ctx.lang, name=server.name)
-    check = render("sheet_check_kept", ctx.lang, name=here.name) if here else render("sheet_check_base", ctx.lang)
-    return notice + " " + check
+    return notice + " " + check_line(svc.conn, ctx, kept=True)
 
 
 def render_panel(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "EditorView"]:

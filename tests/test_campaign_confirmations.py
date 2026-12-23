@@ -108,7 +108,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.assertIn("**Ada**: nothing (marked Dead)", press.followup.calls[0][0][0])
 
     def test_typed_dying_roll_supersedes_the_rejoin_offer(self):
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         self.kadjust(hp="-12")
         self.kadjust(hp="-12")
         self.svc.leave(ALICE, self.cid)
@@ -245,7 +245,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.assertEqual(self.q("SELECT natural FROM rolls"), [(25,)])
 
     def test_console_lists_only_the_latest_wake_but_either_button_works(self):
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         self.mark(self.cid, self.ada_id, states.UNCONSCIOUS_CON)
         self.svc.link_channel(KEEPER, self.cid, play.LOUNGE, GUILD)
         first = self.keeper_cmd("rest", play.it(KEEPER, TABLE))[2]["view"].children[0]

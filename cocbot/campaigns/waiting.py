@@ -1,0 +1,384 @@
+"""The Keeper's waiting list ("Waiting on you" in /keeper panel): which stored questions and roll reminders still
+wait on a Keeper, in posting order (docs/code/restart.md). The questions themselves live in cocbot/campaigns/questions.py."""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime
+
+from cocbot.campaigns import standing
+from cocbot.campaigns.membership import Membership
+from cocbot.campaigns.questions import (
+    DAMAGE_OFFERS, KEEPER_AUDIENCES, OPEN_OR_APPLIED, PARTIAL_DAMAGE_HOURS, UNAPPLIED_DAMAGE_HOURS, _same_payment,
+    check_subject,
+)
+from cocbot.event_kinds import SANITY_MYTHOS
+from engine.errors import CharacterError, InvalidState
+from engine.text.i18n import stored_time
+from engine.storage.channel_links import linked_channel
+
+
+@dataclass(frozen=True)
+class WaitingQuestion:
+    kind: str
+    name: str | None
+    asked_at: datetime | None
+    guild_id: str | None
+    channel_id: str | None
+    message_id: str | None
+    roll_id: int | None
+    subject: str = ""
+    can_reopen: bool = True
+
+    @property
+    def player_roll(self) -> bool:
+        # "either" also covers decisions such as conversion and talent effects.
+        return _player_roll(self.kind)
+
+
+def _player_roll(kind):
+    return kind.startswith("con.") or kind in ("int", "party", "week", "develop", "preview")
+
+
+def _development_due(conn, q, data):
+    from cocbot.campaigns import self_help  # Defer play imports in this module to keep the package order.
+    from cocbot.rolls.improvement import ticks
+    cid, iid = q["campaign_id"], q["investigator_id"]
+    phase = self_help.phase_event(conn, cid)
+    if q["kind"] == "self_help":
+        return phase and data.get("phase") in (None, phase) and not self_help.used(conn, cid, iid, phase)
+    # Any open improvement button rolls the current ticks, even a previous phase's copy.
+    if ticks(conn, iid):
+        return True
+    return not conn.execute(
+        "SELECT 1 FROM questions q JOIN campaign_events e ON e.event_id=? "
+        "WHERE q.campaign_id=? AND q.investigator_id=? AND q.kind='develop' "
+        "AND q.status='answered' AND utc_epoch(q.ended_at)>=utc_epoch(e.created_at)",
+        (phase, cid, iid)).fetchone()
+
+
+def _horror(conn, q, data):
+    """Return the shared encounter only for a ruling that can still be made."""
+    from cocbot.campaigns import sanity_bouts, sanity_day, sanity_mythos
+    event, name = q["event_id"], q["name"]
+    if q["kind"] == "mythos":
+        if (sanity_mythos.insanity_refusal(conn, event, name) or sanity_mythos.same_loss_gain(conn, event)
+                or conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
+                                (SANITY_MYTHOS, event)).fetchone()):
+            return None
+        event = conn.execute("SELECT ref_id FROM campaign_events WHERE event_id=?", (event,)).fetchone()[0]
+    elif sanity_bouts.loss_bout_refusal(conn, q["campaign_id"], q["investigator_id"], event, name, data.get("insanity")):
+        return None
+    return sanity_day.shock_events(conn, event)[0] if event else q["event_id"]
+
+
+def _talent_live(conn, q):
+    from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+    return conn.execute("SELECT utc_epoch(?) > utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) - ?",
+                        (q["asked_at"], LUCK_WINDOW_SECONDS)).fetchone()[0]
+
+
+def _cost_due(conn, q):
+    from cocbot.campaigns.hits import dead
+    from cocbot.pulp import psychic
+    if dead(conn, q["campaign_id"], q["subject_id"]):
+        return False
+    try:
+        if q["kind"] in ("psychic", "psychic.hit"):
+            # A rolled shortfall can still be settled after the initial Pay window.
+            psychic.pending_gate(conn, q["user_id"], q["roll_id"])
+        else:
+            psychic.needs_amount(conn, q["user_id"], q["roll_id"])
+    except (CharacterError, psychic.AlreadyPaid):
+        return False
+    return True
+
+
+def _keeper_offer(conn, q, data, *, default=True):
+    """Some shared posts can still have a player button after the Keeper's part ends."""
+    cid, iid = q["campaign_id"], q["investigator_id"]
+    if q["kind"] == "talent":
+        selection = data.get("selection")
+        return not (selection and selection[0]) and _talent_live(conn, q)
+    if q["kind"] == "rest":
+        from cocbot.campaigns import wounds
+        day, _ = wounds.current_day(conn, cid)
+        return q["event_id"] == day and not conn.execute(
+            "SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND ref_id=?",
+            (cid, wounds.REST_DAY, day)).fetchone()
+    if q["kind"] in ("develop", "self_help"):
+        return _development_due(conn, q, data)
+    if q["kind"] == "int" and q["event_id"]:
+        from cocbot.campaigns.sanity_day import int_rolled, shock_events
+        # Old saves can still have an open button on the original loss.
+        event = q["event_id"]
+        return shock_events(conn, event)[1] == event and not int_rolled(conn, cid, iid, event)
+    if q["kind"] in ("defence", "swap") and q["roll_id"]:
+        from cocbot.combat_attacks import attacker_swapped, defence_of
+        # Choosing the attacker can settle the defence on the same post, and vice versa.
+        return not attacker_swapped(conn, q["roll_id"]) and not defence_of(conn, q["roll_id"])
+    if q["kind"] == "run.verdict" and q["roll_id"]:
+        from cocbot.rolls.outcome import outcome
+        from cocbot.rolls.service import RollService
+        roll = RollService(conn)._get(q["roll_id"])
+        return roll is not None and outcome(roll).waiting
+    if q["kind"] == "roll.bout" and q["roll_id"]:
+        from cocbot.pulp.table_effects import bout_due, bout_done
+        from cocbot.rolls.service import RollService
+        return bool(bout_due(conn, RollService(conn)._get(q["roll_id"]))) and not bout_done(conn, q["roll_id"])
+    if q["kind"] == "run.end" and q["roll_id"]:
+        from cocbot.pulp import runs
+        run = runs.of_roll(conn, q["roll_id"])
+        return run is not None and (run.active or run.end == runs.WAIT)
+    if q["kind"] == "con.dying":
+        return not data.get("dead")  # Avoid death alone is the player's choice.
+    if q["kind"] == "con.wound" and q["event_id"]:
+        from cocbot.pulp.con_checks import con_owed
+        return con_owed(conn, cid, iid) == q["event_id"]
+    if q["kind"] == "tough":
+        from cocbot.pulp import tough_guy
+        # Before Apply, the player alone can spend Luck. A redraw may also
+        # have replaced the payment offered by an older copy.
+        about = data["about"]
+        hits = tough_guy.target_hits(conn, iid, q["damage_id"], about["hit_of"], about["full"])
+        if not hits or not any(tough_guy._standing(conn, hit.event) for hit in hits):
+            return False
+        if data["action"] == "pay":
+            own = tough_guy.own_lines(conn, q["damage_id"], iid, hits)
+            if tough_guy.redo_refusal(conn, cid, iid, hits, q["name"], own):
+                return False
+        return _same_payment(conn, cid, iid, data)
+    # The waiting list includes other kinds. Diagnostics distinguish untested from live.
+    return default
+
+
+def _post_id(q, data):
+    """An ephemeral reply can carry a message id but has no channel permalink."""
+    if data.get("private"):
+        return None
+    if q["kind"] == "bout":
+        public = ("spend" in data or "belief" in data and not data.get("news")
+                  or "typed" in data and not (data.get("origin") or {}).get("keeper"))
+        if not public:
+            return None
+    return q["message_id"]
+
+
+def _damage_waiting(conn, q):
+    """The Apply button alone says nothing about whether a hero took a hit."""
+    from cocbot import combat
+    damage = combat.damage_by_id(conn, q["damage_id"])
+    if not damage or damage.campaign_id != q["campaign_id"]:
+        return None
+    damage, reverted = combat.standing_damage(conn, damage)
+    if combat.damage_complete(conn, damage):
+        return None
+    detail = damage.detail
+    applied = detail.get("applied_hits") or {}
+    blast = detail.get("blast_yards")
+    # Withdrawing one target's hit doesn't settle the other targets.
+    multiple = bool(blast) or (len(damage.hits) > 1 and not detail.get("barrels"))
+    started = bool(applied) or (bool(reverted) and multiple)
+    # Target menus can stay open after Apply. They share the attack's deadline and roster.
+    post = q
+    if q["kind"] != "damage.post":
+        post = conn.execute("SELECT asked_at, status, snapshot FROM questions WHERE damage_id=? "
+                            "AND kind='damage.post' AND question_id<? ORDER BY question_id DESC LIMIT 1",
+                            (damage.id, q["question_id"])).fetchone() or q
+    hours = PARTIAL_DAMAGE_HOURS if started else UNAPPLIED_DAMAGE_HOURS
+    if not conn.execute("SELECT utc_epoch(?) >= utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) - ? * 3600",
+                        (post["asked_at"], hours)).fetchone()[0]:
+        return None
+    if blast:
+        if post["status"] == "answered":
+            # The damage post saved HP for everyone active when it was asked.
+            targets = json.loads(post["snapshot"]).get("amounts")
+            if targets is not None and all(iid in applied for iid in targets):
+                return None
+        if q["kind"] == "damage.ring":
+            # A named target needs a distance even before the first share.
+            return None if str(q["investigator_id"]) in applied else q["kind"]
+        if q["kind"] in ("damage.post", "damage.target"):
+            # A blast nobody was caught in is like any shot at a foe: nothing is owed.
+            return "blast_shares" if started or detail.get("npc") else None
+    if not started and (not detail.get("npc") or (reverted and q["kind"] == "damage.post")):
+        return None  # A foe's damage or a withdrawn single-target hit. /rolls still reopens it.
+    if q["kind"] not in ("damage.post", "damage.target"):
+        return q["kind"]
+    return "damage.post" if not started else "hits_left"
+
+
+def _payments(conn, campaign_id, investigator_id):
+    """A player may have paid directly, without a hit post or a Keeper question."""
+    from cocbot.pulp.tough_guy import open_payment
+    rows = conn.execute(
+        "SELECT i.investigator_id, i.name FROM campaign_investigators p "
+        "JOIN investigators i ON i.investigator_id=p.investigator_id "
+        "JOIN campaigns c ON c.campaign_id=p.campaign_id "
+        "JOIN pulp_events e ON e.campaign_id=p.campaign_id AND e.investigator_id=p.investigator_id "
+        "WHERE p.campaign_id=? AND p.status='active' AND c.status='active' AND e.kind='talent_spend' "
+        "AND (? IS NULL OR p.investigator_id=?) GROUP BY i.investigator_id ORDER BY min(e.event_id)",
+        (campaign_id, investigator_id, investigator_id))
+    for iid, name in rows:
+        payment = open_payment(conn, campaign_id, iid)
+        if payment:
+            yield iid, WaitingQuestion("payment", name, stored_time(payment.created_at),
+                                       None, None, None, None, str(payment.left))
+
+
+def _roll_reminders(conn, campaign_id, investigator_id, keeper):
+    """These reminders live on the roll itself, without a separate question."""
+    from cocbot.campaigns.sanity_loss import can_enter, failed_reminder
+    from cocbot.rolls.opposed import can_answer
+    from cocbot.rolls.outcome import outcome
+    from cocbot.rolls.service import RollService
+    rolls = RollService(conn)
+    rows = conn.execute(
+        "SELECT r.roll_id FROM rolls r JOIN campaigns c ON c.campaign_id=r.campaign_id "
+        "WHERE c.status='active' AND r.campaign_id=? AND (? IS NULL OR r.investigator_id=?) "
+        "AND utc_epoch(r.created_at)>=utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes')) "
+        "AND utc_epoch(r.created_at)<=utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) "
+        "AND (r.opposed_of=r.roll_id OR r.attempt='pushed' OR (r.subject_kind='characteristic' AND r.subject_key='SAN')) "
+        "ORDER BY r.roll_id", (campaign_id, investigator_id, investigator_id))
+    for row in rows:
+        roll = rolls._get(row[0])
+        if roll is None or (roll.private and roll.user_id != str(keeper)):
+            continue
+        if roll.opposed_of:
+            if not roll.channel_id or not can_answer(rolls, roll, keeper):
+                continue
+            kind, reopen = "opposed", True
+        elif outcome(roll).passed:
+            if roll.subject_key != "SAN" or not can_enter(conn, keeper, roll.id):
+                continue
+            kind, reopen = "loss", True
+        else:
+            failed = failed_reminder(conn, keeper, roll)
+            if failed is None:
+                continue        # its loss was reverted and can no longer be entered again
+            kind, reopen = failed
+        yield WaitingQuestion(kind, roll.investigator_name, stored_time(roll.created_at),
+                              roll.guild_id, roll.channel_id, None, roll.id, can_reopen=reopen)
+
+
+def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> list[WaitingQuestion]:
+    """Private Console items in posting order. Never rebuild a view here."""
+    from cocbot.campaigns.sanity_loss import can_enter
+    rows = conn.execute(
+        "SELECT q.*, coalesce(i.name,json_extract(v.record,'$.investigator_name')) AS name, "
+        "json_extract(v.record,'$.guild_id') AS guild_id, t.test_id AS stored_roll, "
+        "coalesce(q.investigator_id,t.character_id) AS subject_id "
+        "FROM questions q LEFT JOIN tests t ON t.test_id=q.roll_id AND t.local_channel=0 AND t.channel=q.channel_id "
+        "LEFT JOIN test_versions v ON v.test_id=t.test_id AND v.version=1 "
+        "LEFT JOIN characters i ON i.character_id=coalesce(q.investigator_id,t.character_id) "
+        f"WHERE q.campaign_id=? AND {OPEN_OR_APPLIED} AND (q.audience IN (?,?,?) "
+        "OR (q.kind IN ('psychic.pay','psychic.amount','psychic','psychic.hit') "
+        "AND json_extract(v.record,'$.luck_scope')='campaign' AND t.visibility='public')) "
+        "AND (? IS NULL OR coalesce(q.investigator_id,t.character_id)=?) "
+        "ORDER BY utc_epoch(q.asked_at) NULLS LAST, q.question_id",
+        (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
+    items = list(_roll_reminders(conn, campaign_id, investigator_id, keeper))
+    losses = {item.roll_id for item in items if item.kind in ("loss", "involuntary", "loss.reverted") and item.can_reopen}
+    payments = dict(_payments(conn, campaign_id, investigator_id))
+    links = {}
+    repeats = set()
+    latest = {}
+    for q in rows:
+        if q["kind"] == "rejoin":
+            continue  # Only the reissued question awaits an answer.
+        try:
+            check_subject(conn, q)
+        except InvalidState:
+            continue
+        if (_player_roll(q["kind"]) or q["kind"] in ("mythos", "san.bout", "self_help", "talent", "damage.ring")
+                or q["kind"].startswith("psychic")) and standing.refusal(conn, campaign_id, q["subject_id"]):
+            continue
+        snapshot = json.loads(q["snapshot"])
+        place = (q["channel_id"], snapshot.get("thread", {}).get(q["channel_id"]))
+        if place not in links:
+            link = linked_channel(conn, *place)
+            links[place] = link if link and link[0] == int(campaign_id) else None
+        link = links[place]
+        if q["kind"] == "party" and (not link or not q["message_id"]):
+            continue  # A lost response can leave a usable button but no confirmed delivery.
+        if not link and q["audience"] not in KEEPER_AUDIENCES:
+            continue
+        data = snapshot.get("data") or {}
+        if q["kind"] == "san.talent" or (q["kind"] == "table" and data.get("action") == "pick"):
+            continue
+        if not _keeper_offer(conn, q, data):
+            continue
+        kind = q["kind"]
+        if kind == "int" and q["event_id"]:
+            key = (kind, q["event_id"])
+            if key in repeats:
+                continue
+            repeats.add(key)
+        if kind in ("mythos", "san.bout"):
+            loss = _horror(conn, q, data)
+            if not loss or (kind, loss) in repeats:
+                continue
+            repeats.add((kind, loss))
+        if kind == "rest":
+            if (kind, q["investigator_id"]) in repeats:
+                continue
+            repeats.add((kind, q["investigator_id"]))
+        if kind.startswith("psychic"):
+            rid = q["stored_roll"]
+            if ("psychic", rid) in repeats or not _cost_due(conn, q):
+                continue
+            repeats.add(("psychic", rid))
+            items.append(WaitingQuestion("psychic", q["name"], stored_time(q["asked_at"]),
+                                         None, q["channel_id"], None, rid, can_reopen=False))
+            continue
+        if kind in ("run.verdict", "run.end"):
+            key = (kind, data["run"] if kind == "run.end" else q["roll_id"])
+            if key in repeats:
+                continue
+            repeats.add(key)
+        if kind == "loss" or (kind == "bout" and "loss" in data):
+            if kind == "loss" and q["roll_id"] in losses:
+                continue
+            if not can_enter(conn, keeper, q["roll_id"], decision=q["question_id"]):
+                continue
+            losses.add(q["roll_id"])
+        if kind in DAMAGE_OFFERS:
+            kind = _damage_waiting(conn, q)
+            if not kind:
+                continue
+        if q["damage_id"] and kind in ("damage.post", "blast_shares", "hits_left", "damage.ring", "tough"):
+            # Target menus and repeated redraws of Apply refer to the same outstanding damage.
+            key = (q["damage_id"], kind, q["investigator_id"], q["channel_id"])
+            if key in repeats:
+                continue
+            repeats.add(key)
+        subject = data["readout"]["label"] if kind == "party" else ""
+        if kind == "tough" and data["action"] == "apply":
+            if payments.pop(q["investigator_id"], None) is None:
+                continue  # one payment can cover several hits
+            kind, subject = "payment", str(data["left"])
+        reopen = True
+        # Ending a fight and choosing a damage target still work after the roller leaves.
+        needs_roller = kind != "run.end" and not (q["kind"] in DAMAGE_OFFERS and not q["investigator_id"])
+        if q["stored_roll"] and q["subject_id"] and needs_roller:
+            participant = Membership(conn)._participant(campaign_id, q["subject_id"])
+            reopen = bool(participant and participant.status == "active")
+        if q["stored_roll"] and kind in ("bonus", "npc"):
+            from cocbot.campaigns.standing import may_roll_damage
+            from cocbot.combat_damage import damage_choices
+            from cocbot.rolls.service import RollService
+            roll = RollService(conn)._get(q["stored_roll"])
+            reopen = reopen and may_roll_damage(conn, roll, keeper) and (
+                kind != "npc" or bool(damage_choices(conn, roll, opposed=True)))
+        item = WaitingQuestion(kind, q["name"], stored_time(q["asked_at"]),
+                               (link and link[2]) or q["guild_id"], q["channel_id"], _post_id(q, data),
+                               q["stored_roll"], subject, reopen)
+        if kind in ("develop", "self_help", "wake"):
+            latest[kind, q["investigator_id"]] = item  # Eligible rows arrive oldest first.
+        else:
+            items.append(item)
+    items.extend(latest.values())
+    items.extend(payments.values())
+    # A roll precedes the questions it generated, even at the same millisecond.
+    items.sort(key=lambda item: (item.asked_at is None, item.asked_at))
+    return items

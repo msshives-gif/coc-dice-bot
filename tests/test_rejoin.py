@@ -5,6 +5,7 @@ from unittest import mock
 
 from apps.discord_bot.recovery.question_recovery import recover
 from cocbot.campaigns import questions, sanity_day
+from cocbot.campaigns.waiting import keeper_waiting
 from cocbot.campaigns.service import CampaignService
 from cocbot.pulp.states_std import healing
 from engine.discord.controls import bare
@@ -85,7 +86,7 @@ class Returns(KeeperAdjustBase):
     def state(self, iid, cid, since):
         """What a press leaves: values, marks, the Keeper's waiting list and History since the prompt."""
         marks = sorted((m.state_key or "", m.bot_key or "", m.label) for m in self.svc.conditions(cid, iid))
-        waiting = sorted(q.kind for q in questions.keeper_waiting(self.reader, cid, keeper=KEEPER))
+        waiting = sorted(q.kind for q in keeper_waiting(self.reader, cid, keeper=KEEPER))
         # Ids differ between the two stories: a condition's number, the rolls a judgement lists.
         history = [tuple(re.sub(r"^\[[\d, ]*\]$", "[ids]", v) if isinstance(v, str) else v for v in row)
                    for row in self.q("SELECT kind, field, old_value, new_value, reason FROM campaign_events "
@@ -233,10 +234,10 @@ class Returns(KeeperAdjustBase):
         self.kadjust(san="-6")      # 9 of 45: indefinitely insane, with Mythos, bout and talent offered
         text, buttons = self.join()
         self.assertFalse(buttons)
-        for line in ("9 Sanity lost earlier today is no longer in the bot's total", "reach 9 (a fifth of the 45", "`/keeper change`",
+        for line in ("9 Sanity lost earlier today is no longer in the bot's total", "the threshold is 9, and 9 of it is lost already", "`/keeper change`",
                      "real-time or summary bout is closed", "`/pulp table table:Insane talent`"):
             self.assertIn(line, text)
-        self.assertFalse({"mythos", "san.bout"} & {q.kind for q in questions.keeper_waiting(self.reader, self.cid)})
+        self.assertFalse({"mythos", "san.bout"} & {q.kind for q in keeper_waiting(self.reader, self.cid)})
         self.assertEqual(sanity_day.day_state(self.reader, self.cid, self.ada_id).lost, 0)
 
     def test_battered_already_rolled_is_named(self):
@@ -248,7 +249,7 @@ class Returns(KeeperAdjustBase):
         line = self.line(text, "Battered")
         self.assertIn("**Ada** should be at 12 HP (half of 24)", line)
         self.assertNotIn("`/", line)        # /keeper adjust would judge a wound
-        self.assertNotIn("table", [q.kind for q in questions.keeper_waiting(self.reader, self.cid)])
+        self.assertNotIn("table", [q.kind for q in keeper_waiting(self.reader, self.cid)])
 
     def test_battered_line_only_where_it_lowers_hp(self):
         post = self.temporary()
@@ -331,7 +332,7 @@ class Returns(KeeperAdjustBase):
     def test_offers_for_an_insanity_lost_elsewhere_leave_the_waiting_list(self):
         self.click(self.find(self.temporary(), "summary"), dice=(3, 4))
         self.keeper_cmd("day", play.it(KEEPER, TABLE))
-        waiting = lambda: {q.kind for q in questions.keeper_waiting(self.reader, self.cid, keeper=KEEPER)}
+        waiting = lambda: {q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)}
         self.assertLessEqual({"table", "recovery"}, waiting())
         self.svc.leave(ALICE, self.cid)
         self.svc.set_rules(KEEPER, self.lamp, allow_other_ruleset=True)
@@ -400,11 +401,77 @@ class Returns(KeeperAdjustBase):
         self.assertNotIn("Sanity lost earlier", self.join()[0])
 
     def test_sanity_line_says_what_the_figures_are(self):
-        self.kadjust(san="-3")
+        """45, a loss of 5, the return at 40: the bot counts new losses from 40 (8 more marks her, as it does), the
+        whole day's threshold is 9 with 5 of it lost: both said, each as what it is."""
+        self.kadjust(san="-5")
         line = self.line(self.join()[0], "Sanity lost earlier")
-        self.assertIn("no longer in the bot's total for the day", line)
-        self.assertIn("If today's losses reach 9 (a fifth of the 45 the day began at), **Ada** becomes "
-                      "indefinitely insane", line)
+        self.assertIn("5 Sanity lost earlier today is no longer in the bot's total for the day.", line)
+        self.assertIn("From the return, at 40 SAN, the bot marks **Ada** indefinitely insane once new losses reach 8 "
+                      "(a fifth of 40).", line)
+        self.assertIn("Counted from the day's first recorded Sanity, 45, the threshold is 9, and 5 of it is lost "
+                      "already: the Keeper decides which applies.", line)
+        self.kadjust(san="-7")
+        self.assertNotIn("indefinite", [m.bot_key for m in self.svc.conditions(self.cid, self.ada_id)])
+        self.kadjust(san="-1")
+        self.assertIn("indefinite", [m.bot_key for m in self.svc.conditions(self.cid, self.ada_id)])
+
+    def test_starting_score_line_gives_both_fifths(self):
+        """A day with only gains: 45, +5, return, +5, return. After each return the bot counts from the Sanity then
+        (50, then 55); the day's threshold stays a fifth of 45, the day's first recorded Sanity, both times."""
+        self.kadjust(san="+5")
+        line = self.line(self.join()[0], "From the return")
+        self.assertIn("From the return, at 50 SAN, the bot marks **Ada** indefinitely insane once new losses reach 10 "
+                      "(a fifth of 50).", line)
+        self.assertIn("Counted from the day's first recorded Sanity, 45, the threshold is 9: the Keeper decides", line)
+        self.kadjust(san="+5")
+        line = self.line(self.join()[0], "From the return")
+        self.assertIn("at 55 SAN, the bot marks **Ada** indefinitely insane once new losses reach 11", line)
+        self.assertIn("Counted from the day's first recorded Sanity, 45, the threshold is 9:", line)
+        self.assertEqual(sanity_day.day_state(self.reader, self.cid, self.ada_id).threshold, 11)
+
+    def test_day_line_never_promises_a_mark_already_held(self):
+        """Indefinitely insane already (9 of 45), carried back with the return: the bot's count adds no new mark."""
+        self.kadjust(san="-9")
+        line = self.line(self.join()[0], "From the return")
+        self.assertIn("**Ada** already holds indefinite insanity, so reaching it adds no new mark", line)
+        self.assertNotIn("the bot marks", line)
+
+    def test_revert_after_the_return_does_not_call_it_an_earlier_day(self):
+        """A loss before the return, reverted after it, on the same game day: the return restarted the day's count, so
+        the revert changes no insanity, and the post says that rather than "an earlier day"."""
+        from apps.discord_bot.play.sanity.sanity_news import withdrawn_lines
+        self.kadjust(san="-3")
+        (loss,), = self.q("SELECT event_id FROM campaign_events WHERE kind='resource' AND field='san'")
+        self.join()
+        self.svc.revert(KEEPER, self.cid, loss)
+        text = "\n".join(withdrawn_lines(self.svc.last_withdrawn, "en"))
+        self.assertNotIn("earlier day", text)
+        self.assertIn("before **Ada** returned", text)
+        self.assertIn("the return restarted the day's count", text)
+
+    def test_a_reduction_after_the_return_dates_the_original_loss(self):
+        """A failed SAN roll's loss of 10 before the return; after it, Reduce with Luck, then the Keeper reverts the
+        Sanity that gave back. Both changes are made after the return: each post says the ORIGINAL loss was before it."""
+        from apps.discord_bot.play.sanity.sanity_news import withdrawn_lines
+        from tests.test_sanity_loss_buttons import SanityLossButtonsTests as S
+        ask = play.it(KEEPER, TABLE, message=Message())
+        self.arun(S.check(self, 80).sanity_button.callback(ask))
+        (modal,) = ask.response.calls[0][1]
+        set_input(modal.loss, "10")
+        submit = play.it(KEEPER, TABLE)
+        self.arun(modal.on_submit(submit))
+        kw, posted = submit.response.calls[0][2], ask.message
+        self.join()
+        press = play.it(ALICE, TABLE, message=posted)
+        self.arun(kw["view"].reduce_button.callback(press))
+        play.PulpDiscordTests.confirm(self, press.response.calls[0], ALICE, channel=TABLE)
+        reduced = posted.edits[-1]["content"]
+        self.assertIn("The original SAN loss was made on game day 1 before **Ada** returned", reduced)
+        (back,), = self.q("SELECT MAX(event_id) FROM campaign_events WHERE kind='resource' AND field='san'")
+        self.svc.revert(KEEPER, self.cid, back)
+        text = "\n".join(withdrawn_lines(self.svc.last_withdrawn, "en"))
+        self.assertIn("The original SAN loss was made on game day 1 before **Ada** returned", text)
+        self.assertNotIn("The change was made", text)
 
     def test_int_roll_still_owed_is_named_and_typed_check_counts(self):
         self.kadjust(san="-5")              # below a fifth: no mark comes back with her
@@ -421,6 +488,27 @@ class Returns(KeeperAdjustBase):
         self.svc.revert(KEEPER, self.cid, loss)
         self.assertEqual(sanity_day.day_state(self.reader, self.cid, self.ada_id).lost, 0)
         self.assertNotIn("INT", self.join()[0])
+
+    def test_the_original_prompt_says_it_closed_on_return(self):
+        """Bob's Major Wound CON roll, then a return before rolling. The original Roll CON is closed in storage (its
+        snapshot kept for the Keeper's re-offer); pressed live or after a restart it says the offer closed and that the
+        Keeper can ask again, marked, rolling nothing. The re-offer still works."""
+        view = self.kadjust("Bob", channel=LAMP_CH, hp="-7")[2]["view"]
+        original = self.find(view, "Roll CON")
+        _, buttons = self.join(BOB, LAMP_CH)
+        (status, answer, snapshot), = self.q("SELECT status, answer, snapshot FROM question_records WHERE kind='con.major'")
+        self.assertEqual((status, answer), ("stale", "rejoin"))
+        self.assertIn("data", snapshot)
+        rolls = self.q("SELECT count(*) FROM rolls")
+        said = play.text_of(self.click(original, BOB, LAMP_CH, dice=(0, 9)).response.calls[0])
+        self.assertEqual(said, "⚠️ That offer closed on return. A Keeper can ask again with the button on the "
+                               "latest join post.")
+        self.assertEqual(self.q("SELECT count(*) FROM rolls"), rolls)
+        _, line = recover(self.db, BOB, LAMP_CH, "en", custom=bare(original.custom_id))
+        self.assertEqual(line, said.removeprefix("⚠️ "))
+        reply = self.apply(buttons["major"], LAMP_CH)
+        self.click(self.find(reply[2]["view"], "Roll CON"), BOB, LAMP_CH, (0, 9))
+        self.assertEqual(self.q("SELECT count(*) FROM rolls"), [(rolls[0][0] + 1,)])
 
     def test_used_control_shows_used_live_and_after_a_restart(self):
         self.kadjust("Bob", channel=LAMP_CH, hp="-6")

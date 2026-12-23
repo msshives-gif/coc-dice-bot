@@ -16,7 +16,7 @@ from engine.discord import announcer, replies
 from apps.discord_bot.play.combat.soak_views import SoakView
 from apps.discord_bot.play.wounds import wound_followups
 from apps.discord_bot.play.wounds.wake_views import WakeView
-from apps.discord_bot.posts.questions import QuestionView, restoring_question
+from apps.discord_bot.posts.questions import QuestionView, Receipt, restoring_question
 import discord
 
 from cocbot.campaigns import questions as store
@@ -90,6 +90,12 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                         except CharacterError as exc:
                             return None, localize(exc.args[0], lang)
                     return None, render(code, lang)
+            if (linked and linked["kind"] != "rejoin" and linked["status"] == "stale" and linked["answer"] == "rejoin"
+                    and linked["channel_id"] == str(channel)):
+                # A prompt the return closed: the same answer as a live press on it.
+                if why := store.refusal(conn, linked, user, channel):
+                    return None, refusals.text(why, lang, store.rule_of(linked))
+                return None, render(store.closed_on_return(conn, linked), lang)
             if linked and linked["kind"] == "psychic.pay" and linked["status"] == "open":
                 # Entering an amount answers the form. A failed redraw can leave the original Pay button.
                 pending = conn.execute(
@@ -110,7 +116,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 creation = (linked["kind"] == "sheet.step" and inv is not None
                             and inv.status == STATUS_DRAFT and not resume_in_editor(inv))
                 code = "screen_resume_creation" if creation else "screen_resume_edit"
-                sheet_hint = render(code, lang, id=iid)
+                sheet_hint = Receipt(render(code, lang, id=iid))
                 if linked["status"] != "open":
                     return None, sheet_hint
             if linked and linked["kind"] == "keeper.adjust" and linked["status"] == "answered":

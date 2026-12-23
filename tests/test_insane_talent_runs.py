@@ -70,7 +70,7 @@ class InsaneTalentRunsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.dice(), [1, 1, 1])
 
     def test_keeper_recovers_pending_shot_by_number(self):
-        from cocbot.campaigns.questions import keeper_waiting
+        from cocbot.campaigns.waiting import keeper_waiting
         self.partial_shot()
         def waiting():
             return [q.kind for q in keeper_waiting(self.reader, self.cid, keeper=rs.KEEPER)]
