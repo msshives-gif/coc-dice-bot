@@ -33,6 +33,7 @@ OPERATIONS = {
                       "finish_sheet", "sheet_view", "restore_screen", "name_of", "tell"),
     "roll_screens": (*_ANSWER, "suggest_subjects", "resolve_subject", "check_options",
                      "show_result", "tell"),
+    "pick_screens": (*_SHEET_WRITES, "sheet_view", "restore_screen", "tell", "pick_list", "pick_card"),
     "sheet_storage": ("sheet_storage",),
     "announced_changes": ("announced_changes",),
 }
@@ -156,6 +157,8 @@ class Game:
     show_result: str | None = None
     offers_for: str | None = None
     answer: str | None = None
+    pick_list: str | None = None
+    pick_card: str | None = None
     event_scope: str | None = None
 
     @property

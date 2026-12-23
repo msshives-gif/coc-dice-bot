@@ -76,20 +76,26 @@ class Controls(announcer.View):
     async def on_error(self, interaction, error, item):
         await replies.reply_error(interaction, error, interaction.client.db_path)
 
-    def add(self, title, callback):
-        button = discord.ui.Button(label=title[:80])
+    def add(self, title, callback, *, disabled=False):
+        button = discord.ui.Button(label=title[:80], disabled=disabled)
         button.callback = callback
         self.add_item(button)
 
     def choose(self, rows, selected, placeholder, callback):
         """One option per row. The callback receives the chosen row number."""
+        # The number tells two rows with the same label apart.
+        self.choose_keys([(str(row.id), f"#{row.id} {row.label}", row.brief or row.line) for row in rows],
+                         str(selected), placeholder, lambda interaction, value: callback(interaction, int(value)))
+
+    def choose_keys(self, options, selected, placeholder, callback):
+        """One option per (value, label, description). The callback receives the chosen value."""
         select = discord.ui.Select(placeholder=placeholder[:150], options=[
-            discord.SelectOption(label=row.label[:100] or f"#{row.id}", value=str(row.id),
-                                 description=row.line[:100] or None, default=row.id == selected)
-            for row in rows])
+            discord.SelectOption(label=label[:100] or value[:100], value=value, description=line[:100] or None,
+                                 default=value == selected)
+            for value, label, line in options])
 
         async def picked(interaction):
-            await callback(interaction, int(select.values[0]))
+            await callback(interaction, select.values[0])
 
         select.callback = picked
         self.add_item(select)
@@ -154,11 +160,15 @@ def _checked(page):
         raise TypeError("Malformed sheet_view page")
     rows = [row for section in page.sections for row in section.rows]
     content = (page.title, *page.lines, page.footer, *(v for pair in page.fields for v in pair))
+    pairs = [pair for s in page.sections for pair in (*s.edits, *s.buttons)]
     texts = (*content, *page.pages,
-             *(t for s in page.sections for t in (s.key, s.title, s.empty, s.add, s.remove)),
-             *(t for row in rows for t in (row.label, row.line, *row.detail)),
-             *(t for row in rows for pair in row.actions for t in pair))
+             *(t for s in page.sections for t in (s.key, s.title, s.empty, s.add, s.remove, s.pick, s.pick_label,
+                                                  s.full)),
+             *(t for row in rows for t in (row.label, row.line, row.brief, *row.detail)),
+             *(t for row in rows for pair in row.actions for t in pair), *(t for pair in pairs for t in pair))
     if (not all(isinstance(item, str) for item in texts)
+            or not all(isinstance(s.edits, tuple) and isinstance(s.buttons, tuple) for s in page.sections)
+            or not all(isinstance(pair, tuple) and len(pair) == 2 for pair in pairs)
             or not all(isinstance(s.form, (str, type(None))) for s in page.sections)
             or not all(isinstance(row, contracts.Row) and type(row.id) is int and 0 < row.id < 2**63
                        and isinstance(row.detail, tuple) and isinstance(row.actions, tuple)
@@ -245,17 +255,33 @@ def _rows(tx, it, viewer, place, lang):
         lines += (_row_line(row, "▸ "), *row.detail) if row is selected else (_row_line(row),)
     lines += [] if shown else [section.empty]
     lines.append(f"{window+1}/{count}" if count > 1 else "")
+    lines.append(section.full)
     view = Controls(it)
     if shown:
         view.choose(shown, here.row, localize(section.title, lang),
                     lambda interaction, row: move(interaction, place=here._replace(row=row)))
     if section.form and section.add:
         view.add(localize(section.add, lang), partial(edit, character=character, form_key=section.form,
-                                                      place=here._replace(row=0)))
+                                                      place=here._replace(row=0)), disabled=bool(section.full))
+    if section.pick:
+        from engine.discord import picker  # the picker is drawn on top of this module
+        view.add(localize(section.pick_label, lang) or render("sheets_pick", lang),
+                 partial(picker.show, character=character, spot=picker.Spot(here._replace(window=0, row=0))),
+                 disabled=bool(section.full))
+    for target, title in section.buttons:
+        if target.startswith("form:"):
+            view.add(localize(title, lang), partial(edit, character=character, form_key=target[5:],
+                                                    place=here._replace(row=0)))
+        else:
+            act = contracts.Change(target, character, (), "", {"section": section.key})
+            view.add(localize(title, lang), partial(change, change=act, revision=revision, screen=here))
     if selected:
         if section.form:
             view.add(render("sheets_edit", lang), partial(edit, character=character, form_key=section.form,
                                                           row=selected.id, place=here))
+        for form_key, title in section.edits:
+            view.add(localize(title, lang), partial(edit, character=character, form_key=form_key,
+                                                    row=selected.id, place=here))
         for kind, title in (("remove", section.remove),) * bool(section.remove) + selected.actions:
             act = contracts.Change(kind, character, (), "", {"section": section.key, "row": selected.id})
             # The number may name something else by now, so the write holds only for what was shown.
@@ -307,7 +333,7 @@ def _draw(it, character=None, key="page", index=0, *, place=None, restore=None):
 
 async def show(it, character, *, key="page", index=0, place=None):
     """Show the selected sheet page, section or editor after checking ownership."""
-    return await replies.private(it, *_draw(it, character, key, index, place=place))
+    return await replies.screen(it, *_draw(it, character, key, index, place=place))
 
 
 async def collection(it):
@@ -440,12 +466,14 @@ def register_change(bot, kind):
     bot.sheet_changes.add(kind)
 
 
-async def change(it, change, *, revision=None, confirm=None, screen=None, public=False):
+async def change(it, change, *, revision=None, confirm=None, screen=None, command=False):
     """Submit all typed fields together. A blank remains a blank for the game.
 
     A change made from a section names its place and returns to it. With a revision, nothing is
     written unless the sheet is still the one the screen showed.
-    A public change posts what the game tells the channel instead of redrawing a screen.
+    Whether the table sees a change is the game's: whatever its History tells the channel is posted
+    there, the same for a command and for a button on a screen. A command's post is its whole answer;
+    a screen's presser also gets the screen back.
     """
     write = partial(contracts.make_change, change=change)
     character = change.target
@@ -459,10 +487,10 @@ async def change(it, change, *, revision=None, confirm=None, screen=None, public
         current = Expect() if revision is None else _expect(character, context.sheet.revision)
         return actions.preview_input(context, write, current)
 
-    again = (partial(_redraw_rows, character=character, screen=screen) if screen
+    again = (None if command else partial(_redraw_rows, character=character, screen=screen) if screen
              else partial(redraw, character=character))
     return await perform(it, change.action(), write, expect=expect, preview=terms, confirm=confirm, redraw=again,
-                         public=public)
+                         announce=True)
 
 
 class _RowGone(LookupError):

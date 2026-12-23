@@ -245,7 +245,7 @@ def interaction(bot, user=A, channel=HERE, request=None, block=None):
             if data.get("ephemeral"):
                 return result
             assert kit.query(f"SELECT 1 FROM receipts WHERE request='{it.id}'")
-            msg = Message(data, delivery)
+            msg = Message(dict(data, content=args[0]) if args and "content" not in data else data, delivery)
             if block == "ephemeral":
                 msg.flags.ephemeral = True
             if block == "elsewhere":

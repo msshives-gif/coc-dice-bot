@@ -46,7 +46,7 @@ RESPONSES = {"send_message", "edit_message", "send_modal", "pong", "launch_activ
 LATER = {"send", "edit_original_response", "edit_message"}
 # Helpers that answer on every path, or else leave Discord's refusal in the delivery record.
 SHARED = {"replies.private", "replies.reply_error", "replies.edit_private", "announcer.post", "replies.refuse",
-          "replies.settle", "delivery.shown"}
+          "replies.settle", "delivery.shown", "replies.screen"}
 DISCORD_ERRORS = {"HTTPException", "NotFound", "Forbidden", "DiscordServerError", "InteractionResponded"}
 UI = "discord.ui."
 BASES = {UI + n for n in ("View", "Modal", "LayoutView", "DynamicItem", "view.View", "view.LayoutView",

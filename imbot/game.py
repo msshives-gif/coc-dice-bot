@@ -8,7 +8,7 @@ GAME = Game(
     variants={"im": "im_title"}, default_variant="im",
     roles={"keeper": "role_gm", "assistant": "role_assistant", "player": "role_player"},
     schema=Schema(("imbot/schema", "engine/schema")), first_install=False,
-    operations=("sheet_screens", "sheet_storage", "roll_screens"),
+    operations=("sheet_screens", "sheet_storage", "roll_screens", "pick_screens"),
     load_content="imbot.content:load_content",
     commands=Commands(("apps.im_bot.commands:fate_commands", "apps.im_bot.commands:wound_commands",
                        "apps.im_bot.commands:condition_commands"), ("apps.im_bot.commands:register",),
@@ -25,5 +25,5 @@ GAME = Game(
     tell="imbot.changes:tell", check_options="imbot.rolls:check_options",
     start_test="imbot.rolls:start_test", read_result="imbot.history:read_result",
     show_result="imbot.history:show_result", offers_for="imbot.rolls:offers_for",
-    answer="imbot.rolls:answer",
+    answer="imbot.rolls:answer", pick_list="imbot.gear_sheet:pick_list", pick_card="imbot.gear_sheet:pick_card",
 )

@@ -11,11 +11,14 @@ from engine.text.post_text import escape_markdown
 from imbot.content import content
 from imbot.payments import balances, lines, other_use, revise, save
 from imbot.sheet import (
-    COLUMNS, DETAILS, ENTRY, FACTS, POINTS, SPECIAL, balance, creation_state, derived, fact_text, name_of, read_values,
-    skill_keys, stat_keys, wound_facts,
+    COLUMNS, DETAILS, FACTS, POINTS, SPECIAL, balance, creation_state, derived, fact_text, missing_scores, name_of,
+    read_values, skill_keys, stat_keys, wound_facts,
 )
 from imbot.subjects import find_name, specialisation
-from imbot import wound_changes
+from imbot import gear_changes, wound_changes
+
+
+WOUNDS_CAP = 10**6  # what a Wounds edit may hold while the maximum cannot be worked out
 
 
 def _done(character):
@@ -58,7 +61,13 @@ def copy_sheet(call, source, target):
     rows = {}
     for table, key, fields in (("im_specialisations", "specialisation_id", "skill,name,subject,advances"),
                                ("im_critical_wounds", "critical_id", "location,severity,entry,treated,event_id,note"),
-                               ("im_conditions", "condition_id", "name,grade,source,until")):
+                               ("im_conditions", "condition_id", "name,grade,source,until,load"),
+                               ("im_weapons", "weapon_id", "entry,name,type,skill,specialisation,damage,bonus,range,"
+                                "magazine,loaded,spares,quantity,ammunition,traits,qualities,modifications,"
+                                "encumbrance,powered,rolled,note"),
+                               ("im_armour", "armour_id", "entry,name,type,areas,armour,worn_encumbrance,"
+                                "carried_encumbrance,traits,qualities,rend,protection,overload,worn,outer,powered,note"),
+                               ("im_gear", "gear_id", "entry,name,quantity,encumbrance,adds,worn,note")):
         mapping = rows[table] = {}
         marks = ",".join("?" * (fields.count(",") + 2))
         for old, *values in call.tx.execute(f"SELECT {key},{fields} FROM {table} WHERE character_id=? "
@@ -71,7 +80,7 @@ def copy_sheet(call, source, target):
 
 
 def forget_sheet(call, character):
-    # Deleting the identity cascades to all four game tables. The journal survives.
+    # Deleting the identity cascades to every game table. The journal survives.
     return Outcome("done", redraw=("list",))
 
 
@@ -106,22 +115,22 @@ def _text(edit, limit):
     return value
 
 
-def _special(call, fields):
+class MissingRow(LookupError):
+    pass
+
+
+def _special(call, fields, remove=None):
+    """Add, edit or remove a specialisation row: the section's form, bound to its row, or its Remove."""
     tx, character = call.tx, call.character
-    remove = "remove_id" in fields
-    if remove and len(fields) != 1:
-        raise InvalidEdit("remove_id")
-    row = next((e.row for e in fields.values() if e.row is not None), None)
-    for key in ("row_id", "remove_id"):
-        if key in fields:
-            row = _number(fields[key], None, 1, 2**63-1, None)
-    if any(e.row not in (None, row) for e in fields.values()) or (remove and not row):
-        raise InvalidEdit("row_id")
+    rows = {e.row for e in fields.values()}
+    if len(rows) > 1:
+        raise InvalidEdit("specialisation")
+    row = remove or next(iter(rows), None)
     existing = {rid: tuple(values) for rid, *values in tx.execute(
         "SELECT specialisation_id,skill,name,subject,advances FROM im_specialisations "
         "WHERE character_id=?", (character,))}
     if row is not None and row not in existing:
-        raise InvalidEdit("remove_id" if remove else "row_id")
+        raise MissingRow(row)
     old = existing.get(row, (None,)*4)
     if remove:
         tx.execute("DELETE FROM im_specialisations WHERE specialisation_id=?", (row,))
@@ -186,7 +195,7 @@ def _correct(call, fields):
         elif key == "wounds":
             # p. 214: Wounds never pass the maximum.
             highest = derived(tx, character)["maximum"]
-            new = _number(edit, old[key], 0, 10**6 if highest is None else highest)
+            new = _number(edit, old[key], 0, WOUNDS_CAP if highest is None else highest)
             tx.execute("UPDATE im_sheets SET wounds=? WHERE character_id=?", (new, character))
         elif key in stat_keys() or key in skill_keys():
             stat = key.startswith("stat:")
@@ -235,7 +244,19 @@ def make_change(call, change):
         if not key:
             return Outcome("refused", Msg("fate_unknown"))
         return other_use(call, content().uses[key], change.data.get("source"))
+    if change.kind == "remove" and change.data.get("section") == "special" and not change.fields:
+        row = change.data.get("row")
+        try:
+            changes = _special(call, {}, row if type(row) is int and 0 < row < 2**63 else -1)
+        except MissingRow:
+            return Outcome("refused", Msg("special_missing"))
+        revise(call.tx, call.character)
+        call.journal.event("correct", call.character, reason=change.reason, lines=tuple(changes))
+        return _done(call.character)
     if change.kind == "edit" or not change.fields:
+        handled = gear_changes.make(call, change)
+        if handled is not None:
+            return handled
         handled = wound_changes.make(call, change)
         if handled is not None:
             return handled
@@ -243,10 +264,12 @@ def make_change(call, change):
     if change.kind not in ("edit", "correct") or not fields or len(fields) != len(change.fields):
         return Outcome("refused", Msg("sheet_invalid"))
     try:
-        if fields.keys() <= {*ENTRY, "remove_id"}:
+        if fields.keys() <= set(SPECIAL):
             changes = _special(call, fields)
         else:
             changes = _correct(call, fields)
+    except MissingRow:
+        return Outcome("refused", Msg("special_missing"))
     except InvalidEdit as exc:
         key = str(exc)
         if key == "duplicate":
@@ -262,17 +285,26 @@ def make_change(call, change):
             return Outcome("refused", Msg("advance_range", name=label))
         if key == "wounds":
             highest = derived(call.tx, call.character)["maximum"]
-            return Outcome("refused", Msg("wounds_range", high="—" if highest is None else highest))
+            if highest is None:  # the maximum cannot be worked out, so only the storage cap applies
+                return Outcome("refused", Msg("wounds_range_blank", high=WOUNDS_CAP,
+                                              which=missing_scores(call.tx, call.character,
+                                                                   ("strength", "toughness", "willpower"))))
+            return Outcome("refused", Msg("wounds_range", high=highest))
         return Outcome("refused", Msg("sheet_field", name=label or render("sheets_value")))
     if changes:
-        if any(k == "wounds" or k[5:] in content().wound_scores.values() for k in fields if not k.startswith("steps:")):
+        if any(k == "wounds" or (k.startswith("stat:") and k[5:] in content().wound_scores.values()) for k in fields):
             # A lower score or a typed counter can cross the maximum or the allowance unseen.
             wounds, _, count, facts = wound_facts(call.tx, call.character)
             if wounds or count:
                 changes += facts
+        roles = content().wound_scores
+        if {f"stat:{roles['strength']}", f"stat:{roles['toughness']}"} & fields.keys():
+            changes += gear_changes.settle(call)  # the encumbrance limit moves with them (p. 122)
         revise(call.tx, call.character)
         call.journal.event("correct", call.character, reason=change.reason, lines=tuple(changes))
-    return _done(call.character)
+    rows = {line.row for line in changes if line.row} if fields.keys() <= set(SPECIAL) else ()
+    # A specialisation's section returns to the row just saved.
+    return Outcome("done", redraw=(f"sheet:{call.character}", *(f"row:{row}" for row in rows)))
 
 
 def payment_text(pays):
@@ -281,9 +313,14 @@ def payment_text(pays):
 
 
 def tell(tx, result, viewer, place):
+    """History lines. For the channel, only what the table sees, the same from a command or a button:
+    wounds, Critical Wounds, conditions and Fumbles whole; of gear, reloads, table rolls and the load's
+    conditions; of an edit, the load's conditions. Fate, sheets and the rest of an edit are the presser's.
+    """
     if isinstance(result, Outcome) and result.status == "refused":
         return (result.why,) if isinstance(result.why, Msg) else ()
     events = result.events if isinstance(result, Outcome) else result
+    public = place == "channel"
     output = []
     for event in events:
         row = tx.execute("SELECT character_id,kind,lines,pays FROM events WHERE event_id=? AND actor=?",
@@ -291,8 +328,16 @@ def tell(tx, result, viewer, place):
         if not row:
             continue
         owner, kind, raw, payment = row
+        if kind == "gear":
+            output.extend(gear_changes.tell_event(tx, owner, json.loads(raw), public=public))
+            continue
         if kind in wound_changes.EVENTS:
             output.extend(wound_changes.tell_event(tx, kind, owner, json.loads(raw), viewer, place))
+            continue
+        if public:
+            # A score edit can move the load's conditions; the table sees those, not the edit.
+            output.extend(gear_changes.tell_event(tx, owner, [line for line in json.loads(raw) if line["key"] in
+                                                              (*gear_changes.PUBLIC, "load")], public=True))
             continue
         if payment:
             pays = json.loads(payment)
@@ -300,6 +345,10 @@ def tell(tx, result, viewer, place):
             if pays["also"]:
                 output.append(pays["also"])
         changes = json.loads(raw)
+        loaded = [line for line in changes if line["key"] in (*gear_changes.PUBLIC, "load")]
+        if loaded:
+            output.extend(gear_changes.tell_event(tx, owner, loaded))
+            changes = [line for line in changes if line not in loaded]
         removed = {item["row"] for item in changes if item["key"] == "skill" and item["new"] is None}
         for row_id in removed:
             output.append(render("sheet_removed", row=row_id))
@@ -333,4 +382,4 @@ def tell(tx, result, viewer, place):
                 output.append(render("fate_lowered", value=value))
             if key.startswith("stat:") and value and value > 60:
                 output.append(render("sheet_high", fields=name))
-    return tuple(output) or (render("action_saved"),)
+    return tuple(output) or (() if public else (render("action_saved"),))

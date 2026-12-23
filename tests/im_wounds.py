@@ -7,7 +7,7 @@ import asyncio
 
 import discord
 
-from engine.discord import recovery
+from engine.discord import recovery, sheets
 from engine.discord.controls import bare, stamped
 from engine.storage.connection import get_conn
 from roll_screen_game import A, click, key, reply, restart, submit
@@ -40,9 +40,11 @@ def whole(it):
     kind, args, data = it.response.calls[0]
     if kind == "send_modal":
         return args[0]
-    parts = [(args, data), *it.followup.calls]
+    # A press whose change the table sees: the post went to the channel, the screen follows privately.
+    parts = [*([(args, data)] if kind != "defer" else []), *it.followup.calls]
+    posted = [m.data.get("content", "") for m in getattr(it, "sent", ())]
     return dict(body="\n".join(a[0] if a else d["content"] for a, d in parts), view=parts[-1][1].get("view"),
-                private=bool(data.get("ephemeral")))
+                private=bool(data.get("ephemeral")) or kind == "defer", posted="\n".join(posted))
 
 
 async def say(bot, n, path, *faces, **options):
@@ -64,15 +66,18 @@ async def press(bot, page, label):
     return whole(await kit.press(bot, page, label))
 
 
-async def wounds_page(bot, n):
-    page = whole(await kit.command(bot, "sheet", sheet=n))
-    while "Initiative ·" not in page["body"]:
-        page = await press(bot, page, "Next")
-    return page
+async def wounds_page(bot, n, key="page", section=""):
+    """Opened by its key: the walk through Next is the screens scenario's."""
+    it = kit.message(bot)
+    await sheets.show(it, n, key=key, place=sheets.Place("wounds", section))
+    return whole(it)
+
+
+SECTIONS = {"Critical Wounds": "critical", "Conditions": "conditions"}
 
 
 async def section(bot, n, title, row=None):
-    page = await press(bot, await wounds_page(bot, n), title)
+    page = await wounds_page(bot, n, "rows", SECTIONS[title])
     return await kit.choose(bot, page, row) if row else page
 
 
@@ -92,18 +97,18 @@ async def play(bot):
     """One evening: damage past the maximum, Dying, healing, treatment, conditions, a Fumble, typed rows, a restart."""
     n = sheet()
     text = await say(bot, n, "wound damage", amount=14)
-    assert text == "Hazel takes 14 Damage · Wounds 0 → 14", text
+    assert text == "Hazel takes 14 Damage · Wounds 0 → 14 / 19", text
     # p. 215: 8 Damage at 14 of 19 is 5 Wounds and 3 excess; the d10 and the excess give the Severity.
     text = await say(bot, n, "wound damage", 4, amount=8, location="Drum")
     w = last_wound(n)
-    for part in ("Wounds 14 → 19", "Excess 3", "Severity rolled: 4 + 3", f"#{w} · Drum · Loose Peg (7)",
+    for part in ("Wounds 14 → 19 / 19", "Excess 3", "Severity rolled: 4 + 3", f"#{w} · Drum · Loose Peg (7)",
                  "Treatment: Glue and a clothes peg. Quicker with an audience.", "Condition: Giddy",
                  "Condition: Damp (Dewy)", "At Maximum Wounds. The band takes a break."):
         assert part in text, (part, text)
     assert "Dying" not in text and "If Damp caused" not in text  # Damp came from this wound, not before it
     print("Critical Wound post", text, sep="\n")
     page = await wounds_page(bot, n)
-    for part in ("Wounds · 19 / 19", "1 untreated · allowance 4", "Bloom Bonus · 4", "Initiative · 5",
+    for part in ("Wounds · 19 / 19", "1 untreated · allowance 4: more untreated than that is Dying", "Bloom Bonus · 4", "Initiative · 5",
                  f"#{w} Drum · Loose Peg (7) · Untreated · Glue and a clothes peg.",
                  f"Damp (Dewy) · Paper sticks to your fingers. · from Critical Wound #{w} · until the sun is out"):
         assert part in page["body"], (part, page["body"])
@@ -124,8 +129,10 @@ async def play(bot):
     assert await say(bot, n, "condition remove", name="Puzzled") == "Hazel · Condition removed: Puzzled (Humming)"
     kit.roll(4)
     text = whole(await kit.command(bot, "fumble"))["body"]
-    assert text == ("**Fumble · 4 · Spilled Pot**\nYou are Inky, and so is the cat.\n"
+    assert text == ("**Fumble · 4 · Spilled Pot** · no sheet\nYou are Inky, and so is the cat.\n"
                     "Not on any sheet yet: Inky. Record what applies with /condition add."), text
+    kit.roll(4)  # whose Fumble it is, when a sheet is named
+    assert whole(await kit.command(bot, "fumble", sheet=n))["body"].startswith("Hazel · **Fumble · 4 · Spilled Pot**")
     # By hand: a refusal in plain words, then a row that lists its conditions without adding them.
     wounds = await section(bot, n, "Critical Wounds")
     assert (await fill(bot, wounds, "Add a Critical Wound", "Nowhere", "4", "", ""))["body"] == "Choose a listed hit location."
@@ -134,8 +141,11 @@ async def play(bot):
     assert f"▸ #{last_wound(n)} Lantern · Inky Smear (4) · Treated · by hand" in typed["body"]
     prompt = await press(bot, typed, "Remove")
     assert prompt["body"].endswith("(Inky Smear)? Its conditions stay on the sheet.")
-    kind, _, done = (await kit.press(bot, prompt, "Confirm")).response.calls[0]
-    assert kind == "edit_message" and "Hazel · Removed Critical Wound" in done["content"]
+    confirmed = await kit.press(bot, prompt, "Confirm")
+    kind, _, done = confirmed.response.calls[0]
+    # From the page, as by command, the table sees it: the post, then the presser's screen.
+    assert kind == "edit_message" and done["content"] == "Saved.", done
+    assert "Hazel · Removed Critical Wound" in confirmed.sent[0].data["content"], confirmed.sent
     return await after_restart(bot, n)
 
 
@@ -143,8 +153,9 @@ async def after_restart(bot, n):
     row = condition_id(n, "Damp")
     page = await section(bot, n, "Conditions", row)
     bot = await restart(bot)
-    # An ID in the shape posted before sections existed still opens its page.
-    old = reply(await click(bot, f"screen:jpage:{kit.HERE}:{n}:{A}.5:7f3a9c"))
+    # An ID in the shape posted before sections existed still opens a page by position (the details page is
+    # 7th now: a sheet always has one Specialisations page).
+    old = reply(await click(bot, f"screen:jpage:{kit.HERE}:{n}:{A}.6:7f3a9c"))
     assert "Talent names" in old["body"], old["body"]
     # The ID cannot carry the write, so the bot says that nothing was done.
     for label in ("Gain again", "Remove"):
@@ -189,6 +200,9 @@ async def lowered_score(bot):
     assert "17 Wounds are above the maximum of 13" in text and "Dying: 2 untreated" in text, text
     text = (await fill(bot, menu, "Characteristics 1 · Spark", "", "52", "", "", "61"))["body"]
     assert "Maximum Wounds unknown: Bloom blank" in text, text
+    # With the maximum unknown, a refused Wounds edit names the storage cap and what the maximum needs.
+    assert (await fill(bot, menu, "Wounds", "1000001"))["body"] == (
+        "Enter 0–1000000 Wounds. The maximum needs Bloom. Nothing on this form was saved.")
     n = sheet()
     menu = await press(bot, whole(await kit.command(bot, "sheet", sheet=n)), "Edit")
     assert "At Maximum Wounds. The band takes a break." in (await fill(bot, menu, "Wounds", "19"))["body"]
@@ -231,6 +245,10 @@ async def further_damage(bot):
     assert note not in await say(bot, n, "wound damage", amount=1, location="Spool")
     text = await say(bot, n, "wound damage", amount=40, location="Drum")
     assert note in text and "Severity rolled" not in text and last_wound(n) == w, text
+    # A Critical Wound rolled there directly: the earlier wound's line, without "if this struck Drum".
+    text = await say(bot, n, "wound critical", 1, location="Drum")
+    assert f"Drum already carries Critical Wound #{w} (Warped Frame), untreated. If this came from Damage there: " \
+           f"{note}" in text and "If this Damage struck" not in text, text
     await say(bot, n, "wound treat", critical=w)
     assert note not in await say(bot, n, "wound damage", 1, amount=1, location="Drum")
 
@@ -244,7 +262,7 @@ async def barred_healing(bot):
     assert "If Damp caused this: Nothing mends until the stove is lit." in text, text
     ask = await refuse(bot, n, "wound heal", amount=4)
     print("Barred healing", ask["body"], sep="\n")
-    assert "with Damp (Dewy). Nothing mends until the stove is lit. Heal 4 anyway?" in ask["body"]
+    assert "with Damp (Dewy). If that is what pushed them there: Nothing mends until the stove is lit. Heal 4 anyway?" in ask["body"]
     await kit.press(bot, ask, "Confirm")
     assert one(f"SELECT wounds FROM im_sheets WHERE character_id={n}") == 15
     assert "15 → 14" in await say(bot, n, "wound heal", amount=1)  # below the maximum nothing bars it
@@ -266,7 +284,25 @@ async def treatment(bot):
     chosen = await section(bot, n, "Critical Wounds", w)
     chosen = await press(bot, chosen, "Mark untreated")
     assert "Buttons everywhere.\nQuicker with an audience." in chosen["body"], chosen["body"]
+    # From the page, as by command, the table sees the change.
+    assert f"Critical Wound #{w} (Banner · Burst Seam) marked untreated" in chosen["posted"], chosen
     assert "Still on the sheet: Damp (Soaked)" in (await fill(bot, chosen, "Edit", "Banner", "9", "yes", ""))["body"]
+    # Another untreated wound that also gives the condition: the bot says the treatment did not end it.
+    execute(f"INSERT INTO im_critical_wounds(character_id,location,severity,entry) "
+            f"SELECT character_id,location,severity,entry FROM im_critical_wounds WHERE critical_id={w}")
+    other = last_wound(n)
+    execute(f"UPDATE im_critical_wounds SET treated=0 WHERE critical_id={w}")
+    execute(f"UPDATE im_conditions SET source='Critical Wound #{w}; Critical Wound #{other}' "
+            f"WHERE character_id={n} AND name='Damp'")
+    treated = await press(bot, await section(bot, n, "Critical Wounds", w), "Mark treated")
+    assert f"Damp also comes from untreated Critical Wound #{other}: this treatment did not end it." \
+        in treated["posted"], treated
+    # A condition's Remove asks first, as a Critical Wound's does; the post says it is gone.
+    ask = await press(bot, await section(bot, n, "Conditions", condition_id(n, "Homesick")), "Remove")
+    assert ask["body"].startswith(f"Remove condition #{condition_id(n, 'Homesick')} Homesick?"), ask["body"]
+    gone = await kit.press(bot, ask, "Confirm")
+    assert "Condition removed: Homesick" in gone.sent[0].data["content"]
+    assert "isn't on this sheet" in (await refuse(bot, n, "condition remove", name="Homesick"))["body"]
 
 
 async def gained_again(bot):
@@ -318,12 +354,18 @@ async def gained_page(bot):
 
 async def posts_name_the_sheet(bot):
     n, twin = sheet("Juniper", wounds=5), sheet("Juniper")
-    assert await say(bot, n, "wound heal", amount=22) == "Juniper (sheet #%d) heals 5 of 22 · Wounds 5 → 0" % n
+    assert await say(bot, n, "wound heal", amount=22) == "Juniper (sheet #%d) heals 5 of 22 · Wounds 5 → 0 / 19" % n
     assert (await say(bot, twin, "condition add", name="Giddy")).startswith(f"Juniper (sheet #{twin}) · Condition: Giddy")
     assert (await say(bot, n, "wound critical", 4, location="Banner")).startswith(f"Juniper (sheet #{n}) · Severity")
     it = kit.message(bot)
     it.namespace = kit.SimpleNamespace(sheet=n)
     assert [c.value for c in await kit.commands._criticals(it, "smear")] == [last_wound(n)]
+    # With no sheet chosen, every sheet's untreated wounds, named; treat finds the sheet from the number.
+    it.namespace = kit.SimpleNamespace(sheet=None)
+    across = await kit.commands._criticals(it, "Juniper")
+    assert across and all("Juniper" in c.name for c in across), [c.name for c in across]
+    treated = whole(await kit.command(bot, "wound treat", critical=last_wound(n)))
+    assert f"Juniper (sheet #{n}) · Critical Wound #{last_wound(n)}" in treated["body"], treated
 
 
 async def many_rows(bot):
@@ -363,7 +405,9 @@ CHECKS = (play, earlier_overage, blank_scores, lowered_score, stale_section, fur
           treatment, gained_again, edited_entry, gained_page, posts_name_the_sheet, many_rows, copied_sheet)
 
 
-async def check(bot):
-    for run in CHECKS:
+async def check(bot, part):
+    """The checks in two halves, each in its own interpreter beside the others."""
+    half = len(CHECKS) // 2
+    for run in CHECKS[:half] if part == 0 else CHECKS[half:]:
         bot = await run(bot) or bot
     return bot

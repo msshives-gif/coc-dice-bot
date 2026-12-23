@@ -97,7 +97,7 @@ def _apply_condition(tx, character, name, grade, source, until, *, least=None):
     if found:
         row = found[0]
         source, until, several = _terms(name, tuple(found[2:]), source, until)
-        tx.execute("UPDATE im_conditions SET grade=?, source=?, until=? WHERE condition_id=?",
+        tx.execute("UPDATE im_conditions SET grade=?, source=?, until=?, load = CASE load WHEN 1 THEN 2 ELSE load END WHERE condition_id=?",
                    (new, source, until, row))
         lines = [Line("condition", old, new, name, row)]
         return row, lines + ([Line("durations", None, several, name, row)] if several else [])
@@ -145,8 +145,16 @@ def _remaining(tx, character, row, entry):
     source counts if this wound's entry gives it.
     """
     given = {g["name"] for g in content().critical_wounds[entry]["conditions"]}
-    return [Line("remains", source, grade, name, cid) for cid, name, grade, source, _ in conditions(tx, character)
-            if row in causes(source) or (name in given and not causes(source))]
+    still = {r["critical_id"] for r in criticals(tx, character) if not r["treated"]
+             and content().critical_wounds[r["entry"]]["needs_treatment"]}
+    out = []
+    for cid, name, grade, source, *_ in conditions(tx, character):
+        if row in causes(source) or (name in given and not causes(source)):
+            out.append(Line("remains", source, grade, name, cid))
+            others = sorted((causes(source) - {row}) & still)
+            if others:  # another untreated wound still gives it: the treatment did not end it
+                out.append(Line("also_from", None, ", ".join(map(str, others)), name, cid))
+    return out
 
 
 def _record(call, kind, lines, rows=(), *, facts=True):
@@ -177,6 +185,7 @@ def damage(call, data):
     hit = suffer(old, highest, amount, critical_hit=bool(data.get("critical")))
     lines = [Line("settled", old, highest)] if old > highest else []
     lines.append(Line("wounds", min(old, highest), hit.wounds, amount))
+    lines.append(Line("maximum", None, highest))
     if hit.excess:
         lines.append(Line("excess", None, hit.excess))
     rows, present = (), conditions(tx, character)  # before this hit's own Critical Wound adds any
@@ -214,7 +223,8 @@ def critical(call, data):
         location, rolled = _location(call)
     further = _further(call.tx, call.character, location)
     row, lines = _critical(call, location, added)
-    lines = [*rolled, *lines, *(Line("further_if", None, r["entry"], r["location"], r["critical_id"]) for r in further)]
+    # The table already rolled this one. Another wound there may say what Damage to that place does instead.
+    lines = [*rolled, *lines, *(Line("further_here", None, r["entry"], r["location"], r["critical_id"]) for r in further)]
     _record(call, "critical", lines, (row,))
     return _done(call, row)
 
@@ -233,14 +243,14 @@ def healing(call, data):
                   for _, name, grade, *_ in conditions(call.tx, call.character)
                   if content().conditions[name]["at_maximum"]]
         if barred:
-            text = render("wound_heal_ask", name=_name(call.tx, call.character),
+            text = render("wound_heal_ask_if", name=_name(call.tx, call.character),
                           conditions=escape_markdown(", ".join(label for label, _ in barred)),
                           note=escape_markdown(" ".join(note for _, note in barred)), amount=amount)
             return Outcome("needs", need=Need(("heal",), text, {"wounds": old, "amount": amount}))
     new = heal(counted, amount)
     call.tx.execute("UPDATE im_sheets SET wounds=? WHERE character_id=?", (new, call.character))
     settled = (Line("settled", old, highest),) if old > counted else ()
-    _record(call, "heal", (*settled, Line("wounds", counted, new, amount)))
+    _record(call, "heal", (*settled, Line("wounds", counted, new, amount), Line("maximum", None, highest)))
     return _done(call)
 
 
@@ -286,6 +296,11 @@ def remove(call, data):
         _record(call, "removed", (_place(row, entry, location), Line("critical", entry, None, row=row)))
         return _done(call)
     if section == "conditions":
+        found = _condition_row(call, {"row": _row(data)})
+        if found and not found["load"] and not call.confirmed:  # held by the load: refused, not asked
+            label = condition_label(found["name"], found["grade"])
+            return Outcome("needs", need=Need(("remove",), render("condition_remove_ask", id=found[0],
+                                                                   name=escape_markdown(label)), {"row": found[0]}))
         return uncondition(call, {"row": _row(data)})
     return Outcome("refused", "unavailable")
 
@@ -293,10 +308,10 @@ def remove(call, data):
 def _condition_row(call, data):
     if "row" in data:
         row = _row(data)
-        return row and call.tx.execute("SELECT condition_id,name,grade FROM im_conditions "
+        return row and call.tx.execute("SELECT condition_id,name,grade,load FROM im_conditions "
                                        "WHERE condition_id=? AND character_id=?", (row, call.character)).fetchone()
     name = find_name(content().conditions, str(data.get("name", "")))
-    return name and call.tx.execute("SELECT condition_id,name,grade FROM im_conditions "
+    return name and call.tx.execute("SELECT condition_id,name,grade,load FROM im_conditions "
                                     "WHERE name=? AND character_id=?", (name, call.character)).fetchone()
 
 
@@ -344,9 +359,9 @@ def gain_again(call, data):
     found = _condition_row(call, data)
     if not found:
         return _refuse("condition_missing")
-    row, name, grade = found
+    row, name, grade, _ = found
     new = gain(grade, len(content().conditions[name]["steps"]))
-    call.tx.execute("UPDATE im_conditions SET grade=? WHERE condition_id=?", (new, row))
+    call.tx.execute("UPDATE im_conditions SET grade=?, load = CASE load WHEN 1 THEN 2 ELSE load END WHERE condition_id=?", (new, row))
     _record(call, "condition", (Line("condition", grade, new, name, row),), facts=False)
     return _done(call, row)
 
@@ -354,8 +369,11 @@ def gain_again(call, data):
 def uncondition(call, data):
     found = _condition_row(call, data)
     if not found:
-        return _refuse("condition_missing")
-    row, name, grade = found
+        return _refuse("condition_missing" if "row" in data else "condition_absent")
+    if found["load"]:
+        # p. 122: it stays until the load comes down.
+        return _refuse("condition_held", name=escape_markdown(condition_label(found["name"], found["grade"])))
+    row, name, grade, _ = found
     call.tx.execute("DELETE FROM im_conditions WHERE condition_id=?", (row,))
     _record(call, "condition", (Line("condition", grade, None, name, row),), facts=False)
     return _done(call)
@@ -456,6 +474,9 @@ def condition_form(call, fields):
                             (call.character, name)).fetchone()
     if old and other and other[0] != row:
         raise FormError("condition_duplicate")
+    if old and name != old[0] and call.tx.execute("SELECT load FROM im_conditions WHERE condition_id=?",
+                                                  (row,)).fetchone()[0]:
+        raise FormError("condition_held_rename")
     grade = _grade(name, typed["cn_grade"]) if "cn_grade" in typed else None
     if grade is False:
         raise FormError("condition_grade")
@@ -476,7 +497,8 @@ def condition_form(call, fields):
     new = (name, grade, *texts)
     if tuple(old) == new:
         return _done(call, row)
-    call.tx.execute("UPDATE im_conditions SET name=?,grade=?,source=?,until=? WHERE condition_id=?", (*new, row))
+    call.tx.execute("UPDATE im_conditions SET name=?,grade=?,source=?,until=?, load = CASE load WHEN 1 THEN 2 ELSE load END WHERE condition_id=?",
+                    (*new, row))
     shown = [(n, grade_label(n, g) or str(g), *rest) for n, g, *rest in (old, new)]
     lines = [Line(k, a, b, row=row) for k, a, b in zip(CONDITION, *shown) if a != b]
     _record(call, "row_edit", lines, facts=False)
@@ -585,6 +607,9 @@ def _tell_event(tx, kind, owner, changes):
         face = changes[0]["new"]
         row = content().fumble_for(face)
         out = [render("fumble_post", roll=face, name=escape_markdown(row["name"])), escape_markdown(row["effect"])]
+        # Whose Fumble it is: the sheet named, or nobody's.
+        out[0] = render("wound_whose", name=_name(tx, owner), line=out[0]) if owner else render("fumble_no_sheet",
+                                                                                                 line=out[0])
         # The table takes no sheet, so nothing it gives is recorded.
         named = [name for name in content().conditions if name in row["effect"]]
         return out + ([render("fumble_conditions", which=escape_markdown(", ".join(named)))] if named else [])
@@ -593,12 +618,15 @@ def _tell_event(tx, kind, owner, changes):
     typed = any(item["key"] == "typed" for item in changes)
     about = next((_about(item, item["new"], item["asked"]) for item in changes if item["key"] == "about"), None)
     remains = [item for item in changes if item["key"] == "remains"]
+    highest = next((item["new"] for item in changes if item["key"] == "maximum"), None)
     for line in changes:
         key = line["key"]
         if key == "wounds":
             healed = line["old"] - line["new"]
             word = "wound_taken" if kind != "heal" else "wound_healed" if healed == line["asked"] else "wound_healed_part"
             out.append(render(word, name=name, amount=line["asked"], healed=healed, old=line["old"], new=line["new"]))
+            if highest is not None:  # the table sees how close the maximum is
+                out[-1] += render("wound_of_maximum", maximum=highest)
         elif key == "settled":
             out.append(render("wounds_settled", name=name, wounds=line["old"], maximum=line["new"]))
         elif key == "excess":
@@ -613,7 +641,7 @@ def _tell_event(tx, kind, owner, changes):
             out.append(render("critical_removed", **about))
         elif key == "treated":
             out.append(render("critical_marked_treated" if line["new"] else "critical_marked_untreated", **about))
-        elif key in ("further", "further_if"):
+        elif key in ("further", "further_if", "further_here"):
             note = escape_markdown(content().critical_wounds[line["new"]]["further"])
             out.append(render("wound_"+key, note=note, **_about(line, line["new"], line["asked"])))
         elif key == "cause":
@@ -637,6 +665,9 @@ def _tell_event(tx, kind, owner, changes):
             out.append(render("critical_remains", conditions=escape_markdown(", ".join(
                 condition_label(item["asked"], item["new"]) + (f" [{item['old']}]" if item["old"] else "")
                 for item in remains))))
+        elif key == "also_from":
+            out.append(render("critical_also_from", name=escape_markdown(line["asked"]),
+                              wounds=", ".join(f"#{n}" for n in line["new"].split(", "))))
         elif key in FACTS:
             out.append(fact_text(key, line["new"], line["asked"]))
     if kind not in ("damage", "heal") and out:

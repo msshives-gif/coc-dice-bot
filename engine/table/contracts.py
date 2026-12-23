@@ -104,6 +104,7 @@ class Row:
     line: str = ""
     actions: tuple[tuple[str, str], ...] = ()  # (change kind, button label) offered while it is selected
     detail: tuple[str, ...] = ()  # more lines, shown while it is selected
+    brief: str = ""  # the row's description in the select, when it should differ from its line
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,13 @@ class Section:
     The page and section keys find the screen again after a restart, so keep them stable.
     Remove and the row's actions submit Change(kind, character, (), "", {"section": key, "row": id})
     against the sheet revision the screen showed.
+
+    A section may also offer a list through the picker (`pick`, the list key the game's pick_list reads),
+    more forms bound to the selected row (`edits`), and buttons of its own that need no row (`buttons`):
+    "form:<key>" opens that form, anything else submits Change(kind, character, (), "", {"section": key}).
+    Taking an entry from the picker submits Change("take", character, (), "", {"section": key,
+    "list": pick, "entry": entry key}) against the revision the picker showed. While `full` is set,
+    Add and the picker show disabled and the section says why.
     """
     key: str
     title: str
@@ -122,6 +130,29 @@ class Section:
     empty: str = ""
     add: str = ""
     remove: str = ""
+    pick: str = ""
+    pick_label: str = ""
+    edits: tuple[tuple[str, str], ...] = ()  # (form key, button label), each bound to the selected row
+    buttons: tuple[tuple[str, str], ...] = ()  # ("form:<key>" or a change kind, button label)
+    full: str = ""
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One entry the picker offers. The key comes back to the game on the card and on Take."""
+    key: str
+    label: str
+    line: str = ""
+    category: str = ""
+
+
+@dataclass(frozen=True)
+class Picks:
+    """A whole list. The picker searches it, filters it by category and pages it; the game orders it."""
+    entries: tuple[Entry, ...]
+    categories: tuple[tuple[str, str], ...] = ()  # (key, label), in the order to offer them
+    title: str = ""
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -342,6 +373,16 @@ def restore_screen(tx: Reader, key: str, hint: str, viewer: Viewer, place: Place
 def name_of(tx: Reader, kind: str, key: str, owner: int | None, viewer: Viewer, place: Place) -> str | None:
     """Return an allowed display name or None for the caller's generic fallback."""
     return _read("name_of", tx, kind, key, owner, viewer, place)
+
+
+def pick_list(tx: Reader, key: str, character: int, viewer: Viewer) -> Picks:
+    """The entries of one list for this character, in the order to show them."""
+    return _read("pick_list", tx, key, character, viewer)
+
+
+def pick_card(tx: Reader, key: str, entry: str, character: int, viewer: Viewer) -> tuple[str, ...] | None:
+    """The lines of one entry's card, or None when the list no longer holds it."""
+    return _read("pick_card", tx, key, entry, character, viewer)
 
 
 def rules_in_force(tx: Reader, campaign: int | None, character: int | None) -> Rules:

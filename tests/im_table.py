@@ -51,7 +51,8 @@ check_orphan_upgrade(unittest.TestCase(), "INSERT INTO im_sheets(character_id,fa
 with get_conn() as db:
     assert bootstrap(db) == ["001_im_sheet.sql", "002_preferences.sql", "010_journal.sql",
                              "011_control_generation.sql", "012_active_characters.sql", "013_campaigns.sql",
-                             "014_history.sql", "015_questions.sql", "016_tests.sql", "100_im_wounds.sql"]
+                             "014_history.sql", "015_questions.sql", "016_tests.sql", "100_im_wounds.sql",
+                             "101_im_gear.sql"]
     assert bootstrap(db) == []
     assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='investigators'").fetchone()
 with get_conn(root / "other.db") as db:
@@ -106,8 +107,9 @@ class Table(unittest.TestCase):
         return actions.run(self.path, req, c.finish_sheet, confirm=button, clock=lambda: 100,
                            preview=lambda ctx: actions.preview_input(ctx, c.finish_sheet, req.expect))
 
-    def edit(self, who, kind="edit", data=None, confirm=None, receipt=None, **values):
-        fields = tuple(c.Edit(k, "set" if v != "" else "clear", str(v)) for k, v in values.items())
+    def edit(self, who, kind="edit", data=None, confirm=None, receipt=None, row=None, **values):
+        """A form's edits; `row` binds them to a section row, as Edit on that row does."""
+        fields = tuple(c.Edit(k, "set" if v != "" else "clear", str(v), row) for k, v in values.items())
         change = c.Change(kind, who.character, fields, "", data or {})
         writer = partial(c.make_change, change=change)
         req = request(who, change.action())
@@ -115,6 +117,9 @@ class Table(unittest.TestCase):
             req = replace(req, request=receipt)
         return actions.run(self.path, req, writer, confirm=confirm, clock=lambda: 100,
                            preview=lambda ctx: actions.preview_input(ctx, writer, ctx.request.expect))
+
+    def remove(self, who, row):
+        return self.edit(who, "remove", {"section": "special", "row": row})
 
     def start(self, who, face, subject="Spark", contest=None, value=None, now=100, confirm=None,
               req=None, **opts):
@@ -202,7 +207,7 @@ class Table(unittest.TestCase):
         assert self.state(original).result.detail.target == 75
         assert self.state(self.roll(who, 22, "Rain")).result.detail.target == 55
         assert self.state(self.roll(who, 22, "Piping")).result.detail.target == 45
-        self.edit(who, row_id=item.key.split(":")[1], advances=3)
+        self.edit(who, row=int(item.key.split(":")[1]), advances=3)
         assert self.state(self.roll(who, 22, "Rain")).result.detail.target == 60
         assert self.edit(who, skill="Piping", specialisation="Invented", advances=1).status == "done"
         assert self.edit(who, **{"stat:Sp": ""}).status == "done"
@@ -211,7 +216,7 @@ class Table(unittest.TestCase):
         mapping = copy.made.rows["im_specialisations"]
         assert len(mapping) == 3 and not mapping.keys() & set(mapping.values())
         clone = r.Viewer(B, copy.made.character)
-        self.edit(clone, remove_id=next(iter(mapping.values())))
+        self.remove(clone, next(iter(mapping.values())))
         self.edit(clone, **{"stat:Sp": 45})
         assert self.state(self.roll(clone, 11, "Rain")).result.detail.target == 65
         assert self.start(who, None, "Rain").status == "refused"
@@ -411,18 +416,18 @@ class Table(unittest.TestCase):
         assert self.start(a, None, "Rhythm").need.text.count("Guild only.") == 1
         self.edit(a, skill="Drumming", specialisation="Custom", subject="Oak")
         self.roll(a, 22, "Oak")
-        assert self.edit(a, row_id=2, subject="-").status == "done"
+        assert self.edit(a, row=2, subject="-").status == "done"
         assert self.tx.execute("SELECT subject FROM im_specialisations WHERE specialisation_id=2").fetchone()[0] == ""
         assert self.start(a, None, "Oak").status == "refused"
         self.roll(a, 22, "Custom")
-        self.edit(a, row_id=1, advances=0)
+        self.edit(a, row=1, advances=0)
         notice = self.start(a, None, "Beats").need.text
         assert "Ask the guild" in notice and "Guild only." not in notice
         for key, label in (("attack", "Attack"), ("manifesting", "manifesting"), ("ordinary", "Double")):
             post = self.show(self.roll(r.Viewer(B), 33, value=44, kind=key))
             assert label in post and ("Critical" in post) == (key != "ordinary")
         assert "difficulty" in self.start(a, None, difficulty="Fog").why
-        assert "remove" in self.edit(a, remove_id=88).why
+        assert "no longer" in self.remove(a, 88).why
         self.edit(a, fate_now=0, fate_extra=1)
         assert "buy_extra" in self.start(a, None, buy=1).why
 
@@ -621,10 +626,10 @@ class Table(unittest.TestCase):
         for name, subject in (("Solo", "-"), ("Duet", "")):
             note = receipt(self.edit(a, skill="Piping", specialisation=name, subject=subject))
             assert "custom specialisation" in note and "Subject" not in note
-        self.edit(a, row_id=1, subject="Oak")
-        assert "Subject cleared." in receipt(self.edit(a, row_id=1, subject="-"))
+        self.edit(a, row=1, subject="Oak")
+        assert "Subject cleared." in receipt(self.edit(a, row=1, subject="-"))
         assert self.tx.execute("SELECT subject FROM im_specialisations").fetchone()[0] == ""
-        assert "Removed specialisation #1." in receipt(self.edit(a, remove_id=1))
+        assert "Removed specialisation #1." in receipt(self.remove(a, 1))
         row = self.tx.execute("SELECT * FROM im_characteristics").fetchone()
         assert "short_name" in row.keys() and (row["short_name"], row["score"]) == ("Sp", 38)
         assert "/rolls" in receipt(self.edit(a, fate_extra=1))

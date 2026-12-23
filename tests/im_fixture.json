@@ -504,5 +504,557 @@
       "name": "Applause",
       "effect": "Nobody noticed. Bow."
     }
-  ]
+  ],
+  "availability": [
+    "Plentiful",
+    "Dear",
+    "Unheard-of"
+  ],
+  "ranges": [
+    "Elbow",
+    "Garden",
+    "Hill",
+    "Horizon"
+  ],
+  "traits": [
+    {
+      "name": "Sticky",
+      "takes": "none",
+      "summary": "Leaves a mark on whatever it touches."
+    },
+    {
+      "name": "Fizz",
+      "takes": "rating",
+      "summary": "Bubbles over by the number given."
+    },
+    {
+      "name": "Smudge",
+      "takes": "condition",
+      "summary": "Passes on the condition named."
+    },
+    {
+      "name": "Lobbed",
+      "takes": "range",
+      "summary": "Lands as far off as the range named."
+    },
+    {
+      "name": "Hush",
+      "takes": "none",
+      "summary": "Quiet enough to wear under something else."
+    },
+    {
+      "name": "Brim",
+      "takes": "rating",
+      "summary": "Held up, it turns aside that much more."
+    }
+  ],
+  "qualities": [
+    {
+      "name": "Gilded",
+      "flaw": false,
+      "sl": 2,
+      "armour": 1,
+      "encumbrance": 0,
+      "weapon_trait": "",
+      "loses": "",
+      "summary": "Shines in the hand and on the shoulders.",
+      "repeats": true
+    },
+    {
+      "name": "Creaky",
+      "flaw": true,
+      "sl": 0,
+      "armour": -3,
+      "encumbrance": 2,
+      "weapon_trait": "",
+      "loses": "Hush",
+      "summary": "Groans at every step, so it hides nothing.",
+      "repeats": false
+    },
+    {
+      "name": "Feathered",
+      "flaw": false,
+      "sl": 0,
+      "armour": 0,
+      "encumbrance": -2,
+      "weapon_trait": "Sticky",
+      "loses": "",
+      "summary": "Lighter, and the down clings to everything.",
+      "repeats": false
+    }
+  ],
+  "weapon_types": [
+    {
+      "name": "Paper",
+      "group": "melee",
+      "powered": false,
+      "traits": [],
+      "note": ""
+    },
+    {
+      "name": "Clockwork",
+      "group": "ranged",
+      "powered": true,
+      "traits": [
+        "Fizz"
+      ],
+      "note": "Wind it up first, or it only clicks."
+    },
+    {
+      "name": "Bottles",
+      "group": "explosive",
+      "powered": false,
+      "traits": [],
+      "note": "Each one is used up."
+    }
+  ],
+  "weapons": [
+    {
+      "id": "pinwheel",
+      "name": "Pinwheel",
+      "type": "Clockwork",
+      "skill": "Kiting",
+      "specialisation": "Tails",
+      "damage": 7,
+      "bonus": [],
+      "range": "Garden",
+      "magazine": 3,
+      "encumbrance": 2,
+      "cost": 41,
+      "magazine_cost": 9,
+      "availability": "Dear",
+      "traits": [
+        "Fizz (5)",
+        "Smudge (Inky)"
+      ],
+      "table": "Confetti",
+      "note": "Spins faster in a breeze.",
+      "qualities": [],
+      "reload": "magazine",
+      "ammunition": "",
+      "fires": "",
+      "also": []
+    },
+    {
+      "id": "rolled-newspaper",
+      "name": "Rolled Newspaper",
+      "type": "Paper",
+      "skill": "Kiting",
+      "specialisation": "",
+      "damage": 1,
+      "bonus": [
+        "Ti"
+      ],
+      "range": "",
+      "magazine": null,
+      "encumbrance": 1,
+      "cost": 3,
+      "magazine_cost": null,
+      "availability": "Plentiful",
+      "traits": [
+        "Sticky"
+      ],
+      "table": "",
+      "note": "",
+      "qualities": [],
+      "reload": "magazine",
+      "ammunition": "",
+      "fires": "",
+      "also": []
+    },
+    {
+      "id": "soda-bottle",
+      "name": "Soda Bottle",
+      "type": "Bottles",
+      "skill": "Kiting",
+      "specialisation": "Tails",
+      "damage": null,
+      "bonus": [],
+      "range": "",
+      "magazine": null,
+      "encumbrance": 0,
+      "cost": 6,
+      "magazine_cost": null,
+      "availability": "",
+      "traits": [
+        "Lobbed (Hill)",
+        "Smudge (Damp)"
+      ],
+      "table": "",
+      "note": "Shake it before throwing.",
+      "qualities": [],
+      "reload": "magazine",
+      "ammunition": "",
+      "fires": "",
+      "also": []
+    },
+    {
+      "id": "kazoo",
+      "name": "Kazoo",
+      "type": "Clockwork",
+      "skill": "Kiting",
+      "specialisation": "Tails",
+      "damage": 2,
+      "bonus": [],
+      "range": "Hill",
+      "magazine": 4,
+      "encumbrance": 3,
+      "cost": 80,
+      "magazine_cost": null,
+      "availability": "Dear",
+      "traits": [
+        "Fizz (1)"
+      ],
+      "table": "Fizzles",
+      "note": "Hums itself full again after a nap.",
+      "qualities": [
+        "Feathered"
+      ],
+      "reload": "recharge",
+      "ammunition": "glitter-pellets",
+      "fires": "",
+      "also": []
+    },
+    {
+      "id": "catapult",
+      "name": "Catapult",
+      "type": "Bottles",
+      "skill": "Kiting",
+      "specialisation": "Tails",
+      "damage": null,
+      "bonus": [],
+      "range": "Horizon",
+      "magazine": 2,
+      "encumbrance": 2,
+      "cost": 30,
+      "magazine_cost": null,
+      "availability": "Plentiful",
+      "traits": [],
+      "table": "",
+      "note": "",
+      "qualities": [],
+      "reload": "magazine",
+      "ammunition": "",
+      "fires": "Tails",
+      "also": []
+    }
+  ],
+  "ammunition": [
+    {
+      "id": "glitter-pellets",
+      "name": "Glitter Pellets",
+      "damage": 3,
+      "range": "Horizon",
+      "magazine": "half",
+      "traits": [
+        "Fizz (2)"
+      ],
+      "removes": [
+        {
+          "trait": "Smudge",
+          "weapons": [
+            "pinwheel"
+          ]
+        }
+      ],
+      "types": [
+        "Clockwork"
+      ],
+      "excludes": [],
+      "needs": "",
+      "cost": 4,
+      "availability": "Unheard-of",
+      "note": "Hard to sweep up."
+    }
+  ],
+  "modifications": [
+    {
+      "id": "brass-funnel",
+      "name": "Brass Funnel",
+      "kind": "sight",
+      "sl": 1,
+      "range_steps": 2,
+      "magazine_multiplier": 1,
+      "encumbrance": 0,
+      "traits": [],
+      "removes": [
+        "Sticky"
+      ],
+      "raises": [],
+      "cost": 12,
+      "availability": "Dear",
+      "fits": "Anything with a spout.",
+      "note": "",
+      "groups": [
+        "ranged"
+      ],
+      "types": [],
+      "needs": [],
+      "without": [
+        "Smudge"
+      ],
+      "discretion": false
+    },
+    {
+      "id": "spare-spring",
+      "name": "Spare Spring",
+      "kind": "support",
+      "sl": 0,
+      "range_steps": 0,
+      "magazine_multiplier": 3,
+      "encumbrance": 2,
+      "traits": [],
+      "removes": [],
+      "raises": [],
+      "cost": null,
+      "availability": "",
+      "fits": "Clockwork.",
+      "note": "Clanks.",
+      "groups": [
+        "ranged"
+      ],
+      "types": [
+        "Clockwork"
+      ],
+      "needs": [],
+      "without": [],
+      "discretion": false
+    },
+    {
+      "id": "hat-pin",
+      "name": "Hat Pin",
+      "kind": "combat",
+      "sl": 0,
+      "range_steps": 0,
+      "magazine_multiplier": 1,
+      "encumbrance": 0,
+      "traits": [],
+      "removes": [],
+      "raises": [
+        {
+          "trait": "Fizz",
+          "by": 3
+        }
+      ],
+      "cost": 2,
+      "availability": "Plentiful",
+      "fits": "",
+      "note": "Pokes through anything soft.",
+      "groups": [
+        "melee"
+      ],
+      "types": [],
+      "needs": [],
+      "without": [],
+      "discretion": true
+    }
+  ],
+  "armour_areas": [
+    {
+      "name": "Top",
+      "locations": [
+        "Banner",
+        "Lantern"
+      ]
+    },
+    {
+      "name": "Base",
+      "locations": [
+        "Drum",
+        "Spool"
+      ]
+    },
+    {
+      "name": "Everywhere",
+      "locations": [
+        "Banner",
+        "Drum",
+        "Lantern",
+        "Spool"
+      ]
+    }
+  ],
+  "armour_types": [
+    {
+      "name": "Knitted",
+      "powered": false,
+      "note": "",
+      "strength": 0
+    },
+    {
+      "name": "Steam",
+      "powered": true,
+      "note": "Hisses while the boiler is lit.",
+      "strength": 20
+    }
+  ],
+  "armour": [
+    {
+      "id": "woolly-hat",
+      "name": "Woolly Hat",
+      "type": "Knitted",
+      "areas": [
+        "Top"
+      ],
+      "armour": 2,
+      "worn": 1,
+      "carried": 3,
+      "cost": 5,
+      "availability": "Plentiful",
+      "traits": [
+        "Hush"
+      ],
+      "note": ""
+    },
+    {
+      "id": "tea-cosy",
+      "name": "Tea Cosy",
+      "type": "Knitted",
+      "areas": [
+        "Base"
+      ],
+      "armour": 3,
+      "worn": 2,
+      "carried": 2,
+      "cost": 8,
+      "availability": "Plentiful",
+      "traits": [],
+      "note": "Still smells of tea."
+    },
+    {
+      "id": "boiler-suit",
+      "name": "Boiler Suit",
+      "type": "Steam",
+      "areas": [
+        "Everywhere"
+      ],
+      "armour": 5,
+      "worn": 6,
+      "carried": 9,
+      "cost": 300,
+      "availability": "Unheard-of",
+      "traits": [
+        "Sticky"
+      ],
+      "note": ""
+    },
+    {
+      "id": "tray",
+      "name": "Tray",
+      "type": "Knitted",
+      "areas": [],
+      "armour": null,
+      "worn": 1,
+      "carried": null,
+      "cost": 1,
+      "availability": "Plentiful",
+      "traits": [
+        "Brim (3)"
+      ],
+      "note": ""
+    }
+  ],
+  "force_fields": [
+    {
+      "id": "soap-bubble",
+      "name": "Soap Bubble",
+      "protection": "2d6+1",
+      "overload": 7,
+      "encumbrance": 1,
+      "cost": 70,
+      "availability": "Dear",
+      "note": "Pops in the rain."
+    }
+  ],
+  "gear": [
+    {
+      "id": "satchel",
+      "name": "Satchel",
+      "category": "Bags",
+      "encumbrance": 2,
+      "cost": 4,
+      "availability": "Plentiful",
+      "limit": 5,
+      "note": "Holds the lot."
+    },
+    {
+      "id": "teapot",
+      "name": "Teapot",
+      "category": "Kitchen",
+      "encumbrance": 3,
+      "cost": null,
+      "availability": "",
+      "limit": 0,
+      "note": ""
+    },
+    {
+      "id": "kettle",
+      "name": "Kettle",
+      "category": "Kitchen",
+      "encumbrance": 4,
+      "cost": 9,
+      "availability": "Dear",
+      "limit": 0,
+      "note": "Whistles when it boils."
+    }
+  ],
+  "item_tables": [
+    {
+      "name": "Confetti",
+      "die": 6,
+      "rows": [
+        {
+          "min": 1,
+          "max": 2,
+          "name": "Red",
+          "effect": "Red paper everywhere."
+        },
+        {
+          "min": 3,
+          "max": 5,
+          "name": "Blue",
+          "effect": "Blue paper in the hair."
+        },
+        {
+          "min": 6,
+          "max": 6,
+          "name": "Gold",
+          "effect": "Gold paper, and a cheer."
+        }
+      ],
+      "once": true
+    },
+    {
+      "name": "Fizzles",
+      "die": 4,
+      "once": false,
+      "rows": [
+        {
+          "min": 1,
+          "max": 2,
+          "name": "Hiss",
+          "effect": "A long hiss."
+        },
+        {
+          "min": 3,
+          "max": 4,
+          "name": "Pop",
+          "effect": "One big pop."
+        }
+      ]
+    }
+  ],
+  "encumbrance": {
+    "over": "Inky",
+    "double": "Damp"
+  },
+  "trait_roles": {
+    "stacks": "Hush",
+    "shield": "Brim",
+    "rend": "Fizz"
+  },
+  "gear_notes": {
+    "fitting": "Fitting takes an afternoon and a steady hand.",
+    "field": "When one blow reaches its overload it bursts and needs a fresh bar of soap."
+  }
 }

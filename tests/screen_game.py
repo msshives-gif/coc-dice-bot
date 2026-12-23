@@ -39,13 +39,14 @@ game = Game(
     commands=Commands((), ("__main__:register",), dead_press="__main__:unknown"),
     texts=Texts({"en": "English"}, "__main__:entries"),
     schema=Schema((str(root), "engine/schema"), functions=("__main__:temporary_connection",)),
-    operations=("sheet_screens", "sheet_storage", "write_test"),
+    operations=("sheet_screens", "sheet_storage", "write_test", "pick_screens"),
     load_content=None, read_values="__main__:values", rules_in_force="__main__:rules",
     start_sheet="__main__:start", copy_sheet="__main__:copy", forget_sheet="__main__:forget",
     make_change="__main__:edit", sheet_forms="__main__:forms", value_list="__main__:definitions",
     creation_state="__main__:state", finish_sheet="__main__:finish", tell="__main__:tell",
     name_of="__main__:name", sheet_view="__main__:page", restore_screen="__main__:restore",
     sheet_storage="__main__:storage", read_result="__main__:read_result",
+    pick_list="__main__:shelf", pick_card="__main__:label",
 )
 rolling = sys.argv[2:] == ["rolls"]
 if rolling:
@@ -56,7 +57,7 @@ if rolling:
                    **{name: "roll_screen_game:" + name for name in names})
 choose(game)
 
-from engine.discord import announcer, channels, interactions, recovery, replies, sheets
+from engine.discord import announcer, channels, interactions, picker, recovery, replies, sheets
 from engine.discord.bot import GameBot
 from engine.discord.controls import bare, stamped
 from engine.storage.generation import BARE_LIMIT
@@ -82,6 +83,7 @@ draws = []
 missed = []
 viewers = []
 changes = []
+posts = []
 faults = {}
 raises = TestCase().assertRaisesRegex
 
@@ -178,7 +180,42 @@ def forget(call, character):
     return Outcome("done", redraw=("list",))
 
 
+SHELF = {f"reel-{n}": (f"Reel {n} {fibre}", fibre) for n, fibre in
+         zip(range(1, 61), ("cotton", "silk", "linen") * 20)}
+
+
+def shelf(tx, key, character, viewer):
+    """The picker's list: 60 reels in three fibres, as the game orders them."""
+    assert key == "reels" and place_ok(tx, character, viewer)
+    tail = " · wound on a wide spool" * 4 if faults.get("long") else ""
+    entries = tuple(c.Entry(k, label, f"{len(label)} turns{tail}", fibre) for k, (label, fibre) in SHELF.items())
+    fibres = (("silk", "Silk"), ("cotton", "Cotton"), ("linen", "Linen"))
+    fibres += tuple((f"f{n}", f"Fibre {n}") for n in range(22)) if faults.get("fibres") else ()
+    return c.Picks(entries, fibres, "The shelf", "Dusty.")
+
+
+def place_ok(tx, character, viewer):
+    return viewer.character == character
+
+
+def label(tx, key, entry, character, viewer):
+    found = SHELF.get(entry)
+    return None if found is None else (f"**{found[0]}**", f"Fibre: {found[1]}")
+
+
+def take(call, change):
+    found = SHELF.get(change.data["entry"])
+    if change.data["list"] != "reels" or found is None:
+        return Outcome("refused", why="No such reel.")
+    row = call.tx.execute("INSERT INTO tucks(owner, colour) VALUES (?, ?)", (call.character, found[0])).lastrowid
+    call.tx.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (call.character,))
+    call.journal.event("tuck", call.character, lines=(Line("tuck", None, "take", row=row),))
+    return Outcome("done", redraw=(f"sheet:{call.character}", f"row:{row}"))
+
+
 def edit(call, change):
+    if change.kind == "take":
+        return take(call, change)
     if change.kind in ("remove", "press") or change.data.get("form") == "tuck":
         return tuck(call, change)
     if change.kind == "tack":
@@ -236,7 +273,8 @@ def page(tx, character, key, viewer, place):
     if key == "seam":
         rows = tuple(c.Row(n, colour, f"pressed {pressed}", (("press", "Press"),), (f"{colour} thread",))
                      for n, colour, pressed in tucks(tx, character))
-        sections = (c.Section("tucks", "Tucks", rows, "tuck", "No tucks.", "Add", "Unpick"),)
+        sections = (c.Section("tucks", "Tucks", rows, "tuck", "No tucks.", "Add", "Unpick", pick="reels",
+                              pick_label="From the shelf", full="The box is full." if faults.get("full") else ""),)
     return c.Page(f"Hem {row}", (("Fringe", fringe),), (trim, "Sewn" if sewn else "Loose"),
                   key or "edge", pages, sections)
 
@@ -272,6 +310,11 @@ def tell(tx, result, viewer, place):
         assert tx.execute("SELECT 1 FROM tests JOIN receipts USING(request) WHERE test_id=?", result.tests).fetchone()
         shows.append(place)
         return ("Hidden stitch" if place == "private" else "Posted stitch",)
+    if place == "channel":
+        # The table sees a pressed tuck, whether a command or a button pressed it; the rest is the presser's.
+        pressed = any('"press"' in lines for lines, in tx.execute(
+            f"SELECT lines FROM events WHERE event_id IN ({','.join('?' * len(result.events))})", result.events))
+        return ("Pressed in public",) if pressed else ()
     return ("Stitched",)
 
 
@@ -332,6 +375,11 @@ def answer(it):
     (method, args, options), = it.response.calls
     if method == "send_modal":
         return args[0]
+    if method == "send_message" and not options.get("ephemeral") and it.followup.calls:
+        posts.append(args[0])  # the table's post; the presser's screen follows privately
+        (args, options), = it.followup.calls
+        assert options["ephemeral"]
+        return args[0], options.get("view")
     assert method == "send_message" and options["ephemeral"]
     return args[0], options.get("view")
 
@@ -681,14 +729,15 @@ async def sections(bot, number):
     text, page = answer(it)
     assert "**Tucks**\nNo tucks." in text, text
     text, rows = await press(bot, page, "Tucks")
-    assert "No tucks." in text and [b.label for b in rows.children] == ["Add", "View sheet"]
+    assert "No tucks." in text and [b.label for b in rows.children] == ["Add", "From the shelf", "View sheet"]
     for colour in ("indigo", "ochre"):
         form = await press(bot, rows, "Add")
         assert form.inputs[0][2].default is None and form.title == "Tuck"
         text, rows = await type_into(bot, form, colour)
         assert text.startswith("Stitched") and f"▸ #" in text and colour in text.split("▸")[1], text
     (first,), (second,) = query(f"SELECT id FROM tucks WHERE owner={number} ORDER BY id")
-    assert [o.label for o in pick(rows).options] == ["indigo", "ochre"] and pick(rows).options[1].default
+    # The number tells two rows apart in the select.
+    assert [o.label for o in pick(rows).options] == [f"#{first} indigo", f"#{second} ochre"] and pick(rows).options[1].default
     ochre = rows
 
     async def choose(view, row):
@@ -705,6 +754,8 @@ async def sections(bot, number):
     assert f"▸ #{first} teal · pressed 0" in text
     text, rows = await press(bot, rows, "Press")
     assert f"▸ #{first} teal · pressed 1\nteal thread" in text and "ochre thread" not in text
+    # The game tells the table about a press: it is posted, and the presser gets the screen back.
+    assert posts[-1] == "Pressed in public" and len(posts) == 1, posts
     # A press holds only for the sheet its message showed. Two at once are one.
     before = saved()
     text, _ = await press(bot, ochre, "Press")
@@ -891,13 +942,141 @@ async def check():
     bot.dead_press = None
     assert "available" in (await stale(bot, "pleat:old"))[0]
     await sections(bot, 2)
+    await reels(bot, 2)
     await delivery_errors(bot, log)
     await decision_orders(bot, log)
     await bot.close()
 
 
+def choice(view, value):
+    """The select holding this value, set to it."""
+    select, = [item for item in view.children if isinstance(item, discord.ui.Select)
+               and any(option.value == value for option in item.options)]
+    select._values = [value]
+    return select
+
+
+async def chosen(bot, view, value, **kwargs):
+    it = interaction(bot, **kwargs)
+    if await view.interaction_check(it):
+        await choice(view, value).callback(it)
+    return answer(it)
+
+
+async def restored_pick(bot, custom, value=None):
+    it = interaction(bot)
+    it.type = discord.InteractionType.component
+    it.data = {"custom_id": stamped(custom), "component_type": 3 if value else 2, **({"values": [value]} if value else {})}
+    bot.dispatch("interaction", it)
+    await asyncio.gather(*recovery._TASKS)
+    return answer(it)
+
+
+async def reels(bot, number):
+    """The list picker: pages, a category, search, a card, Take, a stale card, a full list and a restart."""
+    with get_conn(DB) as tx, tx:
+        tx.execute("DELETE FROM sqlite_sequence WHERE name='tucks'")  # sections() reached the highest row number
+    it = interaction(bot)
+    await sheets.show(it, number, index=1)
+    _, rows = await press(bot, answer(it)[1], "Tucks")
+    text, listing = await press(bot, rows, "From the shelf")
+    assert text.startswith("**The shelf**\nDusty.\nReel 1 cotton · 13 turns") and "1/3" in text, text
+    entries, = [i for i in listing.children if isinstance(i, discord.ui.Select) and i.options[0].value.startswith("e:")]
+    assert len(entries.options) == 25 and entries.options[0].description == "13 turns"
+    assert "available" in (await press(bot, listing, "Next", user=983))[0]
+    text, second = await press(bot, listing, "Next")
+    assert "Reel 26 silk" in text and "2/3" in text and button(second, "Previous")
+    # A turn of the page on a private screen changes that message in place.
+    turn = interaction(bot)
+    turn.type, turn.message = discord.InteractionType.component, SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    await button(second, "Next").callback(turn)
+    (method, _, shown), = turn.response.calls
+    assert method == "edit_message" and "3/3" in shown["content"], turn.response.calls
+    text, silk = await chosen(bot, second, "c:silk")
+    assert "Category: Silk" in text and "Reel 2 silk" in text and "cotton ·" not in text and "1/3" not in text, text
+    form = await press(bot, silk, "Search")
+    set_input(form.words, "  REEL 5 ")  # every word must match, in any case
+    it = interaction(bot)
+    await form.on_submit(it)
+    text, found = answer(it)
+    assert "6 found for “REEL 5”." in text and "Reel 35 silk" in text and "Reel 2 silk" not in text, text
+    text, cleared = await press(bot, found, "Clear search")
+    assert "found for" not in text and "Category: Silk" in text
+    set_input(form.words, "wool")
+    it = interaction(bot)
+    await form.on_submit(it)
+    assert "Nothing matches “wool”." in answer(it)[0]
+    text, card = await chosen(bot, found, "e:reel-35")
+    assert text == "**The shelf**\n**Reel 35 silk**\nFibre: silk", text
+    before = query(f"SELECT count(*) FROM tucks WHERE owner={number}")
+    # Another write after the card was drawn: Take holds only for the sheet the card showed.
+    await type_into(bot, await press(bot, rows, "Add"), "plain")
+    text, _ = await press(bot, card, "Take")
+    assert text.startswith("Something changed.") and query(f"SELECT count(*) FROM tucks WHERE owner={number}") == [
+        (before[0][0] + 1,)], text
+    text, card = await chosen(bot, found, "e:reel-35")
+    text, taken = await press(bot, card, "Take")
+    reel = query(f"SELECT max(id) FROM tucks WHERE owner={number}")[0][0]
+    assert text.startswith("Stitched") and f"▸ #{reel} Reel 35 silk" in text, text
+    assert "6 found" in (await press(bot, card, "Back to the list"))[0]
+    text, back = await press(bot, card, "Cancel")
+    assert "**Tucks**" in text and "From the shelf" in [getattr(b, "label", None) for b in back.children]
+    typed = await press(bot, listing, "Type it")
+    assert typed.title == "Tuck" and typed.inputs[0][2].default is None
+    # A full list: the section says so, and neither Add nor the picker can add.
+    faults["full"] = True
+    text, full = await press(bot, rows, "View sheet")
+    text, full = await press(bot, full, "Tucks")
+    assert "The box is full." in text and button(full, "Add").disabled and button(full, "From the shelf").disabled
+    text, card = await chosen(bot, listing, "e:reel-12")
+    assert "The box is full." in text and button(card, "Take").disabled
+    faults.clear()
+    # Lines too long for one message: the page lists the names alone, the select still describes each.
+    faults["long"] = True
+    text, long = await press(bot, rows, "From the shelf")
+    assert len(text) <= 2000 and "Reel 1 cotton\n" in text and "spool" not in text, text
+    assert "spool" in choice(long, "e:reel-1").options[0].description
+    faults.clear()
+    # 25 categories fill the select, so "every category" becomes a button once one is chosen.
+    faults["fibres"] = True
+    _, many = await press(bot, rows, "From the shelf")
+    assert [len(choice(many, "c:silk").options), button(many, "Next").label] == [25, "Next"]
+    text, one = await chosen(bot, many, "c:silk")
+    assert "Category: Silk" in text and "Category" not in (await press(bot, one, "Every category"))[0]
+    faults.clear()
+    # A category the list no longer offers, chosen on a screen drawn before: every category, not a failure.
+    text, _ = await chosen(bot, many, "c:f3")
+    assert "Category" not in text and "Reel 1 cotton" in text, text
+    # An entry the list no longer holds.
+    del SHELF["reel-12"]
+    assert "That entry is no longer on the list." in (await chosen(bot, listing, "e:reel-12"))[0]
+    SHELF["reel-12"] = ("Reel 12 linen", "linen")
+    # After a restart the picker reopens where it was; a search is lost, and it says so; no button writes.
+    restart = await boot()
+    snapshot = saved(), query("SELECT count(*) FROM tucks")
+    text, view = await restored_pick(restart, button(second, "Next").custom_id)
+    assert text.startswith("This action is no longer available.") and "2/3" in text and view, text
+    text, view = await restored_pick(restart, button(found, "Clear search").custom_id)
+    assert text.startswith("A restart cleared the search.") and "Category: Silk" in text and "found for" not in text, text
+    text, view = await restored_pick(restart, choice(found, "e:reel-50").custom_id, "e:reel-50")
+    assert text == "**The shelf**\n**Reel 50 silk**\nFibre: silk", text
+    text, view = await restored_pick(restart, button(card, "Take").custom_id)
+    assert "no longer available" in text and "**Reel 12 linen**" in text and (saved(), query("SELECT count(*) FROM tucks")) == snapshot
+    text, _ = await press(restart, view, "Take")
+    assert text.startswith("Stitched") and "Reel 12 linen" in text
+    await restart.close()
+
+
 def limits():
     it = interaction(None)
+    # The longest picker ID gives up the entry, then the page and category, and keeps the section and its search.
+    controls = sheets.Controls(it)
+    controls.add("Reel", sheets.collection)
+    spot = picker.Spot(sheets.Place("seam", "tucks"), "silk", 9999, "reel-11", "lost")
+    picker._tag(controls, it, 2**63-1, spot)
+    custom = controls.children[0].custom_id
+    assert len(custom) == BARE_LIMIT and picker._TAG.fullmatch(custom), custom
+    assert f"{USER}.{spot.place.code + 10**4}:" in custom
     for key in sheets.SCREENS:
         controls = sheets.Controls(it)
         controls.add("Hem", sheets.collection)

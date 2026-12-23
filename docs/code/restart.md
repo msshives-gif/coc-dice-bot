@@ -324,6 +324,16 @@ there. The `create`, `delete`, `party` and `prompt` screens are not drawn again;
 run. A dead `sheet.*` question whose screen is gone gets the command that resumes the draft or the editor.
 For archived investigators the owner gets `/character restore` with the investigator number.
 
+A game on the shared screens (Imperium Maledictum) is routed by `engine/discord/recovery.py::catch` instead:
+`screen:jlist`, `jpage`, `jedit`, `jform` and `jrows` to `engine/discord/sheets.py::restore`, and `screen:jpick`
+(the list picker) to `engine/discord/picker.py::restore`. Both draw the same screen again from the database and
+never repeat a write: a pressed button or a submitted form is answered "This action is no longer available.
+Please start again." above the redrawn screen, a select is followed. The picker comes back on its section,
+category, page and chosen entry; a typed search is not in the ID, so a picker that had one reopens unfiltered
+and says so (unless an entry was open, which comes back as it was). A category the list no longer offers reopens
+on every category. Take, Remove and every row action carry the sheet revision the screen showed, so a stale screen
+writes nothing.
+
 ### Rebuilding a stored question
 
 `apps/discord_bot/recovery/question_recovery.py::recover` loads the row, checks the audience and the channel with

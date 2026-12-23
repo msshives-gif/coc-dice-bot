@@ -143,6 +143,21 @@ async def private(interaction: discord.Interaction, text: str, view: discord.ui.
     return sent
 
 
+def on_private_screen(interaction) -> bool:
+    """A press on a private screen: its answer replaces that screen instead of piling up another message."""
+    flags = getattr(getattr(interaction, "message", None), "flags", None)
+    return (getattr(interaction, "type", None) is discord.InteractionType.component
+            and getattr(flags, "ephemeral", False) is True and not interaction.response.is_done())
+
+
+async def screen(interaction, text: str, view: discord.ui.View | None = None):
+    """Show a screen: in place of the private screen that was pressed, or as a new private message. An in-place
+    edit Discord refuses (the screen dismissed or too old) is sent as a new private message, not left to the note."""
+    if on_private_screen(interaction):
+        return await edit_private(interaction, text, view, fallback=True)
+    return await private(interaction, text, view)
+
+
 async def edit_private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
                        clear_embed: bool = False, log_failure: bool = True, fallback: bool = False):
     """Replace a private prompt, clearing its old controls. Send overflow privately. With `fallback`, a replacement

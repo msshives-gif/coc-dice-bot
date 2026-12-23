@@ -390,8 +390,15 @@ arithmetic (Maximum Wounds, the excess, the severity, Dying, the next step of a 
 `imbot/wound_changes.py` the writers and their History lines, and the private file the hit
 locations, the Critical Wound tables, the conditions and the Fumble table. A damage event
 saves the dice, the table row and whether the sheet was at its maximum or Dying, so a
-replay reads the same. The Wounds page is the last sheet page, so earlier page positions
-in posted IDs keep their meaning.
+replay reads the same. The Wounds page follows the earlier pages, and the gear pages follow it.
+
+Weapons, armour and gear follow it too. `imbot/gear.py` holds the arithmetic (a weapon's profile with its
+qualities, modifications and ammunition, armour by hit location, the load against the limit),
+`imbot/gear_content.py` the checks of the private lists, `imbot/gear_sheet.py` the three pages and the lists the
+picker offers, and `imbot/gear_changes.py` the writers. A row copies its list entry's numbers when taken, so the
+table can change them; the entry's id stays for its notes and its type. The shared list picker
+(`engine/discord/picker.py`) searches, filters and pages a list the game returns whole; the game only orders it,
+draws a card and applies Take.
 
 ## Rules and storage
 

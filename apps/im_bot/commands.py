@@ -163,8 +163,18 @@ def register(bot):
         await rolls.history(interaction, number)
 
     @bot.tree.command(name="fumble", description="Roll the Fumble table and post the result here.")
-    async def fumble_command(interaction):
-        await interactions.perform(interaction, Action("fumble"), fumble, public=True)
+    @app_commands.describe(sheet="Whose Fumble it is. Leave it out for none.")
+    @app_commands.autocomplete(sheet=_sheets)
+    async def fumble_command(interaction, sheet: PositiveID = None):
+        if sheet is not None and not _owned(interaction, sheet):
+            return await replies.private(interaction, render("jr_sheet_denied"))
+        await interactions.perform(interaction, Action("fumble", sheet), fumble, public=True)
+
+    @bot.tree.command(name="reload", description="Reload a weapon from its spare magazines, or mark one that recharges.")
+    @app_commands.describe(weapon="The weapon number on your sheet.", sheet=SHEET_HINT)
+    @app_commands.autocomplete(weapon=_weapons, sheet=_sheets)
+    async def reload_command(interaction, weapon: PositiveID, sheet: PositiveID = None):
+        await _public(interaction, sheet, "reload", section="weapons", row=weapon)
 
     @bot.tree.command(name="help", description="Show a private guide to sheets, tests, contests, Fate and wounds.")
     async def help_page(interaction):
@@ -221,20 +231,43 @@ async def _target(it, sheet):
 async def _public(it, sheet, kind, **values):
     target = await _target(it, sheet)
     if target is not None:
-        await sheets.change(it, Change(kind, target, (), "", values), public=True)
+        await sheets.change(it, Change(kind, target, (), "", values), command=True)
 
 
 async def _criticals(it, current: str):
+    """Untreated wounds of the chosen sheet; with none chosen, of every sheet the player has, named."""
+    sheet = it.namespace.sheet
+    with get_conn(it.client.db_path) as tx:
+        rows = tx.execute("SELECT w.critical_id, w.location, w.entry, c.name FROM im_critical_wounds w "
+                          "JOIN characters c USING(character_id) WHERE c.owner=? AND (? IS NULL OR w.character_id=?) "
+                          "AND w.treated=0 ORDER BY w.critical_id", (str(it.user.id), sheet, sheet)).fetchall()
+    table = content().critical_wounds
+    sheets_shown = len({name for *_, name in rows}) > 1 and sheet is None
+    return [app_commands.Choice(name=(f"#{n} · " + (f"{who} · " if sheets_shown else "") +
+                                      f"{location} · {table[entry]['name']}")[:100], value=n)
+            for n, location, entry, who in rows
+            if table[entry]["needs_treatment"]
+            and current.casefold() in f"{n} {who} {location} {table[entry]['name']}".casefold()][:25]
+
+
+def _wound_sheet(it, critical):
+    """The player's sheet that holds this Critical Wound, so treat needs no sheet when the number says it."""
+    with get_conn(it.client.db_path) as tx:
+        row = tx.execute("SELECT w.character_id FROM im_critical_wounds w JOIN characters c USING(character_id) "
+                         "WHERE w.critical_id=? AND c.owner=?", (critical, str(it.user.id))).fetchone()
+    return row[0] if row else None
+
+
+async def _weapons(it, current: str):
+    """Weapons with a magazine on the chosen sheet, for /reload (W31)."""
     sheet = it.namespace.sheet if it.namespace.sheet is not None else _only_sheet(it)
     with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("SELECT w.critical_id, w.location, w.entry FROM im_critical_wounds w "
+        rows = tx.execute("SELECT w.weapon_id, w.name, w.loaded, w.magazine, w.spares FROM im_weapons w "
                           "JOIN characters c USING(character_id) WHERE c.owner=? AND w.character_id=? "
-                          "AND w.treated=0 ORDER BY w.critical_id", (str(it.user.id), sheet)).fetchall()
-    table = content().critical_wounds
-    return [app_commands.Choice(name=f"#{n} · {location} · {table[entry]['name']}"[:100], value=n)
-            for n, location, entry in rows
-            if table[entry]["needs_treatment"]
-            and current.casefold() in f"{n} {location} {table[entry]['name']}".casefold()][:25]
+                          "AND w.magazine IS NOT NULL ORDER BY w.weapon_id", (str(it.user.id), sheet)).fetchall()
+    return [app_commands.Choice(name=f"#{n} · {name} · {'—' if loaded is None else loaded} loaded · {spares} spare"[:100],
+                                value=n)
+            for n, name, loaded, _, spares in rows if current.casefold() in f"{n} {name}".casefold()][:25]
 
 
 def wound_commands(bot, db_path):
@@ -271,7 +304,8 @@ def wound_commands(bot, db_path):
         @app_commands.describe(critical="The Critical Wound number on your sheet.", sheet=SHEET_HINT)
         @app_commands.autocomplete(critical=_criticals, sheet=_sheets)
         async def treat(self, interaction, critical: PositiveID, sheet: PositiveID = None):
-            await _public(interaction, sheet, "treat", row=critical)
+            await _public(interaction, sheet if sheet is not None else _wound_sheet(interaction, critical) or None,
+                          "treat", row=critical)
 
     return Wound()
 

@@ -30,6 +30,7 @@ JOURNAL_CONTROLS = {
     ("engine/discord/rolls.py", "Input"),
     ("engine/discord/sheets.py", "Controls"),
     ("engine/discord/sheets.py", "SheetForm"),
+    ("engine/discord/picker.py", "SearchForm"),
 }
 
 

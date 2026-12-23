@@ -51,6 +51,14 @@ Where there is no single writer, a new write follows the writer nearest to it in
 campaign logs a History event with `cocbot/campaigns/roster.py::CampaignRoster._log`. A new sheet
 table or column also needs a trigger: see the sheet outbox test below.
 
+Imperium Maledictum writes every sheet change through `imbot/changes.py::make_change`, inside the journal's
+transaction, and raises `characters.revision` on each. Conditions there have two writers:
+`imbot/wound_changes.py::_apply_condition` and its neighbours, and `imbot/gear_changes.py::settle`, which owns
+only the `im_conditions.load` flag: it adds an encumbrance condition at grade 1 with the flag at 1, sets it to 2 on
+one already there, and on release removes a 1 and clears a 2. Every other writer of a condition the load alone
+holds (gaining it again, raising it, editing it) turns its 1 into a 2. A condition the
+load holds cannot be removed or renamed by hand (`imbot/wound_changes.py::uncondition`). Weapons, armour and gear rows are written only by `imbot/gear_changes.py`.
+
 ### Roll storage boundaries
 
 - A concealed check loses its History marker if someone deletes the campaign by hand before conversion. It imports as private.

@@ -235,3 +235,96 @@ def test_wounds():
     assert w.heal(3, 7) == 0  # p. 219
     # p. 356: the first gain is the first step, the next is one up; W25: the last step stays.
     assert [w.gain(None, 2), w.gain(1, 2), w.gain(2, 2), w.gain(2, 3), w.gain(None, 1)] == [1, 2, 2, 3, 1]
+
+
+def test_gear():
+    """Weapon profiles, armour by location and encumbrance, on the invented fixture's items."""
+    from pathlib import Path
+    from imbot import gear as g
+    from imbot.content import read_file
+    data = read_file(Path(__file__).with_name("im_fixture.json")).armoury
+
+    def weapon(key, **changes):
+        e = data["weapons"][key]
+        row = dict(entry=key, type=e["type"], damage=e["damage"], bonus=e["bonus"], range=e["range"],
+                   magazine=e["magazine"], traits=e["traits"], encumbrance=e["encumbrance"], qualities=[],
+                   modifications=[], ammunition="", powered=1)
+        return g.profile({**row, **changes}, {"Ti": 52}, data)
+
+    base = weapon("pinwheel")
+    assert (base.damage, base.range, base.magazine, base.traits) == (7, "Garden", 3, ("Fizz (5)", "Smudge (Inky)"))
+    assert weapon("pinwheel", powered=0).traits == ("Smudge (Inky)",)  # p. 126, W32: switched off
+    # pp. 121–122: a quality's SL and Encumbrance (never below 0), and the trait it brings.
+    feathered = weapon("pinwheel", qualities=["Gilded", "Feathered"])
+    assert (feathered.sl, feathered.encumbrance, feathered.traits[-1]) == (2, 0, "Sticky")
+    # pp. 133–134: ammunition's Damage, range and half magazine (rounded up); W36 the higher Fizz stays;
+    # W37 the weapon keeps its traits, except the one the ammunition takes from this weapon only.
+    loaded = weapon("pinwheel", ammunition="glitter-pellets")
+    assert (loaded.damage, loaded.range, loaded.magazine, loaded.traits) == (10, "Horizon", 2, ("Fizz (5)",))
+    other = weapon("pinwheel", entry="", ammunition="glitter-pellets")
+    assert other.traits == ("Fizz (5)", "Smudge (Inky)")
+    # pp. 137–138: a sight's range steps stop at the last band (W10) and remove a trait; a support attachment
+    # multiplies the magazine and weighs; a combat attachment raises a rating, or gives it at that rating.
+    fitted = weapon("pinwheel", modifications=["brass-funnel", "spare-spring", "hat-pin"])
+    assert (fitted.sl, fitted.range, fitted.magazine, fitted.encumbrance) == (1, "Horizon", 9, 4)
+    assert fitted.traits == ("Fizz (8)", "Smudge (Inky)")
+    assert weapon("rolled-newspaper", modifications=["hat-pin", "brass-funnel"]).traits == ("Fizz (3)",)
+    # p. 123: melee Damage adds the wielder's bonus (Tide 52 gives 5); a blank score leaves it unknown.
+    paper = weapon("rolled-newspaper")
+    assert (paper.damage, paper.written) == (6, "1+TiB")
+    assert g.profile({**dict(entry="", type="", damage=1, bonus=["Sp"], range="", magazine=None, traits=[],
+                             encumbrance=1, qualities=[], modifications=[], ammunition="", powered=1)},
+                     {}, data)[0::7] == (None, "Sp")
+
+    def piece(n, key, **changes):
+        e = data["armour"][key]
+        row = dict(armour_id=n, type=e["type"], areas=e["areas"], armour=e["armour"], traits=e["traits"],
+                   qualities=[], rend="", worn=1, outer=0, powered=1, worn_encumbrance=e["worn"],
+                   carried_encumbrance=e["carried"] or e["worn"])
+        return {**row, **changes}
+
+    places = ("Banner", "Drum", "Lantern", "Spool")
+    hat, suit, cosy = piece(1, "woolly-hat"), piece(2, "boiler-suit"), piece(3, "tea-cosy")
+    cover = g.by_location([hat, suit, cosy], places, data)
+    # p. 125, W15: the highest plain piece, plus one that adds to it; two plain pieces do not add.
+    assert {p: c.total for p, c in cover.items()} == {"Banner": 7, "Drum": 5, "Lantern": 7, "Spool": 5}
+    assert cover["Banner"].pieces == (2, 1)
+    # pp. 121–122: a flaw lowers armour to no less than 1 and can take away the adding trait; W16: wear
+    # losses count only where they were taken.
+    creaky = g.by_location([piece(1, "woolly-hat", qualities=["Creaky"], rend="Lantern 1")], places, data)
+    assert (creaky["Banner"].total, creaky["Lantern"].total) == (1, 0) and not g.stacks(
+        piece(1, "woolly-hat", qualities=["Creaky"]), data)
+    assert g.by_location([piece(2, "boiler-suit", qualities=["Gilded"])], places, data)["Drum"].total == 6
+    # pp. 139–141: worn or carried weight; a powered suit switched on weighs 0 (p. 140).
+    assert [g.weight(p, data) for p in (suit, {**suit, "powered": 0}, {**suit, "worn": 0}, cosy)] == [0, 6, 9, 2]
+    # p. 122: a worn item counts one less; each one carried counts.
+    assert g.item_weight(dict(encumbrance=2, worn=1, quantity=1)) == 1
+    assert g.item_weight(dict(encumbrance=4, worn=0, quantity=3)) == 12
+    # p. 122: StrB + TghB; p. 143, W44: one worn bag's addition counts.
+    assert (g.limit(52, 43, []), g.limit(52, 43, [5, 5]), g.limit(None, 43, [])) == (9, 14, None)
+    # p. 122, W43: at the limit nothing; above it the first condition; above twice it both.
+    assert [g.state(t, 9) for t in (9, 10, 18, 19)] == [0, 1, 1, 2] and g.state(50, None) == 0
+    # W31: a reload needs a magazine, a spare, and room; p. 137: a multiplied magazine takes that many spares.
+    assert [g.reload(None, 0, 1), g.reload(3, 0, 0), g.reload(3, 3, 1), g.reload(3, 1, 1), g.reload(9, 0, 2, needs=3),
+            g.reload(3, 0, 1, quantity=0)] == ["no_magazine", "no_spare", "full", None, "no_spare", "none_carried"]
+    assert g.spares_needed(dict(modifications=["spare-spring"]), data) == 3
+    # W16: wear lowers the piece that does not stack, unless the stacking one is marked as worn over it.
+    assert g.outermost((2, 1), [hat, suit])["armour_id"] == 2
+    assert g.outermost((2, 1), [{**hat, "outer": 1}, suit])["armour_id"] == 1
+    assert g.outermost((2, 1), [hat, {**suit, "outer": 1}])["armour_id"] == 2  # a mark counts only on a stacking piece
+    # p. 137: what a modification fits, by group, type and traits.
+    paper = dict(type="Paper", magazine=None, range="")
+    assert g.fitting_problem(paper, [], data["modifications"]["brass-funnel"], data) == "kind"
+    assert g.fitting_problem(dict(type="Clockwork", magazine=3, range="Garden"), ["Smudge (Inky)"],
+                             data["modifications"]["brass-funnel"], data) == "traits"
+    assert g.fitting_problem(paper, [], data["modifications"]["hat-pin"], data) == ""
+    assert g.damage_text(4, ["Ti", "Sp"]) == "4+TiB/SpB" and g.damage_text(None, ["Ti"]) == "–"  # PG 79
+    # p. 136: an explosive listed for two specialisations is fired by a launcher of either.
+    catapult, soda = data["weapons"]["catapult"], data["weapons"]["soda-bottle"]
+    assert g.launches(catapult, soda, data) and not g.launches(catapult, data["weapons"]["pinwheel"], data)
+    assert g.launches(catapult, {**soda, "specialisation": "", "also": ["Tails"]}, data)
+    # p. 138: the GM's discretion reaches the group and traits; a listed type always holds.
+    assert g.fitting_problem(paper, [], data["modifications"]["spare-spring"], data) == "type"
+    # p. 130: a launcher fires what it is loaded with; the thrown range of the load does not come with it.
+    fired = weapon("catapult", ammunition="soda-bottle")
+    assert (fired.damage, fired.range, fired.traits) == (None, "Horizon", ("Smudge (Damp)",))

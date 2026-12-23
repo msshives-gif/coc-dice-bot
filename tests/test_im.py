@@ -83,6 +83,14 @@ def test_content():
             ("wound_scores.strength", "Xx", "unknown short name"),
             ("fumbles.2.max", 9, "every roll from 1 to 10"),  # p. 355: never a smaller die
             ("fumbles.1.min", 5, "gap or overlap"),
+            ("weapons.0.type", "Steel", "type"),
+            ("weapons.1.id", "pinwheel", "duplicate id"),
+            ("weapons.0.traits.0", "Fizz (big)", "rating"),
+            ("armour.0.areas.0", "Nowhere", "areas"),
+            ("item_tables.0.die", 8, "every roll from 1 to 8"),
+            ("trait_roles.stacks", "Fizz", "takes none"),
+            ("modifications.0.groups.0", "vehicle", "groups"),
+            ("weapons.0.reload", "wind", "reload"),
         ):
             raw = json.loads(FIXTURE.read_text(encoding="utf8"))
             *parts, last = key.split(".")
@@ -94,6 +102,23 @@ def test_content():
             with pytest.raises(SystemExit) as stop:
                 read_file(path)
             assert str(path) in str(stop.value) and reason in str(stop.value), key
+
+        # The picker offers a list's types as at most 25 categories (24 for armour, with force fields); a file made
+        # before the armoury lists is named as the wrong version.
+        for key, many, reason in (("weapon_types", 26, "at most 25"), ("armour_types", 25, "at most 24")):
+            raw = json.loads(FIXTURE.read_text(encoding="utf8"))
+            raw[key] += [dict(raw[key][0], name=f"Kind {i}") for i in range(many - len(raw[key]))]
+            path.write_text(json.dumps(raw), encoding="utf8")
+            with pytest.raises(SystemExit, match=reason):
+                read_file(path)
+        raw = json.loads(FIXTURE.read_text(encoding="utf8"))
+        for key in ("availability", "ranges", "traits", "qualities", "weapon_types", "weapons", "ammunition",
+                    "modifications", "armour_areas", "armour_types", "armour", "force_fields", "gear", "item_tables",
+                    "encumbrance", "trait_roles", "gear_notes"):
+            del raw[key]
+        path.write_text(json.dumps(raw), encoding="utf8")
+        with pytest.raises(SystemExit, match="earlier version of the bot"):
+            read_file(path)
 
         # Both pairs would produce spec:Wing:Tip:Arc.
         for parent, name, field in (("Wing:Tip", "Arc", "skills[0].name"),
@@ -139,10 +164,11 @@ def test_installations():
         "broken": "Cannot load content — characteristics — expected a list with entries",
         "description": "Imperium Maledictum field read_result = 'imbot.history:absent' could not be resolved",
     }
-    with ThreadPoolExecutor(max_workers=3) as workers:
+    with ThreadPoolExecutor(max_workers=8) as workers:
         table = workers.submit(_table_installation, env)
-        screens, *messages = workers.map(run, ["screens", *stops])
+        screens, wounds, treatment, gear, *messages = workers.map(
+            run, ["screens", "wounds", "treatment", "gear", *stops])
         table.result()
-    assert "Contest" in screens
+    assert "Contest" in screens and wounds and "Treatment" in treatment and "Armour page" in gear
     for line, expected in zip(messages, stops.values()):
         assert len(line.splitlines()) == 1 and line.startswith(expected), line

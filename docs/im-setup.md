@@ -1,7 +1,7 @@
 # Imperium Maledictum on Discord
 
 This English bot records character sheets, tests, opposed results, Fate, wounds, Critical
-Wounds and conditions. Give it a separate
+Wounds, conditions, weapons, armour and gear. Give it a separate
 Discord application and invite that bot with slash commands enabled and the Send Messages
 and Send Messages in Threads permissions. Install the project's Python dependencies.
 Work from the repository root.
@@ -65,6 +65,92 @@ code together.
 - `fumbles`: rows with an inclusive `min` and `max`, a `name` and an `effect`. Together they
   cover every roll of a d10 exactly once.
 
+Weapons, armour and gear (core book pp. 118–145; Player's Guide pp. 76–93) need seventeen more entries.
+A file without them stops startup, as above, and says it is for an earlier version of the bot. Every row of a list with an `id` gets a unique lowercase id of
+letters, digits and hyphens (up to 24 characters): sheets store it. A *trait text* is a trait's name, or its name
+with a parameter in brackets: a whole number for a trait that takes a rating, a condition for one that takes a
+condition, a range for one that takes a range. Use `null` where the book prints no number.
+
+- `availability` and `ranges`: names in order, easiest and nearest first.
+- `traits`: `name`, `takes` (`none`, `rating`, `condition` or `range`) and a short `summary`.
+  `trait_roles` names the trait whose armour adds to one other piece (`stacks`, taking none), the shield's
+  trait (`shield`, taking a rating) and the trait that wears armour down (`rend`, taking a rating).
+- `gear_notes`: two short lines in your own words, `fitting` (how a modification is fitted, shown beside every
+  modification on a weapon) and `field` (what happens when a force field reaches its Overload, shown on a field).
+- `qualities`: `name`, `flaw`, the whole-number changes `sl` (on tests with the item), `armour` and
+  `encumbrance`, a `weapon_trait` a weapon gains, a trait the item `loses`, a boolean `repeats` (an item may have
+  it more than once) and a `summary`.
+- `weapon_types`: `name`, `group` (`melee`, `ranged` or `explosive`), `powered`, the `traits` that hold only
+  while switched on, and a `note`. Up to 25: the list picker offers them as categories.
+- `weapons`: `id`, `name`, `type`, `skill` and `specialisation` (from `skills`), `damage`, `bonus` (characteristic
+  short codes whose bonus adds to the Damage; the higher counts), `range`, `magazine`, `encumbrance`, `cost`,
+  `magazine_cost`, `availability`, `traits`, an item `table` it rolls on, the `qualities` it always comes with,
+  `reload` (`magazine`, or `recharge` for a weapon that refills itself rather than taking spares), the
+  `ammunition` it is loaded with when taken (an ammunition `id`, or empty), what a launcher `fires` (an explosive
+  specialisation, or empty), the other specialisations of its skill it is `also` used with (an explosive printed with
+  two, such as a thrown one that a launcher can fire too, p. 134), and a `note`. A launcher loaded with an explosive
+  weapon takes that weapon's Damage and traits, leaving out the traits that take a range, and shows its note.
+- `ammunition`: `id`, `name`, a `damage` change, a `range` it sets, `magazine` (`half` or empty), `traits` it adds,
+  `removes` (each a `trait` and the `weapons` it leaves, all when empty), the weapon `types` it fits, the weapons it
+  `excludes`, a trait it `needs`, a `cost` multiplier, `availability` and a `note`.
+- `modifications`: `id`, `name`, `kind` (`sight`, `combat` or `support`), `sl`, `range_steps`,
+  `magazine_multiplier`, `encumbrance`, `traits` it adds, traits it `removes`, `raises` (a rated `trait` and `by`
+  how much), `cost`, `availability`, what it `fits` (shown as written), and the same in fields the bot checks:
+  the weapon `groups` it fits, the weapon `types` (empty for any of those groups), the traits the weapon `needs`
+  and the traits it must be `without`, and `discretion` (true where the book leaves the fit to the GM: outside the
+  groups or traits the bot warns instead of refusing; a listed type always holds). Then a `note`.
+- `armour_areas`: a `name` and the hit `locations` it covers. `armour_types`: `name`, `powered` (worn and switched
+  on, it weighs nothing), the `strength` a powered type adds while switched on (0 for the rest) and a `note`.
+  Fewer than 25: the picker offers them, and force fields, as categories.
+- `armour`: `id`, `name`, `type`, `areas` (empty for a shield), `armour` (`null` for a shield), the `worn` and
+  `carried` Encumbrance, `cost`, `availability`, `traits` and a `note`. `force_fields`: `id`, `name`,
+  `protection` dice such as `1d10+5`, `overload`, `encumbrance`, `cost`, `availability` and a `note`.
+- `gear`: `id`, `name`, `category`, `encumbrance`, `cost`, `availability`, the `limit` a worn item adds to the
+  encumbrance limit, and a `note`. Up to 25 categories.
+- `item_tables`: a `name`, the `die`, `once` (true for a table rolled once for the item, false for one rolled for
+  each use or target) and `rows` (`min`, `max`, `name`, `effect`) covering every roll once.
+- `encumbrance`: the conditions for a load `over` the limit and for one more than `double` it.
+
+## Gear at the table
+
+- What the table sees: a change from a command or a page button is posted to the channel when it is something
+  the table would see, and the presser gets the screen privately. Posted: reloads and recharges, item table rolls
+  and their clearing, and every condition the load adds, holds or lets go; all wounds, Critical Wounds,
+  conditions and fumbles. Private: taking, typing, editing, fitting, wearing, switching on and removing gear, money,
+  Fate payments and sessions, and finishing a sheet. The same rule applies to every game on the shared screens.
+- The Weapons, Armour and Gear pages each hold one list. **From the list** opens a picker: choose a category,
+  search (every word must match), page through, and open a card; **Take** adds it. A weapon taken from the list
+  arrives loaded with its usual ammunition and its own qualities, with one spare magazine (p. 132); one that
+  recharges has no spare. **Type a weapon**, **Type armour** and **Type an item** add
+  rows by hand. A row's numbers are copied when taken, so the table can change them under Edit.
+- A weapon line shows its Damage with the wielder's bonus, its range, magazine and traits, after its qualities,
+  modifications and loaded ammunition. An ammunition trait it already has keeps the higher rating (W36); the
+  weapon keeps its own traits unless the ammunition names one it removes (W37). A powered weapon has its traits
+  while switched on, and is switched on when taken (W32).
+- `/reload` (or Reload on the row) fills the magazine and uses as many spares as one fill takes (more for an
+  enlarged magazine); it refuses a full magazine, a weapon with no magazine, and one without enough spares (W31).
+  A weapon that recharges has **Mark recharged** instead.
+- A modification the weapon cannot take is refused and nothing on the form is saved; where the fit is the GM's
+  call, the row says it is not listed and to keep it only if the GM allows it. The fitting note shows beside it.
+- **Roll** on a weapon with an item table posts the roll. A table rolled once keeps the result on the row; a
+  second press is refused, and **Clear the roll** (posted) lets it be rolled again when the GM allows. A table
+  rolled for each use or target is posted every time and nothing is kept.
+- The Armour page gives each hit location the highest piece worn there plus one piece that adds to others
+  (W15). Losses to the `rend` role's trait are typed per location under **Fittings and damage**; a piece that adds to others can be
+  marked as worn over the rest, so the GM knows which one that trait lowers first (W16). Shields show their braced
+  bonus and force fields their protection; only one field is on at a time, and switching one on switches the
+  other off. Switched-on armour of a type with `strength` adds it to Strength for Encumbrance and weapon Damage; the row says that
+  Strength tests and Maximum Wounds do not count it, so the GM adds it there.
+- The Gear page counts Encumbrance: weapons, armour (worn or carried), gear (a worn item counts one less,
+  p. 122) and the typed sundries (W45). The limit is the Strength and Toughness bonuses, plus one worn bag (W44).
+  Above the limit the bot adds the first condition, above twice the limit the second (W43). A condition already
+  on the sheet is held by the load too, and the post says whether that gains a step is the GM's call. While the
+  load holds a condition the Wounds page says "held by the load" and it cannot be removed or renamed by hand. When
+  the load comes down the bot takes away only what the load alone added and nothing has touched since; a
+  condition that was there before, or was gained again, raised or edited meanwhile, stays. With a score
+  behind the limit blank, the page says which, and the load's conditions stay until it can be worked out.
+- Specialisations have their own page: add one, select it to edit or remove it.
+
 ## Wounds at the table
 
 - `/wound damage` takes damage already reduced by Armour. Wounds stop at the maximum;
@@ -80,14 +166,17 @@ code together.
   rolls no Severity for that hit. The GM resolves it.
 - A pulled blow never brings a Critical Wound (p. 215). Set Wounds under Edit instead.
 - `/wound critical` rolls one directly, for a fall or a Critical Hit without damage.
-- `/wound heal` records healing worked out at the table. `/wound treat` marks a successful
-  treatment and names the conditions from that wound still on the sheet; remove the ones it ended.
+- `/wound heal` records healing worked out at the table; at Maximum Wounds with a condition that changes there, it
+  asks first. `/wound treat` marks a successful treatment and names the conditions from that wound still on the
+  sheet; remove the ones it ended. Critical Wound and condition numbers count across all sheets, so a number
+  alone finds the sheet.
 - `/condition add` gains a condition, and again takes the next step. An earlier source and
   duration are kept; if the durations differ, both stay and the GM decides. `/condition remove`
-  takes it off. `/fumble` rolls the Fumble table and records nothing on a sheet.
+  takes it off, and says so when the sheet does not have it. `/fumble` rolls the Fumble table and records nothing
+  on a sheet; name a sheet and the post says whose it is, or "no sheet".
 - The last sheet page, Wounds, shows the totals and lists Critical Wounds and conditions.
   Its buttons open each list to add, edit or remove a row by hand, mark a wound treated or
-  gain a condition again. A Critical Wound typed by hand lists the conditions its row gives
+  gain a condition again; removing a condition asks first. Those changes are posted for the table. A Critical Wound typed by hand lists the conditions its row gives
   without adding them, since they may already be on the sheet.
 - The bot does the arithmetic and the bookkeeping. What a result means at the table, and
   when a Dying character dies, stays with the GM.

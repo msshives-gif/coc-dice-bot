@@ -427,6 +427,20 @@ class Net(unittest.TestCase):
         self.assertEqual(self.dispatch(self.card(body), it), [])
         self.assertEqual(channel.sent, [("the opposed result",)])
 
+    def test_a_screen_turned_in_place_and_one_whose_edit_was_refused(self):
+        from engine.discord import replies
+
+        async def body(view, it):
+            await replies.screen(it, "Page 2 of 3")
+        on_screen = dict(type=discord.InteractionType.component, message=SimpleNamespace(
+            flags=SimpleNamespace(ephemeral=True)))
+        it = self.press(**on_screen)
+        self.assertEqual((self.dispatch(self.card(body), it), it.response.calls[0][0]), ([], "edit_message"))
+        # Discord refuses the edit (the screen dismissed or too old): the screen comes anew, not the note.
+        it = self.press(**on_screen)
+        it.response.edit_message = Once(it.response.edit_message)
+        self.assertEqual(self.dispatch(self.card(body), it), ["Page 2 of 3"])
+
 
 class Sites(unittest.TestCase):
     """The first game's real views, through discord.py's dispatch."""

@@ -58,8 +58,19 @@ async def send_public(it, *args, from_private=False, **data):
     return await it.response.send_message(*args, **data)
 
 
-async def _publish(it, outcome, viewer, lang, *, confirmed):
-    body = _lines(it, outcome, viewer, "channel", lang)
+def _channel_lines(it, outcome, viewer, lang):
+    """What the game tells the table about this change: empty when it is the presser's alone."""
+    with get_conn(it.client.db_path) as tx:
+        lines = contracts.tell(tx, outcome, viewer, "channel")
+    if isinstance(lines, str):
+        lines = (lines,)
+    if not isinstance(lines, (tuple, list)) or not all(isinstance(line, str) for line in lines):
+        raise TypeError("tell must return text lines")
+    return "\n".join(localize(line, lang) for line in lines if line.strip())
+
+
+async def _publish(it, outcome, viewer, lang, *, confirmed, body=None):
+    body = body or _lines(it, outcome, viewer, "channel", lang)
     send = partial(send_public, it, from_private=confirmed)
     try:
         sent = await replies.send_parts(send, send, body, None, allowed_mentions=discord.AllowedMentions.none())
@@ -188,8 +199,12 @@ def _saved(result, lang):
     return render("action_saved", lang)
 
 
-async def present(it, result, character, *, public=False, confirm=None, redraw=None):
-    """A committed request must never reach the pre-commit retry advice."""
+async def present(it, result, character, *, public=False, confirm=None, redraw=None, announce=False):
+    """A committed request must never reach the pre-commit retry advice.
+
+    With announce, the table sees what the game tells the channel about the change, whoever pressed what:
+    the post goes out first, and the presser still gets the private answer with the screen.
+    """
     lang = "en"
     try:
         path = it.client.db_path
@@ -200,10 +215,25 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
                 await _dismiss(it, _saved(result, lang))
             await _publish(it, result, viewer, lang, confirmed=bool(confirm))
             return
+        posted = False
+        if announce and result.status == "done":
+            channel = _channel_lines(it, result, viewer, lang)
+            if channel:
+                if confirm:
+                    await _dismiss(it, _saved(result, lang))
+                await _publish(it, result, viewer, lang, confirmed=bool(confirm), body=channel)
+                if redraw is None:
+                    return  # a command: the post is its answer
+                posted = True
         text = _lines(it, result, viewer, "private", lang)
         screen, view = redraw(it, result) if redraw else ("", None)
         body = "\n".join(filter(None, (text, screen)))
-        if await _answer(it, body, view, replace_prompt=bool(confirm), log_failure=False) is None:
+        if posted:
+            # The prompt and the response went to the post. The screen follows as its own private message.
+            if await replies.private(it, body, view, log_failure=False) is None:
+                raise RuntimeError("No private response")
+            return
+        if await _answer(it, body, view, replace_prompt=bool(confirm) or replies.on_private_screen(it), log_failure=False) is None:
             raise RuntimeError("No private response")
     except Exception:
         log.exception("Display failed for committed request %s", it.id)
@@ -217,7 +247,7 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
 
 async def perform(it: discord.Interaction, action: Action, write: Writer, *, expect: Expect = Expect(),
                   preview: actions.Preview | None = None, confirm: Button | None = None,
-                  public: bool = False, redraw: Redraw | None = None) -> Outcome:
+                  public: bool = False, redraw: Redraw | None = None, announce: bool = False) -> Outcome:
     """Commands, components and forms all use the interaction as the request.
 
     The target is a selection. The runner checks its owner and channel under lock.
@@ -228,12 +258,13 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
     cancelled = confirm and confirm in it.client.cancelled_prompts
     result = actions.run(path, request, write, confirm=confirm, preview=None if cancelled else preview)
     if result.status in ("done", "replayed"):
-        await present(it, result, action.character, public=public, confirm=confirm, redraw=redraw)
+        await present(it, result, action.character, public=public, confirm=confirm, redraw=redraw,
+                      announce=announce)
         return result
     lang = replies.language(path, it)
     if result.status == "needs":
         resume = partial(perform, action=action, write=write, expect=expect, preview=preview,
-                         public=public, redraw=redraw)
+                         public=public, redraw=redraw, announce=announce)
         prompt = localize(result.need.text, lang)
         if result.why:
             prompt = reason(result.why, lang) + "\n" + prompt

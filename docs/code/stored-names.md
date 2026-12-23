@@ -171,9 +171,12 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   a question stores `status` (`refused`), `why` and `close_question` (the question number).
 
 Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
-for sheet controls (`jlist`, `jpage`, `jedit`, `jform`, `jrows`). A `jrows` ID's position is
-`user.code.window.row`, the others' `user.index`. The code comes from the game's page and
-section keys (`engine/discord/sheets.py::Place`), so renaming either loses open screens. The confirmation format
+for sheet controls (`jlist`, `jpage`, `jedit`, `jform`, `jrows`, and `jpick` for the list picker). A `jrows` ID's
+position is `user.code.window.row`, the others' `user.index`. The code comes from the game's page and
+section keys (`engine/discord/sheets.py::Place`), so renaming either loses open screens. A `jpick` ID's position
+is `user.code.category.page.entry`, with 10000 added to the section code while a search is held
+(`engine/discord/picker.py::code`: the category and entry keys as short numbers), so renaming a list's category or entry keys loses open pickers. A section's Take is the change
+kind `take` with `section`, `list` and `entry` in its data. The confirmation format
 in `engine/table/confirmation.py` carries the kind, offer and encoded fields.
 The kind and offer together can use 28 characters. The payload and separators
 take 69 even for a small row number.
@@ -195,7 +198,8 @@ and `start_test` identify public choices, private choices and new rolls respecti
 ### Imperium Maledictum
 
 `imbot/schema/001_im_sheet.sql` shares the journal's `characters.character_id`. All
-six tables (four from 001, two from 100) use `character_id` for ownership and follow deletion of that identity.
+nine tables (four from 001, two from 100, three from 101) use `character_id` for ownership and follow deletion
+of that identity.
 Journal references survive deletion.
 
 | Table | Remaining columns and meaning |
@@ -206,13 +210,23 @@ Journal references survive deletion.
 | `im_specialisations` | `specialisation_id` is never reused. `skill` identifies the parent. `name` and `subject` distinguish entries under it, with an empty subject for an unqualified name. `advances` counts only this row's steps. |
 | `im_sheets.wounds` | Wounds suffered, from migration `imbot/schema/100_im_wounds.sql`. |
 | `im_critical_wounds` | `critical_id` is never reused. `location` is a content hit location name, `severity` the roll with any excess, `entry` the content Critical Wound `id`, `treated` 0 or 1, `event_id` the event that made it (a copy keeps its source's), `note` entered text. |
-| `im_conditions` | One row per condition: `name` is the content condition name, `grade` its step from 1, `source` and `until` entered or written text, several joined by `; `. A source names a Critical Wound as `Critical Wound #<critical_id>`, which treatment and copying read back, so that wording (`critical_source`) is a stored name. |
+| `im_sheets.solars`, `im_sheets.sundries` | Money, and the typed Encumbrance of small items, from `imbot/schema/101_im_gear.sql`. |
+| `im_weapons` | `weapon_id` is never reused. `entry` is the content weapon `id`, or empty when typed. `type` is a content weapon type name, `skill` and `specialisation` content names, `bonus` comma-separated characteristic short codes, `range` a content range name. `ammunition` is a content ammunition `id`, or a content explosive weapon `id` loaded in a launcher (empty for standard), `qualities` comma-separated quality names, `modifications` comma-separated modification `id`s, `traits` comma-separated trait texts. The numbers are copied from the list when taken. `powered` is 1 while switched on. `rolled` is the item table roll kept for it (`table face: row name`), empty until rolled or after Unroll. |
+| `im_armour` | `armour_id` is never reused. `entry` is a content armour or force field `id`, or empty. `type` a content armour type name, `areas` comma-separated area names, `traits` and `qualities` as for weapons. `rend` is `Location n` parts joined by `; `, with content hit location names. A row with `protection` is a force field. `worn`, `outer` (worn over the rest) and `powered` are 0 or 1. The index `im_one_field` allows one powered force field per sheet. |
+| `im_gear` | `gear_id` is never reused. `entry` is a content gear `id`, or empty. `adds` is what the row adds to the encumbrance limit while worn. |
+| `im_conditions` | One row per condition: `name` is the content condition name, `grade` its step from 1, `source` and `until` entered or written text, several joined by `; `. A source names a Critical Wound as `Critical Wound #<critical_id>`, which treatment and copying read back, so that wording (`critical_source`) is a stored name. `load` is 0 when the load does not hold the condition, 1 when the load alone added it and nothing else has gained, raised or edited it since, and 2 when the load holds it beside another cause (it was there first, or another writer touched a 1). The bot reads only this flag, never the source, to decide what the load may take away: on release a 1 goes and a 2 becomes 0. `gear_source` is no longer written. |
 
 Changing a content abbreviation or skill name requires migrating its references.
 The game enforces case-insensitive row identity on trimmed input. Copies get new
 row numbers. Journal edits use `stat:` and `steps:` prefixes and the row fields
 `skill`, `specialisation`, `subject`, `advances`. Test keys use `stat:`, `skill:`,
-`spec:`, `row:` or `typed`. The variant and game key are both `im`.
+`spec:`, `row:` or `typed`. The variant and game key are both `im`. Gear events have the kind `gear`; their
+lines are the row form keys (`w_*`, `a_*`, `g_*`), `solars`, `sundries`, and `added`, `removed`, `typed`,
+`reloaded`, `recharged`, `power`, `worn`, `outer`, `rolled`, `unrolled`, `about`, `load`, `condition`, `load_held`,
+`load_released`, `load_unknown`, `clamped` and `field_waits`. A `load` line with no limit keeps the blank scores in
+`old`. Section changes use the kinds
+`take`, `reload` (a recharging weapon's Mark recharged too), `power`, `wear`, `outer`, `roll`, `unroll` and `remove`, with the sections `weapons`, `armour`, `gear` and
+`special`.
 
 Rules version 1 records `typed`, `profile` (ruling keys), `character` (the displayed
 name on a sheet roll), `session_event` (latest session event ID at the start of a
@@ -222,9 +236,9 @@ Subsequent records use `keep` for digit order, `typed` for replacement and `buy`
 for a paid increment. New throws and selections have an empty payload and use
 the shared reading columns. Event kinds include `finish`, `correct`, `session` and
 `payment`, and for wounds `damage`, `critical`, `heal`, `treated`, `removed`, `condition`,
-`row_edit` and `fumble`. Their line keys are `wounds`, `excess`, `location_roll`,
+`row_edit` and `fumble`. Their line keys are `wounds`, `maximum`, `excess`, `location_roll`,
 `severity_roll`, `critical`, `location`, `typed`, `treated`, `condition` (with the name in
-`asked`), `durations`, `ending`, `about`, `remains`, `further`, `further_if`, `cause`, `settled`,
+`asked`), `durations`, `ending`, `about`, `remains`, `also_from`, `further`, `further_here`, `further_if`, `cause`, `settled`,
 `unknown_maximum`, `over_maximum`, `at_maximum`, `unknown_allowance`, `dying`, `fumble` and the form fields `cw_location`,
 `cw_severity`, `cw_treated`, `cw_note`, `cn_name`, `cn_grade`, `cn_source`, `cn_until`.
 Change kinds are `damage`, `critical`, `heal`, `treat`, `untreat`, `remove`, `gain`,

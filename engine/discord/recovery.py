@@ -7,7 +7,7 @@ import logging
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, controls, replies, roll_posts, rolls, sheets
+from engine.discord import announcer, controls, picker, replies, roll_posts, rolls, sheets
 from engine.discord.interactions import cancel, perform
 from engine.table.confirmation import Button
 from engine.table.contracts import Change
@@ -146,6 +146,8 @@ def catch(bot, it):
             handler = _recover(it, _gone)
     elif "roll_screens" in GAME.operations and kind is discord.InteractionType.modal_submit and custom.startswith(rolls.FORM):
         handler = _recover(it, rolls.recover)
+    elif "pick_screens" in GAME.operations and custom.startswith("screen:jpick:"):
+        handler = _recover(it, picker.restore, custom)
     elif "sheet_screens" in GAME.operations and custom.startswith(tuple(f"screen:j{key}:" for key in sheets.SCREENS)):
         handler = _recover(it, sheets.restore, custom)
     elif kind is discord.InteractionType.component and custom.startswith(("c:", "x:")):

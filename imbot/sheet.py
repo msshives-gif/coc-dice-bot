@@ -7,6 +7,7 @@ from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
+from imbot import gear_sheet
 from imbot.content import content
 from imbot.rules import Fate, advanced
 from imbot.wounds import allowance, bonus, dying, initiative, maximum, untreated
@@ -15,11 +16,11 @@ from imbot.wounds import allowance, bonus, dying, initiative, maximum, untreated
 POINTS = ("fate_total", "fate_now", "fate_extra")
 DETAILS = ("name", "dominant_hand", "talents", "notes")
 SPECIAL = ("skill", "specialisation", "subject", "advances")
-ENTRY = ("row_id", *SPECIAL)
-COLUMNS = ("dominant_hand", "talents", "notes", *POINTS, "wounds")
+COLUMNS = ("dominant_hand", "talents", "notes", *POINTS, "wounds", "solars", "sundries")
 CRITICAL = ("cw_location", "cw_severity", "cw_treated", "cw_note")
 CONDITION = ("cn_name", "cn_grade", "cn_source", "cn_until")
 WOUNDS_PAGE = "wounds"
+SPECIAL_PAGE = "special"
 
 
 def sheet_storage():
@@ -31,7 +32,13 @@ def sheet_storage():
         c.Storage("im_specialisations", "character_id", ("skill", "name", "subject", "advances"), True, True),
         c.Storage("im_critical_wounds", "character_id", ("location", "severity", "entry", "treated", "note"),
                   True, True),
-        c.Storage("im_conditions", "character_id", ("name", "grade", "source", "until"), True, True),
+        c.Storage("im_conditions", "character_id", ("name", "grade", "source", "until", "load"), True, True),
+        c.Storage("im_weapons", "character_id", ("entry", "name", "damage", "magazine", "loaded", "spares",
+                                                 "ammunition", "traits", "qualities", "modifications", "powered"),
+                  True, True),
+        c.Storage("im_armour", "character_id", ("entry", "name", "armour", "traits", "qualities", "rend", "worn",
+                                                "outer", "powered"), True, True),
+        c.Storage("im_gear", "character_id", ("entry", "name", "quantity", "encumbrance", "worn"), True, True),
     )
 
 
@@ -54,7 +61,7 @@ def criticals(tx, character):
 
 
 def conditions(tx, character):
-    return tx.execute("SELECT condition_id,name,grade,source,until FROM im_conditions "
+    return tx.execute("SELECT condition_id,name,grade,source,until,load FROM im_conditions "
                       "WHERE character_id=? ORDER BY condition_id", (character,)).fetchall()
 
 
@@ -117,7 +124,8 @@ def fact_text(key, new, asked):
     if key == "at_maximum":
         return render("wounds_at_maximum", note=notes["maximum"])
     if key == "unknown_allowance":
-        return render("wounds_allowance_unknown", count=new, which=escape_markdown(asked))
+        return render("wounds_allowance_unknown_one" if new == 1 else "wounds_allowance_unknown", count=new,
+                      which=escape_markdown(asked))
     return render("wounds_dying", count=new, allowance=asked, note=notes["dying"])
 
 
@@ -136,13 +144,12 @@ def value_list():
         *(c.Definition(k, "stat") for k in stat_keys()),
         *(c.Definition(k, "skill") for k in skill_keys()),
         *(c.Definition("skill:"+k, "derived") for k in content().skills),
-        *(c.Definition(k, "counter" if k in ("advances", "row_id") else "text", k in SPECIAL)
-          for k in ENTRY),
+        *(c.Definition(k, "counter" if k == "advances" else "text", True) for k in SPECIAL),
         c.Definition("rating", "derived", many=True),
-        c.Definition("remove_id", "counter"),
         c.Definition("wounds", "counter"),
         *(c.Definition(k, "counter" if k == "cw_severity" else "text", True) for k in CRITICAL),
         *(c.Definition(k, "text", True) for k in CONDITION),
+        *gear_sheet.definitions(),
     )
 
 
@@ -158,12 +165,11 @@ def sheet_forms():
         for start in range(0, len(keys), 5):
             add_form(prefix+str(start//5+1), keys[start:start+5], prefix)
     add_form("fate", POINTS)
-    # The shared form list is static. Blank inputs address a new row unless an ID is supplied.
-    add_form("special", ENTRY)
-    add_form("remove", ("remove_id",))
+    add_form("special", SPECIAL, when="section")
     add_form("wounds", ("wounds",))
     add_form("critical", CRITICAL, when="section")
     add_form("condition", CONDITION, when="section")
+    gear_sheet.forms(add_form)
     return tuple(forms)
 
 
@@ -183,7 +189,8 @@ def name_of(tx, kind, key, owner, viewer, place):
             return label
         if key.startswith("skill:") and key[6:] in content().skills:
             return key[6:]
-        if key in (*DETAILS, *POINTS, *ENTRY, "remove_id", "rating", "finished", "wounds", *CRITICAL, *CONDITION):
+        if key in (*DETAILS, *POINTS, *SPECIAL, "rating", "finished", "wounds", *CRITICAL, *CONDITION,
+                   *gear_sheet.ROW_KEYS, *gear_sheet.MONEY):
             return render("field_"+key)
     return None
 
@@ -203,6 +210,7 @@ def read_values(tx, character, keys, viewer, place, purpose):
                      "WHERE character_id=?", (character,)).fetchone()
     rev = row["revision"]
     items = []
+    hints = {}  # one rendering per hint, not per value: a sheet has a value for every skill and piece of gear
 
     def put(key, now, *, low=None, high=None, blank=None, hint=None, number=None, parts=None, derived=False):
         if keys is not None and key not in keys:
@@ -214,7 +222,10 @@ def read_values(tx, character, keys, viewer, place, purpose):
                 ops["clear"] = c.Bounds()
             if low is not None:
                 ops.update(add=c.Bounds(low, high), subtract=c.Bounds(low, high))
-        empty = None if derived else c.Blank(blank, render("hint_"+(hint or key)))
+        hint = hint or key
+        if not derived and hint not in hints:
+            hints[hint] = render("hint_"+hint)
+        empty = None if derived else c.Blank(blank, hints[hint])
         items.append(c.Value(key, now, None if derived else now, rev, number, empty,
                              parts or {}, high, low, ops))
 
@@ -235,7 +246,7 @@ def read_values(tx, character, keys, viewer, place, purpose):
         put("skill:"+name, values[name], derived=True,
             parts=dict(characteristic=stat, score=stats.get(stat), advances=count))
 
-    for key in (*ENTRY, "remove_id"):
+    for key in SPECIAL:
         put(key, None)
     for rid, skill, name, subject, count in tx.execute(
             "SELECT specialisation_id,skill,name,subject,advances FROM im_specialisations "
@@ -253,9 +264,10 @@ def read_values(tx, character, keys, viewer, place, purpose):
         for key, value in zip(CRITICAL, (location, level, render("answer_yes" if treated else "answer_no"), note)):
             put(key, value, number=rid, low=1 if key == "cw_severity" else None,
                 parts=dict(entry=entry) if key == "cw_location" else None)
-    for rid, name, grade, source, until in conditions(tx, character):
+    for rid, name, grade, source, until, _ in conditions(tx, character):
         for key, value in zip(CONDITION, (name, grade_label(name, grade) or str(grade), source, until)):
             put(key, value, number=rid)
+    gear_sheet.value_items(tx, character, rev, put)
     return c.Values(rev, tuple(items))
 
 
@@ -285,22 +297,32 @@ def sheet_view(tx, character, page, viewer, place):
                                                base=p["score"] or "—", steps=p["advances"])))
         elif item.key == "rating":
             label = special_label(p["skill"], p["name"], p["subject"])
-            special.append((f"#{item.row} {escape_markdown(label)}",
-                            render("sheet_score", value=shown, stat=p["skill"],
-                                   base=p["parent"] or "—", steps=p["advances"])))
+            special.append(c.Row(item.row, escape_markdown(label),
+                                 render("sheet_score", value=shown, stat=p["skill"], base=p["parent"] or "—",
+                                        steps=p["advances"])))
     sections = {"": [(render("field_"+k), escape_markdown(str(fields[k])) or "—")
                      for k in (*POINTS, "dominant_hand")] + scores}
-    for prefix, rows, size in (("skills", skills, 10), ("special", special, 6),
-                               ("reminders", [(render("form_fate"), t) for t in content().reminders], 5)):
-        for i in range(0, len(rows), size):
-            sections[prefix+str(i//size)] = rows[i:i+size]
+    for i in range(0, len(skills), 10):
+        sections["skills"+str(i//10)] = skills[i:i+10]
+    sections[SPECIAL_PAGE] = []  # one page, with a section of every specialisation
+    reminders = [(render("form_fate"), t) for t in content().reminders]
+    for i in range(0, len(reminders), 5):
+        sections["reminders"+str(i//5)] = reminders[i:i+5]
     sections["details"] = [(render("field_"+k), escape_markdown(fields[k]) or "—") for k in ("talents", "notes")]
     sections[WOUNDS_PAGE] = []
+    for key in gear_sheet.PAGES:  # after the earlier pages, so their positions stay as they were
+        sections[key] = []
     pages = tuple(sections)
     title = render("sheet_title", name=escape_markdown(fields["name"]), id=character)
     footer = f"{pages.index(page)+1}/{len(pages)}"
     if page == WOUNDS_PAGE:
         return wounds_page(tx, character, title, footer, pages)
+    if page in gear_sheet.PAGES:
+        return gear_sheet.page(tx, character, page, title, footer, pages)
+    if page == SPECIAL_PAGE:
+        section = c.Section("special", render("special_title"), tuple(special), "special", render("special_none"),
+                            render("special_add"), render("row_remove"))
+        return c.Page(title, (), (), footer, pages, (section,))
     return c.Page(title, tuple(sections[page]), (), footer, pages)
 
 
@@ -333,11 +355,13 @@ def critical_row(row):
 
 
 def condition_row(row):
-    rid, name, grade, source, until = row
+    rid, name, grade, source, until, held = row
     found = content().conditions[name]
     parts = [escape_markdown(found["steps"][grade-1]["effect"])]
     if source:
         parts.append(render("condition_from", source=escape_markdown(source)))
+    if held:
+        parts.append(render("condition_from_load"))
     parts.append(render("condition_until", until=escape_markdown(until or found["until"])))
     actions = (("gain", render("condition_gain")),) if grade < len(found["steps"]) else ()
     detail = [render("condition_ending", removal=escape_markdown(found["removal"]))]
@@ -365,6 +389,6 @@ def wounds_page(tx, character, title, footer, pages):
 
 
 def restore_screen(tx, key, hint, viewer, place):
-    if key in ("page", "edit", "form", "list", "rows") and hint.isdecimal() and len(hint) <= 8:
+    if key in ("page", "edit", "form", "list", "rows", "pick") and hint.isdecimal() and len(hint) <= 8:
         return c.Screen(key, {"index": int(hint)})
     return None
