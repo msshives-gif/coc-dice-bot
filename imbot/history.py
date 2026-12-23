@@ -132,7 +132,7 @@ def _side(tx, test, result, full):
     i = d.inputs
     name = test.history[0].record.get("character")
     owner = escape_markdown(name) if name else f"#{test.character}" if test.character else ""
-    lines = [render("roll_title", id=test.id, roller=test.roller, character=owner,
+    lines = [render("roll_title" if owner else "roll_title_bare", id=test.id, roller=test.roller, character=owner,
                     name=escape_markdown(test.label), value=i.value),
              render("roll_target", target=d.target, value=i.value, difficulty=i.difficulty_name,
                     mod=i.difficulty, other=i.modifier, a=i.advantage, b=i.disadvantage, spare=d.spare*10),

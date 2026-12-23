@@ -145,6 +145,9 @@ async def make_sheet(bot, name, user):
     for label, inputs in [("Characteristics 1 · Spark", ("44", "", "", "", "")),
                           ("Fate", ("9", "9", "6"))]:
         form = reply(await press(bot, menu, label, user))
+        if label == "Fate" and user == A:
+            typo = reply(await submit(bot, form, "nine", "9", "6", user=user))["body"]
+            assert typo == "Check Fate total and try again. Nothing on this form was saved.", typo
         await submit(bot, form, *inputs, user=user)
         page = reply(await command(bot, "sheet", user, sheet=1 if user == A else 2))
         menu = reply(await press(bot, page, "Edit", user))
@@ -439,7 +442,7 @@ async def outside(bot):
     dice.set_rng(SimpleNamespace(randint=lambda low, high: 3))
     for kind, expected in (("attack", "Attack · Critical"), ("manifesting", "power · Critical")):
         thrown = post(await command(bot, "test", C, subject="Bell", value=50, kind=kind))
-        assert expected in body(thrown.data)
+        assert expected in body(thrown.data) and f"(50)** · <@{C}>" in body(thrown.data), body(thrown.data)
     empty = reply(await command(bot, "test", C, subject="Bell"))
     assert "sheet" in empty["body"]
     with get_conn(DB) as tx, tx:

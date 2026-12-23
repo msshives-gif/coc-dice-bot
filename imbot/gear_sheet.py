@@ -255,7 +255,9 @@ def weapon_row(row, stats):
         detail.append(render("gear_count_by_hand"))
     recharge = entry and entry["reload"] == "recharge"
     actions = []
-    if shown.magazine is not None:
+    # A full item that recharges has nothing to mark: its button is left off until it is no longer full, as the
+    # table-roll button is once a roll is kept.
+    if shown.magazine is not None and not (recharge and gear.reload(shown.magazine, row["loaded"], 0, needs=0) == "full"):
         actions.append(("reload", render("gear_recharged" if recharge else "gear_reload")))
     if kind and kind["powered"]:
         actions.append(("power", render("gear_switch_off" if row["powered"] else "gear_switch_on")))

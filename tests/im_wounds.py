@@ -126,6 +126,8 @@ async def play(bot):
     assert "already at its last step" in steps[3]
     lowered = await say(bot, n, "condition add", name="Puzzled", step="Humming")
     assert lowered.startswith("Hazel · Condition now: Puzzled (Humming)")
+    same = await refuse(bot, n, "condition add", name="Puzzled", step="Humming")  # nothing changes: nothing posted
+    assert same["body"] == "Puzzled (Humming) is already at that step. Nothing changed.", same["body"]
     assert await say(bot, n, "condition remove", name="Puzzled") == "Hazel · Condition removed: Puzzled (Humming)"
     kit.roll(4)
     text = whole(await kit.command(bot, "fumble"))["body"]
@@ -135,7 +137,8 @@ async def play(bot):
     assert whole(await kit.command(bot, "fumble", sheet=n))["body"].startswith("Hazel · **Fumble · 4 · Spilled Pot**")
     # By hand: a refusal in plain words, then a row that lists its conditions without adding them.
     wounds = await section(bot, n, "Critical Wounds")
-    assert (await fill(bot, wounds, "Add a Critical Wound", "Nowhere", "4", "", ""))["body"] == "Choose a listed hit location."
+    nowhere = (await fill(bot, wounds, "Add a Critical Wound", "Nowhere", "4", "", ""))["body"]
+    assert nowhere == "Choose a listed hit location. Nothing on this form was saved.", nowhere
     typed = await fill(bot, wounds, "Add a Critical Wound", "lantern", "4", "yes", "by hand")
     assert "Its conditions, to add if they apply: Inky (Speckled)" in typed["body"], typed["body"]
     assert f"▸ #{last_wound(n)} Lantern · Inky Smear (4) · Treated · by hand" in typed["body"]

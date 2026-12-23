@@ -32,6 +32,11 @@ def _refuse(code, **params):
     return Outcome("refused", Msg(code, **params))
 
 
+def unsaved(code, **params):
+    """A form's refusal in words a command or a button shares, ended as every form refusal is."""
+    return Outcome("refused", Msg("form_unsaved", reason=Msg(code, **params)))
+
+
 def _wounds(tx, character):
     return tx.execute("SELECT wounds FROM im_sheets WHERE character_id=?", (character,)).fetchone()[0]
 
@@ -104,6 +109,18 @@ def _apply_condition(tx, character, name, grade, source, until, *, least=None):
     row = tx.execute("INSERT INTO im_conditions(character_id,name,grade,source,until) VALUES (?,?,?,?,?)",
                      (character, name, new, source, until)).lastrowid
     return row, [Line("condition", None, new, name, row)]
+
+
+def _unchanged(tx, character, name, grade, source, until):
+    """The condition's label when setting this step changes nothing on the sheet: the step, its source and duration
+    stay, and the load holds no part of it (taking it by hand while the load holds it does change what stays)."""
+    found = tx.execute("SELECT grade, source, until, load FROM im_conditions WHERE character_id=? AND name=?",
+                       (character, name)).fetchone()
+    if found is None or grade != found[0] or found[3] == 1:
+        return None
+    if _terms(name, tuple(found[1:3]), source, until) != (found[1], found[2], None):
+        return None
+    return condition_label(name, grade)
 
 
 def _critical(call, location, excess):
@@ -344,6 +361,9 @@ def condition(call, data):
         source, until = _line(data.get("source"), "source"), _line(data.get("until"), "until")
     except ValueError:
         return _refuse("condition_text")
+    same = grade is not None and _unchanged(call.tx, call.character, name, grade, source, until)
+    if same:  # nothing to tell the table: said only to the one who typed it
+        return _refuse("condition_unchanged", name=escape_markdown(same))
     row, lines = _apply_condition(call.tx, call.character, name, grade, source, until)
     _record(call, "condition", (*lines, _ending(call.tx, row)), facts=False)
     return _done(call, row)
@@ -487,7 +507,9 @@ def condition_form(call, fields):
             raise FormError("condition_text")
         texts.append(typed.get(key, old[index] if old else ""))
     if old is None:
-        # Adding a condition already on the sheet is gaining it again.
+        # Adding a condition already on the sheet is gaining it again; at the step it has, nothing changes.
+        if grade is not None and _unchanged(call.tx, call.character, name, grade, *texts):
+            return _done(call, other[0])
         row, lines = _apply_condition(call.tx, call.character, name, grade, *texts)
         _record(call, "condition", (*lines, _ending(call.tx, row)), facts=False)
         return _done(call, row)
@@ -516,8 +538,8 @@ def section_form(call, change):
         return Outcome("refused", Msg("sheet_invalid"))
     try:
         return form(call, fields)
-    except FormError as exc:
-        return _refuse(str(exc))
+    except FormError as exc:  # sheet_invalid, a malformed submission, already says nothing was saved
+        return _refuse(str(exc)) if str(exc) == "sheet_invalid" else unsaved(str(exc))
 
 
 def make(call, change):

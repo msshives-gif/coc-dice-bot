@@ -274,7 +274,7 @@ def make_change(call, change):
         else:
             changes = _correct(call, fields)
     except MissingRow:
-        return Outcome("refused", Msg("special_missing"))
+        return wound_changes.unsaved("special_missing")
     except InvalidEdit as exc:
         key = str(exc)
         if key == "duplicate":

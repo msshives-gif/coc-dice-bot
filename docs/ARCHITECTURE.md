@@ -426,8 +426,9 @@ replay reads the same. The Wounds page follows the earlier pages, and the gear p
 Weapons, armour and gear follow it too. `imbot/gear.py` holds the arithmetic (a weapon's profile with its
 qualities, modifications and ammunition, armour by hit location, the load against the limit),
 `imbot/gear_content.py` the checks of the private lists, `imbot/gear_sheet.py` the three pages and the lists the
-picker offers, and `imbot/gear_changes.py` the writers. A row copies its list entry's numbers when taken, so the
-table can change them; the entry's id stays for its notes and its type. The shared list picker
+picker offers, `imbot/gear_forms.py` the reading of each typed gear field, and `imbot/gear_changes.py` the
+writers. A row copies its list entry's numbers when taken, so the table can change them; the entry's id stays
+for its notes and its type. The shared list picker
 (`engine/discord/picker.py`) searches, filters and pages a list the game returns whole; the game only orders it,
 draws a card and applies Take.
 

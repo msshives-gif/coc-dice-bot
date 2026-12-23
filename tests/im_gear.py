@@ -119,6 +119,8 @@ async def weapons(bot):
     assert (await form(bot, added, "Traits and fittings", "Wobbly", "", "", "0", ""))["body"].startswith(
         "Check the trait Wobbly: unknown trait.")
     # p. 137: a fitting the weapon cannot take is refused with what it fits; one the GM may allow is kept, flagged.
+    unknown = (await form(bot, added, "Traits and fittings", "", "", "Spoon", "0", ""))["body"]
+    assert "fits: Brass Funnel (Anything with a spout); Spare Spring (Clockwork); Hat Pin. Nothing" in unknown, unknown
     refused = await form(bot, added, "Traits and fittings", "", "", "Brass Funnel", "0", "")
     assert "It fits: Anything with a spout. Nothing on this form was saved." in refused["body"], refused["body"]
     assert "can be given only once" in (await form(bot, added, "Traits and fittings", "", "Feathered, feathered", "", "0", ""))["body"]
@@ -144,7 +146,7 @@ async def weapons(bot):
     for part in (f"▸ #{z} Kazoo · Kiting (Tails) · Dam 5 · Horizon · Mag 2/2, 0 spare", "Feathered: Lighter",
                  "Encumbrance 3", "Glitter Pellets: Hard to sweep up."):
         assert part in kazoo["body"], (part, kazoo["body"])
-    assert "Mark recharged" in str(kazoo["view"].children)
+    assert "Mark recharged" not in str(kazoo["view"].children), kazoo["body"]  # taken full, nothing to recharge
     # PG 89: a table rolled for each use is posted every time, and nothing is kept on the weapon.
     kit.roll(3)
     pop = await press(bot, kazoo, "Roll Fizzles")
@@ -154,6 +156,8 @@ async def weapons(bot):
     assert ammunition.children[4].description == "How many of this weapon you carry. Each one counts towards Encumbrance."
     plain = whole(await submit(bot, ammunition, "2", "2", "0", "Plain Pellets", "1"))
     assert "Loaded: Plain Pellets." in plain["body"] and ": —" not in plain["body"], plain["body"]
+    execute(f"UPDATE im_weapons SET loaded=1 WHERE weapon_id={z}")
+    assert "Mark recharged" in str((await kit.choose(bot, plain, z))["view"].children)
     # p. 130: a launcher fires what it is loaded with; that item's Damage and traits, the launcher's range.
     sling_card, sling = await take(bot, n, "weapons", "catapult")
     assert "It fires a grenade or missile: choose which" in sling_card["body"] and "Taken loaded" not in sling_card["body"]
@@ -242,6 +246,8 @@ async def armour(bot):
     assert "Glow stays off while Soap Bubble is on: one force field at a time." in lit["body"], lit["body"]
     assert one(f"SELECT count(*) FROM im_armour WHERE character_id={n} AND protection<>'' AND powered=1") == 1
     hat = one(f"SELECT armour_id FROM im_armour WHERE character_id={n} AND entry='woolly-hat'")
+    torn = (await form(bot, await kit.choose(bot, lit, hat), "Fittings and damage", "", "Banner", "", ""))["body"]
+    assert "separated by semicolons, such as Banner 2; Drum 1. Nothing on this form was saved." in torn, torn
     await form(bot, await kit.choose(bot, lit, hat), "Fittings and damage", "Creaky", "Banner 1", "", "")
     page = await page_of(bot, n, "Armour")
     # Creaky: −3 to a minimum of 1, and it no longer adds to other armour; 1 more lost on the Banner.
