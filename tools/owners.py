@@ -1,0 +1,34 @@
+"""Check literal SQL writes to game tables with a designated writer."""
+import ast
+from pathlib import Path
+import re
+import sys
+
+OWNERS = {
+    "coc_sanity_losses": "cocbot/db/roll_details.py",
+    "coc_psychic_costs": "cocbot/db/roll_details.py",
+}
+WRITE = re.compile(
+    r'\b(?:(?:insert(?:\s+or\s+\w+)?|replace)\s+into|update(?:\s+or\s+\w+)?|delete\s+from)'
+    r'\s+(?:main\.)?["\x60\[]?(\w+)', re.I)
+
+
+def check(root):
+    for folder in ("cocbot", "apps/discord_bot"):
+        for path in (root / folder).rglob("*.py"):
+            source = path.read_text("utf-8-sig")
+            if not any(name in source.lower() for name in OWNERS):
+                continue
+            for node in ast.walk(ast.parse(source)):
+                if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+                    continue
+                for match in WRITE.finditer(node.value):
+                    table = match[1].lower()
+                    if table in OWNERS and path.relative_to(root).as_posix() != OWNERS[table]:
+                        yield f"{path}:{node.lineno}: write {table} through {OWNERS[table]}"
+
+
+if __name__ == "__main__":
+    errors = list(check(Path(sys.argv[1] if len(sys.argv) > 1 else ".")))
+    print("\n".join(errors) or "Table writers OK")
+    sys.exit(bool(errors))

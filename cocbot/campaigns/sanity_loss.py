@@ -5,7 +5,7 @@ The Keeper types the loss for this result (`3`, `1d6`, `1d4+1`) or the scenario'
 without rolling (Keeper Rulebook p. 154). The loss goes through /adjust's writer (cocbot.campaigns.quick_adjust) with
 the Keeper as actor, so it is logged as a ``resource`` event the panel can revert; a loss of 0 changes no value.
 
-Once: the outcome is stored on the roll (``rolls.sanity_loss_json``, migration 109) in the transaction that writes the
+Once: the outcome is stored by roll (``coc_sanity_losses.sanity_loss_json``) in the transaction that writes the
 loss, and that transaction refuses a roll whose stored loss is already there (or whose chain of talent replacements
 already carries one). The button works for 30 minutes after the roll, and only while the investigator still plays.
 Once the Keeper reverts that loss's Sanity line, the roll takes a loss again (its record replaced), unless
@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek
+from cocbot.db import roll_details
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.membership import KEEPER_ROLES
@@ -165,7 +166,7 @@ def entry_expired(roll, now=None):
 
 
 def stored(conn: sqlite3.Connection, roll_id: int) -> Optional[SanityLoss]:
-    r = conn.execute("SELECT sanity_loss_json FROM rolls WHERE roll_id=?", (int(roll_id),)).fetchone()
+    r = conn.execute("SELECT sanity_loss_json FROM coc_roll_details WHERE roll_id=?", (int(roll_id),)).fetchone()
     if r is None or not r[0]:
         return None
     d = json.loads(r[0])
@@ -355,12 +356,11 @@ def apply_loss(conn: sqlite3.Connection, keeper_id: object, roll_id: int, typed:
         d["dice"] = list(rec.dice)
         # a loss entered again after the Keeper reverted the first one replaces that record (the reverted
         # Sanity line stays in the history); _gate decided under this lock that the stored one no longer stands
-        prior = svc.conn.execute("SELECT sanity_loss_json FROM rolls WHERE roll_id=?", (roll.id,)).fetchone()[0]
+        prior = svc.conn.execute("SELECT sanity_loss_json FROM coc_roll_details WHERE roll_id=?", (roll.id,)).fetchone()[0]
         if prior is not None and is_standing(svc.conn, stored(svc.conn, roll.id)):
             raise InvalidState(Msg("rs3_already"))
-        cur = svc.conn.execute("UPDATE rolls SET sanity_loss_json=? WHERE roll_id=? AND sanity_loss_json IS ?",
-                               (json.dumps(d, ensure_ascii=False, sort_keys=True), roll.id, prior))
-        if cur.rowcount != 1:                           # cannot happen under the lock; never write half
+        value = json.dumps(d, ensure_ascii=False, sort_keys=True)
+        if not roll_details.save_loss(svc.conn, roll.id, value, prior):
             raise InvalidState(Msg("rs3_already"))
         out.append(rec)
 
@@ -432,7 +432,7 @@ def later_loss_stands(conn: sqlite3.Connection, rec: SanityLoss) -> bool:
                     return True
             except (TypeError, ValueError):
                 continue
-    for (rid,) in conn.execute("SELECT roll_id FROM rolls WHERE investigator_id=? AND campaign_id=? AND roll_id<>? "
+    for (rid,) in conn.execute("SELECT roll_id FROM coc_roll_details WHERE investigator_id=? AND campaign_id=? AND roll_id<>? "
                                "AND sanity_loss_json IS NOT NULL", (rec.investigator_id, rec.campaign_id, rec.roll_id)):
         other = stored(conn, rid)
         if other is not None and other.loss >= 1 and is_standing(conn, other):

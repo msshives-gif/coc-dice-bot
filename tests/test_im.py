@@ -99,8 +99,7 @@ def test_content():
             assert field in str(stop.value) and "colon" in str(stop.value)
 
 
-def test_installations():
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("DISCORD_", "COC_", "IM_"))}
+def _table_installation(env):
     with tempfile.TemporaryDirectory() as folder:
         other = Path(folder, "other.db")
         with closing(fresh_db(str(other))) as db:
@@ -114,7 +113,7 @@ def test_installations():
             assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='investigators'").fetchall()
 
 
-def test_discord_installation():
+def test_installations():
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DISCORD_", "COC_", "IM_"))}
 
     def run(mode):
@@ -133,7 +132,9 @@ def test_discord_installation():
         "description": "Imperium Maledictum field read_result = 'imbot.history:absent' could not be resolved",
     }
     with ThreadPoolExecutor(max_workers=3) as workers:
+        table = workers.submit(_table_installation, env)
         screens, *messages = workers.map(run, ["screens", *stops])
+        table.result()
     assert "Contest" in screens
     for line, expected in zip(messages, stops.values()):
         assert len(line.splitlines()) == 1 and line.startswith(expected), line

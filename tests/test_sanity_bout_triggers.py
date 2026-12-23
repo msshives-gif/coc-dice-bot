@@ -156,7 +156,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         refused = self.press(luck.option_buttons[0], ALICE)
         self.assertIn("already applied", play.text_of(refused.response.calls[0]))
         self.assertEqual((self.values()[0], self.values()[3]), (22, 40))
-        event = self.q("SELECT event_id FROM campaign_events WHERE field='hp'")[-1][0]
+        event = self.q("SELECT event_id FROM campaign_events WHERE field='hp' ORDER BY event_id DESC LIMIT 1")[0][0]
         CampaignService(self.reader).revert(KEEPER, self.cid, event)
         fresh = self.press(view.luck_button, ALICE).response.calls[0][2]["view"]
         self.press(fresh.option_buttons[0], ALICE)

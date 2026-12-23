@@ -95,7 +95,7 @@ def _legacy_id(db_path, interaction, custom, item):
                 return f"san.talent:{row[0]}:0"
         if named("rs3_btn_reduce"):
             row = conn.execute(
-                "SELECT r.roll_id, q.event_id FROM questions q JOIN rolls r ON r.channel_id=q.channel_id "
+                "SELECT r.roll_id, q.event_id FROM questions q JOIN coc_roll_details r ON r.channel_id=q.channel_id "
                 "AND json_extract(r.sanity_loss_json,'$.event_id')=q.event_id "
                 "WHERE q.message_id=? AND q.channel_id=? AND q.kind IN ('int','belief.first','san.bout')",
                 (message.id, str(channel))).fetchone()

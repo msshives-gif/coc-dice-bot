@@ -269,7 +269,10 @@ def clean(x):
 
 def snapshot(db, ids, cid, *, sheets=False):
     result = {}
+    roll_details = db.execute("SELECT 1 FROM sqlite_master WHERE type='view' AND name='coc_roll_details'").fetchone()
     for table, in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+        if roll_details and table in ("coc_sanity_losses", "coc_psychic_costs"):
+            continue  # apply the campaign and investigator filters to the whole roll
         if table.startswith(("sqlite_", "skill_", "occupation", "schema_")) or table in ("user_preferences", "control_generation"):
             continue
         split = table in ("coc_sheets", "active_characters")
@@ -283,7 +286,8 @@ def snapshot(db, ids, cid, *, sheets=False):
         cols = "*"
         if table == "investigators" and not sheets:
             cols = "investigator_id,name,hp_current,mp_current,san_current,luck,char_pow,rev"
-        cursor = db.execute(f'SELECT {cols} FROM "{table}"')
+        source = "coc_roll_details" if roll_details and table == "rolls" else table
+        cursor = db.execute(f'SELECT {cols} FROM "{source}"')
         names = [d[0] for d in cursor.description]
         rows = {}
         for row in cursor:

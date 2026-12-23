@@ -28,14 +28,16 @@ from tests.helpers import SeqRandom, fresh_db, store_rules
 from tests.test_keeper_adjust import ALICE, BOB, ERIN, GUILD, KEEPER, LAMP_CH, TABLE, _campaigns
 from tests.test_pulp_discord_play import FULL, it
 from tests.test_rolls import d100
-from tools import transaction_writers
+from tools import owners, transaction_writers
 
 if HAVE_DISCORD:
     from apps.discord_bot.play.rolls.roll_views import settle_change
 
 
 def test_no_manual_transactions():
-    assert transaction_writers.check(Path(__file__).resolve().parents[1]) == []
+    root = Path(__file__).resolve().parents[1]
+    assert list(owners.check(root)) == []
+    assert transaction_writers.check(root) == []
     assert list(transaction_writers.problems("if db.in_transaction: db.commit()"))
     for source in ("with self.conn: save()", "with get_conn(p) as c, c: save()", "sqlite3.connect(p)",
                    "async with conn: pass", "fn(conn.commit)", "conn.isolation_level = None",

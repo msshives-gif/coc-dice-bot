@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import sys
 import tempfile
@@ -9,6 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cocbot.db import repo_investigators as repo
+from cocbot.occupations import catalogue
+from engine.bootstrap import bootstrap
 from engine.storage import migrate as runner
 from engine.storage.connection import connect
 from engine.storage.generation import raise_generation, read_generation
@@ -41,6 +44,12 @@ def _archive(path):
         db.executemany("INSERT INTO investigators(investigator_id,owner_user_id,name) VALUES(?,'8',?)",
                        [(5, "Ada"), (12, "Deleted")])
         db.execute("DELETE FROM investigators WHERE investigator_id=12")
+        db.executemany(
+            "INSERT INTO rolls (roll_id, user_id, luck_scope, subject_kind, subject_label, target, dice_json, "
+            "natural, natural_level, rules_json, visibility, effective, effective_level, sanity_loss_json, "
+            "psychic_cost_json) VALUES (?, '8', 'none', 'numeric', '30', 30, '{}', 40, 'FAIL', '{}', "
+            "'public', 40, 'FAIL', ?, ?)",
+            [(7, '{"loss": 0, "dice": []}', None), (12, None, '{"con": "pending", "cost": 6}')])
         db.execute("INSERT INTO questions(kind,campaign_id,investigator_id,channel_id,audience,snapshot) "
                    "VALUES('party',1,5,'73','opener','{}')")
         db.execute("INSERT INTO sheet_outbox(actor_id,investigator_id,name,field,delivery) "
@@ -49,9 +58,40 @@ def _archive(path):
 
 
 class MigrationTests(unittest.TestCase):
+    def test_old_orphan_does_not_block_roll_detail_upgrade(self):
+        with closing(connect(":memory:")) as db:
+            migrate(db, through=100)
+            db.execute("PRAGMA foreign_keys=OFF")
+            with db:
+                db.execute("INSERT INTO roll_events(roll_id,actor_user_id,kind) VALUES(9999,'8','luck_spent')")
+            db.execute("PRAGMA foreign_keys=ON")
+            migrate(db)
+            self.assertIn("coc_roll_details", {r[0] for r in db.execute("SELECT name FROM sqlite_master")})
+            self.assertEqual([r[0] for r in db.execute("PRAGMA foreign_key_check")], ["roll_events"])
+
+    def test_transfer_reserves_catalogue_ids_and_refuses_invalid_content(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(StringIO()):
+            old, new, path = (Path(folder, name) for name in ("old", "new", "catalogue.json"))
+            _archive(old)
+            with closing(connect(old)) as db, db:
+                copy_coc.set_counter(db, "occupations", 1)
+            with patch.dict("os.environ", {catalogue.ENV_PATH: str(path), catalogue.ENV_PULP_PATH: "none"}):
+                path.write_text('{"schema": 2}', encoding="utf8")
+                with self.assertRaises(catalogue.CatalogueError):
+                    copy_coc.copy_database(old, new)
+                self.assertFalse(new.exists())
+
+                entries = json.loads(catalogue.CATALOGUE_PATH.read_text(encoding="utf8"))["occupations"][:2]
+                path.write_text(json.dumps({"schema": 1, "occupations": entries}), encoding="utf8")
+                copy_coc.copy_database(old, new)
+                with closing(connect(new)) as db:
+                    self.assertIsNone(db.execute("SELECT 1 FROM occupations").fetchone())
+                    bootstrap(db)
+                    self.assertEqual(catalogue.find(db, "8", "3").key, entries[0]["key"])
+
     def test_old_orphan_follows_renamed_parent_but_new_one_blocks_startup(self):
         check_orphan_upgrade(self, "INSERT INTO investigator_skills(investigator_id,skill_key,value) "
-                                   "VALUES({},'brawl',1)", "investigator_skills rowid=2 -> coc_sheets")
+                                   "VALUES({},'brawl',1)", "investigator_skills rowid=2 -> coc_sheets", through=100)
 
     def test_sheet_upgrade_can_retry_after_last_ledger_write_fails(self):
         with closing(connect(":memory:")) as db:
@@ -84,6 +124,9 @@ class MigrationTests(unittest.TestCase):
                 self.assertEqual(first.number, 1)
                 self.assertEqual(tuple(db.execute("SELECT investigator_id,name FROM investigators").fetchone()), (5, "Ada"))
                 self.assertEqual(db.execute("SELECT rowid FROM campaign_channels").fetchone()[0], 39)
+                self.assertEqual(list(map(tuple, db.execute(
+                    "SELECT roll_id, sanity_loss_json, psychic_cost_json FROM coc_roll_details ORDER BY roll_id"))),
+                    [(7, '{"loss": 0, "dice": []}', None), (12, None, '{"con": "pending", "cost": 6}')])
                 self.assertEqual(tuple(db.execute("SELECT status,answer FROM questions").fetchone()), ("stale", "new database"))
                 self.assertEqual(db.execute("SELECT delivery FROM sheet_outbox").fetchone()[0], "offline")
                 self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())

@@ -389,9 +389,15 @@ A stored question is a decision posted with buttons that must still work after a
   **Omitted fields have a meaning:** `CampaignRules.to_json` leaves out every fork field that holds its default
   (only the four upstream fields are always written), and a missing field reads as the default of the code that
   reads it. Changing a default therefore changes the rules of every stored campaign and roll that relied on it.
-- **`rolls.sanity_loss_json`:** fields of `cocbot/campaigns/sanity_loss.py::SanityLoss`, rebuilt with
+- `data/sql/101_roll_details.py` keeps one optional row per `rolls.roll_id` in each of
+  `coc_sanity_losses` and `coc_psychic_costs`. Each uses `roll_id` as its primary and foreign key.
+  The read-only view `coc_roll_details` shows the original roll columns in order, including
+  `sanity_loss_json` before `opposed_of` and `psychic_cost_json` after it. A missing row reads as SQL NULL.
+  The view names each column explicitly. When adding a column to `rolls`, recreate the view in
+  the same migration to include that column.
+- **`coc_sanity_losses.sanity_loss_json`:** fields of `cocbot/campaigns/sanity_loss.py::SanityLoss`, rebuilt with
   `SanityLoss(**d)` in `cocbot/campaigns/sanity_loss.py::stored`. SQL reads `$.event_id` and `$.creature`.
-- **`rolls.psychic_cost_json`:** fields of `cocbot/pulp/psychic.py::Payment` minus `replayed`, rebuilt with
+- **`coc_psychic_costs.psychic_cost_json`:** fields of `cocbot/pulp/psychic.py::Payment` minus `replayed`, rebuilt with
   `Payment(**d)` in `cocbot/pulp/psychic.py::stored`. SQL reads and sets `$.con`, `$.hp_part` and `$.con_roll`.
 - **`pulp_events.detail_json`:** `PulpActionResult`, above (silent loss rather than a crash).
 - **`questions.snapshot`:** the classes listed under question kinds.

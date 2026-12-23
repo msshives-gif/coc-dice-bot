@@ -12,7 +12,7 @@ from typing import Iterable, List, Optional
 _TEMPLATES: dict = {}
 
 
-def check_orphan_upgrade(test, insert, error):
+def check_orphan_upgrade(test, insert, error, *, through=None):
     """Start with one missing parent. A second violation must still abort the upgrade."""
     from pathlib import Path
     from tempfile import TemporaryDirectory
@@ -30,7 +30,9 @@ def check_orphan_upgrade(test, insert, error):
         before = db.serialize()
         extra = Path(folder, "999_orphan.sql")
         extra.write_text("-- atomic batch\n" + insert.format(998) + ";", encoding="utf8")
-        files = migrate.discover() + [migrate.Migration(999, extra.name, extra)]
+        # Keep the injected violation in the batch under test, before later independent migrations.
+        files = [m for m in migrate.discover() if through is None or m.version <= through]
+        files.append(migrate.Migration(999, extra.name, extra))
         with patch.object(migrate, "discover", return_value=files), test.assertRaisesRegex(RuntimeError, error):
             bootstrap(db)
         test.assertEqual(db.serialize(), before)

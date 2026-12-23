@@ -220,6 +220,12 @@ The offline client loads the generation on startup and restart. It checks
 serialized IDs at publication and uses the posted key on retries. IDs stay
 out of the visible comparison.
 
+For the layout with separate roll details, the reader reconstructs the original
+roll from the three physical tables in roll number order. Each optional row
+supplies its JSON cell by roll number. Missing rows give null. The reader rejects
+orphan, duplicate and null detail rows. The same cell checks and handle rules
+apply to `roll.sanityLoss` and `roll.psychicCost` at the seed and after each step.
+
 For each subsequent move, supply a table and column mapping to the existing
 fact names, including keys, links, ordering, conversions and any metadata.
 Give the reader the queries for seeds and intermediate states. Declare

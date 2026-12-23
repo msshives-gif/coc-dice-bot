@@ -14,6 +14,8 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import cocbot
+from cocbot.occupations import catalogue
+from engine.config import settings
 from engine.storage.connection import connect_read_only, get_conn
 from engine.storage.generation import raise_generation, read_generation
 from engine.storage.migrate import check_database, migrate
@@ -224,6 +226,8 @@ def copy_database(backup: Path, target: Path, *, served: Path | None = None):
             with get_conn(staging) as db:
                 # Transfer and verify in the frozen import layout, then upgrade normally.
                 migrate(db, through=11)
+                # Validate before publishing and reserve the IDs bootstrap would have issued.
+                catalogue.load_content(db, settings, None)
                 copy_rows(source, db, date)
                 migrate(db)
                 summary = close_open(db, previous)

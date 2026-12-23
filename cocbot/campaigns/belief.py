@@ -101,7 +101,7 @@ class PendingLuck:
 def _can_reduce(conn, source, iid):
     """Check the player's actual reduction options, including cost, expiry and Resilient."""
     from cocbot.campaigns import sanity_loss as SL
-    row = conn.execute("SELECT roll_id, guild_id, channel_id FROM rolls WHERE investigator_id=? "
+    row = conn.execute("SELECT roll_id, guild_id, channel_id FROM coc_roll_details WHERE investigator_id=? "
                        "AND json_extract(sanity_loss_json, '$.event_id')=?", (iid, source)).fetchone()
     if not row:
         return False

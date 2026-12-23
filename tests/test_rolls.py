@@ -10,6 +10,7 @@ from cocbot.campaigns.checks import plan_check
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
+from cocbot.db import roll_details
 from engine.errors import InvalidState, NotFound, ValidationError
 from engine.rolling import dice
 from cocbot.mechanics.checks import SuccessLevel
@@ -129,6 +130,15 @@ class RecordTests(Base):
     def test_invalid_difficulty(self):
         with self.assertRaises(ValidationError):
             self.check(ALICE, "STR", 10, difficulty="heroic")
+
+    def test_first_detail_requires_an_existing_roll(self):
+        rid = self.check(ALICE, "STR", 62).id
+        ids = (None, rid + 1, rid, rid)
+        with self.conn:
+            self.assertEqual([roll_details.save_loss(self.conn, n, "{}", None) for n in ids],
+                             [False, False, True, False])
+            self.assertEqual([roll_details.record_cost(self.conn, n, "{}") for n in ids],
+                             [False, False, True, False])
 
     def test_original_roll_is_permanent(self):
         roll = self.check(ALICE, "STR", 62)

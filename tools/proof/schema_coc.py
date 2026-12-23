@@ -97,3 +97,14 @@ HERO_QUERY = "SELECT " + ", ".join(
     "c." + IDENTITY[col] if col in IDENTITY else "s." + col
     for col in JOURNAL["investigators"][1].split()
 ) + " FROM coc_sheets s LEFT JOIN characters c ON c.character_id=s.investigator_id ORDER BY s.investigator_id"
+
+# Each optional record contributes one cell to the roll with the same number.
+# Keep the original field order when assigning handles to nested references.
+ROLL_DETAILS = {"coc_sanity_losses": "sanity_loss_json", "coc_psychic_costs": "psychic_cost_json"}
+ROLL_COLUMNS = JOURNAL["rolls"][1].split()
+ROLL_LAYOUT = {
+    "rolls": ("roll", " ".join(c for c in ROLL_COLUMNS if c not in ROLL_DETAILS.values())),
+    **{table: ("roll", "roll_id " + col) for table, col in ROLL_DETAILS.items()},
+}
+SEPARATE_DETAILS = JOURNAL | ROLL_LAYOUT
+SHEETS_WITH_DETAILS = SHEETS | ROLL_LAYOUT

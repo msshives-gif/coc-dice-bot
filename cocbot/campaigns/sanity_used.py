@@ -5,7 +5,7 @@ has lost to one creature in a campaign never passes the most that creature costs
 loss formula entered, `1/1D8`: 8), and each development phase lowers it by 1.
 
 Nothing is stored as a counter: the tally is added up each time from the tagged losses themselves (the creature, its cap
-and the loss before the cut are on the roll's stored Sanity-loss JSON, rolls.sanity_loss_json), each counting what is
+and the loss before the cut are on the roll's stored Sanity-loss JSON, coc_sanity_losses.sanity_loss_json), each counting what is
 left of it (sanity_day.loss_left: 0 once reverted, what is left after a reduction with Luck), in order with the
 campaign's development phases ("development_phase" events, written by /keeper development), each of which lowers the
 running total by 1, never below 0. A loss entered by a plain adjustment names no creature and counts toward none.
@@ -44,7 +44,7 @@ class Tally:
 
 
 def _tagged(conn: sqlite3.Connection, campaign_id: int, investigator_id: Optional[int] = None) -> List[dict]:
-    sql = ("SELECT roll_id, investigator_id, sanity_loss_json FROM rolls WHERE campaign_id=? AND sanity_loss_json IS "
+    sql = ("SELECT roll_id, investigator_id, sanity_loss_json FROM coc_roll_details WHERE campaign_id=? AND sanity_loss_json IS "
            "NOT NULL AND json_extract(sanity_loss_json, '$.creature') IS NOT NULL "
            # a loss the Keeper reverted counts for nothing, its name and cap included
            "AND NOT EXISTS (SELECT 1 FROM campaign_events e WHERE e.event_id = json_extract(sanity_loss_json, "

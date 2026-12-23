@@ -211,13 +211,19 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         (posted,) = press.followup.calls
         return posted
 
-    def test_death_closes_a_pending_cost_even_after_the_mark_is_removed(self):
+    def test_death_closes_all_pending_costs_even_after_the_mark_is_removed(self):
         from cocbot.campaigns.service import CampaignService
         self.put(mp=2)
         power = self.check("Divination", 30)
         play.feed(6)
         con = self.press(power.psychic_button).response.calls[0][2]["view"].con_button
+        other = self.check("Divination", 25)
+        play.feed(5)
+        self.press(other.psychic_button)
+        pending = "SELECT roll_id FROM questions WHERE kind='psychic' AND status='open' ORDER BY roll_id"
+        self.assertEqual(self.q(pending), [(power.roll_id,), (other.roll_id,)])
         self.kadjust(hp="-25")
+        self.assertFalse(self.q(pending))
         svc = CampaignService(self.reader)
         svc.revert(KEEPER, self.cid, self.last_event())
         self.press(con)

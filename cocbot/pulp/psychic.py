@@ -13,7 +13,7 @@ failed skill roll still costs (p. 83). Older payments may record a part still ow
 A pushed roll's button charges the extra cost the reference gives for pushing that power (Clairvoyance); a power with
 no such extra gets no button on its pushed roll (the use was paid from the first roll). Our reading.
 
-Once: the payment is stored on the roll (``rolls.psychic_cost_json``, migration 111) in the transaction that lowers the
+Once: the payment is stored by roll (``coc_psychic_costs.psychic_cost_json``) in the transaction that lowers the
 magic points; that transaction refuses a roll whose chain (the rolls a talent replaced, for the same attempt) already
 carries a payment.
 """
@@ -34,7 +34,7 @@ from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.collection import refuse_if_playing, touch
 from engine.errors import InvalidState, NotFound, ValidationError
-from cocbot.db import repo_investigators as repo
+from cocbot.db import repo_investigators as repo, roll_details
 from engine.text.i18n import Msg, age_seconds
 from engine.rolling import dice
 from cocbot.pulp import data
@@ -121,7 +121,7 @@ class AlreadyPaid(Exception):
 
 
 def stored(conn: sqlite3.Connection, roll_id: int) -> Optional[Payment]:
-    r = conn.execute("SELECT psychic_cost_json FROM rolls WHERE roll_id=?", (int(roll_id),)).fetchone()
+    r = conn.execute("SELECT psychic_cost_json FROM coc_roll_details WHERE roll_id=?", (int(roll_id),)).fetchone()
     if r is None or not r[0]:
         return None
     d = json.loads(r[0])
@@ -268,9 +268,7 @@ def _store(conn: sqlite3.Connection, p: Payment) -> None:
     d = dict(p.__dict__)
     d.pop("replayed")
     d["dice"] = list(p.dice)
-    cur = conn.execute("UPDATE rolls SET psychic_cost_json=? WHERE roll_id=? AND psychic_cost_json IS NULL",
-                       (json.dumps(d, ensure_ascii=False, sort_keys=True), p.roll_id))
-    if cur.rowcount != 1:                              # cannot happen under the lock; never write half
+    if not roll_details.record_cost(conn, p.roll_id, json.dumps(d, ensure_ascii=False, sort_keys=True)):
         raise InvalidState(Msg("np_already"))
 
 
@@ -369,12 +367,10 @@ def _hold_pending(conn: sqlite3.Connection, context, cost: int, record) -> bool:
 def close_pending(conn, cid, iid, actor):
     """Retire unpaid costs and their open controls in the transaction marking the hero Dead."""
     from cocbot.campaigns.questions import finish
-    rows = conn.execute("UPDATE rolls SET psychic_cost_json=json_set(psychic_cost_json, '$.con', ?, '$.hp_part', 0) "
-                        "WHERE investigator_id=? AND campaign_id=? AND json_extract(psychic_cost_json,'$.con')=? "
-                        "RETURNING roll_id", (CLOSED, iid, cid, PENDING)).fetchall()
-    for rid, in rows:
+    for rid in roll_details.close_costs(conn, cid, iid, PENDING, CLOSED):
         for key, in conn.execute("SELECT question_id FROM questions WHERE roll_id=? AND status='open' "
-                                 "AND kind IN ('psychic','psychic.hit','psychic.pay','psychic.amount')", (rid,)).fetchall():
+                                 "AND kind IN ('psychic','psychic.hit','psychic.pay','psychic.amount') "
+                                 "ORDER BY channel_id, question_id", (rid,)).fetchall():
             finish(conn, key, "stale", actor, CLOSED)
 
 
@@ -384,9 +380,7 @@ def _replace(conn: sqlite3.Connection, p: Payment, was: str = PENDING) -> None:
     d = dict(p.__dict__)
     d.pop("replayed")
     d["dice"] = list(p.dice)
-    cur = conn.execute("UPDATE rolls SET psychic_cost_json=? WHERE roll_id=? AND json_extract(psychic_cost_json, "
-                       "'$.con')=?", (json.dumps(d, ensure_ascii=False, sort_keys=True), p.roll_id, was))
-    if cur.rowcount != 1:
+    if not roll_details.settle_cost(conn, p.roll_id, json.dumps(d, ensure_ascii=False, sort_keys=True), was):
         raise InvalidState(Msg("ps_settled"))
 
 
@@ -516,7 +510,7 @@ def settle(conn: sqlite3.Connection, user_id: object, guild_id: object, channel_
 
 
 def _paid_by_con(conn: sqlite3.Connection, con_roll_id: int) -> Optional[Payment]:
-    r = conn.execute("SELECT roll_id FROM rolls WHERE json_extract(psychic_cost_json, '$.con_roll')=?",
+    r = conn.execute("SELECT roll_id FROM coc_roll_details WHERE json_extract(psychic_cost_json, '$.con_roll')=?",
                      (int(con_roll_id),)).fetchone()
     return None if r is None else stored(conn, int(r[0]))
 

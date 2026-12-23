@@ -9,10 +9,12 @@ import sqlite3
 
 if __package__:
     from .handles import Handles
-    from .schema_coc import ARCHIVE, EMPTY, HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES, SHEETS
+    from .schema_coc import (ARCHIVE, EMPTY, HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
+                             ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 else:
     from handles import Handles
-    from schema_coc import ARCHIVE, EMPTY, HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES, SHEETS
+    from schema_coc import (ARCHIVE, EMPTY, HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
+                            ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 
 # Membership and condition times can affect ordering or a later roll.
 STAMP = {"imported_at"}  # legacy import audit time only. Other stamps can determine ordering.
@@ -50,6 +52,14 @@ def readonly(uri, r):
         db.row_factory = sqlite3.Row
         db.create_function("utc_epoch", 1, r.i18n.utc_epoch)
         db.create_function("sheet_event", 4, None)  # no recording hooks on the reader
+        # Current game readers compute the Keeper's waiting list and Sanity totals
+        # on older files too. These aliases exist only on the reader connection.
+        # Inspect main explicitly below so an occupied journal table still fails.
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='investigators'").fetchone():
+            db.execute("CREATE TEMP VIEW characters AS SELECT investigator_id AS character_id, "
+                       "owner_user_id AS owner, name, ruleset AS variant FROM main.investigators")
+        if db.execute("SELECT 1 FROM pragma_table_info('rolls') WHERE name='sanity_loss_json'").fetchone():
+            db.execute("CREATE TEMP VIEW coc_roll_details AS SELECT * FROM main.rolls")
         db.execute("PRAGMA query_only=ON")
         db.set_authorizer(lambda op, *args: sqlite3.SQLITE_OK if op in
                           (sqlite3.SQLITE_READ, sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION,
@@ -87,19 +97,26 @@ def schema(db):
     names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
              if not t.startswith("sqlite_")}
     declared = JOURNAL if "control_generation" in names else ARCHIVE
+    details = bool(names.intersection(ROLL_DETAILS))
     if "coc_sheets" in names:
-        declared = SHEETS
+        declared = SHEETS_WITH_DETAILS if details else SHEETS
+    elif details:
+        declared = SEPARATE_DETAILS
     if names != declared.keys():
         raise ValueError(f"unclassified or missing tables {sorted(names ^ declared.keys())}")
     result = {}
     for table, (group, cols) in declared.items():
-        info = list(db.execute(f'PRAGMA table_xinfo("{table}")'))
+        info = list(db.execute(f'PRAGMA main.table_xinfo("{table}")'))
         if [c[1] for c in info] != cols.split():
             raise ValueError(f"unclassified fields in {table}: {[c[1] for c in info]}")
         if len(set(map(field_name, cols.split()))) != len(info):
             raise ValueError(f"ambiguous fact names in {table}")
         result[table] = group, cols.split(), [c[0] for c in sorted(info, key=lambda x: x[5]) if c[5]]
-    if declared is SHEETS:
+        if group == "roll" and result[table][2] != [0]:
+            raise ValueError(f"expected roll_id key in {table}")
+    if details and [x[1] for x in db.execute("PRAGMA table_xinfo(coc_roll_details)")] != ROLL_COLUMNS:
+        raise ValueError("wrong view columns on coc_roll_details")
+    if "coc_sheets" in names:
         for table, original, key in (("coc_sheets", "investigators", [0]),
                                      ("active_characters", "active_investigators", [0, 1])):
             if result[table][2] != key:
@@ -147,7 +164,7 @@ def describe(db, inv, root, r):
         if group is None:
             continue
         for col in cols:
-            if col not in STAMP:
+            if col not in STAMP and not (table in ROLL_DETAILS and col == "roll_id"):
                 source, column = table, col
                 if table == "coc_sheets" and col in IDENTITY:
                     source, column = "characters", IDENTITY[col]
@@ -193,6 +210,19 @@ def numbers(row, mythos):
                 damageBonus=bonus, build=build, move=move)
 
 
+def roll_rows(db, columns, rows):
+    """Reassemble from physical cells independently of the game's reading view."""
+    by_id = {row[0]: dict(zip(columns, row)) for row in rows}
+    if len(by_id) != len(rows):
+        raise ValueError("ambiguous rolls key")
+    for table, column in ROLL_DETAILS.items():
+        for rid, value in db.execute(f'SELECT * FROM "{table}"'):
+            if rid not in by_id or value is None or column in by_id[rid]:
+                raise ValueError(f"unmapped {table} row for roll {rid}")
+            by_id[rid][column] = value
+    return [tuple(row.get(col) for col in ROLL_COLUMNS) for row in by_id.values()]
+
+
 class Reader:
     def __init__(self, db, r, game, layout):
         self.db, self.r, self.game, self.layout = db, r, game, layout
@@ -235,10 +265,12 @@ class Reader:
             revisions = self.check_journal()
         dirty = set()
         for table, (group, columns, pk) in self.layout.items():
+            if table in ROLL_DETAILS:
+                continue  # consumed with rolls, including the seed and every intermediate read
             if split and table in ("characters", "receipts"):
                 continue
             if group is None:
-                data = self.db.execute(f'SELECT * FROM "{table}" ORDER BY rowid').fetchall()
+                data = self.db.execute(f'SELECT * FROM main."{table}" ORDER BY rowid').fetchall()
                 check_metadata(table, data, self.rows.get(table))
                 self.rows[table] = data
                 continue
@@ -250,6 +282,9 @@ class Reader:
             cursor = self.db.execute(query)
             cursor.row_factory = None
             data = cursor.fetchall()
+            if table == "rolls" and ROLL_DETAILS.keys() <= self.layout.keys():
+                data = roll_rows(self.db, columns, data)
+                columns = ROLL_COLUMNS
             if table == "coc_sheets" and {row[0] for row in data} != self.rows["characters"].keys():
                 raise ValueError("unpaired character and sheet")
             if self.rows.get(table) == data:
