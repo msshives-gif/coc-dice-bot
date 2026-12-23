@@ -277,6 +277,22 @@ the sheet without a write. The game interprets plain blanks and validates the ed
 together. `name_of` supplies form and value captions. `sheet_storage` describes
 the tables for tools and does no work on a press.
 
+A page may carry sections (`engine/table/contracts.py::Section`): lists of rows the game
+supplies, each a stable row number, a label, one summary line, and the actions and detail
+lines shown while it is selected. The page lists every section and has a button for each. A
+section screen shows a select of 25 rows at a time, an Add button when the section names a
+form and an Add label, and for the selected row Edit, a Remove button when the section names
+one, and the row's actions. A form with `when="section"` opens only there: Add opens it
+unbound, Edit binds every field to the selected row, so the game reads `(key, row)` values
+and gets edits carrying that row. Remove and the actions send
+`Change(kind, character, (), "", {"section": key, "row": id})` with the sheet revision the
+screen showed. If the sheet has changed since, nothing is written and the section is drawn
+again. The game may ask first through `needs`. The game words Add and Remove; Edit, the
+arrows and View sheet are the shared sheet words. After a write the section is drawn again,
+with the row a `row:<n>` redraw target names selected. Call of Cthulhu's weapons page has this shape: its select, Add,
+Edit and Remove are a section, and its list, armour and reload buttons are row or page
+actions.
+
 `engine/discord/interactions.py::perform` passes the interaction ID, user and
 channel to the runner. After it returns, `tell` renders the outcome for the
 audience. A refused public send gets a new private rendering. A sheet redraw
@@ -287,9 +303,15 @@ shared recovery by declaring `sheet_screens` or `roll_screens`. Each declaration
 its own controls and confirmations. Call of Cthulhu sends dead controls directly to
 its game handler after the generation check.
 
-For shared sheets after a restart, `restore_screen` receives `list`, `page`, `edit` or `form` and a decimal
+For shared sheets after a restart, `restore_screen` receives `list`, `page`, `edit`, `form` or `rows` and a decimal
 position starting at zero. It returns a screen with an optional `index` or
 reports that the screen is gone. A lost form reopens the editor for fresh input.
+A section screen's ID carries four digits worked out from the page and section keys, the
+window and the selected row. A restart finds the section by those keys even if the sheet has
+gained or lost a page. A select pressed after a restart selects the chosen row. The ID cannot
+say which button was pressed, so any button there answers that nothing was done and draws the
+section again, as does a lost form. When the longest IDs leave no room, the selection is
+dropped first, then the window.
 Finishing and deletion can be confirmed using the button alone. For a change
 that takes only a character, call `register_change` when registering commands
 so its confirmation can also survive restart. A typed change lasts only as
@@ -362,6 +384,14 @@ version only for arithmetic that switches cannot express, and retain readers for
 earlier versions. An unknown version can display inputs without offering actions.
 Startup checks saved skills and characteristic keys. A renamed listed specialisation
 can look like a custom entry and lose its former requirement.
+
+Wounds, Critical Wounds and conditions follow the same split. `imbot/wounds.py` holds the
+arithmetic (Maximum Wounds, the excess, the severity, Dying, the next step of a condition),
+`imbot/wound_changes.py` the writers and their History lines, and the private file the hit
+locations, the Critical Wound tables, the conditions and the Fumble table. A damage event
+saves the dice, the table row and whether the sheet was at its maximum or Dying, so a
+replay reads the same. The Wounds page is the last sheet page, so earlier page positions
+in posted IDs keep their meaning.
 
 ## Rules and storage
 

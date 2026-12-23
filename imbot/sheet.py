@@ -2,19 +2,24 @@
 from __future__ import annotations
 
 from engine.table import contracts as c
+from engine.table.journal import Line
 from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
 from imbot.content import content
 from imbot.rules import Fate, advanced
+from imbot.wounds import allowance, bonus, dying, initiative, maximum, untreated
 
 
 POINTS = ("fate_total", "fate_now", "fate_extra")
 DETAILS = ("name", "dominant_hand", "talents", "notes")
 SPECIAL = ("skill", "specialisation", "subject", "advances")
 ENTRY = ("row_id", *SPECIAL)
-COLUMNS = ("dominant_hand", "talents", "notes", *POINTS)
+COLUMNS = ("dominant_hand", "talents", "notes", *POINTS, "wounds")
+CRITICAL = ("cw_location", "cw_severity", "cw_treated", "cw_note")
+CONDITION = ("cn_name", "cn_grade", "cn_source", "cn_until")
+WOUNDS_PAGE = "wounds"
 
 
 def sheet_storage():
@@ -24,7 +29,96 @@ def sheet_storage():
         c.Storage("im_characteristics", "character_id", ("short_name", "score"), True, False),
         c.Storage("im_skills", "character_id", ("name", "advances"), True, False),
         c.Storage("im_specialisations", "character_id", ("skill", "name", "subject", "advances"), True, True),
+        c.Storage("im_critical_wounds", "character_id", ("location", "severity", "entry", "treated", "note"),
+                  True, True),
+        c.Storage("im_conditions", "character_id", ("name", "grade", "source", "until"), True, True),
     )
+
+
+def scores(tx, character):
+    return dict(tx.execute("SELECT short_name,score FROM im_characteristics WHERE character_id=?", (character,)))
+
+
+def derived(tx, character):
+    """Maximum Wounds, the Critical Wound allowance and Initiative from the current scores."""
+    stats, roles = scores(tx, character), content().wound_scores
+    score = {role: stats.get(short) for role, short in roles.items()}
+    return dict(maximum=maximum(score["strength"], score["toughness"], score["willpower"]),
+                allowance=allowance(score["toughness"]), toughness=bonus(score["toughness"]),
+                initiative=initiative(score["perception"], score["agility"]))
+
+
+def criticals(tx, character):
+    return tx.execute("SELECT critical_id,location,severity,entry,treated,note FROM im_critical_wounds "
+                      "WHERE character_id=? ORDER BY critical_id", (character,)).fetchall()
+
+
+def conditions(tx, character):
+    return tx.execute("SELECT condition_id,name,grade,source,until FROM im_conditions "
+                      "WHERE character_id=? ORDER BY condition_id", (character,)).fetchall()
+
+
+def untreated_count(tx, character):
+    table = content().critical_wounds
+    return untreated((table[entry]["needs_treatment"], treated)
+                     for _, _, _, entry, treated, _ in criticals(tx, character))
+
+
+def grade_label(name, grade):
+    steps = content().conditions[name]["steps"]
+    return steps[grade-1]["label"] if len(steps) > 1 else ""
+
+
+def condition_label(name, grade):
+    label = grade_label(name, grade)
+    return f"{name} ({label})" if label else name
+
+
+def missing_scores(tx, character, roles):
+    """The names of the blank characteristics a wound value needs."""
+    stats, where = scores(tx, character), content().wound_scores
+    return ", ".join(content().characteristics[short] for short in dict.fromkeys(where[role] for role in roles)
+                     if stats.get(short) is None)
+
+
+FACTS = ("unknown_maximum", "over_maximum", "at_maximum", "unknown_allowance", "dying")
+
+
+def wound_facts(tx, character):
+    """What the table must know about the sheet now (pp. 214–215, W29), as History lines.
+
+    An event saves them, so a replay says the same. A page draws the current ones.
+    """
+    wounds, = tx.execute("SELECT wounds FROM im_sheets WHERE character_id=?", (character,)).fetchone()
+    values, count = derived(tx, character), untreated_count(tx, character)
+    highest, limit = values["maximum"], values["allowance"]
+    facts = []
+    if highest is None:
+        if wounds:
+            facts.append(Line("unknown_maximum", None,
+                              missing_scores(tx, character, ("strength", "toughness", "willpower"))))
+    elif wounds > highest:
+        facts.append(Line("over_maximum", None, wounds, highest))
+    elif wounds == highest:
+        facts.append(Line("at_maximum", None, wounds, highest))
+    if limit is None and count:
+        facts.append(Line("unknown_allowance", None, count, missing_scores(tx, character, ("toughness",))))
+    elif dying(count, limit):
+        facts.append(Line("dying", None, count, limit))
+    return wounds, values, count, tuple(facts)
+
+
+def fact_text(key, new, asked):
+    notes = content().wound_notes
+    if key == "unknown_maximum":
+        return render("wounds_unknown", which=escape_markdown(new))
+    if key == "over_maximum":
+        return render("wounds_over", wounds=new, maximum=asked)
+    if key == "at_maximum":
+        return render("wounds_at_maximum", note=notes["maximum"])
+    if key == "unknown_allowance":
+        return render("wounds_allowance_unknown", count=new, which=escape_markdown(asked))
+    return render("wounds_dying", count=new, allowance=asked, note=notes["dying"])
 
 
 def stat_keys():
@@ -46,15 +140,18 @@ def value_list():
           for k in ENTRY),
         c.Definition("rating", "derived", many=True),
         c.Definition("remove_id", "counter"),
+        c.Definition("wounds", "counter"),
+        *(c.Definition(k, "counter" if k == "cw_severity" else "text", True) for k in CRITICAL),
+        *(c.Definition(k, "text", True) for k in CONDITION),
     )
 
 
 def sheet_forms():
     forms = []
 
-    def add_form(key, keys, hint=None):
+    def add_form(key, keys, hint=None, when="always"):
         fields = tuple(c.FormField(k, render("hint_"+(hint or k))) for k in keys)
-        forms.append(c.Form(key, "always", fields))
+        forms.append(c.Form(key, when, fields))
 
     add_form("details", DETAILS)
     for prefix, keys in (("scores", list(stat_keys())), ("skills", list(skill_keys()))):
@@ -64,6 +161,9 @@ def sheet_forms():
     # The shared form list is static. Blank inputs address a new row unless an ID is supplied.
     add_form("special", ENTRY)
     add_form("remove", ("remove_id",))
+    add_form("wounds", ("wounds",))
+    add_form("critical", CRITICAL, when="section")
+    add_form("condition", CONDITION, when="section")
     return tuple(forms)
 
 
@@ -83,7 +183,7 @@ def name_of(tx, kind, key, owner, viewer, place):
             return label
         if key.startswith("skill:") and key[6:] in content().skills:
             return key[6:]
-        if key in (*DETAILS, *POINTS, *ENTRY, "remove_id", "rating", "finished"):
+        if key in (*DETAILS, *POINTS, *ENTRY, "remove_id", "rating", "finished", "wounds", *CRITICAL, *CONDITION):
             return render("field_"+key)
     return None
 
@@ -145,6 +245,17 @@ def read_values(tx, character, keys, viewer, place, purpose):
                 high=4 if k == "advances" else None)
         put("rating", advanced(values[skill], count), derived=True, number=rid,
             parts=dict(skill=skill, name=name, subject=subject, parent=values[skill], advances=count))
+
+    put("wounds", row["wounds"], low=0, high=derived(tx, character)["maximum"], blank=0)
+    for key in (*CRITICAL, *CONDITION):
+        put(key, None)
+    for rid, location, level, entry, treated, note in criticals(tx, character):
+        for key, value in zip(CRITICAL, (location, level, render("answer_yes" if treated else "answer_no"), note)):
+            put(key, value, number=rid, low=1 if key == "cw_severity" else None,
+                parts=dict(entry=entry) if key == "cw_location" else None)
+    for rid, name, grade, source, until in conditions(tx, character):
+        for key, value in zip(CONDITION, (name, grade_label(name, grade) or str(grade), source, until)):
+            put(key, value, number=rid)
     return c.Values(rev, tuple(items))
 
 
@@ -184,13 +295,76 @@ def sheet_view(tx, character, page, viewer, place):
         for i in range(0, len(rows), size):
             sections[prefix+str(i//size)] = rows[i:i+size]
     sections["details"] = [(render("field_"+k), escape_markdown(fields[k]) or "—") for k in ("talents", "notes")]
+    sections[WOUNDS_PAGE] = []
     pages = tuple(sections)
     title = render("sheet_title", name=escape_markdown(fields["name"]), id=character)
     footer = f"{pages.index(page)+1}/{len(pages)}"
+    if page == WOUNDS_PAGE:
+        return wounds_page(tx, character, title, footer, pages)
     return c.Page(title, tuple(sections[page]), (), footer, pages)
 
 
+def _shown(value):
+    return "—" if value is None else str(value)
+
+
+def critical_row(row):
+    rid, location, level, entry, treated, note = row
+    found = content().critical_wounds[entry]
+    states, actions, detail = [], (), [escape_markdown(found["effects"])]
+    if found["deadly"]:
+        states.append(render("critical_deadly", note=content().wound_notes["deadly"]))
+    if found["needs_treatment"] and treated:
+        states.append(render("critical_treated"))
+        actions = (("untreat", render("critical_untreat")),)
+    elif found["needs_treatment"]:
+        states.append(render("critical_untreated", treatment=escape_markdown(found["treatment"])))
+        if found["further"]:
+            states.append(escape_markdown(found["further"]))
+        detail.append(content().wound_notes["treatment"])
+        actions = (("treat", render("critical_treat")),)
+    elif not found["deadly"]:
+        states.append(render("critical_no_treatment"))
+    label = render("critical_label", location=escape_markdown(location), name=escape_markdown(found["name"]),
+                   severity=level)
+    if note:
+        states.append(escape_markdown(note))
+    return c.Row(rid, label, " · ".join(states), actions, tuple(detail))
+
+
+def condition_row(row):
+    rid, name, grade, source, until = row
+    found = content().conditions[name]
+    parts = [escape_markdown(found["steps"][grade-1]["effect"])]
+    if source:
+        parts.append(render("condition_from", source=escape_markdown(source)))
+    parts.append(render("condition_until", until=escape_markdown(until or found["until"])))
+    actions = (("gain", render("condition_gain")),) if grade < len(found["steps"]) else ()
+    detail = [render("condition_ending", removal=escape_markdown(found["removal"]))]
+    if found["at_maximum"]:
+        detail.append(escape_markdown(found["at_maximum"]))
+    return c.Row(rid, escape_markdown(condition_label(name, grade)), " · ".join(parts), actions, tuple(detail))
+
+
+def wounds_page(tx, character, title, footer, pages):
+    wounds, values, count, facts = wound_facts(tx, character)
+    lines = tuple(fact_text(fact.key, fact.new, fact.asked) for fact in facts)
+    toughness = content().characteristics[content().wound_scores["toughness"]]
+    fields = ((render("field_wounds"), render("wounds_of", wounds=wounds, maximum=_shown(values["maximum"]))),
+              (render("wounds_allowance"), render("wounds_untreated", count=count,
+                                                   allowance=_shown(values["allowance"]))),
+              (render("wounds_bonus", name=escape_markdown(toughness)), _shown(values["toughness"])),
+              (render("wounds_initiative"), _shown(values["initiative"])))
+    sections = (
+        c.Section("critical", render("critical_title"), tuple(map(critical_row, criticals(tx, character))),
+                  "critical", render("critical_none"), render("critical_add"), render("row_remove")),
+        c.Section("conditions", render("condition_title"), tuple(map(condition_row, conditions(tx, character))),
+                  "condition", render("condition_none"), render("condition_add"), render("row_remove")),
+    )
+    return c.Page(title, fields, lines, footer, pages, sections)
+
+
 def restore_screen(tx, key, hint, viewer, place):
-    if key in ("page", "edit", "form", "list") and hint.isdecimal() and len(hint) <= 8:
+    if key in ("page", "edit", "form", "list", "rows") and hint.isdecimal() and len(hint) <= 8:
         return c.Screen(key, {"index": int(hint)})
     return None

@@ -18,10 +18,35 @@ class Content:
     starting_fate: int
     uses: dict
     reminders: tuple
+    wound_scores: dict = None      # role -> characteristic short name
+    hit_locations: dict = None     # name -> row, in file order
+    critical_wounds: dict = None   # id -> row
+    conditions: dict = None        # name -> row
+    fumbles: tuple = ()
+    wound_notes: dict = None
 
     def band_name(self, level):
         return next(b["name"] for b in self.bands if b["passed"] == level.passed
                     and b["min"] <= level.n and (b["max"] is None or level.n <= b["max"]))
+
+    def location_for(self, units):
+        """The hit location a d10 face names (p. 211). A face of 10 reads as 0."""
+        return next(name for name, row in self.hit_locations.items() if units % 10 in row["units"])
+
+    def critical_for(self, table, severity):
+        """The table row whose range holds the severity; the open last row takes anything higher."""
+        return next(row for row in self.critical_wounds.values() if row["table"] == table
+                    and row["min"] <= severity and (row["max"] is None or severity <= row["max"]))
+
+    def fumble_for(self, roll):
+        """The Fumble table is a d10 (p. 355), and startup checks that the rows cover it."""
+        return next(row for row in self.fumbles if row["min"] <= roll <= row["max"])
+
+    @property
+    def grades(self):
+        """The step labels of conditions with more than one step, in file order, for command choices."""
+        return tuple(dict.fromkeys(step["label"] for row in self.conditions.values() if len(row["steps"]) > 1
+                                   for step in row["steps"]))
 
 
 _loaded = None
@@ -70,7 +95,16 @@ _FIELDS = {
     "difficulties": {"name", "modifier", "default"},
     "bands": {"name", "passed", "min", "max"},
     "uses": {"name", "cost", "reminder"},
+    "hit_locations": {"name", "table", "units"},
+    "critical_wounds": {"id", "table", "min", "max", "name", "effects", "conditions", "treatment",
+                        "needs_treatment", "deadly", "further"},
+    "gives": {"name", "grade", "until"},
+    "conditions": {"name", "steps", "until", "removal", "at_maximum"},
+    "steps": {"label", "effect"},
+    "fumbles": {"min", "max", "name", "effect"},
 }
+WOUND_SCORES = ("strength", "toughness", "willpower", "perception", "agility")
+WOUND_NOTES = ("maximum", "dying", "deadly", "treatment")
 
 
 def _known(row, fields, path):
@@ -93,6 +127,117 @@ def _named(container, key, prefix="", cap=None, width=40, empty=False):
         yield row, f"{field} ({name})."
 
 
+def _optional(value, field, limit=300):
+    _require(value == "" or isinstance(value, str), field, "expected a single trimmed line, or empty text")
+    return value and _text(value, field, limit)
+
+
+def _object(data, key, names, check):
+    value = data.get(key)
+    _require(isinstance(value, dict), key, "expected an object")
+    for name in value.keys() - set(names):
+        raise ValueError(f"{key}.{name} — unknown field")
+    return {name: check(value.get(name), f"{key}.{name}") for name in names}
+
+
+def _ranges(spans, field, open_end):
+    """Rows cover 1 upwards exactly once, like the result bands."""
+    expected = 1
+    for low, high, path in sorted(spans, key=lambda span: span[0]):
+        _require(expected is not None and low == expected, path+"min", "gap or overlap")
+        expected = None if high is None else high + 1
+    _require((expected is None) == open_end, field, "expected an open last row" if open_end
+             else "expected a closed last row")
+    return expected
+
+
+def _span(row, field, open_end):
+    low = _integer(row.get("min"), field+"min", 1)
+    if open_end and row.get("max") is None and "max" in row:
+        return low, None, field
+    return low, _integer(row.get("max"), field+"max", low), field
+
+
+def _wounds(data, stats):
+    """Wounds, Critical Wounds, conditions and the Fumble table (pp. 211, 214–219, 355–361)."""
+    roles = _object(data, "wound_scores", WOUND_SCORES, lambda v, f: (
+        _require(v in stats, f, "unknown short name"), v)[1])
+    notes = _object(data, "wound_notes", WOUND_NOTES, _text)
+
+    conditions = {}
+    for row, field in _named(data, "conditions", cap=25, width=32):
+        _require(":" not in row["name"], field+"name", "colon is reserved")
+        labels = set()
+        for i, step in enumerate(_list(row.get("steps"), field+"steps")):
+            path = f"{field}steps[{i}]."
+            _require(isinstance(step, dict), path[:-1], "expected an object")
+            _known(step, _FIELDS["steps"], path[:-1])
+            label = _text(step.get("label"), path+"label", 20)
+            _require(label.casefold() not in labels, path+"label", f"duplicate {label}")
+            labels.add(label.casefold())
+            _text(step.get("effect"), path+"effect", 300)
+        _require(len(row["steps"]) <= 3, field+"steps", "at most three steps")
+        _text(row.get("until"), field+"until")
+        _text(row.get("removal"), field+"removal", 300)
+        _optional(row.get("at_maximum"), field+"at_maximum")
+        conditions[row["name"]] = row
+    grades = {step["label"] for row in conditions.values() if len(row["steps"]) > 1 for step in row["steps"]}
+    _require(len(grades) <= 25, "conditions", "at most 25 different step labels")
+
+    criticals, tables = {}, {}
+    rows = _list(data.get("critical_wounds"), "critical_wounds")
+    for i, row in enumerate(rows):
+        field = f"critical_wounds[{i}]"
+        _require(isinstance(row, dict), field, "expected an object")
+        _known(row, _FIELDS["critical_wounds"], field)
+        key = _text(row.get("id"), field+".id", 40)
+        _require(key.casefold() not in {k.casefold() for k in criticals}, field+".id", f"duplicate {key}")
+        field += f" ({key})."
+        table = _text(row.get("table"), field+"table", 32)
+        tables.setdefault(table, []).append(_span(row, field, True))
+        _text(row.get("name"), field+"name", 60)
+        _text(row.get("effects"), field+"effects", 500)
+        _text(row.get("treatment"), field+"treatment", 300)
+        _boolean(row.get("needs_treatment"), field+"needs_treatment")
+        _boolean(row.get("deadly"), field+"deadly")
+        _optional(row.get("further"), field+"further")
+        for j, gives in enumerate(_list(row.get("conditions"), field+"conditions", empty=True)):
+            path = f"{field}conditions[{j}]."
+            _require(isinstance(gives, dict), path[:-1], "expected an object")
+            _known(gives, _FIELDS["gives"], path[:-1])
+            name = gives.get("name")
+            _require(name in conditions, path+"name", "not in conditions")
+            _require(type(gives.get("grade")) is int and 1 <= gives["grade"] <= len(conditions[name]["steps"]),
+                     path+"grade", "expected a step of that condition")
+            _optional(gives.get("until"), path+"until", 200)
+        criticals[key] = row
+    for table, spans in tables.items():
+        _ranges(spans, f"critical_wounds ({table})", True)
+
+    locations, faces = {}, []
+    for row, field in _named(data, "hit_locations", cap=25, width=32):
+        _require(":" not in row["name"], field+"name", "colon is reserved")
+        _require(row.get("table") in tables, field+"table", "no critical_wounds rows for this table")
+        units = _list(row.get("units"), field+"units")
+        _require(all(type(u) is int and 0 <= u <= 9 for u in units), field+"units", "expected digits 0–9")
+        faces += units
+        locations[row["name"]] = row
+    _require(sorted(faces) == list(range(10)), "hit_locations", "every units digit 0–9 exactly once")
+
+    spans = []
+    for i, row in enumerate(_list(data.get("fumbles"), "fumbles")):
+        field = f"fumbles[{i}]."
+        _require(isinstance(row, dict), field[:-1], "expected an object")
+        _known(row, _FIELDS["fumbles"], field[:-1])
+        spans.append(_span(row, field, False))
+        _text(row.get("name"), field+"name", 60)
+        _text(row.get("effect"), field+"effect", 500)
+    # p. 355: a d10. A shorter table must stop startup rather than change the die.
+    _require(_ranges(spans, "fumbles", False) == 11, "fumbles", "expected rows for every roll from 1 to 10")
+    fumbles = tuple(sorted(data["fumbles"], key=lambda r: r["min"]))
+    return roles, locations, criticals, conditions, fumbles, notes
+
+
 def _access(row, field):
     if _boolean(row.get("restricted"), field+"restricted"):
         _text(row.get("requirement"), field+"requirement")
@@ -102,7 +247,8 @@ def _access(row, field):
 
 def validate(data):
     _require(isinstance(data, dict), "root", "expected an object")
-    _known(data, (_FIELDS.keys() - {"specialisations"}) | {"starting_fate", "reminders"}, "root")
+    _known(data, (_FIELDS.keys() - {"specialisations", "gives", "steps"})
+           | {"starting_fate", "reminders", "wound_scores", "wound_notes"}, "root")
     stats, skills, difficulties, uses = {}, {}, {}, {}
     aliases = set()
     for row, field in _named(data, "characteristics"):
@@ -157,7 +303,8 @@ def validate(data):
     _require(fate < 2**63, "starting_fate", "too large for storage")
     reminders = tuple(_text(v, f"reminders[{i}]") for i, v in enumerate(_list(data.get("reminders"), "reminders")))
     _require(sum(len(line)+3 for line in reminders) <= 2200, "reminders", "too long for the help page")
-    return Content(stats, skills, difficulties, defaults[0], tuple(data["bands"]), fate, uses, reminders)
+    return Content(stats, skills, difficulties, defaults[0], tuple(data["bands"]), fate, uses, reminders,
+                   *_wounds(data, stats))
 
 
 class _Object(list):
@@ -203,9 +350,15 @@ def load_content(conn, settings, log):
         ("im_characteristics", "short_name", data.characteristics, "characteristics.short"),
         ("im_skills", "name", data.skills, "skills.name"),
         ("im_specialisations", "skill", data.skills, "skills.name"),
+        ("im_critical_wounds", "entry", data.critical_wounds, "critical_wounds.id"),
+        ("im_critical_wounds", "location", data.hit_locations, "hit_locations.name"),
+        ("im_conditions", "name", data.conditions, "conditions.name"),
     ):
         for value, in conn.execute(f"SELECT DISTINCT {column} FROM {table}"):
             if value not in entries:
                 raise _load_error(path, f"{key} lacks {value!r} used by {table}.{column}")
+    for name, grade in conn.execute("SELECT name, max(grade) FROM im_conditions GROUP BY name"):
+        if grade > len(data.conditions[name]["steps"]):
+            raise _load_error(path, f"conditions ({name}).steps has fewer steps than im_conditions.grade {grade}")
     _loaded = data
     return _loaded

@@ -73,9 +73,11 @@ from engine.discord import rolls, roll_posts
 from engine.discord.controls import bare
 from engine.storage.generation import BARE_LIMIT
 from engine.discord.bot import GameBot
+import discord
 from engine.rolling import dice
 from engine.storage.connection import get_conn
 from fakes import fake_interaction, fake_thread
+import im_wounds
 from roll_screen_game import A, B, C, HERE, body, click, interaction as message, key, names, reply, restart, submit
 
 requests = count(10001)
@@ -112,8 +114,8 @@ def interaction(bot, user, channel, request):
 
 
 def button(view, label):
-    result = [item for item in view.children if item.label == label]
-    assert len(result) == 1, (label, [item.label for item in view.children])
+    result = [item for item in view.children if getattr(item, "label", None) == label]
+    assert len(result) == 1, (label, [getattr(item, "label", None) for item in view.children])
     assert len(bare(result[0].custom_id)) <= BARE_LIMIT
     return result[0]
 
@@ -172,7 +174,7 @@ async def check():
     bot = await boot()
     entries = {c.name: c.to_dict(bot.tree) for c in bot.tree.get_commands()}
     tree_limits(entries.values())
-    assert set(entries) == {"sheet", "test", "answer", "rolls", "fate", "help"}
+    assert set(entries) == {"sheet", "test", "answer", "rolls", "fate", "help", "wound", "condition", "fumble"}
     for name in ("test", "answer"):
         opts = {o["name"]: o for o in entries[name]["options"]}
         for field in ("buy", "buy_extra", "advantage", "disadvantage"):
@@ -215,7 +217,22 @@ async def check():
     bot = await offers(bot, first)
     bot = await contests(bot)
     bot = await outside(bot)
+    bot = await im_wounds.check(bot)
     await bot.close()
+
+
+def roll(*faces):
+    sequence = iter(faces)
+    dice.set_rng(SimpleNamespace(randint=lambda low, high: next(sequence)))
+
+
+async def choose(bot, page, row):
+    it = message(bot)
+    it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    select, = [item for item in page["view"].children if isinstance(item, discord.ui.Select)]
+    select._values = [str(row)]
+    await select.callback(it)
+    return reply(it)
 
 
 ADD = "+1 SL · 1 ordinary Fate"

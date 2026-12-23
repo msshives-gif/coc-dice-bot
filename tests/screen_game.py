@@ -28,6 +28,7 @@ root = Path(sys.argv[1])
 (root / "settings").write_text("DISCORD_TOKEN=offline\nPLEAT_APPLICATION_ID=837\n", encoding="utf8")
 (root / "001_pleats.sql").write_text("""
     CREATE TABLE hems (id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, fringe TEXT, trim TEXT, sewn INTEGER);
+    CREATE TABLE tucks (id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, colour TEXT, pressed INTEGER DEFAULT 0);
 """, encoding="utf8")
 entries = {"tucked": ("Tucked",), "sheets_value": ("Thread",),
            "choose_thread": ("Pick one thread.",), "no_trim": ("No trim.",)}
@@ -98,15 +99,21 @@ def storage():
 
 
 def forms():
-    return (c.Form("pleat", "draft", (c.FormField("fringe", "Leave bare"), c.FormField("trim", "No trim"))),)
+    return (c.Form("pleat", "draft", (c.FormField("fringe", "Leave bare"), c.FormField("trim", "No trim"))),
+            c.Form("tuck", "section", (c.FormField("colour", "Undyed"),)))
 
 
 def definitions():
-    return (c.Definition("fringe", "text"), c.Definition("trim", "counter", entry="signed"))
+    return (c.Definition("fringe", "text"), c.Definition("trim", "counter", entry="signed"),
+            c.Definition("colour", "text", many=True))
 
 
 def name(tx, kind, key, owner, viewer, place):
-    return {"pleat": "Pleat", "fringe": "Fringe"}.get(key)
+    return {"pleat": "Pleat", "fringe": "Fringe", "tuck": "Tuck", "colour": "Colour"}.get(key)
+
+
+def tucks(tx, character):
+    return tx.execute("SELECT id, colour, pressed FROM tucks WHERE owner=? ORDER BY id", (character,)).fetchall()
 
 
 def values(tx, character, keys, viewer, place, purpose):
@@ -114,10 +121,39 @@ def values(tx, character, keys, viewer, place, purpose):
                                     "WHERE character_id=?", (character,)).fetchone()
     if purpose == "edit":
         assert tx._conn.in_transaction
-        assert keys == ("fringe", "trim") and place == "private"
+        assert keys in (("fringe", "trim"), ("colour",)) and place == "private"
     if purpose in faults:
         return faults[purpose]
-    return c.Values(rev, (c.Value("fringe", fringe, fringe, rev), c.Value("trim", trim, trim, rev)))
+    rows = tuple(c.Value("colour", colour, colour, rev, row) for row, colour, _ in tucks(tx, character))
+    return c.Values(rev, (c.Value("fringe", fringe, fringe, rev), c.Value("trim", trim, trim, rev),
+                          c.Value("colour", None, None, rev), *rows))
+
+
+def tuck(call, change):
+    """A section's writes: a typed row, its removal after a question, and one row action."""
+    revise = "UPDATE characters SET revision=revision+1 WHERE character_id=?"
+    if change.kind in ("remove", "press"):
+        assert change.data["section"] == "tucks"
+        row = change.data["row"]
+        if not call.tx.execute("SELECT 1 FROM tucks WHERE id=? AND owner=?", (row, call.character)).fetchone():
+            return Outcome("refused", why="No such tuck.")
+        if change.kind == "remove" and not call.confirmed:
+            return Outcome("needs", need=Need(("unpick",), f"Unpick tuck {row}?", {"row": row}))
+        if change.kind == "remove":
+            call.tx.execute("DELETE FROM tucks WHERE id=?", (row,))
+        else:
+            call.tx.execute("UPDATE tucks SET pressed=pressed+1 WHERE id=?", (row,))
+    else:
+        edit, = change.fields
+        if edit.row is None:
+            row = call.tx.execute("INSERT INTO tucks(owner, colour) VALUES (?, ?)",
+                                  (call.character, edit.value)).lastrowid
+        else:
+            row = edit.row
+            call.tx.execute("UPDATE tucks SET colour=? WHERE id=? AND owner=?", (edit.value, row, call.character))
+    call.tx.execute(revise, (call.character,))
+    call.journal.event("tuck", call.character, lines=(Line("tuck", None, change.kind, row=row),))
+    return Outcome("done", redraw=(f"sheet:{call.character}", f"row:{row}"))
 
 
 def start(call, name, variant):
@@ -143,6 +179,8 @@ def forget(call, character):
 
 
 def edit(call, change):
+    if change.kind in ("remove", "press") or change.data.get("form") == "tuck":
+        return tuck(call, change)
     if change.kind == "tack":
         if not call.confirmed:
             return Outcome("needs", need=Need(("pin",), "Tack?", {}))
@@ -193,8 +231,14 @@ def page(tx, character, key, viewer, place):
         raise ValueError("Cannot draw")
     assert place == "private" and viewer.character == character
     row, fringe, trim, sewn = tx.execute("SELECT id, fringe, trim, sewn FROM hems WHERE owner=?", (character,)).fetchone()
+    sections = ()
+    pages = ("edge", *faults.get("pages", ()), "seam")
+    if key == "seam":
+        rows = tuple(c.Row(n, colour, f"pressed {pressed}", (("press", "Press"),), (f"{colour} thread",))
+                     for n, colour, pressed in tucks(tx, character))
+        sections = (c.Section("tucks", "Tucks", rows, "tuck", "No tucks.", "Add", "Unpick"),)
     return c.Page(f"Hem {row}", (("Fringe", fringe),), (trim, "Sewn" if sewn else "Loose"),
-                  key or "edge", ("edge", "seam"))
+                  key or "edge", pages, sections)
 
 
 def restore(tx, key, hint, viewer, place):
@@ -293,7 +337,7 @@ def answer(it):
 
 
 def button(view, label):
-    item, = [item for item in view.children if item.label == label]
+    item, = [item for item in view.children if getattr(item, "label", None) == label]
     assert len(bare(item.custom_id)) <= BARE_LIMIT
     return item
 
@@ -618,6 +662,100 @@ async def decision_orders(bot, log):
             assert not options.get("ephemeral") and args == ("Posted stitch",)
 
 
+async def type_into(bot, form, value):
+    set_input(form.inputs[0][2], value)
+    it = interaction(bot)
+    await form.on_submit(it)
+    return answer(it)
+
+
+def pick(view):
+    select, = [item for item in view.children if isinstance(item, discord.ui.Select)]
+    return select
+
+
+async def sections(bot, number):
+    """A page's rows: add, select, edit, a row action, removal after a question, and a restart in between."""
+    it = interaction(bot)
+    await sheets.show(it, number, index=1)
+    text, page = answer(it)
+    assert "**Tucks**\nNo tucks." in text, text
+    text, rows = await press(bot, page, "Tucks")
+    assert "No tucks." in text and [b.label for b in rows.children] == ["Add", "View sheet"]
+    for colour in ("indigo", "ochre"):
+        form = await press(bot, rows, "Add")
+        assert form.inputs[0][2].default is None and form.title == "Tuck"
+        text, rows = await type_into(bot, form, colour)
+        assert text.startswith("Stitched") and f"▸ #" in text and colour in text.split("▸")[1], text
+    (first,), (second,) = query(f"SELECT id FROM tucks WHERE owner={number} ORDER BY id")
+    assert [o.label for o in pick(rows).options] == ["indigo", "ochre"] and pick(rows).options[1].default
+    ochre = rows
+
+    async def choose(view, row):
+        it = interaction(bot)
+        pick(view)._values = [str(row)]
+        await pick(view).callback(it)
+        return answer(it)
+
+    text, rows = await choose(rows, first)
+    assert f"▸ #{first} indigo" in text
+    form = await press(bot, rows, "Edit")
+    assert form.inputs[0][2].default == "indigo"
+    text, rows = await type_into(bot, form, "teal")
+    assert f"▸ #{first} teal · pressed 0" in text
+    text, rows = await press(bot, rows, "Press")
+    assert f"▸ #{first} teal · pressed 1\nteal thread" in text and "ochre thread" not in text
+    # A press holds only for the sheet its message showed. Two at once are one.
+    before = saved()
+    text, _ = await press(bot, ochre, "Press")
+    assert text.startswith("Something changed.") and f"▸ #{second} ochre · pressed 0" in text and saved() == before
+    await asyncio.gather(press(bot, rows, "Press"), press(bot, rows, "Press"))
+    assert query(f"SELECT pressed FROM tucks WHERE id={first}") == [(2,)]
+    old_form = await press(bot, rows, "Edit")
+    with get_conn(DB) as tx, tx:
+        tx.execute("DELETE FROM tucks WHERE id=?", (second,))
+    text, _ = await press(bot, ochre, "Edit")
+    assert text.startswith("This is no longer available.\n") and "ochre" not in text
+    # The sheet gains a page before this one. The section is still found, live and after a restart.
+    faults["pages"] = ("lining",)
+    assert "**Tucks**" in (await press(bot, rows, "Press"))[0]
+    restart = await boot()
+    text, view = await stale(restart, button(rows, "Press").custom_id)
+    assert text.startswith("This action is no longer available. Please start again.\n")
+    assert f"▸ #{first} teal" in text and button(view, "Press"), (text, button(rows, "Back").custom_id)
+    it = interaction(restart)
+    it.type = discord.InteractionType.component
+    it.data = {"custom_id": stamped(pick(rows).custom_id), "component_type": 3, "values": [str(first)]}
+    restart.dispatch("interaction", it)
+    await asyncio.gather(*recovery._TASKS)
+    assert f"▸ #{first} teal" in answer(it)[0]
+    again, view = await stale(restart, old_form.custom_id, modal=True)
+    assert again.startswith("This action is no longer available.") and "**Tucks**" in again and view
+    text, ask = await press(restart, view, "Unpick")
+    assert text == f"Unpick tuck {first}?"
+    text, rows = await press(restart, ask, "Confirm")
+    assert text.startswith("Stitched") and "No tucks." in text
+    assert not query(f"SELECT 1 FROM tucks WHERE owner={number}")
+    faults.clear()
+    # Past ten windows a new row can still be reached, and so can the highest row number after a restart.
+    with get_conn(DB) as tx, tx:
+        tx.executemany("INSERT INTO tucks(owner, colour) VALUES (?, 'puce')", [(number,)]*250)
+    text, rows = await type_into(restart, await press(restart, rows, "Add"), "plum")
+    assert "▸ #" in text and "plum · pressed 0" in text and "11/11" in text
+    with get_conn(DB) as tx, tx:
+        tx.execute("DELETE FROM tucks")
+        tx.execute("INSERT INTO tucks(id, owner, colour) VALUES (?, ?, 'rust')", (2**63-1, number))
+    it = interaction(restart)
+    it.type = discord.InteractionType.component
+    it.data = {"custom_id": stamped(pick(rows).custom_id), "component_type": 3, "values": [str(2**63-1)]}
+    restart.dispatch("interaction", it)
+    await asyncio.gather(*recovery._TASKS)
+    assert f"▸ #{2**63-1} rust" in answer(it)[0]
+    with get_conn(DB) as tx, tx:
+        tx.execute("DELETE FROM tucks")
+    await restart.close()
+
+
 async def check():
     log = Log()
     logging.getLogger("engine").addHandler(log)
@@ -752,6 +890,7 @@ async def check():
     missed.clear()
     bot.dead_press = None
     assert "available" in (await stale(bot, "pleat:old"))[0]
+    await sections(bot, 2)
     await delivery_errors(bot, log)
     await decision_orders(bot, log)
     await bot.close()
@@ -762,9 +901,13 @@ def limits():
     for key in sheets.SCREENS:
         controls = sheets.Controls(it)
         controls.add("Hem", sheets.collection)
-        sheets._tag(controls, it, key, 2**63-1, 99999999)
+        rows = key == "rows"
+        place = sheets.Place("seam", next(k for k in map(str, range(10**5))
+                                          if sheets.Place("seam", k).code > 999), 2**40, 2**63-1)
+        sheets._tag(controls, it, key, 2**63-1, 0 if rows else 99999999, place if rows else None)
         custom = controls.children[0].custom_id
-        assert len(custom) == BARE_LIMIT and f"{USER}.99999999:" in custom
+        # The longest section ID gives up its row, then its window, and keeps the section.
+        assert len(custom) == BARE_LIMIT and (f"{USER}.{place.code}.0.0:" if rows else f"{USER}.99999999:") in custom
         assert sheets._TAG.fullmatch(custom)
     for kind in ("finish", "delete", "edit", "p"*28):
         button_id = Button(kind, 2**63-1, "", -(2**63), str(USER), str(CHANNEL), 2**32-1, bytes(12), 2**32-1).encode()

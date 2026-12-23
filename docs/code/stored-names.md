@@ -171,7 +171,9 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   a question stores `status` (`refused`), `why` and `close_question` (the question number).
 
 Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
-for sheet controls (`jlist`, `jpage`, `jedit`, `jform`). The confirmation format
+for sheet controls (`jlist`, `jpage`, `jedit`, `jform`, `jrows`). A `jrows` ID's position is
+`user.code.window.row`, the others' `user.index`. The code comes from the game's page and
+section keys (`engine/discord/sheets.py::Place`), so renaming either loses open screens. The confirmation format
 in `engine/table/confirmation.py` carries the kind, offer and encoded fields.
 The kind and offer together can use 28 characters. The payload and separators
 take 69 even for a small row number.
@@ -193,7 +195,7 @@ and `start_test` identify public choices, private choices and new rolls respecti
 ### Imperium Maledictum
 
 `imbot/schema/001_im_sheet.sql` shares the journal's `characters.character_id`. All
-four tables use `character_id` for ownership and follow deletion of that identity.
+six tables (four from 001, two from 100) use `character_id` for ownership and follow deletion of that identity.
 Journal references survive deletion.
 
 | Table | Remaining columns and meaning |
@@ -202,6 +204,9 @@ Journal references survive deletion.
 | `im_characteristics` | `short_name` is the content abbreviation. `score` is the entered value. A missing row means blank. |
 | `im_skills` | `name` is the content name. `advances` counts steps, defaulting to zero for a missing row. |
 | `im_specialisations` | `specialisation_id` is never reused. `skill` identifies the parent. `name` and `subject` distinguish entries under it, with an empty subject for an unqualified name. `advances` counts only this row's steps. |
+| `im_sheets.wounds` | Wounds suffered, from migration `imbot/schema/100_im_wounds.sql`. |
+| `im_critical_wounds` | `critical_id` is never reused. `location` is a content hit location name, `severity` the roll with any excess, `entry` the content Critical Wound `id`, `treated` 0 or 1, `event_id` the event that made it (a copy keeps its source's), `note` entered text. |
+| `im_conditions` | One row per condition: `name` is the content condition name, `grade` its step from 1, `source` and `until` entered or written text, several joined by `; `. A source names a Critical Wound as `Critical Wound #<critical_id>`, which treatment and copying read back, so that wording (`critical_source`) is a stored name. |
 
 Changing a content abbreviation or skill name requires migrating its references.
 The game enforces case-insensitive row identity on trimmed input. Copies get new
@@ -216,7 +221,14 @@ Older rows without a profile use the initial version 1 defaults.
 Subsequent records use `keep` for digit order, `typed` for replacement and `buy`
 for a paid increment. New throws and selections have an empty payload and use
 the shared reading columns. Event kinds include `finish`, `correct`, `session` and
-`payment`. Sources are `now`, `extra` and `burn`. Effects are `advantage`, `add`,
+`payment`, and for wounds `damage`, `critical`, `heal`, `treated`, `removed`, `condition`,
+`row_edit` and `fumble`. Their line keys are `wounds`, `excess`, `location_roll`,
+`severity_roll`, `critical`, `location`, `typed`, `treated`, `condition` (with the name in
+`asked`), `durations`, `ending`, `about`, `remains`, `further`, `further_if`, `cause`, `settled`,
+`unknown_maximum`, `over_maximum`, `at_maximum`, `unknown_allowance`, `dying`, `fumble` and the form fields `cw_location`,
+`cw_severity`, `cw_treated`, `cw_note`, `cn_name`, `cn_grade`, `cn_source`, `cn_until`.
+Change kinds are `damage`, `critical`, `heal`, `treat`, `untreat`, `remove`, `gain`,
+`condition` and `uncondition`; the section keys are `critical` and `conditions`. Sources are `now`, `extra` and `burn`. Effects are `advantage`, `add`,
 `reroll`, `choose` or the recorded external use, whose reminder travels in `also`.
 Offer keys are `answer`, `correct`, `keep`, `reverse`, `burn`, `add_now`, `add_extra`,
 `reroll_now` and `reroll_extra`.

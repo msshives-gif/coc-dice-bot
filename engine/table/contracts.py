@@ -47,7 +47,7 @@ class FormField:
 @dataclass(frozen=True)
 class Form:
     key: str
-    when: str
+    when: str  # "always", "draft", "ready", a creation step, or "section" (opened only from a section)
     fields: tuple[FormField, ...]
 
     def __post_init__(self):
@@ -97,12 +97,41 @@ class Creation:
 
 
 @dataclass(frozen=True)
+class Row:
+    """One entry in a section. The number is the game's stable row number."""
+    id: int
+    label: str
+    line: str = ""
+    actions: tuple[tuple[str, str], ...] = ()  # (change kind, button label) offered while it is selected
+    detail: tuple[str, ...] = ()  # more lines, shown while it is selected
+
+
+@dataclass(frozen=True)
+class Section:
+    """A list of rows on a page. Add opens the form unbound; Edit opens it bound to the selected row.
+
+    The game names its Add and Remove buttons; an empty label leaves the button out.
+    The page and section keys find the screen again after a restart, so keep them stable.
+    Remove and the row's actions submit Change(kind, character, (), "", {"section": key, "row": id})
+    against the sheet revision the screen showed.
+    """
+    key: str
+    title: str
+    rows: tuple[Row, ...]
+    form: str | None = None
+    empty: str = ""
+    add: str = ""
+    remove: str = ""
+
+
+@dataclass(frozen=True)
 class Page:
     title: str
     fields: tuple[tuple[str, str], ...]
     lines: tuple[str, ...]
     footer: str
     pages: tuple[str, ...]
+    sections: tuple[Section, ...] = ()
 
 
 @dataclass(frozen=True)

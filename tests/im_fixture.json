@@ -217,5 +217,292 @@
   ],
   "reminders": [
     "Ask the guild about costs."
+  ],
+  "wound_scores": {
+    "strength": "Ti",
+    "toughness": "Bl",
+    "willpower": "Fl",
+    "perception": "Mi",
+    "agility": "Pe"
+  },
+  "wound_notes": {
+    "maximum": "The band takes a break.",
+    "dying": "Someone fetches the conductor.",
+    "deadly": "Only the patron can call an encore.",
+    "treatment": "Quicker with an audience."
+  },
+  "hit_locations": [
+    {
+      "name": "Banner",
+      "table": "cloth",
+      "units": [
+        3,
+        8,
+        9
+      ]
+    },
+    {
+      "name": "Drum",
+      "table": "wood",
+      "units": [
+        1,
+        2,
+        4,
+        6
+      ]
+    },
+    {
+      "name": "Lantern",
+      "table": "cloth",
+      "units": [
+        7
+      ]
+    },
+    {
+      "name": "Spool",
+      "table": "wood",
+      "units": [
+        0,
+        5
+      ]
+    }
+  ],
+  "critical_wounds": [
+    {
+      "id": "cloth-1",
+      "table": "cloth",
+      "min": 1,
+      "max": 2,
+      "name": "Crumpled Hem",
+      "effects": "It looks untidy.",
+      "conditions": [],
+      "treatment": "None.",
+      "needs_treatment": false,
+      "deadly": false,
+      "further": ""
+    },
+    {
+      "id": "cloth-3",
+      "table": "cloth",
+      "min": 3,
+      "max": 7,
+      "name": "Inky Smear",
+      "effects": "The pattern runs.",
+      "conditions": [
+        {
+          "name": "Inky",
+          "grade": 1,
+          "until": "the next bell"
+        }
+      ],
+      "treatment": "Lemon juice and patience.",
+      "needs_treatment": true,
+      "deadly": false,
+      "further": ""
+    },
+    {
+      "id": "cloth-8",
+      "table": "cloth",
+      "min": 8,
+      "max": 11,
+      "name": "Burst Seam",
+      "effects": "Buttons everywhere.",
+      "conditions": [
+        {
+          "name": "Damp",
+          "grade": 2,
+          "until": ""
+        },
+        {
+          "name": "Puzzled",
+          "grade": 1,
+          "until": "a long lunch"
+        }
+      ],
+      "treatment": "A needle and green thread.",
+      "needs_treatment": true,
+      "deadly": false,
+      "further": ""
+    },
+    {
+      "id": "cloth-12",
+      "table": "cloth",
+      "min": 12,
+      "max": null,
+      "name": "Gone with the Wind",
+      "effects": "Last seen over the harbour.",
+      "conditions": [],
+      "treatment": "None.",
+      "needs_treatment": false,
+      "deadly": true,
+      "further": ""
+    },
+    {
+      "id": "wood-1",
+      "table": "wood",
+      "min": 1,
+      "max": 3,
+      "name": "Dull Knock",
+      "effects": "It sounds flat.",
+      "conditions": [],
+      "treatment": "None.",
+      "needs_treatment": false,
+      "deadly": false,
+      "further": ""
+    },
+    {
+      "id": "wood-4",
+      "table": "wood",
+      "min": 4,
+      "max": 9,
+      "name": "Loose Peg",
+      "effects": "It rattles in waltz time.",
+      "conditions": [
+        {
+          "name": "Giddy",
+          "grade": 1,
+          "until": ""
+        },
+        {
+          "name": "Damp",
+          "grade": 1,
+          "until": ""
+        }
+      ],
+      "treatment": "Glue and a clothes peg.",
+      "needs_treatment": true,
+      "deadly": false,
+      "further": ""
+    },
+    {
+      "id": "wood-10",
+      "table": "wood",
+      "min": 10,
+      "max": 16,
+      "name": "Warped Frame",
+      "effects": "It leans to the left.",
+      "conditions": [
+        {
+          "name": "Damp",
+          "grade": 1,
+          "until": ""
+        }
+      ],
+      "treatment": "Two carpenters.",
+      "needs_treatment": true,
+      "deadly": false,
+      "further": "Another knock here ends the concert."
+    },
+    {
+      "id": "wood-17",
+      "table": "wood",
+      "min": 17,
+      "max": null,
+      "name": "Kindling",
+      "effects": "Good for one evening.",
+      "conditions": [],
+      "treatment": "None.",
+      "needs_treatment": false,
+      "deadly": true,
+      "further": ""
+    }
+  ],
+  "conditions": [
+    {
+      "name": "Damp",
+      "steps": [
+        {
+          "label": "Dewy",
+          "effect": "Paper sticks to your fingers."
+        },
+        {
+          "label": "Soaked",
+          "effect": "Every letter you write runs."
+        }
+      ],
+      "until": "the sun is out",
+      "removal": "Stand by a stove.",
+      "at_maximum": "Nothing mends until the stove is lit."
+    },
+    {
+      "name": "Inky",
+      "steps": [
+        {
+          "label": "Speckled",
+          "effect": "You leave fingerprints."
+        },
+        {
+          "label": "Blotted",
+          "effect": "You leave whole handprints."
+        }
+      ],
+      "until": "washing day",
+      "removal": "Soap.",
+      "at_maximum": ""
+    },
+    {
+      "name": "Puzzled",
+      "steps": [
+        {
+          "label": "Humming",
+          "effect": "You hum the wrong tune."
+        },
+        {
+          "label": "Off-key",
+          "effect": "Others start humming it too."
+        },
+        {
+          "label": "Silent",
+          "effect": "You forget the tune."
+        }
+      ],
+      "until": "a letter arrives",
+      "removal": "Ask a librarian.",
+      "at_maximum": ""
+    },
+    {
+      "name": "Giddy",
+      "steps": [
+        {
+          "label": "Giddy",
+          "effect": "Every hat is funny."
+        }
+      ],
+      "until": "the hats are gone",
+      "removal": "Look at your shoes.",
+      "at_maximum": ""
+    },
+    {
+      "name": "Homesick",
+      "steps": [
+        {
+          "label": "Homesick",
+          "effect": "You write long letters."
+        }
+      ],
+      "until": "a parcel comes",
+      "removal": "Soup.",
+      "at_maximum": ""
+    }
+  ],
+  "fumbles": [
+    {
+      "min": 1,
+      "max": 2,
+      "name": "Wrong Note",
+      "effect": "A dog starts to sing along."
+    },
+    {
+      "min": 3,
+      "max": 7,
+      "name": "Spilled Pot",
+      "effect": "You are Inky, and so is the cat."
+    },
+    {
+      "min": 8,
+      "max": 10,
+      "name": "Applause",
+      "effect": "Nobody noticed. Bow."
+    }
   ]
 }

@@ -215,3 +215,23 @@ def test_order_and_adjustments():
                     assert raised.score == changed.score + 1
             d = r.evaluate(r.Inputs(target), number)
             assert r.can_buy(d) == (number < 96 or base.n != 0)
+
+
+def test_wounds():
+    from imbot import wounds as w
+    # p. 88: StrB 5 + 2 × TghB 4 + WilB 6; p. 50: a bonus is the tens digit.
+    assert (w.maximum(52, 43, 61), w.allowance(43), w.initiative(27, 31), w.maximum(None, 43, 61)) == (19, 4, 5, None)
+    # p. 215: 14 of 19 and 8 Damage reach the maximum with 3 excess, which the Severity Roll adds.
+    assert w.suffer(14, 19, 8) == w.Hit(19, 3, True, True) and w.severity(4, 3) == 7
+    # p. 215: at the maximum all the Damage is excess, and brings one more Critical Wound.
+    assert w.suffer(19, 19, 3) == w.Hit(19, 3, True, True)
+    # p. 215 margin: Wounds already above a lowered maximum are not this hit's excess.
+    assert w.suffer(30, 19, 1) == w.Hit(19, 1, True, True) and w.suffer(30, 19, 0, critical_hit=True).excess == 0
+    # p. 214: reaching the maximum exactly brings no Critical Wound; p. 215: a Critical Hit brings one below it.
+    assert w.suffer(11, 19, 8) == w.Hit(19, 0, True, False) and w.suffer(2, 19, 0, critical_hit=True).critical
+    # p. 215 margin, p. 356: a row that lists no treatment never counts; W29: Dying past the allowance.
+    assert w.untreated([(True, 0), (True, 1), (False, 0), (True, 0)]) == 2
+    assert not w.dying(4, 4) and w.dying(5, 4) and not w.dying(9, None)
+    assert w.heal(3, 7) == 0  # p. 219
+    # p. 356: the first gain is the first step, the next is one up; W25: the last step stays.
+    assert [w.gain(None, 2), w.gain(1, 2), w.gain(2, 2), w.gain(2, 3), w.gain(None, 1)] == [1, 2, 2, 3, 1]

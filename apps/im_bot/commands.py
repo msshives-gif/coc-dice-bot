@@ -5,13 +5,15 @@ import discord
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
-from engine.discord import announcer, replies, rolls, sheets
+from engine.discord import announcer, interactions, replies, rolls, sheets
 from engine.storage.connection import get_conn
 from engine.table.contracts import Change
+from engine.table.records import Action
 from engine.text.i18n import render
 from imbot.content import content
 from imbot.rolls import COUNT_LIMIT, KINDS, MODIFIER_LIMIT, SL_LIMIT
 from imbot.subjects import VALUE_LIMIT, finished_sheets, split_selection
+from imbot.wound_changes import AMOUNT_LIMIT, fumble
 
 
 PositiveID = app_commands.Range[int, 1]
@@ -160,7 +162,11 @@ def register(bot):
     async def recent(interaction, number: PositiveID = None):
         await rolls.history(interaction, number)
 
-    @bot.tree.command(name="help", description="Show a private guide to sheets, tests, contests and Fate.")
+    @bot.tree.command(name="fumble", description="Roll the Fumble table and post the result here.")
+    async def fumble_command(interaction):
+        await interactions.perform(interaction, Action("fumble"), fumble, public=True)
+
+    @bot.tree.command(name="help", description="Show a private guide to sheets, tests, contests, Fate and wounds.")
     async def help_page(interaction):
         reminders = "\n".join("• " + line for line in data.reminders)
         embed = discord.Embed(colour=0x936C32, description=render("help_body", reminders=reminders))
@@ -196,3 +202,99 @@ def fate_commands(bot, db_path):
             await change(interaction, sheet, "fate_other", use=use, source=source)
 
     return Fate()
+
+
+Amount = app_commands.Range[int, 0, AMOUNT_LIMIT]
+
+
+async def _target(it, sheet):
+    target = _only_sheet(it) if sheet is None else sheet
+    if target is None:
+        await replies.private(it, render("select_sheet"))
+    elif not _owned(it, target):
+        await replies.private(it, render("jr_sheet_denied"))
+    else:
+        return target
+    return None
+
+
+async def _public(it, sheet, kind, **values):
+    target = await _target(it, sheet)
+    if target is not None:
+        await sheets.change(it, Change(kind, target, (), "", values), public=True)
+
+
+async def _criticals(it, current: str):
+    sheet = it.namespace.sheet if it.namespace.sheet is not None else _only_sheet(it)
+    with get_conn(it.client.db_path) as tx:
+        rows = tx.execute("SELECT w.critical_id, w.location, w.entry FROM im_critical_wounds w "
+                          "JOIN characters c USING(character_id) WHERE c.owner=? AND w.character_id=? "
+                          "AND w.treated=0 ORDER BY w.critical_id", (str(it.user.id), sheet)).fetchall()
+    table = content().critical_wounds
+    return [app_commands.Choice(name=f"#{n} · {location} · {table[entry]['name']}"[:100], value=n)
+            for n, location, entry in rows
+            if table[entry]["needs_treatment"]
+            and current.casefold() in f"{n} {location} {table[entry]['name']}".casefold()][:25]
+
+
+def wound_commands(bot, db_path):
+    """Damage after Armour, Critical Wounds, healing and treatment. Results are posted for the table."""
+    data = content()
+    locations = _choices(data.hit_locations)
+
+    class Wound(GroupCog, group_name="wound", group_description="Record damage, Critical Wounds and healing."):
+        @announcer.command(name="damage", description="Apply damage that has already been through Armour.")
+        @app_commands.describe(amount="Damage left after Armour.", sheet=SHEET_HINT,
+                               location="Where it struck. Left out, the bot rolls it if a Critical Wound follows.",
+                               critical_hit="The attack was a Critical Hit: one Critical Wound even below the maximum.")
+        @app_commands.choices(location=locations)
+        @app_commands.autocomplete(sheet=_sheets)
+        async def damage(self, interaction, amount: Amount, location: str = None, critical_hit: bool = False,
+                         sheet: PositiveID = None):
+            await _public(interaction, sheet, "damage", amount=amount, location=location, critical=critical_hit)
+
+        @announcer.command(name="critical", description="Roll a Critical Wound directly, as from a fall.")
+        @app_commands.describe(location="Where it struck. Left out, the bot rolls it.",
+                               add="Added to the severity roll, such as the excess.", sheet=SHEET_HINT)
+        @app_commands.choices(location=locations)
+        @app_commands.autocomplete(sheet=_sheets)
+        async def critical(self, interaction, location: str = None, add: Amount = 0, sheet: PositiveID = None):
+            await _public(interaction, sheet, "critical", location=location, add=add)
+
+        @announcer.command(name="heal", description="Heal Wounds, worked out at the table.")
+        @app_commands.describe(amount="Wounds healed.", sheet=SHEET_HINT)
+        @app_commands.autocomplete(sheet=_sheets)
+        async def heal(self, interaction, amount: app_commands.Range[int, 1, AMOUNT_LIMIT], sheet: PositiveID = None):
+            await _public(interaction, sheet, "heal", amount=amount)
+
+        @announcer.command(name="treat", description="Mark a Critical Wound treated after its treatment succeeds.")
+        @app_commands.describe(critical="The Critical Wound number on your sheet.", sheet=SHEET_HINT)
+        @app_commands.autocomplete(critical=_criticals, sheet=_sheets)
+        async def treat(self, interaction, critical: PositiveID, sheet: PositiveID = None):
+            await _public(interaction, sheet, "treat", row=critical)
+
+    return Wound()
+
+
+def condition_commands(bot, db_path):
+    data = content()
+
+    class Condition(GroupCog, group_name="condition", group_description="Add or remove a condition on a sheet."):
+        @announcer.command(name="add", description="Gain a condition. Gaining it again moves it one step up.")
+        @app_commands.describe(name="The condition.", step="Set this step instead of gaining it again.",
+                               source="What caused it.", until="When it ends, if not the usual duration.",
+                               sheet=SHEET_HINT)
+        @app_commands.choices(name=_choices(data.conditions), step=_choices(data.grades))
+        @app_commands.autocomplete(sheet=_sheets)
+        async def add(self, interaction, name: str, step: str = None, source: str = None, until: str = None,
+                      sheet: PositiveID = None):
+            await _public(interaction, sheet, "condition", name=name, grade=step, source=source, until=until)
+
+        @announcer.command(name="remove", description="Remove a condition from a sheet.")
+        @app_commands.describe(name="The condition.", sheet=SHEET_HINT)
+        @app_commands.choices(name=_choices(data.conditions))
+        @app_commands.autocomplete(sheet=_sheets)
+        async def remove(self, interaction, name: str, sheet: PositiveID = None):
+            await _public(interaction, sheet, "uncondition", name=name)
+
+    return Condition()

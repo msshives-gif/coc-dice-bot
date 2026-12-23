@@ -75,6 +75,14 @@ def test_content():
             ("reminders.0", None, "reminders"),
             ("reminders", ["Note " * 20 + "end"]*23, "help page"),
             ("starting_fate", -1, "starting_fate"),
+            ("hit_locations.1.units", [1, 2, 4], "every units digit"),
+            ("critical_wounds.1.min", 4, "gap or overlap"),
+            ("critical_wounds.3.max", 90, "open last row"),
+            ("critical_wounds.1.conditions.0.grade", 3, "step of that condition"),
+            ("critical_wounds.6.further", None, "further"),
+            ("wound_scores.strength", "Xx", "unknown short name"),
+            ("fumbles.2.max", 9, "every roll from 1 to 10"),  # p. 355: never a smaller die
+            ("fumbles.1.min", 5, "gap or overlap"),
         ):
             raw = json.loads(FIXTURE.read_text(encoding="utf8"))
             *parts, last = key.split(".")

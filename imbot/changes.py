@@ -11,9 +11,11 @@ from engine.text.post_text import escape_markdown
 from imbot.content import content
 from imbot.payments import balances, lines, other_use, revise, save
 from imbot.sheet import (
-    COLUMNS, DETAILS, ENTRY, POINTS, SPECIAL, balance, creation_state, name_of, read_values, skill_keys, stat_keys,
+    COLUMNS, DETAILS, ENTRY, FACTS, POINTS, SPECIAL, balance, creation_state, derived, fact_text, name_of, read_values,
+    skill_keys, stat_keys, wound_facts,
 )
 from imbot.subjects import find_name, specialisation
+from imbot import wound_changes
 
 
 def _done(character):
@@ -53,13 +55,19 @@ def copy_sheet(call, source, target):
                           ("im_characteristics", "short_name,score"), ("im_skills", "name,advances")):
         call.tx.execute(f"INSERT INTO {table}(character_id,{fields}) "
                         f"SELECT ?,{fields} FROM {table} WHERE character_id=?", (target, source))
-    mapping = {}
-    for old, *values in call.tx.execute("SELECT specialisation_id,skill,name,subject,advances "
-                                        "FROM im_specialisations WHERE character_id=?", (source,)):
-        mapping[old] = call.tx.execute(
-            "INSERT INTO im_specialisations(character_id,skill,name,subject,advances) VALUES (?,?,?,?,?)",
-            (target, *values)).lastrowid
-    return Outcome("done", made=Made(rows={"im_specialisations": mapping}), redraw=(f"sheet:{target}",))
+    rows = {}
+    for table, key, fields in (("im_specialisations", "specialisation_id", "skill,name,subject,advances"),
+                               ("im_critical_wounds", "critical_id", "location,severity,entry,treated,event_id,note"),
+                               ("im_conditions", "condition_id", "name,grade,source,until")):
+        mapping = rows[table] = {}
+        marks = ",".join("?" * (fields.count(",") + 2))
+        for old, *values in call.tx.execute(f"SELECT {key},{fields} FROM {table} WHERE character_id=? "
+                                            f"ORDER BY {key}", (source,)).fetchall():
+            if table == "im_conditions":  # name the copy's own Critical Wounds
+                values[2] = wound_changes.renumber(values[2], rows["im_critical_wounds"])
+            mapping[old] = call.tx.execute(f"INSERT INTO {table}(character_id,{fields}) VALUES ({marks})",
+                                           (target, *values)).lastrowid
+    return Outcome("done", made=Made(rows=rows), redraw=(f"sheet:{target}",))
 
 
 def forget_sheet(call, character):
@@ -175,6 +183,11 @@ def _correct(call, fields):
                     if new not in ("left", "right", ""):
                         raise InvalidEdit(key)
                 tx.execute(f"UPDATE im_sheets SET {key}=? WHERE character_id=?", (new, character))
+        elif key == "wounds":
+            # p. 214: Wounds never pass the maximum.
+            highest = derived(tx, character)["maximum"]
+            new = _number(edit, old[key], 0, 10**6 if highest is None else highest)
+            tx.execute("UPDATE im_sheets SET wounds=? WHERE character_id=?", (new, character))
         elif key in stat_keys() or key in skill_keys():
             stat = key.startswith("stat:")
             new = _number(edit, old[key], 1, 100, None) if stat else _number(edit, old[key], 0, 4)
@@ -222,6 +235,10 @@ def make_change(call, change):
         if not key:
             return Outcome("refused", Msg("fate_unknown"))
         return other_use(call, content().uses[key], change.data.get("source"))
+    if change.kind == "edit" or not change.fields:
+        handled = wound_changes.make(call, change)
+        if handled is not None:
+            return handled
     fields = {e.key: e for e in change.fields}
     if change.kind not in ("edit", "correct") or not fields or len(fields) != len(change.fields):
         return Outcome("refused", Msg("sheet_invalid"))
@@ -243,8 +260,16 @@ def make_change(call, change):
             return Outcome("refused", Msg("special_advance_range"))
         if key.startswith("steps:"):
             return Outcome("refused", Msg("advance_range", name=label))
+        if key == "wounds":
+            highest = derived(call.tx, call.character)["maximum"]
+            return Outcome("refused", Msg("wounds_range", high="—" if highest is None else highest))
         return Outcome("refused", Msg("sheet_field", name=label or render("sheets_value")))
     if changes:
+        if any(k == "wounds" or k[5:] in content().wound_scores.values() for k in fields if not k.startswith("steps:")):
+            # A lower score or a typed counter can cross the maximum or the allowance unseen.
+            wounds, _, count, facts = wound_facts(call.tx, call.character)
+            if wounds or count:
+                changes += facts
         revise(call.tx, call.character)
         call.journal.event("correct", call.character, reason=change.reason, lines=tuple(changes))
     return _done(call.character)
@@ -266,6 +291,9 @@ def tell(tx, result, viewer, place):
         if not row:
             continue
         owner, kind, raw, payment = row
+        if kind in wound_changes.EVENTS:
+            output.extend(wound_changes.tell_event(tx, kind, owner, json.loads(raw), viewer, place))
+            continue
         if payment:
             pays = json.loads(payment)
             output.append(payment_text(pays))
@@ -290,6 +318,9 @@ def tell(tx, result, viewer, place):
             key, value = change["key"], change["new"]
             if key == "finished":
                 output.append(render("sheet_finished"))
+                continue
+            if key in FACTS:
+                output.append(fact_text(key, value, change["asked"]))
                 continue
             name = name_of(tx, "value", key, owner, viewer, place)
             row_label = f" #{change['row']}" if change["row"] else ""

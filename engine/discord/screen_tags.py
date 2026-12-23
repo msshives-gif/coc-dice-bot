@@ -6,12 +6,20 @@ import discord
 from engine.storage.generation import BARE_LIMIT
 
 
+PREFIX_LIMIT = 84  # leaves enough of the random suffix to keep IDs on one message distinct
+
+
+def fits(screen, channel, character_id, detail):
+    """Whether tag keeps this detail rather than dropping it."""
+    return len(f"screen:{screen}:{channel or 0}:{character_id or 0}:{detail}:") <= PREFIX_LIMIT
+
+
 def tag(view, screen, character_id=0, detail="", *, ctx=None):
     """Keep the random component suffix and leave stored decisions alone."""
     ctx = ctx or getattr(view, "ctx", None)
     channel = getattr(ctx, "channel_id", None) or 0
     prefix = f"screen:{screen}:{channel}:{character_id or 0}:{detail}:"
-    if len(prefix) > 84:
+    if len(prefix) > PREFIX_LIMIT:
         prefix = f"screen:{screen}:{channel}:{character_id or 0}::"
     view.recovery_prefix = prefix
     for item in ([view] if isinstance(view, discord.ui.Modal) else view.children):

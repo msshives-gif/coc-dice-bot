@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from functools import partial
+from typing import NamedTuple
+from zlib import crc32
 
 import discord
 
@@ -17,15 +20,38 @@ from engine.text.i18n import Msg, localize, render
 from engine.text.post_text import escape_markdown
 
 _BATCH = 18
-SCREENS = ("list", "page", "edit", "form")
-_TAG = re.compile(r"screen:j(list|page|edit|form):([1-9][0-9]{0,19}):(0|[1-9][0-9]{0,18}):"
-                  r"([1-9][0-9]{0,19})\.(0|[1-9][0-9]{0,7}):[0-9a-f]{1,32}")
+_ROWS = 25  # Discord's limit for one select
+SCREENS = ("list", "page", "edit", "form", "rows")
+_TAG = re.compile(r"screen:j(list|page|edit|form|rows):([1-9][0-9]{0,19}):(0|[1-9][0-9]{0,18}):"
+                  r"([1-9][0-9]{0,19})\.(0|[1-9][0-9]{0,7})(?:\.(0|[1-9][0-9]{0,18})\.(0|[1-9][0-9]{0,18}))?:[0-9a-f]{1,32}")
 
 
-def _tag(view, it, key, character, index):
+class Place(NamedTuple):
+    """Where a section screen is. Keys, not positions: a sheet can gain or lose a page meanwhile."""
+    page: str
+    section: str
+    window: int = 0
+    row: int = 0
+
+    @property
+    def code(self):
+        """Up to four digits that find the same page and section in a restored ID."""
+        return crc32(f"{self.page}\n{self.section}".encode()) % 10**4
+
+
+def _tag(view, it, key, character, index, place=None):
+    """A section screen carries its place's code instead of an index, its window and the selected row."""
     if not 0 <= index < 10**8:
         raise ValueError("Sheet position exceeds the screen hint")
-    return screen_tags.tag(view, "j" + key, character, f"{it.user.id}.{index}", ctx=it)
+    detail = f"{it.user.id}.{index}"
+    if place:
+        if not (0 <= place.window < 2**63 and 0 <= place.row < 2**63):
+            raise ValueError("Section position exceeds the screen hint")
+        # The longest IDs give up the selection first, then the window. The section always fits.
+        detail = next(text for text in (f"{it.user.id}.{place.code}.{window}.{row}" for window, row in
+                                        ((place.window, place.row), (place.window, 0), (0, 0)))
+                      if screen_tags.fits("j" + key, it.channel_id, character, text))
+    return screen_tags.tag(view, "j" + key, character, detail, ctx=it)
 
 
 def _owned(tx, viewer):
@@ -54,6 +80,19 @@ class Controls(announcer.View):
         button = discord.ui.Button(label=title[:80])
         button.callback = callback
         self.add_item(button)
+
+    def choose(self, rows, selected, placeholder, callback):
+        """One option per row. The callback receives the chosen row number."""
+        select = discord.ui.Select(placeholder=placeholder[:150], options=[
+            discord.SelectOption(label=row.label[:100] or f"#{row.id}", value=str(row.id),
+                                 description=row.line[:100] or None, default=row.id == selected)
+            for row in rows])
+
+        async def picked(interaction):
+            await callback(interaction, int(select.values[0]))
+
+        select.callback = picked
+        self.add_item(select)
 
 
 async def _allowed(it, user, channel):
@@ -86,10 +125,10 @@ def _collection(tx, it, viewer, index, lang):
     return render("sheets_list", lang), _tag(controls, it, "list", None, index)
 
 
-def _forms(state):
+def _forms(state, *, section=False):
     phase = "draft" if state.next is not None else "ready"
-    return [form for form in contracts.sheet_forms()
-            if form.fields and form.when in ("always", phase, state.next)]
+    allowed = ("always", phase, state.next) + (("section",) if section else ())
+    return [form for form in contracts.sheet_forms() if form.fields and form.when in allowed]
 
 
 def _editor(tx, it, viewer, index, state, lang):
@@ -106,26 +145,59 @@ def _editor(tx, it, viewer, index, state, lang):
     return _tag(view, it, "edit", character, index)
 
 
-def _page(tx, it, viewer, index, lang):
-    character = viewer.character
-    page = contracts.sheet_view(tx, character, "", viewer, "private")
+def _checked(page):
+    if (not isinstance(page, contracts.Page)
+            or not all(isinstance(group, tuple) for group in (page.fields, page.lines, page.pages, page.sections))
+            or not all(isinstance(pair, tuple) and len(pair) == 2 for pair in page.fields)
+            or not all(isinstance(s, contracts.Section) and isinstance(s.rows, tuple) for s in page.sections)
+            or len({s.key for s in page.sections}) != len(page.sections) or len(page.sections) > 10):
+        raise TypeError("Malformed sheet_view page")
+    rows = [row for section in page.sections for row in section.rows]
+    content = (page.title, *page.lines, page.footer, *(v for pair in page.fields for v in pair))
+    texts = (*content, *page.pages,
+             *(t for s in page.sections for t in (s.key, s.title, s.empty, s.add, s.remove)),
+             *(t for row in rows for t in (row.label, row.line, *row.detail)),
+             *(t for row in rows for pair in row.actions for t in pair))
+    if (not all(isinstance(item, str) for item in texts)
+            or not all(isinstance(s.form, (str, type(None))) for s in page.sections)
+            or not all(isinstance(row, contracts.Row) and type(row.id) is int and 0 < row.id < 2**63
+                       and isinstance(row.detail, tuple) and isinstance(row.actions, tuple)
+                       and all(len(pair) == 2 for pair in row.actions)
+                       for row in rows)):
+        raise TypeError("sheet_view must return a Page of text")
+    return page, content
+
+
+def _view_page(tx, viewer, index):
+    page = _checked(contracts.sheet_view(tx, viewer.character, "", viewer, "private"))[0]
     index = min(index, max(0, len(page.pages) - 1))
     if index:
-        page = contracts.sheet_view(tx, character, page.pages[index], viewer, "private")
-    if (not isinstance(page, contracts.Page)
-            or not all(isinstance(group, tuple) for group in (page.fields, page.lines, page.pages))
-            or not all(isinstance(pair, tuple) and len(pair) == 2 for pair in page.fields)):
-        raise TypeError("Malformed sheet_view page")
-    content = (page.title, *page.lines, page.footer, *(v for pair in page.fields for v in pair))
-    if not all(isinstance(item, str) for item in (*content, *page.pages)):
-        raise TypeError("sheet_view must return a Page of text")
+        page = _checked(contracts.sheet_view(tx, viewer.character, page.pages[index], viewer, "private"))[0]
+    return page, index
+
+
+def _row_line(row, marker=""):
+    return f"{marker}#{row.id} {row.label}" + (f" · {row.line}" if row.line else "")
+
+
+def _page(tx, it, viewer, index, lang):
+    character = viewer.character
+    page, index = _view_page(tx, viewer, index)
+    content = _checked(page)[1]
     if not any(line.strip() for line in content):
         return render("action_gone", lang), None
     state = contracts.creation_state(tx, character)
-    lines = [page.title, *(f"{name} · {value}" for name, value in page.fields), *page.lines, page.footer,
-             *state.errors, *state.notes]
+    listed = []
+    for section in page.sections:
+        listed += [f"**{section.title}**", *(map(_row_line, section.rows) if section.rows else (section.empty,))]
+    lines = [page.title, *(f"{name} · {value}" for name, value in page.fields), *page.lines, *listed,
+             page.footer, *state.errors, *state.notes]
     view = Controls(it)
     _arrows(view, len(page.pages), index, "page", character, lang)
+    key = page.pages[index] if page.pages else ""
+    for section in page.sections:
+        view.add(localize(section.title, lang),
+                 partial(show, character=character, key="rows", place=Place(key, section.key)))
     if _forms(state):
         view.add(render("sheets_edit", lang), partial(show, character=character, key="edit"))
     if state.next is not None:
@@ -136,14 +208,84 @@ def _page(tx, it, viewer, index, lang):
             _tag(view, it, "page", character, index))
 
 
-def _draw(it, character=None, key="page", index=0, *, restore=False):
+def _pages(tx, viewer):
+    return _checked(contracts.sheet_view(tx, viewer.character, "", viewer, "private"))[0].pages or ("",)
+
+
+def _find(tx, viewer, code, window, row):
+    """The place a restored ID names, wherever its page is now. An ambiguous code finds nothing."""
+    found = []
+    for index, key in enumerate(_pages(tx, viewer)):
+        for section in _view_page(tx, viewer, index)[0].sections:
+            place = Place(key, section.key, window, row)
+            if place.code == code:
+                found.append(place)
+    return found[0] if len(found) == 1 else None
+
+
+def _rows(tx, it, viewer, place, lang):
+    """One section of a page: its rows, a select, Add, and Edit, Remove and actions for the selection."""
+    character = viewer.character
+    # Read before the rows: a write in between makes the screen stale, never current.
+    revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (character,)).fetchone()
+    pages = _pages(tx, viewer)
+    page = _view_page(tx, viewer, pages.index(place.page))[0] if place.page in pages else None
+    section = next((s for s in page.sections if s.key == place.section), None) if page else None
+    if section is None:
+        return render("action_gone", lang), None
+    rows = section.rows
+    selected = next((row for row in rows if row.id == place.row), None)
+    count = max(1, (len(rows) + _ROWS - 1) // _ROWS)
+    window = rows.index(selected) // _ROWS if selected else min(place.window, count - 1)
+    shown = rows[window*_ROWS:(window+1)*_ROWS]
+    here = place._replace(window=window, row=selected.id if selected else 0)
+    move = partial(show, character=character, key="rows")
+    lines = [page.title, f"**{section.title}**"]
+    for row in shown:
+        lines += (_row_line(row, "▸ "), *row.detail) if row is selected else (_row_line(row),)
+    lines += [] if shown else [section.empty]
+    lines.append(f"{window+1}/{count}" if count > 1 else "")
+    view = Controls(it)
+    if shown:
+        view.choose(shown, here.row, localize(section.title, lang),
+                    lambda interaction, row: move(interaction, place=here._replace(row=row)))
+    if section.form and section.add:
+        view.add(localize(section.add, lang), partial(edit, character=character, form_key=section.form,
+                                                      place=here._replace(row=0)))
+    if selected:
+        if section.form:
+            view.add(render("sheets_edit", lang), partial(edit, character=character, form_key=section.form,
+                                                          row=selected.id, place=here))
+        for kind, title in (("remove", section.remove),) * bool(section.remove) + selected.actions:
+            act = contracts.Change(kind, character, (), "", {"section": section.key, "row": selected.id})
+            # The number may name something else by now, so the write holds only for what was shown.
+            view.add(localize(title, lang), partial(change, change=act, revision=revision, screen=here))
+    if window:
+        view.add(render("sheets_previous", lang), partial(move, place=here._replace(window=window-1, row=0)))
+    if window + 1 < count:
+        view.add(render("sheets_next", lang), partial(move, place=here._replace(window=window+1, row=0)))
+    view.add(render("sheets_view", lang), partial(show, character=character, place=here))
+    text = "\n".join(localize(line, lang) for line in lines if line)
+    return text, _tag(view, it, "rows", character, 0, here)
+
+
+def _draw(it, character=None, key="page", index=0, *, place=None, restore=None):
+    """A place names its page by key. To restore a section, pass its (code, window, row)."""
     viewer = Viewer(str(it.user.id), character)
     with get_conn(it.client.db_path) as tx:
         lang = replies.language(tx, it)
         gone = render("action_gone", lang), None
         if character is not None and not _owned(tx, viewer):
             return gone
+        if restore and key == "rows":
+            place = _find(tx, viewer, *restore)
+            if place is None:
+                return gone
+        if place:
+            pages = _pages(tx, viewer)
+            index = pages.index(place.page) if place.page in pages else 0
         if restore:
+            # The game gates the page. The section, window and row are the screen's own navigation.
             screen = contracts.restore_screen(tx, key, str(index), viewer, "private")
             if screen is None:
                 return gone
@@ -158,12 +300,14 @@ def _draw(it, character=None, key="page", index=0, *, restore=False):
         if key in ("edit", "form"):
             state = contracts.creation_state(tx, character)
             return render("sheets_edit", lang), _editor(tx, it, viewer, index, state, lang)
+        if key == "rows":
+            return _rows(tx, it, viewer, place, lang) if place else gone
         return _page(tx, it, viewer, index, lang)
 
 
-async def show(it, character, *, key="page", index=0):
-    """Show the selected sheet page or editor after checking ownership."""
-    return await replies.private(it, *_draw(it, character, key, index))
+async def show(it, character, *, key="page", index=0, place=None):
+    """Show the selected sheet page, section or editor after checking ownership."""
+    return await replies.private(it, *_draw(it, character, key, index, place=place))
 
 
 async def collection(it):
@@ -178,22 +322,45 @@ async def restore(it, custom):
     if not match:
         return await replies.private(it, render("action_gone", lang))
     screen = match[1]
-    channel, character, user, index = map(int, match.groups()[1:])
+    channel, character, user, index = map(int, match.groups()[1:5])
+    window, row = (int(match[6]), int(match[7])) if match[6] else (0, 0)
     modal = it.type is discord.InteractionType.modal_submit
-    if (not modal and (it.type is not discord.InteractionType.component or it.data.get("component_type") != 2)
+    kind = None if modal else it.data.get("component_type")
+    values = it.data.get("values") if kind == 3 else None
+    picked = (isinstance(values, list) and len(values) == 1 and isinstance(values[0], str)
+              and values[0].isdecimal() and values[0].isascii() and len(values[0]) <= 19)
+    if (not modal and (it.type is not discord.InteractionType.component
+                       or kind not in ((2, 3) if screen == "rows" else (2,)) or (kind == 3 and not picked))
             or max(channel, user) >= 2**64 or character >= 2**63 or (screen == "list") != (character == 0)
-            or modal != (screen == "form")):
+            or (screen == "rows") != bool(match[6]) or (screen == "rows" and index >= 10**4)
+            or (modal and screen not in ("form", "rows")) or (not modal and screen == "form")
+            or max(window, row, int(values[0]) if picked else 0) >= 2**63):
         return await replies.private(it, render("action_gone", lang))
+    hint = (index, window, int(values[0]) if picked else row) if screen == "rows" else True
     if await _allowed(it, user, channel):
         if modal:
             with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
                 saved = actions.recorded(tx, str(it.id))
             if saved:
-                return await present(it, saved, character, redraw=partial(redraw, character=character))
-        text, view = _draw(it, character or None, screen, index, restore=True)
-        if modal:
+                again = (partial(_redraw_rows, character=character, restore=hint) if screen == "rows"
+                         else partial(redraw, character=character))
+                return await present(it, saved, character, redraw=again)
+        text, view = _draw(it, character or None, screen, index, restore=hint)
+        # The ID cannot say which button of a section was pressed, so say that nothing was done.
+        if view and (modal or (screen == "rows" and not picked)):
             text = render("action_again", lang) + "\n" + text
         return await replies.private(it, text, view)
+
+
+def _redraw_rows(it, result, *, character, screen=None, restore=None):
+    """After a section write, return to the section. A game's "row:<n>" target selects that row."""
+    if "list" in result.redraw:
+        return redraw(it, result, character=character, removed=True)
+    row = next((int(t[4:]) for t in result.redraw
+                if t.startswith("row:") and t[4:].isdecimal() and t[4:].isascii() and int(t[4:]) < 2**63), None)
+    if restore:
+        return _draw(it, character, "rows", restore=(*restore[:2], restore[2] if row is None else row))
+    return _draw(it, character, "rows", place=screen if row is None else screen._replace(row=row))
 
 
 def redraw(it, result, *, character=None, removed=False):
@@ -273,8 +440,13 @@ def register_change(bot, kind):
     bot.sheet_changes.add(kind)
 
 
-async def change(it, change, *, revision=None, confirm=None):
-    """Submit all typed fields together. A blank remains a blank for the game."""
+async def change(it, change, *, revision=None, confirm=None, screen=None, public=False):
+    """Submit all typed fields together. A blank remains a blank for the game.
+
+    A change made from a section names its place and returns to it. With a revision, nothing is
+    written unless the sheet is still the one the screen showed.
+    A public change posts what the game tells the channel instead of redrawing a screen.
+    """
     write = partial(contracts.make_change, change=change)
     character = change.target
     if change.kind in ("finish", "delete", "start", "copy"):
@@ -287,18 +459,25 @@ async def change(it, change, *, revision=None, confirm=None):
         current = Expect() if revision is None else _expect(character, context.sheet.revision)
         return actions.preview_input(context, write, current)
 
-    return await perform(it, change.action(), write, expect=expect, preview=terms, confirm=confirm,
-                         redraw=partial(redraw, character=character))
+    again = (partial(_redraw_rows, character=character, screen=screen) if screen
+             else partial(redraw, character=character))
+    return await perform(it, change.action(), write, expect=expect, preview=terms, confirm=confirm, redraw=again,
+                         public=public)
+
+
+class _RowGone(LookupError):
+    pass
 
 
 class SheetForm(announcer.Modal):
     LABELS = True
 
-    def __init__(self, tx, it, viewer, form, index, lang):
+    def __init__(self, tx, it, viewer, form, index, lang, *, row=None, place=None):
         super().__init__(title=_name(tx, viewer, "form", form.key, lang)[:45], timeout=900)
         self.owner_id, self.channel = it.user.id, it.channel_id
         self.character = viewer.character
         self.form_key = form.key
+        self.screen = place
         keys = tuple(field.key for field in form.fields)
         values = contracts.read_values(tx, self.character, keys, viewer, "private", "edit")
         self.revision = values.revision
@@ -306,6 +485,10 @@ class SheetForm(announcer.Modal):
         definitions = {item.key: item for item in contracts.value_list()}
         self.inputs = []
         for field in form.fields:
+            if row is not None and field.row is None:
+                field = replace(field, row=row)  # a section's Edit binds every field to the selected row
+                if (field.key, row) not in by_row:
+                    raise _RowGone(row)
             value = by_row[field.key, field.row]
             title = _name(tx, viewer, "value", field.key, lang)
             entry = definitions[field.key].entry
@@ -318,7 +501,7 @@ class SheetForm(announcer.Modal):
                 control = self.add_text(title[:45], value.stored, max_length=4000,
                                         description=localize(hint, lang)[:100] or None)
             self.inputs.append((field, entry, control))
-        _tag(self, it, "form", self.character, index)
+        _tag(self, it, "rows" if place else "form", self.character, index, place)
 
     async def on_submit(self, interaction):
         if not await _allowed(interaction, self.owner_id, self.channel):
@@ -336,25 +519,33 @@ class SheetForm(announcer.Modal):
                     op, raw = ("add" if raw[0] == "+" else "subtract"), raw[1:]
             fields.append(contracts.Edit(field.key, op, raw, field.row))
         if not fields:
+            if self.screen:
+                return await show(interaction, self.character, key="rows", place=self.screen)
             return await show(interaction, self.character)
         edits = contracts.Change("edit", self.character, tuple(fields), "", {"form": self.form_key})
-        return await change(interaction, edits, revision=self.revision)
+        return await change(interaction, edits, revision=self.revision, screen=self.screen)
 
     async def on_error(self, interaction, error):
         await replies.reply_error(interaction, error, interaction.client.db_path)
 
 
-async def edit(it, character, form_key, *, index=0):
-    """Open an available form with the stored values of its exact rows."""
+async def edit(it, character, form_key, *, index=0, row=None, place=None):
+    """Open an available form with the stored values of its exact rows, or of the chosen section row."""
     viewer = Viewer(str(it.user.id), character)
-    modal = None
+    modal = gone = None
     with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
         lang = replies.language(conn, it)
         if _owned(tx, viewer):
-            for form in _forms(contracts.creation_state(tx, character)):
+            for form in _forms(contracts.creation_state(tx, character), section=place is not None):
                 if form.key == form_key:
-                    modal = SheetForm(tx, it, viewer, form, index, lang)
+                    try:
+                        modal = SheetForm(tx, it, viewer, form, index, lang, row=row, place=place)
+                    except _RowGone:
+                        gone = render("action_gone", lang)
                     break
+    if gone:
+        text, view = _draw(it, character, "rows", place=place._replace(row=0))
+        return await replies.private(it, gone + "\n" + text, view)
     if modal is None:
         return await replies.private(it, render("action_gone", lang))
     return await it.response.send_modal(modal)
