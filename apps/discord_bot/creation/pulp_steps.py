@@ -5,8 +5,9 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
+from engine.discord import limits
+
 from apps.discord_bot.creation import creation_display
-from apps.discord_bot.creation.creation_display import _clip
 from apps.discord_bot.creation.creation_views import StepContext, base_embed
 
 from cocbot.campaigns.creation import creation_rules, talents_bound, talents_in_force
@@ -17,8 +18,8 @@ from cocbot.mechanics import generation
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
 from cocbot.ui.talent_text import talent_display
 
-CONTENT_LIMIT = 2000           # Discord message content
-FIELD_LIMIT = 1024             # embed field value
+CONTENT_LIMIT = limits.MESSAGE
+FIELD_LIMIT = limits.FIELD_VALUE
 
 
 def creation_talents(conn, investigator_id: int) -> List[str]:
@@ -58,10 +59,12 @@ def _talent_names(keys: Sequence[str]) -> str:
 # --- step: archetype (docs/PULP.md 1.2, 1.3) -----------------------------------------------------
 
 def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequence[str] = (),
-                   previous_core: Optional[str] = None) -> Tuple[discord.Embed, "ArchetypeStepView"]:
+                   previous_core: Optional[str] = None, page: Optional[int] = None,
+                   ) -> Tuple[discord.Embed, "ArchetypeStepView"]:
     """``reroll`` and ``previous_core`` come from ``PulpService.set_archetype``: the
     characteristics the core-only re-roll would roll, and the old core when the core moved. The re-roll
-    and keep choices are offered while the stored ``core_pending`` flag is set."""
+    and keep choices are offered while the stored ``core_pending`` flag is set. ``page``: the page of the
+    archetype menu, when there are more than one menu holds (None: the page of the one shown)."""
     from apps.discord_bot.creation.pulp_creation_views import ArchetypeStepView
     e = base_embed(r, "archetype", "tr3_arch_footer")
     inv = r.inv
@@ -85,7 +88,7 @@ def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequen
                             formula=generation.CORE_FORMULA)
         e.add_field(name=r.t("pc_f_core"), value=core_text[:FIELD_LIMIT], inline=False)
         e.add_field(name=r.t("pc_f_arch_skills", points=shown.bonus_points)[:256],
-                    value=_clip(_skill_list(r, shown.skills), FIELD_LIMIT), inline=False)
+                    value=limits.fit(_skill_list(r, shown.skills), FIELD_LIMIT), inline=False)
         n = talents_number(inv, r.svc.conn)          # the number THIS draft takes (campaign's or own)
         rule = [talent_rule_text(n, r.lang)]
         required = pulp_rules.required_talents(shown, n)
@@ -93,14 +96,14 @@ def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequen
             rule.append(creation_display.once("pc_talent_required", r.lang, list=_talent_names(required)))
         if shown.recommended_talents and n >= 1:      # no recommendation when the hero takes none
             rule.append(creation_display.once("pc_talent_recommended", r.lang, list=_talent_names(shown.recommended_talents)))
-        e.add_field(name=r.t("pc_f_talent_rule"), value=_clip(" ".join(rule), FIELD_LIMIT), inline=False)
+        e.add_field(name=r.t("pc_f_talent_rule"), value=limits.fit(" ".join(rule), FIELD_LIMIT, separators=()), inline=False)
         if shown.traits:                # the suggested traits, names only (English data, said once)
-            e.add_field(name=r.t("sw_o_f_traits"), value=_clip(", ".join(shown.traits), FIELD_LIMIT), inline=False)
+            e.add_field(name=r.t("sw_o_f_traits"), value=limits.fit(", ".join(shown.traits), FIELD_LIMIT), inline=False)
         if shown.suggested_occupations:
-            e.add_field(name=r.t("pc_f_suggested"), value=_clip(", ".join(shown.suggested_occupations), FIELD_LIMIT),
+            e.add_field(name=r.t("pc_f_suggested"), value=limits.fit(", ".join(shown.suggested_occupations), FIELD_LIMIT),
                         inline=False)
         if shown.special:
-            e.add_field(name=r.t("pc_f_special"), value=_clip(shown.special, FIELD_LIMIT), inline=False)
+            e.add_field(name=r.t("pc_f_special"), value=limits.fit(shown.special, FIELD_LIMIT, separators=()), inline=False)
         hint = creation_display.each("pc_arch_core_hint") if len(shown.core) > 1 else ""
         lines += ["", r.t("pc_arch_confirm_hint", core_hint=hint)]
     elif offer:
@@ -115,10 +118,10 @@ def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequen
             lines += ["", r.t("pc_next_chars")]
         elif not offer:
             lines += ["", r.t("pc_next_talents")]
-    e.description = _clip("\n".join(lines), 4096)
+    e.description = limits.fit("\n".join(lines), limits.DESCRIPTION)
     return e, ArchetypeStepView(r.ctx, inv.id, preview=shown, current=current, core=core,
                                 missing=bool(inv.missing_characteristics), reroll=offer, core_value=core_value,
-                                previous_core=old)
+                                previous_core=old, page=page)
 
 
 def talents_step(r: StepContext) -> Tuple[discord.Embed, "TalentsStepView"]:
@@ -158,5 +161,5 @@ def talents_step(r: StepContext) -> Tuple[discord.Embed, "TalentsStepView"]:
               else r.t(creation_display.counted("pc_tal_setting", n), n=n)]
     if not errors:
         lines += ["", "**" + r.t("pc_btn_next_occupation") + "** ▶"]
-    e.description = _clip("\n".join(lines), 4096)
+    e.description = limits.fit("\n".join(lines), limits.DESCRIPTION)
     return e, TalentsStepView(r.ctx, inv.id, chosen, n, held=inv.talents)

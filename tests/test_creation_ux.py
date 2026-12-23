@@ -225,6 +225,36 @@ class CreationUXDiscordTests(unittest.TestCase):
         kind, (modal,), _ = self.press(lambda it: kw["view"].previous_button.callback(it))
         self.assertEqual(modal.key, "occult")
 
+    def test_more_interest_skills_than_one_menu_holds_page_instead_of_dropping(self):
+        from cocbot.occupations.allocation import BatchRejected
+        from cocbot.occupations.choices import all_skill_keys
+        self.finish_choices()
+        given = 0
+        with self.conn() as conn:
+            keys = all_skill_keys(conn)
+        for key in keys:                       # a family or a modern-only skill takes no points: skipped
+            try:
+                self.give_interest({key: 1})
+                given += 1
+            except BatchRejected:
+                continue
+            if given == 27:
+                break
+        embed, view = self.interest_screen()
+        first = [o.value for o in view.skill_select.options]
+        self.assertEqual(len(first), 25)
+        self.assertTrue(view.skill_select.placeholder.endswith("(page 1/2)"))
+        nxt = next(b for b in view.children if getattr(b, "label", None) == "Page ▶")
+        _, _, kw = self.press(lambda it: nxt.callback(it))
+        rest = [o.value for o in kw["view"].skill_select.options]
+        self.assertEqual(len(first + rest), 27)                         # every skill on a page, none twice
+        self.assertEqual(len(set(first + rest)), 27)
+        self.assertEqual(len(kw["embed"].fields[0].value.splitlines()), 2)   # the list shows that page too
+        # choosing a skill on the second page keeps that page
+        _, _, kw = self.press(lambda it: (setattr(kw["view"].skill_select, "_values", [rest[0]]),
+                                          kw["view"].skill_select.callback(it))[1])
+        self.assertEqual([o.value for o in kw["view"].skill_select.options], rest)
+
     def test_remove_needs_confirmation_and_refunds(self):
         self.finish_choices()
         self.give_interest({"climb": 20})

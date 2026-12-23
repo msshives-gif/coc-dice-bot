@@ -14,7 +14,7 @@ from zlib import crc32
 
 import discord
 
-from engine.discord import announcer, replies, screen_tags, sheets
+from engine.discord import announcer, limits, replies, screen_tags, sheets
 from engine.storage.connection import get_conn
 from engine.storage.generation import BARE_LIMIT
 from engine.table import contracts
@@ -22,8 +22,8 @@ from engine.table.records import Viewer
 from engine.text.i18n import localize, render
 from engine.text.post_text import escape_markdown
 
-PAGE = 25  # Discord's limit for one select
-KEY_LIMIT = 90  # an entry or category key travels in a select value of at most 100 characters
+PAGE = limits.OPTIONS  # a page of the list is one select
+KEY_LIMIT = 90  # an entry or category key travels in a select value (limits.OPTION_TEXT) with its prefix
 _TAG = re.compile(r"screen:jpick:([1-9][0-9]{0,19}):([1-9][0-9]{0,18}):([1-9][0-9]{0,19})\.([0-9]{1,5})"
                   r"(?:\.([0-9]{1,4})\.(0|[1-9][0-9]{0,3})\.([0-9]{1,8}))?:[0-9a-f]{1,32}")
 TEXT_LIMIT = 1800  # one page of the list stays in one message, with room for the notes
@@ -137,13 +137,19 @@ def _draw(it, character, spot=None, *, restore=None):
     return _list_screen(it, character, spot, section, picks, names, notes, title, lang)
 
 
+def _listed(entry):
+    return entry.label + (f" · {entry.line}" if entry.line else "")
+
+
 def _list_screen(it, character, spot, section, picks, names, notes, title, lang):
     entries = [e for e in picks.entries if (not spot.category or e.category == spot.category)
                and _matches(e, spot.words, names)]
-    count = max(1, (len(entries) + PAGE - 1) // PAGE)
+    # A page holds what one menu holds and what the message has room for, so every page shows each entry's line.
+    windows = limits.pages(entries, PAGE, measure=lambda e: len(_listed(e)) + 1, limit=TEXT_LIMIT)
+    count = len(windows)
     page = min(spot.page, count - 1)
     spot = spot._replace(page=page)
-    shown = entries[page*PAGE:(page+1)*PAGE]
+    shown = windows[page]
     lines = [f"**{title}**", picks.note, *notes]
     if spot.category:
         lines.append(render("browse_category", lang, name=escape_markdown(names[spot.category])))
@@ -153,10 +159,7 @@ def _list_screen(it, character, spot, section, picks, names, notes, title, lang)
                      else render("browse_none", lang, words=words))
     elif not entries:
         lines.append(render("browse_empty", lang))
-    listed = [e.label + (f" · {e.line}" if e.line else "") for e in shown]
-    if sum(len(line) + 1 for line in listed) > TEXT_LIMIT:
-        listed = [e.label[:60] for e in shown]  # the select still shows each entry's line
-    lines += listed
+    lines += [limits.fit(_listed(e), TEXT_LIMIT) for e in shown]     # one entry alone longer than a page: fitted
     if shown:
         lines.append(render("browse_choose", lang))
     lines.append(f"{page+1}/{count}" if count > 1 else "")
@@ -210,10 +213,10 @@ async def show(it, character, *, spot):
 
 class SearchForm(announcer.Modal):
     def __init__(self, it, character, spot, lang):
-        super().__init__(title=render("browse_search_title", lang)[:45], timeout=900)
+        super().__init__(title=limits.fit(render("browse_search_title", lang), limits.FORM_TITLE, separators=()), timeout=900)
         self.owner_id, self.channel = it.user.id, it.channel_id
         self.character, self.spot = character, spot
-        self.words = self.add_text(render("browse_search_words", lang)[:45], spot.words or None, required=True,
+        self.words = self.add_text(limits.fit(render("browse_search_words", lang), limits.FORM_LABEL, separators=()), spot.words or None, required=True,
                                    max_length=100)
         _tag(self, it, character, spot)
 

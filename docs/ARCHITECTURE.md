@@ -29,6 +29,12 @@ before loading its content. `engine/storage/requests.py` owns the request and co
 adds navigation to control IDs. The creation details come from
 `apps/discord_bot/creation/creation_views.py::tag_step`.
 
+`engine/discord/limits.py` is where Discord's numbers are named (rows, options, label and field lengths),
+with `fit` (text cut at a whole line or list entry when that keeps at least half the room, else at a whole
+word, never inside a number; a caller passes the separators its text uses, none for names and prose),
+`distinct` (labels that stay different once fitted), `pages` (every item on some page, by count and length)
+and `preflight` (a serialized message or form checked against every limit; the tests'
+`tests/fakes.py::check_controls` runs it on every reply, edit and form the fakes see).
 `engine/discord/bot.py::GameBot` handles startup and dispatch. In the same package,
 `engine/discord/channels.py` selects a channel and `engine/discord/replies.py` sends
 private replies. `engine/discord/announcer.py` wraps commands, views and forms in a
@@ -303,7 +309,8 @@ actions.
 
 `engine/discord/interactions.py::perform` passes the interaction ID, user and
 channel to the runner. After it returns, `tell` renders the outcome for the
-audience. A refused public send gets a new private rendering. A sheet redraw
+audience. The private screen a press or a form came from is replaced by its new state, also when the
+change is posted to the table first (`engine/discord/replies.py::on_private_screen`). A refused public send gets a new private rendering. A sheet redraw
 can name `sheet:<id>`, `edit:<id>` or `list`. A retry reads the current page.
 
 `engine/discord/recovery.py` lets live views handle their own controls and routes every
@@ -351,7 +358,10 @@ the selections. Set `Offer.number` to request a number before acting.
 
 `engine/discord/roll_posts.py` passes an anonymous viewer to the public
 formatter. Each public message has its own roller's channel-safe labels. An
-open invitation also has a button for other people. The runner checks who
+open invitation also has a button for other people. More choices than one
+message holds go a page at a time, with Previous and Next redrawing that message under the channel's
+redraw lock; nothing is written by turning a page. A later redraw keeps the page a post was turned to while
+the process runs, and a private copy keeps its text. The runner checks who
 pressed each button. Private history lists the viewer's latest ten rolls here.
 Either side's number opens the comparison. Only a participant gets full
 detail, limited by the game to that viewer's side. Other viewers get the

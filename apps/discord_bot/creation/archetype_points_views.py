@@ -5,11 +5,10 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.creation.creation_display import _clip
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation
 from apps.discord_bot.creation.point_forms import points_field_label, signed_in_set
 from apps.discord_bot.creation.pulp_steps import FIELD_LIMIT
-from engine.discord import replies
+from engine.discord import limits, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedModal
 from engine.discord.screen_tags import tag_form
 
@@ -56,7 +55,7 @@ def archetype_points_screen(r: StepContext, check, apage: int = 0, alloc_page: i
     # the forms here follow the mode too
     how = r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add") + " " + r.t("alloc_how_together")
     from apps.discord_bot.creation.creation_display import balance, once
-    e.description = _clip(balance(r, check) + "\n\n" + once("pc_ap_intro", r.lang, name=arch.name)
+    e.description = limits.fit(balance(r, check) + "\n\n" + once("pc_ap_intro", r.lang, name=arch.name)
                           + "\n" + how, 4096)
     lines = []
     values: Dict[str, Tuple[int, int, Optional[int]]] = {}
@@ -71,10 +70,10 @@ def archetype_points_screen(r: StepContext, check, apage: int = 0, alloc_page: i
                           total="?" if base is None else total))      # total first
         values[k] = (0 if base is None else base, a, None if base is None else total)
     e.add_field(name=r.t("pc_ap_page_field", p=apage + 1, pages=len(pages))[:256],
-                value=_clip("\n".join(lines) or "—", FIELD_LIMIT), inline=False)
+                value=limits.fit("\n".join(lines) or "—", FIELD_LIMIT), inline=False)
     if families:
         e.add_field(name=r.t("spec_btn_add")[:256],
-                    value=_clip("\n".join(r.t("spec_ap_entry", skill=f) for f in families), FIELD_LIMIT), inline=False)
+                    value=limits.fit("\n".join(r.t("spec_ap_entry", skill=f) for f in families), FIELD_LIMIT), inline=False)
     adds = [(f, r.lbl("spec_btn_add", 80) if len(families) == 1 else r.lbl("spec_btn_add_family", 80, skill=f))
             for f in families]
     return e, ArchetypePointsView(r.ctx, inv.id, pages[apage], apage, len(pages), r.names, values,

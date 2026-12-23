@@ -90,9 +90,12 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None):
 
 
 async def _answer(it, body, view=None, *, replace_prompt=False, log_failure=True):
+    """In place of the private prompt or screen pressed when asked, else (or when Discord refuses the edit: the
+    screen dismissed, or too old) as a new private message with the same text and controls."""
     flags = getattr(getattr(it, "message", None), "flags", None)
-    if replace_prompt and getattr(flags, "ephemeral", False):
-        return await replies.edit_private(it, body, view, log_failure=log_failure)
+    # Never onto a new message this interaction's response has already become (a public post, a notice).
+    if replace_prompt and getattr(flags, "ephemeral", False) and delivery.record(it).original != "message":
+        return await replies.edit_private(it, body, view, log_failure=log_failure, fallback=True)
     return await replies.private(it, body, view, log_failure=log_failure)
 
 
@@ -228,12 +231,15 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
         text = _lines(it, result, viewer, "private", lang)
         screen, view = redraw(it, result) if redraw else ("", None)
         body = "\n".join(filter(None, (text, screen)))
-        if posted:
-            # The prompt and the response went to the post. The screen follows as its own private message.
+        # Decided from what this interaction has actually done: in place only while its original response is
+        # unused or is the pressed private screen itself (the post's deferred update). Once a public post or a
+        # private notice became the original response, the screen goes as a new private message.
+        here = not confirm and replies.on_private_screen(it)
+        if posted and not here:
             if await replies.private(it, body, view, log_failure=False) is None:
                 raise RuntimeError("No private response")
             return
-        if await _answer(it, body, view, replace_prompt=bool(confirm) or replies.on_private_screen(it), log_failure=False) is None:
+        if await _answer(it, body, view, replace_prompt=bool(confirm) or here, log_failure=False) is None:
             raise RuntimeError("No private response")
     except Exception:
         log.exception("Display failed for committed request %s", it.id)

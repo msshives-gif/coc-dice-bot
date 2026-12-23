@@ -41,7 +41,7 @@ def failing_press(user, channel):
     press.edits = []
 
     async def edit_original_response(**k):
-        check_controls(k.get("view"))
+        check_controls(k.get("view"), sent=k)
         press.edits.append(k)
     press.edit_original_response = edit_original_response
     return press

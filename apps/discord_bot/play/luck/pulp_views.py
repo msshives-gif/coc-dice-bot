@@ -123,13 +123,15 @@ async def confirm_then_post(interaction: discord.Interaction, ctx: Ctx, prompt: 
             with get_conn(ctx.db_path) as conn:
                 prior = receipt(conn, view.question_id, it.user.id)
             if prior:
-                await replies.edit_private(it, f"{render('pp_replayed', ctx.lang)}\n{prior}", clear_embed=True)
+                await replies.edit_private(it, f"{render('pp_replayed', ctx.lang)}\n{prior}", clear_embed=True,
+                                           fallback=True)
                 return
             await replies.reply_error(it, e, ctx.db_path)
             return
         text = conn.receipt
         if getattr(result, "replayed", False):
-            await replies.edit_private(it, f"{render('pp_replayed', ctx.lang)}\n{text}", clear_embed=True)
+            await replies.edit_private(it, f"{render('pp_replayed', ctx.lang)}\n{text}", clear_embed=True,
+                                       fallback=True)
             return
         text = outcome(result) + correction
         nxt = after(result) if after is not None else None

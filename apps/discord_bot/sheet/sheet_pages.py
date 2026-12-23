@@ -11,7 +11,7 @@ from engine.discord.screen_tags import tag
 
 from typing import Callable, Dict, List, Optional, Tuple
 
-from engine.discord import announcer, replies
+from engine.discord import announcer, limits, replies
 import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedModal, OwnedView
@@ -46,28 +46,18 @@ def weapon_texts(conn, inv: Investigator, rest: sheet_values.SheetRest, lang: st
     return txt.weapon_lines(rest, _names(conn, keys, lang), sheet_values.skill_values(conn, inv, keys), lang)
 
 
-def _within(text: str, limit: int) -> str:
-    """Prefer whole lines, then whole entries in a single long list such as ticks."""
-    if len(text) <= limit:
-        return text
-    end = text.rfind("\n", 0, limit + 1)
-    if end <= 0:
-        end = max(text.rfind(separator, 0, limit + 1) for separator in (", ", "、", " · "))
-    return text[:end if end > 0 else limit]
-
-
 def _add_fitting(embed: discord.Embed, fields, lang: str, *, note_key="b1_more_pages") -> None:
     """Fit the whole page once, including fields already drawn. Make room for More only on overflow."""
     fields = [(f.name, f.value) for f in embed.fields] + list(fields)
     embed.clear_fields()
     omitted = False
-    if embed.description and len(embed.description) > 4096:
-        embed.description = _within(embed.description, 4096)
+    if embed.description and len(embed.description) > limits.DESCRIPTION:
+        embed.description = limits.fit(embed.description, limits.DESCRIPTION, mark="")   # More says the rest
         omitted = True
     for name, value in fields:
         value = value or "—"
         if len(name) > 256 or len(value) > txt.FIELD_MAX:
-            name, value = name[:256], _within(value, txt.FIELD_MAX)
+            name, value = name[:limits.FIELD_NAME], limits.fit(value, txt.FIELD_MAX, mark="")
             omitted = True
         if len(embed.fields) == 25 or not txt.fits(len(embed), (name, value)):
             omitted = True

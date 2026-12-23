@@ -14,7 +14,7 @@ from engine.discord.screen_tags import tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from engine.discord import announcer, replies
+from engine.discord import announcer, limits, replies
 import discord
 
 from apps.discord_bot.creation.creation_views import (
@@ -34,14 +34,9 @@ from cocbot.ui.creation_text import occupation_detail, occupation_label, slot_ex
 from cocbot.pulp import data as pulp_data, quick_skills
 from cocbot.characters.sheet_values import money_for, skill_values
 
-MENU = 25                       # Discord's limit on a select menu's options
-FIELD = 1024
+MENU = limits.OPTIONS
 WORDS = {"en": ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"),
          "zh": ("零", "一", "两", "三", "四", "五", "六", "七", "八", "九", "十")}
-
-
-def _clip(text: str, limit: int = FIELD) -> str:
-    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def _names(occ: Occupation) -> Dict[str, str]:
@@ -142,7 +137,7 @@ def letter_ranges(occs: Sequence[Occupation]) -> List[Tuple[str, List[Occupation
     ordered = sorted(occs, key=lambda o: (o.name_en.lower(), o.era != "pulp"))
 
     def chunks(key, items):
-        return [(f"{key} {i // MENU + 1}", items[i:i + MENU]) for i in range(0, len(items), MENU)]
+        return [(f"{key} {n + 1}", list(page)) for n, page in enumerate(limits.pages(items, MENU))]
 
     def by_two(key, items):
         return _pack(_buckets(items, _prefix), chunks)
@@ -204,8 +199,8 @@ def fixed_text(r: StepContext, occ: Occupation, credit: bool = True) -> str:
     if not credit:
         keys = [k for k in keys if k != "credit_rating"]
     values = skill_values(r.svc.conn, r.inv, keys)
-    return _clip("\n".join(once("ou_skill_now", r.lang, skill=r.names.get(k, k), value=values.get(k, 0))
-                           for k in keys) or "—")
+    return limits.fit("\n".join(once("ou_skill_now", r.lang, skill=r.names.get(k, k), value=values.get(k, 0))
+                           for k in keys) or "—", limits.FIELD_VALUE)
 
 
 def choice_line(r: StepContext, slot: SlotDef) -> str:
@@ -238,7 +233,7 @@ def each_lang(code: str, r: StepContext, **params) -> Dict[str, str]:
 
 def choices_text(r: StepContext, occ: Occupation) -> Optional[str]:
     lines = ["• " + choice_line(r, s) for s in occ.slots if s.kind != "fixed" or named_slot(s)]
-    return _clip("\n".join(lines)) if lines else None
+    return limits.fit("\n".join(lines), limits.FIELD_VALUE) if lines else None
 
 
 def returned(r: StepContext, occ: Occupation) -> Tuple[int, int, Optional[str]]:
@@ -271,7 +266,7 @@ def returned(r: StepContext, occ: Occupation) -> Tuple[int, int, Optional[str]]:
                          each={lang: ", ".join(f"{named(k, lang)} {v}" for k, v in order) for lang in ("en", "zh")}))
     if inv.skill_point_stat:
         lines.append(r.t("ou_return_stat", stat=inv.skill_point_stat))
-    return sum(spent.values()), len(picks), _clip("\n".join(lines))
+    return sum(spent.values()), len(picks), limits.fit("\n".join(lines), limits.FIELD_VALUE)
 
 
 def _balance(r: StepContext) -> Optional[str]:
@@ -292,10 +287,10 @@ def occupation_card(r: StepContext, occ: Occupation, back: dict, pending: Option
     balance = _balance(r)
     if balance:
         lines.append(balance)
-    e.description = _clip("\n".join(lines), 4096)
-    e.add_field(name=r.t("ou_f_points", inv=r.inv.name)[:256], value=_clip(points_text(r, occ)), inline=False)
+    e.description = limits.fit("\n".join(lines), limits.DESCRIPTION)
+    e.add_field(name=r.t("ou_f_points", inv=r.inv.name)[:256], value=limits.fit(points_text(r, occ), limits.FIELD_VALUE), inline=False)
     e.add_field(name=r.t("ou_f_credit", min=occ.credit_min, max=occ.credit_max)[:256],
-                value=_clip(credit_text(r, occ)), inline=False)
+                value=limits.fit(credit_text(r, occ), limits.FIELD_VALUE), inline=False)
     e.add_field(name=r.t("ou_f_fixed")[:256], value=fixed_text(r, occ, credit=not balance), inline=False)
     choices = choices_text(r, occ)
     if choices:
@@ -303,12 +298,12 @@ def occupation_card(r: StepContext, occ: Occupation, back: dict, pending: Option
     detail = occupation_detail(occ, r.names, r.lang)
     aliases = [v for n, v in detail if n == render("sw_o_f_aliases", r.lang)]
     if aliases:                         # the entry's other names, as Choices and Review show
-        e.add_field(name=render("sw_o_f_aliases", r.lang)[:256], value=_clip(aliases[0]), inline=False)
+        e.add_field(name=render("sw_o_f_aliases", r.lang)[:256], value=limits.fit(aliases[0], limits.FIELD_VALUE), inline=False)
     notes = [v for n, v in detail if n == render("f_notes", r.lang)]
     if notes:
-        e.add_field(name=render("f_notes", r.lang)[:256], value=_clip(notes[0]), inline=False)
+        e.add_field(name=render("f_notes", r.lang)[:256], value=limits.fit(notes[0], limits.FIELD_VALUE, separators=()), inline=False)
     if occ.source == "builtin" and f"b16p2_krb_{occ.key}" in CATALOG:    # where the books differ
-        e.add_field(name=r.t("b16p2_krb_title")[:256], value=_clip(r.t(f"b16p2_krb_{occ.key}")), inline=False)
+        e.add_field(name=r.t("b16p2_krb_title")[:256], value=limits.fit(r.t(f"b16p2_krb_{occ.key}"), limits.FIELD_VALUE, separators=()), inline=False)
     points, picks, text = returned(r, occ)
     if text:
         e.add_field(name=r.t("ou_f_returned")[:256], value=text, inline=False)
@@ -377,19 +372,20 @@ def occupation_step(r: StepContext, way: Optional[str] = None, query: str = "", 
         status.append(r.t("ou_status_browse", range=browse, n=len(shown)))
     else:
         way = None
-    pages = max(1, -(-len(shown) // MENU))
+    windows = limits.pages(shown, MENU)
+    pages = len(windows)
     page = min(max(0, page), pages - 1)
-    on_page = shown[page * MENU:(page + 1) * MENU]
+    on_page = list(windows[page])
     # the result is said in the message itself: a closed menu alone read as "nothing happened" in a real client
     listed = [r.t("ou_list_pick")] + [r.t("ou_list_line", name=occupation_label(o, r.lang), min=o.credit_min,
                                           max=o.credit_max) for o in on_page] if on_page else []
     top = ([intro] if way in (None, "suggested") else []) + status
-    e.description = _clip("\n".join(x for x in top + listed + lines if x), 4096)
+    e.description = limits.fit("\n".join(x for x in top + listed + lines if x), limits.DESCRIPTION)
     if held:
         for name, value in occupation_detail(held, r.names, r.lang):
             e.add_field(name=name[:256], value=value, inline=False)
     if listed and len(e) > 5900:            # Discord's 6000 for a whole embed: the menu still holds the list
-        e.description = _clip("\n".join(x for x in top + listed[:1] + lines if x), 4096)
+        e.description = limits.fit("\n".join(x for x in top + listed[:1] + lines if x), limits.DESCRIPTION)
     view = OccupationStepView(r.ctx, r.inv.id, way=way, query=query, browse=browse, page=page, pages=pages,
                               shown=on_page, ranges=[rg[0] for rg in ranges],
                               arch_name=arch_name if sugg else None, held=held)
@@ -426,10 +422,18 @@ class OccupationStepView(StepView):
             self.sel = sel
             self.add_item(sel)
         if ranges:
+            # More ranges than one menu holds: the menu shows the page of the range being browsed, and options
+            # added after its ranges turn to the pages before and after (by browsing that page's first range).
+            windows = [tuple(ranges)] if len(ranges) <= MENU else limits.pages(ranges, MENU - 2)
+            at = limits.page_of(windows, browse)
+            self.range_pages = windows
+            turns = [(f"page:{to}", label(code, lang, limits.OPTION_TEXT)) for code, to in
+                     (("btn_prev_page", at - 1), ("btn_next_page", at + 1)) if 0 <= to < len(windows) > 1]
             bsel = discord.ui.Select(placeholder=label("ou_ph_letters", lang, 150), row=1,
                                      options=[discord.SelectOption(label=label("ou_range_option", lang, 100, range=rg),
                                                                    value=rg, default=way == "browse" and rg == browse)
-                                              for rg in ranges[:MENU]])
+                                              for rg in windows[at]]
+                                     + [discord.SelectOption(label=text, value=value) for value, text in turns])
             bsel.callback = self._on_range  # type: ignore[assignment]
             self.browse_select = bsel
             self.add_item(bsel)
@@ -478,7 +482,10 @@ class OccupationStepView(StepView):
         await self.show(interaction, "occupation", **self._state(card=occupation_id))
 
     async def _on_range(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "occupation", way="browse", browse=self.browse_select.values[0], page=0)
+        chosen = self.browse_select.values[0]
+        if chosen.startswith("page:"):              # another page of ranges: browse its first range
+            chosen = self.range_pages[int(chosen[5:])][0]
+        await self.show(interaction, "occupation", way="browse", browse=chosen, page=0)
 
     async def _suggested(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "occupation", way="suggested")

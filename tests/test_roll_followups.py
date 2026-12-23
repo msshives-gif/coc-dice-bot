@@ -18,7 +18,7 @@ class Message:
         self.edits, self.fail = [], fail
 
     async def edit(self, **kw):
-        check_controls(kw.get("view"))
+        check_controls(kw.get("view"), sent=kw)
         if self.fail:
             import discord
             raise discord.HTTPException(SimpleNamespace(status=404, reason="Not Found"), "Unknown Message")

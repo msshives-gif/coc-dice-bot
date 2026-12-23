@@ -27,6 +27,9 @@ class Record:
     noted: bool = False          # the one delivery note was sent (or tried)
     watched: bool = False        # the recorder is installed, so the record alone says what was shown
     refused: list = field(default_factory=list)   # sends and edits Discord refused, in order
+    # What the interaction's original response became: "" not used yet, "update" the pressed message itself
+    # (edited, or deferred as an update), "message" a new message (a reply sent, or a defer that will send one).
+    original: str = ""
 
 
 _DETACHED = WeakKeyDictionary()   # stand-ins whose extras cannot be attached
@@ -74,28 +77,33 @@ def seen(it) -> bool:
 
 
 class _Recorded:
-    """Forward everything to the original object; record the outcome of the calls that can show something."""
+    """Forward everything to the original object; record the outcome of the calls that can show something.
+    On the response, also what the original response became (``Record.original``), a defer included."""
 
-    def __init__(self, it, inner, shows):
+    def __init__(self, it, inner, shows, *, response=False):
         object.__setattr__(self, "_it", it)
         object.__setattr__(self, "_inner", inner)
         object.__setattr__(self, "_shows", shows)
+        object.__setattr__(self, "_response", response)
 
     def __getattr__(self, name):
         value = getattr(self._inner, name)
-        if name not in self._shows or not callable(value):
+        if not callable(value) or (name not in self._shows and not (self._response and name == "defer")):
             return value
-        return _Call(self._it, value)
+        return _Call(self._it, value, name if self._response else "")
 
     def __setattr__(self, name, value):
         setattr(self._inner, name, value)
 
 
+_UPDATES = (discord.InteractionType.component, discord.InteractionType.modal_submit)
+
+
 class _Call:
     """One recorded method. Other attributes (a test double's call count) read through to the method."""
 
-    def __init__(self, it, method):
-        self._it, self._method = it, method
+    def __init__(self, it, method, response_call=""):
+        self._it, self._method, self._name = it, method, response_call
 
     async def __call__(self, *args, **kwargs):
         try:
@@ -103,6 +111,13 @@ class _Call:
         except discord.HTTPException as error:
             refused(self._it, error)
             raise
+        rec = record(self._it)
+        if self._name == "defer":
+            update = getattr(self._it, "type", None) in _UPDATES and not kwargs.get("thinking")
+            rec.original = rec.original or ("update" if update else "message")
+            return result                # an acknowledgement, not an answer
+        if self._name:
+            rec.original = rec.original or ("update" if self._name == "edit_message" else "message")
         shown(self._it)
         return result
 
@@ -126,6 +141,19 @@ if not getattr(_ORIGINAL_EDIT, "records_delivery", False):
     discord.Interaction.edit_original_response = _edit_original
 
 
+def replaces_pressed(it) -> bool:
+    """Whether this interaction's next private screen goes in place of the private message it was pressed on:
+    only while its original response is unused or is that message (a deferred update). Once the original
+    response is any other message (a public post, a private notice), never: that message is not the screen."""
+    flags = getattr(getattr(it, "message", None), "flags", None)
+    if getattr(it, "type", None) not in _UPDATES or getattr(flags, "ephemeral", False) is not True:
+        return False
+    rec = record(it)
+    if rec.original:
+        return rec.original == "update"
+    return not it.response.is_done()   # done unseen by the recorder: what it became is unknown, so not in place
+
+
 def watch(it, *, control=False):
     """Install the recorder once per interaction. discord.py 2.7 caches the response and the followup in
     `_cs_response` and `_cs_followup`; test and offline interactions carry them as plain attributes."""
@@ -135,7 +163,7 @@ def watch(it, *, control=False):
         return rec
     real = isinstance(it, discord.Interaction)
     try:
-        response = _Recorded(it, it.response, _SHOWS)
+        response = _Recorded(it, it.response, _SHOWS, response=True)
         followup = _Recorded(it, it.followup, {"send", "edit_message"})
         if real:
             it._cs_response = response

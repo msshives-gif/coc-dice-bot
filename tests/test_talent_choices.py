@@ -77,7 +77,7 @@ class TalentsStepChoiceTests(_CreationBase):
         i.edits = []
 
         async def edit_original_response(**kw):  # the step's own message, which the press edited
-            check_controls(kw.get("view"))
+            check_controls(kw.get("view"), sent=kw)
             i.edits.append(kw)
         i.edit_original_response = edit_original_response
         self.arun(as_discord(callback, i, *args))

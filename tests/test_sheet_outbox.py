@@ -118,7 +118,7 @@ def test_all_interactions_and_recovery():
                 await edit(interaction)
 
         controls = Controls()
-        select = discord.ui.Select()
+        select = discord.ui.Select(options=[discord.SelectOption(label="one")])  # Discord refuses an empty menu
         select.callback = edit
         controls.add_item(select)
         for n, callback in enumerate((command.callback, controls.button.callback, select.callback, Form().on_submit)):

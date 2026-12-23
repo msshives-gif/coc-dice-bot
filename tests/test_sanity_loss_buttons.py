@@ -36,7 +36,7 @@ class Message:
         self.edits = []
 
     async def edit(self, **kw):
-        check_controls(kw.get("view"))
+        check_controls(kw.get("view"), sent=kw)
         self.edits.append(kw)
 
 

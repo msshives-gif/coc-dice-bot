@@ -36,7 +36,7 @@ def _it(uid, channel):
     p.edits = []
 
     async def edit_original_response(*a, **k):
-        check_controls(k.get("view"))
+        check_controls(k.get("view"), sent=k)
         assert p.response.is_done(), "the original response edited before the press was acknowledged"
         p.edits.append(("edit_original_response", a, k))
     p.edit_original_response = edit_original_response

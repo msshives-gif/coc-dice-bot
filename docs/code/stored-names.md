@@ -191,7 +191,9 @@ hyphens. The final 16 URL-safe Base64 characters encode the first 12 bytes of
 SHA-256 over the compact sorted-key JSON pair of the target and displayed offer.
 The offer includes the `number` flag for typed input. Journal controls reserve
 every ID starting with `jr:` or `jrf:`. Channel choices use `jr:c:` and private
-choices use `jr:p:` before an encoded `OfferButton`. A `jrf:` modal has a
+choices use `jr:p:` before an encoded `OfferButton`. When a roll has more choices than one
+message holds, its arrows carry `jr:n:c:<number>:<page>` on the post and `jr:n:p:<number>:<page>` on a
+private copy (`engine/discord/roll_posts.py::TURN`). A `jrf:` modal has a
 random 32-digit hexadecimal suffix. Confirmation kinds `answer`, `answer_p`
 and `start_test` identify public choices, private choices and new rolls respectively.
 

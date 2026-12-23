@@ -7,7 +7,7 @@ from typing import Optional
 
 import discord
 
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, delivery, limits, replies
 from engine.discord.channels import THREADS, destination, post_channels
 from engine.config import GAME
 from engine.game import resolve
@@ -166,12 +166,12 @@ class JoinedView(announcer.View):
 def join_views(*views):
     """One view for one post from the views given (None ones left out): None when there is none, the view
     itself when there is one, else a JoinedView of them, in the order given. Raises ValueError when their buttons
-    cannot fit one message (25 items, five rows): never one view silently in place of the other."""
+    cannot fit one message (limits.CONTROLS): never one view silently in place of the other."""
     parts = [v for v in views if v is not None]
     if not parts:
         return None
     if len(parts) == 1:
         return parts[0]
-    if sum(len(p.children) for p in parts) > 25:
+    if sum(len(p.children) for p in parts) > limits.CONTROLS:
         raise ValueError("the joined buttons do not fit one message")
     return JoinedView(parts)

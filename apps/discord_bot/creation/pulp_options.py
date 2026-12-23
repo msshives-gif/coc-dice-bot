@@ -6,8 +6,7 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.campaigns.campaign_context import campaign_context_for
-from apps.discord_bot.creation.creation_display import _clip
-from engine.discord import replies
+from engine.discord import limits, replies
 from apps.discord_bot.posts.panels import Ctx, service
 from engine.discord.screen_tags import tag
 
@@ -66,7 +65,7 @@ def render_options(ctx: Ctx, investigator_id: int, in_campaign: Optional[bool] =
     if forced is not None:
         body += "\n\n" + render("fx13p_low_hp_campaign_low" if forced else "fx13p_low_hp_campaign_full", lang,
                                 campaign=decided.campaign.name, hp="—" if hp is None else hp)
-    e.description = _clip(body, 4096)
+    e.description = limits.fit(body, limits.DESCRIPTION)
     view = PulpOptionsView(ctx, inv, in_campaign, campaign_talents=decided.talents, campaign_button=campaign_button,
                            low_decided=forced is not None)
     return e, tag(view, "options", inv.id)

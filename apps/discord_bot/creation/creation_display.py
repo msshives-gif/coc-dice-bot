@@ -5,6 +5,7 @@
 * balance: the balance block (cocbot.ui.creation_text.budget_line) for a screen's investigator, with the
   occupation's Credit Rating range and the Credit Rating the sheet has now;
 * fit: whole lines into the room a screen has, counting what does not fit;
+* page_buttons: the arrows of a step's menu that has more than one page;
 * skill_values / relabel: a skill a player may spend on, listed with what they would roll first and its base;
 * once / counted: a line carrying English-only data said once in both-languages mode, and a count of one in the
   singular.
@@ -13,7 +14,10 @@ from __future__ import annotations
 
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from engine.text.i18n import render
+import discord
+
+from engine.discord import limits
+from engine.text.i18n import label, render
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.ui.creation_text import budget_line, skill_total_label
 from engine.text.post_text import data_lang
@@ -27,8 +31,16 @@ PANEL_FIELDS = 3                        # fields the skills list may run on into
 Value = Tuple[Optional[int], Optional[int]]          # (what the player would roll, base); None: unknown
 
 
-def _clip(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+def page_buttons(view, lang: str, page: int, pages: int, to_page: Callable, row: int = 3) -> None:
+    """"◀ Page" and "Page ▶" on ``row`` when a step's menu has more than one page; ``to_page(n)`` gives the
+    callback that draws page n. Ends are disabled."""
+    if pages < 2:
+        return
+    for code, to in (("btn_prev_page", page - 1), ("btn_next_page", page + 1)):
+        b = discord.ui.Button(label=label(code, lang, limits.BUTTON_LABEL), row=row, style=discord.ButtonStyle.secondary,
+                              disabled=not 0 <= to < pages)
+        b.callback = to_page(to)  # type: ignore[assignment]
+        view.add_item(b)
 
 
 def step_heading(step: str, lang: str, pulp: bool, age: bool = True) -> str:
@@ -152,5 +164,5 @@ def counted(code: str, n: int) -> str:
     return _SINGULAR.get(code, code) if n == 1 else code
 
 
-__all__ = ["archetype_name", "balance", "counted", "each", "fit", "joined", "once", "relabel", "skill_values",
+__all__ = ["archetype_name", "balance", "counted", "each", "fit", "joined", "once", "page_buttons", "relabel", "skill_values",
            "step_heading", "EMBED_ROOM", "PANEL_FIELDS"]

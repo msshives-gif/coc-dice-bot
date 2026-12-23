@@ -97,6 +97,10 @@ UNSAVED = frozenset({
 })
 
 
+# State keys that only say which page of a menu is showing: never stored with a question.
+DISPLAY_ONLY = {"archetype": ("page",), "allocation": ("ipage",)}
+
+
 def carries_unsaved(state: dict) -> bool:
     """Whether a screen's state holds a value of UNSAVED: a draft (even an empty one: the group cleared), or any
     other of them that is set."""
@@ -191,8 +195,10 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
     if getattr(view, "waiting", None):
         from apps.discord_bot.posts.questions import Decision
         target = view if view.waiting is view else Decision(view.waiting)
+        # Which page of a menu is showing is not stored: a stored question redraws on the page of its choice.
+        kept = {k: v for k, v in state.items() if k not in DISPLAY_ONLY.get(step, ())}
         target.ask(view.ctx.db_path, "sheet.step", "opener", user=view.ctx.owner_id, investigator=inv.id,
-                   channel=view.ctx.channel_id, data=dict(guild=view.ctx.guild_id, rev=view.rev, step=step, state=state))
+                   channel=view.ctx.channel_id, data=dict(guild=view.ctx.guild_id, rev=view.rev, step=step, state=kept))
     view.drawn = (step, dict(state))    # type: ignore[attr-defined]
     view.resume_in_editor = resume_in_editor(inv)  # type: ignore[attr-defined]
     return tag_step(view, inv.id, step, state)

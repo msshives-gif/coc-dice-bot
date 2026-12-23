@@ -583,7 +583,9 @@ async def delivery_errors(bot, log):
     it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
     it.response.edit_message = AsyncMock(side_effect=discord.Forbidden(SimpleNamespace(status=403, reason="gone"), "gone"))
     await button(prompt, "Confirm").callback(it)
-    assert answer(it)[0] == "Saved." and str(it.id) in log.seen[-1]
+    # The prompt is gone: the outcome and the redrawn screen come as a new private message, not a bare "Saved."
+    text, view = answer(it)
+    assert text != "Saved." and view is not None and str(it.id) in log.seen[-1], (text, log.seen[-1:])
 
 
 async def decision_orders(bot, log):
@@ -794,6 +796,71 @@ async def sections(bot, number):
         tx.executemany("INSERT INTO tucks(owner, colour) VALUES (?, 'puce')", [(number,)]*250)
     text, rows = await type_into(restart, await press(restart, rows, "Add"), "plum")
     assert "▸ #" in text and "plum · pressed 0" in text and "11/11" in text
+    # From the private screen itself: the table gets its post, and the screen pressed shows its new state in
+    # place, not in a second message under the old one.
+    it = interaction(restart)
+    it.type, it.message = discord.InteractionType.component, SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    await button(rows, "Press").callback(it)
+    assert [call[0] for call in it.response.calls] == ["defer"] and it.followup.calls[-1][0][0] == "Pressed in public"
+    assert len(it.edited) == 1 and "plum · pressed 1" in it.edited[0]["content"], (it.followup.calls, it.edited)
+    rows = it.edited[0]["view"]
+    # Where the post went decides where the screen goes: never onto a public message, always once, privately.
+    gone = discord.HTTPException(SimpleNamespace(status=500, reason="down"), "down")
+
+    def private_press(*, channel_ok, public_ok):
+        it = interaction(restart)
+        it.type, it.message = discord.InteractionType.component, SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+        it.response.defer = AsyncMock(side_effect=gone)
+        sent = []
+
+        async def channel_send(*args, **kwargs):
+            if not channel_ok:
+                raise PermissionError()
+            sent.append(args[0])
+            return SimpleNamespace(id=len(sent), flags=SimpleNamespace(ephemeral=False))
+        it.channel = SimpleNamespace(id=it.channel_id, send=channel_send)
+        if not public_ok:
+            reply = it.response.send_message
+
+            async def refuse_public(*args, **kwargs):
+                if not kwargs.get("ephemeral"):
+                    raise gone
+                return await reply(*args, **kwargs)
+            it.response.send_message = refuse_public
+        return it, sent
+
+    # The defer fails and the channel takes the post: the unused response edits the pressed screen.
+    it, sent = private_press(channel_ok=True, public_ok=True)
+    await button(rows, "Press").callback(it)
+    (method, _, shown), = it.response.calls
+    assert sent == ["Pressed in public"] and method == "edit_message" and "pressed 2" in shown["content"], (sent, it.response.calls, it.followup.calls, it.edited)
+    assert not it.edited and not it.followup.calls
+    rows = shown["view"]
+    # The defer and the channel fail: the post is the public original response, so the screen is a new private one.
+    it, sent = private_press(channel_ok=False, public_ok=True)
+    await button(rows, "Press").callback(it)
+    (method, args, options), = it.response.calls
+    assert method == "send_message" and not options.get("ephemeral") and args[0] == "Pressed in public"
+    (args, options), = it.followup.calls
+    assert options["ephemeral"] and "pressed 3" in args[0] and not it.edited
+    rows = options["view"]
+    # Nothing public works: the private notice is the original response; the screen is a new private one.
+    it, sent = private_press(channel_ok=False, public_ok=False)
+    await button(rows, "Press").callback(it)
+    (method, args, options), = it.response.calls
+    assert method == "send_message" and options.get("ephemeral") and "pressed 3" not in args[0], it.response.calls
+    (args, options), = it.followup.calls
+    assert options["ephemeral"] and "pressed 4" in args[0] and options["view"] and not it.edited
+    rows = options["view"]
+    # A form from the private screen whose edit Discord refuses (the screen dismissed): screen and result anew.
+    form = await press(restart, rows, "Edit")
+    set_input(form.inputs[0][2], "plum2")
+    it = interaction(restart)
+    it.type, it.message = discord.InteractionType.modal_submit, SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    it.response.edit_message = AsyncMock(side_effect=discord.NotFound(SimpleNamespace(status=404, reason="gone"), "gone"))
+    await form.on_submit(it)
+    (method, args, options), = it.response.calls
+    assert method == "send_message" and options["ephemeral"] and "plum2" in args[0] and options["view"], args
     with get_conn(DB) as tx, tx:
         tx.execute("DELETE FROM tucks")
         tx.execute("INSERT INTO tucks(id, owner, colour) VALUES (?, ?, 'rust')", (2**63-1, number))
@@ -1017,6 +1084,12 @@ async def reels(bot, number):
     it = interaction(bot)
     await form.on_submit(it)
     assert "Nothing matches “wool”." in answer(it)[0]
+    # A form opened from a private screen replaces that screen when submitted, as a press on it does.
+    it = interaction(bot)
+    it.type, it.message = discord.InteractionType.modal_submit, SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    await form.on_submit(it)
+    (method, _, shown), = it.response.calls
+    assert method == "edit_message" and "Nothing matches “wool”." in shown["content"], it.response.calls
     text, card = await chosen(bot, found, "e:reel-35")
     assert text == "**The shelf**\n**Reel 35 silk**\nFibre: silk", text
     before = query(f"SELECT count(*) FROM tucks WHERE owner={number}")
@@ -1042,11 +1115,14 @@ async def reels(bot, number):
     text, card = await chosen(bot, listing, "e:reel-12")
     assert "The box is full." in text and button(card, "Take").disabled
     faults.clear()
-    # Lines too long for one message: the page lists the names alone, the select still describes each.
+    # Lines too long for 25 in one message: fewer entries a page, and every page lists each entry's line.
     faults["long"] = True
     text, long = await press(bot, rows, "From the shelf")
-    assert len(text) <= 2000 and "Reel 1 cotton\n" in text and "spool" not in text, text
-    assert "spool" in choice(long, "e:reel-1").options[0].description
+    pages = int(text.rsplit("/", 1)[1].split()[0])
+    assert len(text) <= 2000 and "Reel 1 cotton · 13 turns · wound" in text and pages > 3, text
+    text, later = await press(bot, long, "Next")
+    listed, = [i for i in later.children if isinstance(i, discord.ui.Select) and i.options[0].value.startswith("e:")]
+    assert len(text) <= 2000 and text.count(" turns · wound on a wide spool") == len(listed.options), text
     faults.clear()
     # 25 categories fill the select, so "every category" becomes a button once one is chosen.
     faults["fibres"] = True

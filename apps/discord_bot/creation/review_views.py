@@ -13,7 +13,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
-from engine.discord import replies
+from engine.discord import limits, replies
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, creation_finished_text, finish_copy_line, render_step
 from apps.discord_bot.creation.choices_views import choice_slots
 from apps.discord_bot.posts.panels import Ctx
@@ -30,7 +30,7 @@ from cocbot.occupations.rules import choice_count, named_slot
 from cocbot.occupations.choices import ChoicesChanged, all_skill_keys, load_picks
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
-from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, _clip, balance, fit
+from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit
 from cocbot.ui.creation_text import occupation_title
 from cocbot.pulp import data as pulp_data
 from cocbot.characters import experience as xp, sheet_values as sr
@@ -40,7 +40,7 @@ from cocbot.ui.talent_text import talent_display
 from cocbot.export.sheet_import import kind_label, warning_lines
 from cocbot.characters.models import STATUS_DRAFT
 
-DESCRIPTION = 4096           # Discord's longest embed description
+DESCRIPTION = limits.DESCRIPTION
 SKILLS_ROOM = 120            # kept for the skills list at least (its field name and "… N more")
 BUTTON_ROWS = (0, 1, 2, 3)   # row 4 is the navigation row
 
@@ -552,7 +552,7 @@ class ReviewFixView(ReviewStepView):
         self.fixes = list(fixes)[:len(room)]
         self.fix_buttons: List[discord.ui.Button] = []
         for fix, row in zip(self.fixes, room):
-            b = discord.ui.Button(label=_clip(fix.button, 80), row=row,
+            b = discord.ui.Button(label=limits.fit(fix.button, limits.BUTTON_LABEL, separators=()), row=row,
                                   style=discord.ButtonStyle.primary if fix.line.startswith("❌")
                                   else discord.ButtonStyle.secondary)
             b.callback = self._fix(fix)  # type: ignore[assignment]
@@ -617,7 +617,7 @@ class ReviewFixView(ReviewStepView):
             return
         if manual:
             listed = ", ".join(f"{names.get(k, k)} {v}" for k, v in sorted(manual.items(), key=lambda kv: names.get(kv[0], kv[0])))
-            content.append(_clip(self.t("fx15i_alloc_manual", values=listed), 1500))
+            content.append(limits.fit(self.t("fx15i_alloc_manual", values=listed), 1500))
         await self.show(interaction, "allocation", content="\n".join(content) or None)
 
     def _redrawer(self, interaction: discord.Interaction):

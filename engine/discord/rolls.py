@@ -167,6 +167,8 @@ async def recover(it, button=None):
 
 async def press(it, custom):
     """Live controls and recovered IDs both select a fresh action under the table lock."""
+    if custom.startswith(roll_posts.TURN):
+        return await roll_posts.Posts(it, press).turn(custom)
     try:
         button, place = roll_posts.decode(custom)
     except ValueError:

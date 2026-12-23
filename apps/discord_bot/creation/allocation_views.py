@@ -12,12 +12,12 @@ from apps.discord_bot.creation.point_forms import (
 )
 from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_status
 from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
-from engine.discord import announcer, replies
+from engine.discord import announcer, limits, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from engine.discord.screen_tags import tag_form
 from cocbot import specializations as specs
 from engine.errors import CharacterError
-from engine.text.i18n import Msg, label
+from engine.text.i18n import Msg, label, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import CTHULHU_MYTHOS, MODE_SET, BatchResult
 from cocbot.occupations.allocation import BatchRejected
@@ -105,8 +105,9 @@ def allocation_step(r: StepContext, page: int = 0, mode: Optional[str] = None, p
                      screen: str = "overview", selected: Optional[str] = None, last: Optional[str] = None,
                      confirm_remove: bool = False, origin: str = "overview", apage: int = 0,
                      naming: Optional[str] = None, named: Sequence[str] = (), focus: Optional[str] = None,
-                     named_specs: Pending = (),
+                     named_specs: Pending = (), ipage: int = 0,
                      ) -> Tuple[discord.Embed, discord.ui.View]:
+    """``ipage``: the page of the interest screen's skills (more than one menu holds)."""
     check = r.svc.check_for(r.inv)
     mode = point_mode(r.ctx, mode)            # the player's mode, also after going to another step and back
     if screen == "package":                   # the experience package and its points
@@ -135,7 +136,7 @@ def allocation_step(r: StepContext, page: int = 0, mode: Optional[str] = None, p
     if picking:                               # these points are typed as the number they should be
         return _interest_picker_step(r, check, MODE_SET, page, category, query, ppage, origin, last, named_specs)
     if screen == "interest":
-        return _interest_screen(r, check, MODE_SET, page, selected, last, confirm_remove, named_specs)
+        return _interest_screen(r, check, MODE_SET, page, selected, last, confirm_remove, named_specs, ipage)
     from apps.discord_bot.creation.points_views import overview
     # Preview one box per pool before saving.
     return overview(r, check)
@@ -251,7 +252,8 @@ class InterestPointsModal(announcer.Modal):
 # --- allocation: personal interest management --------------------------------------------------
 
 def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Optional[str], last: Optional[str],
-                     confirm_remove: bool, named_specs: Pending = ()) -> Tuple[discord.Embed, discord.ui.View]:
+                     confirm_remove: bool, named_specs: Pending = (), ipage: int = 0,
+                     ) -> Tuple[discord.Embed, discord.ui.View]:
     rows = sorted((row for row in check.rows if row.interest_points),
                   key=lambda row: r.names.get(row.key, row.key))
     by_key = {row.key: row for row in rows}
@@ -264,10 +266,15 @@ def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Opti
 
     def value(row) -> object:               # "?" when the base cannot be worked out, as on the skills list
         return "?" if row.key in bases and bases[row.key] is None else row.total
-    listing = [("👉 " if row.key == selected else "• ")
-               + r.t("interest_row", skill=r.names.get(row.key, row.key), interest=row.interest_points,
-                     total=value(row)) for row in rows] or [r.t("interest_none")]
-    e.add_field(name=r.t("interest_screen_field")[:256], value="\n".join(listing)[:1024], inline=False)
+
+    def line(row) -> str:
+        return r.t("interest_row", skill=r.names.get(row.key, row.key), interest=row.interest_points, total=value(row))
+    # A page is what one menu and one field hold; the selected skill's page is the one shown.
+    windows = limits.pages(rows, limits.OPTIONS, measure=lambda row: len(line(row)) + 3, limit=limits.FIELD_VALUE)
+    ipage = limits.page_of(windows, by_key[selected]) if selected else min(max(0, ipage), len(windows) - 1)
+    listing = [("👉 " if row.key == selected else "• ") + line(row) for row in windows[ipage]] or [r.t("interest_none")]
+    e.add_field(name=r.t("interest_screen_field")[:256], value=limits.fit("\n".join(listing), limits.FIELD_VALUE),
+                inline=False)
     if selected:
         row = by_key[selected]
         text = r.t("interest_selected", skill=r.names.get(selected, selected), interest=row.interest_points,
@@ -279,7 +286,7 @@ def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Opti
     how = r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add")
     e.add_field(name=r.t("alloc_how_field")[:256], value=how[:1024], inline=False)
     points = load_points(r.svc.conn, r.inv.id)
-    keys = [row.key for row in rows][:25]
+    keys = [row.key for row in windows[ipage]]
     carry = carry_specializations(r.svc.conn, [*keys, *[k for k in (selected, last) if k]], named_specs)   # Edit again
     # Edit ... again is offered only when pressing it can save: the skill is defined in storage now, or the
     # screen carries its family and label to make it with the save; otherwise the key is not kept either
@@ -289,7 +296,7 @@ def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Opti
     with_pending(r, carry)                  # every key it may offer has its display name, never the key itself
     return e, InterestScreenView(r.ctx, r.inv.id, keys, selected, last, confirm_remove,
                                  page, mode, r.names, points, (check.occupation_remaining, check.interest_remaining),
-                                 named_specs=carry)
+                                 named_specs=carry, ipage=ipage, ipages=len(windows))
 
 
 class InterestScreenView(StepView):
@@ -298,15 +305,17 @@ class InterestScreenView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, keys: List[str], selected: Optional[str],
                  last: Optional[str], confirm_remove: bool, alloc_page: int, mode: str, names: Dict[str, str],
                  points: Dict[str, Tuple[int, int]], left: Tuple[Optional[int], Optional[int]],
-                 named_specs: Pending = ()):
+                 named_specs: Pending = (), ipage: int = 0, ipages: int = 1):
         StepView.__init__(self, ctx, investigator_id, "allocation")
+        self.ipage = ipage
         self.keys, self.selected, self.last, self.confirm_remove = keys, selected, last, confirm_remove
         self.named_specs: Pending = tuple(named_specs)   # (key, family, label) of the ones it may save
         self.alloc_page, self.mode, self.names, self.points, self.left = alloc_page, mode, names, points, left
         lang = ctx.lang
         if keys:
+            suffix = render("picker_page_suffix", lang, p=ipage + 1, pages=ipages) if ipages > 1 else ""
             self.skill_select = discord.ui.Select(
-                placeholder=label("interest_pick_ph", lang, 150), row=0,
+                placeholder=label("interest_pick_ph", lang, limits.PLACEHOLDER - len(suffix)) + suffix, row=0,
                 options=[discord.SelectOption(label=names.get(k, k)[:100], value=k, default=k == selected,
                                               description=f"+{points.get(k, (0, 0))[1]}") for k in keys])
             self.skill_select.callback = self._on_select  # type: ignore[assignment]
@@ -333,15 +342,21 @@ class InterestScreenView(StepView):
                                                  style=discord.ButtonStyle.secondary)
         self.overview_button.callback = self._overview  # type: ignore[assignment]
         self.add_item(self.overview_button)
+        creation_display.page_buttons(self, lang, ipage, ipages, self._to_page)
 
     def _here(self, **kw):
         state = {"page": self.alloc_page, "mode": self.mode, "screen": "interest", "selected": self.selected,
-                 "last": self.last, "named_specs": self.named_specs}
+                 "last": self.last, "named_specs": self.named_specs, "ipage": self.ipage}
         state.update(kw)
         return state
 
     async def _on_select(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "allocation", **self._here(selected=self.skill_select.values[0]))
+
+    def _to_page(self, ipage: int):
+        async def cb(interaction: discord.Interaction) -> None:
+            await self.show(interaction, "allocation", **self._here(ipage=ipage, selected=None, confirm_remove=False))
+        return cb
 
     async def _edit(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(InterestPointsModal(self, self.selected))

@@ -9,7 +9,7 @@ from zlib import crc32
 
 import discord
 
-from engine.discord import announcer, replies, screen_tags
+from engine.discord import announcer, limits, replies, screen_tags
 from engine.discord.interactions import perform, present
 from engine.storage.connection import get_conn
 from engine.storage.generation import BARE_LIMIT
@@ -19,8 +19,7 @@ from engine.table.records import Action, Expect, Need, Outcome, Version, Viewer
 from engine.text.i18n import Msg, localize, render
 from engine.text.post_text import escape_markdown
 
-_BATCH = 18
-_ROWS = 25  # Discord's limit for one select
+_BATCH = 18  # buttons a page of the list or the editor, with room for the arrows and View sheet
 SCREENS = ("list", "page", "edit", "form", "rows")
 _TAG = re.compile(r"screen:j(list|page|edit|form|rows):([1-9][0-9]{0,19}):(0|[1-9][0-9]{0,18}):"
                   r"([1-9][0-9]{0,19})\.(0|[1-9][0-9]{0,7})(?:\.(0|[1-9][0-9]{0,18})\.(0|[1-9][0-9]{0,18}))?:[0-9a-f]{1,32}")
@@ -77,22 +76,31 @@ class Controls(announcer.View):
         await replies.reply_error(interaction, error, interaction.client.db_path)
 
     def add(self, title, callback, *, disabled=False):
-        button = discord.ui.Button(label=title[:80], disabled=disabled)
+        button = discord.ui.Button(label=title, disabled=disabled)
         button.callback = callback
+        button.full_title = title
         self.add_item(button)
+        # A label is a name, not a list; two different buttons never read the same once fitted.
+        titled = [item for item in self.children if hasattr(item, "full_title")]
+        for item, text in zip(titled, limits.distinct([item.full_title for item in titled], limits.BUTTON_LABEL,
+                                                      separators=())):
+            item.label = text
 
     def choose(self, rows, selected, placeholder, callback):
         """One option per row. The callback receives the chosen row number."""
-        # The number tells two rows with the same label apart.
+        # The number tells two rows with the same label apart. A row's line lists its parts with " · " and a
+        # list inside a part (the wounds behind a condition) with "; ".
         self.choose_keys([(str(row.id), f"#{row.id} {row.label}", row.brief or row.line) for row in rows],
-                         str(selected), placeholder, lambda interaction, value: callback(interaction, int(value)))
+                         str(selected), placeholder, lambda interaction, value: callback(interaction, int(value)),
+                         separators=(*limits.SEPARATORS, "; "))
 
-    def choose_keys(self, options, selected, placeholder, callback):
+    def choose_keys(self, options, selected, placeholder, callback, *, separators=limits.SEPARATORS):
         """One option per (value, label, description). The callback receives the chosen value."""
-        select = discord.ui.Select(placeholder=placeholder[:150], options=[
-            discord.SelectOption(label=label[:100] or value[:100], value=value, description=line[:100] or None,
-                                 default=value == selected)
-            for value, label, line in options])
+        labels = limits.distinct([label or value for value, label, _ in options], limits.OPTION_TEXT, separators=())
+        select = discord.ui.Select(placeholder=limits.fit(placeholder, limits.PLACEHOLDER, separators=()), options=[
+            discord.SelectOption(label=text, value=value, default=value == selected,
+                                 description=limits.fit(line, limits.OPTION_TEXT, separators=separators) or None)
+            for (value, _, line), text in zip(options, labels)])
 
         async def picked(interaction):
             await callback(interaction, select.values[0])
@@ -122,12 +130,12 @@ def _collection(tx, it, viewer, index, lang):
                       (viewer.user,)).fetchall()
     if not rows:
         return render("sheets_empty", lang), None
-    count = (len(rows) + _BATCH - 1) // _BATCH
-    index = min(count - 1, index)
+    windows = limits.pages(rows, _BATCH)
+    index = min(len(windows) - 1, index)
     controls = Controls(it)
-    for number, name in rows[index*_BATCH:(index+1)*_BATCH]:
+    for number, name in windows[index]:
         controls.add(f"#{number} {name}", partial(show, character=number))
-    _arrows(controls, count, index, "list", None, lang)
+    _arrows(controls, len(windows), index, "list", None, lang)
     return render("sheets_list", lang), _tag(controls, it, "list", None, index)
 
 
@@ -138,15 +146,14 @@ def _forms(state, *, section=False):
 
 
 def _editor(tx, it, viewer, index, state, lang):
-    forms = _forms(state)
-    count = max(1, (len(forms) + _BATCH - 1) // _BATCH)
-    index = min(index, count - 1)
+    windows = limits.pages(_forms(state), _BATCH)
+    index = min(index, len(windows) - 1)
     view = Controls(it)
     character = viewer.character
-    for form in forms[index*_BATCH:(index+1)*_BATCH]:
+    for form in windows[index]:
         view.add(_name(tx, viewer, "form", form.key, lang),
                  partial(edit, character=character, form_key=form.key, index=index))
-    _arrows(view, count, index, "edit", character, lang)
+    _arrows(view, len(windows), index, "edit", character, lang)
     view.add(render("sheets_view", lang), partial(show, character=character))
     return _tag(view, it, "edit", character, index)
 
@@ -245,9 +252,10 @@ def _rows(tx, it, viewer, place, lang):
         return render("action_gone", lang), None
     rows = section.rows
     selected = next((row for row in rows if row.id == place.row), None)
-    count = max(1, (len(rows) + _ROWS - 1) // _ROWS)
-    window = rows.index(selected) // _ROWS if selected else min(place.window, count - 1)
-    shown = rows[window*_ROWS:(window+1)*_ROWS]
+    windows = limits.pages(rows, limits.OPTIONS)
+    count = len(windows)
+    window = limits.page_of(windows, selected) if selected else min(place.window, count - 1)
+    shown = windows[window]
     here = place._replace(window=window, row=selected.id if selected else 0)
     move = partial(show, character=character, key="rows")
     lines = [page.title, f"**{section.title}**"]
@@ -501,7 +509,8 @@ class SheetForm(announcer.Modal):
     LABELS = True
 
     def __init__(self, tx, it, viewer, form, index, lang, *, row=None, place=None):
-        super().__init__(title=_name(tx, viewer, "form", form.key, lang)[:45], timeout=900)
+        super().__init__(title=limits.fit(_name(tx, viewer, "form", form.key, lang), limits.FORM_TITLE, separators=()),
+                         timeout=900)
         self.owner_id, self.channel = it.user.id, it.channel_id
         self.character = viewer.character
         self.form_key = form.key
@@ -523,11 +532,13 @@ class SheetForm(announcer.Modal):
             if entry == "signed":
                 current = value.now if value.now is not None else "—"
                 hint = render("sheets_signed", lang, value=current)
-                control = self.add_text(title[:45], max_length=4000, placeholder=hint[:100])
+                control = self.add_text(limits.fit(title, limits.FORM_LABEL, separators=()), max_length=limits.TEXT_INPUT,
+                                        placeholder=limits.fit(hint, limits.FORM_HINT, separators=()))
             else:
                 hint = field.what_blank_does or (value.blank.text if value.blank else "")
-                control = self.add_text(title[:45], value.stored, max_length=4000,
-                                        description=localize(hint, lang)[:100] or None)
+                control = self.add_text(limits.fit(title, limits.FORM_LABEL, separators=()), value.stored,
+                                        max_length=limits.TEXT_INPUT,
+                                        description=limits.fit(localize(hint, lang), limits.FORM_HINT, separators=()) or None)
             self.inputs.append((field, entry, control))
         _tag(self, it, "rows" if place else "form", self.character, index, place)
 

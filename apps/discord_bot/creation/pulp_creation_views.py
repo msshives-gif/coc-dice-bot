@@ -10,7 +10,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.creation.creation_display import _clip, each, joined
+from apps.discord_bot.creation.creation_display import each, joined, page_buttons
 from apps.discord_bot.creation.creation_views import StepView, needs_archetype
 from apps.discord_bot.creation.pulp_options import (
     cleared_text, render_options, render_ruleset, rules_name, show_ruleset,
@@ -18,7 +18,7 @@ from apps.discord_bot.creation.pulp_options import (
 from apps.discord_bot.creation.pulp_steps import (
     CONTENT_LIMIT, _talent_names, archetype_step, creation_talents, talents_number, talents_step,
 )
-from engine.discord import replies
+from engine.discord import limits, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, service
 from apps.discord_bot.posts.questions import Question
 
@@ -100,20 +100,28 @@ def apply_pulp_nav(view: discord.ui.View, step: str) -> None:
 class ArchetypeStepView(Question, StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, preview: Optional[pulp_data.Archetype],
                  current: Optional[pulp_data.Archetype], core: Optional[str], missing: bool, reroll: bool,
-                 core_value: Optional[int], previous_core: Optional[str] = None):
+                 core_value: Optional[int], previous_core: Optional[str] = None, page: Optional[int] = None):
         super().__init__(ctx, investigator_id, "archetype")
         lang = ctx.lang
         self.preview = preview
         self.previous_core = previous_core
         self.core = core                  # the core the Keep button names
         shown_key = preview.key if preview else (current.key if current else None)
+        every = list(pulp_data.archetypes().values())
+        windows = limits.pages(every, limits.OPTIONS)
+        if page is None:                  # the page of the archetype shown
+            page = limits.page_of(windows, next((a for a in every if a.key == shown_key), None))
+        self.arch_page = page = min(max(0, page), len(windows) - 1)
         options = [discord.SelectOption(
-            label=a.name[:100], value=a.key, default=a.key == shown_key,
-            description=label("pc_arch_option_desc", lang, 100, core=joined("pc_or", a.core)))   # each language once
-            for a in pulp_data.archetypes().values()]
-        self.arch_select = discord.ui.Select(placeholder=label("pc_arch_ph", lang, 150), row=0, options=options[:25])
+            label=limits.fit(a.name, limits.OPTION_TEXT, separators=()), value=a.key, default=a.key == shown_key,
+            description=label("pc_arch_option_desc", lang, limits.OPTION_TEXT, core=joined("pc_or", a.core)))
+            for a in windows[page]]       # each language once
+        suffix = render("picker_page_suffix", lang, p=page + 1, pages=len(windows)) if len(windows) > 1 else ""
+        self.arch_select = discord.ui.Select(placeholder=label("pc_arch_ph", lang, limits.PLACEHOLDER - len(suffix))
+                                             + suffix, row=0, options=options)
         self.arch_select.callback = self._on_pick  # type: ignore[assignment]
         self.add_item(self.arch_select)
+        page_buttons(self, lang, page, len(windows), self._to_page)
         self.core_buttons: List[discord.ui.Button] = []
         if preview is not None:
             for c in preview.core:
@@ -154,6 +162,13 @@ class ArchetypeStepView(Question, StepView):
     async def _on_pick(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "archetype", preview=self.arch_select.values[0])
 
+    def _to_page(self, page: int):
+        """Another page of the menu, and nothing else: the choice, the re-roll it offers and its revision stay."""
+        async def cb(interaction: discord.Interaction) -> None:
+            state = dict(getattr(self, "drawn", ("archetype", {}))[1])
+            await self.show(interaction, "archetype", **{**state, "page": page})
+        return cb
+
     def _take(self, key: str, core: str):
         async def cb(interaction: discord.Interaction) -> None:
             await self.take(interaction, key, core)
@@ -176,7 +191,7 @@ class ArchetypeStepView(Question, StepView):
                                      list=", ".join(f"{names.get(k, k)} {v}" for k, v in result.dropped))
         # the service says whether the core value present is a core roll, and what a re-roll would roll.
         reroll = tuple(result.core_reroll) if (result.core_unrolled or result.core_reroll) else ()
-        await self.show(interaction, "archetype", content=_clip(content, CONTENT_LIMIT), reroll=reroll,
+        await self.show(interaction, "archetype", content=limits.fit(content, CONTENT_LIMIT), reroll=reroll,
                         previous_core=result.previous_core, rev=None)    # notes of the write just made
 
     async def _reroll(self, interaction: discord.Interaction) -> None:
@@ -242,7 +257,7 @@ def rolled_text(inv: Investigator, lang: str) -> str:
         name = "Luck" if key == "LUCK" else key
         tag = f" ({render('pc_core_tag', lang)})" if key == core else ""
         parts.append(f"**{name}** {value} = {formula}{tag}")
-    return _clip(render("pc_rolled", lang, list=" · ".join(parts)) + "\n" + render("arr_hint", lang), CONTENT_LIMIT)
+    return limits.fit(render("pc_rolled", lang, list=" · ".join(parts)) + "\n" + render("arr_hint", lang), CONTENT_LIMIT)
 
 
 # --- step: talents (docs/PULP.md 1.8, 1.9) -------------------------------------------------------
@@ -265,7 +280,7 @@ class TalentsStepView(StepView):
         self.table_selects: Dict[str, discord.ui.Select] = {}
         for row, (table, _) in enumerate(_tables()):
             entries = sorted((t for t in talents if t.table == table), key=lambda t: t.roll)
-            options = [discord.SelectOption(label=t.name[:100], value=t.key, description=_clip(t.summary, 100),
+            options = [discord.SelectOption(label=t.name[:100], value=t.key, description=limits.fit(t.summary, limits.OPTION_TEXT, separators=()),
                                             default=t.key in self.chosen) for t in entries]
             # a list holding more of the hero's talents than the number in force (its campaign lowered
             # it, even to 0) stays usable, so they can be removed; adding is judged by the service
@@ -345,7 +360,7 @@ class TalentsStepView(StepView):
         # a line carrying English-only talent names is shown once, in English, in bilingual mode
         saved = (render("pc_tal_saved", data_lang(lang), list=_talent_names(result.talents)) if result.talents
                  else render("pc_tal_cleared", lang))
-        await self.show(interaction, "talents", content=_clip((content + "\n" if content else "") + saved,
+        await self.show(interaction, "talents", content=limits.fit((content + "\n" if content else "") + saved,
                                                              CONTENT_LIMIT))
         from apps.discord_bot.creation.pulp_talent_choice import ask_choice
         for k in result.talents:
@@ -498,7 +513,7 @@ class RulesetView(Question, OwnedView):
         content = render("pc_ruleset_done", lang, rules=rules_name(inv.ruleset, lang))
         if switch.cleared:          # what the service cleared
             content += "\n" + render("pc_ruleset_cleared", lang, list=cleared_text(switch.cleared, lang))
-        await refresh_panel(interaction, self.ctx, inv.id, content=_clip(content, CONTENT_LIMIT))
+        await refresh_panel(interaction, self.ctx, inv.id, content=limits.fit(content, CONTENT_LIMIT))
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor_views import refresh_panel

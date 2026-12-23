@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from engine.discord import controls
+from engine.discord import controls, limits
 from engine.storage.generation import BARE_LIMIT, STAMP_WIDTH, Generation
 
 try:
@@ -24,8 +24,16 @@ def all_rows(conn):
             for name, in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
 
-def check_controls(view):
-    """Inspect the actual payload, including fields nested inside modal labels."""
+def check_controls(view, args=(), sent=None):
+    """Inspect the actual payload, including fields nested inside modal labels, and check it against Discord's
+    limits (limits.preflight) together with the content and embeds sent with it."""
+    sent = sent or {}
+    content = args[0] if args and isinstance(args[0], str) else sent.get("content")
+    embeds = [*(sent.get("embeds") or ()), *((sent["embed"],) if sent.get("embed") is not None else ())]
+    if not isinstance(view, discord.ui.Modal):
+        limits.preflight({"content": content if isinstance(content, str) else None,
+                          "embeds": [e.to_dict() for e in embeds if hasattr(e, "to_dict")],
+                          "components": view.to_components() if view is not None else []})
     if view is None:
         return
 
@@ -40,6 +48,7 @@ def check_controls(view):
             check(child)
 
     if isinstance(view, discord.ui.Modal):
+        limits.preflight(view.to_dict())
         check(view.to_dict())
     else:
         check({"components": view.to_components()})
@@ -59,7 +68,10 @@ class FakeResponse:
 
     async def _record(self, kind, *args, **kwargs):
         assert not self._done, "interaction responded to twice"
-        check_controls(args[0] if kind == "send_modal" else kwargs.get("view"))
+        if kind == "send_modal":
+            check_controls(args[0])
+        elif kind != "defer":
+            check_controls(kwargs.get("view"), args, kwargs)
         self._done = True
         self.calls.append((kind, args, kwargs))
 
@@ -83,17 +95,30 @@ class FakeFollowup:
         self.calls = []
 
     async def send(self, *a, **k):
-        check_controls(k.get("view"))
+        check_controls(k.get("view"), a, k)
         self.calls.append((a, k))
         return SimpleNamespace(flags=SimpleNamespace(ephemeral=k.get("ephemeral", False)))
 
 
+def checked_edit(calls):
+    """An ``edit_original_response`` (or a message's ``edit``) that records its payload and checks it against
+    Discord's limits like every other reply. A test that needs another may replace it."""
+    async def edit(*a, **k):
+        check_controls(k.get("view"), a, k)
+        calls.append(k)
+        return SimpleNamespace(id=None, flags=SimpleNamespace(ephemeral=True))
+    return edit
+
+
 def fake_interaction(user_id, guild_id=GUILD, name="Player"):
+    edited = []
     return SimpleNamespace(
         user=SimpleNamespace(id=user_id, display_name=name),
         guild_id=guild_id,
         response=FakeResponse(),
         followup=FakeFollowup(),
+        edited=edited,
+        edit_original_response=checked_edit(edited),
     )
 
 

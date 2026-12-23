@@ -10,10 +10,10 @@ from engine.discord.screen_tags import tag, tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from engine.discord import announcer, replies
+from engine.discord import announcer, limits, replies
 import discord
 
-from apps.discord_bot.creation.creation_display import _clip, balance
+from apps.discord_bot.creation.creation_display import balance
 from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, render_step
@@ -32,7 +32,7 @@ from cocbot.ui.creation_text import ALLOC_PAGE, parse_points
 from cocbot.pulp.data import GROUP_TOKENS
 from cocbot.specializations import names_for
 
-FIELD_LIMIT = 1024
+FIELD_LIMIT = limits.FIELD_VALUE
 NONE = "none"
 
 
@@ -85,7 +85,7 @@ def summary_field(r: StepContext) -> Optional[dict]:
     line about the Keeper's agreement."""
     t = xp.taken(r.svc.conn, r.inv)
     if t is None:
-        return {"name": r.t("xp_review_title")[:256], "value": _clip(r.t("xp_review_none") + "\n" + permission_text(r),
+        return {"name": r.t("xp_review_title")[:256], "value": limits.fit(r.t("xp_review_none") + "\n" + permission_text(r),
                                                                      FIELD_LIMIT), "inline": False}
     lines = [f"**{localize(Msg('xp_name', package=t.label), r.lang)}**", roll_text(r, t)]
     if t.package.note:
@@ -95,7 +95,7 @@ def summary_field(r: StepContext) -> Optional[dict]:
     lines.append("📖 " + reminder_text(r, t))
     if not xp.campaign_allows(r.svc.conn, r.inv)[1]:
         lines.append(r.t("xp_keeper_agrees"))
-    return {"name": r.t("xp_review_title")[:256], "value": _clip("\n".join(x for x in lines if x), FIELD_LIMIT),
+    return {"name": r.t("xp_review_title")[:256], "value": limits.fit("\n".join(x for x in lines if x), FIELD_LIMIT),
             "inline": False}
 
 
@@ -126,7 +126,7 @@ def package_screen(r: StepContext, check, ppage: int = 0, alloc_page: int = 0, m
             listed = xp.allowed_keys(r.svc.conn, inv, named)
             families = [k for k in listed if specs.is_family(k)]
             keys = [k for k in listed if not specs.is_family(k)]
-    e.description = _clip("\n".join(lines), 4096)
+    e.description = limits.fit("\n".join(lines), limits.DESCRIPTION)
     if keys:
         chunks = [keys[i:i + ALLOC_PAGE] for i in range(0, len(keys), ALLOC_PAGE)]
         pages = len(chunks)
@@ -148,11 +148,11 @@ def package_screen(r: StepContext, check, ppage: int = 0, alloc_page: int = 0, m
                            other=(total - (base or 0) - p) if base is not None else "?", pkg=p,
                            total="?" if base is None else total))
             values[k] = (0 if base is None else base, p, None if base is None else total)
-        e.add_field(name=r.t("xp_page_field", p=ppage + 1, pages=pages)[:256], value=_clip("\n".join(out), FIELD_LIMIT),
+        e.add_field(name=r.t("xp_page_field", p=ppage + 1, pages=pages)[:256], value=limits.fit("\n".join(out), FIELD_LIMIT),
                     inline=False)
     if families:
         e.add_field(name=r.t("spec_btn_add")[:256],
-                    value=_clip("\n".join(r.t("spec_ap_entry", skill=f) for f in families), FIELD_LIMIT), inline=False)
+                    value=limits.fit("\n".join(r.t("spec_ap_entry", skill=f) for f in families), FIELD_LIMIT), inline=False)
     left = None if check.package_budget is None else check.package_budget - check.package_spent
     current = None
     if t is not None:
@@ -307,7 +307,7 @@ class PackageView(Question, StepView):
             content = render("result_saved", lang) + "\n" + "\n".join(
                 render("xp_change", lang, skill=names.get(ch.key, ch.key), old=ch.old, new=ch.new, total=ch.new_total)
                 for ch in result.changes) + "\n" + render("xp_left", lang, left=result.remaining_after)
-        await self.show(interaction, "allocation", **self._state(named_specs=carry), content=_clip(content, 2000),
+        await self.show(interaction, "allocation", **self._state(named_specs=carry), content=limits.fit(content, limits.MESSAGE),
                         **read)
 
     async def mythos(self, interaction: discord.Interaction, value: str, believer: bool) -> None:

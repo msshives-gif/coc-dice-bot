@@ -6,6 +6,7 @@ option text, 80-character button labels, 45-character input labels, 1024-charact
 6000-character embeds, 2000-character messages).
 """
 import asyncio
+import json
 import os
 import re
 import unittest
@@ -579,6 +580,75 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("50 → **85**", kw["content"])
         self.assertEqual({k: v for k, v in after.items() if k != "DEX"}, {k: v for k, v in before.items() if k != "DEX"})
         self.assertIsInstance(kw["view"], P.TalentsStepView)
+
+    def test_more_archetypes_than_one_menu_holds_page_instead_of_dropping(self):
+        from dataclasses import replace
+        from apps.discord_bot.creation import pulp_creation_views as P
+        from cocbot.pulp import data as pulp_data
+        first = next(iter(pulp_data.archetypes().values()))
+        many = {f"a{n:02}": replace(first, key=f"a{n:02}", name=f"Archetype {n:02}") for n in range(27)}
+        inv_id = self.pulp_hero()
+        with mock.patch.object(pulp_data, "archetypes", lambda: many):
+            _, view = self.step(inv_id)
+            self.assertEqual(len(view.arch_select.options), 25)
+            nxt = next(b for b in view.children if getattr(b, "label", None) == "Page ▶")
+            _, _, kw = self.click(nxt.callback)
+        self.assertEqual([o.value for o in kw["view"].arch_select.options], ["a25", "a26"])
+
+    def test_the_archetype_page_shown_is_not_stored_with_its_question(self):
+        """An older release's archetype step takes no page: a stored question must not carry one."""
+        from dataclasses import replace
+        from cocbot.pulp import data as pulp_data
+        real = pulp_data.archetypes()
+        many = {**real, **{f"z{n}": replace(real["adventurer"], key=f"z{n}", name=f"Zz {n}") for n in range(4)}}
+        inv_id = self.pulp_hero(chars=False, archetype="adventurer", core="DEX")   # Roll waits: a stored question
+        with mock.patch.object(pulp_data, "archetypes", lambda: many):
+            _, view = self.step(inv_id, "archetype")
+            nxt = next(b for b in view.children if getattr(b, "label", None) == "Page ▶")
+            self.click(nxt.callback)
+        with self.svc() as conn:
+            states = [json.loads(s)["data"]["state"] for s, in conn.execute(
+                "SELECT snapshot FROM question_records WHERE kind='sheet.step'")]
+        self.assertEqual(len(states), 2)
+        self.assertFalse(any("page" in state for state in states))
+
+    def test_turning_the_archetype_menu_changes_nothing_the_next_reroll_writes(self):
+        """Page ▶ is display only: after Adventurer (DEX) then Beefcake (STR) the re-roll still rolls both."""
+        from dataclasses import replace
+        from apps.discord_bot.creation import pulp_creation_views as P
+        from cocbot.pulp import data as pulp_data
+        real = pulp_data.archetypes()
+        many = {**real, **{f"z{n}": replace(real["adventurer"], key=f"z{n}", name=f"Zz {n}") for n in range(4)}}
+        inv_id = self.pulp_hero()
+        with mock.patch.object(pulp_data, "archetypes", lambda: many):
+            _, view = self.step(inv_id)
+            _, _, kw = self.click(view.take, "adventurer", "DEX")
+            _, _, kw = self.click(kw["view"].take, "beefcake", "STR")
+            before = kw["view"].reroll_button.label
+            nxt = next(b for b in kw["view"].children if getattr(b, "label", None) == "Page ▶")
+            _, _, kw = self.click(nxt.callback)
+            self.assertEqual(kw["view"].reroll_button.label, before)
+            with mock.patch.object(P, "make_rng", lambda: SeqRandom([4, 1, 1, 1])):
+                self.click(kw["view"]._reroll)
+        after = self.inv(inv_id).characteristics
+        self.assertEqual((after["STR"], after["DEX"]), (85, 15))
+
+    def test_more_occupation_ranges_than_one_menu_holds_page(self):
+        from apps.discord_bot.creation import occupation_views as O
+        real = O.letter_ranges
+        inv_id = self.pulp_hero()
+
+        def thirty(occs):
+            some = real(occs)[0][1]
+            return [(f"R{n:02}", some) for n in range(30)]
+        with mock.patch.object(O, "letter_ranges", thirty):
+            _, view = self.step(inv_id, "occupation", way="browse", browse="R00")
+            values = [o.value for o in view.browse_select.options]
+            self.assertEqual((values[:2], values[-1], len(values)), (["R00", "R01"], "page:1", 24))
+            pick = view.browse_select
+            _, _, kw = self.click(lambda it: (setattr(pick, "_values", ["page:1"]), pick.callback(it))[1])
+        self.assertEqual([o.value for o in kw["view"].browse_select.options],
+                         [f"R{n:02}" for n in range(23, 30)] + ["page:0"])
 
     # --- talents --------------------------------------------------------------------------------
     def test_talent_screen_tables_required_talent_and_random_roll(self):

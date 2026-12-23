@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from functools import partial
 from weakref import WeakValueDictionary
@@ -10,7 +11,7 @@ from weakref import WeakValueDictionary
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, interactions, replies
+from engine.discord import announcer, interactions, limits, replies
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import contracts, results
@@ -21,6 +22,9 @@ from engine.text.i18n import localize, render
 log = logging.getLogger(GAME.logger_name(__name__))
 PUBLIC = Viewer("")
 PREFIX = "jr:"
+TURN = PREFIX + "n:"  # jr:n:<c or p>:<number>:<page>, a page of a roll's buttons on the post or a private copy
+_TURN = re.compile(r"jr:n:([cp]):([1-9][0-9]{0,18}):([0-9]{1,9})")
+_PAGES_KEPT = 500  # posts whose turned page a redraw keeps, in memory
 
 
 def code(button, place):
@@ -74,7 +78,7 @@ class Posts:
         self.lang = replies.language(self.path, it)
         self.press = press
 
-    def _choices(self, tx, view, about, viewer, place, now):
+    def _choices(self, tx, buttons, about, viewer, place, now):
         warning = ""
         try:
             offers = results.offers_for(tx, about, viewer, place, now, self.channel)
@@ -84,12 +88,29 @@ class Posts:
             warning = render("jr_choices", self.lang)
         for offer in offers:
             custom = code(OfferButton.shown(about, offer), place)
-            item = discord.ui.Button(label=localize(offer.label, self.lang)[:80], custom_id=custom)
+            item = discord.ui.Button(label=localize(offer.label, self.lang), custom_id=custom)
             item.callback = partial(self.press, custom=custom)
-            view.add_item(item)
+            buttons.append(item)
         return warning
 
-    def draw(self, number, *, public=False, follow=False):
+    def _paged(self, view, buttons, number, place, page):
+        """The buttons, a page at a time when one message cannot hold them all, with arrows between pages."""
+        # A label is a name, not a list; two different choices never read the same once fitted.
+        for item, text in zip(buttons, limits.distinct([b.label for b in buttons], limits.BUTTON_LABEL, separators=())):
+            item.label = text
+        windows = (limits.pages(buttons, limits.CONTROLS) if len(buttons) <= limits.CONTROLS
+                   else limits.pages(buttons, limits.CONTROLS - 2))
+        page = min(page, len(windows) - 1)
+        for item in windows[page]:
+            view.add_item(item)
+        for key, to in (("sheets_previous", page - 1), ("sheets_next", page + 1)):
+            if 0 <= to < len(windows):
+                custom = f"{TURN}{'p' if place == 'private' else 'c'}:{number}:{to}"
+                item = discord.ui.Button(label=render(key, self.lang), custom_id=custom)
+                item.callback = partial(self.press, custom=custom)
+                view.add_item(item)
+
+    def draw(self, number, *, public=False, follow=False, page=0):
         """Both numbers resolve to the same comparison. Only the viewer's side gets full detail."""
         with get_conn(self.path) as tx, one_tx(tx, dry=True):
             if not tx.execute("SELECT 1 FROM tests WHERE test_id=? AND channel=?", (number, self.channel)).fetchone():
@@ -117,16 +138,60 @@ class Posts:
             if not state.reads:
                 return dict(content=None, embed=embed, view=None, allowed_mentions=discord.AllowedMentions.none())
             view = Controls(timeout=900)
-            warnings = []
+            warnings, buttons = [], []
             if replacement:
                 warnings.append(render("jr_replaced", self.lang, id=replacement[0]))
             elif side:
-                warnings.append(self._choices(tx, view, About("test", side.id), viewer, place, now))
+                warnings.append(self._choices(tx, buttons, About("test", side.id), viewer, place, now))
             if match and match.state == "open" and (public or not own):
-                warnings.append(self._choices(tx, view, About("contest", match.id),
+                warnings.append(self._choices(tx, buttons, About("contest", match.id),
                                               PUBLIC if public else viewer, place, now))
+            self._paged(view, buttons, number, place, page)
             return dict(content=next(filter(None, warnings), None), embed=embed,
                         view=view if view.children else None, allowed_mentions=discord.AllowedMentions.none())
+
+    def _lock(self):
+        """One per channel: a read and the edit it makes finish before another read of that channel's rolls."""
+        bot = self.it.client
+        if not hasattr(bot, "roll_edits"):
+            bot.roll_edits = WeakValueDictionary()
+        return bot.roll_edits.setdefault(self.channel, asyncio.Lock())
+
+    def _pages(self):
+        """The page each turned public post shows, so that a redraw keeps it (kept in memory only)."""
+        bot = self.it.client
+        if not hasattr(bot, "roll_pages"):
+            bot.roll_pages = {}
+        return bot.roll_pages
+
+    async def turn(self, custom):
+        """An arrow redraws the message it is on at another page of the same roll's buttons. A private copy
+        keeps its text (the roll's number, or why it was sent privately)."""
+        match = _TURN.fullmatch(custom)
+        if not match:
+            return await replies.private(self.it, render("jr_denied", self.lang))
+        public, number, page = match[1] == "c", int(match[2]), int(match[3])
+        async with self._lock():
+            data = self.draw(number, public=public, page=page)
+            if data is None:
+                with get_conn(self.path) as tx:
+                    exists = tx.execute("SELECT 1 FROM tests WHERE test_id=?", (number,)).fetchone()
+                return await replies.private(self.it, render("jr_channel" if exists else "jr_missing", self.lang))
+            message = getattr(self.it, "message", None)
+            if not public:
+                warning, text = data.pop("content"), getattr(message, "content", None)
+                if warning and text and warning not in text:
+                    data["content"] = limits.fit(text + "\n" + warning, limits.MESSAGE)
+                elif warning and not text:
+                    data["content"] = warning
+            sent = await self.it.response.edit_message(**data)
+            if public:                      # the page a redraw keeps, once the post shows it
+                pages = self._pages()
+                pages.pop((self.channel, getattr(message, "id", None)), None)
+                pages[self.channel, getattr(message, "id", None)] = page
+                while len(pages) > _PAGES_KEPT:
+                    pages.pop(next(iter(pages)))
+            return sent
 
     async def recent(self):
         with get_conn(self.path) as tx, one_tx(tx, dry=True):
@@ -211,10 +276,7 @@ class Posts:
 
     async def redraw(self, number, *, saved=False, controls_only=False):
         # Serialize edits so a slow edit of an earlier reading cannot finish last.
-        bot = self.it.client
-        if not hasattr(bot, "roll_edits"):
-            bot.roll_edits = WeakValueDictionary()
-        async with bot.roll_edits.setdefault(self.channel, asyncio.Lock()):
+        async with self._lock():
             with get_conn(self.path) as tx:
                 row = tx.execute("SELECT contest_id, post FROM tests WHERE test_id=? AND channel=?",
                                  (number, self.channel)).fetchone()
@@ -228,7 +290,7 @@ class Posts:
                 if not post or (controls_only and side != number):
                     continue
                 try:
-                    data = self.draw(side, public=True)
+                    data = self.draw(side, public=True, page=self._pages().get((self.channel, int(post)), 0))
                 except Exception:
                     log.exception("Could not redraw roll %s on post %s for request %s", side, post, self.it.id)
                     failed = True

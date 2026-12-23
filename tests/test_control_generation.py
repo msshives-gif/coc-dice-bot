@@ -136,7 +136,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
     def test_wire_boundary_and_live_form_without_message(self):
         async def run():
             view = announcer.View()
-            button = discord.ui.Button(custom_id="v" * BARE_LIMIT)
+            button = discord.ui.Button(label="v", custom_id="v" * BARE_LIMIT)
             view.add_item(button)
             check_controls(view)
             self.assertEqual(len(view.to_components()[0]["components"][0]["custom_id"]), BARE_LIMIT + STAMP_WIDTH)
@@ -144,7 +144,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
             with self.assertRaises(ValueError):
                 view.to_components()
             with self.assertRaisesRegex(AssertionError, "unstamped"):
-                await FakeResponse().send_message(view=discord.ui.View().add_item(discord.ui.Button()))
+                await FakeResponse().send_message(view=discord.ui.View().add_item(discord.ui.Button(label="x")))
 
             form = announcer.Modal(title="Name", custom_id="a" * 32)
             field = form.add_text("Name")
@@ -201,7 +201,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
         calls = []
 
         async def send(response, content=None, **kw):
-            check_controls(kw.get("view"))
+            check_controls(kw.get("view"), sent={**kw, "content": content})
             calls.append((content, kw.get("ephemeral")))
 
         async def edit(response, **kw):

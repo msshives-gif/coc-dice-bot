@@ -145,6 +145,8 @@ def offers_for(tx, position, viewer, place, now):
     if position.contest and not position.test:
         return (r.Offer((), position.contest.until, refs, "answer", "Join", "anyone"),)
     end = position.last_roll_or_choice_at + 83
+    if faults.get("many"):
+        return tuple(r.Offer((), end, refs, f"tag{n}", f"Tag {n}", "roller") for n in range(30))
     if faults.get("duplicate"):
         return (r.Offer(COST, end, refs, "redo", "Respin"),
                 r.Offer(COST, end, refs, "redo", "Wind"),
@@ -214,7 +216,7 @@ class Message:
     async def edit(self, **data):
         if self.blocked:
             raise self.blocked
-        check_controls(data.get("view"))
+        check_controls(data.get("view"), sent=data)
         self.data = {**self.data, **data}
         self.edits += 1
 
@@ -241,6 +243,8 @@ def interaction(bot, user=A, channel=HERE, request=None, block=None):
                 raise PermissionError()
             # Let a competing answer reach the lock while the first send is pending.
             await asyncio.sleep(0)
+            if send is None:                    # a channel post: no fake response checks it
+                check_controls(data.get("view"), args, data)
             result = await send(*args, **data) if send else None
             if data.get("ephemeral"):
                 return result
@@ -280,12 +284,12 @@ def names(data):
     return [b.label for b in data["view"].children] if data.get("view") else []
 
 
-async def click(bot, custom, *, modal=False, component=2, **kw):
+async def click(bot, custom, *, modal=False, component=2, message=478, text=None, **kw):
     it = interaction(bot, **kw)
     it.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
     it.data = dict(custom_id=stamped(custom), component_type=component)
-    private = custom.startswith(("c:", "x:", "jr:p:"))
-    it.message = SimpleNamespace(id=478, flags=SimpleNamespace(ephemeral=private))
+    private = custom.startswith(("c:", "x:", "jr:p:", "jr:n:p:"))
+    it.message = SimpleNamespace(id=message, content=text, flags=SimpleNamespace(ephemeral=private))
     bot.dispatch("interaction", it)
     await asyncio.gather(*recovery._TASKS)
     assert not kit.missed
@@ -440,6 +444,7 @@ async def check():
         await questions(bot)
         await redraws(bot)
         await last_payment(bot)
+        bot = await pages(bot)
         assert not log.seen, log.seen
         await bot.close()
         limits()
@@ -724,6 +729,37 @@ async def redraws(bot):
     assert "Lift" in names(await history(bot, n, user=B))
     assert "Lift" not in names(await history(bot, n, user=B))
 
+
+
+async def pages(bot):
+    """More buttons than one message holds: a page at a time, never a 26th that Discord refuses."""
+    faults["many"] = True
+    try:
+        post, = (await spool(bot, sheet=3, user=C)).sent
+        number = int(kit.query("SELECT max(test_id) FROM tests")[0][0])
+        assert len(post.data["view"].children) == 24 and names(post.data)[-2:] == ["Tag 22", "Next"]
+        # A turn waits for the channel's redraws: its read and its edit can't land between another's.
+        async with roll_posts.Posts(interaction(bot), rolls.press)._lock():
+            waiting = asyncio.ensure_future(click(bot, key(post.data, "Next"), message=post.id))
+            await asyncio.sleep(0.05)
+            assert not waiting.done()
+        turned = await waiting
+        kind, _, data = turned.response.calls[0]
+        assert kind == "edit_message" and names(data) == [f"Tag {n}" for n in range(23, 30)] + ["Previous"]
+        # A redraw (a spend, a refresh) keeps the page the post was turned to.
+        await roll_posts.Posts(interaction(bot), rolls.press).redraw(number)
+        assert names(post.data)[-1] == "Previous"
+        # A private copy keeps its text ("Roll #n" or why it came privately) when turned.
+        own = await history(bot, number, user=C)
+        private = await click(bot, key(own, "Next"), user=C, text=own["body"])
+        assert "content" not in private.response.calls[0][2] and names(private.response.calls[0][2])[-1] == "Previous"
+        assert "belongs to another" not in reply(await click(bot, "jr:n:c:999999:1"))["body"]   # no such roll
+        bot = await restart(bot)
+        again = await click(bot, key(data, "Previous"))
+        assert names(again.response.calls[0][2])[:2] == ["Tag 0", "Tag 1"]
+    finally:
+        faults.clear()
+    return bot
 
 
 def limits():

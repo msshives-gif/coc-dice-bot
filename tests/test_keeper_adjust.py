@@ -204,9 +204,11 @@ class WhoTests(KeeperAdjustBase):
         sheet = sheet_embed(svc, self.inv(), GUILD, TABLE, "both")
         self.assertEqual(sheet.fields[-1].name, label("b1_more_title", "both", 256))
         sample = Embed()
-        _add_fitting(sample, [("A" * 257, "first line\n" + "x" * 1018)], "en")
+        _add_fitting(sample, [("A" * 257, "first line\n" + ", ".join(["entry"] * 200))], "en")
         self.assertLessEqual(len(sample.fields[0].name), 256)
-        self.assertEqual(sample.fields[0].value, "first line")
+        # a short first line alone would keep too little: whole entries of the long one follow it
+        self.assertTrue(sample.fields[0].value.startswith("first line\nentry, entry"))
+        self.assertTrue(sample.fields[0].value.endswith("entry") and len(sample.fields[0].value) <= 1024)
         self.assertEqual(sample.fields[-1].name, "More")
 
     def test_heavy_bilingual_keeper_sheet_reserves_conditions(self):

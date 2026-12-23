@@ -91,7 +91,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         press.edited = []
 
         async def edit_original_response(**kw):
-            check_controls(kw.get("view"))
+            check_controls(kw.get("view"), sent=kw)
             press.edited.append(kw)
         press.edit_original_response = edit_original_response
         self.arun(view.post_button.callback(press))
