@@ -357,6 +357,15 @@ def _hp(svc, campaign_id: int, investigator_id: int) -> Optional[int]:
     return None if p is None or p.hp is None else int(p.hp)
 
 
+def avoid_offered(conn, campaign_id: int, investigator_id: int) -> bool:
+    """Avoid death is offered: the campaign allows it and the hero has the Luck for it (Pulp Cthulhu p. 66)."""
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.pulp import rules
+    svc = CampaignService(conn)
+    p = svc._participant(campaign_id, investigator_id)
+    return p is not None and rules.avoid_death_eligible(p.luck) and svc.channel_rules(campaign_id)[1].pulp_avoid_death
+
+
 def fits(svc, campaign_id: int, investigator_id: int, key: str, hp: Optional[int], h, pulp: bool) -> bool:
     """Whether the wound mark "key" fits an investigator with "hp" hit points holding the marks "h" now.
     Both rulesets: Dying means 0 hit points. The Unconscious from reaching 0 means 0 hit points too, except in standard

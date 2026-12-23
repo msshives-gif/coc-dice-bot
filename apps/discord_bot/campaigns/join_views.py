@@ -8,7 +8,7 @@ import discord
 from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView
 from apps.discord_bot.posts.questions import Question
-from engine.discord.post_views import announce
+from apps.discord_bot.campaigns.rejoin import announce_join
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
@@ -54,7 +54,7 @@ class JoinOfferView(Question, OwnedView):
             from apps.discord_bot.campaigns.campaign_cog import join_action
             try:
                 from apps.discord_bot.campaigns.campaign_confirmations import press
-                text, post = press(self.ctx, interaction, campaign_id, "join",
+                text, post, offers = press(self.ctx, interaction, campaign_id, "join",
                                    lambda tx: join_action(tx, self.ctx.owner_id, campaign_id, self.investigator_id,
                                                           self.ctx.lang),
                                    hero=self.investigator_id, question=question, answer=campaign_id)
@@ -63,7 +63,7 @@ class JoinOfferView(Question, OwnedView):
                 return
             await replies.edit_private(interaction, text)
             self.stop()
-            await announce(interaction, self.ctx.db_path, campaign_id, post, self.ctx.lang)
+            await announce_join(interaction, self.ctx, campaign_id, post, offers)
         return join
 
 

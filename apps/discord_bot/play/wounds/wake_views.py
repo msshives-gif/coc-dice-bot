@@ -12,14 +12,14 @@ from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from engine.discord.post_views import drop_buttons, shown_view
 from apps.discord_bot.posts.questions import QuestionView
 
-from cocbot import event_kinds as ek
 from cocbot.campaigns import questions
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
-from engine.text.i18n import Msg, label, localize, render
-from cocbot.pulp.states import DEAD, DYING, STABILISED, held, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO
+from engine.text.i18n import label, localize, render
+from cocbot.pulp.states import STABILISED, held, UNCONSCIOUS_CON
+from cocbot.pulp.conscious import wake_refusal
 
 log = logging.getLogger(__name__)
 
@@ -60,20 +60,6 @@ def _hp_line(conn, campaign_id: int, investigator_id: int) -> int:
     r = conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND "
                      "field='hp'", (int(campaign_id), int(investigator_id))).fetchone()
     return int(r[0] or 0)
-
-
-def wake_refusal(conn, campaign_id: int, investigator_id: int, since: int, name: str) -> Optional[Msg]:
-    """Why an old Wakes up no longer applies, read at the press: the patient at 0 hit points, Dying,
-    Dead or Unconscious from 0 now, or hit since the heal its post was for (a later loss of hit points that stands)."""
-    p = CampaignService(conn)._participant(campaign_id, investigator_id)
-    if (p is None or p.hp is None or int(p.hp) <= 0
-            or {DEAD, DYING, UNCONSCIOUS_ZERO} & set(held(conn, campaign_id, investigator_id))):
-        return Msg("fx16c_wake_down", name=name)
-    hit = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id>? AND "
-                       f"field='hp' AND reverted_by_event_id IS NULL AND ((kind='{ek.HP_HIT}' AND old_value!='ignore') OR (kind='{ek.RESOURCE}' AND "
-                       "CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) LIMIT 1",
-                       (int(campaign_id), int(investigator_id), int(since))).fetchone()
-    return None if hit is None else Msg("fx16c_wake_hurt", name=name)
 
 
 class WakeView(QuestionView):

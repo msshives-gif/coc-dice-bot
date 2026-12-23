@@ -380,6 +380,9 @@ Links can outlive their subjects. An answered `damage.post` can matter after an 
 A stored question is a decision posted with buttons that must still work after a restart (see
 [restart](restart.md)).
 
+The `rejoin` question holds the join event and the condition the prompt is for. Its data names the action, the
+original question and its source event (a week's recovery post); a question answered `rejoin` was closed by a return.
+
 - **Kinds:** written by `cocbot/campaigns/questions.py::ask`, reached through
   `apps/discord_bot/posts/questions.py::Question.ask`. No CHECK: the full list is the set of `kind` arguments to `.ask(`
   calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/campaigns/campaign_confirmations.py`), `"damage." + kind`
@@ -399,7 +402,7 @@ A stored question is a decision posted with buttons that must still work after a
   `json_extract(snapshot,'$.data.group')` in `cocbot/campaigns/questions.py::party_group`), `data.users`,
   `data.version`, `data.seen`, `data.difficulty` (builds `diff_<difficulty>`), `data.key` and `data.result` of a
   `san.add` (its row is also the record of the one insane-talent draw per insanity:
-  `apps/discord_bot/play/sanity/insane_talent_draw.py::talent_receipt`) and `premises.hp`. `prompt` is the
+  `cocbot/campaigns/insanity_offers.py::talent_receipt`) and `premises.hp`. `prompt` is the
   posted text, stored as sent and never re-rendered.
 - **Dataclass fields:** `rebuild` and `rebuild_roll` re-create these classes with `Cls(**data[...])`, so their field names are stored:
   `cocbot/campaigns/party.py::Row` and `cocbot/campaigns/party.py::Readout`;

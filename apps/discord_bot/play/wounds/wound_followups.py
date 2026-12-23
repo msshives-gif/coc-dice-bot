@@ -19,12 +19,12 @@ from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, localize, render
-from cocbot.pulp import rules as R, judged
-from cocbot.pulp.conscious import why_not
+from cocbot.pulp import judged
+from cocbot.pulp.conscious import gone_in as conscious_gone_in
 from cocbot.pulp.psychic import stored
 from cocbot.pulp.states import (
     DEAD, DYING, held, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, con_failed, drop_unfit, unfit, dead_added,
-    dying_added,
+    dying_added, avoid_offered,
 )
 from cocbot.pulp.con_checks import dying_roll_outcome, con_owed, con_roll_due
 from cocbot.pulp.condition_text import unfit_line
@@ -218,21 +218,6 @@ def reason_gone_in(conn, campaign_id: int, investigator_id: int, name: str, hit:
     return None
 
 
-def conscious_gone_in(conn, campaign_id: Optional[int], investigator_id: Optional[int], name: str):
-    """Why a Stay conscious (Luck) button no longer applies for the hero now (a Msg; None: it does), read at the press
-    and again at Confirm. (p. 61): the spend answers a failed CON roll or being knocked out, so in a
-    campaign it applies while the hero holds an Unconscious mark or is kept awake by an earlier round
-    (cocbot.pulp.conscious), and not once they left the campaign or are marked Dead. On the personal sheet the bot
-    holds no marks: it always applies."""
-    if investigator_id is None or campaign_id is None:
-        return None
-    p = CampaignService(conn)._participant(campaign_id, investigator_id)
-    if p is None or p.status != "active":
-        return Msg("rs3_left", name=name)
-    why = why_not(conn, campaign_id, investigator_id)
-    return None if why is None else Msg(f"sw_w_conscious_{why}", name=name)
-
-
 async def drop_stale(interaction, view):
     """Remove an unfit mark only if it is still the one the question named."""
     cid, iid, lang = view.campaign_id, view.investigator_id, view.ctx.lang
@@ -362,9 +347,7 @@ class DyingView(PlayFollowupView):
 
 def _avoid_offered(db_path: str, campaign_id: int, investigator_id: int) -> bool:
     with get_conn(db_path) as conn:
-        svc = CampaignService(conn)
-        p = svc._participant(campaign_id, investigator_id)
-        return p is not None and R.avoid_death_eligible(p.luck) and svc.channel_rules(campaign_id)[1].pulp_avoid_death
+        return avoid_offered(conn, campaign_id, investigator_id)
 
 
 def dying_view(db_path: str, changes, lang: str, key: str) -> Optional["DyingView"]:

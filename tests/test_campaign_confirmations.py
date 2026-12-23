@@ -107,7 +107,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.assertEqual(self.values()[3], 20)
         self.assertIn("**Ada**: nothing (marked Dead)", press.followup.calls[0][0][0])
 
-    def test_rejoin_leaves_the_dying_roll_to_the_typed_check(self):
+    def test_typed_dying_roll_supersedes_the_rejoin_offer(self):
         from cocbot.campaigns.questions import keeper_waiting
         self.kadjust(hp="-12")
         self.kadjust(hp="-12")
@@ -117,9 +117,12 @@ class CampaignConfirmations(KeeperAdjustBase):
         join.client = self.bot
         self.arun(self.campaign_cog.join.callback(self.campaign_cog, join, "Ada"))
         self.assertIn("Dying", join.followup.calls[0][0][0])
-        self.assertIsNone(join.followup.calls[0][1].get("view"))
+        offer = join.followup.calls[0][1]["view"].children[0]
         play.feed(4, 2)
         self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "CON"))
+        late = play.it(KEEPER, TABLE)
+        self.arun(offer.callback(late))
+        self.assertIn("newer prompt", play.text_of(late.response.calls[0]))
         self.assertEqual([w.kind for w in keeper_waiting(self.reader, self.cid, keeper=KEEPER)], ["con.dying"])
 
     def test_deny_does_not_follow_a_replacement_request(self):

@@ -55,6 +55,14 @@ class MythosResult:
     pulp: bool = False
 
 
+def next_gain(conn: sqlite3.Connection, investigator_id: int) -> int:
+    """What the next award gives: more for the hero's first one that was not given back (p. 164)."""
+    before = conn.execute("SELECT COUNT(*) FROM campaign_events m WHERE m.kind=? AND m.investigator_id=? AND NOT "
+                          "EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND b.ref_id=m.event_id)",
+                          (MYTHOS, int(investigator_id), MYTHOS_BACK)).fetchone()[0]
+    return MYTHOS_LATER if before else MYTHOS_FIRST
+
+
 def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanity_event: int) -> MythosResult:
     """"The Mythos caused it", pressed by a Keeper or assistant: once per insanity."""
     svc = CampaignService(conn)
@@ -81,10 +89,7 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
             raise InvalidState(why)
         if same_loss_gain(conn, int(insanity_event)):       # one horror, one Mythos gain
             raise InvalidState(Msg("sw_s_mythos_same_loss", name=inv.name))
-        before = conn.execute("SELECT COUNT(*) FROM campaign_events m WHERE m.kind=? AND m.investigator_id=? AND NOT "
-                              "EXISTS (SELECT 1 FROM campaign_events b WHERE b.kind=? AND b.ref_id=m.event_id)",
-                              (MYTHOS, iid, MYTHOS_BACK)).fetchone()[0]
-        gain = MYTHOS_FIRST if not before else MYTHOS_LATER
+        gain = next_gain(conn, iid)
         cm_old = int(inv.skills.get(CTHULHU_MYTHOS, 0) or 0)
         cm_new = min(99, cm_old + gain)
         max_old, san_old = inv.derived().san_max, inv.san
@@ -104,7 +109,7 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
                                      int(lowered), True).held
         # Cthulhu Mythos now above Sanity
         H.check(svc, campaign_id, iid, actor_id, source=gain_event)
-    return MythosResult(inv.name, gain, not before, cm_old, cm_new, int(max_old), int(max_new), san_old, fresh.san,
+    return MythosResult(inv.name, gain, gain == MYTHOS_FIRST, cm_old, cm_new, int(max_old), int(max_new), san_old, fresh.san,
                         permanent, svc.channel_rules(campaign_id)[1].ruleset == "pulp")
 
 

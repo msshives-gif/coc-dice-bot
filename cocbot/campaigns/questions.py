@@ -392,6 +392,8 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
     repeats = set()
     latest = {}
     for q in rows:
+        if q["kind"] == "rejoin":
+            continue  # Only the reissued question awaits an answer.
         try:
             check_subject(conn, q)
         except InvalidState:
@@ -526,6 +528,9 @@ def check_subject(conn, q):
         row = conn.execute("SELECT status FROM campaigns WHERE campaign_id=?", (q["campaign_id"],)).fetchone()
         if not row or row[0] != "active":
             raise InvalidState(Msg("not_in_campaign"))
+    if q["kind"] == "rejoin":
+        from cocbot.campaigns.rejoin import validate
+        validate(conn, q)
     if q["bout_id"] is not None:
         from cocbot.campaigns.sanity_bouts import open_bout
         current = open_bout(conn, q["campaign_id"], q["investigator_id"])
@@ -627,6 +632,10 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
         if q and q["status"] == "stale" and q["answer"] == "campaign.end" and q["channel_id"] == str(channel):
             raise InvalidState(Msg("fxcc_ended"))
         if q and q["status"] == "stale" and allowed(tx, q, actor, channel):
+            if q["answer"] == "rejoin":
+                raise InvalidState(Msg("rejoin_closed"))
+            if q["kind"] == "rejoin" and q["answer"] == "expired":
+                raise InvalidState(Msg("rejoin_expired"))
             # Explain a still-invalid premise on another copy without reopening the row.
             check(tx, q, selected, answer=answer)
         if q and q["status"] == "withdrawn" and q["kind"].startswith(("keeper.", "sheet.")):

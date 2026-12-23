@@ -19,6 +19,7 @@ from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, render
 from cocbot.pulp import judged, states as S, states_std as S7
 from cocbot.pulp.states import con_failed as pulp_failure
+from cocbot.pulp.states_std import con_due
 from cocbot.rolls.outcome import outcome
 from cocbot.ui.wound_text import state_lines
 
@@ -83,11 +84,6 @@ def _above_zero(db_path: str, campaign_id: int, investigator_id: int) -> bool:
     with get_conn(db_path) as conn:
         p = CampaignService(conn)._participant(campaign_id, investigator_id)
     return p is not None and p.hp is not None and int(p.hp) > 0
-
-
-def con_due(h) -> bool:
-    """A Major Wound's CON roll is due: marked, and not already unconscious, dying or dead."""
-    return S.MAJOR_WOUND in h and not ({S.UNCONSCIOUS_CON, S.UNCONSCIOUS_ZERO, S.DYING, S.DEAD, S.STABILISED} & set(h))
 
 
 class MajorConView(PlayFollowupView):

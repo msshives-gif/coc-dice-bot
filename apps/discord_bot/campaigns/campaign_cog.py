@@ -10,7 +10,7 @@ from apps.discord_bot.campaigns.campaign_confirmations import confirm_leave, pre
 from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, CampaignCogBase, resolve_campaign
 from engine.discord import announcer, replies
 from engine.discord.channels import gm_mention
-from engine.discord.post_views import announce
+from apps.discord_bot.campaigns.rejoin import announce_join
 from cocbot.campaigns.membership import ROLE_KEEPER, Campaign, ROLE_ASSISTANT, ROLE_PLAYER
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
@@ -23,7 +23,7 @@ from engine.table.console_text import mention
 from engine.text.variant_text import notes_text, variant_name
 
 
-def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, lang: str) -> Tuple[str, str]:
+def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, lang: str) -> Tuple[str, str, tuple]:
     """What `/campaign join` does with one investigator (also the Join button at Finish): joins or
     sends the request, as the campaign is set up; returns the reply and the public line for the campaign's channel
     naming the Keeper. The service's refusals are raised."""
@@ -52,7 +52,7 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
                                                                 "cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]   # join notes, marks included: the table hears them too
     if package:
         post += "\n" + notes_text(package, lang)
-    return text, post
+    return text, post, svc.last_rejoin
 
 
 def campaign_to_leave(svc: CampaignService, user_id: object, channel_id: Optional[object], ref: Optional[str]) -> Campaign:
@@ -165,13 +165,13 @@ class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Cam
                         raise NotFound(Msg("camp_info_none"))
                     cid = here.id
                 inv = InvestigatorService(conn).find(interaction.user.id, investigator)
-            text, post = press(ctx, interaction, cid, "join",
+            text, post, offers = press(ctx, interaction, cid, "join",
                                lambda tx: join_action(tx, interaction.user.id, cid, inv.id, ctx.lang), hero=inv.id)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
         await replies.private(interaction, text)
-        await announce(interaction, self.db_path, cid, post, ctx.lang)          # the Keeper is told
+        await announce_join(interaction, ctx, cid, post, offers)
 
     @join.autocomplete("investigator")
     async def _join_investigator(self, interaction: discord.Interaction, current: str):

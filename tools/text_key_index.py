@@ -190,6 +190,7 @@ WHAT: dict[str, str] = {
     "qa": "`/adjust` quick changes",
     "rd": "`/roll` dice expressions",
     "reconcile": "creation: hand-entered values to convert or discard",
+    "rejoin": "a return to the same campaign: what was left out, and a wound prompt asked again",
     "rep": "`/report` bug reports and the reports script",
     "hint": "one-line hints under form fields (shown when the field is wrapped in a Label)",
     "opposed": "opposed rolls after a restart: recovered controls and their refusals",

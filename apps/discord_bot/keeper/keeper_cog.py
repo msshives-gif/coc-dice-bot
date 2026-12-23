@@ -24,6 +24,7 @@ from cocbot.campaigns.keeper_sheet import keeper_change
 from cocbot.campaigns.lifecycle import rename as rename_campaign, check_end
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER, Campaign
+from apps.discord_bot.campaigns.rejoin import announce_join
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, NotFound
 from engine.storage.channel_links import linked_channel, thread_parent
@@ -83,9 +84,9 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
                 status = svc.invite(interaction.user.id, camp.id, user.id)
                 inv = pending.get(str(user.id))
                 notes = svc.join_warnings(camp.id, inv) if status == "active" and inv is not None else ()
-                return status, inv, notes
+                return status, inv, notes, svc.last_rejoin
 
-            status, inv, notes = press(ctx, interaction, camp.id, "invite", invite_player, target=user.id)
+            status, inv, notes, offers = press(ctx, interaction, camp.id, "invite", invite_player, target=user.id)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
@@ -106,7 +107,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
             low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]
             if low:
                 post += "\n" + notes_text(low, ctx.lang)
-        await announce(interaction, self.db_path, camp.id, post, ctx.lang)
+        await announce_join(interaction, ctx, camp.id, post, offers)
 
     @announcer.command(name="remove", description="Remove a player from a campaign")
     @app_commands.describe(user="Player to remove", reason="Reason (kept in the campaign history)",

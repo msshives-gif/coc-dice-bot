@@ -10,7 +10,7 @@ from apps.discord_bot.keeper.console_history import render_history
 from apps.discord_bot.keeper.keeper_views import ask_confirmation, render_detail
 from apps.discord_bot.keeper.console_panels import ROSTER_COLOR, with_waiting, campaigns, show, panel_text
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
-from engine.discord.post_views import announce
+from apps.discord_bot.campaigns.rejoin import announce_join
 from apps.discord_bot.posts.questions import Question
 from cocbot.campaigns.questions import keeper_waiting
 from cocbot.campaigns.records import RESOURCES, resource_max, resource_value
@@ -146,9 +146,9 @@ class RequestView(Question, OwnedView):
                     raise InvalidState(Msg("un_request_changed"))
                 svc.approve(interaction.user.id, self.campaign_id, self.user_id)
                 notes = svc.join_warnings(self.campaign_id, inv) if inv is not None else ()
-                return inv, notes, svc._campaign(self.campaign_id)
+                return inv, notes, svc._campaign(self.campaign_id), svc.last_rejoin
 
-            inv, notes, camp = press(self.ctx, interaction, self.campaign_id, "approve", approve,
+            inv, notes, camp, offers = press(self.ctx, interaction, self.campaign_id, "approve", approve,
                                      target=self.user_id, question=self, answer="approve")
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
@@ -162,7 +162,7 @@ class RequestView(Question, OwnedView):
         low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note")]
         if low:
             post += "\n" + notes_text(low, self.ctx.lang)
-        await announce(interaction, self.ctx.db_path, self.campaign_id, post, self.ctx.lang)
+        await announce_join(interaction, self.ctx, self.campaign_id, post, offers)
 
     async def _deny(self, interaction: discord.Interaction) -> None:
         def action():

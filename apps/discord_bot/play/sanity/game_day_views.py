@@ -12,7 +12,7 @@ from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns import sanity_day as SD
-from cocbot.campaigns.self_help import phase_event
+from cocbot.campaigns.insanity_offers import can_recover, last_removal, recovery_open, recovery_period
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
@@ -20,21 +20,6 @@ from engine.storage.channel_links import in_thread
 from engine.text.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from engine.table.console_text import mention
-
-
-def _period(conn, campaign_id, kind):
-    return (phase_event(conn, campaign_id) if kind == SD.INDEFINITE
-            else SD.current_day(conn, campaign_id)[0])
-
-
-def _last_removal(conn, mark):
-    # Revert restores the same condition id. A button drawn before the removal stays spent.
-    return conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE campaign_id=? "
-                        f"AND kind='{ek.CONDITION_REMOVE}' AND ref_id=?", (mark.campaign_id, mark.id)).fetchone()[0]
-
-
-def _can_recover(entry):
-    return entry.investigator.san != 0 and not any(m.bot_key == SD.PERMANENT for m in entry.conditions)
 
 
 class RecoveryOffers(QuestionView):
@@ -64,9 +49,9 @@ class RecoveryOffers(QuestionView):
                     entry = svc.entry(actor, cid, mark.investigator_id)
                     # Treatment may have shortened this very mark since the post.
                     here = svc.campaign_for_channel(interaction.channel_id)
-                    if (not here or here.id != cid or not _can_recover(entry) or mark not in entry.conditions
-                            or removed != _last_removal(conn, mark)
-                            or period != _period(conn, cid, mark.bot_key)):
+                    if (not here or here.id != cid or mark not in entry.conditions
+                            or not recovery_open(conn, cid, entry.investigator, entry.conditions, mark.id,
+                                                 mark.bot_key, period, removed)):
                         raise InvalidState(Msg("fx18z_stale"))
                     svc.remove_condition(actor, cid, mark.id)
                     remaining = [m.shown(ctx.lang) for m in entry.conditions
@@ -82,9 +67,10 @@ class RecoveryOffers(QuestionView):
 
 def recovery_offers(conn, ctx, campaign_id, kind=SD.TEMPORARY):
     roster = CampaignService(conn).roster(ctx.owner_id, campaign_id)
-    rows = [(e.investigator.name, m, _last_removal(conn, m)) for e in roster if _can_recover(e)
+    rows = [(e.investigator.name, m, last_removal(conn, campaign_id, m.id)) for e in roster
+            if can_recover(e.investigator, e.conditions)
             for m in e.conditions if m.bot_key == kind]
-    period = _period(conn, campaign_id, kind)
+    period = recovery_period(conn, campaign_id, kind)
     code = "fx18z_sleep" if kind == SD.TEMPORARY else "fx18z_phase"
     if kind == SD.INDEFINITE and CampaignService(conn).channel_rules(campaign_id)[1].ruleset == PULP:
         code = "tr2_phase_pulp"

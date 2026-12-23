@@ -128,3 +128,36 @@ def fall(svc, campaign_id: int, investigator_id: int, actor_id: object):
 
 
 __all__ = ["FALL", "LIFT", "already_back", "fall", "lift", "live_lift", "why_not"]
+
+
+def gone_in(conn, campaign_id: Optional[int], investigator_id: Optional[int], name: str):
+    """Why a Stay conscious (Luck) button no longer applies for the hero now (a Msg; None: it does), read at the press
+    and again at Confirm. (p. 61): the spend answers a failed CON roll or being knocked out, so in a
+    campaign it applies while the hero holds an Unconscious mark or is kept awake by an earlier round, and not
+    once they left the campaign or are marked Dead. On the personal sheet the bot holds no marks: it always applies."""
+    from cocbot.campaigns.service import CampaignService
+    from engine.text.i18n import Msg
+    if investigator_id is None or campaign_id is None:
+        return None
+    p = CampaignService(conn)._participant(campaign_id, investigator_id)
+    if p is None or p.status != "active":
+        return Msg("rs3_left", name=name)
+    why = why_not(conn, campaign_id, investigator_id)
+    return None if why is None else Msg(f"sw_w_conscious_{why}", name=name)
+
+
+def wake_refusal(conn, campaign_id: int, investigator_id: int, since: int, name: str):
+    """Why an old Wakes up no longer applies, read at the press: the patient at 0 hit points, Dying,
+    Dead or Unconscious from 0 now, or hit since the heal its post was for (a later loss of hit points that stands)."""
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_ZERO, held
+    from engine.text.i18n import Msg
+    p = CampaignService(conn)._participant(campaign_id, investigator_id)
+    if (p is None or p.hp is None or int(p.hp) <= 0
+            or {DEAD, DYING, UNCONSCIOUS_ZERO} & set(held(conn, campaign_id, investigator_id))):
+        return Msg("fx16c_wake_down", name=name)
+    hit = conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND investigator_id=? AND event_id>? AND "
+                       f"field='hp' AND reverted_by_event_id IS NULL AND ((kind='{ek.HP_HIT}' AND old_value!='ignore') OR (kind='{ek.RESOURCE}' AND "
+                       "CAST(new_value AS INTEGER) < CAST(old_value AS INTEGER))) LIMIT 1",
+                       (int(campaign_id), int(investigator_id), int(since))).fetchone()
+    return None if hit is None else Msg("fx16c_wake_hurt", name=name)

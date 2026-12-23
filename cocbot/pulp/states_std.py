@@ -219,6 +219,11 @@ def reconcile(svc, campaign_id: int, investigator_id: int, hp: Optional[int], ac
     return tuple(w.out)
 
 
+def con_due(h) -> bool:
+    """A Major Wound's CON roll is due: marked, and not already unconscious, dying or dead."""
+    return S.MAJOR_WOUND in h and not ({S.UNCONSCIOUS_CON, S.UNCONSCIOUS_ZERO, S.DYING, S.DEAD, S.STABILISED} & set(h))
+
+
 def major_con_owed(conn, campaign_id: int, investigator_id: int) -> Optional[int]:
     """(Keeper Rulebook p. 120): the hit (its campaign event; 0 when unknown) whose Major Wound's CON roll is
     still owed: the Major Wound is held and no CON roll has been judged for it since it was marked. None: none owed.

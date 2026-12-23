@@ -123,7 +123,7 @@ answers and records the outcome in `engine/storage/questions.py`.
 
 ### Question kinds
 
-Every kind the code asks, 94 of them. "Asked in" is where `ask` is called with that kind; "Rebuilt as" is what
+"Asked in" is where `ask` is called with that kind. "Rebuilt as" is what
 `apps/discord_bot/recovery/question_recovery.py::rebuild` builds for it. The final branches for treatment,
 roll actions, opposed checks and damage live in `apps/discord_bot/recovery/roll_question_recovery.py::rebuild_roll`.
 Five prefixes are built at run time, so a search for the
@@ -150,6 +150,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `sheet.roll` | the sheet editor's Roll button | opener | `apps/discord_bot/sheet/editor_views.py::EditorView` | `apps/discord_bot/sheet/editor_views.py::EditorView` |
 | `join.offer` | join a campaign with this investigator | opener | `apps/discord_bot/campaigns/join_views.py::JoinOfferView` | the same class |
 | `join` | the Keeper approves or refuses a join request | opener_keeper | `apps/discord_bot/keeper/roster_views.py::RequestView` | the same class |
+| `rejoin` | ask a wound prompt again after a return | keeper | `cocbot/campaigns/rejoin.py::offers` | `apps/discord_bot/campaigns/rejoin.py::ApplyView` |
 | `console` | a Console confirmation before its write | opener_keeper, or opener outside a campaign | `apps/discord_bot/keeper/keeper_views.py::ask_confirmation` | `apps/discord_bot/recovery/console_recovery.py::restore_console` |
 | `keeper.adjust` | the Console's Adjust form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::AdjustModal` | the same form |
 | `keeper.change` | the Console's Change sheet form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ChangeModal` | the same form, once it has been seen |

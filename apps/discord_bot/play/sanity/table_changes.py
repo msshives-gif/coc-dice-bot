@@ -29,17 +29,11 @@ from engine.storage.one_tx import one_tx
 from cocbot.rulesets import PULP
 from cocbot.ui.quick_adjust_text import change_line, result_text, format_hit
 from engine.text.post_text import escape_markdown
+from cocbot.pulp.table_effects import battered_to
 
 
 def _pow_line(old: int, new: int, lang: str) -> str:
     return "• " + render("nt_pow_line", lang, old=old, new=new, diff=f"{new - old:+d}")
-
-
-def battered_to(halve_from: Optional[int], now: int) -> int:
-    """(Pulp Cthulhu p. 76, Keeper Rulebook p. 159): the hit points Battered brings the investigator down
-    to: half (rounded down) at onset or, without history, at the bout roll, never below 1
-    (ours: the books are silent on a halving that would reach 0, and it is not a hit)."""
-    return max(1, TE.halved(int(now if halve_from is None else halve_from)))
 
 
 def _insanity_gone(conn, target: Target, insanity: Optional[int]) -> bool:

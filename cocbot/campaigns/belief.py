@@ -121,6 +121,19 @@ def _can_reduce(conn, source, iid):
     return False
 
 
+def _cost(conn, cid, inv, event=None):
+    """(Cthulhu Mythos, the Sanity belief costs, whether Mythos Hardened halved it), at the encounter when given."""
+    mythos = int(inv.skills.get("cthulhu_mythos", 0))
+    if event is not None:
+        mythos = sanity_mythos.mythos_at(conn, inv.id, event, mythos)
+    return (mythos, *hardened.halved_loss(conn, cid, inv.id, mythos, before=event))
+
+
+def encounter_cost(conn, cid, inv, event):
+    """The Sanity this encounter's belief would take from the hero now."""
+    return min(inv.san or 0, _cost(conn, cid, inv, event)[1])
+
+
 def price(conn, actor, iid, channel, *, encounter: Optional[SD.News] = None) -> Price:
     cid = playing_campaign_id(conn, iid)
     svc = CampaignService(conn)
@@ -136,10 +149,8 @@ def price(conn, actor, iid, channel, *, encounter: Optional[SD.News] = None) -> 
         inv = InvestigatorService(conn).get(actor, iid, include_archived=False)
     if inv.status != STATUS_READY or inv.believer:
         raise InvalidState(Msg("fx17c3_stale"))
-    mythos = sheet = int(inv.skills.get("cthulhu_mythos", 0))
-    if encounter is not None:
-        mythos = sanity_mythos.mythos_at(conn, iid, encounter.event_id, sheet)
-    cost, halved = hardened.halved_loss(conn, cid, iid, mythos, before=encounter.event_id if encounter else None)
+    mythos, cost, halved = _cost(conn, cid, inv, encounter.event_id if encounter else None)
+    sheet = int(inv.skills.get("cthulhu_mythos", 0))
     return Price(cid, inv.rev, inv.name, mythos, halved, inv.san, max(0, inv.san - cost), sheet)
 
 

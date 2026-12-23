@@ -77,6 +77,17 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 return None, None
             keys = [int(parts[1])]
             linked = store.get(conn, keys[0])
+            if linked and linked["kind"] == "rejoin" and linked["channel_id"] == str(channel):
+                if not store.allowed(conn, linked, user, channel):
+                    return None, render("nt_keeper_only", lang)
+                if linked["status"] != "open":
+                    code = {"rejoin": "rejoin_closed", "expired": "rejoin_expired"}.get(linked["answer"], "nb_used")
+                    if linked["status"] == "stale" and code == "nb_used":
+                        try:                    # refused before the restart: the same reason, read again
+                            store.check_subject(conn, linked)
+                        except CharacterError as exc:
+                            return None, localize(exc.args[0], lang)
+                    return None, render(code, lang)
             if linked and linked["kind"] == "psychic.pay" and linked["status"] == "open":
                 # Entering an amount answers the form. A failed redraw can leave the original Pay button.
                 pending = conn.execute(
@@ -311,6 +322,9 @@ def resume(db, q, lang, callback):
 
 def rebuild(conn, db_path, q, lang):
     kind = q["kind"]
+    if kind == "rejoin":
+        from apps.discord_bot.campaigns.rejoin import ApplyView
+        return ApplyView(db_path, lang, [q])
     data = q["snapshot"]["data"]
     cid, iid = q["campaign_id"], q["investigator_id"]
     ctx = Ctx(db_path, int(q["user_id"] or 0), data.get("guild") if isinstance(data, dict) else None,

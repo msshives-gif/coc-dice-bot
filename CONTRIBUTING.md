@@ -34,6 +34,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 
 | Moment | Rules and storage | Discord |
 |---|---|---|
+| Returning to a campaign | `cocbot/campaigns/rejoin.py` | `apps/discord_bot/campaigns/rejoin.py` |
 | Writing for a game that uses the shared journal | Use `engine/table/actions.py::run` for the transaction, `engine/table/records.py` for inputs and outcomes, `engine/table/confirmation.py` for confirmation IDs, `engine/table/contracts.py` for game callbacks and `engine/table/journal.py` for test and event writes. | — |
 | Reading tests and contests | `engine/table/results.py` evaluates histories, checks comparisons and selects offers for a viewer. | — |
 | Writing a set of checks | `engine/table/test_sets.py::run_set` groups readings, payments and contests. `cocbot/rolls/service.py` supplies eligibility and result callbacks. | — |
@@ -255,6 +256,7 @@ These apply to new code. Existing names are not renamed wholesale.
 - **Discord package order.** Import from the same package or an earlier one in `tools/packages.py`.
   For an exception, import only the names needed as the first statement of the function or branch
   that needs it. Record the reason below. The list matches `tools/layers_allowed.txt`.
+  - `campaigns.rejoin -> discord.play` asks a returning investigator's play questions again.
   - `creation.arrange_views -> discord.sheet` returns to the editor on Save or Back.
   - `creation.campaign_choice_views -> discord.sheet` returns to the editor on Back, including when Pulp options no longer apply.
   - `creation.characteristic_methods -> discord.sheet` redraws the editor after preview, Save or Back.

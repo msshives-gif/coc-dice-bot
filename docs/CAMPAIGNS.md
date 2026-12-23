@@ -2,6 +2,16 @@
 
 Campaigns carry play: rolls with the campaign's rules, Luck spending, combat and wounds in both rulesets, Sanity over a game day, improvement and the development phase (sections 3 and 7; docs/ROLLS.md; docs/PULP.md). Section 1 records what existed when campaigns were designed.
 
+**Returning.** When an investigator returns to the same campaign, the public join post names what the earlier
+stay left open and is not in force now. A wound prompt that still applies (a dying, hourly or Major Wound CON roll,
+Avoid death, Stay conscious, waking, a week's recovery roll, a ruling on failed treatment) gets a button: a Keeper's
+press posts the prompt again, and the usual player or Keeper answers it. Everything else is a line saying what the
+Keeper does by hand: the Sanity lost earlier that game day (with the day's starting score and its fifth), a running
+bout, the bout, Mythos and insane talent choices, a drawn talent not yet added, a Battered result, an INT roll that
+only its button can still make, recovery and belief offers, and old rulings at 0 HP. The old questions behind those
+lines are closed, so the waiting list does not show them. A later departure, or the channel's link to another
+campaign, ends the buttons on that post.
+
 ## 1. What exists today (inspected before designing)
 
 * Investigators belong to a Discord user (`investigators.owner_user_id`) and hold their data: characteristics, skills, and current HP/MP/SAN/Luck (`hp_current`, `mp_current`, `san_current`, `luck`; stored as numbers from the end of character creation).

@@ -2584,3 +2584,14 @@ Other limits:
   cannot check cheaply, and the file is built a moment after the report is saved; an issue link whose own query is
   very long is logged as on and never fits the reply; nobody has yet seen a private reply with a file, the wrapped
   form fields or the field hints in a real Discord client.
+- a return to the same campaign (docs/CAMPAIGNS.md, "Returning") asks a wound prompt again only by a Keeper's press,
+  and applies nothing on the Sanity side: the day's earlier losses, a running bout, the bout, Mythos and insane talent
+  choices, a drawn talent's Add, recovery and belief offers and a Battered result are named on the join post with what
+  the Keeper does by hand. Where no command does exactly that, the line gives the figure alone: Battered is not a hit,
+  while `/keeper adjust` checks a loss for wounds and CON rolls and counts a Sanity loss (belief's cost too) as a new
+  shock. A Mythos award added with `/keeper change` is not counted as the hero's first, so the next press gives the
+  first award again and the Keeper takes the difference off (Sanity that the lowered maximum cut stays cut). A bout
+  rolled by hand after a return reads its insanity as begun at the return, so the join post gives the hit points for a
+  Battered result. An insanity set by a loss kept private can be named with a talent roll its post never offered. A mark is paired with the one the hero carries now by its kind, so after a detour through
+  another campaign a lookalike set there counts as the same mark; a treatment ruling asked again posts the same lines
+  in two messages where the original made one.

@@ -76,6 +76,13 @@ def halved(value: int) -> int:
     return value // 2
 
 
+def battered_to(halve_from: Optional[int], now: int) -> int:
+    """(Pulp Cthulhu p. 76, Keeper Rulebook p. 159): the hit points Battered brings the investigator down
+    to: half (rounded down) at onset or, without history, at the bout roll, never below 1
+    (ours: the books are silent on a halving that would reach 0, and it is not a hit)."""
+    return max(1, halved(int(now if halve_from is None else halve_from)))
+
+
 def duration(entry: "data.TableEntry", rolled: Sequence[RolledDice]) -> Optional[RolledDice]:
     cond = entry.condition
     if cond is None or not cond.dice:

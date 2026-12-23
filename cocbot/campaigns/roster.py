@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
@@ -219,6 +220,8 @@ class CampaignRoster(Membership):
     def _activate(self, campaign_id: int, user_id: object, inv: Investigator, actor_id: object) -> None:
         """Create or reactivate the participation (the values stay the investigator's own: nothing is copied)."""
         campaigns.activate(self.conn, campaign_id, inv.id, user_id)
+        from cocbot.campaigns import rejoin
+        previous = self._rejoin(rejoin.previous_stay, campaign_id, inv.id)
         # skills over the campaign's cap on starting skills, kept with the join in the campaign history
         # (a direct join by an invited player tells the Keeper nothing else); its English text, like a reason
         # composed to fit the reason's length: as many names as fit, then how many more (over_cap_list)
@@ -247,6 +250,16 @@ class CampaignRoster(Membership):
         self.last_arrival = carried.arrive(self, campaign_id, inv.id, actor_id, join_event)
         from cocbot.campaigns import hardened      # Cthulhu Mythos already above Sanity at the join
         self.last_join_hardened = inv.id if hardened.check(self, campaign_id, inv.id, actor_id) else None
+        self.last_rejoin = self._rejoin(rejoin.offers, campaign_id, inv, actor_id, join_event, previous) or ()
+
+    def _rejoin(self, step, *args):
+        """The return's warning is an extra: should it fail, the join stands without it (its writes undone)."""
+        try:
+            with one_tx(self.conn):
+                return step(self, *args)
+        except Exception:
+            logging.getLogger(__name__).exception("rejoin warning skipped")
+            return None
 
     def pending(self, actor_id: object, campaign_id: int) -> List[Tuple[Member, Optional[Investigator]]]:
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
@@ -517,6 +530,7 @@ class CampaignRoster(Membership):
                       self._clean_reason(reason), ref_id=int(condition_id))
 
     last_states: tuple = ()     # the states the last adjust, revert or Pulp HP change set or removed
+    last_rejoin: tuple = ()
     last_join_hardened: Optional[int] = None    # the investigator the last join marked Mythos Hardened
     last_arrival = None         # what the last join set from the marks carried (carried.Arrival)
 

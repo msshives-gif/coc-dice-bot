@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Optional
 
 import discord
 
@@ -16,90 +15,33 @@ from apps.discord_bot.posts.questions import Question, QuestionView
 
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import FIRST_AID_FATAL as FATAL_EVENT
+from cocbot.campaigns.fatal_treatment import (
+    fatal_due, fatal_kind, fatal_patients, fatal_result, first_aid_roll, offer_fatal,
+)
 from cocbot.campaigns.questions import finish
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
-from cocbot.campaigns.standing import refusal, pulp_changed, require_pulp
+from cocbot.campaigns.standing import pulp_changed, require_pulp
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, render
 from engine.storage.one_tx import one_tx
-from cocbot.pulp.roll_actions import HEAL_SKILLS, heal_roll
-from cocbot.pulp.states import DEAD, DYING, STABILISED, held, fatal_ruling
-from cocbot.rolls.combined import as_skill
-from cocbot.rolls.outcome import outcome
+from cocbot.pulp.roll_actions import HEAL_SKILLS
+from cocbot.pulp.states import fatal_ruling
 from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP
 from cocbot.ui.wound_text import state_lines
-
-
-def first_aid_roll(roll):
-    """The roll as the fatal choice reads it: First Aid's own fumble first, else First Aid and the verdict
-    agreeing (cocbot.rolls.combined.as_skill)."""
-    fumbled = as_skill(roll, ("first_aid",), fumble=True)
-    if fumbled is not None and outcome(fumbled).fumble:
-        return fumbled
-    return as_skill(roll, ("first_aid",))
-
-
-def fatal_kind(roll) -> Optional[str]:
-    """Keep Pulp First Aid's own fumble rule. Otherwise only a failed push qualifies."""
-    if (roll is None or roll.campaign_id is None or roll.luck_scope != "campaign" or roll.replaced_by is not None):
-        return None
-    aid = first_aid_roll(roll) if roll.rules.ruleset == PULP else None
-    if aid is not None and outcome(aid).fumble:
-        return "fumble"
-    if roll.attempt != "pushed":
-        return None
-    skill = heal_roll(roll)
-    if skill is None or outcome(skill).passed:
-        return None
-    return "push" if aid is not None else skill.subject_key
-
-
-def _fatal_result(conn, roll):
-    kinds = (FATAL_EVENT, ek.FIRST_AID_DIED, ek.FIRST_AID_SPARED)
-    marks = ",".join("?" for _ in kinds)
-    return conn.execute(f"SELECT kind, new_value FROM campaign_events WHERE kind IN ({marks}) AND ref_id=? "
-                        "AND reverted_by_event_id IS NULL", (*kinds, roll.id)).fetchone()
-
-
-def _fatal_patients(conn, roll):
-    """One specific wound mark per patient. Standard First Aid leaves a temporary HP until Medicine."""
-    svc = CampaignService(conn)
-    cid = roll.campaign_id
-    here = svc.campaign_for_channel(roll.channel_id, parent_id=roll.thread_parent)
-    if (not here or here.id != cid or refusal(conn, cid, roll.investigator_id)
-            or svc.channel_rules(cid)[1].ruleset != roll.rules.ruleset):
-        return {}
-    people = {}
-    for p in svc.active_participants(cid):
-        marks = held(conn, cid, p.investigator_id)
-        if DEAD in marks:
-            continue
-        if DYING in marks and p.hp == 0:
-            mark = marks[DYING]
-        elif roll.rules.ruleset != PULP and STABILISED in marks and p.hp == 1:
-            mark = marks[STABILISED]
-        else:
-            continue
-        people[p.investigator_id] = (svc._view(p).name, mark)
-    return people
-
-
-def offer_fatal(conn, roll) -> bool:
-    return bool(fatal_kind(roll) and not _fatal_result(conn, roll) and _fatal_patients(conn, roll))
 
 
 def fatal_lines(conn, roll, lang: str):
     kind = fatal_kind(roll)
     if kind is None:
         return []
-    result = _fatal_result(conn, roll)
+    result = fatal_result(conn, roll)
     if result:
         code = f"sw_w_fa_fatal_done_{kind}" if result[0] == FATAL_EVENT else result[0]
         return [render(code, lang, name=result[1])]
-    if not _fatal_patients(conn, roll):
+    if not fatal_patients(conn, roll):
         return []
     if kind in HEAL_SKILLS:
         return [render("fx17c2_medical_offer", lang)]
@@ -118,7 +60,7 @@ async def press_fatal(parent, interaction: discord.Interaction, lang: str) -> No
         changed = kind and roll.rules.ruleset == PULP and pulp_changed(conn, roll.campaign_id)
         keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, user) in KEEPER_ROLES
         healer = roll is not None and roll.attempt == "pushed" and str(user) == str(roll.user_id)
-        people = _fatal_patients(conn, roll) if kind and not _fatal_result(conn, roll) else {}
+        people = fatal_patients(conn, roll) if kind and not fatal_result(conn, roll) else {}
     if not keeper and not healer:
         await replies.private(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
         return
@@ -164,11 +106,11 @@ class FatalPickView(Question, OwnedView):
     def _current(self, conn, iid):
         roll = RollService(conn)._get(self.roll_id)
         if (fatal_kind(roll) != self.kind or roll.campaign_id != self.campaign_id
-                or _fatal_result(conn, roll)):
+                or fatal_result(conn, roll)):
             raise InvalidState(Msg("sw_w_fa_fatal_none"))
         if roll.rules.ruleset == PULP:
             require_pulp(conn, roll.campaign_id)
-        patient = _fatal_patients(conn, roll).get(iid)
+        patient = fatal_patients(conn, roll).get(iid)
         if not patient or patient != self.people.get(iid):
             raise InvalidState(Msg("fx17c2_patient_changed"))
         return roll, patient
@@ -238,13 +180,12 @@ class FatalPickView(Question, OwnedView):
 def reopened_choice(ctx, roll_id, iid):
     """The original post may be gone. Give the restored patient's Keeper a fresh decision."""
     with get_conn(ctx.db_path) as db, one_tx(db) as conn:
-        roll = RollService(conn)._get(roll_id)
-        kind = fatal_kind(roll)
-        people = _fatal_patients(conn, roll) if kind and not _fatal_result(conn, roll) else {}
-        if iid not in people:
+        due = fatal_due(conn, roll_id, iid)
+        if not due:
             return None
+        roll, kind, patient = due
         _withdraw_fatal(conn, roll_id, ctx.owner_id, iid)
-        pick = FatalPickView(ctx, roll, {iid: people[iid]}, ctx.lang, ctx.owner_id, None, kind, False, reopened=True)
+        pick = FatalPickView(ctx, roll, {iid: patient}, ctx.lang, ctx.owner_id, None, kind, False, reopened=True)
         return FatalChoiceView(pick, iid, tx=conn)
 
 
