@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import logging
+from uuid import uuid4
+
+from cocbot.campaigns.journal import perform
 
 import discord
 
@@ -19,6 +22,12 @@ from engine.storage.connection import get_conn
 from engine.text.i18n import render
 from cocbot.rolls.improvement import ticks as held_ticks
 from engine.table.console_text import mention
+
+
+def press(ctx, interaction, cid, kind, writer, *, question=None, **kwargs):
+    return perform(ctx.db_path, getattr(interaction, "id", None) or uuid4(), interaction.user.id,
+                   getattr(interaction, "channel_id", ctx.channel_id), cid, kind, writer,
+                   question=question.question_id if question else None, **kwargs)
 
 
 async def _post_to(interaction: discord.Interaction, targets: list[str], text: str, lang: str) -> None:
@@ -49,8 +58,7 @@ async def _confirm_command(interaction: discord.Interaction, ctx: Ctx, prompt: s
 
     async def confirm(it: discord.Interaction) -> None:
         try:
-            with view.answering(it, kind):
-                text = action()
+            text = press(ctx, it, cid, kind, lambda tx: action(), target=target, question=view, answer=kind)
         except CharacterError as e:
             await replies.reply_error(it, e, ctx.db_path)
             return
@@ -122,12 +130,13 @@ async def confirm_end(interaction, ctx, camp, names):
     async def confirm(it: discord.Interaction) -> None:
         targets = post_channels(ctx.db_path, camp.id, getattr(it, "channel_id", None))   # before it is unlinked
         try:
-            with view.answering(it, "end") as conn:
+            def release(conn):
                 closed = closing(conn, camp.id)         # said in the end post
                 done, freed, _ = end_campaign(conn, it.user.id, camp.id)
                 from cocbot.campaigns.carried import end_lines
                 # Show what each investigator carries away.
-                carries = end_lines(conn, camp.id, ctx.lang)
+                return done, freed, closed, end_lines(conn, camp.id, ctx.lang)
+            done, freed, closed, carries = press(ctx, it, camp.id, "end", release, question=view, answer="end")
         except CharacterError as e:
             await replies.reply_error(it, e, ctx.db_path)
             return

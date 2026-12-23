@@ -43,14 +43,14 @@ from engine.text.preferences import language_from_locale
 from imbot.catalogue import ENGLISH
 from imbot.sheet import balance
 from imbot.rules import PROFILE
-from helpers import check_orphan_upgrade
+from helpers import check_orphan_upgrade, fixed_database_path
 
 
 check_orphan_upgrade(unittest.TestCase(), "INSERT INTO im_sheets(character_id,fate_total,fate_now) VALUES({},1,1)",
                      "im_sheets rowid=998 -> characters")
 with get_conn() as db:
     assert bootstrap(db) == ["001_im_sheet.sql", "002_preferences.sql", "010_journal.sql",
-                             "011_control_generation.sql", "012_active_characters.sql"]
+                             "011_control_generation.sql", "012_active_characters.sql", "013_campaigns.sql"]
     assert bootstrap(db) == []
     assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='investigators'").fetchone()
 with get_conn(root / "other.db") as db:
@@ -85,6 +85,7 @@ class Table(unittest.TestCase):
     def setUp(self):
         self.path = root / (self._testMethodName+".db")
         self.path.write_bytes((root / "main.db").read_bytes())
+        self.enterContext(fixed_database_path(self.path))
         self.tx = connect(self.path)
         self.addCleanup(self.tx.close)
         self.a = self.create(A, 38)

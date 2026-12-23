@@ -87,7 +87,7 @@ def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int],
 
 def load_skills(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, int]:
     rows = conn.execute(
-        "SELECT skill_key, value FROM investigator_skills WHERE investigator_id=? AND specialization=''",
+        "SELECT skill_key, value FROM investigator_skills WHERE investigator_id=? AND specialization='' ORDER BY skill_key",
         (investigator_id,),
     ).fetchall()
     return {r["skill_key"]: int(r["value"]) for r in rows}

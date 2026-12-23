@@ -31,6 +31,11 @@ class Migration:
     name: str
     path: Path
 
+    @property
+    def step(self) -> int:
+        """A shared migration can wait for the game migration that fills its tables."""
+        return GAME.schema.apply_with.get(self.version, self.version)
+
 
 def discover(directory: Path | None = None) -> List[Migration]:
     found: List[Migration] = []
@@ -46,7 +51,11 @@ def discover(directory: Path | None = None) -> List[Migration]:
             raise RuntimeError(f"Duplicate migration version {version}: {seen[version]} and {p.name}")
         seen[version] = p.name
         found.append(Migration(version=version, name=p.name, path=p))
-    return sorted(found, key=lambda m: m.version)
+    for version, partner in GAME.schema.apply_with.items():
+        if directory is None and (version >= partner or version not in seen or partner not in seen
+                                  or partner in GAME.schema.apply_with):
+            raise RuntimeError(f"Invalid migration pair {version} and {partner}")
+    return sorted(found, key=lambda m: (m.step, m.version))
 
 
 def check_database(conn: sqlite3.Connection) -> bool:
@@ -118,7 +127,7 @@ def migrate(
     initialized = check_database(conn)
     migrations = discover(directory)
     if through is not None:  # Import into a known historical layout before upgrading.
-        migrations = [m for m in migrations if m.version <= through]
+        migrations = [m for m in migrations if m.step <= through]
     if not migrations or migrations[0].version != 1 or migrations[0].name != GAME.first_migration:
         raise SystemExit(f"Missing first migration for {GAME.title}. Expected {GAME.first_migration}.")
     if initialized:
@@ -182,8 +191,17 @@ def _apply(conn, migrations, done, log):
                 [(m.version, m.name) for m in batch],
             )
             conn.commit()
-        except BaseException:
-            conn.rollback()
+        except BaseException as error:
+            # Older SQLite versions require literal RAISE messages. A batch can
+            # leave detailed diagnostics in a temporary table before it stops.
+            try:
+                if (isinstance(error, sqlite3.IntegrityError) and conn.in_transaction
+                        and conn.execute("SELECT 1 FROM sqlite_temp_master WHERE name='migration_errors'").fetchone()):
+                    messages = [message for message, in conn.execute("SELECT message FROM temp.migration_errors")]
+                    if messages:
+                        raise RuntimeError("\n".join(messages)) from None
+            finally:
+                conn.rollback()
             raise
         finally:
             conn.execute("PRAGMA foreign_keys = ON;")

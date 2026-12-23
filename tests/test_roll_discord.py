@@ -53,12 +53,12 @@ def _ada(conn):
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class RollDiscordTests(unittest.TestCase):
-    def setUp(self, *, in_memory=True):
+    def setUp(self, *, in_memory=True, seed=_ada):
         from apps.discord_bot.campaigns.campaign_cog import CampaignCog
         from apps.discord_bot.keeper.keeper_cog import KeeperCog
 
         from tests.helpers import prepared_db
-        self.db, self.ada_id = self.enterContext(prepared_db(_ada, in_memory=in_memory))
+        self.db, self.ada_id = self.enterContext(prepared_db(seed, in_memory=in_memory))
         self.loop = asyncio.new_event_loop()
         self.bot = GameBot(db_path=self.db)
         self.campaign_cog = CampaignCog(self.bot, self.db)

@@ -9,11 +9,13 @@ import sqlite3
 
 if __package__:
     from .handles import Handles
-    from .schema_coc import (ARCHIVE, EMPTY, HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
+    from .schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
+                             HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
                              ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 else:
     from handles import Handles
-    from schema_coc import (ARCHIVE, EMPTY, HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
+    from schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
+                            HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
                             ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 
 # Membership and condition times can affect ordering or a later roll.
@@ -60,6 +62,18 @@ def readonly(uri, r):
                        "owner_user_id AS owner, name, ruleset AS variant FROM main.investigators")
         if db.execute("SELECT 1 FROM pragma_table_info('rolls') WHERE name='sanity_loss_json'").fetchone():
             db.execute("CREATE TEMP VIEW coc_roll_details AS SELECT * FROM main.rolls")
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='campaigns'").fetchone():
+            # Derived facts call current membership, channel and settings readers.
+            # Keep the old rowids used for campaign and channel ordering.
+            db.execute("CREATE TEMP VIEW campaign_records AS SELECT * FROM main.campaigns")
+            db.execute("CREATE TEMP VIEW campaign_links AS SELECT rowid AS link_order, * FROM main.campaign_channels")
+            db.execute("CREATE TEMP VIEW campaign_people AS SELECT rowid AS rowid, campaign_id, user_id, role, "
+                       "status, invited_by, pending_investigator_id AS pending_character_id, updated_at "
+                       "FROM main.campaign_members")
+            db.execute("CREATE TEMP VIEW campaign_settings AS SELECT campaign_id, version, rules_json AS settings, "
+                       "created_by, created_at FROM main.campaign_rules")
+            db.execute("CREATE TEMP VIEW campaign_cast AS SELECT campaign_id, investigator_id AS character_id, "
+                       "user_id, status, joined_at, updated_at FROM main.campaign_investigators")
         db.execute("PRAGMA query_only=ON")
         db.set_authorizer(lambda op, *args: sqlite3.SQLITE_OK if op in
                           (sqlite3.SQLITE_READ, sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION,
@@ -99,7 +113,10 @@ def schema(db):
     declared = JOURNAL if "control_generation" in names else ARCHIVE
     details = bool(names.intersection(ROLL_DETAILS))
     if "coc_sheets" in names:
-        declared = SHEETS_WITH_DETAILS if details else SHEETS
+        if "campaign_records" in names:
+            declared = CAMPAIGNS_WITH_DETAILS if details else CAMPAIGNS
+        else:
+            declared = SHEETS_WITH_DETAILS if details else SHEETS
     elif details:
         declared = SEPARATE_DETAILS
     if names != declared.keys():
@@ -117,8 +134,10 @@ def schema(db):
     if details and [x[1] for x in db.execute("PRAGMA table_xinfo(coc_roll_details)")] != ROLL_COLUMNS:
         raise ValueError("wrong view columns on coc_roll_details")
     if "coc_sheets" in names:
-        for table, original, key in (("coc_sheets", "investigators", [0]),
-                                     ("active_characters", "active_investigators", [0, 1])):
+        views = [("coc_sheets", "investigators", [0]), ("active_characters", "active_investigators", [0, 1])]
+        if "campaign_records" in names:
+            views.extend((physical, old, key) for old, (physical, key, _) in CAMPAIGN_TABLES.items())
+        for table, original, key in views:
             if result[table][2] != key:
                 raise ValueError(f"wrong key on {table}")
             columns = JOURNAL[original][1].split()
@@ -168,8 +187,12 @@ def describe(db, inv, root, r):
                 source, column = table, col
                 if table == "coc_sheets" and col in IDENTITY:
                     source, column = "characters", IDENTITY[col]
-                if table == "active_characters" and col == "investigator_id":
+                if table in ("active_characters", "campaign_cast") and col == "investigator_id":
                     column = "character_id"
+                if table == "campaign_people" and col == "pending_investigator_id":
+                    column = "pending_character_id"
+                if table == "campaign_settings" and col == "rules_json":
+                    column = "settings"
                 inv.add("fact", group + "." + field_name(col), origin(root, source, column))
     for group, names in EXTRA.items():
         for key in names.split():
@@ -232,6 +255,38 @@ class Reader:
         self.history = {}
         self.hits = set()
 
+    def check_campaign(self, saved):
+        cid, actor, role, kind, ids, q = (saved.pop(k) for k in
+                                         ("campaign", "actor", "role", "action", "characters", "question"))
+        if (type(cid) is not int or not isinstance(actor, str) or not actor
+                or role not in (None, "keeper", "assistant", "player")
+                or kind not in ("campaign." + k for k in ("join", "approve", "invite", "leave", "remove", "end"))
+                or not isinstance(ids, list) or len(ids) != len(set(ids))
+                or any(type(i) is not int or i <= 0 for i in ids)
+                or (q is not None and type(q) is not int)):
+            raise ValueError("unexpected campaign receipt")
+        version = saved.pop("rules_version")
+        if type(version) is not int or version < 0:
+            raise ValueError("invalid campaign rules version")
+        if "receipts" in self.rows:
+            if version != max((r[1] for r in self.rows["campaign_settings"] if r[0] == cid), default=0):
+                raise ValueError("incorrect campaign rules version")
+            previous = next((r[2] for r in self.rows["campaign_people"]
+                             if r[:2] == (cid, actor) and r[3] == "active"), None)
+            if previous != role:
+                raise ValueError("incorrect actor role")
+            if q is not None:
+                state = "answered" if saved["status"] == "done" else "stale"
+                if not self.db.execute("SELECT 1 FROM questions WHERE question_id=? AND status=? AND answered_by=?",
+                                       (q, state, actor)).fetchone():
+                    raise ValueError("campaign receipt without closed question")
+        if saved.get("status") == "refused":
+            if (q is None or not isinstance(saved.get("why"), str)
+                    or saved != dict(status="refused", why=saved["why"], close_question=q)):
+                raise ValueError("invalid stale receipt")
+        elif saved != dict(status="done", tests=[], contests=[], events=[], made=dict(character=None, rows={}), redraw=[]):
+            raise ValueError("unexpected campaign outcome")
+
     def check_journal(self):
         """Check both halves independently, including identities with no sheet."""
         ids = dict(self.db.execute("SELECT character_id, revision FROM characters"))
@@ -241,9 +296,14 @@ class Reader:
         receipts = self.db.execute("SELECT * FROM receipts ORDER BY rowid").fetchall()
         old = self.rows.get("receipts", [])
         if receipts[:len(old)] != old:
-            raise ValueError("selection receipt changed")
+            raise ValueError("journal receipt changed")
         for request, outcome, created, confirmation in receipts[len(old):]:
             saved = json.loads(outcome)
+            if "campaign_records" in self.layout and "campaign" in saved:
+                if not request or type(created) is not int or confirmation is not None:
+                    raise ValueError("invalid campaign request")
+                self.check_campaign(saved)
+                continue
             tags = saved.get("redraw")
             if (not request or type(created) is not int or confirmation is not None
                     or not isinstance(tags, list) or len(tags) != 1 or not re.fullmatch(r"sheet:[1-9]\d*", tags[0])
@@ -282,6 +342,17 @@ class Reader:
             cursor = self.db.execute(query)
             cursor.row_factory = None
             data = cursor.fetchall()
+            if table == "campaign_links":
+                # The tape identifies links by channel. The extra column preserves the old rowid order.
+                order = {(r[1], r[2]): r[0] for r in data}
+                old = self.rows.get("link_order", {})
+                kept = order.keys() & old.keys()
+                if any(order[k] != old[k] for k in kept):
+                    raise ValueError("retained link moved")
+                if kept and any(order[k] <= max(old[j] for j in kept) for k in order.keys() - kept):
+                    raise ValueError("new link precedes a retained link")
+                self.rows["link_order"] = order
+                data = [r[1:] for r in data]
             if table == "rolls" and ROLL_DETAILS.keys() <= self.layout.keys():
                 data = roll_rows(self.db, columns, data)
                 columns = ROLL_COLUMNS

@@ -34,7 +34,7 @@ def campaign_ids(conn: sqlite3.Connection, inv) -> List[int]:
     iid = getattr(inv, "id", None)
     if iid is not None:
         ids += [int(r[0]) for r in conn.execute(
-            "SELECT campaign_id FROM campaign_investigators WHERE investigator_id=? AND status='active'", (int(iid),))]
+            "SELECT campaign_id FROM campaign_investigators WHERE investigator_id=? AND status='active' ORDER BY campaign_id", (int(iid),))]
     out = []
     for c in dict.fromkeys(ids):
         r = conn.execute("SELECT 1 FROM campaigns WHERE campaign_id=? AND status='active'", (c,)).fetchone()

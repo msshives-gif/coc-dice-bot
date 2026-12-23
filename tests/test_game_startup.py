@@ -29,7 +29,7 @@ from engine.storage.connection import connect
 from engine.storage.generation import read_generation
 from engine import launch
 from scripts import apply_sql
-from tests.helpers import fresh_db
+from tests.helpers import fresh_db, _write_until_killed
 
 GREETINGS = {"hello": ("Welcome",)}
 
@@ -358,6 +358,22 @@ def test_retry_empty_ledger_and_lock_through_first_script(game, tmp_path, monkey
         assert rival.execute("SELECT name FROM schema_migrations").fetchone()[0] == game.first_migration
 
 
+def test_deferred_migration_waits_for_its_game_batch(game, tmp_path, monkeypatch):
+    schema = replace(game.schema, apply_with={100: 102})
+    monkeypatch.setattr(runner, "GAME", replace(game, schema=schema))
+    monkeypatch.setattr(runner, "_FOLDERS", (tmp_path,))
+    (tmp_path / game.first_migration).write_text("CREATE TABLE greetings(message TEXT)")
+    (tmp_path / "100_tags.sql").write_text("-- atomic batch\nCREATE TABLE tags(id INTEGER);")
+    (tmp_path / "101_title.sql").write_text("ALTER TABLE greetings ADD COLUMN title TEXT;")
+    (tmp_path / "102_fill.sql").write_text("-- atomic batch\nINSERT INTO tags VALUES (1);")
+    with closing(connect(":memory:")) as db:
+        runner.migrate(db, through=101)
+        assert db.execute("SELECT title FROM greetings").fetchall() == []
+        assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='tags'").fetchone()
+        runner.migrate(db)
+        assert db.execute("SELECT id FROM tags").fetchone()[0] == 1
+
+
 def test_recheck_after_discovery(game, tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "GAME", game)
     db = tmp_path / "race.db"
@@ -417,21 +433,6 @@ def test_target_errors_name_the_field(game):
     with pytest.raises(SystemExit) as stop:     # the log says what was missing, not only where it was named
         replace(game, load_content="missing_greetings_module:thing").resolve_startup()
     assert "No module named 'missing_greetings_module'" in str(stop.value) and len(str(stop.value).splitlines()) == 1
-
-
-def _write_until_killed(path, mode, ready):
-    with closing(connect(path)) as db:
-        assert db.execute(f"PRAGMA journal_mode={mode}").fetchone()[0] == mode
-        db.execute("PRAGMA cache_size=4")
-        db.execute("PRAGMA wal_autocheckpoint=0")
-        with db:
-            db.execute("UPDATE control_generation SET generation=1")
-        db.execute("UPDATE control_generation SET generation=2")
-        # Spill dirty pages so the rollback journal really needs recovery.
-        db.execute("CREATE TABLE unfinished(data BLOB)")
-        db.execute("INSERT INTO unfinished VALUES(zeroblob(262144))")
-        ready.set()
-        Event().wait(30)
 
 
 @pytest.fixture(scope="module", params=["delete", "wal"])

@@ -4,6 +4,7 @@ import sqlite3
 import tempfile
 import unittest
 
+from cocbot.campaigns import questions
 from cocbot.campaigns.rules import CampaignRules, from_json
 from cocbot.campaigns.membership import Forbidden
 from cocbot.campaigns.service import CampaignService
@@ -45,6 +46,50 @@ class Base(unittest.TestCase):
 
 
 class CampaignSetupTests(Base):
+    def test_only_one_primary_and_an_old_link_does_not_block_play(self):
+        cid = self.camp.id
+        with self.assertRaises(sqlite3.IntegrityError), self.conn:
+            self.svc._set_member(cid, ASSIST, "keeper", "active")
+        # An older campaign can still have a link despite being archived.
+        with self.conn:
+            self.conn.execute("UPDATE campaign_records SET status='archived' WHERE campaign_id=?", (cid,))
+        before = self.conn.serialize()
+        with self.assertRaises(InvalidState):
+            self.svc.set_rules(KEEPER, cid, critical_max=4)
+        with self.assertRaises(InvalidState):
+            self.svc.invite(KEEPER, cid, EVE)
+        self.assertEqual(self.conn.serialize(), before)
+        new = self.svc.create(BOB, "Lamp", channel_id=CH_A)
+        self.assertEqual(self.svc.campaign_for_channel(CH_A), new)
+        self.assertEqual(self.svc.linked_channels(cid), [])
+
+    def test_questions_follow_current_roles(self):
+        cid = self.camp.id
+        self.seat(ALICE, self.ada)
+        self.svc.set_assistant(KEEPER, cid, ASSIST, True)
+        self.svc.invite(KEEPER, cid, BOB)
+
+        def audience(rule, opener=ALICE):
+            with self.conn:
+                key = questions.ask(self.conn, "party", {"data": {"users": [ALICE, BOB]}}, rule,
+                                    campaign=None if rule == "rollers" else cid, channel=CH_A, user=opener)
+            q = questions.get(self.conn, key)
+            return lambda: {u for u in (KEEPER, ASSIST, ALICE, BOB, EVE)
+                            if questions.allowed(self.conn, q, u, CH_A)}
+
+        primary = audience("opener_keeper", ASSIST)
+        either = audience("either")
+        self.assertEqual(primary(), {ASSIST})
+        self.assertEqual(either(), {ALICE, KEEPER, ASSIST})
+        self.assertEqual(audience("keeper")(), {KEEPER, ASSIST})
+        self.assertEqual(audience("member")(), {ALICE, KEEPER, ASSIST})
+        self.assertEqual(audience("opener")(), {ALICE})
+        self.assertEqual(audience("rollers")(), {ALICE, BOB})
+        self.svc.set_assistant(KEEPER, cid, ASSIST, False)
+        self.svc.leave(ALICE, cid)
+        self.assertEqual(primary(), set())
+        self.assertEqual(either(), {KEEPER})
+
     def test_create_defaults(self):
         camp, member = self.svc.get(KEEPER, self.camp.id)
         self.assertEqual((camp.name, member.role, member.status), ("Masks", "keeper", "active"))
@@ -107,7 +152,7 @@ class MembershipTests(Base):
 
     def test_database_rejects_foreign_participant(self):
         with self.assertRaises(sqlite3.IntegrityError):
-            self.conn.execute("INSERT INTO campaign_investigators (campaign_id, investigator_id, user_id) "
+            self.conn.execute("INSERT INTO campaign_cast (campaign_id, character_id, user_id) "
                               "VALUES (?, ?, ?)", (self.camp.id, self.ada.id, BOB))
 
     def test_leave_and_rejoin_keeps_campaign_state(self):

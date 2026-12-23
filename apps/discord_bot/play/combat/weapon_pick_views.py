@@ -333,7 +333,7 @@ def acting_for(conn, presser: object, investigator_id: int) -> object:
     if inv is not None and str(inv.owner_user_id) == str(presser):
         return presser
     if inv is not None:
-        rows = conn.execute("SELECT campaign_id FROM campaign_investigators WHERE investigator_id=? AND status='active'",
+        rows = conn.execute("SELECT campaign_id FROM campaign_investigators WHERE investigator_id=? AND status='active' ORDER BY campaign_id",
                             (int(investigator_id),)).fetchall()
         for (cid,) in rows:
             try:

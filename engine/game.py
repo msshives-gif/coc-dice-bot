@@ -67,6 +67,7 @@ class Schema:
     folders: tuple[str, ...]
     functions: tuple[str, ...] = ()  # installers called with (connection, path)
     before_open: str | None = None  # startup check before creating a database or its folder
+    apply_with: Mapping[int, int] = field(default_factory=dict)  # defer a version to its partner's step
 
 
 @dataclass(frozen=True)
@@ -121,6 +122,7 @@ class Game:
     issues_url: str = ""
     issue_link: str | None = None
     first_install: bool = False
+    campaign_gm_role: str | None = None  # opt in to links and locked role lookup on scoped actions
     sheet_lines: str | None = None  # (connection, rows, *, late, asked, standalone) -> (text, ids) pairs
     mark_changes: str | None = None  # (path, ids, delivery, late, attack)
     loggers: str | None = None  # module name -> logger name

@@ -1,10 +1,11 @@
-"""Test adapters only. The real game supplies the sheet and rules readers."""
+"""Real campaign presses and a test adapter for mixed roll writers."""
 from dataclasses import replace
+import json
 import sqlite3
 
 import pytest
 
-from cocbot.campaigns import hits, lifecycle, questions
+from cocbot.campaigns import hits, journal as roster, lifecycle, questions
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators as repo
 from cocbot.rolls import improvement, opposed
@@ -40,10 +41,8 @@ def test_missing_ids_do_not_remove_resource_guards(table):
 
 
 def scope(tx, request):
-    if request.action.kind == "end":
-        rows = tx.execute("SELECT investigator_id FROM campaign_investigators "
-                          "WHERE campaign_id=? AND status='active'", (request.campaign,))
-        return EventScope("keeper", tuple(EventPermit("release", i) for i, in rows))
+    if request.action.kind.startswith("campaign."):
+        return roster.event_scope(tx, request)
     svc = RollService(tx)
     pair = opposed.answered(svc, request.action.data["first"])
     offer = opposed.tie_luck(svc, pair)
@@ -63,39 +62,44 @@ def table(monkeypatch):
         dice.set_rng(rng)
 
 
-def check_receipt(path, conn, req, write):
+def check_receipt(conn, press):
     with conn:
         conn.execute("""CREATE TRIGGER interrupt AFTER INSERT ON receipts
                         BEGIN SELECT RAISE(ABORT,'before commit'); END""")
     before = conn.serialize()
     with pytest.raises(sqlite3.IntegrityError, match="before commit"):
-        run(path, req, write)
+        press()
     assert conn.serialize() == before
     conn.execute("DROP TRIGGER interrupt")
-    result = run(path, req, write)
-    assert result.status == "done"
+    result = press()
     after = conn.serialize()
-    replay = run(path, req, None)
-    assert replay.status == "replayed" and replay.events == result.events
+    press()
     assert conn.serialize() == after
-    return result.events
+    return result
 
 
 def test_end_with_no_acting_character(table):
     path, conn, (ada, _, cid, erin, other) = table
     key = ask(conn, KEEPER, cid, "campaign.end")
     pending = ask(conn, ALICE, cid)
-    req = Request("archive", str(KEEPER), str(TABLE), Action("end"), campaign=cid)
+    # Nobody should be stranded if an existing profile becomes unreadable.
+    with conn:
+        conn.execute("INSERT INTO campaign_settings(campaign_id, version, settings, created_by) "
+                     "VALUES (?, 99, '{', ?)", (cid, KEEPER))
 
-    def write(call):
-        with questions.answering(call.tx, key, call.actor, call.channel, "yes") as tx:
-            lifecycle.end(tx, call.actor, call.campaign)
-            for i in (ada, erin):
-                call.journal.event("release", i)
-        return Outcome("done")
+    def press():
+        try:
+            return roster.perform(path, "archive", KEEPER, TABLE, cid, "end",
+                                  lambda tx: lifecycle.end(tx, KEEPER, cid), question=key, answer="end")
+        except InvalidState:
+            assert questions.get(conn, key)["status"] == "answered"
+            return None
 
-    events = check_receipt(path, conn, req, write)
-    assert len(events) == 2
+    done, freed, channels = check_receipt(conn, press)
+    assert done.id == cid and len(freed) == 2 and str(TABLE) in channels
+    saved = json.loads(conn.execute("SELECT outcome FROM receipts WHERE request='archive'").fetchone()[0])
+    assert saved["rules_version"] == 99
+    assert saved["role"] == "keeper" and set(saved["characters"]) == {ada, erin} and saved["question"] == key
     assert questions.get(conn, pending)["status"] == "stale"
     assert questions.get(conn, key)["status"] == "answered"
     assert not lifecycle.released(conn, cid)
@@ -118,7 +122,9 @@ def test_tie_with_an_opponent_refund(table):
             questions.ask(tx, "swap", {"data": {}}, "owner", user=ERIN, roll=first)
         return Outcome("done")
 
-    assert len(check_receipt(path, conn, req, write)) == 1
+    result = check_receipt(conn, lambda: run(path, req, write))
+    assert result.status == "done" and len(result.events) == 1
+    assert run(path, req, None).events == result.events
     assert not improvement.is_ticked(conn, ada, "brawl")
     assert [conn.execute("SELECT luck FROM investigators WHERE investigator_id=?", (i,)).fetchone()[0]
             for i in (ada, erin)] == [50, 46]

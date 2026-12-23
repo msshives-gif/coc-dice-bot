@@ -1,0 +1,87 @@
+"""Campaign records on the caller's transaction. Games interpret roles and settings."""
+
+
+def create(tx, name, actor):
+    return tx.execute("INSERT INTO campaign_records(name, created_by) VALUES (?,?)",
+                      (name, str(actor))).lastrowid
+
+
+def record(tx, campaign):
+    return tx.execute("SELECT campaign_id, name, status, created_by, created_at FROM campaign_records "
+                      "WHERE campaign_id=?", (int(campaign),)).fetchone()
+
+
+def rename(tx, campaign, name):
+    tx.execute("UPDATE campaign_records SET name=? WHERE campaign_id=?", (name, int(campaign)))
+
+
+def archive(tx, campaign):
+    tx.execute("UPDATE campaign_records SET status='archived' WHERE campaign_id=?", (int(campaign),))
+
+
+def linked(tx, channel):
+    return tx.execute(
+        "SELECT campaign_id, channel_id, guild_id FROM campaign_links JOIN campaign_records USING(campaign_id) "
+        "WHERE channel_id=? AND status='active'", (str(channel),)).fetchone()
+
+
+def channels(tx, campaign):
+    return [r[0] for r in tx.execute("SELECT channel_id FROM campaign_links WHERE campaign_id=? "
+                                     "ORDER BY utc_epoch(added_at) NULLS LAST, link_order", (int(campaign),))]
+
+
+def link(tx, campaign, channel, guild, actor):
+    tx.execute("DELETE FROM campaign_links WHERE channel_id=? AND campaign_id IN "
+               "(SELECT campaign_id FROM campaign_records WHERE status='archived')", (str(channel),))
+    tx.execute("INSERT INTO campaign_links(channel_id, campaign_id, guild_id, added_by) VALUES (?,?,?,?)",
+               (str(channel), int(campaign), None if guild is None else str(guild), str(actor)))
+
+
+def unlink(tx, campaign, channel):
+    return tx.execute("DELETE FROM campaign_links WHERE channel_id=? AND campaign_id=?",
+                      (str(channel), int(campaign))).rowcount
+
+
+def person(tx, campaign, user):
+    return tx.execute("SELECT campaign_id, user_id, role, status, invited_by, pending_character_id "
+                      "FROM campaign_people WHERE campaign_id=? AND user_id=?",
+                      (int(campaign), str(user))).fetchone()
+
+
+def role(tx, campaign, user):
+    row = person(tx, campaign, user)
+    return row[2] if row and row[3] == "active" else None
+
+
+def set_person(tx, campaign, user, role, status, invited_by=None, pending=None):
+    tx.execute("""
+        INSERT INTO campaign_people(campaign_id, user_id, role, status, invited_by, pending_character_id)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(campaign_id, user_id) DO UPDATE SET role=excluded.role, status=excluded.status,
+          invited_by=COALESCE(excluded.invited_by, campaign_people.invited_by),
+          pending_character_id=excluded.pending_character_id,
+          updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+    """, (int(campaign), str(user), role, status, None if invited_by is None else str(invited_by), pending))
+
+
+def activate(tx, campaign, character, user):
+    tx.execute("""
+        INSERT INTO campaign_cast(campaign_id, character_id, user_id) VALUES (?,?,?)
+        ON CONFLICT(campaign_id, character_id) DO UPDATE SET status='active',
+          updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+    """, (int(campaign), character, str(user)))
+
+
+def release(tx, campaign, character):
+    tx.execute("UPDATE campaign_cast SET status='left', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+               "WHERE campaign_id=? AND character_id=?", (int(campaign), character))
+
+
+def save_settings(tx, campaign, version, settings, actor):
+    tx.execute("INSERT INTO campaign_settings(campaign_id, version, settings, created_by) VALUES (?,?,?,?)",
+               (int(campaign), version, settings, str(actor)))
+
+
+def latest_settings(tx, campaign):
+    return tx.execute("SELECT version, settings FROM campaign_settings WHERE campaign_id=? "
+                      "ORDER BY version DESC LIMIT 1", (int(campaign),)).fetchone()

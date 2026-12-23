@@ -268,6 +268,11 @@ def clean(x):
 
 
 def snapshot(db, ids, cid, *, sheets=False):
+    views = {"campaign_records": ("campaigns", ["campaign_id"]),
+             "campaign_links": ("campaign_channels", ["channel_id"]),
+             "campaign_people": ("campaign_members", ["campaign_id", "user_id"]),
+             "campaign_cast": ("campaign_investigators", ["campaign_id", "investigator_id"]),
+             "campaign_settings": ("campaign_rules", ["campaign_id", "version"])}
     result = {}
     roll_details = db.execute("SELECT 1 FROM sqlite_master WHERE type='view' AND name='coc_roll_details'").fetchone()
     for table, in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
@@ -275,7 +280,9 @@ def snapshot(db, ids, cid, *, sheets=False):
             continue  # apply the campaign and investigator filters to the whole roll
         if table.startswith(("sqlite_", "skill_", "occupation", "schema_")) or table in ("user_preferences", "control_generation"):
             continue
-        split = table in ("coc_sheets", "active_characters")
+        split = table in ("coc_sheets", "active_characters") or table in views
+        if table in views:
+            table, pk = views[table]
         if table == "coc_sheets":
             table, pk = "investigators", ["investigator_id"]
         elif table == "active_characters":

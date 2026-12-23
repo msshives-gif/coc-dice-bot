@@ -92,6 +92,19 @@ SHEETS = {
         else (group, cols)
     for table, (group, cols) in JOURNAL.items()
 }
+CAMPAIGN_TABLES = {
+    "campaigns": ("campaign_records", [0], "campaign_id name status created_by created_at"),
+    "campaign_channels": ("campaign_links", [0], "link_order channel_id campaign_id guild_id added_by added_at"),
+    "campaign_members": ("campaign_people", [0, 1],
+                         "campaign_id user_id role status invited_by pending_character_id updated_at"),
+    "campaign_investigators": ("campaign_cast", [0, 1], "campaign_id character_id user_id status joined_at updated_at"),
+    "campaign_rules": ("campaign_settings", [0, 1], "campaign_id version settings created_by created_at"),
+}
+CAMPAIGNS = {
+    physical: (group, fields)
+    for table, (group, cols) in SHEETS.items()
+    for physical, _, fields in [CAMPAIGN_TABLES.get(table, (table, None, cols))]
+}
 # Do not use the game's views to check its own mapping.
 HERO_QUERY = "SELECT " + ", ".join(
     "c." + IDENTITY[col] if col in IDENTITY else "s." + col
@@ -108,3 +121,4 @@ ROLL_LAYOUT = {
 }
 SEPARATE_DETAILS = JOURNAL | ROLL_LAYOUT
 SHEETS_WITH_DETAILS = SHEETS | ROLL_LAYOUT
+CAMPAIGNS_WITH_DETAILS = CAMPAIGNS | ROLL_LAYOUT

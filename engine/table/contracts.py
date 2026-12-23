@@ -174,6 +174,13 @@ class EventScope:
         return tuple(dict.fromkeys(i for i in (acting, *self.characters, *targets) if i is not None))
 
 
+def action_sheets(reader, request, scope):
+    acting = request.action.character
+    ids = scope.subjects(acting) if scope else (() if acting is None else (acting,))
+    return {i: read_values(reader, i, None, Viewer(request.actor, acting), "private", "rule")
+            for i in ids}
+
+
 def event_scope(tx: Reader, request: Request) -> EventScope | None:
     """Resolve permissions under the lock. None keeps normal journal authorization."""
     if current().event_scope is None:

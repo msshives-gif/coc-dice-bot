@@ -67,7 +67,7 @@ class PlayThroughTests(Base):
         self.inv.finalize(other, hero.id)
         self.camps.invite(KEEPER, self.camp.id, other)
         self.camps.join(other, self.camp.id, hero.id)
-        self.conn.execute("UPDATE campaign_investigators SET joined_at='2026-01-15T12:00:00Z'")
+        self.conn.execute("UPDATE campaign_cast SET joined_at='2026-01-15T12:00:00Z'")
         roster = self.camps.roster(KEEPER, self.camp.id)
         self.assertEqual([e.investigator.name for e in roster], ["Jo", "Ada"])
 
@@ -108,7 +108,7 @@ class CampaignInvestigatorsResourcesTests(Base):
     """Resource changes in inactive campaigns and after the maximum falls."""
     def test_a_campaign_that_is_not_active_writes_nothing(self):
         from cocbot.campaigns.quick_adjust import keeper_adjust
-        self.conn.execute("UPDATE campaigns SET status='archived' WHERE campaign_id=?", (self.camp.id,))
+        self.conn.execute("UPDATE campaign_records SET status='archived' WHERE campaign_id=?", (self.camp.id,))
         self.conn.commit()
         other = self.campaign(KEEPER2, "Other", CH2)                     # Ada joins elsewhere since
         self.camps.invite(KEEPER2, other.id, ALICE)

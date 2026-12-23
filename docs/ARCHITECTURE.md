@@ -94,9 +94,12 @@ The description supplies the following inputs to shared tools.
   Omit both to run without the sheet outbox. Games that enable delivery must supply
   `sheet_outbox`. Startup does not check for this table.
 - The shared schema includes `user_preferences`. Without that schema a separate
-  installation uses the Discord locale and can't save language choices. Only the
-  first installation uses `campaign_channels`, `campaigns` and `campaign_members`.
-  Other installations use the channel of the interaction, including in threads.
+  installation uses the Discord locale and can't save language choices.
+- Set `Game.campaign_gm_role` to enable campaign links and role lookup. The engine
+  reads `campaign_links`, `campaign_records` and `campaign_people`. Games without
+  this setting use the interaction channel, including in threads. In a scoped
+  campaign action the runner supplies the actor's active role through `Call.authority`
+  (otherwise `anyone`). The game checks rights in its own refusal order.
 - `engine/text/neutral.py` supplies English defaults for shared messages. Rendering
   looks in the game's catalogue first. Keep the same format parameters when
   overriding an entry. Supply the game's variant labels, names for its dice terms,
@@ -146,12 +149,21 @@ migration is 001. The game owns versions 100 and up. Versions 002 through 099
 belong to `engine/schema/`, even when the game omits that folder. All the folders
 share one ledger. An upgrade can apply a newly added engine migration after a
 game migration that would follow it on a fresh install. Engine migrations must
-touch only engine tables. Game migrations must never alter an engine table.
+touch only engine tables. Keep the engine's table definitions
+identical across games. Use `Schema.apply_with` to defer a shared version to the step
+of a later game version. Both keep their own ledger numbers. CoC applies 013 just
+before 102 so the two share a transaction after the separate roll upgrade in 101.
+A game can attach its own triggers and indexes. Migration
+102 temporarily renames the new parent and restores its name in the same
+transaction so SQLite updates existing references without rebuilding the children.
 
 Listing `engine/schema/` enables journal storage. Each game lists the operations it calls
 in `Game.operations`. Startup checks the corresponding callbacks in `engine/game.py`
 before login. Call of Cthulhu declares `run`, `character`, `copy_sheet` and `forget_sheet`.
 Explicit selection runs under the journal lock with both the chosen and displaced sheets.
+Campaign joins and departures run there too. Ending a campaign includes every
+participating character in one call. The shared records store role names and
+versioned settings. The game interprets them and writes History.
 Creation, copying and deletion use the shared identity operations inside the game's transaction.
 Both bots get a single control generation through migration 011. For a game that omits
 `engine/schema/`, bootstrap installs that table alone outside the migration ledger.

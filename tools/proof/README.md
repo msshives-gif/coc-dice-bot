@@ -220,6 +220,11 @@ The offline client loads the generation on startup and restart. It checks
 serialized IDs at publication and uses the posted key on retries. IDs stay
 out of the visible comparison.
 
+The physical tables select the layout. `SHEETS_WITH_DETAILS` includes the sheet
+and roll splits. `CAMPAIGNS_WITH_DETAILS` adds the five shared campaign tables.
+On older files, temporary aliases on the reader connection support current game
+queries. The physical inventory and unused-table checks still inspect `main`.
+
 For the layout with separate roll details, the reader reconstructs the original
 roll from the three physical tables in roll number order. Each optional row
 supplies its JSON cell by roll number. Missing rows give null. The reader rejects

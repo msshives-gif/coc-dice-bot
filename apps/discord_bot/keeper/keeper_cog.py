@@ -1,12 +1,12 @@
 """The /keeper commands for running a campaign and opening the Keeper Console."""
 from __future__ import annotations
 
-from typing import List, Optional, Sequence
+from typing import List, Optional
 
 import discord
 from discord import app_commands
 
-from apps.discord_bot.campaigns.campaign_confirmations import confirm_end, confirm_remove
+from apps.discord_bot.campaigns.campaign_confirmations import confirm_end, confirm_remove, press
 from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, CampaignCogBase, resolve_campaign
 from apps.discord_bot.keeper.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
 from apps.discord_bot.keeper.change_options import closest_change_name, change_choices
@@ -74,16 +74,18 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
     async def invite(self, interaction: discord.Interaction, user: discord.User,
                      campaign: Optional[str] = None) -> None:
         ctx = self.ctx(interaction)
-        notes: Sequence[Msg] = ()
         try:
             camp = self._resolve(interaction, campaign)
-            with get_conn(self.db_path) as conn:
+
+            def invite_player(conn):
                 svc = CampaignService(conn)
                 pending = {m.user_id: inv for m, inv in svc.pending(interaction.user.id, camp.id)}
                 status = svc.invite(interaction.user.id, camp.id, user.id)
                 inv = pending.get(str(user.id))
-                if status == "active" and inv is not None:     # approved a request: its notes
-                    notes = svc.join_warnings(camp.id, inv)
+                notes = svc.join_warnings(camp.id, inv) if status == "active" and inv is not None else ()
+                return status, inv, notes
+
+            status, inv, notes = press(ctx, interaction, camp.id, "invite", invite_player, target=user.id)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return

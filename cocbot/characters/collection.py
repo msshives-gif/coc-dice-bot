@@ -61,7 +61,7 @@ def playing_campaign(conn: sqlite3.Connection, investigator_id: Optional[int]) -
     r = conn.execute(
         "SELECT c.name FROM campaign_investigators ci JOIN campaigns c ON c.campaign_id = ci.campaign_id "
         "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' "
-        "ORDER BY utc_epoch(ci.updated_at) DESC LIMIT 1", (int(investigator_id),)).fetchone()
+        "ORDER BY utc_epoch(ci.updated_at) DESC, c.campaign_id LIMIT 1", (int(investigator_id),)).fetchone()
     return None if r is None else str(r[0])
 
 
@@ -247,7 +247,7 @@ class Collection:
         """Investigators playing in a campaign cannot be archived or deleted until they leave."""
         rows = self.conn.execute(
             "SELECT c.name FROM campaign_investigators ci JOIN campaigns c ON c.campaign_id = ci.campaign_id "
-            "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' ORDER BY c.name",
+            "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' ORDER BY c.name, c.campaign_id",
             (inv.id,)).fetchall()
         if rows:
             raise InvalidState(Msg("in_campaign", name=inv.name, campaigns=", ".join(r[0] for r in rows)))

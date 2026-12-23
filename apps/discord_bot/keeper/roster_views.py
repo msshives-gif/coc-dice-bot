@@ -134,7 +134,11 @@ class RequestView(Question, OwnedView):
 
     async def _approve(self, interaction: discord.Interaction) -> None:
         try:
-            with self.answering(interaction, "approve"), campaigns(self.ctx) as svc:
+            from apps.discord_bot.campaigns.campaign_confirmations import press
+            from cocbot.campaigns.service import CampaignService
+
+            def approve(tx):
+                svc = CampaignService(tx)
                 inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
                 revision = svc.membership_revision(self.campaign_id, self.user_id, request=True)
                 if (revision != self.question_data.get("request_event")
@@ -142,7 +146,10 @@ class RequestView(Question, OwnedView):
                     raise InvalidState(Msg("un_request_changed"))
                 svc.approve(interaction.user.id, self.campaign_id, self.user_id)
                 notes = svc.join_warnings(self.campaign_id, inv) if inv is not None else ()
-                camp = svc._campaign(self.campaign_id)
+                return inv, notes, svc._campaign(self.campaign_id)
+
+            inv, notes, camp = press(self.ctx, interaction, self.campaign_id, "approve", approve,
+                                     target=self.user_id, question=self, answer="approve")
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return

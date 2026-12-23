@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 from engine.launch import current
+from engine.storage import campaigns
 
 
 _place = ContextVar("place", default=(None, None, False))
@@ -38,14 +39,11 @@ def linked_channel(conn, channel_id, parent_id=None):
     A Console elsewhere can supply the parent saved with the roll or question. Look up
     both links afresh so unlinking and relinking take effect on the next action.
     """
-    if channel_id is None or not current().first_install:
+    if channel_id is None or not current().campaign_gm_role:
         return None
     for candidate in (channel_id, thread_parent(channel_id) or parent_id):
         if candidate is not None:
-            row = conn.execute(
-                "SELECT ch.campaign_id, ch.channel_id, ch.guild_id FROM campaign_channels ch "
-                "JOIN campaigns c ON c.campaign_id=ch.campaign_id WHERE ch.channel_id=? AND c.status='active'",
-                (str(candidate),)).fetchone()
+            row = campaigns.linked(conn, candidate)
             if row:
                 return row
     return None

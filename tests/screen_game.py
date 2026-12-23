@@ -14,6 +14,7 @@ for package in ("apps", "cocbot"):
     sys.modules[package] = None
 
 import discord
+from helpers import fixed_database_path
 from fakes import all_rows, fake_interaction, fake_thread, set_input
 from engine.game import Commands, Game, Schema, Texts
 from engine.launch import choose
@@ -777,4 +778,5 @@ def limits():
 
 
 limits()
-asyncio.run(roll_screen_game.check() if rolling else check())
+with fixed_database_path(DB):
+    asyncio.run(roll_screen_game.check() if rolling else check())

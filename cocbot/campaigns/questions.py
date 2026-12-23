@@ -324,12 +324,13 @@ def _payments(conn, campaign_id, investigator_id):
     """A player may have paid directly, without a hit post or a Keeper question."""
     from cocbot.pulp.tough_guy import open_payment
     rows = conn.execute(
-        "SELECT DISTINCT i.investigator_id, i.name FROM campaign_investigators p "
+        "SELECT i.investigator_id, i.name FROM campaign_investigators p "
         "JOIN investigators i ON i.investigator_id=p.investigator_id "
         "JOIN campaigns c ON c.campaign_id=p.campaign_id "
         "JOIN pulp_events e ON e.campaign_id=p.campaign_id AND e.investigator_id=p.investigator_id "
         "WHERE p.campaign_id=? AND p.status='active' AND c.status='active' AND e.kind='talent_spend' "
-        "AND (? IS NULL OR p.investigator_id=?)", (campaign_id, investigator_id, investigator_id))
+        "AND (? IS NULL OR p.investigator_id=?) GROUP BY i.investigator_id ORDER BY min(e.event_id)",
+        (campaign_id, investigator_id, investigator_id))
     for iid, name in rows:
         payment = open_payment(conn, campaign_id, iid)
         if payment:
@@ -635,8 +636,13 @@ def check(conn, q, selected=None, *, answer=None):
             raise InvalidState(Msg("con1c_reduction_closed"))
 
 
+class StaleAnswer(Exception):
+    """Only a failed premise can ask the runner to close a refused question."""
+
+
 @contextmanager
-def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=None, selected=None):
+def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=None, selected=None,
+              defer_stale=False):
     """Serialize competing answers. Only a stale subject closes a refused question.
     A writer exception (including a correctable input error) rolls the entire press back.
     """
@@ -673,6 +679,8 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
                 if validate:
                     validate(tx, q)
         except InvalidState as exc:
+            if defer_stale:
+                raise StaleAnswer(exc) from exc
             stale = exc
             finish(tx, key, "stale", actor, exc.args[0])
         else:

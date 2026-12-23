@@ -147,7 +147,7 @@ class RuleTests(Base):
     def test_a_rules_row_from_before_the_cap_reads_80(self):
         self.assertEqual(from_json(OLD_ROW).skill_cap, 80)
         cid = self.campaign()
-        self.conn.execute("UPDATE campaign_rules SET rules_json=? WHERE campaign_id=?", (OLD_ROW, cid))
+        self.conn.execute("UPDATE campaign_settings SET settings=? WHERE campaign_id=?", (OLD_ROW, cid))
         self.conn.commit()
         self.assertEqual(self.camps.channel_rules(cid)[1].skill_cap, 80)
         self.assertEqual(creation_rules(self.conn, self.get(self.hero(cid, ruleset="pulp", occupation=None,

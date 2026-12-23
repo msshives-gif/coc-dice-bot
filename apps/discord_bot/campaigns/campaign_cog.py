@@ -6,7 +6,7 @@ from typing import Optional, Tuple
 import discord
 from discord import app_commands
 
-from apps.discord_bot.campaigns.campaign_confirmations import confirm_leave
+from apps.discord_bot.campaigns.campaign_confirmations import confirm_leave, press
 from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, CampaignCogBase, resolve_campaign
 from engine.discord import announcer, replies
 from engine.discord.channels import gm_mention
@@ -165,7 +165,8 @@ class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Cam
                         raise NotFound(Msg("camp_info_none"))
                     cid = here.id
                 inv = InvestigatorService(conn).find(interaction.user.id, investigator)
-                text, post = join_action(conn, interaction.user.id, cid, inv.id, ctx.lang)
+            text, post = press(ctx, interaction, cid, "join",
+                               lambda tx: join_action(tx, interaction.user.id, cid, inv.id, ctx.lang), hero=inv.id)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return

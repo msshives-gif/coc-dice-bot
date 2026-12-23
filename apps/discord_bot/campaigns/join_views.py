@@ -53,9 +53,11 @@ class JoinOfferView(Question, OwnedView):
         async def join(interaction: discord.Interaction) -> None:
             from apps.discord_bot.campaigns.campaign_cog import join_action
             try:
-                with question.answering(interaction, campaign_id) as conn:
-                    text, post = join_action(conn, self.ctx.owner_id, campaign_id, self.investigator_id,
-                                             self.ctx.lang)
+                from apps.discord_bot.campaigns.campaign_confirmations import press
+                text, post = press(self.ctx, interaction, campaign_id, "join",
+                                   lambda tx: join_action(tx, self.ctx.owner_id, campaign_id, self.investigator_id,
+                                                          self.ctx.lang),
+                                   hero=self.investigator_id, question=question, answer=campaign_id)
             except CharacterError as e:
                 await replies.reply_error(interaction, e, self.ctx.db_path)
                 return

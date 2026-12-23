@@ -15,6 +15,7 @@ from engine.bootstrap import bootstrap
 from engine.storage import migrate as runner
 from engine.storage.connection import connect
 from engine.storage.generation import raise_generation, read_generation
+from engine.storage import campaigns
 from engine.storage.migrate import migrate
 from scripts import apply_sql, coc_archive, copy_coc, db_shell, reports
 from tests.helpers import check_orphan_upgrade, fresh_db
@@ -93,14 +94,41 @@ class MigrationTests(unittest.TestCase):
         check_orphan_upgrade(self, "INSERT INTO investigator_skills(investigator_id,skill_key,value) "
                                    "VALUES({},'brawl',1)", "investigator_skills rowid=2 -> coc_sheets", through=100)
 
-    def test_sheet_upgrade_can_retry_after_last_ledger_write_fails(self):
+    def test_campaign_upgrade_can_retry_after_last_ledger_write_fails(self):
         with closing(connect(":memory:")) as db:
             migrate(db, through=11)
             with db:
                 db.execute("INSERT INTO investigators(owner_user_id,name) VALUES ('8','Ada'), ('8','Retired')")
                 db.execute("DELETE FROM investigators WHERE investigator_id=2")
+                db.execute("INSERT INTO events(request,kind,actor,authority,reason,lines,reads,created_at) "
+                           "VALUES('r','k','a','x','','[]','[]',0)")
+                db.execute("INSERT INTO campaigns(name,created_by) VALUES ('Lamp','8')")
+                db.execute("INSERT INTO campaign_channels(channel_id,campaign_id,added_by) VALUES(NULL,1,'8')")
+                db.execute("INSERT INTO campaign_investigators(campaign_id,investigator_id,user_id) VALUES(1,1,'8')")
+                db.execute("UPDATE campaign_investigators SET user_id='9'")
+            # The independent sheet and roll upgrades commit before the campaign batch.
+            db.execute("""CREATE TEMP TRIGGER stop_sheet BEFORE INSERT ON schema_migrations
+                          WHEN NEW.version=100 BEGIN SELECT RAISE(ABORT,'sheet'); END""")
+            before = db.serialize()
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "sheet"):
+                migrate(db)
+            self.assertEqual(db.serialize(), before)
+            db.execute("DROP TRIGGER stop_sheet")
+            migrate(db, through=101)
+            self.assertIn("coc_sanity_losses", _tables(db))
+            self.assertNotIn("campaign_records", _tables(db))
+            before = db.serialize()
+            with self.assertRaises(RuntimeError) as stop:
+                migrate(db)
+            self.assertIn("campaign_channels rowid=1 campaign=1 channel=NULL added_by=8", str(stop.exception))
+            self.assertIn("campaign_investigators campaign=1 hero=1 user=9 owner=8", str(stop.exception))
+            self.assertIn("The bot was not changed.", str(stop.exception))
+            self.assertEqual(db.serialize(), before)
+            with db:
+                db.execute("UPDATE campaign_channels SET channel_id='7'")
+                db.execute("UPDATE campaign_investigators SET user_id='8'")
                 db.execute("""CREATE TRIGGER interrupt BEFORE INSERT ON schema_migrations
-                              WHEN NEW.version=100 BEGIN SELECT RAISE(ABORT,'interrupted'); END""")
+                              WHEN NEW.version=102 BEGIN SELECT RAISE(ABORT,'interrupted'); END""")
             before = db.serialize()
             with self.assertRaisesRegex(sqlite3.IntegrityError, "interrupted"):
                 migrate(db)
@@ -108,6 +136,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
             db.execute("DROP TRIGGER interrupt")
             migrate(db)
+            self.assertEqual(db.execute("SELECT request FROM events").fetchone()[0], "r")
             self.assertEqual(repo.insert(db, "8", {"name": "Next"}), 3)
 
     def test_switch_preserves_identity_and_retires_unfinished_work(self):
@@ -123,7 +152,7 @@ class MigrationTests(unittest.TestCase):
                 first = read_generation(db)
                 self.assertEqual(first.number, 1)
                 self.assertEqual(tuple(db.execute("SELECT investigator_id,name FROM investigators").fetchone()), (5, "Ada"))
-                self.assertEqual(db.execute("SELECT rowid FROM campaign_channels").fetchone()[0], 39)
+                self.assertEqual(db.execute("SELECT link_order FROM campaign_links").fetchone()[0], 39)
                 self.assertEqual(list(map(tuple, db.execute(
                     "SELECT roll_id, sanity_loss_json, psychic_cost_json FROM coc_roll_details ORDER BY roll_id"))),
                     [(7, '{"loss": 0, "dice": []}', None), (12, None, '{"con": "pending", "cost": 6}')])
@@ -211,6 +240,8 @@ class MigrationTests(unittest.TestCase):
                 served = raise_generation(db)
                 lost = repo.insert(db, "7", {"name": "Ada"})
                 repo.delete(db, lost, "7")
+                number = campaigns.create(db, "Gone", "7")
+                db.execute("DELETE FROM campaign_records WHERE campaign_id=?", (number,))
             copy_coc.after_restore(abandoned, restored)
             with self.assertRaisesRegex(ValueError, "already reserved"):
                 copy_coc.after_restore(abandoned, restored)
@@ -219,6 +250,7 @@ class MigrationTests(unittest.TestCase):
                 self.assertEqual(read_generation(db).lineage, served.lineage)
                 self.assertEqual(read_generation(db).number, 2)
                 self.assertGreater(repo.insert(db, "7", {"name": "Ada"}), lost)
+                self.assertGreater(campaigns.create(db, "Next", "7"), number)
 
     def test_fresh_database(self):
         with closing(connect(":memory:")) as conn:

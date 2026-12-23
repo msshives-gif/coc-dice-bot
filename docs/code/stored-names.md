@@ -102,6 +102,30 @@ both report changes under the original `investigators` name.
 `character_name_insert` and `character_name_update` check name length.
 `sheet_key_fixed` rejects a change of investigator number, including through a rowid alias.
 
+### Campaigns and roles
+
+`engine/schema/013_campaigns.sql` and `data/sql/102_coc_campaigns.sql` keep five read views.
+Unlisted columns retain their names.
+
+| Read view | Storage | Mapping |
+|---|---|---|
+| `campaigns` | `campaign_records` | `campaign_id` keeps its allocation counter |
+| `campaign_channels` | `campaign_links` | The former rowid becomes `link_order` for equal timestamps |
+| `campaign_members` | `campaign_people` | `pending_investigator_id` reads `pending_character_id` |
+| `campaign_investigators` | `campaign_cast` | `investigator_id` reads `character_id` |
+| `campaign_rules` | `campaign_settings` | `rules_json` reads `settings` |
+
+The ownership triggers are `cast_owner_insert` and `cast_owner_update`. The game adds
+`coc_roles_insert`, `coc_roles_update`, `coc_name_insert` and `coc_name_update`.
+Indexes include `links_by_campaign`, `campaigns_by_user`, `active_cast_by_user`
+and `uq_campaign_primary_keeper`.
+
+`receipts.outcome` for `campaign.join`, `campaign.invite`, `campaign.approve`,
+`campaign.leave`, `campaign.remove` and `campaign.end` also stores `action`, `actor`,
+`campaign`, `role` (active role before writing, otherwise null), `characters`,
+`rules_version` and `question` (null for commands without a stored question). A stale premise
+stores `status` set to `refused` with `why` and `close_question`.
+
 ### Optional journal
 
 `engine/schema/010_journal.sql` shares the game's migration ledger.

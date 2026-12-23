@@ -9,6 +9,7 @@ from cocbot import event_kinds as ek
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.db import repo_investigators as repo
+from engine.storage import campaigns
 from engine.errors import CharacterError, InvalidState, NotFound
 from engine.text.i18n import Msg
 
@@ -66,19 +67,15 @@ class Membership:
 
     # --- lookups -----------------------------------------------------------------------
     def _campaign(self, campaign_id: int) -> Optional[Campaign]:
-        r = self.conn.execute("SELECT campaign_id, name, status, created_by, created_at FROM campaigns "
-                              "WHERE campaign_id=?", (int(campaign_id),)).fetchone()
+        r = campaigns.record(self.conn, campaign_id)
         return Campaign(int(r[0]), r[1], r[2], r[3], r[4]) if r else None
 
     def _member(self, campaign_id: int, user_id: object) -> Optional[Member]:
-        r = self.conn.execute(
-            "SELECT campaign_id, user_id, role, status, invited_by, pending_investigator_id FROM campaign_members "
-            "WHERE campaign_id=? AND user_id=?", (int(campaign_id), str(user_id))).fetchone()
+        r = campaigns.person(self.conn, campaign_id, user_id)
         return Member(int(r[0]), r[1], r[2], r[3], r[4], r[5]) if r else None
 
     def role_of(self, campaign_id: int, user_id: object) -> Optional[str]:
-        m = self._member(campaign_id, user_id)
-        return m.role if m and m.status == "active" else None
+        return campaigns.role(self.conn, campaign_id, user_id)
 
     def _require(self, campaign_id: int, actor_id: object, roles: Sequence[str],
                  read: bool = False) -> Tuple[Campaign, Member]:
@@ -114,7 +111,7 @@ class Membership:
         r = self.conn.execute(
             "SELECT c.campaign_id FROM campaign_investigators ci JOIN campaigns c ON c.campaign_id = ci.campaign_id "
             "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' AND c.campaign_id<>? "
-            "ORDER BY utc_epoch(ci.updated_at) DESC LIMIT 1", (int(investigator_id), int(campaign_id))).fetchone()
+            "ORDER BY utc_epoch(ci.updated_at) DESC, c.campaign_id LIMIT 1", (int(investigator_id), int(campaign_id))).fetchone()
         return self._campaign(int(r[0])) if r else None
 
     def _one_campaign_gate(self, campaign_id: int, inv: Investigator, named: bool = True) -> None:
@@ -132,9 +129,9 @@ class Membership:
                  ) -> List[Tuple[Campaign, str]]:
         marks = ",".join("?" for _ in roles)
         rows = self.conn.execute(
-            f"SELECT c.campaign_id, m.role FROM campaigns c JOIN campaign_members m ON m.campaign_id=c.campaign_id "
+            f"SELECT c.campaign_id, m.role FROM campaigns c JOIN campaign_people m ON m.campaign_id=c.campaign_id "
             f"WHERE m.user_id=? AND m.status='active' AND c.status='active' AND m.role IN ({marks}) "
-            f"ORDER BY lower(c.name)", (str(actor_id), *roles)).fetchall()
+            f"ORDER BY lower(c.name), m.rowid", (str(actor_id), *roles)).fetchall()
         return [(self._campaign(int(r[0])), r[1]) for r in rows]  # type: ignore[misc]
 
     def membership_revision(self, campaign_id, user_id, *, request=False):
@@ -150,7 +147,7 @@ class Membership:
     def members(self, actor_id: object, campaign_id: int) -> List[Member]:
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         rows = self.conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND status='active' "
-                                 "ORDER BY role, utc_epoch(updated_at) NULLS LAST", (int(campaign_id),)).fetchall()
+                                 "ORDER BY role, utc_epoch(updated_at) NULLS LAST, user_id", (int(campaign_id),)).fetchall()
         return [self._member(campaign_id, r[0]) for r in rows]  # type: ignore[misc]
 
     # --- roster and campaign state -------------------------------------------------------
@@ -162,7 +159,7 @@ class Membership:
 
     def participations(self, investigator_id: int) -> List[Campaign]:
         rows = self.conn.execute("SELECT campaign_id FROM campaign_investigators WHERE investigator_id=? "
-                                 "AND status='active'", (int(investigator_id),)).fetchall()
+                                 "AND status='active' ORDER BY campaign_id", (int(investigator_id),)).fetchall()
         return [self._campaign(int(r[0])) for r in rows]  # type: ignore[misc]
 
     def active_participants(self, campaign_id: int) -> List[Participant]:

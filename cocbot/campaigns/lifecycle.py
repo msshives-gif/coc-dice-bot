@@ -20,6 +20,7 @@ from cocbot.event_kinds import (
 )
 from cocbot.campaigns.membership import ROLE_KEEPER, ROLE_PLAYER, Campaign
 from cocbot.campaigns.roster import NAME_MAX_LEN, CampaignRoster
+from engine.storage import campaigns
 from engine.errors import InvalidState, ValidationError
 from engine.text.i18n import Msg, render
 
@@ -70,13 +71,12 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
             else:
                 svc._set_member(campaign_id, user_id, ROLE_PLAYER, "removed")
                 svc._log(campaign_id, actor_id, CLOSED_EVENT, field="status", old=status, new=str(user_id))
-        channels = [r[0] for r in conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
-                                                "ORDER BY utc_epoch(added_at) NULLS LAST, rowid", (int(campaign_id),))]
+        channels = campaigns.channels(conn, campaign_id)
         for ch in channels:
-            conn.execute("DELETE FROM campaign_channels WHERE channel_id=? AND campaign_id=?", (ch, int(campaign_id)))
+            campaigns.unlink(conn, campaign_id, ch)
             svc._log(campaign_id, actor_id, ek.CHANNEL_UNLINK, old=str(ch))
         svc._log(campaign_id, actor_id, END_EVENT, field="status", old="active", new="archived")
-        conn.execute("UPDATE campaigns SET status='archived' WHERE campaign_id=?", (int(campaign_id),))
+        campaigns.archive(conn, campaign_id)
         conn.execute("UPDATE questions SET status='stale', answer='campaign.end', ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE campaign_id=? AND status='open' AND question_id IS NOT ?",
                      (int(campaign_id), getattr(conn, "answering_id", None)))
@@ -112,7 +112,7 @@ def rename(conn: sqlite3.Connection, actor_id: object, campaign_id: int, name: o
     if _name_taken(conn, campaign_id, clean, guild_id):
         raise InvalidState(Msg("fx13k_name_taken", name=clean))
     with svc._tx():
-        conn.execute("UPDATE campaigns SET name=? WHERE campaign_id=?", (clean, int(campaign_id)))
+        campaigns.rename(conn, campaign_id, clean)
         svc._log(campaign_id, actor_id, RENAME_EVENT, field="name", old=camp.name, new=clean)
     return camp.name, svc._campaign(campaign_id)
 

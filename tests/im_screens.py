@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 sys.modules["cocbot"] = sys.modules["apps.discord_bot"] = None
+from helpers import fixed_database_path
 from imbot import game
 from tools.offline import isolate
 
@@ -589,5 +590,6 @@ faces = iter([8, 6]*100)
 dice.set_rng(SimpleNamespace(randint=draw))
 clock = SimpleNamespace(time=lambda: now)
 with patch.object(roll_posts, "time", clock), patch.object(rolls, "time", clock), patch.object(commands, "time", clock):
-    asyncio.run(check())
+    with fixed_database_path(DB):
+        asyncio.run(check())
 folder.cleanup()

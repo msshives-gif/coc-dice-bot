@@ -12,6 +12,46 @@ from typing import Iterable, List, Optional
 _TEMPLATES: dict = {}
 
 
+@contextmanager
+def fixed_database_path(path):
+    """Share path validation only for a fixture whose file stays put throughout play."""
+    from unittest.mock import patch
+    from engine.storage import connection
+
+    original = connection.database_path
+    name = str(path)
+
+    @lru_cache(maxsize=1)
+    def checked():
+        return original(name)
+
+    def resolve(candidate):
+        if candidate == name and os.path.isfile(name):
+            return checked()
+        return original(candidate)
+
+    with patch.object(connection, "database_path", resolve):
+        yield
+
+
+def _write_until_killed(path, mode, ready):
+    """Spawn without importing the Discord test module in each crash fixture."""
+    from threading import Event
+    from engine.storage.connection import connect
+    with closing(connect(path)) as db:
+        assert db.execute(f"PRAGMA journal_mode={mode}").fetchone()[0] == mode
+        db.execute("PRAGMA cache_size=4")
+        db.execute("PRAGMA wal_autocheckpoint=0")
+        with db:
+            db.execute("UPDATE control_generation SET generation=1")
+        db.execute("UPDATE control_generation SET generation=2")
+        # Spill dirty pages so the rollback journal really needs recovery.
+        db.execute("CREATE TABLE unfinished(data BLOB)")
+        db.execute("INSERT INTO unfinished VALUES(zeroblob(262144))")
+        ready.set()
+        Event().wait(30)
+
+
 def check_orphan_upgrade(test, insert, error, *, through=None):
     """Start with one missing parent. A second violation must still abort the upgrade."""
     from pathlib import Path
@@ -31,7 +71,7 @@ def check_orphan_upgrade(test, insert, error, *, through=None):
         extra = Path(folder, "999_orphan.sql")
         extra.write_text("-- atomic batch\n" + insert.format(998) + ";", encoding="utf8")
         # Keep the injected violation in the batch under test, before later independent migrations.
-        files = [m for m in migrate.discover() if through is None or m.version <= through]
+        files = [m for m in migrate.discover() if through is None or m.step <= through]
         files.append(migrate.Migration(999, extra.name, extra))
         with patch.object(migrate, "discover", return_value=files), test.assertRaisesRegex(RuntimeError, error):
             bootstrap(db)
@@ -182,7 +222,7 @@ def store_rules(conn: sqlite3.Connection, campaign_id: int, actor: object, **fie
     version, text = conn.execute("SELECT version, rules_json FROM campaign_rules WHERE campaign_id=? "
                                  "ORDER BY version DESC LIMIT 1", (int(campaign_id),)).fetchone()
     rules = validate({**json.loads(text), **fields})
-    conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) VALUES (?, ?, ?, ?)",
+    conn.execute("INSERT INTO campaign_settings (campaign_id, version, settings, created_by) VALUES (?, ?, ?, ?)",
                  (int(campaign_id), version + 1, rules.to_json(), str(actor)))
     conn.commit()
     return version + 1

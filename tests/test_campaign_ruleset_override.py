@@ -106,10 +106,10 @@ class CampaignRulesetOverrideTests(unittest.TestCase):
                         modal = it.response.calls[0][1][0]
                         with self.conn() as conn:
                             if how == "archived":
-                                conn.execute("UPDATE campaigns SET status='archived' WHERE campaign_id=?", (cid,))
+                                conn.execute("UPDATE campaign_records SET status='archived' WHERE campaign_id=?", (cid,))
                             else:
                                 conn.execute("PRAGMA foreign_keys=OFF")
-                                conn.execute("DELETE FROM campaigns WHERE campaign_id=?", (cid,))
+                                conn.execute("DELETE FROM campaign_records WHERE campaign_id=?", (cid,))
                             conn.commit()
                         ha.set_input(modal.name_input, f"G{n}")
                         it2 = ha.interaction(ha.D_ALICE)

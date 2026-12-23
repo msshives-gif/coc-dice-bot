@@ -173,6 +173,17 @@ with `close_question` set to that number before writing anything. The runner mar
 question stale and saves a receipt that returns the same refusal on retry. It rejects extra
 changes, including trigger writes. Other refusals roll back the entire action.
 
+- **Entering and leaving play.** `cocbot/campaigns/journal.py::perform` runs joins,
+  invitations, approvals, leaves, removals and campaign ends. The runner takes
+  the lock before resolving the affected characters and the actor's role. It
+  commits the receipt with the game writes and the stored answer. A failed
+  premise asks the runner to mark only the stale question. Other refusals roll
+  back. Use `engine/storage/campaigns.py` for all writes to the five campaign
+  records, including when a service owns the outer transaction.
+  - Equal times use user ID for requests and members within a role, and first talent spend event ID for payment reminders.
+  - If an old join race left a hero active in two open campaigns, a sheet edit goes to the latest membership. A tie sends History to the lowest campaign number.
+  - Direct SQL can report different constraint names and a trigger can abort even with `OR IGNORE`. No campaign writer relies on either.
+  - The lock serializes joins and invites. A failed warning rolls back the join. Redelivery of a successful interaction answers "This button has been used already."
 - **Answering a stored question.** `cocbot/campaigns/questions.py::answering` is `one_tx` plus the
   question's checks before the yield and `finish` after it. `apps/discord_bot/posts/questions.py::Question.answering`
   wraps it and also installs `engine/storage/connection.py::using_connection`, so any helper in the block that

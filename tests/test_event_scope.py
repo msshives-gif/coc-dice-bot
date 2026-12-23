@@ -1,4 +1,4 @@
-"""A small game with a shared workshop. No campaign or sheet services are involved."""
+"""A small game with a shared workshop."""
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from dataclasses import replace
@@ -10,6 +10,7 @@ import pytest
 
 from engine.launch import current
 from engine.rolling import dice
+from engine.storage import campaigns
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import contracts
@@ -32,11 +33,13 @@ def values(tx, character, keys, viewer, place, purpose):
 
 
 def scope(tx, request):
+    if request.action.kind == "visit":
+        return EventScope("guest", ())
     if request.action.kind != "shop":
         return None
     costs = tx.execute("SELECT character_id, fee FROM wallets WHERE shop=? ORDER BY character_id",
                        (request.campaign,)).fetchall()
-    return EventScope("manager", tuple(EventPermit("fee", i, {"tokens": -fee}) for i, fee in costs),
+    return EventScope("anyone", tuple(EventPermit("fee", i, {"tokens": -fee}) for i, fee in costs),
                       optional=(EventPermit("note", 1), EventPermit("delivery", 3, {"tokens": -1}),
                                 EventPermit("credit", 1, adjusts=("tokens",))), question=7)
 
@@ -47,24 +50,64 @@ def journal_tables(conn):
         conn.commit()
 
 
+@pytest.fixture(scope="module")
+def workshop_image():
+    with get_conn(":memory:") as conn:
+        journal_tables(conn)
+        conn.executescript("""
+            CREATE TABLE wallets (character_id INTEGER PRIMARY KEY, shop INTEGER, tokens INTEGER, fee INTEGER);
+            CREATE TABLE questions (question_id INTEGER PRIMARY KEY, status TEXT, answer TEXT,
+                                    answered_by TEXT, ended_at TEXT);
+            INSERT INTO questions VALUES (7,'open',NULL,NULL,NULL), (8,'open',NULL,NULL,NULL);
+            INSERT INTO characters(owner,name,variant) VALUES ('A','Red','x'), ('B','Blue','x'), ('C','Green','x');
+            INSERT INTO wallets VALUES (1,4,10,2), (2,4,8,3), (3,5,7,1);
+        """)
+        conn.executescript((Path(__file__).resolve().parents[1] / "engine/schema/013_campaigns.sql").read_text("utf8"))
+        with conn:
+            conn.execute("INSERT INTO campaign_records(campaign_id,name,created_by) VALUES(4,'Workshop','M')")
+            for actor in ("M", "17"):
+                campaigns.set_person(conn, 4, actor, "manager", "active")
+        return conn.serialize()
+
+
 @pytest.fixture
-def workshop(monkeypatch):
-    game = replace(current(), key="workshop", title="Workshop", event_scope=__name__ + ":scope",
+def workshop(monkeypatch, workshop_image):
+    game = replace(current(), key="workshop", title="Workshop", campaign_gm_role="manager", event_scope=__name__ + ":scope",
                    rules_in_force=__name__ + ":rules", read_values=__name__ + ":values")
     monkeypatch.setattr(contracts, "current", lambda: game)
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "workshop.db"
+        path.write_bytes(workshop_image)
         with get_conn(path) as conn:
-            journal_tables(conn)
-            conn.executescript("""
-                CREATE TABLE wallets (character_id INTEGER PRIMARY KEY, shop INTEGER, tokens INTEGER, fee INTEGER);
-                CREATE TABLE questions (question_id INTEGER PRIMARY KEY, status TEXT, answer TEXT,
-                                        answered_by TEXT, ended_at TEXT);
-                INSERT INTO questions VALUES (7,'open',NULL,NULL,NULL), (8,'open',NULL,NULL,NULL);
-                INSERT INTO characters(owner,name,variant) VALUES ('A','Red','x'), ('B','Blue','x'), ('C','Green','x');
-                INSERT INTO wallets VALUES (1,4,10,2), (2,4,8,3), (3,5,7,1);
-            """)
             yield path, conn, Request("collect", "M", "c", Action("shop"), campaign=4)
+
+
+def test_workshop_records(workshop):
+    path, conn, req = workshop
+    with conn:
+        n = campaigns.create(conn, "West", "A")
+        campaigns.rename(conn, n, "East")
+        campaigns.link(conn, n, "9", None, "A")
+        campaigns.link(conn, n, "2", None, "A")
+        assert campaigns.channels(conn, n) == ["9", "2"]
+        assert campaigns.unlink(conn, n, "2") == 1
+        campaigns.save_settings(conn, n, 1, "clay", "A")
+        assert tuple(campaigns.latest_settings(conn, n)) == (1, "clay")
+        campaigns.activate(conn, n, 1, "A")
+        campaigns.release(conn, n, 1)
+        campaigns.archive(conn, n)
+        assert tuple(campaigns.record(conn, n))[1:3] == ("East", "archived")
+        campaigns.link(conn, 4, "9", None, "M")
+        assert campaigns.linked(conn, "9")[0] == 4
+        campaigns.set_person(conn, 4, "X", "guest", "invited")
+
+    def visit(call):
+        assert call.authority == "anyone"
+        return Outcome("done")
+
+    assert run(path, replace(req, actor="X", action=Action("visit")), visit).status == "done"
+    assert tuple(conn.execute("SELECT json_type(outcome,'$.role'), json_extract(outcome,'$.rules_version') "
+                              "FROM receipts").fetchone()) == ("null", 1)
 
 
 def collect(call, fault=None):

@@ -10,6 +10,7 @@ from discord import app_commands
 
 from engine.discord import replies
 from engine.config import GAME
+from engine.storage import campaigns
 from engine.storage.channel_links import in_channel, linked_channel
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
@@ -44,7 +45,7 @@ async def channel_scope(interaction):
     kind = getattr(channel, "type", None)
     thread = kind in THREADS
     parent = getattr(channel, "parent_id", None) if thread else None
-    if not GAME.first_install:
+    if not GAME.campaign_gm_role:
         return in_channel(here, parent, thread=thread)
     if here and not parent and getattr(interaction, "guild_id", None) and (
             isinstance(channel, discord.PartialMessageable) or thread):
@@ -88,14 +89,13 @@ def at_channel(index, *, autocomplete=True):
 
 def post_channels(db_path: str, campaign_id: int, here: Optional[object]) -> list[str]:
     """Stay here for a local action. Otherwise snapshot the links in posting order, even before ending."""
-    if not GAME.first_install:
+    if not GAME.campaign_gm_role:
         return []
     with get_conn(db_path) as conn:
         link = linked_channel(conn, here)
         if link and link[0] == int(campaign_id):
             return [str(here)]
-        return [r[0] for r in conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
-                                          "ORDER BY utc_epoch(added_at) NULLS LAST, rowid", (int(campaign_id),))]
+        return campaigns.channels(conn, campaign_id)
 
 
 async def destination(interaction, targets):
@@ -119,8 +119,8 @@ async def destination(interaction, targets):
 
 def gm_mention(conn, campaign_id: int) -> str:
     """The primary GM's mention ('' when the campaign has none)."""
-    if not GAME.first_install:
+    if not GAME.campaign_gm_role:
         return ""
-    r = conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND role='keeper' AND status='active'",
-                     (int(campaign_id),)).fetchone()
+    r = conn.execute("SELECT user_id FROM campaign_people WHERE campaign_id=? AND role=? AND status='active'",
+                     (int(campaign_id), GAME.campaign_gm_role)).fetchone()
     return mention(r[0]) if r else ""

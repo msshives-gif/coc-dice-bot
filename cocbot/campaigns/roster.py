@@ -26,6 +26,7 @@ from cocbot.characters.models import Investigator, STATUS_DRAFT, STATUS_READY
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.db import repo_investigators as repo
 from engine.storage.channel_links import linked_channel
+from engine.storage import campaigns
 from engine.errors import InvalidState, NotFound, ValidationError
 from engine.text.i18n import Msg, render
 from cocbot.db.repo_skill_defs import skill_names
@@ -118,12 +119,9 @@ class CampaignRoster(Membership):
         ruleset = default_ruleset()
         first = dataclasses.replace(RAW_PROFILE, ruleset=ruleset, luck_spending=ruleset == PULP)
         with self._tx():
-            cur = self.conn.execute("INSERT INTO campaigns (name, created_by) VALUES (?, ?)", (clean, str(actor_id)))
-            cid = int(cur.lastrowid)
-            self.conn.execute("INSERT INTO campaign_members (campaign_id, user_id, role, status) "
-                              "VALUES (?, ?, 'keeper', 'active')", (cid, str(actor_id)))
-            self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
-                              "VALUES (?, 1, ?, ?)", (cid, first.to_json(), str(actor_id)))
+            cid = campaigns.create(self.conn, clean, actor_id)
+            campaigns.set_person(self.conn, cid, actor_id, ROLE_KEEPER, "active")
+            campaigns.save_settings(self.conn, cid, 1, first.to_json(), actor_id)
             self._log(cid, actor_id, ek.CREATED, new=clean)
             self._log(cid, actor_id, ek.GAME_DAY, new=1)     # starting the campaign begins day 1 (sanity_day)
             if channel_id is not None:
@@ -140,24 +138,17 @@ class CampaignRoster(Membership):
 
     def linked_channels(self, campaign_id: int) -> List[str]:
         """The campaign's channels in the order they were linked. No role check: `/campaign info` shows them."""
-        return [r[0] for r in self.conn.execute("SELECT channel_id FROM campaign_channels WHERE campaign_id=? "
-                                                "ORDER BY utc_epoch(added_at) NULLS LAST, rowid", (int(campaign_id),))]
+        return campaigns.channels(self.conn, campaign_id)
 
     def _check_channel_free(self, channel_id: object, campaign_id: Optional[int] = None) -> None:
         # a link an ended campaign still holds (none since the end unlinks them) does not hold the
         # channel; _link drops it
-        r = self.conn.execute("SELECT ch.campaign_id FROM campaign_channels ch JOIN campaigns c "
-                              "ON c.campaign_id = ch.campaign_id WHERE ch.channel_id=? AND c.status='active'",
-                              (str(channel_id),)).fetchone()
+        r = campaigns.linked(self.conn, channel_id)
         if r and int(r[0]) != campaign_id:
             raise InvalidState(Msg("channel_taken"))
 
     def _link(self, campaign_id: int, actor_id: object, channel_id: object, guild_id: Optional[object]) -> None:
-        self.conn.execute("DELETE FROM campaign_channels WHERE channel_id=? AND campaign_id IN (SELECT campaign_id "
-                          "FROM campaigns WHERE status<>'active')", (str(channel_id),))
-        self.conn.execute("INSERT INTO campaign_channels (channel_id, campaign_id, guild_id, added_by) "
-                          "VALUES (?, ?, ?, ?)", (str(channel_id), int(campaign_id),
-                                                   None if guild_id is None else str(guild_id), str(actor_id)))
+        campaigns.link(self.conn, campaign_id, channel_id, guild_id, actor_id)
         self._log(campaign_id, actor_id, ek.CHANNEL_LINK, new=str(channel_id))
 
     def link_channel(self, actor_id: object, campaign_id: int, channel_id: object,
@@ -172,8 +163,7 @@ class CampaignRoster(Membership):
     def unlink_channel(self, actor_id: object, campaign_id: int, channel_id: object) -> None:
         self._require(campaign_id, actor_id, (ROLE_KEEPER,))
         with self._tx():
-            n = self.conn.execute("DELETE FROM campaign_channels WHERE channel_id=? AND campaign_id=?",
-                                  (str(channel_id), int(campaign_id))).rowcount
+            n = campaigns.unlink(self.conn, campaign_id, channel_id)
             if not n:
                 raise NotFound(Msg("channel_not_linked"))
             self._log(campaign_id, actor_id, ek.CHANNEL_UNLINK, old=str(channel_id))
@@ -181,17 +171,7 @@ class CampaignRoster(Membership):
     # --- membership ----------------------------------------------------------------------
     def _set_member(self, campaign_id: int, user_id: object, role: str, status: str,
                     invited_by: Optional[object] = None, pending: Optional[int] = None) -> None:
-        self.conn.execute(
-            """
-            INSERT INTO campaign_members (campaign_id, user_id, role, status, invited_by, pending_investigator_id)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(campaign_id, user_id) DO UPDATE SET role=excluded.role, status=excluded.status,
-              invited_by=COALESCE(excluded.invited_by, campaign_members.invited_by),
-              pending_investigator_id=excluded.pending_investigator_id,
-              updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-            """,
-            (int(campaign_id), str(user_id), role, status, None if invited_by is None else str(invited_by), pending),
-        )
+        campaigns.set_person(self.conn, campaign_id, user_id, role, status, invited_by, pending)
 
     def invite(self, actor_id: object, campaign_id: int, user_id: object) -> str:
         """Invite a player, or approve them if they already asked to join. Returns the new status."""
@@ -245,15 +225,7 @@ class CampaignRoster(Membership):
 
     def _activate(self, campaign_id: int, user_id: object, inv: Investigator, actor_id: object) -> None:
         """Create or reactivate the participation (the values stay the investigator's own: nothing is copied)."""
-        p = self._participant(campaign_id, inv.id)
-        if p is None:
-            self.conn.execute(
-                "INSERT INTO campaign_investigators (campaign_id, investigator_id, user_id) VALUES (?, ?, ?)",
-                (int(campaign_id), inv.id, str(user_id)))
-        else:
-            self.conn.execute("UPDATE campaign_investigators SET status='active', "
-                              "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                              "WHERE campaign_id=? AND investigator_id=?", (int(campaign_id), inv.id))
+        campaigns.activate(self.conn, campaign_id, inv.id, user_id)
         # skills over the campaign's cap on starting skills, kept with the join in the campaign history
         # (a direct join by an invited player tells the Keeper nothing else); its English text, like a reason
         # composed to fit the reason's length: as many names as fit, then how many more (over_cap_list)
@@ -286,7 +258,7 @@ class CampaignRoster(Membership):
     def pending(self, actor_id: object, campaign_id: int) -> List[Tuple[Member, Optional[Investigator]]]:
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
         rows = self.conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND status='requested' "
-                                 "ORDER BY utc_epoch(updated_at) NULLS LAST", (int(campaign_id),)).fetchall()
+                                 "ORDER BY utc_epoch(updated_at) NULLS LAST, user_id", (int(campaign_id),)).fetchall()
         out = []
         for (uid,) in rows:
             m = self._member(campaign_id, uid)
@@ -447,9 +419,7 @@ class CampaignRoster(Membership):
             from cocbot.campaigns import carried       # the marks go with the investigator
             carried.take(self, campaign_id, p.investigator_id, actor_id)
             touch(self.conn, p.investigator_id, expect_rev)
-            self.conn.execute("UPDATE campaign_investigators SET status='left', "
-                              "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                              "WHERE campaign_id=? AND investigator_id=?", (int(campaign_id), p.investigator_id))
+            campaigns.release(self.conn, campaign_id, p.investigator_id)
         m = self._member(campaign_id, user_id)
         self._set_member(campaign_id, user_id, m.role if m else ROLE_PLAYER, "removed")
         self._log(campaign_id, actor_id, kind, investigator_id=p.investigator_id if p else None,
@@ -595,8 +565,7 @@ class CampaignRoster(Membership):
         self.last_marks_removed, self.last_unfit = (), []
         self.last_hardened = []
         with self._tx():
-            self.conn.execute("INSERT INTO campaign_rules (campaign_id, version, rules_json, created_by) "
-                              "VALUES (?, ?, ?, ?)", (int(campaign_id), version + 1, new.to_json(), str(actor_id)))
+            campaigns.save_settings(self.conn, campaign_id, version + 1, new.to_json(), actor_id)
             self._log(campaign_id, actor_id, ek.RULES, field="rules", old=current.to_json(), new=new.to_json())
             if new.ruleset != current.ruleset:          # no mark the new ruleset has no rules for stays
                 from cocbot.pulp.states import drop_unfit_all, ruleset_changed

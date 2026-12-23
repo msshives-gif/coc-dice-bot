@@ -196,7 +196,7 @@ class HistoryTests(unittest.TestCase):
 
     def test_history_text_and_score_view(self):
         db = self.enterContext(closing(fresh_db()))
-        db.execute("INSERT INTO campaigns(name,created_by) VALUES ('Masks','7')")
+        db.execute("INSERT INTO campaign_records(name,created_by) VALUES ('Masks','7')")
         for kind, field, a, b, *_ in CASES:
             db.execute("INSERT INTO campaign_events(campaign_id,actor_user_id,kind,field,old_value,new_value,"
                        "ref_id,created_at) VALUES (1,'7',?,?,?,?,23,'2026-01-15T12:00:00Z')", (kind, field, a, b))

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import sqlite3
 import dataclasses
+from collections.abc import Mapping
+from functools import cached_property
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
@@ -21,6 +23,7 @@ from engine.storage.channel_links import linked_channel
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.rulesets import PULP, normalize
 from engine.text.i18n import Msg
+from engine.storage import campaigns
 from engine.errors import NotFound
 from engine.table.contracts import Value, Values
 from engine.table.records import Rules
@@ -60,16 +63,38 @@ NO_CAMPAIGN = CreationRules(None, None, None)
 
 def latest_rules(conn: sqlite3.Connection, campaign_id: int) -> Tuple[int, CampaignRules]:
     """The rules in force: the latest version (version 0 and the RAW profile when there is no row)."""
-    r = conn.execute("SELECT version, rules_json FROM campaign_rules WHERE campaign_id=? "
-                     "ORDER BY version DESC LIMIT 1", (int(campaign_id),)).fetchone()
+    r = campaigns.latest_settings(conn, campaign_id)
     if r is None:  # pragma: no cover - created with every campaign
         return 0, RAW_PROFILE
     return int(r[0]), from_json(r[1])
 
 
+class _StoredProfile(Mapping):
+    """Hold the locked snapshot. Departure and permission checks need only its version."""
+
+    def __init__(self, encoded):
+        self.encoded = encoded
+
+    @cached_property
+    def decoded(self):
+        return dataclasses.asdict(from_json(self.encoded))
+
+    def __getitem__(self, key):
+        return self.decoded[key]
+
+    def __iter__(self):
+        return iter(self.decoded)
+
+    def __len__(self):
+        return len(self.decoded)
+
+
 def rules_in_force(tx, campaign, character):
     if campaign is not None:
-        version, profile = latest_rules(tx, campaign)
+        row = campaigns.latest_settings(tx, campaign)
+        if row is not None:
+            return Rules(_StoredProfile(row[1]), int(row[0]))
+        version, profile = 0, RAW_PROFILE
     elif character is not None:
         variant, = tx.execute("SELECT variant FROM characters WHERE character_id=?", (character,)).fetchone()
         version, profile = 0, standalone_profile(variant)
@@ -250,7 +275,7 @@ def heroes_over_talents(conn: sqlite3.Connection, campaign_id: int, n: int) -> L
         "SELECT i.name, COUNT(t.talent_key) FROM campaign_investigators ci JOIN investigators i "
         "ON i.investigator_id = ci.investigator_id JOIN investigator_talents t ON t.investigator_id = i.investigator_id "
         "AND t.kind = 'pulp' AND t.source = 'creation' WHERE ci.campaign_id = ? AND ci.status = 'active' "
-        "AND i.status <> ? GROUP BY i.investigator_id HAVING COUNT(t.talent_key) > ? ORDER BY lower(i.name)",
+        "AND i.status <> ? GROUP BY i.investigator_id HAVING COUNT(t.talent_key) > ? ORDER BY lower(i.name), i.investigator_id",
         (int(campaign_id), STATUS_DRAFT, int(n))).fetchall()
     return [(str(r[0]), int(r[1])) for r in rows]
 

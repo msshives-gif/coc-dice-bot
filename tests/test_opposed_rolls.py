@@ -15,6 +15,16 @@ if HAVE_DISCORD:
     from engine.discord.bot import GameBot, register_commands
 
 
+def _opponents(conn):
+    from cocbot.characters.service import InvestigatorService
+    ada_id = base._ada(conn)
+    svc = InvestigatorService(conn)
+    bob = svc.create(BOB, "Bob")
+    svc.set_characteristics(BOB, bob.id, dict(FULL, DEX=70))
+    svc.select(BOB, svc.finalize(BOB, bob.id).id, GUILD)
+    return ada_id
+
+
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class OpposedRollsTests(unittest.TestCase):
     tearDown = base.RollDiscordTests.tearDown
@@ -24,13 +34,7 @@ class OpposedRollsTests(unittest.TestCase):
     def setUp(self):
         # A real file: the restart tests here must still meet SQLite's file locks (a read left open while
         # another connection commits fails on a file and passes on the named in-memory copy).
-        base.RollDiscordTests.setUp(self, in_memory=False)
-        from cocbot.characters.service import InvestigatorService
-        with self.conn() as c:
-            svc = InvestigatorService(c)
-            bob = svc.create(BOB, "Bob")
-            svc.set_characteristics(BOB, bob.id, dict(FULL, DEX=70))
-            svc.select(BOB, svc.finalize(BOB, bob.id).id, GUILD)
+        base.RollDiscordTests.setUp(self, in_memory=False, seed=_opponents)
 
     def start(self, uid, text, natural, channel=LOUNGE, weapon=None):
         d100(natural)

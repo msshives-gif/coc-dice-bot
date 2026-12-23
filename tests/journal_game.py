@@ -377,7 +377,9 @@ class JournalTests(unittest.TestCase):
         faults.clear()
         self.db = root / (self._testMethodName + ".db")
         data, self.person = template()
+        from helpers import fixed_database_path
         self.db.write_bytes(data)
+        self.enterContext(fixed_database_path(self.db))
         self.reader = connect(self.db)
         self.addCleanup(self.reader.close)
         self.req = Request("stitch", USER, CHANNEL, Action("pleat", self.person))

@@ -1,7 +1,7 @@
 """Values shared by writers, readers and the caller that will display the result."""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
@@ -31,7 +31,7 @@ class Viewer:
 
 @dataclass(frozen=True)
 class Rules:
-    values: dict[str, object]
+    values: Mapping[str, object]
     version: int
 
 

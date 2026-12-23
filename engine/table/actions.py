@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass, replace
 from typing import Literal, Protocol
 
 from engine.rolling.dice import listen, roll_dice
+from engine.storage import campaigns
 from engine.storage.connection import PathLike, get_conn, using_connection
 from engine.storage.one_tx import Shared, one_tx
 from engine.table import contracts, results
@@ -271,7 +272,7 @@ def _valid_id(value):
     return type(value) is int and 0 < value < 2**63
 
 
-def _receipt(outcome: Outcome) -> str:
+def _receipt(outcome: Outcome, metadata) -> str:
     made = outcome.made
     if (outcome.status != "done" or outcome.need is not None or outcome.confirmation is not None
             or not isinstance(outcome.redraw, tuple)
@@ -283,7 +284,7 @@ def _receipt(outcome: Outcome) -> str:
                    for name, rows in made.rows.items())):
         raise JournalError("Invalid completed outcome")
     encoded = json.dumps(dict(status=outcome.status, tests=outcome.tests, contests=outcome.contests,
-                              events=outcome.events, made=asdict(made), redraw=outcome.redraw))
+                              events=outcome.events, made=asdict(made), redraw=outcome.redraw, **metadata))
     if _replay(encoded) != Outcome("replayed", tests=outcome.tests, contests=outcome.contests,
                                    events=outcome.events, made=made, redraw=outcome.redraw):
         raise JournalError("Cannot reconstruct completed outcome")
@@ -406,13 +407,6 @@ def inspect_button(path: PathLike, request: Request, button: OfferButton, place:
         return prompt.args[0]
 
 
-def _sheets(reader, request, scope):
-    acting = request.action.character
-    ids = scope.subjects(acting) if scope else (() if acting is None else (acting,))
-    return {i: contracts.read_values(reader, i, None, Viewer(request.actor, acting), "private", "rule")
-            for i in ids}
-
-
 def _close_question(tx, request, scope, result, before):
     """The runner alone may persist a mark on a refused action."""
     if (getattr(tx, "_journal_failed", False) or not scope or not _valid_id(result.close_question)
@@ -470,18 +464,24 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                             scope = contracts.event_scope(reader, request)
                     if scope is None:
                         _authorize(tx, request)
+                metadata = {}
+                if scope and request.campaign is not None and contracts.current().campaign_gm_role:
+                    role = campaigns.role(tx, request.campaign, request.actor)
+                    scope = replace(scope, authority=role or "anyone")
+                    metadata = dict(campaign=request.campaign, actor=request.actor, role=role, action=action.kind,
+                                    characters=scope.subjects(action.character), question=scope.question)
                 if confirm and not in_time(now, confirm.until):
                     _refuse("expired")
                 if not confirm and not in_time(now, request.expect.until):
                     _refuse("expired")
-
                 character = request.action.character
                 with _preview(conn, path, request) as reader:
                     rules = contracts.rules_in_force(reader, request.campaign, character)
-                    opening = _sheets(reader, request, scope)
+                    opening = contracts.action_sheets(reader, request, scope)
                     sheet = opening.get(character)
+                if metadata:
+                    metadata["rules_version"] = rules.version
                 context = Context(tx, request, now, rules, sheet, scope)
-
                 def check_expected(current):
                     def read_version(_tx, kind, number):
                         with _preview(conn, path, current.request) as reader:
@@ -585,7 +585,8 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                         attempt.discard()
                 if result.close_question is not None:
                     _close_question(tx, request, scope, result, before)
-                    receipt = json.dumps(dict(status="refused", why=result.why, close_question=result.close_question))
+                    receipt = json.dumps(dict(status="refused", why=result.why, close_question=result.close_question,
+                                              **metadata))
                     tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES (?, ?, ?, ?)",
                                (request.request, receipt, now, confirm.encode() if confirm else None))
                     if conn.total_changes != before + 2:
@@ -617,13 +618,13 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 if scope or (sheet and tx.execute("SELECT 1 FROM events WHERE request=? AND pays IS NOT NULL",
                                                   (request.request,)).fetchone()):
                     with _preview(conn, path, request) as reader:
-                        closing = _sheets(reader, request, scope)
+                        closing = contracts.action_sheets(reader, request, scope)
                         after = closing if scope else closing[character]
                 tests, events, contests = journal.check(offered, opening if scope else sheet, agreed, after)
                 result = replace(result, tests=tests, events=events, contests=contests)
                 _require_lock(conn)
                 tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES (?, ?, ?, ?)",
-                           (request.request, _receipt(result), now, confirm.encode() if confirm else None))
+                           (request.request, _receipt(result, metadata), now, confirm.encode() if confirm else None))
         return result
     except _Cancel as stop:
         if (stop.outcome.why in ("out_of_date", "expired", "closed")

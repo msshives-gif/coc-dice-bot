@@ -21,7 +21,10 @@ on the server back up, pull and restart.
    explains every difference. See [CONTRIBUTING.md](../../CONTRIBUTING.md), "The replay".
 3. **A new migration, rehearsed on a copy.** For the switch from the original
    database follow the separate procedure below. For later changes to `data/sql/` or `engine/schema/` take a
-   copy of the live database (step 6 below says how), and run
+   copy of the live database (step 6 below says how). Before migration 102 run
+   `python scripts/check_campaigns.py <the copy>` on that copy. It reads only. Errors identify links
+   or ownership rows that block startup. Warnings flag possible ordering differences and multiple
+   active campaigns for one hero. Then run
    `python scripts/apply_sql.py --db <the copy>` on it with the new code. It must finish with
    `[DONE] Applied N migration(s).` and the new schema version. Then open the copy with
    `python scripts/db_shell.py --db <the copy>` (see `docs/ARCHITECTURE.md`, "Hand repairs") and look at what
