@@ -187,6 +187,31 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
             _secrets(conn, iid, cid, bob)
             self.assertEqual(clean, wounded())
 
+    def test_a_players_file_holds_another_persons_roll_only_with_a_recorded_post(self):
+        # Alice's two public rolls were stored but never posted, as when Discord refuses the send. Only a
+        # concealed roll's reveal records its post.
+        path, (iid, cid, bob) = self.enterContext(prepared_db(_table))
+        with get_conn(path) as conn:
+            _secrets(conn, iid, cid, bob)
+            con, typed = (r[0] for r in conn.execute(
+                "SELECT roll_id FROM rolls WHERE user_id=? AND visibility='public' ORDER BY roll_id", (str(ALICE),)))
+            with conn:
+                questions.ask(conn, "luck.spend", {}, "member", campaign=cid, channel=TABLE, roll=typed)
+            files = {who: report(conn, who, GUILD, TABLE, None, TEXT).body for who in (ALICE, BOB, KEEPER)}
+            self.assertNotIn(f"#{con} public", files[BOB])
+            self.assertNotIn(f"#{typed} public", files[BOB])
+            self.assertNotIn("luck.spend", files[BOB])
+            for seen in ("posted", "hidden "):          # the revealed concealed roll; Bob's own hidden roll
+                self.assertIn(seen, files[BOB])
+            self.assertNotIn("concealed ", files[BOB])
+            for who in (ALICE, KEEPER):
+                self.assertIn(f"#{con} public", files[who])
+                self.assertIn("luck.spend", files[who])
+            self.assertNotIn("players haven't seen", files[ALICE])
+            self.assertIn("players haven't seen", files[KEEPER].splitlines()[0])
+            for kept in ("concealed ", "hidden ", "posted"):
+                self.assertIn(kept, files[KEEPER])
+
     def test_saved_report_survives_sqlite_full_on_attachment(self):
         path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "limited.sqlite3"
         with closing(fresh_db(path)) as conn:
@@ -221,7 +246,8 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
             for secret in (*actors, GUILD, TABLE, HERO, CAMPAIGN, "GhostOrchid", "CinderFox", "OpalSwan",
                            "MicaGrove", "private reason", "private payload"):
                 self.assertNotIn(str(secret).casefold(), body.casefold())
-            self.assertIn("typed specialisation of Language", body)
+            # Alice's typed roll was never posted: only she and the Keepers hold it.
+            self.assertEqual("typed specialisation of Language" in body, actor in (KEEPER, ASSISTANT, ALICE))
             self.assertIn("posted", body)
             self.assertEqual("[history]" in body, actor in (KEEPER, ASSISTANT))
             self.assertEqual("concealed " in body, actor in (KEEPER, ASSISTANT))

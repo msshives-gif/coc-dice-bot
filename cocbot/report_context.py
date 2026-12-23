@@ -43,9 +43,11 @@ def _posted_here(conn, roll, cid):
     return False
 
 
-def _visibility(conn, roll, user, cid):
+def _visibility(conn, roll, user, cid, keeper=False):
     if not roll.private:
-        return "public"
+        # A stored public flag is no evidence that anyone saw it: a refused send stores the same roll, and no
+        # successful public post of a roll is recorded. A player's file keeps only their own.
+        return "public" if keeper or roll.user_id == user else None
     campaign = concealed.concealed_campaign(conn, roll.id)
     if campaign is not None:
         # A post made while this channel was unlinked went elsewhere. Use event order
@@ -59,18 +61,17 @@ def _visibility(conn, roll, user, cid):
     return None
 
 
-def _visible_rolls(conn, channel, user, cid, catalogue):
+def _visible_rolls(conn, channel, user, cid, keeper, catalogue):
     service = RollService(conn)
-    # Don't hydrate a backlog of other people's private rolls to find ten visible ones.
-    keeper = cid and service.campaigns.role_of(cid, user) in KEEPER_ROLES
+    # Don't hydrate a backlog of other people's rolls to find ten visible ones.
     rows = conn.execute(
         "SELECT r.roll_id FROM rolls r WHERE channel_id=? AND "
-        "(visibility='public' OR user_id=? OR (campaign_id=? AND (? OR EXISTS "
+        "((visibility='public' AND ?) OR user_id=? OR (campaign_id=? AND (? OR EXISTS "
         "(SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=r.roll_id AND campaign_id=?)))) "
-        "ORDER BY r.roll_id DESC", (channel, user, cid, keeper, ek.CONCEALED_POST, cid))
+        "ORDER BY r.roll_id DESC", (channel, keeper, user, cid, keeper, ek.CONCEALED_POST, cid))
     for row in rows:
         roll = service._get(row[0])
-        visibility = _visibility(conn, roll, user, cid)
+        visibility = _visibility(conn, roll, user, cid, keeper)
         if visibility:
             pick = combat_pick.of_roll(conn, roll.id)
             weapon = None
@@ -109,6 +110,7 @@ def collect(conn, channel, campaign, inv, rules, user, open_questions, announcem
                               (cid,)))
     role = roles.get(user, "outsider" if campaign else "personal")
     catalogue = set(keeper_talents.catalogue())
+    keeper = bool(cid) and svc.role_of(cid, user) in KEEPER_ROLES
     history = []
     if role in KEEPER_ROLES:
         for event in svc.history(user, cid):
@@ -121,14 +123,14 @@ def collect(conn, channel, campaign, inv, rules, user, open_questions, announcem
     for q in open_questions:
         if q["roll_id"]:
             roll = RollService(conn)._get(q["roll_id"])
-            if not roll or roll.channel_id != channel or not _visibility(conn, roll, user, cid):
+            if not roll or roll.channel_id != channel or not _visibility(conn, roll, user, cid, keeper):
                 continue
         waiting.append(q)
         # Bound live checks under the write lock.
         if len(waiting) == READER_LIMIT:
             break
     return dict(role=role, roles=roles, history=history, waiting=waiting, catalogue=catalogue,
-                rolls=list(islice(_visible_rolls(conn, channel, user, cid, catalogue), 10)),
+                rolls=list(islice(_visible_rolls(conn, channel, user, cid, keeper, catalogue), 10)),
                 changes=list(islice(_public_changes(conn, channel), 20)),
                 alerts=[row for _, row in announcements],
                 skills={r[0] for r in conn.execute("SELECT key FROM skill_defs WHERE parent_key IS NULL "
