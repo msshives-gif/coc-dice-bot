@@ -8,15 +8,15 @@ import re
 import sqlite3
 
 if __package__:
-    from . import roll_records
-    from .handles import Handles
+    from . import roll_records_coc as roll_records
+    from .handles_coc import Handles
     from .schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
                              HERO_QUERY, HISTORY_FIELDS, NOTES, QUESTION_LINKS, with_history, with_questions, with_tests,
                              IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
                              ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 else:
-    import roll_records
-    from handles import Handles
+    import roll_records_coc as roll_records
+    from handles_coc import Handles
     from schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
                             HERO_QUERY, HISTORY_FIELDS, NOTES, QUESTION_LINKS, with_history, with_questions, with_tests,
                             IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,

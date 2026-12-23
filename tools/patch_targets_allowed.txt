@@ -8,3 +8,4 @@ tests/test_bug_reports.py cocbot.report_context.share_text
 # The description module defines the object. The launcher reads it.
 tests/im_screens.py imbot.game.GAME
 tools/cold_start.py imbot.game.GAME
+tools/proof/offline_im.py imbot.game.GAME

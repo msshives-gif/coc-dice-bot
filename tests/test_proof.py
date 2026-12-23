@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import unittest
 
-from tools.proof import balances, casebook, compare, facts_coc, handles, inventory
+from tools.proof import balances_coc, casebook, compare, facts_coc, facts_im, handles_coc, inventory, inventory_coc
 
 try:
     import discord
@@ -25,7 +25,7 @@ class ProofTests(unittest.TestCase):
             facts_coc.check_metadata("events", [(1,)], [])
 
     def test_same_number_can_be_a_target_or_an_amount(self):
-        ids = handles.Handles()
+        ids = handles_coc.Handles()
         ids.get("hero", 8040)
         ids.get("hero", 8042)
         self.assertEqual(ids.answer("fatal.rule", "8042"), "h2")
@@ -43,7 +43,7 @@ class ProofTests(unittest.TestCase):
             cap = field + "Max"
             seed = {path: {cap: old}, 'hero/["h1"]': {"name": "Ada", "ownerUser": "user", "hero": "h1"}}
             for shown, when in ((old, "before"), (new, "after"), (80, None)):
-                check = balances.Balances(seed)
+                check = balances_coc.Balances(seed)
                 text = f"**Ada** · {label} 6 → 5 of {shown} (-1), Max {label} {old} → {new}"
                 row = dict(facts={path: {field: 5, cap: new}}, messages=[dict(post="m1", content=text)])
                 if when:
@@ -83,7 +83,7 @@ class ProofTests(unittest.TestCase):
             spec = importlib.util.spec_from_file_location("sample", path)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
-            inv = inventory.scan(root)
+            inv = inventory_coc.Inventory.scan_tree(root)
             tree = discord.app_commands.CommandTree(discord.Client(intents=discord.Intents.none()))
             tree.add_command(module.demo)
             inv.commands(tree, root)
@@ -112,7 +112,7 @@ class ProofTests(unittest.TestCase):
         def sql(path, text):
             node = ast.Constant(text)
             node.lineno = 1
-            inventory.check_sql(path, node, {}, used)
+            inventory.check_sql(path, node, {}, used, inventory_coc.SQL_WRITERS)
         sql("engine/table/test_sets.py", "UPDATE payments SET version=1 WHERE payment_id=?")
         self.assertEqual(used, set())
         sql("engine/table/test_sets.py", "INSERT INTO payments(kind) VALUES (?)")
@@ -121,7 +121,7 @@ class ProofTests(unittest.TestCase):
                            ("cocbot/x.py", "UPDATE roll_events SET version=1")):
             with self.assertRaisesRegex(ValueError, "unclassified writer"):
                 sql(path, text)
-        inv = inventory.Inventory()
+        inv = inventory_coc.Inventory()
         with self.assertRaisesRegex(ValueError, "unclassified History writer"):
             inv.scan("cocbot/db/other.py", "from . import history\nhistory.append(c, 1, 2, 3, 'k', 'f', 0, 1, '')")
 
@@ -198,6 +198,74 @@ class ProofTests(unittest.TestCase):
         self.assertFalse(check.finish())
         check.check(before, after, ctx)
         self.assertTrue(check.finish())
+
+    def test_the_second_games_reader_stops_on_a_table_or_field_it_does_not_classify(self):
+        # A slice that adds a table (its vehicles, say) must classify it before its tape can be read.
+        import sqlite3
+
+        def database(extra="", drop=None, widen=None):
+            db = sqlite3.connect(":memory:")
+            for table, (group, cols) in facts_im.SCHEMA.items():
+                if table != drop:
+                    names = cols.split() + (["weight"] if table == widen else [])
+                    db.execute(f"CREATE TABLE {table} ({names[0]} PRIMARY KEY, {', '.join(names[1:])})")
+            if extra:
+                db.execute(f"CREATE TABLE {extra} (gear_id INTEGER PRIMARY KEY)")
+            return db
+
+        self.assertEqual(set(facts_im.schema(database())), set(facts_im.SCHEMA))
+        for kwargs, why in ((dict(extra="im_vehicles"), r"unclassified or missing tables \['im_vehicles'\]"),
+                            (dict(drop="im_conditions"), r"unclassified or missing tables \['im_conditions'\]"),
+                            (dict(widen="im_sheets"), "unclassified fields in im_sheets")):
+            with self.subTest(**kwargs), self.assertRaisesRegex(ValueError, why):
+                facts_im.schema(database(**kwargs))
+
+    def test_every_adapter_supplies_the_contract_games_py_documents(self):
+        # A third game is added by its own files; the driver and player read these names without checking first.
+        from tools.proof import games
+        need = ("NAME", "LABEL", "CASE_PREFIX", "open_tree", "registration", "header", "cases", "spec", "classes",
+                "facts", "check_reference", "inventory", "Mixin", "Setup", "prepare", "randomness", "HANDLES", "absent",
+                "suggestion", "links", "Balances", "shift", "UI", "PACKAGES", "ACTIONS", "FOUR_WAYS", "actor", "restart",
+                "tolerate")
+        self.assertEqual(set(games.NAMES), {"coc", "im"})
+        for name in games.NAMES:
+            game = games.load(name)
+            with self.subTest(game=name):
+                self.assertEqual(game.NAME, name)
+                self.assertEqual([n for n in need if not hasattr(game, n)], [])
+                self.assertEqual([n for n in ("readonly", "schema", "Reader") if not hasattr(game.facts, n)], [])
+
+    def test_the_five_ways_count_each_control_and_each_way_once(self):
+        # The light review's holes: a fresh restart credited both restart ways; a control shown under one identity
+        # passed through another with its caption; an invitation's poster counted as its person; no records passed.
+        from tools.proof import coverage
+
+        def shown(post, action, label, person, index=0):
+            return ("offered", "control:" + json.dumps([post, 1, index, action, label, person]))
+
+        def press(step, actor, post, action, mode="press", show=()):
+            return {"step": step, "actor": actor, "messages": [],
+                    "input": {mode: {"post": post, "edition": 1, "index": 0, "type": "button", "label": "Go"}},
+                    "coverage": [*show, ("attempted", "action:" + action)]}
+
+        def ways(rows):
+            attempts = coverage.Attempts()
+            attempts.scenario()
+            for row in rows:
+                attempts.row("s", row)
+            return attempts
+        public, private = "rolls.press,custom=jr:c", "rolls.press,custom=jr:p"
+        fresh_only = ways([press(1, "hero", "m1", public, show=[shown("m1", public, "Go", "hero")]),
+                           press(2, "hero", "m2", public, "dead", show=[shown("m2", public, "Go", "hero")])])
+        self.assertEqual(set(fresh_only.ways[public, "Go"]), {"its person", "fresh after a restart"})
+        one_copy = ways([press(1, "peer", "m1", public, show=[shown("m1", public, "Go", "hero"),
+                                                              shown("m2", private, "Go", "hero")])])
+        self.assertEqual(sorted(set(one_copy.shown) - set(one_copy.ways)), [(private, "Go")])
+        invite = ways([press(1, "hero", "m1", "answer", show=[shown("m1", "answer", "Go", "!hero")]),
+                       press(2, "peer", "m1", "answer")])
+        self.assertEqual(set(invite.ways["answer", "Go"]), {"someone else", "its person"})
+        with self.assertRaisesRegex(ValueError, "no control was recorded"):
+            coverage.Attempts().report(True)
 
     def test_missing_null_and_boolean_are_distinct(self):
         ctx = dict(scenario="new", step=1, actor="hero", language="en")

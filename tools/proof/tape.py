@@ -1,39 +1,36 @@
-"""python tools/proof/tape.py TREE OUTPUT.gz [--only PREFIX,...]"""
+"""python tools/proof/tape.py TREE OUTPUT.gz [--game NAME] [--only PREFIX,...]"""
 import argparse
 import asyncio
 import gzip
 import hashlib
-import json
 from pathlib import Path
 import sys
 import time
 
 import discord
 
-import casebook
 import driver
-import inventory
+import games
 import offline_game
-import references
 
 
-def header(r, tree):
+def header(r, tree, game):
     digest = lambda data: hashlib.sha256(r.encode(data).encode()).hexdigest()
-    sheets = sorted(name for name in r.sheet_pdf.SHEET_FILES.values()
-                    if (r.source / "data/sheets" / name).is_file())
-    return dict(format=1, blank_sheets=sheets, commands=offline_game.payload(tree), catalogue={
+    return dict(format=1, **game.header(r), commands=offline_game.payload(tree), catalogue={
         k: digest(v) for k, v in (r.i18n.CATALOG | {"neutral": r.neutral.CATALOGUES}).items()},
         python=sys.version.split()[0], discord=discord.__version__, sqlite=r.sqlite3.sqlite_version,
         clock=r.epoch.isoformat())
 
 
-async def record(root, output, only, limit, skip=0, exclude=()):
+async def record(root, output, only, limit, skip=0, exclude=(), game=None):
     start = time.perf_counter()
-    r = offline_game.open_tree(root)
-    cases = casebook.selected(r, exclude)
-    tree = await offline_game.registration()
-    inv = inventory.build(root, tree, r)
-    world = driver.World(r, inv.sites)
+    if game is None:
+        raise ValueError("choose a game adapter (games.load)")
+    r = offline_game.open_tree(root, game)
+    cases = game.cases(r, exclude)
+    tree = await game.registration()
+    inv = game.inventory(root, tree, r)
+    world = driver.World(r, game, inv.sites)
     world.instrument()
     count = 0
     names = set()
@@ -42,9 +39,9 @@ async def record(root, output, only, limit, skip=0, exclude=()):
             nonlocal count
             if "step" in row:
                 count += 1
-                references.Links(world.current.reader.ids.raw).resolve(row["facts"])
+                game.links(world.current.reader.ids.raw).resolve(row["facts"])
             out.write((offline_game.portable(r.encode(row)) + "\n").encode("utf8"))
-        emit(header(r, tree))
+        emit(header(r, tree, game))
         for name, desc, script, args, standard, zh in cases:
             if only and not name.startswith(tuple(only.split(","))):
                 continue
@@ -54,26 +51,16 @@ async def record(root, output, only, limit, skip=0, exclude=()):
             if name in names:
                 raise ValueError(name)
             names.add(name)
-            spec = dict(scenario=name, standard=bool(standard), language="zh" if zh else "en",
-                        sheets=name[0] in "DEFGR", recovery=name.startswith("R."))
-            if name[0].islower():
-                spec.update(added=True, sheets=True, recovery=True)
-
-            spec["fixture"] = "zh-standard" if zh and standard else spec["language"]
+            spec = game.spec(name, standard, zh)
 
             async def run(g):
                 try:
                     await script(g, *args)
                     if g.added and (not g.n or g.setup):
                         raise ValueError(f"{name} needs an interaction after setup")
-                except r.Missing:
-                    if name != "A.psychic.hp-dead" or g.n != 4:
+                except Exception as exc:
+                    if not game.tolerate(r, name, g, exc, emit):
                         raise
-                    # The closed bill deliberately has no next action. Compare
-                    # the entire last edition again as an absence assertion.
-                    emit(dict(scenario=name, step=5, actor="hero", language=g.lang, input=dict(
-                        inspect=g.line["messages"][-1]["post"], channel=g.ch, guild=r.play.GUILD),
-                        messages=g.reader.ids.text(g.line["messages"]), dice=[], facts=g.reader.read()))
             await world.scenario(spec, emit, run)
             emit(dict(end=name, steps=count))
             if len(names) % 100 == 0:
@@ -95,10 +82,12 @@ def main():
     parser.add_argument("--limit", type=int)
     parser.add_argument("--skip", type=int, default=0)
     parser.add_argument("--exclude", action="append", default=[])
+    games.option(parser)
     args = parser.parse_args()
     output = args.out.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    asyncio.run(record(args.tree.resolve(), output, args.only, args.limit, args.skip, args.exclude))
+    asyncio.run(record(args.tree.resolve(), output, args.only, args.limit, args.skip, args.exclude,
+                       games.load(args.game)))
 
 
 if __name__ == "__main__":

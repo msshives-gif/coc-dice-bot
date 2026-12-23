@@ -1,5 +1,12 @@
 # Comparing offline games
 
+The tools serve both games. Every command that loads a game takes `--game coc`
+(the default, Call of Cthulhu) or `--game im` (Imperium Maledictum). Join and
+coverage read tapes alone. A tape is for one game; its header says which
+(`game` for the second game; the first game's tape predates the field).
+The sections below describe the first game; [The second game](#the-second-game)
+says what differs, and [Game adapters](#game-adapters) what a game supplies.
+
 Use the same copy of these tools for both checkouts. Each invocation starts a new
 interpreter. The recorder imports the reference scripts from the tools checkout
 and loads the game and its test fixtures from TREE. The player uses the offline
@@ -252,3 +259,140 @@ Give the reader the queries for seeds and intermediate states. Declare
 retirements with a check on the reference and map an unused table before
 writing to it. Unclassified storage, unexplained cell changes, an occupied
 unused table or missing controls fail the proof.
+
+## The second game
+
+A change to what the second game shows or stores comes with its casebook
+change in the same build: a case that pressed, expected or looked up something
+that changed follows the new behaviour, and a control no longer offered is
+proved absent where it was and tried where it now is. The reference is recorded
+again after the change lands.
+
+```
+python -W ignore tools/proof/record_all.py . .replay/im --game im
+python tools/proof/tape.py TREE .replay/im.gz --game im --only im_wounds.
+python tools/proof/play.py TREE .replay/im.gz --game im
+python tools/proof/renumber.py TREE .replay/im.gz --game im
+python tools/proof/balances.py .replay/im.gz --game im
+python tools/proof/coverage.py INVENTORY .replay/im.gz --out OUT.gz --require-four-ways
+```
+
+The harness is `offline_im.py`. It installs the invented content
+(`tests/im_fixture.json`, widened as `tests/im_screens.py::populate` widens
+it, which it runs without running that script) in a private temporary folder,
+writes a settings file there holding no real token, chooses the game and gives
+each scenario a private in-memory copy of one bootstrapped database. The header
+carries a fingerprint of the installed content, so a change to the fixture
+stops playback at its header. The fixture `en` holds two finished sheets, Amber
+for the hero and Birch for the peer: Spark 44, Fate 9/9/6. The game has one
+ruleset and one language, so its cases take neither `std` nor `zh`. Only this
+populated installation is taped: `tests/im_table.py`'s plain installation is
+not (see the report's list of what the tape does not hold).
+
+Each allocated table numbers its rows from its own four-digit start (1001, 1601,
+2201, …, 600 rows each). A number shown anywhere, in a post, a label, a History
+line or a receipt, names one stored row, and the reader finds its handle by
+looking the number up. A number in two groups stops the reader. Numbers below
+1001 are never rows. A stored post id the scenario never posted stops the
+recording, so a reference never holds one; in playback it gets a handle of its
+own kind (`?m1`, a stored text such as `m1` included), so a wrong id never
+compares equal to a real post. A
+request identity that is an interaction the step delivered keeps that
+relationship (`i3`). The reader classifies the schema again whenever it changes
+during play, so a table or column made after boot stops it at that step.
+
+`renumber.py --game im` moves every start within four digits, so a display
+whose layout depends on a number's length still lines up: it must give
+0 differences. Two probes are reported, never gates on their own:
+`--uniform-width` moves every number to six digits; `--cross-digits` starts each
+section table five rows below a different power of ten, so a long section's
+numbers cross a digit boundary inside one table. Both show only the
+width-dependent layouts the report lists (follow-up messages splitting at
+another row, a truncated description); neither reorders a row.
+
+Cases are `cases/im_*.py`. Besides the shared helpers:
+
+* `g.sheet("Hazel", wounds=0, fate=(3, 3, 0), Ti=52, …)` makes a finished
+  sheet as `tests/im_wounds.py::sheet` does and returns its number. Pass the
+  number to a command's `sheet=`; the tape keeps its handle. `g.number(name)`,
+  `g.last(table, key, **where)`, `g.has(table, **where)` and
+  `g.condition(sheet, name)` read numbers and rows the same way; a case never
+  reads or writes SQL itself.
+* `g.fixture(op, …)` makes one of the named changes in `game_im.py::FIXTURES`
+  (rename, a score, finished, Fate, rows of Critical Wounds, a specialisation,
+  rules saved earlier on named rolls, the largest row number, gear rows, a
+  weapon's rounds). A stored number among its arguments is `g.stored(group, n)`.
+  Each change is recorded in the next step's input and replayed before it.
+* A number typed on purpose that names no row (`/rolls number:999`) is kept
+  as typed; playback checks it still names none. It must be below 1001, so no
+  renumbering can give a row that number and no shown text reads it as one. A
+  number that named a row earlier in the scenario (a deleted sheet's) keeps that
+  row's handle instead.
+* `posts.private()` keeps only a step's private posts, for a control shown both
+  on a public post and in a private copy.
+* `g.later(seconds)` moves the clock, for windows that close.
+* `g.fill(form, "44", "", …)` answers a form's fields in order.
+  `g.stored("spec", n)` is a stored number a person types into a field or an
+  autocomplete query.
+* `g.page(sheet, "Weapons")` walks to a page; `g.section(sheet, "Conditions",
+  row)` opens a section from its page and chooses a row; `g.pick(posts, value)`
+  chooses an option in whichever menu offers it; `g.r.MENU` names a post's one
+  menu, whatever it says.
+* `g.again("hero", same=True)` delivers the last interaction a second time,
+  its id unchanged. `g.restart(posts, key, fields=…)` restarts and presses an
+  old control or submits an old form with its answers;
+  `g.dead(posts, key, who, True, value=row)` chooses from an old menu.
+
+`cases/im_controls.py` attempts each control it reaches five ways: by someone it was not
+shown to, by its person, by its person again on the same copy, after a restart
+on that copy, and after a restart on a freshly drawn copy nobody had pressed.
+Forms are submitted the same five ways. The claim is checked on the tape, not
+asserted. The recorder names every control as it is shown: its post, edition and
+position, what it does (`driver.action_of`), its caption, and the person it is
+for. An attempt is looked up by the address it pressed, so shown, attempted and
+the five ways use that one identity. `coverage.py --require-four-ways` (which
+`record_all.py` passes for this game) fails unless every control shown is
+attempted every way, and fails when no control was recorded at all.
+
+What a control does is the function its callback ends in (or the form's class),
+followed through partials and local closures (a menu's callback), with what its
+bound values say: its key, form, section, place (a private or a public copy),
+a roll control's kind of custom id, and the kind of action a prompt confirms. So
+a page's Previous and a section window's are two controls, and so are a public
+roll button and its private copy, each picker's Search form, and each prompt's
+Confirm. Its person is a private post's person; on a public post, whoever made
+the post, except an opposed roll's invitation, which is for anyone but the
+roller (`game_im.py::Mixin.person`). An attempt after a restart counts as
+"after a restart" on a copy its person pressed before, and as "fresh after a
+restart" on one nobody pressed. A later slice adds its controls there (the
+check names any it misses) and its scenarios in their own module.
+
+Refusals the game answers with a text (`Outcome("refused", Msg(key))`, a
+`_refuse(key)` helper, a raised `Msg(key)`, a command's private refusal) are
+listed in the inventory as `refusal` entries named `text.KEY`; coverage
+credits one when its text is shown. A journal reason (`"expired"`, `"closed"`)
+is not listed there: the engine shows it as one of its own texts, which the
+text entries already count.
+
+A press reaches the game as a component interaction and a form as a modal
+submission, as Discord delivers them (`game_im.py::Mixin.typed`), so a press
+on a private screen is answered in place of that screen, as at the table. The
+first game's harness does not type its presses; its tape keeps the answers it
+was recorded with.
+
+## Game adapters
+
+`games.py` finds every `game_*.py` beside it and documents in full what an
+adapter supplies; `tests/test_proof.py` checks each adapter against that list.
+The generic part (`driver.py`, `screens.py`, `tape.py`, `play.py`,
+`compare.py`, `join.py`, `coverage.py`, `record_all.py`, `casebook.py`,
+`offline_game.py`, `balances.py`, `renumber.py`, `inventory.py`,
+`journal_facts.py`) names no game beyond the registry's default and the older
+first-game tapes `compare.py` still reads. A third game supplies a
+`game_NAME.py` and its own harness, facts, inventory, balances and case modules;
+the first game's are `game_coc.py`, `tools/replay/replay.py`, `facts_coc.py`
+(with `schema_coc.py`, `roll_records_coc.py`, `handles_coc.py`,
+`references_coc.py`), `inventory_coc.py`, `balances_coc.py`; the second game's
+`game_im.py`, `offline_im.py`, `facts_im.py`, `inventory_im.py`,
+`balances_im.py`. A tape names its game (`game`; a tape without it is the
+first game's), and playback with another adapter stops at the header.

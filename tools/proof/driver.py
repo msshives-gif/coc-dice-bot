@@ -1,60 +1,114 @@
-"""The script resolver is used only by record. Playback enters at perform()."""
+"""The script resolver is used only by record. Playback enters at perform(). The game adapter supplies the rest."""
 import asyncio
 import base64
 from contextlib import closing, nullcontext
 from copy import copy
 import datetime as dt
+import functools
 import importlib
 import inspect
-import itertools
 import json
-import re
 import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import discord
 
-import balances
-import facts_coc
 import inventory
 import screens
 
 
-class Setup:
-    """Intercept the three direct fixture writes in the reference scripts."""
-    def __init__(self, game, db):
-        self.game, self.db = game, db
-
-    def __getattr__(self, key):
-        return getattr(self.db, key)
-
-    def execute(self, sql, args=()):
-        if sql.startswith(("UPDATE investigators SET hp_current=?", "UPDATE coc_sheets SET hp_current=?")):
-            self.game.setup.append(["hp", args[0]])
-        elif sql.startswith("INSERT INTO investigator_talents(") and "'psychic_power'" in sql:
-            self.game.setup.append(["power", sql.split("'")[-2]])
-        elif sql.startswith("INSERT INTO investigator_weapons "):
-            self.game.setup.append(["weapon", "Heavy pistol", "Handgun", "3D10"])
-        return self.db.execute(sql, args)
+def _section(value):
+    """The section a screen, place or spot names (a Spot holds its Place), if any."""
+    value = getattr(value, "place", value)
+    section = getattr(value, "section", None)
+    return section if isinstance(section, str) else None
 
 
-def prepare(g, instructions):
-    r = g.r
-    for op, *args in instructions:
-        if op == "hp":
-            r.fixture_hp(g.db, args[0], g.iid[r.P])
-            g.db.commit()
-        elif op == "power":
-            g.db.execute("INSERT INTO investigator_talents(investigator_id,talent_key,kind,source,note) "
-                         "VALUES (?, 'psychic_power','pulp','award',?)", (g.iid[r.P], args[0]))
-            g.db.commit()
-        elif op == "weapon":
-            r.SheetRestService(g.db).add_weapon(g.uid(r.E), g.iid[r.E], name=args[0], skill=args[1], damage=args[2])
-        elif op in ("talent", "skill"):
-            getattr(r.Game, op)(g, *args)
-        else:
-            raise ValueError(f"unknown fixture {op}")
+def _context(values, found):
+    """What a control's bound values say about what it does: its key, form, section, place (private or channel), and
+    a roll control's kind of custom id (public 'jr:c' or private 'jr:p')."""
+    for k, v in values.items():
+        if isinstance(v, functools.partial):     # a bound follow-up, such as a prompt's redraw of its section
+            _context(v.keywords, found)
+        elif k in ("key", "form_key") and isinstance(v, str):
+            found.setdefault(k, v)
+        elif k in ("screen", "place", "spot") and _section(v):
+            found.setdefault("section", _section(v))
+        elif k == "place" and isinstance(v, str):
+            found.setdefault("place", v)
+        elif k == "custom" and isinstance(v, str) and v.count(":") >= 2:
+            found.setdefault("custom", ":".join(v.split(":")[:2]))
+        elif k in ("action", "confirm", "button") and isinstance(getattr(v, "kind", None), str):
+            # a prompt's Confirm and Cancel: the kind of action they confirm, and for an action its section
+            found.setdefault("kind", v.kind)
+            data = getattr(v, "data", None)
+            section = data.get("section") if isinstance(data, dict) else None
+            if isinstance(section, str):
+                found.setdefault("section", section)
+
+
+def _unwrap(callback):
+    for _ in range(10):
+        if isinstance(callback, functools.partial):
+            break
+        inner = getattr(callback, "__wrapped__", None) or getattr(callback, "callback", None)
+        if inner is None or inner is callback:
+            break
+        callback = inner
+    return callback
+
+
+def _resolve(callback, found, depth=0):
+    """The function a callback ends in. A partial gives its keywords; a local closure (a menu's 'picked', a lambda)
+    is followed into the callables and places it holds, so every menu is not one control."""
+    callback = _unwrap(callback)
+    while isinstance(callback, functools.partial):
+        _context(callback.keywords, found)
+        callback = _unwrap(callback.func)
+    callback = getattr(callback, "__func__", callback)
+    name = f"{getattr(callback, '__module__', '?')}.{getattr(callback, '__qualname__', type(callback).__name__)}"
+    if "<locals>" not in name or depth > 5:
+        return name
+    held = []
+    for cell in getattr(callback, "__closure__", None) or ():
+        try:
+            held.append(cell.cell_contents)
+        except ValueError:      # a cell not yet filled
+            continue
+    for value in held:
+        if _section(value):
+            found.setdefault("section", _section(value))
+    inner = [v for v in held if callable(v) and not isinstance(v, (type, discord.ui.Item))]
+    resolved = [_resolve(v, found, depth + 1) for v in inner]
+    return next((r for r in resolved if "<locals>" not in r), resolved[0] if resolved else name)
+
+
+def action_of(view, item):
+    """What a control does, apart from its caption: the function its callback ends in (or the form's class) with
+    what its bound values say (key, form, section, private or channel). The one identity the recorder gives a
+    control when it is shown and when it is attempted, so the five ways are counted per control."""
+    found = {}
+    if isinstance(item, discord.ui.Modal):
+        _context(vars(item), found)
+        name = type(item).__module__ + "." + type(item).__qualname__
+    else:
+        name = _resolve(getattr(item, "callback", None), found)
+    return name + "".join(f",{k}={v}" for k, v in sorted(found.items()))
+
+
+class Options(SimpleNamespace):
+    """An autocomplete's options as Discord's namespace gives them: an option left empty reads as None."""
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return None
+
+
+class Stored:
+    """A stored number a person types into a form, such as a row number: g.submit(form, row=Stored("spec", n))."""
+    def __init__(self, group, number):
+        self.group, self.number = group, number
 
 
 def pack(g, key, arg):
@@ -62,8 +116,13 @@ def pack(g, key, arg):
         return dict(pdf=arg.value, data=base64.b64encode(arg.data).decode())
     if isinstance(arg, SimpleNamespace):
         return {"user": arg.id} if hasattr(arg, "id") else {"choice": arg.value}
-    if arg is not None and key in ("roll", "campaign") and str(arg).isdigit():
-        return dict(handle=g.reader.ids.get(key, arg), string=isinstance(arg, str))
+    group = g.game.HANDLES.get(key)
+    if arg is not None and group and str(arg).isdigit():
+        # A number the scenario has not seen and that names no row is kept as typed, and checked still absent. A
+        # number that named a row earlier (since deleted) keeps that row's handle, so it follows the row when renumbered.
+        if int(arg) not in g.reader.ids.numbers.get(group, {}) and g.game.absent(g, group, int(arg)):
+            return dict(absent=int(arg), group=group, string=isinstance(arg, str))
+        return dict(handle=g.reader.ids.get(group, arg), string=isinstance(arg, str))
     return arg
 
 
@@ -76,26 +135,19 @@ def unpack(g, arg):
         channel = SimpleNamespace(id=arg["id"], type=discord.ChannelType[arg["channel_type"]],
                                   guild_id=arg["guild"], parent_id=arg["parent"])
         g.channels[channel.id] = channel
-        return channel
+        return g.furnish(channel)
     if "pdf" in arg:
         return g.r.Attachment(arg["pdf"][:-4], base64.b64decode(arg["data"]))
     if "user" in arg:
         return SimpleNamespace(id=arg["user"], bot=False)
     if "choice" in arg:
         return g.r.play.choice(arg["choice"])
+    if "absent" in arg:
+        if not g.game.absent(g, arg["group"], arg["absent"]):
+            raise LookupError(f"{arg['absent']} now names a {arg['group']} row; the case meant a number that names none")
+        return str(arg["absent"]) if arg.get("string") else arg["absent"]
     value = g.reader.ids.raw[arg["handle"]]
     return str(value) if arg["string"] else value
-
-
-def suggestion(ids, option, choice):
-    label, value = choice.name, choice.value
-    group = {"investigator": "hero", "campaign": "campaign", "occupation": "occupation"}.get(option)
-    if group and str(value).isdecimal():
-        label = re.sub(r"\(#(\d+)\)$", lambda m: f"(#⟨{ids.get(group, m[1])}⟩)", label)
-        value = ids.get(group, value)
-    elif option == "weapon" and re.fullmatch(r"w\d+", str(value)):
-        value = ids.get("weapon", value[1:])
-    return dict(label=label, value=value)
 
 
 def command(g, name):
@@ -122,11 +174,14 @@ class Actions(screens.Screens):
     def permissions(self, who, **flags):
         self.grants[self.uid(who)] = discord.Permissions(**flags).value
 
-    async def again(self, who, feed=()):
-        """Another actor answers the last offered control, even after an edit."""
+    async def again(self, who, feed=(), *, same=False):
+        """Another actor answers the last offered control, even after an edit. same=True delivers the last
+        interaction itself a second time (its id unchanged), as Discord can when a reply is slow."""
         action = {k: self.action[k] for k in ("press", "choose", "submit", "fields") if k in self.action}
         if not action:
             raise ValueError("again needs a preceding press or submission")
+        if same:
+            action["redeliver"] = True
         return await self.perform(who, action, feed)
 
     async def option(self, posts, key, index=0, who="hero", feed=()):
@@ -145,29 +200,52 @@ class Actions(screens.Screens):
         return item.options[index].value
 
     async def autocomplete(self, command_name, option, current="", *, who="hero", **options):
+        if isinstance(current, Stored):     # a stored number typed as the filter: the tape keeps its handle
+            current = dict(handle=self.reader.ids.get(current.group, current.number), string=True)
         action = dict(autocomplete=command_name, option=option, current=current,
                       options={k: pack(self, k, v) for k, v in options.items()})
         await self.perform(who, action)
         return [dict(suggestion=self.n, index=i) for i in range(len(self.suggestions[self.n]))]
 
-    async def characters(self):
-        await super().characters()
+    def stored(self, group, number):
+        """A stored number to type into a form field (the tape keeps its handle)."""
+        return Stored(group, number)
 
-        def channel(cid):
-            async def send(*args, **kw):
-                return self.r.Message(self, channel=cid).record("channel", args, kw)
-            target = self.channels.get(cid, SimpleNamespace(id=cid))
-            target.send = send
-            return target
-        self.bot.get_channel = channel
+    def furnish(self, channel):
+        """A game whose posts are sent and edited through the channel gives a located channel those (Mixin)."""
+        return channel
 
-    def talent(self, key):
-        self.setup.append(["talent", key])
-        super().talent(key)
+    def offered(self, view, msg, post, edition, modal):
+        """Each control as it is shown, when the game names what its controls do: its address, its identity (the one
+        action_of gives its attempts), its caption, and the person it is for. Coverage counts the five ways from
+        these, so shown, attempted and the ways share one identity."""
+        if not (self.recording and self.game.ACTIONS):
+            return
+        if modal:
+            controls = [(None, view, view.title, self.line["actor"])]        # a form is for the person it opened to
+        else:
+            controls = [(index, item, screens.caption(item), self.person(item, msg))
+                        for index, item in enumerate(view.children)]
+        for index, item, label, person in controls:
+            self.hits.add(("offered", "control:" + json.dumps(
+                [post, edition, index, action_of(view, item), self.reader.ids.text(label), person],
+                ensure_ascii=False)))
 
-    def skill(self, name, value):
-        self.setup.append(["skill", name, value])
-        super().skill(name, value)
+    def person(self, item, msg):
+        """Who a shown control is for: a private post's person; on a public post, whoever's step made the post. A game
+        overrides this for a public control meant for anyone but the poster ('!hero')."""
+        if msg is None:
+            return self.line["actor"]
+        return msg.to if msg.flags.ephemeral else msg.poster
+
+    def typed(self, i, mode):
+        """A game whose live presses and forms carry Discord's interaction type sets it here (adapter Mixin)."""
+
+    def compound(self, command_name, kw, action):
+        """A game whose command confirms inside one recorded interaction marks it here (game adapter Mixin)."""
+
+    async def confirm_inside(self, i, cmd, bound, options, action, normalize):
+        raise ValueError("this game records no confirmation inside a command")
 
     async def cmd(self, command_name, *args, who="hero", feed=(), busy=False, **kw):
         cmd = command(self, command_name)
@@ -178,8 +256,7 @@ class Actions(screens.Screens):
                                                     for k, v in options.items()})
         if busy:
             action["busy"] = True
-        if not self.added and command_name == "adjust" and kw.get("mp") == "2":
-            action["confirm"] = None
+        self.compound(command_name, kw, action)
         if self.r.announcer.deliver != self.deliver:
             action["interrupt"] = True
         return await self.perform(who, action, feed)
@@ -193,10 +270,15 @@ class Actions(screens.Screens):
 
     async def submit(self, posts, who="hero", feed=(), **fields):
         form, msg = posts.form()
-        action = dict(submit=self.address(form, msg, form), fields=screens.form_inputs(form, fields))
+        typed = {k: str(v.number) if isinstance(v, Stored) else v for k, v in fields.items()}
+        entries = screens.form_inputs(form, typed)
+        for entry, value in zip(entries, fields.values()):
+            if isinstance(value, Stored):     # a stored number a person types: the tape keeps its handle
+                entry["handle"] = self.reader.ids.get(value.group, entry.pop("value"))
+        action = dict(submit=self.address(form, msg, form), fields=entries)
         return await self.perform(who, self.reader.ids.text(action), feed)
 
-    async def dead(self, posts, key, who, restart, *, fresh=False):
+    async def dead(self, posts, key, who, restart, *, fresh=False, value=None, fields=None):
         if key == "form":
             item, msg = posts.form()
             view = item
@@ -204,6 +286,15 @@ class Actions(screens.Screens):
             view, msg, item = posts.get(key)
         action = dict(dead=self.address(view, msg, item), old=restart, ready=fresh and self.r.restart_case,
                       replace=self.bot is not self.previous)
+        if value is not None:                 # a menu pressed after a restart carries its choice
+            action["choose"] = screens.choices(item, value)
+        if fields is not None:                # a form submitted after a restart carries what was typed
+            typed = {k: str(v.number) if isinstance(v, Stored) else v for k, v in fields.items()}
+            entries = screens.form_inputs(item, typed)
+            for entry, given in zip(entries, fields.values()):
+                if isinstance(given, Stored):
+                    entry["handle"] = self.reader.ids.get(given.group, entry.pop("value"))
+            action["fields"] = entries
         return await self.perform(who, self.reader.ids.text(action))
 
     async def act(self, who, label, callback, *args, **kwargs):
@@ -239,16 +330,16 @@ class Actions(screens.Screens):
                             len(c.name) > 100 or len(str(c.value)) > 100 for c in self.suggestions[self.n]):
                         raise ValueError("autocomplete exceeds Discord limits")
                     self.record(dict(kind="autocomplete", private=True, choices=[
-                        suggestion(self.reader.ids, option, c) for c in self.suggestions[self.n]]))
+                        self.game.suggestion(self.reader.ids, option, c) for c in self.suggestions[self.n]]))
 
                 i.type = discord.InteractionType.autocomplete
                 i.command = cmd
                 i.response.autocomplete = respond
                 values = {k: unpack(self, v) for k, v in action["options"].items()}
-                values[option] = action["current"]
+                values[option] = unpack(self, action["current"])
                 if values.keys() - {p.display_name for p in cmd.parameters}:
                     raise LookupError(f"unknown option on {cmd.qualified_name}")
-                i.namespace = SimpleNamespace(**values)
+                i.namespace = Options(**values)
                 await cmd._invoke_autocomplete(i, option, i.namespace)
                 self.hits.add(("queried", self.last_target))
         elif "command" in action:
@@ -274,21 +365,7 @@ class Actions(screens.Screens):
                     return
                 if "confirm" not in action:
                     return await cmd.callback(*bound, i, **options)
-                # Preserve replay's compound interaction and its request numbering.
-                ids, original = self.ids, i.id
-                self.ids, i.id = itertools.count(99000000), original + 90000000
-                try:
-                    await cmd.callback(*bound, i, **options)
-                finally:
-                    self.ids = ids
-                if self.recording:
-                    self.action["confirm"] = normalize(self.address(*self.posts.get("confirm_button")))
-                view, post, button = self.locate(self.action["confirm"], normalize)
-                self.identify(button, "pressed")
-                click = r.play.it(i.user.id, self.ch, original, post)
-                click.response, click.followup = r.Response(self, click), r.Followup(self)
-                if await view.interaction_check(click):
-                    await r.as_discord(button.callback, click)
+                await self.confirm_inside(i, cmd, bound, options, action, normalize)
         elif action.get("restart"):
             async def invoke(i):
                 await self.bot.on_ready()
@@ -297,6 +374,8 @@ class Actions(screens.Screens):
             mode = next(k for k in ("press", "submit", "dead") if k in action)
             view, msg, item = self.locate(action[mode], normalize)
             self.last_target = self.identify(item, {"press": "pressed", "submit": "submitted", "dead": "retried"}[mode])
+            if self.recording and self.game.ACTIONS:
+                self.hits.add(("attempted", "action:" + action_of(view, item)))
             if mode == "submit":
                 for _, field in screens.children(view):
                     if hasattr(field, "options"):
@@ -318,6 +397,12 @@ class Actions(screens.Screens):
                     i.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
                     i.data = {"custom_id": custom if r.wire else item.custom_id,
                               "component_type": item.type.value if r.restart_case and not modal else 2}
+                    if "choose" in action:
+                        i.data["values"] = screens.select(item, action["choose"], normalize)
+                    if modal and "fields" in action:     # the answers typed into the old form travel with it
+                        i.data["components"] = screens.submitted(item, [
+                            dict(e, value=str(self.reader.ids.raw[e.pop("handle")])) if "handle" in e else e
+                            for e in map(dict, action["fields"])], normalize)
                     if msg:
                         msg.created_at = self.bot.started_at + dt.timedelta(seconds=-1 if action["old"] else 1)
                     if r.wire:
@@ -326,14 +411,20 @@ class Actions(screens.Screens):
                     elif r.dead_buttons.answered(self.bot, i) is False:
                         await r.dead_buttons.reply(self.bot, i)
                     return
+                self.typed(i, mode)
                 if mode == "submit":
-                    screens.fill(view, action["fields"], normalize)
+                    screens.fill(view, [dict(e, value=str(self.reader.ids.raw[e.pop("handle")])) if "handle" in e
+                                        else e for e in map(dict, action["fields"])], normalize)
                 elif "choose" in action:
                     item._values = screens.select(item, action["choose"], normalize)
                 if await view.interaction_check(i):
                     await r.as_discord(view.on_submit if mode == "submit" else item.callback, i)
 
         async def dispatch(i):
+            if action.get("redeliver"):
+                i.id = self.delivered
+            self.delivered = i.id
+            self.interactions.setdefault(str(i.id), "i" + str(len(self.interactions) + 1))
             if self.added:
                 i.permissions = i.user.guild_permissions = discord.Permissions(action["permissions"])
                 i.channel = unpack(self, action.get("place", self.channel(self.ch)))
@@ -381,18 +472,18 @@ class Actions(screens.Screens):
 
 
 class World:
-    def __init__(self, r, sites=None):
-        self.r, self.sites = r, sites
+    def __init__(self, r, game, sites=None):
+        self.r, self.game, self.sites = r, game, sites
         self.recording = sites is not None
         self.deliver = r.announcer.deliver
-        self.classes = [type("Offline", (Actions, base), {}) for base in (r.Game, r.SheetGame)]
-        screens.install(r, sites)
+        self.classes = [type("Offline", (game.Mixin, Actions, base), {}) for base in game.classes(r)]
+        screens.install(r, sites, game.UI)
         self.seed = None
         self.audits = {}
         self.current = None
         r.instant = r.epoch
-        with r.prepared_db(r.seed, in_memory=True) as (uri, _), facts_coc.readonly(uri, r) as query:
-            self.layout = facts_coc.schema(query)
+        with r.prepared_db(r.seed, in_memory=True) as (uri, _), game.facts.readonly(uri, r) as query:
+            self.layout = game.facts.schema(query)
         r.wire = None
         if "control_generation" in self.layout:
             r.wire = importlib.import_module("engine.discord.controls")
@@ -402,7 +493,7 @@ class World:
             original = r.offline_bot
 
             async def stamped_bot(uri):
-                with facts_coc.readonly(uri, r) as query:
+                with game.facts.readonly(uri, r) as query:
                     r.wire.active = generation.read_generation(query)
                 return await original(uri)
 
@@ -420,7 +511,7 @@ class World:
         def raised(code, offset, exc):
             cls = type(exc)
             if self.current and not self.current.projecting and not cls.__name__.startswith("_") and \
-                    cls.__module__.startswith(("engine.", "cocbot.", "apps.discord_bot.")):
+                    cls.__module__.startswith(self.game.PACKAGES):
                 self.current.hits.add(("raised", "refusal:" + cls.__module__.split(".")[-1] + "." + cls.__name__))
 
         self.r.i18n._render_one = render
@@ -433,12 +524,13 @@ class World:
         r.restart_case = spec["recovery"]
         r.instant = r.epoch
         with r.prepared_db(r.seed, in_memory=True) as (uri, fixtures), closing(r.connect(uri)) as db, \
-                facts_coc.readonly(uri, r) as query:
+                self.game.facts.readonly(uri, r) as query:
             r.dirty.clear()
             g = self.classes[spec["sheets"]]()
             g.added = spec.get("added", False)
             g.channels, g.suggestions, g.grants, g.place = {}, {}, {}, None
-            g.r, g.sites, g.recording, g.deliver = r, self.sites, self.recording, self.deliver
+            g.r, g.game, g.sites, g.recording, g.deliver = r, self.game, self.sites, self.recording, self.deliver
+            g.interactions = {}
             g.scenario, g.emit, g.setup = spec["scenario"], emit, []
             r.Game.__init__(g, await r.offline_bot(uri), db, fixtures, spec["standard"], spec["language"] == "zh", g.finish)
             g.previous = g.bot
@@ -447,7 +539,9 @@ class World:
             try:
                 if spec["sheets"]:
                     await g.characters()
-                reader = g.reader = facts_coc.Reader(query, r, g, self.layout)
+                reader = g.reader = self.game.facts.Reader(query, r, g, self.layout)
+                if hasattr(reader.ids, "recording"):
+                    reader.ids.recording = self.recording     # journal_facts: a reference never holds an unknown post
                 if self.seed is None:
                     self.seed = {}
                 key = spec["fixture"]
@@ -463,7 +557,7 @@ class World:
                         raise ValueError("inconsistent seed " + key)
                 else:
                     seed = reader.read()
-                    self.audits[key] = balances.Balances(seed)
+                    self.audits[key] = self.game.Balances(seed)
                     emit(dict(seed=key, facts=seed))
                     initial = copy(reader)
                     initial.rows, initial.output, initial.computed = reader.rows.copy(), reader.output.copy(), reader.computed.copy()
@@ -478,11 +572,9 @@ class World:
                 g.projecting = False
                 emit(spec)
                 r.game_dice.set_rng(r.SeqRandom([]))
-                rng = SimpleNamespace(Random=r.game_dice.current_rng)
-                with patch.object(r.generation, "random", rng), patch.object(r.age, "random", rng), \
-                        patch.object(r.pulp_views, "make_rng", r.game_dice.current_rng):
+                with self.game.randomness(r):
                     if self.recording:
-                        g.db = Setup(g, db)
+                        g.db = self.game.Setup(g, db)
                     await steps(g)
             except Exception as e:
                 e.add_note(f"{g.scenario} step {g.n} {getattr(g, 'action', None)}")

@@ -3,9 +3,9 @@ import gzip
 import json
 
 if __package__:
-    from .references import bind
+    from .references_coc import bind   # the first game's older tapes carry a number index; no other tape does
 else:
-    from references import bind
+    from references_coc import bind
 
 MISSING = {"missing": True}
 CONTEXT = ("scenario", "step", "actor", "language")

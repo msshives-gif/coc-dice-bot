@@ -1,0 +1,341 @@
+"""The shared journal's tables (engine/schema), read once for every game that stores its play there.
+
+A game's facts module adds its own tables and links (facts_im.py). The reader classifies every table and every
+column, compares each read with the previous one cell by cell, and turns stored numbers into scenario-local
+handles, so a tape replays against a database whose numbers start elsewhere (renumber.py).
+CoC's reader (facts_coc.py) keeps its own older mapping of these tables: its tape's fact names predate this module.
+"""
+from contextlib import contextmanager
+from functools import lru_cache
+import json
+from pathlib import Path
+import re
+import sqlite3
+
+# table -> (fact group, columns in order). A None group is metadata: read and held unchanged, never a fact.
+SCHEMA = {
+    "active_characters": ("selection", "user_id scope character_id updated_at"),
+    "campaign_cast": ("cast", "campaign_id character_id user_id status joined_at updated_at"),
+    "campaign_links": ("link", "link_order channel_id campaign_id guild_id added_by added_at"),
+    "campaign_people": ("member", "campaign_id user_id role status invited_by pending_character_id updated_at"),
+    "campaign_records": ("campaign", "campaign_id name status created_by created_at"),
+    "campaign_settings": ("settings", "campaign_id version settings created_by created_at"),
+    "characters": ("character", "character_id owner name variant revision"),
+    "contests": ("contest", "contest_id version state first_test_id second_test_id starter channel may until "
+                            "first_post second_post origin"),
+    "control_generation": (None, "singleton lineage generation started_at"),
+    "event_causes": ("cause", "event_id kind record_id version"),
+    "event_notes": ("note", "event_id key value"),
+    "event_reversals": ("reversal", "event_id reversed_by"),
+    "events": ("event", "event_id request action kind character_id actor authority reason lines follows reads "
+                        "reverts pays paid_test_id paid_version created_at campaign_id quiet ref origin reason_given"),
+    "payments": ("payment", "payment_id test_id version actor kind record external_key created_at event_id"),
+    "question_records": ("question", "question_id kind campaign_id character_id test_id object_id event_id "
+                                     "condition_id episode_id channel_id message_id audience user_id snapshot "
+                                     "asked_at status answer answered_by ended_at"),
+    "receipts": ("receipt", "request outcome created_at confirmation"),
+    "schema_migrations": (None, "version name applied_at"),
+    "sheet_outbox": ("outbox", "id interaction_id channel_id actor_id investigator_id name field detail skill_names "
+                               "old_value new_value maximum history_id attack reason language delivery late created_at"),
+    "test_versions": ("version", "test_id version request kind record source rereads throws chosen price paid_by "
+                                 "created_at origin"),
+    "tests": ("test", "test_id request roller character_id typed_name subject label channel rules_version replaces "
+                      "contest_id post last_roll_or_choice_at created_at origin parent_test_id campaign_id visibility "
+                      "was_character local_channel permanent"),
+    "user_preferences": ("preference", "user_id language updated_at"),
+}
+# Columns that hold another row's number, by the handle group they name.
+LINKS = {
+    "character_id": "sheet", "pending_character_id": "sheet", "investigator_id": "sheet",
+    "test_id": "roll", "first_test_id": "roll", "second_test_id": "roll", "paid_test_id": "roll",
+    "replaces": "roll", "parent_test_id": "roll",
+    "contest_id": "contest", "event_id": "event", "action": "event", "follows": "event", "reverts": "event",
+    "reversed_by": "event", "history_id": "event", "payment_id": "payment", "question_id": "question",
+    "campaign_id": "campaign", "link_order": "link", "object_id": "object", "episode_id": "episode",
+}
+POSTS = {"post", "first_post", "second_post", "message_id"}               # a recorded message
+REQUESTS = {"request", "external_key", "interaction_id", "confirmation"}  # one action's identity, often a uuid
+JSON_COLUMNS = {"lines", "reads", "pays", "record", "throws", "price", "outcome", "snapshot", "settings", "answer",
+                "paid_by"}
+KINDS = {"test": "roll", "contest": "contest", "sheet": "sheet", "character": "sheet", "event": "event"}  # a row by its kind
+
+
+RENAMES = {}   # (table, column) -> fact name, where two columns would give one name; a game's facts module adds its own
+
+
+@lru_cache(maxsize=None)
+def field_name(col, table=""):
+    if (table, col) in RENAMES:
+        return RENAMES[table, col]
+    parts = col.removesuffix("_json").removesuffix("_id").split("_")
+    return parts[0] + "".join(x.title() for x in parts[1:])
+
+
+@contextmanager
+def readonly(uri, r):
+    """The game's database through a read-only connection with an allowlist of read operations."""
+    target = str(uri)
+    if not target.startswith("file:"):
+        target = Path(target).resolve().as_uri()
+    if "mode=memory" not in target:
+        target += ("&" if "?" in target else "?") + "mode=ro"
+    db = sqlite3.connect(target, uri=True)
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA query_only=ON")
+        db.set_authorizer(lambda op, *args: sqlite3.SQLITE_OK if op in
+                          (sqlite3.SQLITE_READ, sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION,
+                           sqlite3.SQLITE_RECURSIVE) or (op == sqlite3.SQLITE_PRAGMA and args[0] in
+                                                        ("table_info", "table_xinfo", "schema_version"))
+                          else sqlite3.SQLITE_DENY)
+        yield db
+        if db.total_changes:
+            raise ValueError("fact reader wrote to database")
+    finally:
+        db.close()
+
+
+def schema(db, declared):
+    """Every table classified, every column named in order; anything else stops the reader."""
+    names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not t.startswith("sqlite_")}
+    if names != declared.keys():
+        raise ValueError(f"unclassified or missing tables {sorted(names ^ declared.keys())}")
+    result = {}
+    for table, (group, cols) in declared.items():
+        info = list(db.execute(f'PRAGMA main.table_xinfo("{table}")'))
+        if [c[1] for c in info] != cols.split():
+            raise ValueError(f"unclassified fields in {table}: {[c[1] for c in info]}")
+        if len({field_name(c, table) for c in cols.split()}) != len(info):
+            raise ValueError(f"ambiguous fact names in {table}")
+        pk = [c[0] for c in sorted(info, key=lambda x: x[5]) if c[5]]
+        if group is not None and not pk:
+            raise ValueError(f"no key on {table}")
+        result[table] = group, cols.split(), pk
+    return result
+
+
+class Handles:
+    """Scenario-local names for stored numbers and action identities. A game adds its text contexts (TEXT)."""
+    PREFIX = {"sheet": "s", "roll": "r", "contest": "c", "event": "e", "post": "m", "request": "rq", "unknown post": "?m"}
+    TEXT = ()          # (group, pattern of (context)(number)) for numbers inside shown text
+
+    def __init__(self):
+        self.numbers = {}
+        self.raw = {}
+        self.recording = False   # set while a reference is recorded: a stored post the scenario never made stops it
+
+    def get(self, group, value):
+        if not group or value is None or isinstance(value, bool):
+            return value
+        if group in ("request", "unknown post"):     # opaque: a stored 'm1' is not the post handle m1
+            key = str(value)
+        elif not str(value).isdecimal() or not int(value):
+            return value
+        else:
+            key = int(value)
+        numbers = self.numbers.setdefault(group, {})
+        if key not in numbers:
+            handle = self.PREFIX.get(group, group + "-") + str(len(numbers) + 1)
+            if handle in self.raw:
+                raise ValueError(f"ambiguous handle {handle}")
+            self.raw[handle] = key
+            numbers[key] = handle
+        return numbers[key]
+
+    def text(self, value):
+        if isinstance(value, dict):
+            return {k: self.text(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [self.text(x) for x in value]
+        if isinstance(value, str) and any(c.isdigit() for c in value):
+            for group, pattern in self.TEXT:
+                value = pattern.sub(lambda m: m[1] + "⟨" + self.get(group, m[2]) + "⟩", value)
+        return value
+
+    def tag(self, value):
+        """A redraw tag such as sheet:3 or row:7 names a stored row."""
+        kind, _, number = value.partition(":")
+        group = {"sheet": "sheet", "test": "roll", "roll": "roll", "contest": "contest"}.get(kind)
+        if group and number.isdecimal():
+            return kind + ":" + self.get(group, number)
+        return value
+
+    def nested(self, obj, key="", table=""):
+        """A JSON cell: numbers under link keys become handles; text goes through the shown-text contexts."""
+        if isinstance(obj, dict):
+            if key == "rows" and table == "receipts":     # made.rows: table -> {old row: new row}
+                return {t: {self.row(t, k): self.row(t, v) for k, v in m.items()} for t, m in obj.items()}
+            if obj.keys() == {"kind", "id", "version"}:   # a version read or caused: its kind names the row
+                return dict(obj, id=self.get(KINDS.get(obj["kind"]), obj["id"]))
+            return {k: self.nested(v, k, table) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [self.nested(v, key, table) for v in obj]
+        if key == "redraw" and isinstance(obj, str):
+            return self.tag(obj)
+        group = self.JSON_LINKS.get(key)
+        if group and not isinstance(obj, bool) and (isinstance(obj, int) or (isinstance(obj, str) and obj.isdecimal())):
+            return self.get(group, obj)
+        if isinstance(obj, str):
+            return self.text(obj)
+        return obj
+
+    JSON_LINKS = {"tests": "roll", "contests": "contest", "events": "event", "character": "sheet",
+                  "test": "roll", "contest": "contest", "event": "event", "first": "roll", "second": "roll",
+                  "replaces": "roll", "roll": "roll", "payer": "sheet", "beneficiary": "sheet", "owner": "sheet",
+                  "paid_by": "event", "session_event": "event"}
+    ROW_GROUPS = {}    # a game's table -> handle group, for rows made by a copy
+
+    def row(self, table, value):
+        group = self.ROW_GROUPS.get(table)
+        return self.get(group, value) if group else value
+
+    def field(self, table, column, value, raw, messages, links, interactions=None):
+        if value is None:
+            return None
+        if column in POSTS:
+            # A post the scenario made has its message handle. Any other stored number names no post the tape saw:
+            # it gets a handle of its own kind, so a wrong id never compares equal to a real one.
+            known = messages.get(str(value))
+            if known is None and self.recording:   # a reference never holds one, so no later one can equal it
+                raise ValueError(f"{table}.{column} holds {value!r}, a post the scenario never made")
+            return known or self.get("unknown post", value)
+        if column in REQUESTS:
+            # An interaction the step delivered keeps that relationship; other identities are ordinal.
+            known = (interactions or {}).get(str(value))
+            return known or self.get("request", value)
+        group = KINDS.get(raw.get("kind")) if (table, column) == ("event_causes", "record_id") else links.get(column)
+        if group:
+            return self.get(group, value)
+        if isinstance(value, str):
+            if column in JSON_COLUMNS and value[:1] in ("{", "["):
+                try:
+                    return self.nested(json.loads(value), column if column in self.JSON_LINKS else "", table)
+                except json.JSONDecodeError:
+                    pass
+            return self.text(value)
+        return value
+
+
+class Reader:
+    """Facts since the previous read: a replaced row is its whole fact, a removed row is null."""
+    STAMPS = {"created_at", "updated_at", "applied_at", "added_at", "joined_at", "asked_at", "ended_at",
+              "last_roll_or_choice_at"}
+
+    def __init__(self, db, r, game, layout, handles, links, declared=None):
+        self.db, self.r, self.game, self.layout = db, r, game, layout
+        self.declared = declared
+        self.version = db.execute("PRAGMA schema_version").fetchone()[0]
+        self.ids, self.links = handles, links
+        self.rows, self.output, self.computed = {}, {}, {}
+        self.history = {}
+        self.hits = set()
+
+    def read(self):
+        version = self.db.execute("PRAGMA schema_version").fetchone()[0]
+        if version != self.version:
+            # The schema changed during play (a table, a column, an index). Classify it again: anything new and
+            # unclassified stops the reader at the step that made it, even when no classified row changed.
+            fresh = schema(self.db, self.declared)
+            if fresh != self.layout:
+                raise ValueError("the classified layout changed during play")
+            self.version = version
+        changes = {}
+        dirty = set()
+        for table, (group, columns, pk) in self.layout.items():
+            order = ", ".join(f'"{columns[j]}"' for j in pk) or "rowid"   # some tables have no rowid
+            cursor = self.db.execute(f'SELECT * FROM main."{table}" ORDER BY {order}')
+            cursor.row_factory = None
+            if len(cursor.description) != len(columns):
+                raise ValueError(f"{table} has {len(cursor.description)} columns, classified {len(columns)}")
+            data = cursor.fetchall()
+            if group is None:
+                previous = self.rows.get(table)
+                if previous is not None and previous != data:
+                    raise ValueError(f"metadata changed during play in {table}")
+                if table == "control_generation" and len(data) != 1:
+                    raise ValueError("expected one control generation")
+                self.rows[table] = data
+                continue
+            if self.rows.get(table) == data:
+                continue
+            dirty.add(group)
+            previous = self.rows.get(table, [])
+            self.rows[table] = data
+            key = lambda row: tuple(row[j] for j in pk)
+            before = {key(x): x for x in previous}
+            after = {key(x): x for x in data}
+            if len(after) != len(data):
+                raise ValueError(f"ambiguous {table} key")
+            for k in before.keys() - after.keys():
+                old_path, old = self.output.pop((group, k))
+                changes[old_path] = None
+                self.mark(group, old, {})
+            for k, values in after.items():
+                if before.get(k) == values:
+                    continue
+                raw = dict(zip(columns, values))
+                fact = {field_name(c, table): self.ids.field(table, c, v, raw, self.game.messages, self.links,
+                                                                getattr(self.game, "interactions", None))
+                        for c, v in raw.items()}
+                path = group + "/" + json.dumps([fact[field_name(columns[j], table)] for j in pk],
+                                                 ensure_ascii=False, separators=(",", ":"))
+                old_path, old = self.output.get((group, k), (path, {}))
+                if old_path != path:
+                    changes[old_path] = None
+                # A changed source cell must change its own fact, even if a different cell changed too.
+                for c, a, b in zip(columns, before.get(k, [object()] * len(values)), values):
+                    if a == b:
+                        continue
+                    f = field_name(c, table)
+                    if old.get(f, object()) == fact[f] and c not in self.STAMPS:
+                        raise ValueError(f"unexplained {table}.{c} {k}: {a!r} -> {b!r}")
+                self.output[group, k] = path, fact
+                changes[path] = fact
+                self.mark(group, old, fact)
+        self.compute(dirty, changes)
+        if self.db.total_changes:
+            raise ValueError("reader changed state")
+        return changes
+
+    def mark(self, group, old, new):
+        for f in old.keys() | new.keys():
+            if old.get(f) != new.get(f):
+                self.hits.add(("changed", "fact:" + group + "." + f))
+        if group == "event" and new:
+            self.hits.add(("written", "event:history." + new["kind"]))
+        if group == "payment" and new:
+            self.hits.add(("written", "event:payment." + new["kind"]))
+
+    def calculated(self, group, key, values, changes):
+        path = group + "/" + key + "/computed"
+        old = self.computed.get(path, {})
+        if old != values:
+            changes[path] = self.computed[path] = values
+            for f in values:
+                if old.get(f) != values[f]:
+                    self.hits.add(("changed", "fact:" + group + "." + f))
+
+    def compute(self, dirty, changes):
+        """A game adds facts it derives with its own queries (facts_im.Reader)."""
+
+
+def describe(inv, root, layout, folders):
+    """Every stored field as an inventory entry at the line that declares it."""
+    found = sources(root, folders)
+    for table, (group, cols, pk) in layout.items():
+        if group is None:
+            continue
+        for col in cols:
+            inv.add("fact", group + "." + field_name(col, table), found.get((table, col), f"{table}.{col}"))
+
+
+@lru_cache
+def sources(root, folders):
+    result = {}
+    for p in sorted(p for folder in folders for p in (root / folder).glob("[0-9]*.sql")):
+        text = re.sub(r"--[^\n]*", "", p.read_text("utf-8-sig"))
+        for match in re.finditer(r"(?:CREATE TABLE (?:IF NOT EXISTS )?|ALTER TABLE )(\w+)\b([^;\x22]+)", text, re.I):
+            for token in re.finditer(r"\b\w+\b", match[2]):
+                line = text.count("\n", 0, match.start(2) + token.start()) + 1
+                result.setdefault((match[1], token[0]), f"{p.relative_to(root).as_posix()}:{line}")
+    return result

@@ -1,0 +1,304 @@
+"""The Call of Cthulhu adapter: its harness (tools/replay/replay.py), fixtures, facts, inventory and casebook."""
+from contextlib import contextmanager
+import importlib
+import importlib.util
+import itertools
+import os
+from pathlib import Path
+import re
+import sys
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+if __package__:
+    from . import balances_coc, casebook, facts_coc, games, inventory_coc, offline_game, references_coc
+else:
+    import balances_coc
+    import casebook
+    import facts_coc
+    import games
+    import inventory_coc
+    import offline_game
+    import references_coc
+
+HERE = Path(__file__).resolve().parent
+NAME, LABEL = "coc", "Call of Cthulhu"
+CASE_PREFIX = ""
+UI = ("apps.discord_bot.", "engine.discord.")              # where controls are built
+PACKAGES = ("engine.", "cocbot.", "apps.discord_bot.")     # whose exceptions count as refusals
+HANDLES = {"roll": "roll", "campaign": "campaign"}         # command options that carry a stored number
+ACTIONS = False      # the tape names no press's callback (the reference predates it)
+FOUR_WAYS = False    # the casebook makes no claim that every control is pressed four ways
+facts = facts_coc
+Balances = balances_coc.Balances
+links = references_coc.Links
+check_reference = facts_coc.project_reference
+
+
+def open_tree(root, install):
+    sys.modules["dotenv"] = None
+    for name in tuple(os.environ):
+        if name.startswith("COC_") or name in ("DISCORD_TOKEN", "DISCORD_GUILD_ID"):
+            del os.environ[name]
+    spec = importlib.util.spec_from_file_location("offline_replay", HERE.parent / "replay/replay.py")
+    r = importlib.util.module_from_spec(spec)
+    install(r)      # the clock reads the harness's instant from its first line on
+    spec.loader.exec_module(r)
+    # Duplicate names can trigger a member lookup during autocomplete.
+    # Exercise the client's offline fallback without starting HTTP.
+    r.GameBot.fetch_user = AsyncMock(side_effect=OSError("offline"))
+    r.sheet_pdf = importlib.import_module("cocbot.export.sheet_pdf")
+    r.sheet_pdf.fill = forbid_blank
+    # A report includes the checkout's Git revision even on identical code.
+    importlib.import_module("cocbot.bug_reports").bot_version = lambda root: "123456789abc"
+    r.age = importlib.import_module("cocbot.characters.age")
+    r.generation = importlib.import_module("cocbot.mechanics.generation")
+    r.pulp_views = r.bot_module("pulp_creation_views")
+    r.announcer = r.bot_module("announcer")
+    r.i18n = importlib.import_module("engine.text.i18n")
+    r.preferences = importlib.import_module("engine.text.preferences")
+    r.neutral = importlib.import_module("engine.text.neutral")
+    r.questions_store = importlib.import_module("cocbot.campaigns.questions")
+    r.day = importlib.import_module("cocbot.campaigns.sanity_day")
+    r.horrors = importlib.import_module("cocbot.campaigns.sanity_used")
+    r.tough = importlib.import_module("cocbot.pulp.tough_guy")
+    r.runs = importlib.import_module("cocbot.pulp.runs")
+    r.rules = importlib.import_module("cocbot.campaigns.rules")
+    r.conscious = importlib.import_module("cocbot.pulp.conscious")
+    r.help = importlib.import_module("cocbot.campaigns.self_help")
+    r.therapy = importlib.import_module("cocbot.pulp.psychoanalysis")
+    return r
+
+
+def forbid_blank(*args, **kwargs):
+    raise RuntimeError("offline proof does not open blank sheet files")
+
+
+async def registration():
+    r = offline_game.harness()
+    bot = r.GameBot(db_path=":memory:")
+    bot.login = bot.connect = bot.http.request = AsyncMock(side_effect=RuntimeError("offline"))
+    bot.tree.sync = AsyncMock(return_value=[])
+    try:
+        await bot.setup_hook()
+        bot.tree.sync.assert_awaited_once_with()
+        return bot.tree
+    finally:
+        await bot.close()
+
+
+def header(r):
+    sheets = sorted(name for name in r.sheet_pdf.SHEET_FILES.values()
+                    if (r.source / "data/sheets" / name).is_file())
+    return dict(blank_sheets=sheets)
+
+
+def cases(r, exclusions=()):
+    return casebook.selected([*r.cases, *casebook.discover(belongs=games.claimed(CASE_PREFIX))], exclusions)
+
+
+def spec(name, standard, zh):
+    spec = dict(scenario=name, standard=bool(standard), language="zh" if zh else "en",
+                sheets=name[0] in "DEFGR", recovery=name.startswith("R."))
+    if name[0].islower():
+        spec.update(added=True, sheets=True, recovery=True)
+    spec["fixture"] = "zh-standard" if zh and standard else spec["language"]
+    return spec
+
+
+def absent(g, group, number):
+    """No first-game case types a number that names no row."""
+    return False
+
+
+def classes(r):
+    return r.Game, r.SheetGame
+
+
+def inventory(root, tree, r):
+    return inventory_coc.build(root, tree, r)
+
+
+def actor(r, label):
+    return {"keeper": r.K, "assistant": r.A}.get(label, label)
+
+
+async def interrupted(*args, **kw):
+    pass
+
+
+async def restart(g):
+    r = g.r
+    if isinstance(g, r.SheetGame):
+        # Reuse client shutdown and cache clearance. The tape
+        # determines whether ready runs alone or with a press.
+        with patch.object(g, "act", interrupted):
+            await g.restart()
+    else:
+        previous = g.bot
+        g.bot = await r.offline_bot(previous.db_path)
+        await previous.close()
+
+
+def tolerate(r, name, g, exc, emit):
+    """The closed bill deliberately has no next action. Compare the entire last edition again as an absence assertion."""
+    if not isinstance(exc, r.Missing) or name != "A.psychic.hp-dead" or g.n != 4:
+        return False
+    emit(dict(scenario=name, step=5, actor="hero", language=g.lang, input=dict(
+        inspect=g.line["messages"][-1]["post"], channel=g.ch, guild=r.play.GUILD),
+        messages=g.reader.ids.text(g.line["messages"]), dice=[], facts=g.reader.read()))
+    return True
+
+
+@contextmanager
+def randomness(r):
+    """These modules construct fresh generators instead of using the dice singleton."""
+    rng = SimpleNamespace(Random=r.game_dice.current_rng)
+    with patch.object(r.generation, "random", rng), patch.object(r.age, "random", rng), \
+            patch.object(r.pulp_views, "make_rng", r.game_dice.current_rng):
+        yield
+
+
+def suggestion(ids, option, choice):
+    label, value = choice.name, choice.value
+    group = {"investigator": "hero", "campaign": "campaign", "occupation": "occupation"}.get(option)
+    if group and str(value).isdecimal():
+        label = re.sub(r"\(#(\d+)\)$", lambda m: f"(#⟨{ids.get(group, m[1])}⟩)", label)
+        value = ids.get(group, value)
+    elif option == "weapon" and re.fullmatch(r"w\d+", str(value)):
+        value = ids.get("weapon", value[1:])
+    return dict(label=label, value=value)
+
+
+class Setup:
+    """Intercept the three direct fixture writes in the reference scripts."""
+    def __init__(self, game, db):
+        self.game, self.db = game, db
+
+    def __getattr__(self, key):
+        return getattr(self.db, key)
+
+    def execute(self, sql, args=()):
+        if sql.startswith(("UPDATE investigators SET hp_current=?", "UPDATE coc_sheets SET hp_current=?")):
+            self.game.setup.append(["hp", args[0]])
+        elif sql.startswith("INSERT INTO investigator_talents(") and "'psychic_power'" in sql:
+            self.game.setup.append(["power", sql.split("'")[-2]])
+        elif sql.startswith("INSERT INTO investigator_weapons "):
+            self.game.setup.append(["weapon", "Heavy pistol", "Handgun", "3D10"])
+        return self.db.execute(sql, args)
+
+
+def prepare(g, instructions):
+    r = g.r
+    for op, *args in instructions:
+        if op == "hp":
+            r.fixture_hp(g.db, args[0], g.iid[r.P])
+            g.db.commit()
+        elif op == "power":
+            g.db.execute("INSERT INTO investigator_talents(investigator_id,talent_key,kind,source,note) "
+                         "VALUES (?, 'psychic_power','pulp','award',?)", (g.iid[r.P], args[0]))
+            g.db.commit()
+        elif op == "weapon":
+            r.SheetRestService(g.db).add_weapon(g.uid(r.E), g.iid[r.E], name=args[0], skill=args[1], damage=args[2])
+        elif op in ("talent", "skill"):
+            getattr(r.Game, op)(g, *args)
+        else:
+            raise ValueError(f"unknown fixture {op}")
+
+
+class Mixin:
+    """The CoC casebook's fixture helpers and the old adjustment flow's confirmation inside one interaction."""
+    async def characters(self):
+        await super().characters()
+
+        def channel(cid):
+            async def send(*args, **kw):
+                return self.r.Message(self, channel=cid).record("channel", args, kw)
+            target = self.channels.get(cid, SimpleNamespace(id=cid))
+            target.send = send
+            return target
+        self.bot.get_channel = channel
+
+    def talent(self, key):
+        self.setup.append(["talent", key])
+        super().talent(key)
+
+    def skill(self, name, value):
+        self.setup.append(["skill", name, value])
+        super().skill(name, value)
+
+    def compound(self, command_name, kw, action):
+        if not self.added and command_name == "adjust" and kw.get("mp") == "2":
+            action["confirm"] = None
+
+    async def confirm_inside(self, i, cmd, bound, options, action, normalize):
+        r = self.r
+        # Preserve replay's compound interaction and its request numbering.
+        ids, original = self.ids, i.id
+        self.ids, i.id = itertools.count(99000000), original + 90000000
+        try:
+            await cmd.callback(*bound, i, **options)
+        finally:
+            self.ids = ids
+        if self.recording:
+            self.action["confirm"] = normalize(self.address(*self.posts.get("confirm_button")))
+        view, post, button = self.locate(self.action["confirm"], normalize)
+        self.identify(button, "pressed")
+        click = r.play.it(i.user.id, self.ch, original, post)
+        click.response, click.followup = r.Response(self, click), r.Followup(self)
+        if await view.interaction_check(click):
+            await r.as_discord(button.callback, click)
+
+
+def shift(seed, uniform_width, cross_digits=False):
+    """Distinct higher starting numbers in the private fixture, for renumber.py. Its sheets already cross 9999/10000."""
+    if cross_digits:
+        raise SystemExit("--cross-digits is the second game's probe; the first game's shift crosses 9999 for its sheets")
+    def shifted(db):
+        if db.execute("PRAGMA database_list").fetchone()[2]:
+            raise ValueError("expected an in-memory fixture")
+        tables = dict(db.execute("SELECT name,sql FROM sqlite_master WHERE type='table' ORDER BY name"))
+        # Ordinary rowid allocators lack a sequence. Recreate only these empty
+        # tables and their indexes before seeding, keeping all constraints.
+        decisions = "question_records" if "question_records" in tables else "questions"
+        for table in (decisions, "bug_reports", "sheet_outbox"):
+            if "AUTOINCREMENT" in tables[table].upper():
+                continue
+            if db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone():
+                raise ValueError(f"expected empty {table}")
+            objects = list(db.execute("SELECT sql FROM sqlite_master WHERE tbl_name=? AND type!='table' "
+                                      "AND sql IS NOT NULL", (table,)))
+            tables[table], count = re.subn(r"INTEGER PRIMARY KEY\b", "INTEGER PRIMARY KEY AUTOINCREMENT",
+                                           tables[table], flags=re.I)
+            if count != 1:
+                raise ValueError(f"no unique allocator for {table}")
+            db.execute(f"DROP TABLE {table}")
+            db.execute(tables[table])
+            for sql, in objects:
+                db.execute(sql)
+
+        numbered = [name for name, sql in tables.items() if "AUTOINCREMENT" in sql.upper()]
+        db.execute("BEGIN")
+        db.execute("PRAGMA defer_foreign_keys=ON")
+        for i, name in enumerate(numbered, 1):
+            amount = 1000 * i + 37
+            # Blast receipts iterate JSON keys in decimal string order.
+            # Keep the fixture's 9/10 digit boundary at 9999/10000 for the
+            # identity-only check. Also support probing the display change.
+            if name in ("investigators", "characters") and not uniform_width:
+                amount = 9990
+            key, = [c[1] for c in db.execute(f'PRAGMA table_info("{name}")') if c[5]]
+            if db.execute(f'SELECT 1 FROM "{name}" LIMIT 1').fetchone():
+                if name not in ("skill_defs", "occupations"):
+                    raise ValueError(f"unexpected seed rows in {name}")
+                db.execute(f'UPDATE "{name}" SET {key}={key}+?', (amount,))
+                if name == "skill_defs":
+                    for child in ("skill_def_aliases", "skill_def_i18n"):
+                        db.execute(f"UPDATE {child} SET skill_id=skill_id+?", (amount,))
+            if not db.execute("UPDATE sqlite_sequence SET seq=seq+? WHERE name=?", (amount, name)).rowcount:
+                db.execute("INSERT INTO sqlite_sequence VALUES(?,?)", (name, amount))
+        db.commit()
+        print(f"Shifted {len(numbered)} tables", *numbered, flush=True)
+        return seed(db)
+
+    return shifted

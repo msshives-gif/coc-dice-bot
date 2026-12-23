@@ -1,18 +1,9 @@
-"""Install the offline harness before loading any code from the selected checkout."""
-import datetime
-import importlib
-import importlib.util
+"""Install the offline harness before loading any code from the selected checkout. The game adapter opens it."""
 import json
 import os
-from pathlib import Path
 import sqlite3
-import sys
 import time
-from unittest.mock import AsyncMock
 
-import discord
-
-HERE = Path(__file__).resolve().parent
 EPOCH = 1768478400
 
 
@@ -23,50 +14,28 @@ def clock():
 r = None
 
 
-def open_tree(root):
+def open_tree(root, game):
+    """One checkout and one game per interpreter. The game's open_tree loads its harness under the fixed clock."""
     global r
     if r is not None:
         raise RuntimeError("one checkout per interpreter")
     os.chdir(root)
-    sys.modules["dotenv"] = None
-    for name in tuple(os.environ):
-        if name.startswith("COC_") or name in ("DISCORD_TOKEN", "DISCORD_GUILD_ID"):
-            del os.environ[name]
     time.time = clock
     time.time_ns = lambda: int(clock() * 10**9)
-    spec = importlib.util.spec_from_file_location("offline_replay", HERE.parent / "replay/replay.py")
-    r = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(r)
-    # Duplicate names can trigger a member lookup during autocomplete.
-    # Exercise the client's offline fallback without starting HTTP.
-    r.GameBot.fetch_user = AsyncMock(side_effect=OSError("offline"))
-    r.sheet_pdf = importlib.import_module("cocbot.export.sheet_pdf")
-    r.sheet_pdf.fill = forbid_blank
-    # A report includes the checkout's Git revision even on identical code.
-    importlib.import_module("cocbot.bug_reports").bot_version = lambda root: "123456789abc"
-    r.age = importlib.import_module("cocbot.characters.age")
-    r.generation = importlib.import_module("cocbot.mechanics.generation")
-    r.pulp_views = r.bot_module("pulp_creation_views")
-    r.announcer = r.bot_module("announcer")
-    r.i18n = importlib.import_module("engine.text.i18n")
-    r.preferences = importlib.import_module("engine.text.preferences")
-    r.neutral = importlib.import_module("engine.text.neutral")
-    r.questions_store = importlib.import_module("cocbot.campaigns.questions")
-    r.day = importlib.import_module("cocbot.campaigns.sanity_day")
-    r.horrors = importlib.import_module("cocbot.campaigns.sanity_used")
-    r.tough = importlib.import_module("cocbot.pulp.tough_guy")
-    r.runs = importlib.import_module("cocbot.pulp.runs")
-    r.rules = importlib.import_module("cocbot.campaigns.rules")
-    r.conscious = importlib.import_module("cocbot.pulp.conscious")
-    r.help = importlib.import_module("cocbot.campaigns.self_help")
-    r.therapy = importlib.import_module("cocbot.pulp.psychoanalysis")
+    r = game.open_tree(root, install)
     r.dirty = set()
     sqlite3.connect = timed_db
     return r
 
 
-def forbid_blank(*args, **kwargs):
-    raise RuntimeError("offline proof does not open blank sheet files")
+def install(harness):
+    """The game's open_tree hands over its harness before running it, so the clock reads its instant from the start."""
+    global r
+    r = harness
+
+
+def harness():
+    return r
 
 
 def portable(encoded):
@@ -89,18 +58,6 @@ def timed_db(*args, **kwargs):
         "select julianday(?)", (r.instant.isoformat() if v == "now" else v,)).fetchone()[0])
     db.set_authorizer(observe)
     return db
-
-
-async def registration():
-    bot = r.GameBot(db_path=":memory:")
-    bot.login = bot.connect = bot.http.request = AsyncMock(side_effect=RuntimeError("offline"))
-    bot.tree.sync = AsyncMock(return_value=[])
-    try:
-        await bot.setup_hook()
-        bot.tree.sync.assert_awaited_once_with()
-        return bot.tree
-    finally:
-        await bot.close()
 
 
 def payload(tree):

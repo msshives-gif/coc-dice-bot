@@ -1,0 +1,103 @@
+"""The second game's inventory: its files, and the calls that name its History kinds."""
+import ast
+
+if __package__:
+    from . import facts_im, inventory
+    from .inventory import literals
+else:
+    import facts_im
+    import inventory
+    from inventory import literals
+
+# The engine files that write rows naming a kind: the shared journal's, and no table of this game names one.
+SQL_WRITERS = inventory.JOURNAL_WRITERS
+# A History event's kind is the first argument of the journal's event(), or the second of the wound
+# recorder that calls it (imbot/wound_changes.py::_record); that one passes its own parameter on.
+KIND_ARGUMENT = {"event": 0, "_record": 1}
+
+
+class Inventory(inventory.Inventory):
+    FOLDERS = ("apps/im_bot", "imbot", "engine")
+    UI_PATHS = ("apps/im_bot/", "engine/discord/")
+    FORM_MODULES = ("apps.im_bot.", "engine.discord.")
+    SQL_WRITERS = SQL_WRITERS
+    CALLS = tuple(KIND_ARGUMENT)
+
+    def template(self, path, sql):
+        # a sheet's own rows: the fixed table lists of copy_sheet and the score and advance edits; and a gear row's
+        # update and insertion in its section's table (imbot/gear_sheet.py::TABLES); none of them names a kind
+        return (path == "imbot/changes.py" and sql.startswith(("INSERT INTO {}(character_id,", "INSERT INTO {} VALUES"))
+                or path == "imbot/gear_changes.py"
+                and sql.startswith(("UPDATE {} SET ", "INSERT INTO {}(character_id,")))
+
+    def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
+        if fn not in KIND_ARGUMENT or not path.startswith(("imbot/", "apps/im_bot/")):
+            return
+        if fn == "event" and not target.endswith(".journal.event"):
+            return
+        if fn == "_record" and stem != "wound_changes":
+            return  # imbot/rolls.py has its own _record, which saves a reading
+        index = KIND_ARGUMENT[fn]
+        expr = n.args[index] if len(n.args) > index else next((k.value for k in n.keywords if k.arg == "kind"), None)
+        if (fn, stem, owner, getattr(expr, "id", None)) == ("event", "wound_changes", "_record", "kind"):
+            return  # the kinds are the literals its callers pass
+        if expr is None:
+            raise ValueError("missing event kind")
+        for kind in literals(expr):
+            self.add("event", "history." + kind, loc)
+
+
+def refusal_keys(root):
+    """The text keys this game answers a refusal with: Outcome("refused", Msg(key)), a _refuse(key) helper, a
+    Msg(key) raised, and a command's private reply of render(key) before it acts. Coverage credits one when its
+    text is shown. A key built at run time is not listed."""
+    found = {}
+    for folder in Inventory.FOLDERS:
+        for p in sorted((root / folder).rglob("*.py")):
+            path = p.relative_to(root).as_posix()
+            tree = ast.parse(p.read_text("utf-8-sig"), path)
+            parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
+            for n in ast.walk(tree):
+                if not isinstance(n, ast.Call) or not isinstance(n.func, (ast.Name, ast.Attribute)):
+                    continue
+                fn = getattr(n.func, "id", getattr(n.func, "attr", ""))
+                key = None
+                if fn == "Outcome" and n.args and getattr(n.args[0], "value", None) == "refused":
+                    why = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "why"), None)
+                    if isinstance(why, ast.Call) and getattr(why.func, "id", "") == "Msg" and why.args:
+                        key = getattr(why.args[0], "value", None)
+                elif fn == "_refuse" and n.args:
+                    key = getattr(n.args[0], "value", None)
+                elif fn == "Msg" and n.args and isinstance(parents.get(parents.get(n)), ast.Raise):
+                    key = getattr(n.args[0], "value", None)
+                elif fn == "private" and path.startswith("apps/im_bot/") and len(n.args) > 1 and isinstance(
+                        n.args[1], ast.Call) and getattr(n.args[1].func, "id", "") == "render" and n.args[1].args:
+                    key = getattr(n.args[1].args[0], "value", None)
+                if isinstance(key, str):
+                    found.setdefault(key, f"{path}:{n.lineno}")
+    return found
+
+
+def build(root, tree, r):
+    inv = Inventory.scan_tree(root)
+    inv.commands(tree, root)
+    texts = inv.items["text"]
+    for key in list(texts):
+        if not inventory.has_text(r, key):
+            del texts[key]
+    for key in r.i18n.CATALOG.keys() - texts.keys():
+        raise ValueError(f"missing text definition {key}")
+    with r.prepared_db(r.seed) as (uri, _):
+        with facts_im.readonly(uri, r) as db:
+            layout = facts_im.schema(db)
+            facts_im.describe(inv, root, layout)
+            inventory.check_writers(db, inv)
+    for key in ("maximum", "allowance", "toughness", "initiative", "untreated", "standing"):
+        inv.add("fact", "sheet." + key, "imbot/sheet.py:87")
+    inv.finish()
+    for key, where in refusal_keys(root).items():
+        if key not in texts:      # a journal reason ("expired"): the engine shows it as a text listed already
+            continue
+        inv.add("refusal", "text." + key, where)
+        inv.items["refusal"]["text." + key]["uses"] = 1
+    return inv

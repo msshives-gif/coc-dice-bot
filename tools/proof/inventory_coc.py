@@ -1,0 +1,163 @@
+"""The CoC inventory: where its event and question kinds are named, and which files may write them."""
+import ast
+import re
+
+if __package__:
+    from . import facts_coc, inventory
+    from .inventory import FUNCTION, literals, name, qualified
+else:
+    import facts_coc
+    import inventory
+    from inventory import FUNCTION, literals, name, qualified
+
+HELPERS = {"damage_question": (3, "damage."), "damage_form": (2, ""),
+           "_confirm_command": (5, "campaign."), "participant_question": (2, "")}
+EVENT_WRITERS = {"_log": 2, "log_sheet_change": 4, "_leave": 3}
+# Every file that writes rows naming an event or question kind. The old names are read-only
+# views now, so a write to one is unclassified. build() checks each name against the schema
+# and each allowance against the scan, so a moved table or writer fails instead of hiding.
+SQL_WRITERS = inventory.JOURNAL_WRITERS | {"questions": set(),
+                                          "pulp_events": {"cocbot/pulp/service.py", "cocbot/combat_attacks.py"},
+                                          "roll_events": set(),
+                                          "campaign_events": set()}
+# History lines reach engine/storage/history.py only through these, so EVENT_WRITERS sees every kind.
+HISTORY_ROUTES = {("cocbot/campaigns/roster.py", "_log"), ("cocbot/characters/sheet_log.py", "log_sheet_change"),
+                  ("cocbot/db/history.py", "append")}
+SCHEMA_FOLDERS = ("data/sql", "engine/schema")
+
+
+class Inventory(inventory.Inventory):
+    FOLDERS = ("apps/discord_bot", "cocbot", "engine")
+    UI_PATHS = ("apps/discord_bot/", "engine/discord/")
+    FORM_MODULES = ("apps.discord_bot.", "engine.discord.")
+    SQL_WRITERS = SQL_WRITERS
+    CALLS = ("ask", "append", *EVENT_WRITERS)
+
+    def template(self, path, sql):
+        # copy rows from the fixed SHEET_TABLES list
+        return (path == "cocbot/db/repo_investigators.py" and sql.startswith("INSERT INTO {} (investigator_id, ")
+                and "FROM {} WHERE investigator_id=?" in sql)
+
+    def constant(self, path, n):
+        if path == "cocbot/event_kinds.py":
+            if name(n.targets[0]) in ("PULP_PREFIX", "PULP_LUCK"):
+                return
+            for value in literals(n.value):
+                self.add("event", "history." + value, f"{path}:{n.lineno}")
+                self.constants[name(n.targets[0])] = value
+
+    def factory(self, stem, owner, fn):
+        return ((stem, owner) in (("panels", "btn"), ("sheet_pages", "_button")),
+                "button" if fn == "btn" or (stem == "sheet_pages" and fn == "_button") else None)
+
+    def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
+        if fn == "append" and target in ("cocbot.db.history.append", "engine.storage.history.append") \
+                and (path, owner) not in HISTORY_ROUTES:
+            raise ValueError("unclassified History writer")
+        if fn in EVENT_WRITERS and (fn, stem) != ("_leave", "keeper_pick_views"):
+            index = EVENT_WRITERS[fn]
+            expr = n.args[index] if len(n.args) > index else next(
+                (k.value for k in n.keywords if k.arg == "kind"), None)
+            self.event(expr, aliases, stem, owner, loc, scopes)
+        if fn in HELPERS or fn == "ask":
+            self.question(stem, owner, n, ancestry, loc)
+
+    def event(self, expr, aliases, stem, owner, loc, scopes):
+        if isinstance(expr, ast.IfExp):
+            for arm in (expr.body, expr.orelse):
+                self.event(arm, aliases, stem, owner, loc, scopes)
+        elif isinstance(expr, ast.Constant):
+            for value in literals(expr):
+                self.add("event", "history." + value, loc)
+        elif isinstance(expr, (ast.Attribute, ast.Name)) and qualified(expr, aliases).startswith(
+                ("cocbot.event_kinds.", "event_kinds.", "ek.")):
+            self.events.append((qualified(expr, aliases).split(".")[-1], loc))
+        elif isinstance(expr, ast.Subscript) and ast.unparse(expr) == "ek.PULP_LUCK[kind]":
+            return  # values reference the same constants
+        elif (stem, name(expr)) in {("hits", "kind"), ("fatal_first_aid", "event")}:
+            assignments = [v for v in ast.walk(scopes[0]) if isinstance(v, ast.Assign)
+                           and name(v.targets[0]) == name(expr)]
+            if not assignments:
+                raise ValueError("unresolved local event")
+            for assignment in assignments:
+                self.event(assignment.value, aliases, stem, owner, loc, scopes)
+        elif (stem, owner, name(expr)) != ("roster", "_leave", "kind"):
+            raise ValueError("unclassified event " + (ast.unparse(expr) if expr else "?"))
+
+    def question(self, stem, owner, call, parents, loc):
+        fn = name(call.func)
+        index, prefix = HELPERS.get(fn, (1, ""))
+        if fn == "ask" and len(call.args) == 1 and stem in ("ammo_views", "sheet_pages"):
+            return  # ammunition prompt, in memory
+        if fn == "ask" and isinstance(call.func, ast.Name) and any(
+                isinstance(d, FUNCTION) and d.name == "ask" for scope in parents if isinstance(scope, FUNCTION)
+                for d in ast.walk(scope) if d is not scope):
+            return  # a local helper named ask; the questions it asks are scanned where it calls them
+        value = call.args[index] if len(call.args) > index else next(
+            (k.value for k in call.keywords if k.arg == "kind"), None)
+        if value is None:
+            raise ValueError("missing question kind")
+        if fn == "ask" and not isinstance(value, (ast.Constant, ast.IfExp)):
+            if owner in HELPERS and ast.unparse(value) in ("kind", "'damage.' + kind", "'campaign.' + kind"):
+                return
+            if stem in ("questions", "question_records") and owner == "ask" and name(value) == "kind":
+                return
+            if stem == "question_recovery" and ast.unparse(value) in ("kind", "q['kind']"):
+                return  # a saved kind read back
+            if stem in ("table_views", "talent_run_controls") and ast.unparse(value) in ("kind", "'run.' + kind"):
+                loop = next(x for x in parents if isinstance(x, ast.For))
+                for pair in loop.iter.elts:
+                    for key in literals(pair.elts[1]):
+                        self.add("question", ("run." if stem == "talent_run_controls" else "") + key,
+                                 loc.split(":")[0] + ":" + str(pair.lineno))
+                return
+        for key in literals(value):
+            self.add("question", prefix + key, loc)
+
+    def game_finish(self):
+        for key, loc in self.events:
+            if key not in self.constants:
+                raise ValueError(f"{loc} unknown event constant {key}")
+            self.add("event", "history." + self.constants[key], loc)
+
+
+def kind_source(db, table):
+    """The statement that limits a table's kinds, followed through a view of an old name."""
+    row = db.execute("SELECT type, sql FROM sqlite_master WHERE name=?", (table,)).fetchone()
+    if row is None:
+        raise ValueError(f"missing table {table}")
+    if row[0] == "table":
+        return table, table, row[1]
+    if (table, row[0]) != ("roll_events", "view") or not re.search(r"\bFROM\s+payments\b", row[1], re.I):
+        raise ValueError(f"unclassified {row[0]} {table}")
+    triggers = [(n, sql) for n, sql in db.execute(
+        "SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name='payments' ORDER BY name")
+        if re.search(r"\bNEW\.kind\b", sql, re.I)]
+    if len(triggers) != 1:
+        raise ValueError(f"expected one trigger limiting payments.kind, found {[n for n, _ in triggers]}")
+    return "payments", triggers[0][0], triggers[0][1]
+
+
+def build(root, tree, r):
+    inv = Inventory.scan_tree(root)
+    inv.commands(tree, root)
+    texts = inv.items["text"]
+    for key in list(texts):
+        if not inventory.has_text(r, key):
+            del texts[key]
+    for key in r.i18n.CATALOG.keys() - texts.keys():
+        if "history." + key not in inv.items["event"]:
+            raise ValueError(f"missing text definition {key}")
+        inv.add("text", key, inv.items["event"]["history." + key]["at"][0])
+    with r.prepared_db(r.seed, in_memory=True) as (uri, _):
+        with facts_coc.readonly(uri, r) as db:
+            facts_coc.describe(db, inv, root, r)
+            inventory.check_writers(db, inv)
+            for table, group in (("pulp_events", "pulp"), ("roll_events", "roll")):
+                physical, statement, sql = kind_source(db, table)
+                where = (facts_coc.origin(root, physical, "kind") if statement == physical
+                         else inventory.statement_origin(root, statement, SCHEMA_FOLDERS))
+                for key in inventory.allowed_kinds(sql, statement):
+                    inv.add("event", group + "." + key, where)
+    inv.finish()
+    return inv

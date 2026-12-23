@@ -16,6 +16,9 @@ in the same ranges. Each subprocess has a 235-second limit. Only one
 recorder runs at a time. A failure stops the run. Keep the logs for diagnosis
 and use a new destination for another run.
 
+For the second game add `--game im`, which every stage that loads a game receives.
+Its balances stage checks Fate and Wounds; it has no earlier maxima.
+
 Each stage prints a summary. A successful run ends with scenarios, steps,
 compressed bytes, elapsed seconds and the SHA-256 of `reference.gz`.
 Keep the joined file, `inventory.json`, `coverage.gz` and the logs.

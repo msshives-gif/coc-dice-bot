@@ -55,7 +55,9 @@ def form_inputs(form, fields):
     parts = children(form)
     answers = []
     for name, value in fields.items():
-        if name.isdecimal():
+        if name.startswith("#") and name[1:].isdecimal():
+            item = parts[int(name[1:])][1]     # the field at this position, as a person fills a form in order
+        elif name.isdecimal():
             item = form.inputs[int(name)]
         elif hasattr(form, "inputs") and name in form.inputs:
             item = form.inputs[name]
@@ -87,6 +89,22 @@ def fill(form, answers, normalize):
                 item._value = values[0]
         else:
             item._value = entry["value"]
+
+
+def submitted(form, answers, normalize):
+    """The components a form submission carries, in Discord's shape (a label holding its input), for old forms."""
+    parts = children(form)
+    out = []
+    for entry in answers:
+        label, item = parts[entry["index"]]
+        if normalize(label) != entry["label"]:
+            raise LookupError(f"missing field {entry}")
+        if "choices" in entry:
+            inner = dict(type=item.type.value, custom_id=item.custom_id, values=select(item, entry["choices"], normalize))
+        else:
+            inner = dict(type=item.type.value, custom_id=item.custom_id, value=entry["value"])
+        out.append(dict(type=18, component=inner))
+    return out
 
 
 def files(kw, ids=None):
@@ -196,7 +214,8 @@ def validate(data, view):
                 length("option description", getattr(opt, "description", None), 100)
 
 
-def install(r, sites):
+def install(r, sites, ui):
+    """ui: the module prefixes whose construction sites the inventory names (the game adapter's UI)."""
     # Capture construction sites while the Python frame is still on the stack.
     def instrument(cls):
         original = cls.__init__
@@ -206,7 +225,7 @@ def install(r, sites):
             frame = sys._getframe(1)
             while frame:
                 module = frame.f_globals.get("__name__")
-                if module and module.startswith(("apps.discord_bot.", "engine.discord.")):
+                if module and module.startswith(ui):
                     key = sites.get((module, frame.f_lineno))
                     if key:
                         item.proof_site = key
@@ -233,6 +252,7 @@ def install(r, sites):
             super().__init__(game, private)
             self.place = game.ch if channel is None else channel
             self.to = game.line["actor"] if private else "everyone"
+            self.poster = game.line["actor"]        # whose step made the post: a public control's usual person
             self.attachments = []
             self.handle = "m" + str(len(game.messages) + 1)
             game.messages[str(self.id)] = self.handle
@@ -307,6 +327,7 @@ class Screens:
         edition = sum(p == post for p, _ in self.views) + 1
         data.update(post=post, edition=edition)
         self.views[post, edition] = (view, msg, list(view.children))
+        self.offered(view, msg, post, edition, modal)
         if modal:
             self.posted_ids[post, edition, None] = view.custom_id
             self.identify(view, "shown")
@@ -325,6 +346,9 @@ class Screens:
             if (view, msg, item) not in self.bindings or not item.disabled:
                 self.bindings[view, msg, item] = dict(post=post, edition=edition, index=index,
                                                      type=item.type.name, label=caption(item), disabled=item.disabled)
+
+    def offered(self, view, msg, post, edition, modal):
+        """A game whose controls name what they do records each control as it is shown (driver.Actions)."""
 
     def address(self, view, msg, item):
         return self.bindings[view, msg, item].copy()

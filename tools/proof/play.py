@@ -1,4 +1,4 @@
-"""python tools/proof/play.py TREE TAPE.gz [--intended FILE] [--only PREFIX,...]"""
+"""python tools/proof/play.py TREE TAPE.gz [--game NAME] [--intended FILE] [--only PREFIX,...]"""
 import argparse
 import asyncio
 from collections import Counter
@@ -6,13 +6,11 @@ import json
 from pathlib import Path
 import sys
 import time
-from unittest.mock import patch
 
 import compare
 import driver
-import facts_coc
+import games
 import offline_game
-import references
 import tape
 
 
@@ -50,19 +48,11 @@ async def replay(g, steps, check):
                                    facts=g.reader.read()))
             else:
                 g.setup = action.pop("setup")
-                driver.prepare(g, g.setup)
+                g.game.prepare(g, g.setup)
                 feed = action.pop("feed")
-                who = {"keeper": r.K, "assistant": r.A}.get(row["actor"], row["actor"])
+                who = g.game.actor(r, row["actor"])
                 if action.get("restart") or action.get("replace"):
-                    if isinstance(g, r.SheetGame):
-                        # Reuse client shutdown and cache clearance. The tape
-                        # determines whether ready runs alone or with a press.
-                        with patch.object(g, "act", driver.interrupted):
-                            await g.restart()
-                    else:
-                        previous = g.bot
-                        g.bot = await r.offline_bot(previous.db_path)
-                        await previous.close()
+                    await g.game.restart(g)
                 await g.perform(who, action, feed)
             if len(actual) != 1:
                 raise ValueError(f"expected one interaction, got {len(actual)}")
@@ -70,7 +60,7 @@ async def replay(g, steps, check):
             check.check({"interaction": row["input"]},
                         {"interaction": f"{type(exc).__name__}: {exc}"}, row)
             return row["step"] - 1
-        references.Links(g.reader.ids.raw).resolve(actual[0]["facts"])
+        g.game.links(g.reader.ids.raw).resolve(actual[0]["facts"])
         if any(k in row["input"] for k in ANSWERED) and not answered(g, actual[0]["messages"]):
             # Every press, submission and dead-control attempt answers (plan 2.8). No intention excuses this.
             check.check({"answered": True}, {"answered": False}, row)
@@ -82,14 +72,16 @@ async def replay(g, steps, check):
     return len(steps)
 
 
-async def run(root, path, intended, only, seed_wrapper=None, skip=0, limit=None):
+async def run(root, path, intended, only, seed_wrapper=None, skip=0, limit=None, game=None):
     started = time.perf_counter()
-    r = offline_game.open_tree(root)
+    if game is None:
+        raise ValueError("choose a game adapter (games.load)")
+    r = offline_game.open_tree(root, game)
     if seed_wrapper:
         r.seed = seed_wrapper(r.seed)
     check = compare.Compare(intended, normalize=offline_game.portable)
-    tree = await offline_game.registration()
-    world = driver.World(r)
+    tree = await game.registration()
+    world = driver.World(r, game)
     retired = Counter()
     spec_count = steps_count = 0
     seeds = {}
@@ -98,13 +90,17 @@ async def run(root, path, intended, only, seed_wrapper=None, skip=0, limit=None)
         # Check the entire source, including cases outside the playback range.
         if r.wire and "format" not in spec:
             for row in steps if steps is not None else [spec]:
-                facts_coc.project_reference(row, retired)
+                game.check_reference(row, retired)
         if "format" in spec:
-            header = tape.header(r, tree)
-            if spec.get("blank_sheets", []) != header["blank_sheets"]:
-                print(f"Blank sheet files differ. Tape has {spec.get('blank_sheets', [])}, "
-                      f"candidate has {header['blank_sheets']}. Playback stopped before the first case.")
+            header = tape.header(r, tree, game)
+            if spec.get("game", games.LEGACY) != game.NAME:
+                print(f"The tape is for {spec.get('game', games.LEGACY)}, not {game.NAME}. Playback stopped before the first case.")
                 return 1
+            for key, value in game.header(r).items():   # the game's own fields, such as its installed blank sheets
+                if spec.get(key, []) != value:
+                    print(f"The tape's {key} is {spec.get(key, [])}, the candidate's is {value}. "
+                          f"Playback stopped before the first case.")
+                    return 1
             check.check(spec, header, context)
         elif "seed" in spec:
             seeds[spec["seed"]] = spec
@@ -146,10 +142,11 @@ def main():
     parser.add_argument("--only")
     parser.add_argument("--skip", type=int, default=0)
     parser.add_argument("--limit", type=int)
+    games.option(parser)
     args = parser.parse_args()
     intended = [json.loads(line) for line in args.intended.read_text("utf8").splitlines() if line.strip()]
     sys.exit(asyncio.run(run(args.tree.resolve(), args.tape.resolve(), intended, args.only,
-                             skip=args.skip, limit=args.limit)))
+                             skip=args.skip, limit=args.limit, game=games.load(args.game))))
 
 
 if __name__ == "__main__":
