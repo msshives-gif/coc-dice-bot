@@ -14,7 +14,7 @@ from engine.config import GAME
 from engine.discord import announcer, interactions, replies, roll_posts
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import actions, contracts
+from engine.table import actions, audience, contracts
 from engine.table.confirmation import Button
 from engine.table.journal import TooLate
 from engine.table.records import About, Action, Answer, Expect, Offer, Outcome, Request, Version, Viewer
@@ -100,6 +100,8 @@ async def _saved(it, result, new, confirm, place="channel"):
 
 
 async def _run(it, operation, resume, about, *, new, confirm, place):
+    if confirm is not None and not await interactions.prompt_answers(it, confirm):
+        return None
     if confirm and confirm in it.client.cancelled_prompts:
         return await interactions.cancel(it, confirm)
     try:
@@ -151,8 +153,8 @@ async def recover(it, button=None):
     """A number survives in Confirm. Free text lives only on the original prompt."""
     lang = replies.language(it.client.db_path, it)
     if button:
-        if (button.actor, button.channel) != (str(it.user.id), str(it.channel_id)):
-            return await replies.private(it, render("jr_denied", lang))
+        if not await interactions.prompt_answers(it, button):
+            return None
         if button.kind in ("answer", "answer_p") and button.offer and button.target:
             place = "private" if button.kind == "answer_p" else "channel"
             return await _answer(it, button, place, number=button.number, confirm=button)
@@ -340,9 +342,10 @@ class Input(announcer.Modal):
                                       max_length=4000, style=discord.TextStyle.paragraph)
 
     async def on_submit(self, it):
+        if not await replies.admit(it, audience.ACTOR, audience.About(channel=self.channel, actor=self.owner,
+                                                                      private=True), channel=True):
+            return None
         lang = replies.language(it.client.db_path, it)
-        if (self.owner, self.channel) != (it.user.id, it.channel_id):
-            return await replies.private(it, render("jr_denied", lang))
         try:
             number = _integer(self.number.value) if self.number.value.strip() else None
             if not self.invitation:

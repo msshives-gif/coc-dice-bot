@@ -22,6 +22,7 @@ from cocbot.characters.models import STATUS_DRAFT, Investigator
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render, Msg
+from engine.table import audience
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.ui import sheet_rest_text as txt
 from cocbot.specializations import names_for
@@ -163,10 +164,7 @@ class SheetPagesView(announcer.View):
                 tag(self, screen, iid, arg)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if str(interaction.user.id) != str(self.viewer_id):
-            await replies.refuse(interaction, "not_yours", self.db_path)
-            return False
-        return True
+        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.viewer_id), self.db_path)
 
     @property
     def db_path(self) -> Optional[str]:

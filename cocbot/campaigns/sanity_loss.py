@@ -28,13 +28,13 @@ from cocbot import event_kinds as ek
 from cocbot.db import history, roll_details
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.quick_adjust import quick_adjust
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, InvalidState, NotFound, ValidationError
 from engine.text.i18n import Msg, age_seconds, stored_time
 from engine.rolling import dice
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+from engine.table import audience
 
 WINDOW_SECONDS = LUCK_WINDOW_SECONDS          # 30 minutes, as the roll's other buttons
 MAX_LOSS_TEXT = 40
@@ -226,7 +226,7 @@ def _gate(svc: CampaignService, keeper_id: object, roll, now: datetime, *, decis
     """Every refusal of a press, in order; AlreadyApplied when the loss is stored."""
     if not is_sanity_roll(roll):
         raise NotFound(Msg("roll_not_found"))
-    if svc.role_of(roll.campaign_id, keeper_id) not in KEEPER_ROLES:
+    if not audience.is_gm(svc.conn, roll.campaign_id, keeper_id):
         raise InvalidState(Msg("rs3_keeper_only"))
     done = chain_loss(svc.conn, roll.id)
     if done is not None and is_standing(svc.conn, done):

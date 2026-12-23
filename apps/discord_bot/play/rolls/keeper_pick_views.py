@@ -26,6 +26,7 @@ from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.ui.roll_text import difficulty_name
 from cocbot.pulp.roll_talents import Choice
 from engine.storage.one_tx import one_tx
+from engine.table import audience
 from cocbot.ui.talent_text import part_name
 
 log = logging.getLogger(__name__)
@@ -272,8 +273,9 @@ class KeeperPickView(QuestionView):
                     await self._refuse(interaction, ended[0], **ended[1])
                     return
                 lang = replies.language(self.db_path, interaction)
-                if str(interaction.channel_id) != str(self.channel_id):
-                    await self._refuse(interaction, "con1c_owner")
+                if audience.refusal(None, audience.ANYONE, audience.About(channel=self.channel_id), interaction.user.id,
+                                    channel=interaction.channel_id):
+                    await replies.refuse(interaction, audience.WRONG_CHANNEL, self.db_path)
                     return
                 try:
                     with get_conn(self.db_path) as conn:
@@ -308,9 +310,9 @@ class KeeperPickView(QuestionView):
         request, since a roll may be stored, and the roller is pointed to /rolls."""
         lang, stated = self.lang, False
         try:
-            if str(interaction.user.id) != self.roller:
+            if why := audience.refusal(self.db_path, audience.ACTOR, audience.About(actor=self.roller), interaction.user.id):
                 stated = True
-                await self._refuse(interaction, "tk_not_roller")
+                await replies.refuse(interaction, why, self.db_path, audience=audience.ACTOR)
                 return
             ended = self._ended_code()
             if ended:
@@ -387,8 +389,8 @@ class KeeperPickView(QuestionView):
         try:
             await interaction.response.defer()                          # as for a pick
             await self._turn(before)
-            if str(interaction.user.id) != self.roller:
-                await self._refuse(interaction, "tk_not_roller")
+            if why := audience.refusal(self.db_path, audience.ACTOR, audience.About(actor=self.roller), interaction.user.id):
+                await replies.refuse(interaction, why, self.db_path, audience=audience.ACTOR)
                 return
             ended = self._ended_code()
             if ended:

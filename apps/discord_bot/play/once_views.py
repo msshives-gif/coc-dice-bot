@@ -12,12 +12,11 @@ from apps.discord_bot.play.post_gate import refused
 from engine.discord.post_views import drop_buttons, shown_view
 from apps.discord_bot.posts.questions import Question
 
-from cocbot.campaigns.membership import KEEPER_ROLES
-from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
 from cocbot.pulp.service import PulpService
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +30,7 @@ class PlayFollowupView(Question, OwnedView):
         super().__init__(ctx)
         self.used = False
         self.about = about
+        self.refusal_name = about[1] if about else None     # the hero on the posted result: who can press
         self.message = None
         self.keeper_campaign: Optional[int] = None     # a Keeper of this campaign may press for the player
 
@@ -38,11 +38,15 @@ class PlayFollowupView(Question, OwnedView):
         await drop_buttons(self)
 
     def by_keeper(self, interaction: discord.Interaction) -> bool:
-        """The presser is not the player but a Keeper or assistant of the campaign the buttons allow."""
+        """The presser is not the player but a Keeper or assistant of the campaign the buttons allow (as read once
+        at this press, when the button read it)."""
+        read = getattr(self, "_read", None)
+        if read is not None and read[0] == getattr(interaction, "id", None):
+            return read[1]
         if self.keeper_campaign is None or str(interaction.user.id) == str(self.ctx.owner_id):
             return False
         with get_conn(self.ctx.db_path) as conn:
-            return CampaignService(conn).role_of(self.keeper_campaign, interaction.user.id) in KEEPER_ROLES
+            return audience.is_gm(conn, self.keeper_campaign, interaction.user.id)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:  # type: ignore[override]
         if self.keeper_campaign is None:
@@ -82,17 +86,23 @@ class PlayFollowupView(Question, OwnedView):
                     log.warning("Could not disable a next-step button")
         return then
 
-    def button(self, code: str, emoji: str, cb, **params) -> discord.ui.Button:
+    def button(self, code: str, emoji: str, cb, *, who: str = audience.ACTOR_OR_GM, **params) -> discord.ui.Button:
+        """``who``: the button's audience where a Keeper may press the post (``actor``: the player's alone)."""
         b = discord.ui.Button(label=label(code, self.ctx.lang, 80, **params), emoji=emoji,
                               style=discord.ButtonStyle.primary)
 
         async def run(interaction: discord.Interaction) -> None:
-            keeper = self.by_keeper(interaction)
-            if (self.keeper_campaign is not None and not keeper
-                    and str(interaction.user.id) != str(self.ctx.owner_id)):     # in plain words
-                lang = replies.presser_language(self.ctx.db_path, interaction)
-                await replies.private(interaction, f"⚠️ {render('sw_w_not_yours_keeper', lang)}")
-                return
+            keeper = False
+            if self.keeper_campaign is not None:        # the player, or a Keeper or assistant: one read of the role
+                about = audience.About(campaign=self.keeper_campaign, actor=self.ctx.owner_id, name=self.refusal_name)
+                why = audience.refusal(self.ctx.db_path, who, about, interaction.user.id)
+                if why is not None:
+                    hidden = replies.on_private_control(interaction)
+                    await replies.refuse(interaction, why, self.ctx.db_path, audience=who,
+                                         name=None if hidden else about.name, hidden=hidden)
+                    return
+                keeper = str(interaction.user.id) != str(self.ctx.owner_id)
+            self._read = (getattr(interaction, "id", None), keeper)     # by_keeper answers from this read
             if self.used:
                 await replies.refuse(interaction, "used", self.ctx.db_path)
                 return

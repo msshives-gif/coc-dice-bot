@@ -91,6 +91,30 @@ class HiddenAndEnglishTests(unittest.TestCase):
         self.assertTrue(self.check(KEEPER, "50", 40, hidden=True)["ephemeral"])     # no investigator at all
         self.assertEqual(self.visibility(), ["public", "private", "private"])
 
+    def test_a_hidden_rolls_buttons_name_no_one_to_someone_else(self):
+        """Someone else pressing a hidden roll's own buttons (Heal, Pay the cost) by id: who can use such a control,
+        no hero named, and the same words when the roll is missing."""
+        from types import SimpleNamespace
+        from apps.discord_bot.play.rolls.roll_actions import hero_refusal
+        from apps.discord_bot.play.rolls.roll_views import RollActionsView
+        from cocbot.pulp.psychic import _not_theirs
+        from cocbot.rolls.service import RollService
+        from engine.text.i18n import localize
+        private = "Only the person who opened this can use it."
+        self.check(ALICE, "50", 40, hidden=True)
+        with self.conn() as c:
+            roll = RollService(c)._get(c.execute("SELECT max(roll_id) FROM rolls").fetchone()[0])
+        press = it(BOB, LOUNGE)
+        press.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True), id=1)
+        self.assertEqual(localize(hero_refusal(self.db, press, roll), "en"), private)
+        self.assertEqual([localize(_not_theirs("not_yours", r), "en") for r in (roll, None)], [private, private])
+        view = RollActionsView(self.db, roll, "Ada", "en")
+        for which in ("heal", "psychic"):
+            pressed = it(BOB, LOUNGE)
+            pressed.message = press.message
+            self.arun(view._next(which)(pressed))
+            self.assertEqual(pressed.response.calls[0][1][0], f"⚠️ {private}")
+
     def test_hidden_roll_by_a_campaign_player_is_refused(self):
         """A participant's rolls in a campaign's channels are open to the Keeper; hidden is refused there,
         nothing rolled and nothing logged."""

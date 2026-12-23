@@ -14,16 +14,15 @@ from engine.errors import CharacterError
 from engine.storage.channel_links import in_thread
 from engine.storage.requests import current
 from engine.storage.connection import PathLike, get_conn
+from engine.table import audience
 from engine import launch
 from engine.text.i18n import DEFAULT_LANG, Msg, localized_names, localize, render
 from engine.text.preferences import get_language, language_from_locale
 from engine.text.variant_text import readable_variants
+from engine.text import refusals
 from engine.text.post_text import split_message
 
 log = logging.getLogger(GAME.logger_name(__name__))
-# Why a press goes no further. A game names its own text for each in Texts.refusals.
-# "unseen" is the one note for a press that showed nothing: it claims no outcome.
-REFUSALS = {"not_yours": "jr_denied", "used": "action_already", "gone": "control_failed", "unseen": "reply_refused"}
 _CONTROLS = {discord.InteractionType.component, discord.InteractionType.modal_submit}
 
 
@@ -108,14 +107,41 @@ def presser_language(db_path: PathLike | None, interaction: discord.Interaction)
         return language_from_locale(getattr(interaction, "locale", None))
 
 
-def refusal(reason: str, lang: str) -> str:
-    return render(launch.current().texts.refusals.get(reason) or REFUSALS[reason], lang)
+def refusal(reason: str, lang: str, audience: str | None = None, *, name: str | None = None,
+            private: bool = False) -> str:
+    return refusals.text(reason, lang, audience, name=name, private=private)
 
 
-async def refuse(interaction: discord.Interaction, reason: str, db_path: PathLike | None = None):
-    """The one answer for a press that goes no further: "not_yours" (someone else's control), "used" (already
-    answered) or "gone" (it no longer applies). Private, in the presser's language, in the game's words."""
-    return await private(interaction, f"⚠️ {refusal(reason, presser_language(db_path, interaction))}")
+def on_private_control(interaction) -> bool:
+    """A form, or a press on a message only its presser sees: someone else reaches one only through its id."""
+    if getattr(interaction, "type", None) is discord.InteractionType.modal_submit:
+        return True
+    return getattr(getattr(getattr(interaction, "message", None), "flags", None), "ephemeral", False) is True
+
+
+async def refuse(interaction: discord.Interaction, reason: str, db_path: PathLike | None = None, *,
+                 audience: str | None = None, name: str | None = None, hidden: bool = False):
+    """The one answer for a press that goes no further: its own private message (never an edit of the pressed
+    screen), marked once, in the presser's language (saved choice, then Discord's). A typed reason of
+    engine/text/refusals.py; ``not_yours`` is worded by the ``audience`` the presser is not in, naming who can act
+    when ``name`` is given, and saying only who can use such a control when ``hidden``."""
+    words = refusal(reason, presser_language(db_path, interaction), audience, name=name, private=hidden)
+    return await private(interaction, f"⚠️ {words}")
+
+
+async def admit(interaction: discord.Interaction, rule: str, about: audience.About, db_path: PathLike | None = None,
+                *, channel: bool = False) -> bool:
+    """Whether the presser is in the audience ``rule`` of the record ``about`` (engine/table/audience.py); if not,
+    the typed refusal is sent. ``channel``: the press must come from the record's channel. A form or a private
+    message is a private control: its refusal names no one."""
+    db = db_path if db_path is not None else getattr(getattr(interaction, "client", None), "db_path", None)
+    why = audience.refusal(db, rule, about, interaction.user.id,
+                           channel=getattr(interaction, "channel_id", None) if channel else audience.ANYWHERE)
+    if why is None:
+        return True
+    hidden = about.private or on_private_control(interaction)
+    await refuse(interaction, why, db, audience=rule, name=None if hidden else about.name, hidden=hidden)
+    return False
 
 
 async def settle(interaction: discord.Interaction, where: object = None, db_path: PathLike | None = None):
@@ -224,3 +250,4 @@ def editable(sent):
         return None
     partial = getattr(getattr(msg, "channel", None), "get_partial_message", None)
     return partial(msg.id) if partial is not None else msg
+

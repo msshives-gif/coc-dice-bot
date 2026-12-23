@@ -21,6 +21,7 @@ from cocbot import combat as C, combat_ammo as A
 from cocbot.characters import sheet_edit, sheet_values
 from engine.storage.one_tx import one_tx
 from engine.discord.screen_tags import tag, tag_form
+from engine.table import audience
 
 WINDOW = 10 * 60                # the refusal's and the question's buttons stay this long
 
@@ -61,10 +62,7 @@ class ReloadView(announcer.View):
         self.add_item(self.reload_button)
 
     async def interaction_check(self, interaction) -> bool:
-        if str(interaction.user.id) != self.owner:
-            await replies.refuse(interaction, "not_yours", self.db_path)
-            return False
-        return True
+        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.owner), self.db_path)
 
     def _step(self, presser, capacity, count):
         """Return (message, next view), or None to ask for size. No writes until the last step."""
@@ -200,10 +198,7 @@ class TargetView(announcer.View):
         self.add_item(self.two_button)
 
     async def interaction_check(self, interaction) -> bool:
-        if str(interaction.user.id) != self.owner:
-            await replies.refuse(interaction, "not_yours", self.db_path)
-            return False
-        return True
+        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.owner), self.db_path)
 
     async def _same(self, interaction) -> None:
         await self._go(interaction, True)

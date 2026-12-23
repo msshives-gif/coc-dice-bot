@@ -163,7 +163,7 @@ class ApplyPickView(QuestionView):
                 return
             groups = target_hits(d, _hits_left(d))
             if not groups:
-                await replies.private(interaction, render("fx13c_hits_taken", self.lang))
+                await replies.reply_error(interaction, InvalidState(Msg("fx13c_hits_taken")), self.parent.db_path)
                 return
             name = next((n for i, n, _ in self.people if i == iid), "?")
             await interaction.response.edit_message(content=render("fx18a_pick", self.lang, name=name),

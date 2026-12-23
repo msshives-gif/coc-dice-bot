@@ -36,7 +36,8 @@ entries = {"tucked": ("Tucked",), "sheets_value": ("Thread",),
 game = Game(
     key="pleats", title="Pleatworks", env_prefix="PLEAT_", env_file=str(root / "settings"),
     data_dir=str(root), db_default=str(root / "shelf.db"), first_migration="001_pleats.sql",
-    variants={"tucked": "tucked"}, default_variant="tucked", roles={}, adjust_digits=2,
+    variants={"tucked": "tucked"}, default_variant="tucked", roles={"gm": "tucked", "hand": "tucked"},
+    gm_roles=("gm",), adjust_digits=2,
     commands=Commands((), ("__main__:register",), dead_press="__main__:unknown"),
     texts=Texts({"en": "English"}, "__main__:entries"),
     schema=Schema((str(root), "engine/schema"), functions=("__main__:temporary_connection",)),
@@ -491,7 +492,7 @@ async def boundaries(bot, view, listing, form):
         else:
             await show(it, 1)
         assert "available" in answer(it)[0]
-    for wrong, word in ((dict(user=753), "available"), (dict(channel=827), "channel")):
+    for wrong, word in ((dict(user=753), "Only the person who opened this can use it."), (dict(channel=827), "channel")):
         live = interaction(bot, **wrong)
         assert not await view.interaction_check(live)
         assert word in answer(live)[0]
@@ -886,7 +887,47 @@ async def sections(bot, number):
     await restart.close()
 
 
+def audiences():
+    """Who may press on made-up records: what a named defender needs, and the reasons a lost seat gives."""
+    from engine.storage import campaigns
+    from engine.table import audience as a
+    hand, other, gone, gm, stranger = "601", "602", "603", "604", "605"
+    with get_conn(DB) as tx, tx:
+        cid = campaigns.create(tx, "Bolt", gm)
+        for user, role, status in ((hand, "hand", "active"), (other, "hand", "active"), (gone, "hand", "removed"),
+                                   (gm, "gm", "active")):
+            campaigns.set_person(tx, cid, user, role, status)
+
+    def why(rule, about, *users):
+        return [a.refusal(DB, rule, about, user) for user in users]
+    mine = "not_yours"
+    named = a.About(campaign=cid, actor=hand, people=(other,), in_play=True)
+    assert why("named", named, other, hand, gm, stranger) == [None, mine, mine, mine]
+    # several named people, the actor among them; a sheet's owner is the user the caller resolved at the press
+    both = replace(named, people=(hand, other))
+    assert why("named", both, hand, other) == [None, None]
+    assert why("named", replace(named, people=()), other, gm) == [mine, mine]          # a sheet no one holds now
+    # named, or a GM: a defender no player holds, or one who left (told so, alone)
+    assert why("named_or_gm", replace(named, people=()), gm, hand) == [None, mine]
+    assert why("named_or_gm", replace(named, people=(gone,)), gm, gone, stranger) == [None, "left", mine]
+    # someone else answers: the actor is told it is theirs to start, an outsider is not
+    assert why("others", named, hand, stranger, other) == ["starter", mine, None]
+    # opened as a GM: a demoted opener is told the role is what fails, a removed one that the seat is
+    assert why("actor_if_gm", replace(named, actor=gm), gm, hand) == [None, mine]
+    with get_conn(DB) as tx, tx:
+        campaigns.set_person(tx, cid, gm, "hand", "active")
+    assert why("actor_if_gm", replace(named, actor=gm), gm) == ["no_longer_gm"]
+    assert why("actor", replace(named, actor=gone), gone) == ["left"]
+    # sides with no seat rule (a stored rollers question): a listed roller who left still answers
+    assert why("sides", a.About(campaign=cid, people=(gone, hand)), gone, gm) == [None, mine]
+    for bad, says in ((replace(game, gm_roles=("nobody",)), "gm_roles names 'nobody'"),
+                      (replace(game, campaign_gm_role="hand"), "must include campaign_gm_role")):
+        with raises(SystemExit, says):
+            bad.resolve_startup()
+
+
 async def check():
+    audiences()
     log = Log()
     logging.getLogger("engine").addHandler(log)
     # A screen switched on without the screens its controls open would offer controls a restart cannot route.
@@ -905,7 +946,7 @@ async def check():
     await announcer.sweep(DB, bot=bot)
     text, view = await command(bot, "unfold")
     assert "Hem 1" in text
-    assert "available" in (await press(bot, view, "Edit", user=983))[0]
+    assert "Only the person who opened this can use it." in (await press(bot, view, "Edit", user=983))[0]
     assert "available" in (await command(bot, "double", 1, user=983))[0]
     assert viewers[-1].character is None
     live = interaction(bot)
@@ -945,9 +986,11 @@ async def check():
     assert cancel.response.calls == [("edit_message", (), {"content": "Cancelled.", "view": None})]
     assert "Cancelled" in (await press(bot, decision, "Confirm"))[0] and saved() == after
     _, decision = await press(bot, edited, "Finish")
-    for wrong in (dict(user=983), dict(channel=372)):
-        assert "available" in (await press(bot, decision, "Cancel", **wrong))[0]
-        assert "available" in (await press(bot, decision, "Confirm", **wrong))[0]
+    # Confirm and Cancel answer a stranger, and their owner elsewhere, the same way (the prompt is private)
+    for wrong, word in ((dict(user=983), "Only the person who opened this can use it."),
+                        (dict(channel=372), "original channel")):
+        assert word in (await press(bot, decision, "Cancel", **wrong))[0]
+        assert word in (await press(bot, decision, "Confirm", **wrong))[0]
     assert saved() == after
     form = await press(bot, editor, "Pleat")
     _, typed = await submit(bot, form, "knot", "")
@@ -976,7 +1019,7 @@ async def check():
         assert word in text and restored_view and restored[-1] == expected
     assert "start again" in (await stale(bot, form.custom_id, modal=True))[0]
     assert restored[-1] == ("form", 1, "0")
-    assert "available" in (await stale(bot, form.custom_id, modal=True, user=743))[0]
+    assert "Only the person who opened this can use it." in (await stale(bot, form.custom_id, modal=True, user=743))[0]
     assert "start again" in (await stale(bot, button(typed, "Confirm").custom_id))[0]
     code = button(fresh, "Confirm").custom_id
     expired = replace(Button.decode(bare(code)), until=1).encode()
@@ -1073,7 +1116,7 @@ async def reels(bot, number):
     assert text.startswith("**The shelf**\nDusty.\nReel 1 cotton · 13 turns") and "1/3" in text, text
     entries, = [i for i in listing.children if isinstance(i, discord.ui.Select) and i.options[0].value.startswith("e:")]
     assert len(entries.options) == 25 and entries.options[0].description == "13 turns"
-    assert "available" in (await press(bot, listing, "Next", user=983))[0]
+    assert "Only the person who opened this can use it." in (await press(bot, listing, "Next", user=983))[0]
     text, second = await press(bot, listing, "Next")
     assert "Reel 26 silk" in text and "2/3" in text and button(second, "Previous")
     # A turn of the page on a private screen changes that message in place.

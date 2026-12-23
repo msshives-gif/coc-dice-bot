@@ -11,7 +11,6 @@ from typing import Optional
 
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns import hardened as H
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.sanity_day import PERMANENT, SHOCK_IDS, _int, _reverted, _set, _source, shock_loss
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.standing import require
@@ -26,6 +25,8 @@ from cocbot.event_kinds import (
     SANITY_WITHDRAWN as WITHDRAWN,
 )
 from engine.text.i18n import Msg, render
+from engine.table import audience
+from engine.text import refusals
 
 MYTHOS_FIRST, MYTHOS_LATER = 5, 1     # p. 164
 CTHULHU_MYTHOS = "cthulhu_mythos"
@@ -68,8 +69,8 @@ def mythos(conn: sqlite3.Connection, actor_id: object, campaign_id: int, insanit
     svc = CampaignService(conn)
     permanent = False
     with one_tx(conn):
-        if svc.role_of(campaign_id, actor_id) not in KEEPER_ROLES:
-            raise InvalidState(Msg("nt_keeper_only"))
+        if not audience.is_gm(svc.conn, campaign_id, actor_id):
+            raise InvalidState(refusals.message(audience.GM_ONLY))
         r = conn.execute("SELECT investigator_id FROM campaign_events WHERE event_id=? AND campaign_id=? AND kind=?",
                          (int(insanity_event), int(campaign_id), INSANITY)).fetchone()
         if r is None:

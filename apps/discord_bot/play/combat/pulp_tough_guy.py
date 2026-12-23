@@ -36,9 +36,9 @@ from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, localize, render
 from cocbot.pulp import tough_guy as TG, data
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from apps.discord_bot.posts.panels import ctx_for
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -191,7 +191,7 @@ class ToughGuyButtons:
         own = svc._active_participant_of_user(cid, user)
         if own is not None and own.investigator_id in may:
             return own.investigator_id, user, True
-        if svc.role_of(cid, user) in KEEPER_ROLES:
+        if audience.is_gm(svc.conn, cid, user):
             done = [h for h in may if hits_of(conn, self.about, h) is not None]
             if len(done) != 1:
                 return Msg("b15t_keeper_which")

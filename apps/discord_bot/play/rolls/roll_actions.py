@@ -6,27 +6,35 @@ import logging
 
 import discord
 
+from engine.discord import replies
 from engine.discord.post_views import drop_buttons, hold
 
 from engine.errors import CharacterError
+from engine.text.i18n import Msg
 from engine.storage.connection import get_conn
+from engine.table import audience
+from engine.text import refusals
 from cocbot.pulp.service import PulpService
 from cocbot.rolls.service import RollService
 
 log = logging.getLogger(__name__)
 
 
-def hero_refusal(db_path: str, interaction: discord.Interaction, roll) -> Optional[str]:
-    """None when the presser is the roller and still acts here with the roll's investigator, else the refusal code."""
-    if roll is None or str(interaction.user.id) != str(roll.user_id):
-        return "nb_not_yours"
+def hero_refusal(db_path: str, interaction: discord.Interaction, roll) -> Optional[Msg]:
+    """None when the presser is the roller and still acts here with the roll's investigator, else the refusal (for
+    replies.reply_error). A missing roll says only who can use such a control."""
+    if roll is None:
+        return refusals.message(audience.NOT_YOURS, private=True)
+    if why := audience.refusal(db_path, audience.ACTOR, audience.About(actor=roll.user_id), interaction.user.id):
+        hidden = roll.private or roll.visibility == "concealed" or replies.on_private_control(interaction)
+        return refusals.message(why, audience.ACTOR, name=None if hidden else roll.investigator_name, private=hidden)
     try:
         with get_conn(db_path) as conn:
             hero = PulpService(conn).acting_hero(interaction.user.id, interaction.guild_id,
                                                   getattr(interaction, "channel_id", None))
     except CharacterError:
-        return "nb_other_hero"
-    return None if hero.inv.id == roll.investigator_id else "nb_other_hero"
+        return Msg("nb_other_hero")
+    return None if hero.inv.id == roll.investigator_id else Msg("nb_other_hero")
 
 
 async def redraw_roll(parent, message) -> None:

@@ -29,6 +29,7 @@ from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, localize, render
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
+from engine.table import audience
 
 TEXT_MAX = 2000
 DIFFICULTIES = ("regular", "hard", "extreme")
@@ -282,11 +283,8 @@ class ReadoutView(OwnedView):
         (refused in words otherwise)."""
         if not await _still_here(self.ctx.db_path, interaction, self.ro, self.ctx.lang):
             return False
-        with get_conn(self.ctx.db_path) as conn:
-            ok = CampaignService(conn).role_of(self.ro.campaign_id, interaction.user.id) in KEEPER_ROLES
-        if not ok:
-            await replies.private(interaction, f"⚠️ {render('fx15p_not_keeper', self.ctx.lang, campaign=self.ro.campaign_name)}")
-        return ok
+        return await replies.admit(interaction, audience.GM, audience.About(campaign=self.ro.campaign_id),
+                                   self.ctx.db_path)
 
     # --- the settings ---
     async def _picked(self, interaction: discord.Interaction) -> None:

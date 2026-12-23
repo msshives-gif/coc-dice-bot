@@ -9,6 +9,7 @@ import discord
 
 from engine.storage.one_tx import one_tx
 from apps.discord_bot.play.rolls.followup_checks import con_roll_for, post_check_roll
+from engine.table import audience
 from engine.discord import announcer, replies
 from apps.discord_bot.play.once_views import PlayFollowupView, post_followup
 from apps.discord_bot.posts.panels import Ctx, ctx_for
@@ -282,7 +283,8 @@ class DyingView(PlayFollowupView):
         if not dead:            # a dead hero's post carries Avoid death only
             self.con_button = self.button("s1_btn_con_dying", "🩸", self._con)
         if _avoid_offered(ctx.db_path, campaign_id, investigator_id):
-            self.avoid_button = self.button("s1_btn_avoid_death", "💀", self._avoid)
+            # the player's Luck, the player's choice: a Keeper may press the post's other buttons, not this one
+            self.avoid_button = self.button("s1_btn_avoid_death", "💀", self._avoid, who=audience.ACTOR)
         if self.children:
             self.ask(ctx.db_path, "con.dying", "either", user=ctx.owner_id, channel=ctx.channel_id,
                      campaign=campaign_id, investigator=investigator_id,
@@ -329,9 +331,6 @@ class DyingView(PlayFollowupView):
 
     async def _avoid(self, interaction: discord.Interaction) -> bool:
         from apps.discord_bot.play.luck.pulp_views import start_spend
-        if self.by_keeper(interaction):                 # the player's Luck, the player's choice
-            await replies.private(interaction, f"⚠️ {render('sw_w_luck_player_only', self.ctx.lang, name=self.name)}")
-            return False
         why = self._gone((DYING, DEAD))
         if why is not None:
             await replies.private(interaction, f"⚠️ {why}")

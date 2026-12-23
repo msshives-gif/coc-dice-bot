@@ -350,7 +350,7 @@ class TalentRollTests(_Helpers):
         view = self.kw(i)["view"]
         before = self.counts()
         bob = self.press(view, "Power Lifter", uid=BOB, dice=(2,))
-        self.assertIn("Only the player who rolled can apply a talent", play.text_of(bob.response.calls[0]))
+        self.assertIn("This belongs to someone else", play.text_of(bob.response.calls[0]))
         self.assertEqual(self.counts(), before)
         first = self.press(view, "Power Lifter", dice=(2,), interaction_id=777)
         after = self.counts()

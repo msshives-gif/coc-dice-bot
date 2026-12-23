@@ -20,10 +20,9 @@ from engine.discord.screen_tags import tag
 
 from cocbot.campaigns import questions as store, sanity_loss as SL
 from cocbot.campaigns.party import Award, Readout, Row, award, readout
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
-from engine.errors import CharacterError
+from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, localize, render
 from engine.text.preferences import get_language
@@ -32,6 +31,8 @@ from cocbot.rolls.check_run import CheckArgs
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from engine.table.console_text import mention
 from engine.text.post_text import split_message
+from engine.table import audience
+from engine.text import refusals
 
 log = logging.getLogger(__name__)
 SELECT_MAX = 25                 # Discord: options in one select menu
@@ -210,8 +211,7 @@ class PromptView(QuestionView):
         return q is not None and not q.is_finished()
 
     def _is_keeper(self, uid: str) -> bool:
-        with get_conn(self.db_path) as conn:
-            return CampaignService(conn).role_of(self.ro.campaign_id, uid) in KEEPER_ROLES
+        return audience.is_gm(self.db_path, self.ro.campaign_id, uid)
 
     def _stored(self, uid: str, row: Row, roll, interaction, notes: list) -> None:
         """The prompt's roll is written: counted as uid's one roll, and the loss set on the prompt entered
@@ -290,9 +290,9 @@ class PromptView(QuestionView):
         if uid not in self.prompted and self._is_keeper(uid):      # the roll of a player not here
             await self._keeper_press(interaction)
             return
-        why = self._refusal(uid)
+        why = self._refusal(uid, replies.language(self.db_path, interaction))
         if why is not None:
-            await replies.private(interaction, f"⚠️ {why}")
+            await replies.reply_error(interaction, InvalidState(why), self.db_path)
             return
         from apps.discord_bot.play.combat.weapon_pick_views import picking
         row = self.prompted[uid]
@@ -302,9 +302,9 @@ class PromptView(QuestionView):
 
         async def go(it, a) -> None:
             """The player's own /check (plain_check in check_command.py), at the press or at the weapon question's answer."""
-            again = self._refusal(uid)
+            again = self._refusal(uid, replies.language(self.db_path, it))
             if again is not None:
-                await replies.private(it, f"⚠️ {again}")
+                await replies.reply_error(it, InvalidState(again), self.db_path)
                 return
             self.rolled[uid] = None                     # a second press while this one runs is refused
             try:
@@ -345,7 +345,7 @@ class PromptView(QuestionView):
         """Why a Keeper's roll for uid is not made now: the presser no longer a Keeper of the campaign
         (read at each step: the press, the choice of whose roll, the weapon answer), or the player's own refusal."""
         if not self._is_keeper(str(keeper)):
-            return render("fx15p_not_keeper", lang, campaign=self.ro.campaign_name)
+            return refusals.text("gm_only", lang)
         row = self.prompted[uid]
         if uid in self.rolled:                          # rolled (or being rolled) since the Keeper pressed
             r = self.rolled[uid]
@@ -367,17 +367,17 @@ class PromptView(QuestionView):
         from apps.discord_bot.play.combat.weapon_pick_views import picking
         from apps.discord_bot.play.wounds.wound_views import after_check
         row = self.prompted[uid]
-        why = self._keeper_refusal(interaction.user.id, uid, lang)
+        why = self._keeper_refusal(interaction.user.id, uid, replies.language(self.db_path, interaction))
         if why is not None:
-            await replies.private(interaction, f"⚠️ {why}")
+            await replies.reply_error(interaction, InvalidState(why), self.db_path)
             return
         args = CheckArgs(self.ro.what, self.bp, self.difficulty, prompted=True)
         notes: list = []
 
         async def go(it, a) -> None:
-            again = self._keeper_refusal(it.user.id, uid, lang)
+            again = self._keeper_refusal(it.user.id, uid, replies.language(self.db_path, it))
             if again is not None:
-                await replies.private(it, f"⚠️ {again}")
+                await replies.reply_error(it, InvalidState(again), self.db_path)
                 return
             self.rolled[uid] = None
             box: dict = {}
@@ -532,9 +532,9 @@ class AwardPromptView(PromptView):
         if uid not in self.prompted and self._is_keeper(uid):      # a Keeper's press: for a player not here
             await self._keeper_press(interaction)
             return
-        why = self._refusal(uid)
+        why = self._refusal(uid, lang)
         if why is not None:
-            await replies.private(interaction, f"⚠️ {why}")
+            await replies.reply_error(interaction, InvalidState(why), self.db_path)
             return
         prompt = SimpleNamespace(message=getattr(interaction, "message", None) or self.message)
         await self._give(interaction, uid, interaction.user.id, prompt, lang)
@@ -542,7 +542,7 @@ class AwardPromptView(PromptView):
     async def _keeper_roll(self, interaction, uid: str, prompt, lang: str) -> None:
         why = self._keeper_refusal(interaction.user.id, uid, lang)
         if why is not None:
-            await replies.private(interaction, f"⚠️ {why}")
+            await replies.reply_error(interaction, InvalidState(why), self.db_path)
             return
         await self._give(interaction, uid, interaction.user.id, prompt, lang)
 
@@ -608,4 +608,5 @@ class KeeperWhichView(QuestionView):
             return
         self.used = True
         self.stop()
-        await self.prompt_view._keeper_roll(interaction, str(values[0]), self.prompt, self.lang)
+        await self.prompt_view._keeper_roll(interaction, str(values[0]), self.prompt,
+                                            replies.language(self.prompt_view.db_path, interaction))

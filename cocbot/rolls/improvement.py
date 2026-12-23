@@ -30,6 +30,7 @@ from cocbot.characters.sheet_log import log_sheet_change
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.specializations import (is_family, own_language_twins, own_twin_msg, drop_unused, OWN_LANGUAGE,
                                     is_own_language_name)
+from engine.table import audience
 
 TICK_WINDOW_SECONDS = LUCK_WINDOW_SECONDS       # the tick is offered with the roll's other buttons
 SANITY_SKILL_LEVEL = 90
@@ -364,7 +365,6 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
             if where is not None:
                 raise InvalidState(Msg("b3_dev_in_campaign", name=inv.name, campaign=where))
         else:
-            from cocbot.campaigns.membership import KEEPER_ROLES
             from cocbot.campaigns.service import CampaignService
             svc = CampaignService(conn)
             here = svc.campaign_for_channel(channel_id)
@@ -374,7 +374,7 @@ def develop(conn: sqlite3.Connection, actor_id: object, investigator_id: int, rn
             p = svc._participant(campaign_id, inv.id)
             if camp is None or camp.status != "active" or p is None or p.status != "active":
                 raise InvalidState(Msg("not_in_campaign"))
-            if inv.owner_user_id != str(actor_id) and svc.role_of(campaign_id, actor_id) not in KEEPER_ROLES:
+            if inv.owner_user_id != str(actor_id) and not audience.is_gm(svc.conn, campaign_id, actor_id):
                 raise InvalidState(Msg("b3_dev_not_yours", name=inv.name))
         if inv.status != STATUS_READY:
             raise InvalidState(Msg("b3_not_finished", name=inv.name))

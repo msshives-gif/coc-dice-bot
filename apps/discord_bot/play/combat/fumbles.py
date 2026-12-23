@@ -9,6 +9,7 @@ from apps.discord_bot.posts.panels import ctx_for
 
 from cocbot.campaigns.standing import pulp_changed
 from engine.storage.connection import get_conn
+from engine.errors import InvalidState
 from engine.text.i18n import render
 from cocbot.pulp import rules as R
 from cocbot.pulp.roll_actions import hero_owns_roll, pulp_action_recorded
@@ -65,7 +66,7 @@ async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> N
         return
     why = hero_refusal(parent.db_path, interaction, roll)
     if why is not None:
-        await replies.private(interaction, f"⚠️ {render(why, lang)}")
+        await replies.reply_error(interaction, InvalidState(why), parent.db_path)
         return
     message = getattr(interaction, "message", None)
 

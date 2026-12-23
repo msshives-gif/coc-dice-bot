@@ -22,10 +22,12 @@ from cocbot import combat as C
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.campaigns.standing import refusal, roll_campaign
 from cocbot.rolls.outcome import outcome
-from engine.errors import CharacterError, NotFound
+from engine.errors import CharacterError, InvalidState, NotFound
 from engine.storage.connection import get_conn
 from cocbot.combat_luck import set_of, special_refusal
 from engine.text.i18n import Msg, label, render
+from engine.table import audience
+from engine.text import refusals
 from cocbot.rolls.service import RollService
 from cocbot.ui.roll_text import luck_prompt
 from cocbot.rolls.opposed import answered
@@ -42,8 +44,9 @@ async def open_luck(interaction: discord.Interaction, db_path: str, roll_id: int
         with get_conn(db_path) as conn:
             status = RollService(conn).luck_status(interaction.user.id, roll_id)
             name = campaign_name(conn, status.roll)
-    except NotFound:
-        await replies.private(interaction, f"⚠️ {render('luck_not_yours', lang)}")
+    except NotFound:    # not the roller's: someone else's on a public post, nothing more on a private one
+        await replies.refuse(interaction, "not_yours", db_path, audience=audience.ACTOR,
+                             hidden=replies.on_private_control(interaction))
         return
     except CharacterError as e:
         await replies.reply_error(interaction, e, db_path)
@@ -84,9 +87,9 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, text: str, then) ->
             limit = special_refusal(conn, now) if now is not None else None
         why = hero_refusal(db_path, interaction, now)
         if why is None and limit is not None:           # the limits ordinary Luck has
-            why = limit
+            why = Msg(limit)
         if why is not None:
-            await replies.private(interaction, f"⚠️ {render(why, plang)}")
+            await replies.reply_error(interaction, InvalidState(why), db_path)
             return
         message = getattr(interaction, "message", None)
 
@@ -354,8 +357,8 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
     auto, spent, stale = False, [], False
     with get_conn(view.db_path) as conn:
         d = C.damage_by_id(conn, view.damage_id)
-        if d is None or str(interaction.user.id) != str(d.user_id):
-            ok, why = [], "b15l_set_not_yours"
+        if d is None or not audience.may(conn, audience.ACTOR, audience.About(actor=d.user_id), interaction.user.id):
+            ok, why = [], refusals.key("not_yours", audience.ACTOR)
         else:
             auto = bool(d.detail.get("auto"))
             svc = RollService(conn)
@@ -405,7 +408,7 @@ class _SetPick(announcer.View):
 
     async def _pick(self, interaction: discord.Interaction) -> None:
         if self.select.values[0] not in {option.value for option in self.select.options}:
-            await replies.private(interaction, render("shot_luck_closed", self.lang))
+            await replies.reply_error(interaction, InvalidState(Msg("shot_luck_closed")), self.db_path)
             return
         await open_luck(interaction, self.db_path, int(self.select.values[0]), self.after, edit=True)
 

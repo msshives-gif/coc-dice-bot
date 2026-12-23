@@ -319,13 +319,13 @@ class Net(unittest.TestCase):
             button.callback = lambda it: body(view, it)
             view.add_item(button)
             said = self.dispatch(view, self.press(OTHER))
-            self.assertEqual(said, ["ok"] if cls is Allow else ["⚠️ This panel belongs to someone else."])
+            self.assertEqual(said, ["ok"] if cls is Allow else ["⚠️ This isn’t yours to use."])
         self.assertEqual(len(ran), 1)
         part = Deny()
         part.add_item(discord.ui.Button(label="part"))
         joined = JoinedView([part])
         said = self.dispatch(joined, self.press(OTHER), joined.children[0])
-        self.assertEqual(said, ["⚠️ This panel belongs to someone else."])
+        self.assertEqual(said, ["⚠️ This isn’t yours to use."])
 
     def test_a_check_that_hits_a_refusal_gets_the_note_and_checks_must_be_instance_methods(self):
         from engine.discord import announcer
@@ -460,7 +460,53 @@ class Sites(unittest.TestCase):
             it = fake_interaction(OTHER)
             it.client, it.locale, it.data = SimpleNamespace(db_path=path), None, {}
             asyncio.run(form._scheduled_task(it, [], {}))
-            self.assertEqual(texts(it), ["⚠️ 此面板属于其他人。"])  # panel_not_yours, in the presser's language
+            self.assertEqual(texts(it), ["⚠️ 只有打开此项的人可以使用。"])  # a private control, in the presser's language
+
+    def test_a_private_form_answers_a_stranger_before_its_question_is_read(self):
+        """Someone else's psychic cost or Push form: the same private words whether its question exists or not
+        (the check reads nothing)."""
+        from apps.discord_bot.play.rolls.psychic_costs import PsychicAmountModal
+        from apps.discord_bot.play.rolls.roll_views import PushModal
+        for cls in (PsychicAmountModal, PushModal):
+            form = cls.__new__(cls)
+            form.opener, form.parent = str(OWNER), SimpleNamespace(db_path=self.path)
+            it = fake_interaction(OTHER)
+            it.client, it.locale = SimpleNamespace(db_path=self.path), None
+            self.assertFalse(asyncio.run(form.interaction_check(it)))
+            self.assertEqual(texts(it), ["⚠️ Only the person who opened this can use it."], cls.__name__)
+
+    def test_the_resilient_form_says_its_range(self):
+        """A value outside the range gets the range (it once raised and said only that something went wrong)."""
+        from apps.discord_bot.play.sanity.sanity_reduce_views import ResilientModal
+        from engine.text.i18n import render
+        from tests.fakes import set_input
+        form = ResilientModal(SimpleNamespace(db_path=self.path), SimpleNamespace(roll_id=1, event_id=1, loss=4), "en",
+                              None, halve_allowed=False)
+        set_input(form.points, "99")
+        it = fake_interaction(OWNER)
+        it.client, it.locale = SimpleNamespace(db_path=self.path), None
+        asyncio.run(form.on_submit(it))
+        self.assertEqual(texts(it), ["⚠️ " + render("rs3_resilient_invalid", "en", max=4)])
+
+    def test_resume_on_a_question_gone_since_it_was_drawn_answers_gone(self):
+        from apps.discord_bot.posts.questions import restoring_question
+        from apps.discord_bot.recovery.question_recovery import resume
+        from cocbot.campaigns import questions
+        from engine.storage.connection import get_conn
+        with get_conn(self.path) as conn, conn:
+            key = questions.ask(conn, "spend", {"data": {}}, "opener", user=OWNER, channel=1)
+            q = questions.get(conn, key)
+        token = restoring_question.set(q)
+        try:
+            view = resume(self.path, q, "en", AsyncMock())
+        finally:
+            restoring_question.reset(token)
+        with get_conn(self.path) as conn, conn:
+            conn.execute("DELETE FROM question_records WHERE question_id=?", (key,))
+        it = fake_interaction(OWNER)
+        it.client, it.locale, it.channel_id = SimpleNamespace(db_path=self.path), None, 1
+        asyncio.run(view.children[0].callback(it))
+        self.assertEqual(texts(it), ["⚠️ I couldn’t process this control. Reopen it with the original command."])
 
     def test_repeated_patient_choice_and_a_stranger(self):
         from apps.discord_bot.play.wounds.fatal_first_aid import FatalPickView
@@ -468,7 +514,7 @@ class Sites(unittest.TestCase):
                              campaign_id=1), {}, "en", OWNER, None, "first_aid", False, reopened=True)
         view.used = True
         for user, said in ((OWNER, "⚠️ This button has been used already."),
-                           (OTHER, "⚠️ This panel belongs to someone else.")):
+                           (OTHER, "⚠️ This belongs to someone else.")):
             it = fake_interaction(user)
             it.client, it.locale = SimpleNamespace(db_path=self.path), None
             it.data = {"values": ["5"], "component_type": 3}

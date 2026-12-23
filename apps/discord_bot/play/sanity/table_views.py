@@ -10,7 +10,7 @@ import discord
 from engine.discord.post_views import drop_buttons, join_views
 from apps.discord_bot.play.sanity.table_changes import PendingBout, apply_changes
 from apps.discord_bot.play.sanity.table_targets import (
-    Target, is_keeper, channel_linked, is_playing_in_campaign, amnesia_applies, no_pulp_talents, require_insane_offer,
+    Target, channel_linked, is_playing_in_campaign, amnesia_applies, no_pulp_talents, require_insane_offer,
 )
 from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
@@ -26,6 +26,7 @@ from engine.errors import CharacterError, InvalidState
 from cocbot.db import repo_investigators, repo_investigators as repo
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, localized_names, render
+from engine.table import audience
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.pulp import table_effects as TE
@@ -171,21 +172,21 @@ class TableResultView(QuestionView):
 
     # --- who may press --------------------------------------------------------------------------------------------
     async def _keeper_only(self, interaction: discord.Interaction) -> bool:
-        if not (self.target.campaign_id is not None and is_keeper(self.db_path, self.target.campaign_id,
-                                                                   interaction.user.id)):
-            await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+        if not await replies.admit(interaction, audience.GM, audience.About(campaign=self.target.campaign_id),
+                                   self.db_path):
             return False
         if not channel_linked(self.db_path, self.target.campaign_id, getattr(interaction, "channel_id", None)):
-            await replies.private(interaction, f"⚠️ {render('nt_unlinked', self.lang)}")
+            await replies.reply_error(interaction, InvalidState(Msg("nt_unlinked")), self.db_path)
             return False
         return True
 
     async def _owner_only(self, interaction: discord.Interaction) -> bool:
-        if str(interaction.user.id) != str(self.target.inv.owner_user_id):
-            await replies.private(interaction, f"⚠️ {render('nt_owner_only', self.lang, name=self.target.name)}")
+        if not await replies.admit(interaction, audience.OWNER, audience.About(owner=self.target.inv.owner_user_id,
+                                                                            name=self.target.name), self.db_path):
             return False
         if self.target.campaign_id is None and is_playing_in_campaign(self.db_path, self.target.inv.id):
-            await replies.private(interaction, f"⚠️ {render('nt_in_campaign', self.lang, name=self.target.name)}")
+            await replies.reply_error(interaction, InvalidState(Msg("nt_in_campaign", name=self.target.name)),
+                                      self.db_path)
             return False
         return True
 
@@ -290,8 +291,8 @@ class TableResultView(QuestionView):
         """The hero's player makes the Luck roll Robbed names (an ordinary Luck check, as Amnesia's crisis roll): a
         success, the Treasured Possession was not taken; a failure, it was (the bot's reading of the roll's sense)."""
         from apps.discord_bot.play.rolls.followup_checks import post_check_roll
-        if str(interaction.user.id) != str(self.target.inv.owner_user_id):
-            await replies.private(interaction, f"⚠️ {render('b16s_robbed_who', self.lang, name=self.target.name)}")
+        if not await replies.admit(interaction, audience.OWNER, audience.About(owner=self.target.inv.owner_user_id,
+                                                                            name=self.target.name), self.db_path):
             return
         channel = getattr(interaction, "channel_id", None)
         with get_conn(self.db_path) as conn:
@@ -302,7 +303,7 @@ class TableResultView(QuestionView):
                 act = InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
                 now = act.id if act is not None else None
         if now != self.target.inv.id:
-            await replies.private(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.target.name)}")
+            await replies.reply_error(interaction, InvalidState(Msg("nb_switched", name=self.target.name)), self.db_path)
             return
         self.used.add(id(b))                     # taken now: a second press while this one rolls is refused
         roll = await post_check_roll(interaction, self.db_path, "LUCK", self.lang, dying_roll=False, question=b.question)

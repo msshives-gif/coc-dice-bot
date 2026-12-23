@@ -14,7 +14,7 @@ from engine.discord.interactions import perform, present
 from engine.storage.connection import get_conn
 from engine.storage.generation import BARE_LIMIT
 from engine.storage.one_tx import one_tx
-from engine.table import actions, contracts
+from engine.table import actions, audience, contracts
 from engine.table.records import Action, Expect, Need, Outcome, Version, Viewer
 from engine.text.i18n import Msg, localize, render
 from engine.text.post_text import escape_markdown
@@ -110,12 +110,9 @@ class Controls(announcer.View):
 
 
 async def _allowed(it, user, channel):
-    if it.user.id == user and it.channel_id == channel:
-        return True
-    lang = replies.language(it.client.db_path, it)
-    reason = render("screen_channel", lang) if it.channel_id != channel else render("action_gone", lang)
-    await replies.private(it, reason)
-    return False
+    """A private screen answers only the person who opened it, in its channel."""
+    return await replies.admit(it, audience.ACTOR, audience.About(channel=channel, actor=user, private=True),
+                               channel=True)
 
 
 def _arrows(view, count, index, key, character, lang):

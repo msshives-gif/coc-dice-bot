@@ -36,6 +36,7 @@ from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, localized_names, render, trim_lines
 from engine.storage.one_tx import one_tx
+from engine.table import audience
 from cocbot.ui.keeper_text import change_lines, detail_screen, resource_name
 from cocbot.ui.quick_adjust_text import armour_note
 
@@ -212,7 +213,8 @@ class KeeperModal(QuestionModal):
         self.ctx = ctx
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        return interaction.user.id == self.ctx.owner_id
+        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.ctx.owner_id, private=True),
+                                   self.ctx.db_path)      # a form is always a private control
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
         await replies.reply_error(interaction, error, self.ctx.db_path)

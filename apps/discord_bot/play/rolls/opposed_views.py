@@ -39,9 +39,8 @@ from cocbot.pulp.insane_failures import damage_due
 from cocbot.pulp.runs import opposed_lines
 from cocbot.campaigns.sanity_bouts import trigger_line
 from engine.text.post_text import split_message
-from cocbot.campaigns.membership import KEEPER_ROLES
-from cocbot.campaigns.service import CampaignService
 from cocbot.combat_attacks import defence_of
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -184,8 +183,8 @@ class OpposedView(QuestionView):
         if closed is not None:
             await replies.private(interaction, f"⚠️ {localize(closed, lang)}")
             return
-        if str(interaction.user.id) == self.starter:
-            await replies.private(interaction, f"⚠️ {render('po_own', lang)}")
+        if not await replies.admit(interaction, audience.OTHERS, audience.About(actor=self.starter),
+                                   self.db_path):
             return
         message = self.original if self.recovery else getattr(interaction, "message", None)
         await interaction.response.send_modal(OpposedModal(self, lang, message))
@@ -427,8 +426,8 @@ class TieLuckView(QuestionView):
 
     async def _press(self, interaction: discord.Interaction) -> None:
         lang = replies.language(self.parent.db_path, interaction)
-        if str(interaction.user.id) != self.user_id:
-            await replies.private(interaction, f"⚠️ {render('sw_d_tie_not_yours', lang)}")
+        if not await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.user_id),
+                                   self.parent.db_path):
             return
         from apps.discord_bot.play.combat.combat_luck_views import repost, resync
         try:
@@ -481,18 +480,11 @@ class DefenceView(QuestionView):
         if out.assumed == "started" and not restoring("defence"):
             add_swap_button(self, parent, out)
 
-    def _may(self, conn, user_id) -> bool:
-        if self.campaign_id is None:
-            return str(user_id) in self.users
-        return CampaignService(conn).role_of(self.campaign_id, user_id) in KEEPER_ROLES
-
     def _press(self, defence: str):
         async def cb(interaction: discord.Interaction) -> None:
             lang = replies.language(self.parent.db_path, interaction)
             try:
-                with self.answering(interaction, defence) as tx:
-                    if not self._may(tx, interaction.user.id):
-                        raise InvalidState(Msg("sw_c_ask_keeper"))
+                with self.answering(interaction, defence) as tx:     # its stored audience: keeper, or rollers
                     before = defence_of(tx, self.first_id)
                     out = choose_defence(RollService(tx), self.first_id, defence, interaction.user.id)
             except CharacterError as e:
@@ -526,12 +518,13 @@ class ComparisonView(QuestionView):
         await drop_buttons(self)
 
 
-def _may_judge(db_path: str, out: Opposed, user_id) -> bool:
-    """A Keeper or assistant of the roll's campaign; outside a campaign, either side's roller (as DefenceView)."""
+def judges(out: Opposed) -> tuple[str, audience.About]:
+    """Who judges a comparison: a Keeper or assistant of the roll's campaign; outside one, either side's roller (the
+    stored audiences keeper and rollers of defence and swap)."""
+    sides = (str(out.first.user_id), str(out.second.user_id))
     if out.first.campaign_id is None:
-        return str(user_id) in {str(out.first.user_id), str(out.second.user_id)}
-    with get_conn(db_path) as conn:
-        return CampaignService(conn).role_of(out.first.campaign_id, user_id) in KEEPER_ROLES
+        return audience.SIDES, audience.About(people=sides)
+    return audience.GM, audience.About(campaign=out.first.campaign_id)
 
 
 def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None:
@@ -546,8 +539,7 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
 
     async def cb(interaction: discord.Interaction) -> None:
         lang = replies.language(p.db_path, interaction)
-        if not _may_judge(p.db_path, out, interaction.user.id):
-            await replies.private(interaction, f"⚠️ {render('sw_c_ask_keeper', lang)}")
+        if not await replies.admit(interaction, *judges(out), p.db_path):     # before the stored check, as before
             return
         try:
             with question.answering(interaction, "swap") as conn:

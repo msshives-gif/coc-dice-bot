@@ -42,7 +42,7 @@ class PulpTableResultsTests(rs.KeeperAdjustBase):
             InvestigatorService(conn).set_characteristics(rs.ERIN, self.erin_id, {"POW": 99})
         ada, erin = self.sheet(self.ada_id), self.sheet(self.erin_id)
         view = self.table("failed_casting", 16, 3, 4, 2, inv="Erin")
-        self.assertIn("Only this campaign's Keepers", self.press(view.apply_button, ALICE))
+        self.assertIn("Only a Keeper or assistant of this campaign", self.press(view.apply_button, ALICE))
         self.assertEqual(self.sheet(self.erin_id), erin)
         self.assertIn("SAN 45 → 41", self.press(view.apply_button))
         self.assertEqual(self.sheet(self.erin_id), (41, 102))
@@ -66,7 +66,7 @@ class PulpTableResultsTests(rs.KeeperAdjustBase):
 
     def test_add_as_condition(self):
         view = self.table("bout_real_time", 3, 5, inv="Ada")
-        self.assertIn("Only this campaign's Keepers", self.press(view.condition_button, ALICE))
+        self.assertIn("Only a Keeper or assistant of this campaign", self.press(view.condition_button, ALICE))
         self.assertIn("Rage, 5 rounds", self.press(view.condition_button))
         self.assertEqual(self.q("SELECT investigator_id, label FROM campaign_conditions WHERE campaign_id=?", self.cid),
                          [(self.ada_id, "Rage, 5 rounds")])

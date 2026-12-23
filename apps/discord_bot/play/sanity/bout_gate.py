@@ -10,13 +10,13 @@ from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.campaigns import sanity_loss as SL
 from cocbot.campaigns.sanity_bouts import end_bout, open_bout
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, render
 from engine.storage.one_tx import one_tx
 from cocbot.rolls.outcome import outcome
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -90,14 +90,14 @@ class BoutQuestionView(QuestionView):
 
     def _keeper(self, interaction) -> bool:
         with get_conn(self.db_path) as conn:
-            return CampaignService(conn).role_of(self.campaign_id, interaction.user.id) in KEEPER_ROLES
+            return audience.is_gm(conn, self.campaign_id, interaction.user.id)
 
     async def _gate(self, interaction) -> bool:
         if self.done:
             await replies.refuse(interaction, "used", self.db_path)
             return False
         if not self._keeper(interaction):
-            await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+            await replies.refuse(interaction, "gm_only", self.db_path)
             return False
         return True
 

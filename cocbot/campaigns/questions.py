@@ -7,16 +7,21 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from cocbot.campaigns import standing
-from cocbot.campaigns.membership import KEEPER_ROLES, Membership
+from cocbot.campaigns.membership import Membership
 from cocbot.db import question_records as records
 from cocbot.db.question_records import StaleAnswer, expire, finish, withdraw_forms
 from cocbot.event_kinds import SANITY_MYTHOS
 from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, stored_time
 from engine.storage.one_tx import one_tx
+from engine.table import audience
+from engine.text import refusals
 from engine.storage.channel_links import linked_channel, thread_parent
 
 
+# A question's stored audience (frozen names) in the engine's vocabulary. opener is the person it was asked of.
+AUDIENCES = {"opener": audience.ACTOR, "opener_keeper": audience.ACTOR_IF_GM, "keeper": audience.GM,
+             "either": audience.ACTOR_OR_GM, "member": audience.MEMBER, "rollers": audience.SIDES}
 # Unlike opener_keeper, these do not bind the decision to the person who opened it.
 KEEPER_AUDIENCES = ("keeper", "either", "member")
 DAMAGE_OFFERS = ("damage.post", "damage.target", "damage.armour", "damage.ring", "damage.auto", "damage.hits")
@@ -104,22 +109,26 @@ def party_group(conn, q):
         (q["campaign_id"], group, group))]
 
 
+def rule_of(q):
+    # Any other stored name was read as opener before the shared check, and still is.
+    return AUDIENCES.get(q["audience"], audience.ACTOR)
+
+
+def _about(q):
+    # rollers never required a seat: its old rule was only "one of the two stored users".
+    rollers = q["audience"] == "rollers"
+    people = tuple((q["snapshot"].get("data") or {}).get("users") or ()) if rollers else ()
+    return audience.About(channel=q["channel_id"], campaign=q["campaign_id"], actor=q["user_id"], people=people,
+                          in_play=not rollers)
+
+
+def refusal(conn, q, actor, channel):
+    """None when ``actor`` may answer ``q`` from ``channel``, else the typed reason (engine/table/audience.py)."""
+    return audience.refusal(conn, rule_of(q), _about(q), actor, channel=channel)
+
+
 def allowed(conn, q, actor, channel):
-    if not q or q["channel_id"] != (str(channel) if channel is not None else None):
-        return False
-    rule, cid = q["audience"], q["campaign_id"]
-    role = Membership(conn).role_of(cid, actor) if cid else None
-    if rule in KEEPER_AUDIENCES and role in KEEPER_ROLES:
-        return True
-    if rule == "rollers":
-        return str(actor) in q["snapshot"]["data"]["users"]
-    if rule == "member":
-        return bool(role)
-    if rule == "keeper" or str(actor) != q["user_id"]:
-        return False
-    if rule == "opener_keeper":
-        return role in KEEPER_ROLES
-    return not cid or bool(role)
+    return bool(q) and refusal(conn, q, actor, channel) is None
 
 
 @dataclass(frozen=True)
@@ -656,12 +665,8 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
             if q["kind"] == "develop":
                 raise InvalidState(Msg("b3_dev_unlinked"))
             raise InvalidState(Msg("screen_channel"))
-        if not allowed(tx, q, actor, channel):
-            if q["kind"] == "roll.effect":
-                raise InvalidState(Msg("rt_apply_not_yours"))
-            if q["audience"] == "keeper":
-                raise InvalidState(Msg("nt_keeper_only"))
-            raise InvalidState(Msg("nb_not_yours" if q["roll_id"] else "con1c_owner"))
+        if why := refusal(tx, q, actor, channel):
+            raise InvalidState(refusals.message(why, rule_of(q)))
         try:
             if not withdrawn:
                 check(tx, q, selected, answer=answer)

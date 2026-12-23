@@ -9,7 +9,6 @@ import discord
 from cocbot import event_kinds as ek
 from cocbot.campaigns import standing
 from cocbot.campaigns.quick_adjust import find_investigator
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
 from cocbot.characters.collection import playing_campaign
@@ -19,6 +18,7 @@ from engine.text.i18n import Msg
 from cocbot.pulp.amnesia import applies
 from cocbot.pulp.service import PulpService
 from cocbot.rulesets import PULP
+from engine.table import audience
 
 
 @dataclass(frozen=True)
@@ -78,7 +78,7 @@ def resolve_target(db_path: str, interaction: discord.Interaction, text: Optiona
     with get_conn(db_path) as conn:
         svc = CampaignService(conn)
         here = svc.campaign_for_channel(channel)
-        if here is not None and here.status == "active" and svc.role_of(here.id, user) in KEEPER_ROLES:
+        if here is not None and here.status == "active" and audience.is_gm(svc.conn, here.id, user):
             if not (text or "").strip():
                 return None
             iid = find_investigator(svc, user, here.id, text)
@@ -103,7 +103,7 @@ def target_choices(db_path: str, interaction: discord.Interaction, current: str)
         with get_conn(db_path) as conn:
             svc = CampaignService(conn)
             here = svc.campaign_for_channel(channel)
-            if here is not None and svc.role_of(here.id, user) in KEEPER_ROLES:
+            if here is not None and audience.is_gm(svc.conn, here.id, user):
                 invs = [e.investigator for e in svc.roster(user, here.id)]
             else:
                 invs = [PulpService(conn).acting_hero(user, interaction.guild_id, channel).inv]
@@ -123,7 +123,3 @@ def channel_linked(db_path: str, campaign_id: int, channel_id: object) -> bool:
         here = CampaignService(conn).campaign_for_channel(channel_id)
     return here is not None and here.id == campaign_id
 
-
-def is_keeper(db_path: str, campaign_id: int, user_id: object) -> bool:
-    with get_conn(db_path) as conn:
-        return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES

@@ -249,7 +249,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
         self.assertIn("used already", play.text_of(self.press(buttons.int_button, ALICE).response.calls[0]))
         nxt = kw["view"].buttons
         self.assertEqual(len(nxt.bout_buttons), 2)               # a Pulp campaign: the bout of madness
-        self.assertIn("Keepers", play.text_of(self.press(nxt.mythos_button, ALICE).response.calls[0]))
+        self.assertIn("Only a Keeper", play.text_of(self.press(nxt.mythos_button, ALICE).response.calls[0]))
         self.assertIn("Cthulhu Mythos — → 5", play.text_of(self.press(nxt.mythos_button, KEEPER).response.calls[0]))
         self.assertEqual((self.inv().skills.get("cthulhu_mythos"), self.inv().derived().san_max), (5, 94))
         call = self.kadjust(san="-3")                            # 9 lost today: indefinitely insane, a second insanity
@@ -377,7 +377,7 @@ class DailySanityTests(rs.KeeperAdjustBase):
                          [("Roll CON (dying)", 0), ("Avoid death (all Luck)", 0), ("Roll INT: Ada", 1)])
         check_view_limits(self, view)
         dying, sanity = view.parts
-        self.assertIn("or a Keeper of the campaign, can press this",       # a Keeper may press it
+        self.assertIn("player or a Keeper of this campaign can use this",       # a Keeper may press it
                       play.text_of(self.press(dying.con_button, ERIN).response.calls[0]))
         self.assertIn("Only the player of Ada",
                       play.text_of(self.press(sanity.buttons.int_button, ERIN).response.calls[0]))

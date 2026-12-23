@@ -14,6 +14,7 @@ import discord
 
 from engine.discord.post_views import drop_buttons
 from engine.discord import announcer, replies
+from engine.table import audience
 
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll
 from apps.discord_bot.posts.questions import Question, QuestionModal
@@ -147,6 +148,13 @@ class PsychicAmountModal(QuestionModal):
             roll = RollService(conn)._get(parent.roll_id)
         self.ask(parent.db_path, "psychic.amount", "opener", roll=roll.id, amounts=("mp",), user=roll.user_id,
                  campaign=roll.campaign_id, investigator=roll.investigator_id)
+        self.opener = str(roll.user_id)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        """A private form: anyone else is answered before the stored question is read, the same words whether the
+        question still exists or not."""
+        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.opener, private=True),
+                                   self.parent.db_path)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await _psychic_pay(self.parent, interaction, self.lang, str(self.amount.value), self)
@@ -394,6 +402,7 @@ class PsychicConView(Question, OwnedView):
 
     def __init__(self, parent, p, lang: str, roll_message=None):
         super().__init__(Ctx(db_path=parent.db_path, owner_id=int(p.user_id), guild_id=None, lang=lang))
+        self.refusal_name = p.investigator_name         # the hero the public post names
         self.parent, self.roll_id, self.lang, self.roll_message = parent, p.roll_id, lang, roll_message
         self.busy, self.message = False, None
         button = label("ps_btn_con", lang, 80) if p.hp_part else label("np_btn_pay", lang, 80, cost=p.cost)

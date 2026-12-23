@@ -29,22 +29,16 @@ from engine.discord import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.rolls.outcome import outcome
-from engine.errors import CharacterError
+from engine.errors import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, run_check
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render, Msg, localize
 from cocbot.pulp import amnesia as A, table_effects as TE
-from cocbot.campaigns.membership import KEEPER_ROLES
-from cocbot.campaigns.service import CampaignService
 from cocbot.pulp.service import PulpService
 from cocbot.characters.check_target import CheckTargetError
+from engine.table import audience
 
 log = logging.getLogger(__name__)
-
-
-def _keeper(db_path: str, campaign_id: int, user_id: object) -> bool:
-    with get_conn(db_path) as conn:
-        return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES
 
 
 def _active(db_path: str, condition_id: int) -> bool:
@@ -75,14 +69,18 @@ class AmnesiaView(QuestionView):
                  investigator=s.investigator_id, user=player_id, condition=s.condition_id,
                  data=dict(name=name, mark=asdict(s)), tx=tx)
 
-    def _gone(self) -> str:
+    def _gone_msg(self) -> Msg:
         """This post's suspension is no longer held: replaced by a later bout's (still held, say how it
         ends), or removed."""
         with get_conn(self.db_path) as conn:
             now = A.held_in(conn, self.s.campaign_id, self.s.investigator_id)
         if now is not None and now.condition_id != self.s.condition_id:
-            return localize(Msg("am_replaced", name=self.name, ends=A.ends(now)), self.lang)
-        return render("am_gone", self.lang, name=self.name)
+            return Msg("am_replaced", name=self.name, ends=A.ends(now))
+        return Msg("am_gone", name=self.name)
+
+    def _gone(self) -> str:
+        """The same, for the table's post (in the post's language)."""
+        return localize(self._gone_msg(), self.lang)
 
     async def _close(self, interaction: discord.Interaction) -> None:
         for item in self.children:
@@ -96,9 +94,8 @@ class AmnesiaView(QuestionView):
                 log.warning("Could not disable the Amnesia buttons")
 
     async def _return(self, interaction: discord.Interaction) -> None:
-        if str(interaction.user.id) != self.player_id and not _keeper(self.db_path, self.s.campaign_id,
-                                                                     interaction.user.id):
-            await replies.private(interaction, f"⚠️ {render('am_return_who', self.lang, name=self.name)}")
+        if not await replies.admit(interaction, audience.ACTOR_OR_GM, audience.About(
+                campaign=self.s.campaign_id, actor=self.player_id, name=self.name), self.db_path):
             return
         try:
             with self.answering(interaction, "return") as conn:
@@ -107,7 +104,7 @@ class AmnesiaView(QuestionView):
             await replies.reply_error(interaction, e, self.db_path)
             return
         if not done:
-            await replies.private(interaction, f"⚠️ {self._gone()}")
+            await replies.reply_error(interaction, InvalidState(self._gone_msg()), self.db_path)     # the presser's words
             await self._close(interaction)
             return
         await announcer.post(interaction, render("am_returned", self.lang, name=self.name))
@@ -115,11 +112,11 @@ class AmnesiaView(QuestionView):
 
     async def _crisis(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.play.luck.pulp_views import rng
-        if str(interaction.user.id) != self.player_id:
-            await replies.private(interaction, f"⚠️ {render('am_crisis_who', self.lang, name=self.name)}")
+        if not await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.player_id, name=self.name),
+                                   self.db_path):
             return
         if not _active(self.db_path, self.s.condition_id):
-            await replies.private(interaction, f"⚠️ {self._gone()}")
+            await replies.reply_error(interaction, InvalidState(self._gone_msg()), self.db_path)     # the presser's words
             await self._close(interaction)
             return
         try:
@@ -130,7 +127,7 @@ class AmnesiaView(QuestionView):
             await replies.reply_error(interaction, e, self.db_path)
             return
         if hero.inv.id != self.s.investigator_id:
-            await replies.private(interaction, f"⚠️ {render('nb_switched', self.lang, name=self.name)}")
+            await replies.reply_error(interaction, InvalidState(Msg("nb_switched", name=self.name)), self.db_path)
             return
         from apps.discord_bot.play.rolls.followup_checks import post_stored_check
         try:
@@ -139,7 +136,6 @@ class AmnesiaView(QuestionView):
                                    CheckArgs("LUCK"), self.lang, None, judge_dying=False, tx=conn)
                 roll = out.roll
                 if roll.investigator_id != self.s.investigator_id:
-                    from engine.errors import InvalidState
                     raise InvalidState(Msg("nb_switched", name=self.name))
                 removed = A.crisis_roll(conn, interaction.user.id, self.s.condition_id, roll.id, outcome(roll).passed)
         except (CharacterError, CheckTargetError) as e:

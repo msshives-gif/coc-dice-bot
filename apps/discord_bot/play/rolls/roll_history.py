@@ -20,6 +20,7 @@ from cocbot.pulp.roll_talents import chain_rows
 from cocbot.ui.roll_talent_text import roll_talent_field
 from cocbot.rolls.improvement import opposed_earns
 from apps.discord_bot.play.rolls.psychic_costs import detail_line
+from engine.table import audience
 
 
 def recent_embed(db_path: str, user_id: int, lang: str) -> discord.Embed:
@@ -93,13 +94,11 @@ def register_rolls(bot, recover_roll_controls) -> None:
                     return
                 await replies.reply_error(interaction, e, bot.db_path)
                 return
-            from cocbot.campaigns.membership import KEEPER_ROLES
-            from cocbot.campaigns.service import CampaignService
             embed = None
             with get_conn(bot.db_path) as conn:
                 subject = conn.execute("SELECT campaign_id FROM rolls WHERE roll_id=?", (roll,)).fetchone()
                 keeper = (subject and subject[0] and
-                          CampaignService(conn).role_of(subject[0], interaction.user.id) in KEEPER_ROLES)
+                          audience.is_gm(conn, subject[0], interaction.user.id))
             code = "fx16a_rolls_keeper" if keeper else "con1c_on_roll"
             line = "\n".join(x for x in (render(code, lang, id=roll), line) if x)
         kwargs = {"embed": embed, "ephemeral": True} if embed is not None else {"ephemeral": True}

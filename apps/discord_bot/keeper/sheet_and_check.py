@@ -28,6 +28,7 @@ from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, localize, render
 from engine.table.console_text import mention
+from engine.table import audience
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context, resolve_keeper_target
 from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from cocbot.pulp.states import DYING, STABILISED, held
@@ -184,8 +185,10 @@ class PostConcealedView(announcer.View):
         try:
             with get_conn(self.db_path) as conn:
                 roll = post_concealed(conn, interaction.user.id, self.roll_id, record=False)
-            if self.publication_only and (str(roll.user_id) != str(interaction.user.id)
-                                          or str(roll.channel_id) != str(getattr(interaction, "channel_id", None))):
+            # Someone else's concealed roll reads as not found (it may not be seen).
+            if self.publication_only and not audience.may(
+                    self.db_path, audience.ACTOR, audience.About(channel=roll.channel_id, actor=roll.user_id),
+                    interaction.user.id, channel=getattr(interaction, "channel_id", None)):
                 await replies.private(interaction, render("roll_not_found", ctx.lang))
                 return
         except CharacterError as e:

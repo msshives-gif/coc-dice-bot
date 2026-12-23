@@ -13,13 +13,13 @@ from engine.discord.post_views import drop_buttons, shown_view
 from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.campaigns import questions
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
-from engine.errors import CharacterError
+from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
-from engine.text.i18n import label, localize, render
+from engine.text.i18n import Msg, label, render
 from cocbot.pulp.states import STABILISED, held, UNCONSCIOUS_CON
 from cocbot.pulp.conscious import wake_refusal
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -88,24 +88,23 @@ class WakeView(QuestionView):
     async def _wake(self, interaction: discord.Interaction) -> None:
         ctx = ctx_for(self.db_path, interaction, self.lang)
         with get_conn(self.db_path) as conn:
-            keeper = CampaignService(conn).role_of(self.campaign_id, interaction.user.id) in KEEPER_ROLES
+            keeper = audience.is_gm(conn, self.campaign_id, interaction.user.id)
             here = conn.execute("SELECT 1 FROM campaign_conditions WHERE condition_id=? AND investigator_id=? AND "
                                 "removed_at IS NULL", (self.condition_id, int(self.investigator_id))).fetchone()
             why = wake_refusal(conn, self.campaign_id, self.investigator_id, self.since, self.name)
         if not keeper:
-            await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+            await replies.refuse(interaction, "gm_only", self.db_path)
             return
         if here is None:
-            await replies.private(interaction, f"⚠️ {render('b16s_wake_gone', self.lang, name=self.name)}")
+            await replies.reply_error(interaction, InvalidState(Msg("b16s_wake_gone", name=self.name)), self.db_path)
             return
         if why is not None:
-            await replies.private(interaction, f"⚠️ {localize(why, self.lang)}")
+            await replies.reply_error(interaction, InvalidState(why), self.db_path)
             return
         try:
             with self.answering(interaction, "wake") as conn:
                 why = wake_refusal(conn, self.campaign_id, self.investigator_id, self.since, self.name)
                 if why:
-                    from engine.errors import InvalidState
                     raise InvalidState(why)
                 CampaignService(conn).remove_condition(interaction.user.id, self.campaign_id, self.condition_id,
                                                        render("b16s_wake_reason", "en")[:200])

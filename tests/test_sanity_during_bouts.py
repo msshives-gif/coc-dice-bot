@@ -64,7 +64,7 @@ class SanityDuringBoutsTests(rs.KeeperAdjustBase):
         self.assertFalse(call[2].get("ephemeral"))
         mine = play.it(ALICE, TABLE)
         self.arun(call[2]["view"].over_button.callback(mine))
-        self.assertIn("Only this campaign's Keepers", play.text_of(mine.response.calls[0]))
+        self.assertIn("Only a Keeper or assistant of this campaign", play.text_of(mine.response.calls[0]))
         over = play.it(CAROL, TABLE)
         self.arun(call[2]["view"].over_button.callback(over))
         self.assertEqual(self.values()[2], 42)

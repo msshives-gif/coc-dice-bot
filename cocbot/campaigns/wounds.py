@@ -28,7 +28,6 @@ from cocbot.event_kinds import (
 )
 from cocbot.rolls.outcome import Outcome, outcome
 from cocbot.campaigns.sanity_day import current_day
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
 from engine.errors import InvalidState, NotFound
@@ -37,6 +36,7 @@ from cocbot.mechanics import check_dice
 from engine.rolling import dice
 from cocbot.mechanics.checks import CheckResult, SuccessLevel, success_level
 from cocbot.pulp import states as S, rules as R
+from engine.table import audience
 
 REST_STD = 1                    # standard 7e: 1 hit point a day without a Major Wound (p. 120)
 # the dice of the week's roll: (key, bonus/penalty dice); what earns each is said in the select (p. 121)
@@ -215,7 +215,7 @@ def may_roll(svc: CampaignService, actor_id: object, campaign_id: int, investiga
     p = svc._participant(campaign_id, investigator_id)
     if p is None or p.status != "active":
         raise NotFound(Msg("not_in_campaign"))
-    if str(p.user_id) != str(actor_id) and svc.role_of(campaign_id, actor_id) not in KEEPER_ROLES:
+    if str(p.user_id) != str(actor_id) and not audience.is_gm(svc.conn, campaign_id, actor_id):
         raise InvalidState(Msg("s3_rec_not_yours"))
 
 

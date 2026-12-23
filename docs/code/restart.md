@@ -94,7 +94,8 @@ Game readers use the `questions` view in `data/sql/104_coc_questions.sql`.
 - `snapshot`: JSON with `data` (everything needed to draw the control again), `prompt` (the text shown with it),
   `premises`, `sets` and `amounts` (the values the answer depends on), and for the campaign confirmations a
   `roster`.
-- `audience`: who may answer. `cocbot/campaigns/questions.py::allowed` reads it. In every case the press must
+- `audience`: who may answer. `cocbot/campaigns/questions.py::allowed` reads it through the engine's check
+  (`cocbot/campaigns/questions.py::AUDIENCES` maps each stored name onto `engine/table/audience.py`). In every case the press must
   come from the channel the question was asked in. `opener` is the person it was asked of (and, in a campaign,
   still a member); `opener_keeper` is that person if they still hold a Keeper role; `keeper` is any Keeper or
   assistant of the campaign; `either` is the person asked or a Keeper; `member` is any member; `rollers` is
@@ -488,11 +489,26 @@ derive from `engine/discord/announcer.py::View` and `engine/discord/announcer.py
   view built directly skips all of this: `tools/unanswered.py` reports one unless the allowlist names
   it with the reason its callbacks are safe.
 
-Code that knows why a press goes no further says so with `engine/discord/replies.py::refuse`
-(`not_yours`, `used`, `gone`). A game names its texts in `Texts.refusals` (`engine/game.py`). Call of
-Cthulhu uses `panel_not_yours` and `nb_used`. The engine's defaults are `jr_denied`, `action_already`
-and `control_failed`. `edit_private(..., fallback=True)` sends a replacement Discord refused as a new
-private message.
+Who may press is checked in one place, `engine/table/audience.py`: one vocabulary (`owner`, `actor`, `gm`,
+`actor_or_gm`, `actor_if_gm`, `member`, `sides`, `others`, `named`, `named_or_gm`, `anyone`), resolved from the
+campaign's people and the record's channel; it answers who may act, never who may see. A control checks its
+presser with `engine/discord/replies.py::admit`, which sends the refusal itself. The check returns a typed
+reason: `wrong_channel`, `gm_only`, `not_yours`, `starter` (the person who started it, where someone else must
+answer), and, only to a person the record names, `left` (no longer an active person of its campaign) or
+`no_longer_gm` (opened it as a GM, holds no GM role now). A refusal reaches the presser only through
+`engine/discord/replies.py::refuse` (a typed reason) or `engine/discord/replies.py::reply_error` (a refusal a
+rule raised, such as `engine/text/refusals.py::message`): its own private message, marked once, in the
+presser's language (saved choice, then Discord's). The words for every reason, and for the shared rules runner's
+reasons, are in one table, `engine/text/refusals.py`: `not_yours` is worded by the audience the presser is not
+in, names who can act when the record carries a name the presser already sees (`audience.About.name`: the hero
+on a public post), and on a private control (a form, a private message, or a record the presser may not see)
+says only who can use such a control, the same for an existing and an absent record. A game names its own text
+for a reason in `Texts.refusals` (`engine/game.py`; Call of Cthulhu: `nb_used` for `used`) and overrides the
+shared `refuse_` keys only for its own vocabulary (Call of Cthulhu's Keeper, assistant and investigator). For a
+named sheet the caller resolves its owner under its own lock and passes that user in `About.people`, so the
+engine reads no game's tables. A stored `rollers` question keeps its old rule: one of the two stored users, with
+no seat in the campaign required; ids compare as text.
+`edit_private(..., fallback=True)` sends a replacement Discord refused as a new private message.
 
 What this does not cover: a press whose answer goes out only through another object (a message edit
 or a channel post that is not marked) can get the note after all. A press Discord delivers too late to

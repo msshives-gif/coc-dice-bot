@@ -22,11 +22,11 @@ from apps.discord_bot.play.wounds.wound_followups import SanityRollView
 from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.posts.panels import Ctx, OwnedView, ConfirmView
-from cocbot.campaigns.membership import Campaign, KEEPER_ROLES
+from cocbot.campaigns.membership import Campaign
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
-from engine.text.i18n import label, localize, render, Msg
+from engine.text.i18n import label, render, Msg
 from engine.rolling import dice
 from cocbot.pulp.luck_preview import PulpExpectation
 from cocbot.pulp.service import PulpService, SanityBout
@@ -41,6 +41,7 @@ from cocbot.pulp import tough_guy as TG
 from cocbot.pulp.tough_guy import latest_is_loss
 from cocbot.pulp.states import dying_removed
 from cocbot.pulp.conscious import already_back, fall, live_lift
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -418,17 +419,11 @@ class NextRoundView(Question, OwnedView):
             return await super().interaction_check(interaction)
         return True
 
-    def _keeper(self, interaction: discord.Interaction) -> bool:
-        if self.hero[0] is None:
-            return False
-        with get_conn(self.ctx.db_path) as conn:
-            return CampaignService(conn).role_of(self.hero[0], interaction.user.id) in KEEPER_ROLES
-
     async def _fall(self, interaction: discord.Interaction) -> None:
         """The hero stops paying Luck: the Unconscious mark the rounds lifted is put back, with a public
         line (cocbot.pulp.conscious.fall)."""
-        if interaction.user.id != self.ctx.owner_id and not self._keeper(interaction):
-            await replies.private(interaction, f"⚠️ {render('sw_w_not_yours_keeper', self.ctx.lang)}")
+        if not await replies.admit(interaction, audience.ACTOR_OR_GM, audience.About(
+                campaign=self.hero[0], actor=self.ctx.owner_id, name=self.hero[2]), self.ctx.db_path):
             return
         try:
             with self.answering(interaction, "fall"):
@@ -465,8 +460,8 @@ class NextRoundView(Question, OwnedView):
         return conscious_gone_in(conn, *self.hero)
 
     async def _next(self, interaction: discord.Interaction) -> None:
-        if interaction.user.id != self.ctx.owner_id:
-            await super().interaction_check(interaction)        # the usual "not yours"
+        if not await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.ctx.owner_id,
+                                                                            name=self.hero[2]), self.ctx.db_path):
             return
         cid, iid, name = self.hero
         with get_conn(self.ctx.db_path) as conn:
@@ -479,7 +474,7 @@ class NextRoundView(Question, OwnedView):
                 return Msg("fx12c_round_gone", name=name)
             return gone
         if why is not None:             # unconscious, dying, dead or at 0 now: refused, no Luck spent
-            await replies.private(interaction, f"⚠️ {localize(why, self.ctx.lang)}")
+            await replies.reply_error(interaction, InvalidState(why), self.ctx.db_path)
             return
         short = self._short()
         if short is not None:           # the round cannot be paid: said, and the mark goes back

@@ -21,6 +21,8 @@ from cocbot.ui.talent_text import talent_display
 from cocbot.ui.wound_text import wound_text
 from cocbot.ui.roll_talent_text import roll_talent_lines
 from engine.text.post_text import data_lang
+from engine.table import audience
+from engine.text import refusals
 
 
 from cocbot.campaigns.hits import can_resist, plan as hit_plan, SOURCES
@@ -62,8 +64,9 @@ class HitChoice(QuestionView):
         notes = []
         try:
             with self.answering(interaction, "resist" if resist else "take") as tx:
-                if self.owner_only and str(interaction.user.id) != str(self.owner):
-                    raise InvalidState(Msg("nb_not_yours"))
+                if self.owner_only and (why := audience.refusal(tx, audience.OWNER, audience.About(owner=self.owner),
+                                                                interaction.user.id)):
+                    raise InvalidState(refusals.message(why, audience.OWNER))
                 plan = F.hit_plan(tx, interaction.user.id, self.owner, self.iid, self.cid,
                                   interaction.guild_id, interaction.channel_id, private=self.private)
                 inv = plan.target.investigator
@@ -90,7 +93,10 @@ class HitChoice(QuestionView):
                     return halved(amount) if outcome(roll).passed else amount
 
                 result = self.write(tx, inv, reduce)
-        except (CharacterError, CheckTargetError) as e:
+        except CharacterError as e:
+            await replies.reply_error(interaction, e, self.db_path)
+            return
+        except CheckTargetError as e:       # a target the rules could not read: not a refusal of the presser
             await replies.private(interaction, localize(e.args[0], self.lang))
             return
         self.stop()
@@ -292,7 +298,10 @@ def con_view(db_path, hero, damage, lang, preview_id, *, guild=None, channel=Non
                     raise InvalidState(Msg("nb_used"))
                 roll = out.roll
                 F.remember_hit(tx, roll, damage)
-        except (CharacterError, CheckTargetError) as e:
+        except CharacterError as e:
+            await replies.reply_error(interaction, e, db_path)
+            return
+        except CheckTargetError as e:       # a target the rules could not read: not a refusal of the presser
             await replies.private(interaction, localize(e.args[0], lang))
             return
         view.stop()

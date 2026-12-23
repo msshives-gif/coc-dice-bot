@@ -219,8 +219,19 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
         self.assertEqual(self.values(self.bob_id)[3], 50)
         with self.conn() as c:
             store_rules(c, self.lamp, KEEPER, luck_spending=True)
-        roll_view = failed_major(KEEPER).response.calls[0][2]["view"]
-        self.assertIn("Only the player who rolled", play.text_of(self.press(roll_view.luck_button, KEEPER,
+        import sys
+        from unittest.mock import patch
+        from engine.table import audience
+        callers, real = [], audience.role
+
+        def role(*args):
+            callers.append(sys._getframe(2).f_code.co_name)
+            return real(*args)
+        with patch.object(audience, "role", role):
+            roll_view = failed_major(KEEPER).response.calls[0][2]["view"]
+        # the Keeper's role is read once at the press, then by the locked check; by_keeper reuses the first read
+        self.assertNotIn("by_keeper", callers)
+        self.assertIn("This belongs to someone else", play.text_of(self.press(roll_view.luck_button, KEEPER,
                                                                              LAMP_CH).response.calls[0]))
         opened = self.press(roll_view.luck_button, BOB, LAMP_CH)
         self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(play.it(BOB, LAMP_CH)))

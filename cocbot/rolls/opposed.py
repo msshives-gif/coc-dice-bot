@@ -17,12 +17,13 @@ from engine.storage.one_tx import one_tx
 from cocbot.specializations import save_planned
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
-from cocbot.campaigns.membership import KEEPER_ROLES
 from engine.errors import InvalidState, NotFound
 from engine.text.i18n import Msg, age_seconds, utc_epoch
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Change, Roll, RollService
+from engine.table import audience
+from engine.text import refusals
 
 OPPOSED_WINDOW_SECONDS = LUCK_WINDOW_SECONDS        # the window of a roll's other buttons
 # critical over extreme over hard over regular over a failure or a fumble (Keeper Rulebook pp. 90-91)
@@ -148,8 +149,10 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
         if offer is None:
             raise InvalidState(Msg("sw_d_tie_gone"))
         roll = offer.roll
-        if str(user_id) != str(roll.user_id):
-            raise InvalidState(Msg("sw_d_tie_not_yours"))
+        if why := audience.refusal(svc.conn, audience.ACTOR, audience.About(actor=roll.user_id), user_id):
+            public = roll.visibility == "public"     # the hero named only where the roll is shown to everyone
+            raise InvalidState(refusals.message(why, audience.ACTOR, name=roll.investigator_name if public else None,
+                                                private=not public))
         why = batch.allow(roll, Change(svc, "tie", (offer,)))
         if why is not None:
             raise InvalidState(why)
@@ -321,8 +324,8 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
         done = answered(svc, first.id)
         if done is not None:
             return done
-        if str(user_id) == first.user_id:
-            raise InvalidState(Msg("po_own"))
+        if why := audience.refusal(svc.conn, audience.OTHERS, audience.About(actor=first.user_id), user_id):
+            raise InvalidState(refusals.message(why, audience.OTHERS))
         if _expired(svc, first):
             raise InvalidState(Msg("po_expired"))
         from cocbot.campaigns.standing import require_roll  # opened in a campaign since ended
@@ -333,7 +336,7 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
         if plan.target.kind != "numeric" and plan.target.investigator is None:
             raise InvalidState(Msg("po_needs_investigator"))      # a name is the presser's own investigator's value
         if plan.target.kind == "numeric" and plan.campaign is not None and \
-                svc.campaigns.role_of(plan.campaign.id, user_id) not in KEEPER_ROLES:
+                not audience.is_gm(svc.campaigns.conn, plan.campaign.id, user_id):
             raise InvalidState(Msg("po_number_keeper"))
         open_run = declared_run(conn, plan, declare, keeper_picked)      # Insanely hard to hit on the Dodge
         second = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, pick=pick, open_run=open_run)

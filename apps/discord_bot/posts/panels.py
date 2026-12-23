@@ -19,6 +19,7 @@ from engine.errors import CharacterError, StaleScreen
 from engine.storage.connection import get_conn, using_connection
 from engine.text.i18n import label, render
 from engine.storage.one_tx import one_tx
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -56,7 +57,8 @@ class OwnedModal(announcer.Modal):
         self.rev = rev            # the revision of the values the form was filled with when it opened
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        return interaction.user.id == self.ctx.owner_id
+        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.ctx.owner_id, private=True),
+                                   self.ctx.db_path)      # a form is always a private control
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
         from apps.discord_bot.sheet.editor_views import render_panel
@@ -131,12 +133,11 @@ class OwnedView(announcer.View):
         super().__init__(timeout=timeout)
         self.ctx = ctx
         self.rev: Optional[int] = None       # the investigator's revision this screen was drawn from
+        self.refusal_name: Optional[str] = None   # the hero a public post names: said to someone else who presses
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.ctx.owner_id:
-            await replies.refuse(interaction, "not_yours", self.ctx.db_path)
-            return False
-        return True
+        return await replies.admit(interaction, audience.ACTOR, audience.About(
+            actor=self.ctx.owner_id, name=getattr(self, "refusal_name", None)), self.ctx.db_path)
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
         """The current version of this screen (after StaleScreen). Screens override it; by default the

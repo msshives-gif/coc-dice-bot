@@ -94,7 +94,7 @@ class SoakView(Question, OwnedView):
         if self.event_id is not None:   # what is left of the payment (the hit's post may draw on it)
             left = self._left(interaction)
             if left is not None and left <= 0:
-                await replies.private(interaction, f"⚠️ {render('b15t_receipt_used', self.ctx.lang)}")
+                await replies.reply_error(interaction, InvalidState(Msg("b15t_receipt_used")), self.ctx.db_path)
                 return
             if left is not None:
                 self.allowance = left

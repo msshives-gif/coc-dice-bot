@@ -216,7 +216,7 @@ class OpposedRollsTests(unittest.TestCase):
         self.assertIsNotNone(view.luck_button)                       # the starter's, before the answer
         own = it(ALICE)
         self.arun(view.against_button.callback(own))
-        self.assertIn("You started this opposed roll", own.response.calls[0][1][0])
+        self.assertIn("You started this. Someone else must answer it.", own.response.calls[0][1][0])
         reply, first_msg = self.against(view, BOB, "DEX", 40)
         text = reply["content"]
         self.assertIn("Opposed roll #1 against roll #2", text)
@@ -393,7 +393,7 @@ class OpposedRollsTests(unittest.TestCase):
         self.assertIn(swap, ticked.response.calls[0][2]["view"].children)
         press = it(KEEPER, LOUNGE, message=FakeMessage())             # outside a campaign: only the two rollers
         self.arun(swap.callback(press))
-        self.assertIn("Only a Keeper", press.response.calls[0][1][0])
+        self.assertIn("Only the two sides of this contest", press.response.calls[0][1][0])
         press = it(BOB, LOUNGE, message=FakeMessage())
         self.arun(swap.callback(press))
         text = press.response.calls[0][2]["content"]

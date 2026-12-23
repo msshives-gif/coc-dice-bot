@@ -18,6 +18,7 @@ from cocbot.rolls.outcome import outcome
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
+from engine.table import audience
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import LuckStatus, RollService
 from cocbot.ui.roll_text import difficulty_name, actor_name
@@ -126,10 +127,7 @@ class LuckConfirmView(QuestionView):
                  message=getattr(public_message, "id", None))
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if str(interaction.user.id) != self.owner:
-            await replies.private(interaction, f"⚠️ {render('luck_not_yours', self.lang)}")
-            return False
-        return True
+        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.owner), self.db_path)
 
     def _spend(self, difficulty: str):
         async def cb(interaction: discord.Interaction) -> None:

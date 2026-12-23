@@ -29,6 +29,7 @@ from cocbot.db import repo_investigators
 from cocbot.rolls.service import RollService
 from cocbot.characters.sheet_edit import SheetRestService
 from engine.storage.one_tx import one_tx
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -235,10 +236,7 @@ class PickView(announcer.View):
 
     # --- answers ---------------------------------------------------------------------------------------------
     async def interaction_check(self, interaction) -> bool:
-        if str(interaction.user.id) != self.owner:
-            await replies.refuse(interaction, "not_yours", self.db_path)
-            return False
-        return True
+        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.owner), self.db_path)
 
     async def _main(self, interaction) -> None:
         values = getattr(self.select, "values", None) or []
@@ -410,10 +408,7 @@ class AddView(announcer.View):
         self.add_item(self.no_button)
 
     async def interaction_check(self, interaction) -> bool:
-        if str(interaction.user.id) != self.owner:
-            await replies.refuse(interaction, "not_yours", self.db_path)
-            return False
-        return True
+        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.owner), self.db_path)
 
     async def _yes(self, interaction) -> None:
         if self.used:

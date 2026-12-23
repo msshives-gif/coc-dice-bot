@@ -20,7 +20,7 @@ from engine.storage.one_tx import one_tx
 from engine.storage.requests import typed
 from cocbot.db import history
 from cocbot import event_kinds as ek
-from cocbot.campaigns.membership import KEEPER_ROLES, Campaign
+from cocbot.campaigns.membership import Campaign
 from cocbot.campaigns.records import MP_CEILING, QUIET_REF, RESOURCES, resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
@@ -28,6 +28,7 @@ from engine.errors import InvalidState, NotFound, ValidationError
 from engine.text.i18n import Msg
 from cocbot.campaigns.hits import Receipt
 from engine.rolling.adjust import parse_adjust
+from engine.table import audience
 
 
 @dataclass(frozen=True)
@@ -239,7 +240,7 @@ def player_refusal(svc: CampaignService, user_id: object, channel_id: Optional[o
     camp = svc.campaign_for_channel(channel_id)
     if camp is None:
         return Msg("qa_no_campaign")
-    if svc.role_of(camp.id, user_id) in KEEPER_ROLES:
+    if audience.is_gm(svc.conn, camp.id, user_id):
         return Msg("qa_use_keeper")
     return Msg("qa_not_participant")
 

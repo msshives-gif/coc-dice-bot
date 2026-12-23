@@ -11,10 +11,10 @@ from __future__ import annotations
 import sqlite3
 from typing import Optional
 
-from cocbot.campaigns.membership import KEEPER_ROLES, Membership
 from engine.errors import InvalidState
 from engine.text.i18n import Msg
 from cocbot.rulesets import PULP
+from engine.table import audience
 
 
 def refusal(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: Optional[int]) -> Optional[Msg]:
@@ -71,7 +71,7 @@ def may_roll_damage(conn, roll, user_id: object) -> bool:
         return True
     else:
         camp = roll_campaign(roll) if roll.investigator_id is not None else None
-    return camp is not None and Membership(conn).role_of(camp, user_id) in KEEPER_ROLES
+    return camp is not None and audience.is_gm(conn, camp, user_id)
 
 
 def require_roll(conn: sqlite3.Connection, roll) -> None:

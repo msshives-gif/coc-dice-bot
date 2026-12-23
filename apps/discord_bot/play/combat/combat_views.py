@@ -23,11 +23,11 @@ from cocbot.rulesets import PULP
 from engine.text.post_text import split_message
 from cocbot.ui.quick_adjust_text import result_text, format_hit
 from cocbot.rolls.service import RollService
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.skill_names import skill_name
 from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held, MAJOR_WOUND, STABILISED
 from engine.storage.one_tx import one_tx
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -52,13 +52,6 @@ def ended_refusal(db_path: str, interaction, campaign_id: Optional[int]) -> Opti
             return None
         lang = replies.language(conn, interaction)
     return f"⚠️ {render('fx13x_ended', lang, campaign=camp[0])}"
-
-
-def _is_keeper(db_path: str, campaign_id: Optional[int], user_id: object) -> bool:
-    if campaign_id is None:
-        return False
-    with get_conn(db_path) as conn:
-        return CampaignService(conn).role_of(campaign_id, user_id) in KEEPER_ROLES
 
 
 def damage_question(view, parent, d, kind, *, iid=None, data=None, prompt=None):
@@ -152,8 +145,8 @@ class DamageView(QuestionView):
         if closed is not None:
             await replies.private(interaction, closed)
             return None
-        if d is None or not _is_keeper(self.db_path, d.campaign_id, interaction.user.id):
-            await replies.private(interaction, f"⚠️ {render('cb_keeper_only', replies.language(self.db_path, interaction))}")
+        if d is None or not audience.is_gm(self.db_path, d.campaign_id, interaction.user.id):
+            await replies.refuse(interaction, "gm_only", self.db_path)
             return None
         return d
 
@@ -351,16 +344,16 @@ class ArmourModal(QuestionModal):
         if closed is not None:
             await replies.private(interaction, closed)
             return
-        if d is None or not _is_keeper(self.parent.db_path, d.campaign_id, interaction.user.id):
-            await replies.private(interaction, f"⚠️ {render('cb_keeper_only', self.lang)}")
+        if d is None or not audience.is_gm(self.parent.db_path, d.campaign_id, interaction.user.id):
+            await replies.refuse(interaction, "gm_only", self.parent.db_path)
             return
         if d.applied_to is not None:
-            await replies.private(interaction, f"⚠️ {render('cb_armour_after_apply', self.lang)}")
+            await replies.reply_error(interaction, InvalidState(Msg("cb_armour_after_apply")), self.parent.db_path)
             return
         try:
             n = C.clean_armour(self.points.value)
         except ValueError:
-            await replies.private(interaction, f"⚠️ {render('cb_armour_bad', self.lang, text=str(self.points.value)[:20])}")
+            await replies.reply_error(interaction, InvalidState(Msg("cb_armour_bad", text=str(self.points.value)[:20])), self.parent.db_path)
             return
         try:
             with self.answering(interaction, n, validate=self.validate) as conn:

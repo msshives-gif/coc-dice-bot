@@ -14,7 +14,6 @@ from apps.discord_bot.posts.questions import Decision, QuestionView
 
 from cocbot import event_kinds as ek
 from cocbot.campaigns import wounds as WD
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError
@@ -24,6 +23,7 @@ from cocbot.pulp import states as S
 from cocbot.rolls.check_run import CheckArgs, RequestGone, run_check
 from engine.table.console_text import mention
 from cocbot.ui.wound_text import state_lines
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -62,9 +62,9 @@ async def give_rest(db_path: str, interaction: discord.Interaction, lang: str, c
     ctx = Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
               channel_id=getattr(interaction, "channel_id", None))
     with get_conn(db_path) as conn:
-        keeper = CampaignService(conn).role_of(campaign_id, interaction.user.id) in KEEPER_ROLES
+        keeper = audience.is_gm(conn, campaign_id, interaction.user.id)
     if not keeper:
-        await replies.private(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
+        await replies.refuse(interaction, "gm_only", db_path)
         return False
     try:
         with (question.answering(interaction, "rest") if question else get_conn(db_path)) as conn:

@@ -28,6 +28,7 @@ from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, NotFound
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, localize, render
+from engine.table import audience
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService
 from cocbot.ui.roll_text import luck_prompt, actor_name, casting_failure
@@ -186,6 +187,7 @@ class RollActionsView(QuestionView):
         self.post_in_thread = bool(roll.thread_parent) or self.post_in_thread
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
         self.private = roll.private
+        self.roller, self.hero_name = str(roll.user_id), roll.investigator_name
         self.message = None         # the public message it is on (post_views.hold): its buttons go when time is up
         self.luck_button: Optional[discord.ui.Button] = None
         self.push_button: Optional[discord.ui.Button] = None
@@ -326,6 +328,12 @@ class RollActionsView(QuestionView):
             if which == "treat" and self.recorded_patient is not None:
                 from apps.discord_bot.play.sanity.psychoanalysis_views import treat_recorded
                 return await treat_recorded(self, interaction, lang, self.recorded_patient)
+            # The roller's own buttons answer anyone else before the rules look at the roll: a hidden roll's are
+            # a private control, so no name and the same words whether the roll still exists or not.
+            if which in ("heal", "psychic") and not await replies.admit(interaction, audience.ACTOR, audience.About(
+                    actor=self.roller, name=None if self.private else self.hero_name, private=self.private),
+                    self.db_path):
+                return
             press = {"fumble": press_fumble, "heal": press_heal, "psychic": press_psychic, "treat": press_treat,
                      "psy_fumble": press_psy_fumble, "fatal": press_fatal}[which]
             await press(self, interaction, lang)
@@ -416,8 +424,9 @@ class RollActionsView(QuestionView):
                     await post(interaction, (receipt, (None, None, None, None, {})), "")
                     return
                 await with_cost(self.db_path, interaction, lang, self.roll_id, write, post, retry=True, question=question)
-            except NotFound:
-                await replies.private(interaction, f"⚠️ {render('rt_apply_not_yours', lang)}")
+            except NotFound:    # not the roller's: someone else's on a public post, nothing more on a private one
+                await replies.refuse(interaction, "not_yours", self.db_path, audience=audience.ACTOR,
+                                     hidden=replies.on_private_control(interaction))
                 return
             except CharacterError as e:
                 await replies.reply_error(interaction, e, self.db_path)
@@ -436,8 +445,9 @@ class RollActionsView(QuestionView):
                 name = campaign_name(conn, status.roll)
                 posted = on_a_post(conn, status.roll)       # Luck from the post it is in
                 damage = bool(damage_choices(conn, status.roll))     # Luck first, then damage
-        except NotFound:
-            await replies.private(interaction, f"⚠️ {render('luck_not_yours', lang)}")
+        except NotFound:        # not the roller's: someone else's on a public post, nothing more on a private one
+            await replies.refuse(interaction, "not_yours", self.db_path, audience=audience.ACTOR,
+                                 hidden=replies.on_private_control(interaction))
             return
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
@@ -479,6 +489,13 @@ class PushModal(QuestionModal):
                                   placeholder=label("tr1_push_action", lang, 100), max_length=PUSH_LINE_MAX)
         self.ask(parent.db_path, "push", "opener", roll=roll.id, campaign=roll.campaign_id,
                  user=roll.user_id, investigator=roll.investigator_id, data=dict(version=roll.state_version))
+        self.opener = str(roll.user_id)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        """A private form: anyone else is answered before the stored question is read, the same words whether the
+        question still exists or not."""
+        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.opener, private=True),
+                                   self.parent.db_path)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.play.rolls.psychic_costs import with_cost

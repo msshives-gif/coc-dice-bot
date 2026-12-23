@@ -274,9 +274,11 @@ async def offers(bot, msg):
     assert form.title == BURN
     prompt = reply(await submit(bot, form, "7"))
     assert "Burn one Fate" in prompt["body"]
+    # the live Confirm answers a stranger as the recovered one does below
+    assert "Only the person who opened this can use it." in reply(await click(bot, key(prompt, "Confirm"), user=B))["body"]
     bot = await restart(bot)
-    for kw in (dict(user=B), dict(channel=923)):
-        assert "can’t use" in reply(await click(bot, key(prompt, "Confirm"), **kw))["body"]
+    for kw, why in ((dict(user=B), "Only the person who opened this can use it."), (dict(channel=923), "original channel")):
+        assert why in reply(await click(bot, key(prompt, "Confirm"), **kw))["body"]
     assert pool() == (9, 7, 4)
     await click(bot, key(prompt, "Confirm"))
     assert pool() == (8, 6, 4) and "Chosen 07" in body(msg.data), (pool(), body(msg.data))

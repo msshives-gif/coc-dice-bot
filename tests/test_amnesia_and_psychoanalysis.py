@@ -46,6 +46,18 @@ class AmnesiaAndPsychoanalysisTests(rs.KeeperAdjustBase):
         self.assertIn("Amnesia", refused)
         self.assertNotIn("Bonus Dice", play.text_of(self.check("Spot Hidden", 30)))
         self.assertIn("talents return", play.text_of(self.press(view.return_button).response.calls[0]))
+        # the crisis Luck roll after the lift is refused in the presser's own language (saved zh), marked once
+        from engine.text.i18n import render
+        from engine.text.preferences import set_language
+        with self.conn() as c, c:
+            set_language(c, ALICE, "zh")
+        from dataclasses import replace
+        from apps.discord_bot.play.sanity.pulp_amnesia import AmnesiaView
+        summary = AmnesiaView(view.db_path, "en", replace(view.s, rounds=None), "Ada", ALICE)   # a summary bout: Crisis
+        self.assertEqual(play.text_of(self.press(summary.crisis_button).response.calls[0]),
+                         "⚠️ " + render("am_gone", "zh", name="Ada"))
+        with self.conn() as c, c:
+            set_language(c, ALICE, "en")
         self.assertNotIn("cannot be used", play.text_of(self.pulp_cmd("talent_luck", play.it(ALICE, TABLE),
                                                                       "tough_guy")))
         self.assertIn("Keen Vision", play.text_of(self.check("Spot Hidden", 30)))

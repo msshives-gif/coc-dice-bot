@@ -14,6 +14,8 @@ from cocbot.campaigns import belief
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, render
+from engine.table import audience
+from engine.text import refusals
 
 from dataclasses import asdict
 
@@ -38,8 +40,9 @@ async def convert(interaction, ctx, iid, *, encounter=None, confirmed=None, priv
     from apps.discord_bot.play.sanity.sanity_day_views import follow
     try:
         actor = ctx.owner_id
-        if pending is None and interaction.user.id != actor:
-            raise InvalidState(Msg("fx17c3_owner"))
+        if pending is None and (why := audience.refusal(ctx.db_path, audience.ACTOR, audience.About(actor=actor),
+                                                        interaction.user.id)):
+            raise InvalidState(refusals.message(why, audience.ACTOR))
         channel = interaction.channel_id
         if private_loss:
             # A Keeper can enter an adjustment privately from outside the campaign.
@@ -137,8 +140,8 @@ class ConfirmBelief(Question, OwnedView):
 
 async def choose(interaction, ctx, iid):
     try:
-        if interaction.user.id != ctx.owner_id:
-            raise InvalidState(Msg("fx17c3_owner"))
+        if why := audience.refusal(ctx.db_path, audience.ACTOR, audience.About(actor=ctx.owner_id), interaction.user.id):
+            raise InvalidState(refusals.message(why, audience.ACTOR))
         with get_conn(ctx.db_path) as conn:
             cost = belief.price(conn, interaction.user.id, iid, interaction.channel_id)
     except CharacterError as exc:

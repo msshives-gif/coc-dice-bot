@@ -9,7 +9,6 @@ from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.campaigns.rejoin import announce_join
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
@@ -17,6 +16,7 @@ from cocbot.characters.collection import playing_campaign
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
+from engine.table import audience
 
 
 def join_offers(conn, user_id: object, channel_id: Optional[object], inv: Investigator) -> list:
@@ -31,7 +31,7 @@ def join_offers(conn, user_id: object, channel_id: Optional[object], inv: Invest
     made_for = svc._campaign(inv.creation_campaign_id) if inv.creation_campaign_id else None
     if made_for is not None and made_for.status == "active" and made_for.id != here.id:
         found.append(made_for)
-    return [c for c in found if svc.role_of(c.id, user_id) not in KEEPER_ROLES]
+    return [c for c in found if not audience.is_gm(svc.conn, c.id, user_id)]
 
 
 class JoinOfferView(Question, OwnedView):

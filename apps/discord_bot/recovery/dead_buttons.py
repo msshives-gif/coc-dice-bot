@@ -28,7 +28,6 @@ from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
 from cocbot.rolls.opposed import can_answer
 from cocbot.rolls.service import RollService
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.campaigns.sanity_loss import can_enter, is_sanity_roll
@@ -40,6 +39,7 @@ from cocbot.pulp.psychoanalysis import as_psy, recorded_patient
 from cocbot.combat_damage import damage_choices, damage_gate
 from cocbot import combat as C
 from engine.errors import CharacterError
+from engine.table import audience
 
 log = logging.getLogger("cocbot")
 
@@ -157,7 +157,7 @@ async def reply(client, interaction) -> None:
                     view = _loss_control(conn, client.db_path, roll, interaction.user.id, interaction.channel_id, lang)
                 if not view and is_sanity_roll(roll) and roll.channel_id == str(interaction.channel_id):
                     from cocbot.campaigns.sanity_loss import pending_bout
-                    if CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) not in KEEPER_ROLES:
+                    if not audience.is_gm(conn, roll.campaign_id, interaction.user.id):
                         keep_loss = True
                         line = render("rs3_keeper_only", lang)
                     elif pending_bout(conn, roll.id):
@@ -216,7 +216,7 @@ async def reply(client, interaction) -> None:
         with get_conn(client.db_path) as conn:
             svc = CampaignService(conn)
             camp = svc.campaign_for_channel(getattr(interaction, "channel_id", None))
-            keeper = camp and svc.role_of(camp.id, interaction.user.id) in KEEPER_ROLES
+            keeper = camp and audience.is_gm(svc.conn, camp.id, interaction.user.id)
         pointer = "\n" + render("wl_dead", lang).replace("\n", " / ") if keeper else ""
         return specific(keeper) + pointer
     if interaction.response.is_done():

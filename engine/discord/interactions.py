@@ -11,9 +11,10 @@ import discord
 from engine.config import GAME
 from engine.discord import announcer, delivery, replies
 from engine.storage.connection import get_conn
-from engine.table import actions, contracts
+from engine.table import actions, audience, contracts
 from engine.table.confirmation import Button
 from engine.table.records import Action, Call, Expect, Outcome, Request, Viewer
+from engine.text import refusals
 from engine.text.i18n import Msg, localize, render
 
 log = logging.getLogger(GAME.logger_name(__name__))
@@ -114,10 +115,18 @@ async def _dismiss(it, body):
         log.exception("Could not deliver private answer for request %s", it.id)
 
 
+async def prompt_answers(it, button) -> bool:
+    """A pending confirmation answers only the person it was drawn for, in its channel: the live and the recovered
+    Confirm and Cancel, of every screen, the same way. It is a private control, so a stranger learns nothing of
+    it. The runner still compares the actor and channel under its lock."""
+    return await replies.admit(it, audience.ACTOR, audience.About(channel=button.channel, actor=button.actor,
+                                                                  private=True), channel=True)
+
+
 async def cancel(it, button):
+    if not await prompt_answers(it, button):
+        return None
     lang = replies.language(it.client.db_path, it)
-    if (str(it.user.id), str(it.channel_id)) != (button.actor, button.channel):
-        return await replies.private(it, render("action_gone", lang))
     with get_conn(it.client.db_path) as tx:
         done = actions.answered(tx, button)
     if done:
@@ -156,35 +165,11 @@ class Decision(announcer.View):
         await replies.reply_error(interaction, error, interaction.client.db_path)
 
 
-_REASONS = {
-    "collection_full": "sheets_full",
-    "sheet": "jr_sheet_denied",
-    "channel": "jr_channel",
-    "number": "jr_integer",
-    "not_found": "jr_missing",
-    "already_answered": "jr_answered",
-    "starter": "jr_starter",
-    "closed": "jr_closed",
-    "unknown": "jr_unknown",
-    "unavailable": "action_gone",
-    "unsupported_authority": "action_gone",
-    "expired": "action_expired",
-    "out_of_date": "action_changed",
-}
-_ROLL_WORDING = {
-    "unavailable": "jr_unavailable",
-    "unsupported_authority": "jr_unavailable",
-    "expired": "jr_expired",
-    "out_of_date": "jr_changed",
-}
-
-
 def reason(why, lang, *, roll=False):
     """Only explicit catalogue messages and recognized reasons reach the player."""
     if isinstance(why, Msg):
         return localize(why, lang)
-    key = _REASONS.get(why, "action_gone")
-    return render(_ROLL_WORDING.get(why, key) if roll else key, lang)
+    return render(refusals.runner_key(why, roll=roll), lang)
 
 
 def _viewer(path, actor, character):
@@ -259,6 +244,8 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
     The target is a selection. The runner checks its owner and channel under lock.
     A confirmation with no surviving preview can only recover an existing receipt.
     """
+    if confirm is not None and not await prompt_answers(it, confirm):
+        return None
     path = it.client.db_path
     request = Request(str(it.id), str(it.user.id), str(it.channel_id), action, expect)
     cancelled = confirm and confirm in it.client.cancelled_prompts

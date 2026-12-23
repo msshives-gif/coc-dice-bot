@@ -26,7 +26,6 @@ from cocbot.campaigns import sanity_day as SD, sanity_int, sanity_mythos
 from cocbot.campaigns.sanity_revert import Settled
 from cocbot.campaigns.questions import get, revise
 from cocbot.campaigns.sanity_bouts import bout_rolled, bout_tables, button_code, claim_bout, loss_bout_refusal
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
@@ -37,6 +36,7 @@ from cocbot.rolls.check_run import CheckArgs
 from cocbot.rolls.outcome import outcome
 from cocbot.rulesets import PULP
 from cocbot.ui.table_text import displayed_unit, table_text
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -284,7 +284,7 @@ class SanityButtons:
 
     def _keeper(self, interaction: discord.Interaction) -> bool:
         with get_conn(self.db_path) as conn:
-            return CampaignService(conn).role_of(self.campaign_id, interaction.user.id) in KEEPER_ROLES
+            return audience.is_gm(conn, self.campaign_id, interaction.user.id)
 
     # --- Roll INT ----------------------------------------------------------------------------------------------
     async def _int(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
@@ -345,7 +345,7 @@ class SanityButtons:
         insane_talents` does about this hero (its Add press is the player's). Refused once the insanity is gone."""
         from apps.discord_bot.play.luck.pulp_views import rng
         if not self._keeper(interaction):
-            await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+            await replies.refuse(interaction, "gm_only", self.db_path)
             return
         try:
             with get_conn(self.db_path) as conn:
@@ -375,7 +375,7 @@ class SanityButtons:
             from apps.discord_bot.play.sanity.table_views import table_view
             from apps.discord_bot.play.luck.pulp_views import rng
             if not self._keeper(interaction):
-                await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")
+                await replies.refuse(interaction, "gm_only", self.db_path)
                 return
             from apps.discord_bot.play.sanity.pulp_amnesia import post as amnesia_post
             try:
@@ -409,7 +409,7 @@ class SanityButtons:
                 await replies.reply_error(interaction, e, self.db_path)
                 return
             if not claimed:                     # the loss's other post rolled it first
-                await replies.private(interaction, f"⚠️ {render('fx13s_bout_rolled', self.lang, name=self.name)}")
+                await replies.reply_error(interaction, InvalidState(Msg("fx13s_bout_rolled", name=self.name)), self.db_path)
                 return
             self.used.update(id(x) for x in self.bout_buttons)
             text = table_text(tr, self.lang, campaign=True, rolled=extras, about=inv.name,

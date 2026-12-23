@@ -9,10 +9,9 @@ from engine.discord import announcer, replies
 from apps.discord_bot.play.rolls.roll_actions import redraw_roll, hero_refusal
 from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.posts.panels import Ctx, OwnedView
-from engine.errors import CharacterError
+from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, localize, render
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.pulp.psychoanalysis import barred, patients, treat_done, fumble_done, offer_failure, MONTH_DAYS, days_kept
@@ -21,6 +20,7 @@ from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP as _PULP
 from cocbot.ui.quick_adjust_text import result_text
 from cocbot.campaigns.sanity_day import INDEFINITE, assess
+from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ async def press_treat(parent, interaction: discord.Interaction, lang: str) -> No
         roll = RollService(conn)._get(parent.roll_id)
     why = hero_refusal(parent.db_path, interaction, roll)
     if why is not None:
-        await replies.private(interaction, f"⚠️ {render(why, lang)}")
+        await replies.reply_error(interaction, InvalidState(why), parent.db_path)
         return
     with get_conn(parent.db_path) as conn:
         done = treat_done(conn, roll.id)
@@ -88,12 +88,12 @@ async def press_psy_fumble(parent, interaction: discord.Interaction, lang: str, 
     """A Keeper names the patient of a failed or fumbled course of therapy."""
     with get_conn(parent.db_path) as conn:
         roll = RollService(conn)._get(parent.roll_id)
-        keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) in KEEPER_ROLES
+        keeper = roll is not None and audience.is_gm(conn, roll.campaign_id, interaction.user.id)
         done = not offer_failure(conn, roll) if failed else roll is not None and fumble_done(conn, roll.id)
         people = patients(conn, roll) if keeper and not done else []
         options = _patient_options(conn, roll, people, lang) if people else []
     if not keeper:
-        await replies.private(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
+        await replies.refuse(interaction, "gm_only", parent.db_path)
         return
     if done or not people:
         code = "fx17w_therapy_changed" if failed else "am_psy_done" if done else "am_psy_nobody"

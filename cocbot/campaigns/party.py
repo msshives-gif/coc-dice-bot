@@ -19,7 +19,6 @@ from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek
 from engine.storage.one_tx import one_tx
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import resource_max, resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError, resolve_check_target
@@ -31,6 +30,8 @@ from cocbot.rolls.rules import NO_DICE_SUBJECTS
 from cocbot.campaigns.sanity_loss import parse_loss
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.sanity_day import gain_refusal
+from engine.table import audience
+from engine.text import refusals
 
 DOWN = (DEAD, DYING, UNCONSCIOUS_ZERO, UNCONSCIOUS_CON)     # left out of "everyone" and of the group Luck roll
 INSANITIES = ("permanent", "indefinite", "temporary")
@@ -185,8 +186,9 @@ def award(conn: sqlite3.Connection, actor_id: object, campaign_id: int, investig
         p = svc._participant(campaign_id, investigator_id)
         if camp is None or p is None or p.status != "active" or str(p.user_id) != str(player_id):
             raise NotFound(Msg("not_in_campaign"))
-        if str(actor_id) != str(p.user_id) and svc.role_of(campaign_id, actor_id) not in KEEPER_ROLES:
-            raise InvalidState(Msg("fx15p_not_keeper", campaign=camp.name))
+        if why := audience.refusal(svc.conn, audience.ACTOR_OR_GM, audience.About(campaign=campaign_id, actor=p.user_id),
+                                   actor_id):
+            raise InvalidState(refusals.message(why, audience.ACTOR_OR_GM, name=svc._view(p).name))
         return camp, svc._view(p)
 
     svc = CampaignService(conn)

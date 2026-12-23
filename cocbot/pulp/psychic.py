@@ -37,6 +37,8 @@ from engine.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo, roll_details
 from engine.text.i18n import Msg, age_seconds
 from engine.rolling import dice
+from engine.table import audience
+from engine.text import refusals
 from cocbot.pulp import data
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rulesets import PULP
@@ -220,14 +222,21 @@ def offer(conn: sqlite3.Connection, roll) -> Optional[str]:
     return None if _expired(conn, roll) else charge(roll)
 
 
+def _not_theirs(why: str, roll):
+    """Someone else's press: the hero named only on a public roll; a hidden or missing one says only who can use it."""
+    if roll is None or roll.visibility != "public":
+        return refusals.message(why, audience.ACTOR, private=True)
+    return refusals.message(why, audience.ACTOR, name=roll.investigator_name)
+
+
 def _gate(conn: sqlite3.Connection, user_id: object, roll) -> str:
     """Every refusal of a press, in order; AlreadyPaid when the cost is stored. The charge otherwise."""
     if not _chargeable(roll):
         raise NotFound(Msg("roll_not_found"))
     from cocbot.campaigns.standing import require_pulp
     require_pulp(conn, roll.campaign_id)
-    if str(user_id) != str(roll.user_id):
-        raise InvalidState(Msg("nb_not_yours"))
+    if why := audience.refusal(conn, audience.ACTOR, audience.About(actor=roll.user_id), user_id):
+        raise InvalidState(_not_theirs(why, roll))
     if held_power(conn, roll.investigator_id) != roll.subject_key:
         raise InvalidState(Msg("fx18s_power_changed"))
     done = paid(conn, roll)
@@ -398,8 +407,8 @@ def pending_gate(conn: sqlite3.Connection, user_id: object, roll_id: int) -> Pay
     p = stored(conn, roll_id)
     if p is None:
         raise NotFound(Msg("roll_not_found"))
-    if str(user_id) != p.user_id:
-        raise InvalidState(Msg("nb_not_yours"))
+    if why := audience.refusal(conn, audience.ACTOR, audience.About(actor=p.user_id), user_id):
+        raise InvalidState(_not_theirs(why, _roll(conn, roll_id)))
     if not p.pending:
         raise AlreadyPaid(dataclasses.replace(p, replayed=True))
     if p.investigator_id is None:

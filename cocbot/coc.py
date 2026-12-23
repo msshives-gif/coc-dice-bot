@@ -28,6 +28,7 @@ GAME = Game(
     adjust_digits=3, dice_terms="cocbot.campaigns.checks:dice_terms",
     default_variant="coc7e", variant_aliases={"coc7": "coc7e"},
     roles={"keeper": "kp_role_keeper", "assistant": "kp_role_assistant", "player": "kp_role_player"},
+    gm_roles=("keeper", "assistant"),
     issues_url="https://github.com/msshives-gif/coc-dice-bot/issues/new",
     loggers="cocbot.coc:LOGGERS",
     sheet_lines="cocbot.ui.sheet_changes:lines",
@@ -65,6 +66,6 @@ GAME = Game(
         names="cocbot.db.repo_skill_defs:skill_names_by_lang", name_params={"skill"},
         entries="cocbot.catalogue:CATALOG", defaults="cocbot.coc:PARAM_DEFAULTS",
         singular={"group_too_many": "fx18u_group_one", "ha_list_count": "fx18u_skill_one"},
-        refusals={"not_yours": "panel_not_yours", "used": "nb_used"},
+        refusals={"used": "nb_used"},
     ),
 )

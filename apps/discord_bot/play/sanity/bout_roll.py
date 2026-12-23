@@ -13,7 +13,6 @@ from cocbot import event_kinds as ek
 from cocbot.campaigns import sanity_day as SD
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.sanity_day import assess
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.standing import pulp_changed, require_pulp, require_roll
 from engine.errors import CharacterError, InvalidState
@@ -26,6 +25,7 @@ from cocbot.pulp.condition_text import condition_name
 from cocbot.rolls.service import RollService
 from cocbot.ui.table_text import table_text
 from cocbot.ui.quick_adjust_text import result_text
+from engine.table import audience
 
 # --- Roll the bout ------------------------------------------------------------------------------------------------
 
@@ -45,10 +45,10 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         roll = RollService(conn)._get(parent.roll_id)
         due = TE.bout_due(conn, roll) if roll is not None else None
         changed = roll and pulp_changed(conn, roll.campaign_id)
-        keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, interaction.user.id) in KEEPER_ROLES
+        keeper = roll is not None and audience.is_gm(conn, roll.campaign_id, interaction.user.id)
         done = roll is not None and TE.bout_done(conn, roll.id)
     if not keeper:
-        await replies.private(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
+        await replies.refuse(interaction, "gm_only", parent.db_path)
         return
     if not channel_linked(parent.db_path, roll.campaign_id, roll.channel_id):
         await replies.private(interaction, f"⚠️ {render('rs3_unlinked', lang)}")

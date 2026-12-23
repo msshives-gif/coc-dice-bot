@@ -1810,6 +1810,16 @@ CATALOG: Dict[str, tuple] = {
     "nt_unlinked": ("This channel is no longer one of the campaign's: nothing was changed. Use `/keeper adjust`.",
                     "此频道已不再属于该团：未做任何更改。请使用 `/keeper adjust`。"),
     "panel_not_yours": ("This panel belongs to someone else.", "此面板属于其他人。"),
+    # Shared refusals (engine/text/neutral.py) in this game's words for a GM and a character.
+    "refuse_owner": ("Only this investigator's player can use this.", "只有此调查员的玩家可以使用。"),
+    "refuse_gm": ("Only a Keeper or assistant of this campaign can use this.", "只有本团的守秘人或助理守秘人可以使用。"),
+    "refuse_actor_or_gm": ("Only the person this belongs to, or a Keeper of this campaign, can use this.",
+                           "只有此项的当事人或本团的守秘人可以使用。"),
+    "refuse_actor_or_gm_named": ("Only {name}'s player or a Keeper of this campaign can use this.",
+                                 "只有 {name} 的玩家或本团的守秘人可以使用。"),
+    "refuse_actor_if_gm": ("Only the Keeper who opened this can use it.", "只有发起此项的守秘人可以使用。"),
+    "refuse_no_longer_gm": ("You opened this as a Keeper or assistant of this campaign, and you are no longer one, "
+                            "so you can't use it.", "你发起此项时是本团的守秘人或助理守秘人。你已卸任，无法再使用此项。"),
     "pp_camp_other_allowed": ("Other rulesets allowed: investigators of another ruleset may join. Their sheet numbers "
                               "follow their own rules; rolls and Luck follow this campaign ({ruleset}).",
                               "允许其他规则集：其他规则集的调查员可以加入。角色卡数值按其自身规则，检定与幸运按本团（{ruleset}）。"),

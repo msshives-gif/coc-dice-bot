@@ -169,6 +169,8 @@ class Game:
     issue_link: str | None = None
     first_install: bool = False
     campaign_gm_role: str | None = None  # opt in to links and locked role lookup on scoped actions
+    # Stored campaign roles that count as the audience "gm" (engine/table/audience.py); campaign_gm_role alone if empty.
+    gm_roles: tuple[str, ...] = ()
     sheet_lines: str | None = None  # (connection, rows, *, late, asked, standalone) -> (text, ids) pairs
     mark_changes: str | None = None  # (path, ids, delivery, late, attack)
     loggers: str | None = None  # module name -> logger name
@@ -305,6 +307,11 @@ class Game:
     def resolve_startup(self) -> None:
         """Fail before login if any part of the selected installation is missing."""
         self._check_schema()
+        for role in self.gm_roles:
+            if role not in self.roles:
+                raise SystemExit(f"{self.title} field gm_roles names {role!r}, which is not in roles.")
+        if self.gm_roles and self.campaign_gm_role and self.campaign_gm_role not in self.gm_roles:
+            raise SystemExit(f"{self.title} field gm_roles must include campaign_gm_role {self.campaign_gm_role!r}.")
         if (self.sheet_lines is None) != (self.mark_changes is None):
             raise SystemExit(f"{self.title} needs both sheet_lines = {self.sheet_lines!r} "
                              f"and mark_changes = {self.mark_changes!r} for sheet delivery.")

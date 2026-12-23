@@ -18,10 +18,9 @@ from cocbot.rolls.opposed import answered
 from cocbot.rolls.service import RollService
 from cocbot.db import repo_investigators
 from engine.storage.one_tx import one_tx
-from cocbot.campaigns.membership import KEEPER_ROLES
-from cocbot.campaigns.service import CampaignService
 from engine.rolling import expression
 from cocbot.pulp.roll_talents import chain
+from engine.table import audience
 
 PICK_KEY = "pick"               # the damage key of the weapon picked before the roll
 NPC_KEY = "npc"                 # opposed combat only, damage supplied after the comparison
@@ -156,7 +155,7 @@ def _damage_campaign(conn, roll, user_id: object) -> Optional[int]:
         return roll.campaign_id
     camp = roll_campaign(roll)
     if camp is None and _number_roll(roll) and roll.campaign_id is not None:
-        if CampaignService(conn).role_of(roll.campaign_id, user_id) in KEEPER_ROLES:
+        if audience.is_gm(conn, roll.campaign_id, user_id):
             camp = int(roll.campaign_id)
     return camp
 

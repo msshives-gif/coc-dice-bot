@@ -11,7 +11,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import refuse_if_playing, touch
 from engine.errors import CharacterError, InvalidState
-from engine.text.i18n import Msg, label, localize, render
+from engine.text.i18n import Msg, label, render
 from cocbot.pulp import states_std
 from cocbot.rulesets import PULP
 from engine.rolling.adjust import parse_adjust
@@ -82,7 +82,7 @@ class ZeroChoice(QuestionView):
                           expected={"hp": 0}, personal_answer=(self.request, kill))
                     ruling = stamp(tx, None, iid)
         except CharacterError as exc:
-            await replies.private(it, localize(exc.args[0], self.lang))
+            await replies.reply_error(it, exc, self.db)
             return
         self.used = True
         self.stop()
@@ -150,7 +150,7 @@ class PersonalUndo(QuestionView):
                                    "bot_key,detail) VALUES (?,?,?,?,?,?)", (iid, *mark))
                 tx.execute("UPDATE zero_hit_answers SET undone=1 WHERE request_id=?", (choice.request,))
         except CharacterError as exc:
-            await replies.private(it, localize(exc.args[0], choice.lang))
+            await replies.reply_error(it, exc, choice.db)
             return
         changes = announcer.Receipt(message=getattr(it, "message", None))
         await it.response.edit_message(content=changes.with_text(render("fx18w_undone", choice.lang)), view=None,

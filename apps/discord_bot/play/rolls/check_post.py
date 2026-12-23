@@ -10,7 +10,6 @@ from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput, build_check
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.sanity_loss import can_offer, standing_loss
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import named_roll_for
@@ -30,6 +29,7 @@ from cocbot.pulp.psychoanalysis import as_psy
 from cocbot.pulp.roll_actions import heal_roll
 from cocbot.campaigns.sanity_bouts import trigger_line
 from cocbot.rolls.luck_pow import available
+from engine.table import audience
 
 
 def campaign_name(conn, roll: Roll) -> Optional[str]:
@@ -48,7 +48,7 @@ def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[st
     camp = svc._campaign(roll.campaign_id)
     if camp is None:
         return None
-    if svc.role_of(camp.id, roll.user_id) in KEEPER_ROLES:
+    if audience.is_gm(svc.conn, camp.id, roll.user_id):
         skill = heal_roll(roll)
         if skill and outcome(skill).passed and not roll.replaced_by and not concealed_campaign(conn, roll.id):
             return render("check_keeper_heal", lang)

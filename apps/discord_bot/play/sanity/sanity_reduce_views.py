@@ -318,6 +318,6 @@ class ResilientModal(announcer.Modal):
         halve = answer in self.YES
         top = self.half if halve else self.rec.loss
         if not (text.isascii() and text.isdigit()) or int(text) > top or not (halve or answer in self.NO):
-            await replies.private(interaction, f"⚠️ {render('rs3_resilient_invalid', self.lang, max=top)}")
+            await replies.reply_error(interaction, InvalidState(Msg("rs3_resilient_invalid", max=top)), self.parent.db_path)
             return
         await self.parent.prompt(interaction, self.rec, self.lang, int(text), self.message, halve)

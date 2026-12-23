@@ -126,7 +126,7 @@ class RollDiscordTests(unittest.TestCase):
         # someone else presses the button
         other = it(BOB, message=public)
         self.arun(view.luck_button.callback(other))
-        self.assertIn("Only the player who rolled", other.response.calls[0][1][0])
+        self.assertIn("This belongs to someone else", other.response.calls[0][1][0])
 
         # the roller opens a private prompt
         click = it(ALICE, message=public)

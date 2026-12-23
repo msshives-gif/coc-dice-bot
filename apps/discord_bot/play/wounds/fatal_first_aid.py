@@ -19,7 +19,6 @@ from cocbot.campaigns.fatal_treatment import (
     fatal_due, fatal_kind, fatal_patients, fatal_result, first_aid_roll, offer_fatal,
 )
 from cocbot.campaigns.questions import finish
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.standing import pulp_changed, require_pulp
 from engine.errors import CharacterError, InvalidState
@@ -31,6 +30,7 @@ from cocbot.pulp.states import fatal_ruling
 from cocbot.rolls.service import RollService
 from cocbot.rulesets import PULP
 from cocbot.ui.wound_text import state_lines
+from engine.table import audience
 
 
 def fatal_lines(conn, roll, lang: str):
@@ -58,11 +58,14 @@ async def press_fatal(parent, interaction: discord.Interaction, lang: str) -> No
         roll = RollService(conn)._get(parent.roll_id)
         kind = fatal_kind(roll)
         changed = kind and roll.rules.ruleset == PULP and pulp_changed(conn, roll.campaign_id)
-        keeper = roll is not None and CampaignService(conn).role_of(roll.campaign_id, user) in KEEPER_ROLES
-        healer = roll is not None and roll.attempt == "pushed" and str(user) == str(roll.user_id)
+        keeper = roll is not None and audience.is_gm(conn, roll.campaign_id, user)
+        # The healer of a pushed roll may name its patient; otherwise only a Keeper.
+        rule = audience.ACTOR_OR_GM if roll is not None and roll.attempt == "pushed" else audience.GM
+        why = audience.refusal(conn, rule, audience.About(campaign=getattr(roll, "campaign_id", None),
+                                                          actor=getattr(roll, "user_id", None)), user)
         people = fatal_patients(conn, roll) if kind and not fatal_result(conn, roll) else {}
-    if not keeper and not healer:
-        await replies.private(interaction, f"⚠️ {render('nt_keeper_only', lang)}")
+    if why is not None:
+        await replies.refuse(interaction, why, parent.db_path, audience=rule)
         return
     if changed:
         await replies.private(interaction, render("fx17c_talent_rules", lang))
@@ -116,8 +119,9 @@ class FatalPickView(Question, OwnedView):
         return roll, patient
 
     async def _picked(self, interaction: discord.Interaction) -> None:
-        if int(interaction.user.id) != self.ctx.owner_id:
-            return await replies.refuse(interaction, "not_yours", self.ctx.db_path)
+        if not await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.ctx.owner_id),
+                                   self.ctx.db_path):
+            return None
         if self.used or not self.select.values:
             return await replies.refuse(interaction, "used" if self.used else "gone", self.ctx.db_path)
         self.used = True

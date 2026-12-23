@@ -15,6 +15,7 @@ from engine.storage.generation import BARE_LIMIT
 from engine.storage.connection import get_conn
 from engine.table import actions, contracts as c, journal as j, records as r
 from engine.table.confirmation import Button, OfferButton
+from engine.text import refusals as wording
 from engine.text.i18n import Msg, render
 from fakes import check_controls, set_input
 
@@ -399,7 +400,7 @@ async def check():
             ("thrown",), ("thrown",), (None,), ("same",)]
         form = reply(await click(bot, key(await history(bot, 1), "Pick")))
         assert reply(await submit(bot, form, "no"))["body"] == "Enter a whole number."
-        assert "can’t use" in reply(await submit(bot, form, "8", user=B))["body"]
+        assert "Only the person who opened this can use it." in reply(await submit(bot, form, "8", user=B))["body"]
         prompt = reply(await submit(bot, form, "19"))
         assert "Pick 19?" == prompt["body"]
         await kit.reject_old(bot, (A, B, C), HERE,
@@ -424,8 +425,8 @@ async def check():
             await asyncio.gather(*recovery._TASKS)
             assert kit.missed == [it.id] and count() == (1, 4, 2, 4)
             kit.missed.clear()
-        for wrong in (dict(user=B), dict(channel=951)):
-            assert "can’t use" in reply(await click(bot, confirm, **wrong))["body"]
+        for wrong, word in ((dict(user=B), "Only the person who opened this can use it."), (dict(channel=951), "original channel")):
+            assert word in reply(await click(bot, confirm, **wrong))["body"]
         yes = await click(bot, confirm)
         assert yes.response.calls[0][0] == "edit_message"
         assert count() == (1, 5, 3, 5) and "v5" in body(first.data)
@@ -485,7 +486,7 @@ async def refusals(bot, log):
                 continue
             choices = (why.body, why.orelse) if isinstance(why, ast.IfExp) else (why,)
             reasons.update(part.value for part in choices if isinstance(part, ast.Constant))
-    assert reasons == interactions._REASONS.keys(), reasons ^ interactions._REASONS.keys()
+    assert reasons == wording.RUNNER.keys(), reasons ^ wording.RUNNER.keys()
     for why in reasons:
         for roll in (False, True):
             text = interactions.reason(why, "en", roll=roll)
@@ -808,8 +809,8 @@ async def invitations(log):
     await kit.reject_old(bot, (A, B, C), HERE, [invite, key(outside, "Join")], form)
     assert len(bare(form.custom_id)) <= BARE_LIMIT and form.children[0].component.default == "2"
     assert form.children[-1].component.placeholder == "Curl, Fix"
-    for wrong in (dict(user=C), dict(user=B, channel=941)):
-        assert "can’t use" in reply(await submit(bot, form, "", "", "", "", **wrong))["body"]
+    for wrong, word in ((dict(user=C), "Only the person who opened this can use it."), (dict(user=B, channel=941), "original channel")):
+        assert word in reply(await submit(bot, form, "", "", "", "", **wrong))["body"]
     for sheet, value, opts in (("", "", ""), ("2", "9", ""), ("", "a", "")):
         assert ("whole number" if value == "a" else "Check") in reply(await submit(bot, form, sheet, "ply", value, opts, user=B))["body"]
     for opts, expected in (("tuft=4", "I don’t recognize “tuft”. Use label=value with one of these labels.\nCurl\nFix"),
@@ -900,8 +901,8 @@ async def invitations(log):
     assert lost["body"] == "loop + fix" and names(lost) == ["Confirm", "Cancel"]
     before = count()
     bot = await restart(bot)
-    for wrong in (dict(user=C), dict(user=B, channel=891)):
-        assert "can’t use" in reply(await click(bot, key(lost, "Confirm"), **wrong))["body"]
+    for wrong, word in ((dict(user=C), "Only the person who opened this can use it."), (dict(user=B, channel=891), "original channel")):
+        assert word in reply(await click(bot, key(lost, "Confirm"), **wrong))["body"]
     assert "start again" in reply(await click(bot, key(lost, "Confirm"), user=B))["body"]
     assert count() == before
     direct = reply(await spool(bot, subject="loop", sheet=2, opposed=3, fix=13, user=B))

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek
+from cocbot.coc import GAME
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.db import repo_investigators as repo
@@ -15,7 +16,8 @@ from engine.text.i18n import Msg
 
 
 ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
-KEEPER_ROLES = (ROLE_KEEPER, ROLE_ASSISTANT)
+# The stored roles of a Keeper and an assistant: the game's gm roles, which engine/table/audience.py reads.
+KEEPER_ROLES = GAME.gm_roles
 
 
 class Forbidden(CharacterError):

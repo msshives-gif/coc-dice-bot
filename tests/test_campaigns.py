@@ -10,6 +10,7 @@ from cocbot.campaigns.membership import Forbidden
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from engine.errors import InvalidState, NotFound, ValidationError
+from engine.table import audience
 from cocbot.mechanics.checks import SuccessLevel, success_level
 from tests.helpers import fresh_db
 
@@ -25,6 +26,26 @@ def ready_investigator(inv_svc, user, name, **resources):
     if resources:
         inv_svc.set_resources(user, inv.id, **resources)
     return inv_svc.finalize(user, inv.id)
+
+
+# Every question kind the replay reaches (tools/proof), by its stored audience and whether it was asked in a campaign.
+REPLAY_KINDS = {
+    ("either", True): "amnesia apply.injury belief.first bonus con.dying con.hourly con.major con.standard con.wound "
+                      "damage.resist develop injury int party preview round run.end self_help table.hit talent tough "
+                      "typed.resist week wound",
+    ("either", False): "round",
+    ("keeper", True): "apply.injury bout damage.armour damage.auto damage.hits damage.post damage.ring damage.target "
+                      "damage.zero defence fatal.rule loss mythos npc recovery rejoin rest roll.bout run.verdict "
+                      "san.bout san.talent swap table table.mark typed.zero wake",
+    ("opener", True): "amnesia belief belief.luck campaign.leave conscious fatal.pick heal luck magic psychic "
+                      "psychic.amount psychic.hit psychic.pay push receipt reduce roll.effect san.add spend therapy "
+                      "therapy.month therapy.recorded tick tie",
+    ("opener", False): "heal.again join.offer personal personal.heal personal.luck san.roll sheet.characteristics "
+                       "sheet.finish sheet.method sheet.resources sheet.roll sheet.ruleset sheet.skill sheet.step "
+                       "sheet.undo_age spend tick undo",
+    ("opener_keeper", True): "campaign.end campaign.luck campaign.remove console join keeper.adjust keeper.change "
+                             "keeper.condition",
+}
 
 
 class Base(unittest.TestCase):
@@ -69,26 +90,76 @@ class CampaignSetupTests(Base):
         self.svc.set_assistant(KEEPER, cid, ASSIST, True)
         self.svc.invite(KEEPER, cid, BOB)
 
-        def audience(rule, opener=ALICE):
+        def audience(rule, opener=ALICE, campaign=None):
             with self.conn:
                 key = questions.ask(self.conn, "party", {"data": {"users": [ALICE, BOB]}}, rule,
-                                    campaign=None if rule == "rollers" else cid, channel=CH_A, user=opener)
+                                    campaign=campaign if rule == "rollers" else cid, channel=CH_A, user=opener)
             q = questions.get(self.conn, key)
+            questioned.append(q)
             return lambda: {u for u in (KEEPER, ASSIST, ALICE, BOB, EVE)
                             if questions.allowed(self.conn, q, u, CH_A)}
 
+        questioned = []
         primary = audience("opener_keeper", ASSIST)
         either = audience("either")
+        rollers_here = audience("rollers", campaign=cid)    # stored with a campaign: no seat rule, as before
         self.assertEqual(primary(), {ASSIST})
         self.assertEqual(either(), {ALICE, KEEPER, ASSIST})
         self.assertEqual(audience("keeper")(), {KEEPER, ASSIST})
         self.assertEqual(audience("member")(), {ALICE, KEEPER, ASSIST})
         self.assertEqual(audience("opener")(), {ALICE})
         self.assertEqual(audience("rollers")(), {ALICE, BOB})
+        self.assertEqual(rollers_here(), {ALICE, BOB})
         self.svc.set_assistant(KEEPER, cid, ASSIST, False)
         self.svc.leave(ALICE, cid)
         self.assertEqual(primary(), set())
         self.assertEqual(either(), {KEEPER})
+        self.assertEqual(rollers_here(), {ALICE, BOB})
+        # why not, to whom: a seat or a role lost is said only to the person the question names
+        opener_keeper, either_q = questioned[0], questioned[1]
+        why = {u: questions.refusal(self.conn, either_q, u, CH_A) for u in (ALICE, EVE)}
+        self.assertEqual(why, {ALICE: "left", EVE: "not_yours"})
+        self.assertEqual(questions.refusal(self.conn, opener_keeper, ASSIST, CH_A), "left")   # no longer in it at all
+        self.assertEqual(questions.refusal(self.conn, either_q, ALICE, CH_B), "wrong_channel")
+
+    def test_every_kind_on_the_replay_keeps_who_may_answer(self):
+        """Who may answer each question kind the replay reaches, frozen from the answers before the shared
+        audience check (engine/table/audience.py): the same people here, and nobody from another channel."""
+        cid = self.camp.id
+        self.seat(ALICE, self.ada)
+        self.svc.set_assistant(KEEPER, cid, ASSIST, True)
+        self.svc.invite(KEEPER, cid, BOB)
+        expected = {("opener", True): {ALICE}, ("either", True): {ALICE, KEEPER, ASSIST},
+                    ("keeper", True): {KEEPER, ASSIST}, ("opener_keeper", True): {KEEPER},
+                    ("opener", False): {ALICE}, ("either", False): {ALICE}}
+        for (rule, campaign), kinds in REPLAY_KINDS.items():
+            for kind in kinds.split():
+                with self.conn:
+                    key = questions.ask(self.conn, kind, {"data": {}}, rule, campaign=cid if campaign else None,
+                                        channel=CH_A, user=KEEPER if rule == "opener_keeper" else ALICE)
+                q = questions.get(self.conn, key)
+                who = {channel: {u for u in (KEEPER, ASSIST, ALICE, BOB, EVE)
+                                 if questions.allowed(self.conn, q, u, channel)} for channel in (CH_A, CH_B)}
+                self.assertEqual(who, {CH_A: expected[rule, campaign], CH_B: set()}, kind)
+
+    def test_others_and_named_on_a_made_up_record(self):
+        """The audiences no screen uses yet (a named defender): who may press, and why not, in and out of play."""
+        cid = self.camp.id
+        self.seat(ALICE, self.ada)
+        self.seat(BOB, self.bram)
+        played = audience.About(channel=CH_A, campaign=cid, actor=ALICE, people=(BOB,), in_play=True)
+        loose = audience.About(channel=CH_A, actor=ALICE, people=(EVE,))
+
+        def why(rule, about, channel=CH_A):
+            return {u: audience.refusal(self.conn, rule, about, u, channel=channel) for u in (KEEPER, ALICE, BOB, EVE)}
+        mine = "not_yours"
+        self.assertEqual(why("others", played), {KEEPER: None, ALICE: "starter", BOB: None, EVE: mine})
+        self.assertEqual(why("named", played), {KEEPER: mine, ALICE: mine, BOB: None, EVE: mine})
+        self.assertEqual(why("others", loose), {KEEPER: None, ALICE: "starter", BOB: None, EVE: None})
+        self.assertEqual(why("named", loose), {KEEPER: mine, ALICE: mine, BOB: mine, EVE: None})
+        self.assertEqual(set(why("named", played, CH_B).values()), {"wrong_channel"})
+        self.svc.leave(BOB, cid)
+        self.assertEqual(why("named", played)[BOB], "left")      # told the seat is what fails, alone
 
     def test_create_defaults(self):
         camp, member = self.svc.get(KEEPER, self.camp.id)

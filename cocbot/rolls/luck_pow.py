@@ -4,7 +4,7 @@ from __future__ import annotations
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import LUCK_POW_GAIN as GAIN
 from cocbot.campaigns import concealed, standing
-from cocbot.campaigns.membership import Forbidden, KEEPER_ROLES
+from cocbot.campaigns.membership import Forbidden
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.characters.service import InvestigatorService
@@ -16,6 +16,7 @@ from engine.rolling import dice
 from cocbot.mechanics import generation
 from engine.storage.one_tx import one_tx
 from cocbot.rolls.service import RollService
+from engine.table import audience
 
 
 def eligible(roll):
@@ -54,7 +55,7 @@ def improve(conn, actor, roll_id, request_id):
         if hidden and not tx.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
                                      (ek.CONCEALED_POST, roll.id)).fetchone():
             owner = False
-        if not owner and (cid is None or svc.role_of(cid, actor) not in KEEPER_ROLES):
+        if not owner and (cid is None or not audience.is_gm(svc.conn, cid, actor)):
             raise Forbidden(Msg("fx18v_pow_who"))
         # A personal check can only be used by its owner. Like a sheet edit, its gain belongs in
         # the investigator's own active campaign history, never another campaign hosting the post.

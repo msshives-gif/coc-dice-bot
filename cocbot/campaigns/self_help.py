@@ -31,13 +31,14 @@ from cocbot.event_kinds import (
     SELF_HELP_SKIPPED as SKIPPED,
 )
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns.membership import KEEPER_ROLES, Forbidden
+from cocbot.campaigns.membership import Forbidden
 from cocbot.campaigns.service import CampaignService
 from engine.errors import InvalidState, NotFound
 from engine.text.i18n import Msg
 from cocbot.rulesets import PULP
 from cocbot.characters.sheet_values import load
 from cocbot.db import repo_investigators as repo
+from engine.table import audience
 
 KINDS = (DONE, FAILED, SKIPPED)
 
@@ -129,7 +130,7 @@ def self_help(conn: sqlite3.Connection, actor_id: object, campaign_id: int, inve
             raise InvalidState(Msg("fx13k_ended", campaign=camp.name))
         if camp is None or p is None or p.status != "active":
             raise NotFound(Msg("not_in_campaign"))
-        if str(actor_id) != str(p.user_id) and svc.role_of(campaign_id, actor_id) not in KEEPER_ROLES:
+        if str(actor_id) != str(p.user_id) and not audience.is_gm(svc.conn, campaign_id, actor_id):
             raise Forbidden(Msg("sw_k_sh_not_yours"))
         inv = repo.get(conn, int(investigator_id))
         phase = phase_event(conn, campaign_id)

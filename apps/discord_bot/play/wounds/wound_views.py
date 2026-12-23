@@ -110,10 +110,10 @@ class MajorConView(PlayFollowupView):
         h = _held(self.ctx.db_path, self.campaign_id, self.investigator_id)
         why = hit_gone(self.ctx.db_path, self.campaign_id, self.investigator_id, self.hit_event, h)
         if why is not None:
-            await replies.private(interaction, render(why, self.ctx.lang, name=self.name))
+            await replies.reply_error(interaction, InvalidState(Msg(why, name=self.name)), self.ctx.db_path)
             return False
         if not con_due(h) or not _above_zero(self.ctx.db_path, self.campaign_id, self.investigator_id):
-            await replies.private(interaction, render("s3_con_not_due", self.ctx.lang, name=self.name))
+            await replies.reply_error(interaction, InvalidState(Msg("s3_con_not_due", name=self.name)), self.ctx.db_path)
             return False
         box: dict = {}
 
@@ -237,7 +237,7 @@ async def std_dying_con(view, interaction: discord.Interaction) -> bool:
     Keeper may press it for the player): StdDyingView's button, and a Pulp dying post's Roll CON once
     the campaign plays standard 7e, which a plain /check CON is read as too (after_check). False: refused, said."""
     if S.DYING not in _held(view.ctx.db_path, view.campaign_id, view.investigator_id):
-        await replies.private(interaction, render("s1_not_dying", view.ctx.lang, name=view.name))
+        await replies.reply_error(interaction, InvalidState(Msg("s1_not_dying", name=view.name)), view.ctx.db_path)
         return False
     if await drop_stale(interaction, view):
         return True                                     # Dying no longer fitted; nothing rolled
@@ -264,7 +264,7 @@ class StabilisedView(PlayFollowupView):
 
     async def _con(self, interaction: discord.Interaction) -> bool:
         if S.STABILISED not in _held(self.ctx.db_path, self.campaign_id, self.investigator_id):
-            await replies.private(interaction, render("s3_not_stabilised", self.ctx.lang, name=self.name))
+            await replies.reply_error(interaction, InvalidState(Msg("s3_not_stabilised", name=self.name)), self.ctx.db_path)
             return False
         if await drop_stale(interaction, self):
             return True                                 # Stabilised no longer fitted; nothing rolled

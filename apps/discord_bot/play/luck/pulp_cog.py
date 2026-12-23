@@ -22,7 +22,6 @@ from discord.ext import commands
 from apps.discord_bot.play.luck.pulp_views import rng, start_spend
 from apps.discord_bot.play.sanity.insane_talent_draw import draw_insane_talent
 from apps.discord_bot.posts.panels import Ctx, ctx_for
-from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
@@ -47,6 +46,7 @@ from cocbot.campaigns.standing import require
 from cocbot import weapon_list as WL
 from cocbot.campaigns.modern import weapons_on
 from apps.discord_bot.play.sanity.table_targets import resolve_target, no_pulp_talents, target_choices
+from engine.table import audience
 
 TABLE_CHOICES = [
     app_commands.Choice(name="Bout of madness (real time)", value="bout_real_time"),
@@ -525,7 +525,7 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 svc = CampaignService(conn)
                 camp = svc.campaign_for_channel(ctx.channel_id)
                 if camp and weapons_on(conn, camp.id) and (svc.context(ctx.owner_id, ctx.channel_id)
-                        or svc.role_of(camp.id, ctx.owner_id) in KEEPER_ROLES):
+                        or audience.is_gm(svc.conn, camp.id, ctx.owner_id)):
                     text += "\n" + render("fx17b2_modern_ref", ctx.lang)
                     for lang in (("en", "zh") if ctx.lang == "both" else (ctx.lang,)):
                         text += "\n" + " · ".join(w[lang] for w in WL.weapons() if w["era"] == "modern")

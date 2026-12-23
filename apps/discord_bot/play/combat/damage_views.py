@@ -15,9 +15,9 @@ from apps.discord_bot.play.combat.damage_text import weapon_label, damage_text, 
 from cocbot import combat as C
 from cocbot.combat_damage import NPC_KEY, STRAY_KEY, _check_npc, _number_roll, _pick, damage_choices, roll_damage
 from cocbot.rolls.outcome import outcome
-from engine.errors import CharacterError, NotFound
+from engine.errors import CharacterError, InvalidState, NotFound
 from engine.storage.connection import get_conn
-from engine.text.i18n import label, render
+from engine.text.i18n import Msg, label, render
 from cocbot.pulp.runs import set_stray
 from cocbot.rolls.service import RollService
 from cocbot.rolls.improvement import offer
@@ -104,7 +104,7 @@ class BonusModal(QuestionModal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         text = str(self.bonus.value or "").strip()
         if text and C.db_terms(text, "full") is None:
-            await replies.private(interaction, f"⚠️ {render('b15w_db_bad', self.lang, text=text[:20])}")
+            await replies.reply_error(interaction, InvalidState(Msg("b15w_db_bad", text=text[:20])), self.parent.db_path)
             return
         await press_damage(self.parent, interaction, self.key, bonus=text, question=self)
 

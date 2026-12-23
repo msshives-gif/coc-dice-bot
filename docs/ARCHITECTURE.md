@@ -102,7 +102,9 @@ The description supplies the following inputs to shared tools.
 - The shared schema includes `user_preferences`. Without that schema a separate
   installation uses the Discord locale and can't save language choices.
 - Set `Game.campaign_gm_role` to enable campaign links and role lookup. The engine
-  reads `campaign_links`, `campaign_records` and `campaign_people`. Games without
+  reads `campaign_links`, `campaign_records` and `campaign_people`. `Game.gm_roles` names the stored roles
+  that count as the audience `gm` of `engine/table/audience.py` (Call of Cthulhu: Keeper and assistant). Start-up
+  stops on a `gm_roles` name missing from `roles`, and on a non-empty `gm_roles` without `campaign_gm_role`. Games without
   this setting use the interaction channel, including in threads. In a scoped
   campaign action the runner supplies the actor's active role through `Call.authority`
   (otherwise `anyone`). The game checks rights in its own refusal order.

@@ -689,7 +689,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIn("**Erin** may spend **4 Luck**", offer["content"])
         refused = play.it(ALICE, TABLE)
         self.arun(offer["view"].luck_button.callback(refused))
-        self.assertIn("Only the roller of the side", play.text_of(refused.response.calls[0]))
+        self.assertIn("This belongs to someone else", play.text_of(refused.response.calls[0]))
         tick = next(iter(answer.followup.calls[0][1]["view"].buttons.values()))     # Ada ticks Brawl as the winner
         self.arun(tick.callback(play.it(ALICE, TABLE, message=Message())))
         from cocbot.pulp.service import PulpService                 # Ada pays Heavy Hitter for the hit

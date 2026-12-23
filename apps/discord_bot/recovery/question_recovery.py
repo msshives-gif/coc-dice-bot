@@ -31,6 +31,7 @@ from cocbot.rolls.opposed import answered
 from cocbot.campaigns.standing import may_roll_damage
 from cocbot import combat
 from engine.errors import CharacterError
+from engine.text import refusals
 from cocbot.campaigns.party import Row, Readout
 from cocbot.campaigns.roster import Condition
 from cocbot.campaigns.service import CampaignService
@@ -78,8 +79,8 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             keys = [int(parts[1])]
             linked = store.get(conn, keys[0])
             if linked and linked["kind"] == "rejoin" and linked["channel_id"] == str(channel):
-                if not store.allowed(conn, linked, user, channel):
-                    return None, render("nt_keeper_only", lang)
+                if why := store.refusal(conn, linked, user, channel):
+                    return None, refusals.text(why, lang, store.rule_of(linked))
                 if linked["status"] != "open":
                     code = {"rejoin": "rejoin_closed", "expired": "rejoin_expired"}.get(linked["answer"], "nb_used")
                     if linked["status"] == "stale" and code == "nb_used":
@@ -306,6 +307,8 @@ def resume(db, q, lang, callback):
         try:
             with get_conn(db) as conn:
                 current = store.get(conn, q["question_id"])
+                if current is None:             # the row is gone since Resume was drawn
+                    return await replies.refuse(it, "gone", db)
                 if current["status"] != "open" or not store.allowed(conn, current, it.user.id, it.channel_id):
                     raise InvalidState(Msg("nb_used"))
                 store.check(conn, current)

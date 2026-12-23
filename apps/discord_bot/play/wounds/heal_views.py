@@ -71,7 +71,7 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
         roll = RollService(conn)._get(parent.roll_id)
     why = hero_refusal(parent.db_path, interaction, roll)
     if why is not None:
-        await replies.private(interaction, f"⚠️ {render(why, lang)}")
+        await replies.reply_error(interaction, InvalidState(why), parent.db_path)
         return
     roll = heal_roll(roll)                      # the healing skill's own result and level
     if roll is None or not outcome(roll).passed:

@@ -20,6 +20,7 @@ from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
 from cocbot.ui.keeper_text import rules_summary
 from cocbot.ui.sheet_changes import net_changes
+from engine.table import audience
 
 FILE_BYTES = 12 * 1024
 READER_LIMIT = 200
@@ -54,7 +55,7 @@ def _visibility(conn, roll, user, cid, keeper=False):
         # at publication, even if the link changed again within the same millisecond.
         if campaign == cid and _posted_here(conn, roll, cid):
             return "posted"
-        if roll.user_id == user or (campaign == cid and CampaignService(conn).role_of(cid, user) in KEEPER_ROLES):
+        if roll.user_id == user or (campaign == cid and audience.is_gm(conn, cid, user)):
             return "concealed"
     elif roll.user_id == user or (cid and roll.campaign_id == cid and may_roll_damage(conn, roll, user)):
         return "hidden"
@@ -110,7 +111,7 @@ def collect(conn, channel, campaign, inv, rules, user, open_questions, announcem
                               (cid,)))
     role = roles.get(user, "outsider" if campaign else "personal")
     catalogue = set(keeper_talents.catalogue())
-    keeper = bool(cid) and svc.role_of(cid, user) in KEEPER_ROLES
+    keeper = bool(cid) and audience.is_gm(conn, cid, user)
     history = []
     if role in KEEPER_ROLES:
         for event in svc.history(user, cid):

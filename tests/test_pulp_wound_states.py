@@ -22,6 +22,10 @@ class PulpWoundStatesTests(rs.KeeperAdjustBase):
         self.assertIn("Condition — → Dying, Condition — → Unconscious", play.text_of(call))
         view = call[2]["view"]
         self.assertEqual([b.label for b in view.children], ["Roll CON (dying)", "Avoid death (all Luck)"])
+        for who in (ERIN, KEEPER):          # Avoid death is the player's alone: a Keeper is refused too, and told so
+            i = play.it(who, TABLE, message=Message())
+            self.arun(view.avoid_button.callback(i))
+            self.assertEqual(play.text_of(i.response.calls[0]), "⚠️ Only Ada’s player can use this.")
         play.feed(0, 3)                                         # CON 55: 30 holds on
         i = play.it(ALICE, TABLE, message=Message())
         self.arun(view.con_button.callback(i))
