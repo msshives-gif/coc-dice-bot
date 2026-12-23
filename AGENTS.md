@@ -15,6 +15,10 @@ fix rounds): `docs/audit/`.
   what is its own. A second copy of a shared basic inside a game is a defect to remove, not a
   pattern to follow.
 - **`engine/` uses generic tabletop words** and assumes no game's dice, numbers or terms.
+- **One feel for every screen**, so a player or a GM can predict a control in any game. A control
+  the thing has but that cannot be used right now is shown greyed. A control this kind of thing
+  never has is not shown. A two-way switch shows only the side that applies. A refusal is private
+  and says who can act. A screen that does otherwise is a defect.
 - **Do not drift from this silently.** If you see a better way forward than what is written here,
   raise it explicitly with whoever dispatched you or with the owner, and wait for the answer. Do
   not build the deviation first.
@@ -28,7 +32,8 @@ fix rounds): `docs/audit/`.
   suggested traits) may be copied. Prose and rules text may not.
 - **Rules come from the book.** Before a rule is coded, documented or put in a brief, confirm it in
   the rulebook text itself and cite the page. An earlier summary, survey, note or another agent's
-  reading is a pointer to where to look, never the source.
+  reading is a pointer to where to look, never the source. Before a rules question goes to the
+  owner as open, check the publisher's errata and FAQ too, and say what was checked.
 - **Migrations.** Keep `data/sql/001_coc.sql` and every released migration unchanged. The first
   filename identifies the game. Reserve 002 through 099 for `engine/schema/` and use 100 and up
   for new game migrations. Never reuse `001_core_schema.sql`, which identifies the old database.
