@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, replace
 from typing import Literal, Protocol
 
 from engine.rolling.dice import listen, roll_dice
-from engine.storage import campaigns
+from engine.storage import campaigns, questions
 from engine.storage.connection import PathLike, get_conn, using_connection
 from engine.storage.one_tx import Shared, one_tx
 from engine.table import contracts, results
@@ -413,12 +413,8 @@ def _close_question(tx, request, scope, result, before):
             or result != Outcome("refused", why=result.why, close_question=result.close_question)
             or result.close_question != scope.question or tx.total_changes != before):
         raise JournalError("Unexpected write on refusal")
-    mark = tx.execute("""
-        UPDATE questions SET status='stale', answered_by=?, answer=?,
-            ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-        WHERE question_id=? AND status='open'
-    """, (request.actor, result.why, scope.question))
-    if mark.rowcount != 1 or tx.total_changes != before + 1:
+    if (not questions.finish(tx, scope.question, "stale", request.actor, result.why)
+            or tx.total_changes != before + 1):
         raise JournalError("Expected one open question")
 
 

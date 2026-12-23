@@ -21,12 +21,11 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   adds cogs, registers free commands and syncs globally. Only after a successful upload does it
   clear legacy commands in `DISCORD_GUILD_ID`, if set. A view built with `timeout=None` (`apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView`) lasts only as long as
   the process.
-- **Plain buttons.** A button that is not a stored question, and is not one of the id-carrying buttons listed
-  under "A press on a dead control", does nothing after a restart. Pressing one sends the presser a private
+- **Plain buttons.** When none of the recovery cases under "A press on a dead control" applies,
+  pressing a button after a restart sends the presser a private
   line: "The bot restarted. Keep the original result, don't reroll." plus a hint. The hint is `/rolls roll:<n>`
-  when the post carries a roll footer (or a `roll:<n>:` custom id); the command that reopens the screen when
-  the post is an old sheet, editor or delete confirmation (`apps/discord_bot/recovery/screen_recovery.py::legacy_hint`);
-  and otherwise the general line to use `/rolls roll:<number>` or ask the Keeper. A Keeper or assistant of the
+  when the post carries a roll footer or a `roll:<n>:` custom id. Otherwise it suggests using
+  `/rolls roll:<number>` or asking the Keeper. A Keeper or assistant of the
   channel's campaign gets no roll hint, only the pointer to **Waiting on you** in `/keeper panel`. The bot
   takes the buttons off the post (`edit_message(view=None)`) only when the post is private or the pressed
   button is its only control still enabled: a shared public post keeps its other decisions.
@@ -73,7 +72,7 @@ limits are ages read from the database.
 | Weapon pick, Reload and shotgun questions (memory only) | 10 minutes | `apps/discord_bot/play/combat/weapon_pick_views.py::PICK_WINDOW`, `apps/discord_bot/play/combat/ammo_views.py::WINDOW` |
 | Private panels and their forms | 15 minutes (a Discord interaction token's life) | `apps/discord_bot/posts/panels.py::PANEL_TIMEOUT` |
 | A development phase's post | 12 hours | `apps/discord_bot/play/rolls/improvement_views.py::DEVELOPMENT_WINDOW_SECONDS` |
-| A stored question left open | 60 days, then marked `stale` with answer `expired` | `cocbot/campaigns/questions.py::expire`, run in `on_ready` |
+| A stored question left open | 60 days, then marked `stale` with answer `expired` | `cocbot/db/question_records.py::expire`, run in `on_ready` |
 | Delivered sheet-change rows | deleted after 30 days; pending rows never | `engine/storage/requests.py::prune` |
 
 The Keeper's talent pick request (`apps/discord_bot/play/rolls/keeper_pick_views.py::KeeperPickView`) keeps its own 30-minute
@@ -88,7 +87,8 @@ During the initial switch the [copier](release.md) marks open questions `stale` 
 answer `new database` and pending notices `offline` in the same transaction as the
 generation change. An ordinary restart leaves those decisions alone.
 
-Each stored question occupies one row of `questions` in `data/sql/001_coc.sql`.
+Each stored question occupies one row of `question_records` in `engine/schema/015_questions.sql`.
+Game readers use the `questions` view in `data/sql/104_coc_questions.sql`.
 
 - `kind`: what is asked (the table below). The names are stored and frozen: see [stored names](stored-names.md).
 - `snapshot`: JSON with `data` (everything needed to draw the control again), `prompt` (the text shown with it),
@@ -103,9 +103,9 @@ Each stored question occupies one row of `questions` in `data/sql/001_coc.sql`.
   `bout_id`), `channel_id`, `message_id`, `user_id`.
 - `status`: `open`, `answered`, `stale` (the subject changed, or expired) or `withdrawn` (replaced or closed).
 
-The rules side is `cocbot/campaigns/questions.py`, and only it decides whether a question can be answered.
-`cocbot/campaigns/questions.py::ask` is the only `INSERT INTO questions`, and only
-`apps/discord_bot/posts/questions.py::Question.ask` calls it. The Discord question bases live in `apps/discord_bot/posts/questions.py`.
+`cocbot/campaigns/questions.py` checks the audience and the subject. It uses
+`cocbot/db/question_records.py` to map links and select related rows. The engine serializes
+answers and records the outcome in `engine/storage/questions.py`.
 
 - `apps/discord_bot/posts/questions.py::Question.ask` stores the row (or, while a copy is being rebuilt, reuses the
   existing one) and tags every control's custom id as `question:<question_id>:<suffix>`
@@ -229,6 +229,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `table` | apply a Pulp table result to a hero | keeper, or opener outside a campaign | `apps/discord_bot/play/sanity/table_views.py::TableResultView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
 | `table.mark` | add a table result as a condition | keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableResultView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
 | `table.hit` | the hit decision that applying a table result raises | either, keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableResultView` | `apps/discord_bot/play/sanity/table_views.py::restore_table`, then its hit offer |
+| `san.talent` | identify the offer when the loss has no Mythos question | keeper | `apps/discord_bot/play/sanity/sanity_day_views.py` | `apps/discord_bot/recovery/talent_recovery.py::recover_talent` |
 | `san.add` | add the insane talent an insanity offers | opener | `apps/discord_bot/play/sanity/insane_talent_draw.py::insane_talent_view` | `apps/discord_bot/play/sanity/insane_talent_draw.py::restore_insane_talent` |
 | `party` | one prompted player's roll on a party prompt | either | `apps/discord_bot/keeper/party_prompts.py::PromptView` | `apps/discord_bot/keeper/party_prompts.py::PromptView` or `apps/discord_bot/keeper/party_prompts.py::AwardPromptView` |
 | `develop` | roll a participant's improvements | either | `apps/discord_bot/play/rolls/improvement_views.py::DevelopmentView` | the same class |
@@ -270,23 +271,26 @@ roll itself.
    The interaction then carries the bare ID, while components on messages keep the stamp.
 3. Call of Cthulhu declares neither shared screen operation, so a miss goes directly to
    its own handler. `apps/discord_bot/recovery/dead_buttons.py::reply` runs as its own task.
-   For a random bare id (no colon), `apps/discord_bot/recovery/dead_buttons.py::_legacy_id` maps it
-   to the id it would carry now, from its label and the post (the roll footer, a question on that message, the
-   printed roll numbers of a comparison), never from who pressed it. `reply` then calls
+   The generation stamp also covers the random 32-character ids discord.py assigns to controls
+   without an explicit id. These reach the same handler after a restart. The handler calls
    `apps/discord_bot/recovery/question_recovery.py::recover` with the id, which recognises three patterns:
    - `question:<question_id>:<suffix>`: a stored question, rebuilt as below.
    - `san.reduce:<roll>:<event>`: Reduce with Luck on a posted Sanity loss, rebuilt from the loss record by
      `apps/discord_bot/recovery/play_control_recovery.py::recover_reduction`. The loss itself is the offer; only confirming
      the price is a question (`reduce`).
    - `san.talent:<event>:<roll or 0>`: the insane-talent button on a loss post, rebuilt by
-     `apps/discord_bot/recovery/talent_recovery.py::recover_talent` from the `mythos` question of that event.
+     `apps/discord_bot/recovery/talent_recovery.py::recover_talent` from its `mythos` or `san.talent` row.
 4. `reply` reads the other ids itself:
    - `set.luck:<roll>` (the shooter's Spend Luck on a set of shots) and `san.resilient:<roll>:<event>:<suffix>`
      (the Resilient form of Reduce with Luck) go to `apps/discord_bot/recovery/play_control_recovery.py::recover_table_control`.
      It gives the shooter a private copy of the damage post with Spend Luck
-     (`apps/discord_bot/play/combat/combat_luck_views.py::recover_set_luck`), or Reduce with Luck again. It also knows the
-     old random-id Spend Luck, Reduce and insane-talent buttons by their labels. For Add it checks
-     the sparkle emoji, then `apps/discord_bot/recovery/talent_recovery.py::legacy_add` checks the post.
+     (`apps/discord_bot/play/combat/combat_luck_views.py::recover_set_luck`), or Reduce with Luck again.
+   - A Sanity loss button can still have a random id. Match the pressed component and
+     its loss label, then use the roll footer and check the roll, channel and audience.
+   - A free insane-talent draw can have a public ✨ **Add** button with a random id.
+     `apps/discord_bot/recovery/talent_recovery.py::legacy_add` checks the result, named participant,
+     channel and earlier Mythos post. Undoing a removal can restore the original insanity.
+     A matching offer uses its one `san.add` receipt. Recovery and refusals leave the post intact.
    - `concealed:<roll>`: **Post it** on a Keeper's concealed check not yet posted, rebuilt for the Keeper who
      rolled it, in the original channel, by `apps/discord_bot/keeper/sheet_and_check.py::recover_post`. Two copies pressed
      together publish once.
@@ -294,13 +298,14 @@ roll itself.
      roll: `apps/discord_bot/recovery/opposed_recovery.py::recover_control` gives the presser a private copy of only the
      action pressed: the answer button, their own side's Luck, or the winner's **Roll damage**. A
      `fight_back:<contest>:<suffix>` weapon picker is not rebuilt; the reply names the roll to reopen.
+     An ordinary private weapon menu has no contest id. It can suggest open contests in that channel.
    - `screen:<screen>:<channel>:<investigator>:<detail>:<suffix>`: navigation on a creation step, the sheet
      editor and its pages, the investigator list, the Console, History or a party prompt (see "Screens" below).
 5. The answer is always private. For a stored question, a `san.*` id or an opposed id, the post's buttons are
    left as they are and the reply carries the fresh control with "Recovered after restart or timeout.", or a
    line saying why the offer no longer stands. When nothing can be recovered (the question is closed, or the
    presser may not answer it), the reply is the plain restart text, or for an opposed id a line that the action
-   is no longer open to the presser. For anything else, the buttons are taken off the post first unless it is
+   is no longer open to the presser. Outside the recovery cases above, the buttons are taken off the post first unless it is
    a shared public post, as described under "What does not survive". A Keeper's reply ends with the pointer to
    **Waiting on you**.
 
@@ -412,7 +417,7 @@ remain possible after the roller leaves.
 `engine/discord/announcer.py::run` posts the change with the interaction's reply.
 [Writes](writes.md) covers how rows are written. For a restart what matters is that a change whose post never
 went out stays `pending`. `engine/discord/bot.py::GameBot.on_ready` first marks open questions older than 60
-days stale (`cocbot/campaigns/questions.py::expire`), then runs `engine/discord/announcer.py::sweep`. The
+days stale (`cocbot/db/question_records.py::expire`), then runs `engine/discord/announcer.py::sweep`. The
 sweep deletes delivered rows older than 30 days (`engine/storage/requests.py::prune`) and posts every pending
 batch to its channel with a late label. Each later interaction, except `/report`, also sweeps the pending rows
 of its own channel. A crash between Discord accepting a message and the row being marked delivered can repeat

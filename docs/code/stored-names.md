@@ -57,7 +57,7 @@ Each family says where the name is written, where it is read, one example, and w
   `cocbot/combat.py::before_picks` uses it for older rolls. Fresh files have no cutoff row.
 - `scripts/copy_coc.py` closes open `questions` with `status` set to `stale` and `answer` set
   to `new database`. It changes pending `sheet_outbox.delivery` to `offline`. Preserve the
-  `sqlite_sequence` entries, including those for `questions`, `sheet_outbox` and `bug_reports`.
+  `sqlite_sequence` entries, including those for `question_records` (previously `questions`), `sheet_outbox` and `bug_reports`.
 
 ### Database generations
 
@@ -369,6 +369,14 @@ See `engine/schema/014_history.sql` and `data/sql/103_history.sql`.
 
 ### Question kinds and their snapshots (`questions`)
 
+`engine/schema/015_questions.sql` stores decisions in `question_records`. The read-only
+`questions` view in `data/sql/104_coc_questions.sql` exposes `character_id`, `test_id`,
+`object_id` and `episode_id` as `investigator_id`, `roll_id`, `damage_id` and `bout_id`.
+All other column names stay the same. The indexes are `questions_test`, `questions_object`
+and `questions_channel`. Keep the `question_id` counter even when the last row has gone.
+Links can outlive their subjects. An answered `damage.post` can matter after an undo,
+`san.add` records a draw permanently and a table result may exist only in its snapshot.
+
 A stored question is a decision posted with buttons that must still work after a restart (see
 [restart](restart.md)).
 
@@ -381,7 +389,7 @@ A stored question is a decision posted with buttons that must still work after a
   kind, often with `startswith("con.")`, `"sheet."`, `"keeper."`, `"damage."`, `"fatal"`, `"heal"`, so a renamed
   prefix silently changes the routing. `cocbot/ui/keeper_text.py::waiting_text` renders `"wl_" + kind` with dots
   turned into underscores, unguarded: a kind with no `wl_` key crashes the Keeper Console waiting list while such a
-  question is open. Open questions expire after 60 days (`cocbot/campaigns/questions.py::expire`).
+  question is open. Open questions expire after 60 days (`cocbot/db/question_records.py::expire`).
 - **Other columns:** `audience` (`opener`, `opener_keeper`, `keeper`, `either`, `member`, `rollers`; read by
   `cocbot/campaigns/questions.py::allowed`, where an unknown value falls to the owner-only branch); `status` CHECK
   (`open`, `answered`, `stale`, `withdrawn`); `answer` values read back: `applied`, `expired`, `next:<question id>`
@@ -481,8 +489,7 @@ Keep these bare formats readable throughout the generation.
 In a `screen:` id the screen names (`list`, `view`, `edit`, `create`, `delete`, the creation steps, `console`,
 `history`, `keeper_sheet`, `party`, `prompt` and the others passed to `tag`) and the form of `<detail>` are
 stored too: `recover` dispatches on them. Every other component has the random id discord.py gives it.
-`questions.message_id` is used for jump links and to identify the controls of an old post whose buttons carry
-no prefix (`apps/discord_bot/recovery/dead_buttons.py::_legacy_id`).
+`questions.message_id` identifies the post for jump links and updates.
 
 ### Posted text read back
 
@@ -490,13 +497,12 @@ no prefix (`apps/discord_bot/recovery/dead_buttons.py::_legacy_id`).
 English or Chinese text of `b16p1_w_roll_no` (`Roll #<id>` / `检定 #<id>`). Rewording that key breaks the hint for
 old posts; it only drives a hint, never permission.
 
-An old post whose buttons carry random ids is recognised by its posted text: the pressed button's label
-(`ks_btn_post`, `b16s_btn_talent`, `rs3_btn_reduce`, `b15l_btn_set_luck`, `po_button`, `luck_button`,
-`b15l_btn_side_luck`, the opposed **Roll damage** label), a menu's placeholder (`b15w_pick_ph`, `b15w_list_ph`),
-and lines of the post or its embed (`po_header`, `rs3_head`, `delete_confirm`, sheet and editor titles and
-footers), in `_legacy_id`, `apps/discord_bot/recovery/play_control_recovery.py::_old_control`,
-`apps/discord_bot/recovery/screen_recovery.py::legacy_hint` and `apps/discord_bot/recovery/opposed_recovery.py::legacy_control`.
-Rewording one of those keys stops the bot recognising posts made before the ids, in every language.
+A current Sanity roll can still carry a plain loss button. Recovery matches its id on
+the post and checks the label (`rs3_btn_loss` or `tr2_loss_receipt`) and roll footer.
+An ordinary private weapon menu also uses a random id. Its placeholder
+(`b15w_pick_ph` or `b15w_list_ph`) can prompt a list of contests the player could answer.
+For a free insane-talent draw, recovery matches the clicked public ✨ button by its random id
+and requires a label. It reads the result from `pp_table_head` and the participant from `nt_about`.
 
 ### Text keys in stored rows
 

@@ -253,7 +253,7 @@ def detail_line(db_path: str, roll_id: int, lang: str) -> Optional[str]:
         if p is not None:
             return cost_line(p, lang)
         question = conn.execute("SELECT user_id, campaign_id, investigator_id FROM questions "
-                                "WHERE roll_id=? AND kind='psychic.pay' AND status='open' LIMIT 1",
+                                "WHERE roll_id=? AND kind='psychic.pay' AND status='open' ORDER BY channel_id, question_id LIMIT 1",
                                 (roll_id,)).fetchone()
         if question and not dead(conn, question["campaign_id"], question["investigator_id"]):
             try:

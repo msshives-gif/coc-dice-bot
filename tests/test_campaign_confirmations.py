@@ -311,7 +311,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         ask = play.it(KEEPER, TABLE)
         self.arun(confirm_remove(ask, ctx, self.svc._campaign(self.cid), SimpleNamespace(id=ALICE), None))
         # A confirmation saved before revisions were recorded had no active participant.
-        self.reader.execute("UPDATE questions SET snapshot=json_set(snapshot,'$.roster',json('[]')) "
+        self.reader.execute("UPDATE question_records SET snapshot=json_set(snapshot,'$.roster',json('[]')) "
                             "WHERE kind='campaign.remove'")
         self.reader.commit()
         self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(play.it(KEEPER, TABLE)))

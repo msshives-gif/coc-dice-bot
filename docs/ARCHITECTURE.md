@@ -686,8 +686,11 @@ maximum changes. Use `cocbot/ui/quick_adjust_text.py` for the hit lines.
 
 ### Questions awaiting an answer
 
-Only `cocbot/campaigns/questions.py` decides whether a stored question can be
-answered and records its disposition. Use `QuestionView`,
+`engine/storage/questions.py` owns the stored row, the lock, the check that the decision
+is still open and the single answer. A refused press can close its own stale question
+only if it made no other changes. `cocbot/campaigns/questions.py` decides who may
+answer and whether the subject still stands. `cocbot/db/question_records.py` maps the
+links and selects related questions. Use `QuestionView`,
 `QuestionModal` or a `Decision` for independent controls on a shared post
 in `apps/discord_bot/posts/questions.py`. Register the subject, audience and values
 shown with `ask`. Declare `premises` for facts that must hold, `sets` for absolute

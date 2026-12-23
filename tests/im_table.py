@@ -51,7 +51,7 @@ check_orphan_upgrade(unittest.TestCase(), "INSERT INTO im_sheets(character_id,fa
 with get_conn() as db:
     assert bootstrap(db) == ["001_im_sheet.sql", "002_preferences.sql", "010_journal.sql",
                              "011_control_generation.sql", "012_active_characters.sql", "013_campaigns.sql",
-                             "014_history.sql"]
+                             "014_history.sql", "015_questions.sql"]
     assert bootstrap(db) == []
     assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='investigators'").fetchone()
 with get_conn(root / "other.db") as db:

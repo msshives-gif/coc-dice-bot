@@ -25,7 +25,8 @@ FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 EXCEPTIONS = {n for n, t in vars(builtins).items() if isinstance(t, type) and issubclass(t, Exception)}
 EVENT_WRITERS = {"_log": 2, "log_sheet_change": 4, "_leave": 3}
 WRITE = re.compile(r'\b(INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE)\s+["\x60\[]?(\w+|\{\})', re.I)
-SQL_WRITERS = {"questions": {"cocbot/campaigns/questions.py"},
+SQL_WRITERS = {"question_records": {"engine/storage/questions.py"},
+               "questions": {"cocbot/campaigns/questions.py"},
                "pulp_events": {"cocbot/pulp/service.py", "cocbot/combat_attacks.py"},
                "roll_events": {"cocbot/rolls/service.py", "cocbot/rolls/opposed.py"},
                "events": {"engine/storage/history.py", "engine/table/journal.py"},
@@ -269,7 +270,7 @@ class Inventory:
         if fn == "ask" and not isinstance(value, (ast.Constant, ast.IfExp)):
             if owner in HELPERS and ast.unparse(value) in ("kind", "'damage.' + kind", "'campaign.' + kind"):
                 return
-            if stem == "questions" and owner == "ask" and name(value) == "kind":
+            if stem in ("questions", "question_records") and owner == "ask" and name(value) == "kind":
                 return
             if stem == "question_recovery" and ast.unparse(value) in ("kind", "q['kind']"):
                 return  # a saved kind read back

@@ -16,7 +16,8 @@ def shifted_fixture(seed, uniform_width):
         tables = dict(db.execute("SELECT name,sql FROM sqlite_master WHERE type='table' ORDER BY name"))
         # Ordinary rowid allocators lack a sequence. Recreate only these empty
         # tables and their indexes before seeding, keeping all constraints.
-        for table in ("questions", "bug_reports", "sheet_outbox"):
+        decisions = "question_records" if "question_records" in tables else "questions"
+        for table in (decisions, "bug_reports", "sheet_outbox"):
             if "AUTOINCREMENT" in tables[table].upper():
                 continue
             if db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone():

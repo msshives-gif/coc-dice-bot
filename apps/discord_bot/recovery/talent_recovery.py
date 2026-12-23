@@ -79,32 +79,17 @@ async def spent_controls(message, button):
         await reply(it.client, it)
 
     for item in view.children:
-        if controls.bare(item.custom_id or "") == controls.bare(getattr(button, "original_custom_id", button.custom_id)):
+        if controls.bare(item.custom_id or "") == controls.bare(button.custom_id):
             item.disabled = True
         else:
             item.callback = recover
     return dict(view=view)
 
 
-def legacy_talent(conn, db_path, interaction, lang):
-    message, channel = interaction.message, interaction.channel_id
-    row = conn.execute("SELECT event_id FROM questions WHERE kind='mythos' AND channel_id=? AND message_id=?",
-                       (str(channel), message.id)).fetchone()
-    if not row:
-        return None, None
-    event = row[0]
-    view, line = recover_talent(conn, db_path, interaction.user.id, channel, lang, event, onset_roll(conn, event))
-    if view:
-        if held := legacy_award(conn, event):
-            return None, render("talent_already_held", lang, key=held)
-        view.buttons.talent_button.original_custom_id = interaction.data["custom_id"]
-    return view, line
-
-
 def recover_talent(conn, db_path, user, channel, lang, event, roll):
     """The optional roll shares the insanity's audience and channel, independently of the Mythos answer."""
     row = conn.execute("SELECT question_id FROM questions WHERE kind IN ('mythos','san.talent') "
-                       "AND event_id=? AND channel_id=?",
+                       "AND event_id=? AND channel_id=? ORDER BY question_id LIMIT 1",
                        (event, str(channel))).fetchone()
     if not row:
         return None, None

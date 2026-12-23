@@ -10,13 +10,13 @@ import sqlite3
 if __package__:
     from .handles import Handles
     from .schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
-                             HERO_QUERY, HISTORY, HISTORY_FIELDS, HISTORY_WITH_DETAILS, NOTES,
+                             HERO_QUERY, HISTORY_FIELDS, NOTES, QUESTION_LINKS, with_history, with_questions,
                              IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
                              ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 else:
     from handles import Handles
     from schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
-                            HERO_QUERY, HISTORY, HISTORY_FIELDS, HISTORY_WITH_DETAILS, NOTES,
+                            HERO_QUERY, HISTORY_FIELDS, NOTES, QUESTION_LINKS, with_history, with_questions,
                             IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
                             ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 
@@ -126,8 +126,11 @@ def schema(db):
             declared = SHEETS_WITH_DETAILS if details else SHEETS
     elif details:
         declared = SEPARATE_DETAILS
+    if "question_records" in names:
+        declared = with_questions(declared)
+    logical = declared
     if "event_reversals" in names:
-        declared = HISTORY_WITH_DETAILS if details else HISTORY
+        declared = with_history(logical)
     if names != declared.keys():
         raise ValueError(f"unclassified or missing tables {sorted(names ^ declared.keys())}")
     result = {}
@@ -146,15 +149,16 @@ def schema(db):
         views = [("coc_sheets", "investigators", [0]), ("active_characters", "active_investigators", [0, 1])]
         if "campaign_records" in names:
             views.extend((physical, old, key) for old, (physical, key, _) in CAMPAIGN_TABLES.items())
+        if "question_records" in names:
+            views.append(("question_records", "questions", [0]))
         if "event_reversals" in names:
             if any(result[t][2] != key for t, key in (("events", [0]), ("event_reversals", [0]),
                                                      ("event_notes", [0, 1]))):
                 raise ValueError("wrong history key")
             # Keep handle allocation in the old order. The two logical rows
             # are decoded together from the three checked physical tables.
-            campaigns = CAMPAIGNS_WITH_DETAILS if details else CAMPAIGNS
             result = {t: result[t] if t in result else (group, cols.split(), [0])
-                      for t, (group, cols) in campaigns.items() if t != "events"}
+                      for t, (group, cols) in logical.items() if t != "events"}
             for t in ("campaign_events", "sheet_quiet_events"):
                 views.append((t, t, [0]))
         for table, original, key in views:
@@ -210,6 +214,8 @@ def describe(db, inv, root, r):
                     source, column = "characters", IDENTITY[col]
                 if table in ("active_characters", "campaign_cast") and col == "investigator_id":
                     column = "character_id"
+                if table == "question_records":
+                    column = QUESTION_LINKS.get(col, col)
                 if table == "campaign_people" and col == "pending_investigator_id":
                     column = "pending_character_id"
                 if table == "campaign_settings" and col == "rules_json":
@@ -470,7 +476,7 @@ class Reader:
                 self.mark(group, old, fact)
         # A prepared statement may be reused without a new authorization
         # callback. Once touched, keep scanning that catalogue for the case.
-        if dirty or self.rows.get("questions") or self.rows.get("rolls"):
+        if dirty or self.rows.get("question_records") or self.rows.get("questions") or self.rows.get("rolls"):
             self.compute(dirty, changes)
         if self.db.total_changes:
             raise ValueError("reader changed state")

@@ -19,6 +19,7 @@ from cocbot.campaigns.sanity_used import MAX_CREATURE_TEXT, near_names
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters import experience
 from engine.errors import CharacterError
+from cocbot.db import question_records
 from cocbot.db import repo_investigators as repo
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -148,10 +149,7 @@ class SanityLossModal(QuestionModal):
         """The bout question's "The bout is over" (BoutQuestionView): the roll still open, its loss still not entered."""
         SL.check_press(conn, user_id, self.roll_id)
         # Also retire forms opened before the decision and competing pre-upgrade copies.
-        conn.execute("UPDATE questions SET status='withdrawn', ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                     "WHERE roll_id=? AND status='open' AND question_id<>? AND (kind='loss' OR "
-                     "(kind='bout' AND json_type(snapshot,'$.data.loss') IS NOT NULL))",
-                     (self.roll_id, conn.answering_id))
+        question_records.withdraw_losses(conn, self.roll_id)
 
     async def enter(self, interaction: discord.Interaction, said: Optional[str] = None,
                     actor: Optional[object] = None, bout=None) -> None:

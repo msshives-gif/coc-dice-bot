@@ -143,6 +143,11 @@ A trailer detects incomplete files. For a full set also run
   unchanged catalogue rows. A SQLite authorizer watches writes on the game
   connections. Once a catalogue is touched it is reread through the end of
   the scenario, including repeated executions of a prepared statement.
+* When `question_records` is present, the reader checks its key and all columns,
+  then assigns the original decision fields in place. It reads the physical
+  links for character, test, object and episode as investigator, roll, damage
+  and bout. The `questions` view is checked separately. This mapping composes
+  with the sheet, roll and campaign layouts.
 * The reader uses SQLite read-only mode on disk. Shared memory requires the
   same URI as the game, with query-only mode, an allowlist of read operations
   and a total-changes check. Stored values and derived points use direct SQL

@@ -17,6 +17,7 @@ from apps.discord_bot.posts.panels import ConfirmView, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
 from cocbot import event_kinds as ek
+from cocbot.db import question_records
 from cocbot.campaigns import questions, sanity_loss as SL, sanity_revert
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
@@ -225,8 +226,7 @@ class ReduceView(QuestionView):
         with get_conn(self.db_path) as conn, one_tx(conn):
             for button in self.children:
                 if hasattr(button, "question"):
-                    conn.execute("UPDATE questions SET message_id=? WHERE question_id=? AND status='open'",
-                                 (message_id, button.question.question_id))
+                    question_records.move(conn, button.question.question_id, message_id)
 
     def _after_reduce(self, conn, actor, news) -> Optional[discord.ui.View]:
         """After the reduction, the post keeps its Sanity buttons (sanity_day_views) that still apply: Roll INT
@@ -239,7 +239,7 @@ class ReduceView(QuestionView):
             "SELECT question_id, kind, event_id FROM questions WHERE status='open' AND "
             "((event_id=? AND kind IN ('int','belief.first','belief.luck','san.bout','reduce')) OR "
             "(kind IN ('mythos','san.add') AND event_id IN "
-            "(SELECT event_id FROM campaign_events WHERE kind=? AND ref_id=?)))",
+            "(SELECT event_id FROM campaign_events WHERE kind=? AND ref_id=?))) ORDER BY damage_id, question_id",
             (self.event_id, ek.SANITY_INSANITY, self.event_id)).fetchall()
         onset = onset_event(news) if news else None
         standing = {i.event_id for i in news.set_now} if news else set()

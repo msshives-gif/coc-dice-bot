@@ -141,6 +141,21 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT request FROM events").fetchone()[0], "r")
             self.assertEqual(repo.insert(db, "8", {"name": "Next"}), 3)
 
+    def test_open_question_keeps_its_number_and_snapshot_across_restart(self):
+        with closing(connect(":memory:")) as db:
+            migrate(db, through=102)
+            with db:
+                db.execute("INSERT INTO questions(question_id,kind,audience,snapshot,condition_id) "
+                           "VALUES(8,'wake','keeper','{  }',72), (99,'loss','keeper','{}',NULL)")
+                db.execute("DELETE FROM questions WHERE question_id=99")
+            before = read_generation(db)
+            migrate(db)
+            self.assertEqual(read_generation(db), before)
+            self.assertEqual(tuple(db.execute("SELECT question_id,status,snapshot,condition_id FROM questions").fetchone()),
+                             (8, "open", "{  }", 72))
+            self.assertEqual(db.execute("INSERT INTO question_records(kind,audience,snapshot) "
+                                        "VALUES('loss','keeper','{}')").lastrowid, 100)
+
     def test_switch_preserves_identity_and_retires_unfinished_work(self):
         with tempfile.TemporaryDirectory() as folder:
             old, new, later = (Path(folder, name) for name in ("old", "new", "later"))
@@ -253,6 +268,9 @@ class MigrationTests(unittest.TestCase):
                 self.assertEqual(read_generation(db).number, 2)
                 self.assertGreater(repo.insert(db, "7", {"name": "Ada"}), lost)
                 self.assertGreater(campaigns.create(db, "Next", "7"), number)
+                # Neither installation has ever issued a question.
+                self.assertEqual(db.execute("INSERT INTO question_records(kind,audience,snapshot) "
+                                            "VALUES ('test','owner','{}')").lastrowid, 1)
 
     def test_fresh_database(self):
         with closing(connect(":memory:")) as conn:

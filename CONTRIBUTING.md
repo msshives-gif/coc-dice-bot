@@ -59,6 +59,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 | Which game runs | `engine/game.py` (description type), `cocbot/coc.py` (Call of Cthulhu), `cocbot/__init__.py` (first installation and offer), `engine/launch.py` (selection, reserved names, account and file checks), `engine/text/i18n.py`, `engine/text/preferences.py` (locale), `cocbot/db/repo_skill_defs.py` (skill names), `engine/config.py` | `apps/discord_bot/__init__.py` (offer), `apps/discord_bot/main.py` (entry point), `apps/discord_bot/coc_commands.py` (free commands and ready callbacks) |
 | Commands and startup | `engine/storage/connection.py`, `engine/storage/migrate.py`, `engine/bootstrap.py`, `cocbot/occupations/catalogue.py`, `engine/errors.py` | `engine/discord/bot.py`, `engine/discord/response_watch.py`, offline launch in `tests/startup_game.py` and `tests/test_game_startup.py` |
 | Recording and announcing sheet changes | `engine/storage/requests.py` (interaction context and pruning), `cocbot/db/sheet_outbox.py` (recorder), `cocbot/ui/sheet_changes.py` (lines) | `engine/discord/announcer.py` |
+| Persistent questions | `engine/storage/questions.py`, `cocbot/db/question_records.py`, `cocbot/campaigns/questions.py` | `apps/discord_bot/posts/questions.py` |
 | Posting and shared controls | `cocbot/campaigns/questions.py`, `engine/text/post_text.py` (splitting, escaping and reasons), `engine/table/console_text.py::mention`, `engine/storage/one_tx.py` | `engine/discord/announcer.py`, `engine/discord/post_views.py`, `apps/discord_bot/posts/panels.py`, `apps/discord_bot/posts/questions.py`, `engine/discord/screen_tags.py`, `apps/discord_bot/play/post_gate.py`, `apps/discord_bot/play/once_views.py` |
 | After a restart | `cocbot/campaigns/questions.py` | `apps/discord_bot/recovery/dead_buttons.py`, `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/recovery/roll_question_recovery.py`, `apps/discord_bot/recovery/screen_recovery.py`, `apps/discord_bot/recovery/play_control_recovery.py`, `apps/discord_bot/recovery/talent_recovery.py`, `apps/discord_bot/recovery/opposed_recovery.py`, `apps/discord_bot/recovery/console_recovery.py` |
 | Package initializers | — | `apps/discord_bot/__init__.py`, `apps/discord_bot/campaigns/__init__.py`, `apps/discord_bot/creation/__init__.py`, `apps/discord_bot/keeper/__init__.py`, `apps/discord_bot/play/__init__.py`, `apps/discord_bot/play/combat/__init__.py`, `apps/discord_bot/play/luck/__init__.py`, `apps/discord_bot/play/rolls/__init__.py`, `apps/discord_bot/play/sanity/__init__.py`, `apps/discord_bot/play/wounds/__init__.py`, `apps/discord_bot/posts/__init__.py`, `apps/discord_bot/recovery/__init__.py`, `apps/discord_bot/sheet/__init__.py` |
@@ -145,7 +146,8 @@ lineage that affect a posted control, run
 `python tools/cross_version.py <old dir> <new dir> [--out file]` with the previous release and
 the candidate. It saves posts and databases offline, preserves the IDs exactly as posted,
 reopens them in a fresh candidate process,
-and checks decisions and repeated presses against uninterrupted play. Exit 1 names failing
+and checks decisions and repeated presses against uninterrupted play. For random-id controls,
+it compares replies and post edits with a restart of the previous release. Exit 1 names failing
 sequences. Use `--out .replay/upgrade.json` to inspect the replies and final state.
 
 ## Moving code

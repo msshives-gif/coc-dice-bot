@@ -90,7 +90,7 @@ def revert_bouts(db_path: str, settled: Optional[Settled], lang: str, channel=No
                 # A reduction leaving five points can have kept the original INT button live.
                 if offer_int:
                     copies = conn.execute("SELECT question_id, channel_id FROM questions WHERE kind='int' "
-                                          "AND event_id=? AND status='open'", (ref,)).fetchall()
+                                          "AND event_id=? AND status='open' ORDER BY damage_id, question_id", (ref,)).fetchall()
                     for key, place in copies:
                         revise(conn, key, **asdict(news))
                         if place == str(channel):

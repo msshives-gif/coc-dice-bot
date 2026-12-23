@@ -8,6 +8,8 @@ from datetime import datetime
 
 from cocbot.campaigns import standing
 from cocbot.campaigns.membership import KEEPER_ROLES, Membership
+from cocbot.db import question_records as records
+from cocbot.db.question_records import StaleAnswer, expire, finish, withdraw_forms
 from cocbot.event_kinds import SANITY_MYTHOS
 from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, stored_time
@@ -49,7 +51,7 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
         # A redraw of the very same offer shares its answer, including after restart.
         existing = conn.execute(
             "SELECT question_id FROM questions WHERE status='open' AND kind=? AND user_id=? "
-            "AND investigator_id=? AND channel_id IS ? AND snapshot=? LIMIT 1",
+            "AND investigator_id=? AND channel_id IS ? AND snapshot=? ORDER BY asked_at,question_id LIMIT 1",
             (kind, str(user), investigator, str(channel) if channel is not None else None,
              json.dumps(snapshot, ensure_ascii=False))).fetchone()
         if existing:
@@ -67,12 +69,8 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
         snapshot["amounts"] = values.get(str(iid), {}) if iid else values
     if kind in ("campaign.leave", "campaign.remove", "campaign.end", "campaign.luck"):
         snapshot["roster"] = roster(conn, campaign, snapshot["data"].get("target"))
-    return conn.execute(
-        "INSERT INTO questions(kind, snapshot, audience, user_id, campaign_id, investigator_id, "
-        "roll_id, damage_id, event_id, condition_id, bout_id, channel_id, message_id) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (kind, json.dumps(snapshot, ensure_ascii=False), audience, user, campaign, investigator,
-         roll, damage, event, condition, bout, channel, message)).lastrowid
+    return records.ask(conn, kind, snapshot, audience, user, campaign, investigator, roll,
+                       damage, event, condition, bout, channel, message)
 
 
 def roster(conn, cid, target):
@@ -491,26 +489,6 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
     return items
 
 
-def finish(conn, key, status, actor, answer):
-    changed = conn.execute(
-        "UPDATE questions SET status=?, answered_by=?, answer=?, ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-        "WHERE question_id=? AND status='open'", (status, str(actor), str(answer), key))
-    if not changed.rowcount:
-        raise InvalidState(Msg("nb_used"))
-
-
-def withdraw_forms(conn, kind, user, iid, before=None):
-    conn.execute("UPDATE questions SET status='withdrawn', ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                 "WHERE status='open' AND kind=? AND user_id=? AND investigator_id=? "
-                 "AND (? IS NULL OR question_id<?)", (kind, str(user), iid, before, before))
-
-
-def expire(conn):
-    conn.execute("UPDATE questions SET status='stale', answer='expired', "
-                 "ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='open' "
-                 "AND utc_epoch(asked_at)<utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-60 days'))")
-
-
 def revise(conn, key, **fields):
     """Change the displayed options of a live question without opening a second decision."""
     with one_tx(conn) as tx:
@@ -518,8 +496,7 @@ def revise(conn, key, **fields):
         if not current or current["status"] != "open":
             raise InvalidState(Msg("nb_used"))
         current["snapshot"]["data"].update(fields)
-        tx.execute("UPDATE questions SET snapshot=? WHERE question_id=?",
-                   (json.dumps(current["snapshot"], ensure_ascii=False), key))
+        records.revise(tx, key, current["snapshot"])
 
 
 def receipt(conn, key, actor):
@@ -636,19 +613,11 @@ def check(conn, q, selected=None, *, answer=None):
             raise InvalidState(Msg("con1c_reduction_closed"))
 
 
-class StaleAnswer(Exception):
-    """Only a failed premise can ask the runner to close a refused question."""
-
-
 @contextmanager
 def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=None, selected=None,
               defer_stale=False):
-    """Serialize competing answers. Only a stale subject closes a refused question.
-    A writer exception (including a correctable input error) rolls the entire press back.
-    """
-    stale = None
-    with one_tx(conn) as tx:
-        q = get(tx, key)
+    """Keep game-specific refusal precedence, including on copies of a closed control."""
+    def closed(tx, q):
         if q and q["kind"] == "push" and q["status"] == "answered" and allowed(tx, q, actor, channel):
             from cocbot.rolls.service import RollService
             roll = RollService(tx)._get(q["roll_id"])
@@ -661,8 +630,18 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
             check(tx, q, selected, answer=answer)
         if q and q["status"] == "withdrawn" and q["kind"].startswith(("keeper.", "sheet.")):
             raise InvalidState(Msg("fxc_form_replaced"))
-        if not q or q["status"] != "open":
-            raise InvalidState(Msg("nb_used"))
+        return InvalidState(Msg("nb_used"))
+
+    def after(tx, q, result):
+        kind = q["kind"]
+        if (kind in ("keeper.adjust", "keeper.change", "keeper.condition")
+                or result != "unchanged" and kind in ("sheet.characteristics", "sheet.skill", "sheet.resources")):
+            withdraw_forms(tx, kind, q["user_id"], q["investigator_id"], key)
+        if kind in ("sheet.finish", "sheet.roll") or kind == "sheet.step" and answer in ("finish", "roll"):
+            withdraw_forms(tx, "sheet.roll", q["user_id"], q["investigator_id"])
+
+    with records.answering(conn, key, actor, answer, read=get, closed=closed, after=after,
+                           withdrawn=withdrawn, defer_stale=defer_stale) as (tx, q):
         if q["channel_id"] != (str(channel) if channel is not None else None):
             if q["kind"] == "develop":
                 raise InvalidState(Msg("b3_dev_unlinked"))
@@ -679,21 +658,6 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
                 if validate:
                     validate(tx, q)
         except InvalidState as exc:
-            if defer_stale:
-                raise StaleAnswer(exc) from exc
-            stale = exc
-            finish(tx, key, "stale", actor, exc.args[0])
-        else:
-            tx.answering_id = key
-            yield tx
-            result = getattr(tx, "receipt", answer)
-            finish(tx, key, "withdrawn" if withdrawn else "answered", actor, result)
-            if not withdrawn and (q["kind"] in ("keeper.adjust", "keeper.change", "keeper.condition") or
-                                  result != "unchanged" and q["kind"] in (
-                                      "sheet.characteristics", "sheet.skill", "sheet.resources")):
-                withdraw_forms(tx, q["kind"], q["user_id"], q["investigator_id"], key)
-            if not withdrawn and (q["kind"] in ("sheet.finish", "sheet.roll") or
-                                  q["kind"] == "sheet.step" and answer in ("finish", "roll")):
-                withdraw_forms(tx, "sheet.roll", q["user_id"], q["investigator_id"])
-    if stale:
-        raise stale
+            raise StaleAnswer(exc) from exc
+        tx.answering_id = key
+        yield tx

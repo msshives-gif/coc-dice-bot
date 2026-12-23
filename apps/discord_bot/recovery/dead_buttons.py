@@ -76,37 +76,6 @@ def _roll_number(message):
     return None
 
 
-def _legacy_id(db_path, interaction, custom, item):
-    """Translate only the clicked component of a pre-upgrade post. Normal recovery checks permissions."""
-    message, channel = interaction.message, interaction.channel_id
-    footer = _roll_number(message)
-    langs = ("en", "zh", "both")
-
-    def named(key):
-        return any(getattr(item, "label", None) == label(key, loc, 80) for loc in langs)
-
-    if footer and named("ks_btn_post"):
-        return f"concealed:{footer}"
-    with get_conn(db_path) as conn:
-        if named("b16s_btn_talent"):
-            row = conn.execute("SELECT event_id FROM questions WHERE message_id=? AND channel_id=? "
-                               "AND kind='mythos'", (message.id, str(channel))).fetchone()
-            if row:
-                return f"san.talent:{row[0]}:0"
-        if named("rs3_btn_reduce"):
-            row = conn.execute(
-                "SELECT r.roll_id, q.event_id FROM questions q JOIN coc_roll_details r ON r.channel_id=q.channel_id "
-                "AND json_extract(r.sanity_loss_json,'$.event_id')=q.event_id "
-                "WHERE q.message_id=? AND q.channel_id=? AND q.kind IN ('int','belief.first','san.bout')",
-                (message.id, str(channel))).fetchone()
-            if row:
-                return f"san.reduce:{row[0]}:{row[1]}"
-        action = opposed_recovery.legacy_control(conn, db_path, message, channel, item, footer)
-        if action:
-            return f"{action[0]}:{action[1]}:{custom}"
-    return custom
-
-
 def _opposed_reply(db_path, interaction, custom, lang):
     closed = render("opposed_closed", lang)
     if len(custom) != 3 or not custom[1].isdecimal() or len(custom[1]) > 18:
@@ -145,11 +114,9 @@ async def reply(client, interaction) -> None:
     private = getattr(getattr(message, "flags", None), "ephemeral", False)
     items = [child for row in getattr(message, "components", ()) for child in getattr(row, "children", ())]
     pressed = next((item for item in items if bare(getattr(item, "custom_id", None) or "") == raw), None)
-    key = _legacy_id(client.db_path, interaction, raw, pressed) if component and ":" not in raw and pressed else raw
-    custom = key.split(":")
+    custom = raw.split(":")
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
-                         custom=key)
-    pressed_id = raw.split(":")
+                         custom=raw)
     keep_loss = False
     loss_answer = False
     if not view and line and len(custom) == 3 and custom[0] == "question" and custom[1].isdecimal():
@@ -157,9 +124,12 @@ async def reply(client, interaction) -> None:
             loss_answer = bool(conn.execute(
                 "SELECT 1 FROM questions WHERE question_id=? AND (kind='loss' OR "
                 "(kind='bout' AND json_type(snapshot,'$.data.loss') IS NOT NULL))", (custom[1],)).fetchone())
-    if not view and not line and (pressed_id[0] in ("set.luck", "san.resilient") or len(pressed_id) == 1):
+    # A free table draw can predate the undo that restores its insanity.
+    free_add = (component and not private and len(custom) == 1 and bool(getattr(pressed, "label", None))
+                and str(getattr(pressed, "emoji", "")) == "✨")
+    if not view and not line and (free_add or custom[0] in ("set.luck", "san.resilient")):
         from apps.discord_bot.recovery.play_control_recovery import recover_table_control
-        if await recover_table_control(client.db_path, interaction, pressed_id, lang):
+        if await recover_table_control(client.db_path, interaction, custom, lang, free_add=free_add):
             return
     if (not view and not line and interaction.type is discord.InteractionType.component
             and (len(custom) == 1 or custom[0] == "concealed")):
@@ -184,7 +154,12 @@ async def reply(client, interaction) -> None:
                     else:
                         line = loss_notice(conn, client.db_path, interaction.user.id, roll.id, lang)
                         loss_answer = bool(line)
-        # Checks sent before Post it had a stable id still have a numbered footer.
+        if not number and private and any(
+                getattr(pressed, "placeholder", None) == label(code, loc, 150)
+                for loc in ("en", "zh", "both") for code in ("b15w_pick_ph", "b15w_list_ph")):
+            # Ordinary weapon menus still have random IDs. Offer the existing list of possible contests.
+            with get_conn(client.db_path) as conn:
+                line = opposed_recovery.open_contests(conn, interaction.channel_id, interaction.user.id, lang)
         number = custom[1] if len(custom) == 2 and custom[0] == "concealed" else None
         if number and number.isdecimal() and len(number) <= 18:
             from apps.discord_bot.keeper.sheet_and_check import recover_post
@@ -193,17 +168,6 @@ async def reply(client, interaction) -> None:
                                     int(number), interaction.user.display_name, lang)
             if view:
                 line = render("con1c_recovered", lang) + " " + render("tr3_dead_roll", lang, id=number)
-        elif not _roll_number(message):
-            from apps.discord_bot.recovery.screen_recovery import legacy_hint
-            line = legacy_hint(interaction.message, lang)
-            if not private and str(getattr(pressed, "emoji", "")) == "💥" and getattr(message, "content", None):
-                with get_conn(client.db_path) as conn:
-                    line = opposed_recovery.legacy_damage_hint(conn, client.db_path, message, interaction.channel_id,
-                                                           interaction.user.id, lang, pressed)
-            if private and any(getattr(pressed, "placeholder", None) == label(code, loc, 150)
-                               for loc in ("en", "zh", "both") for code in ("b15w_pick_ph", "b15w_list_ph")):
-                with get_conn(client.db_path) as conn:
-                    line = opposed_recovery.legacy_weapon_hint(conn, interaction.channel_id, interaction.user.id, lang)
     if view and hasattr(view, "sanity_post_id") and message is not None and not private:
         view.sanity_post = message
     opposed = custom[0] in ("against", "opposed_luck", "opposed_damage", "fight_back")

@@ -88,7 +88,7 @@ def draw_insane_talent(db_path, lang, target, actor, channel, rng, roll=None):
             view = insane_talent_view(conn, db_path, lang, Target(inv, cid, event), tr.entry, tr.roll,
                                       roll or onset_roll(conn, event), channel, actor)
             for row in conn.execute("SELECT question_id FROM questions WHERE event_id=? AND kind='san.talent' "
-                                    "AND status='open'", (event,)):
+                                    "AND status='open'", (event,)).fetchall():
                 questions.finish(conn, row[0], "answered", actor, "draw")
             text = table_text(tr, lang, campaign=True, about=inv.name)
             if not view:

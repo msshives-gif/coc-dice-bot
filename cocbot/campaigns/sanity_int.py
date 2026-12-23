@@ -10,6 +10,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from cocbot.db import question_records
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.records import resource_value
 from cocbot.campaigns.sanity_day import (
@@ -72,13 +73,8 @@ def int_result(conn: sqlite3.Connection, user_id: object, news: News, roll_id: i
                  f"#{int(roll_id)} {'success' if success else 'failure'}", ref_id=news.event_id)
         # A typed check or either linked post answers the whole encounter.
         # The enclosing button transaction finishes its own question.
-        conn.execute(
-            "UPDATE questions SET status='answered', answer='roll', answered_by=:actor, "
-            "ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE kind='int' AND status='open' "
-            "AND campaign_id=:cid AND investigator_id=:iid AND question_id<>:pressed "
-            f"AND event_id IN ({SHOCK_IDS})",
-            dict(actor=str(user_id), cid=news.campaign_id, iid=news.investigator_id,
-                 pressed=getattr(conn, "answering_id", 0), first=_source(conn, news.event_id)))
+        question_records.answer_encounter(conn, user_id, news.campaign_id, news.investigator_id,
+                                          _source(conn, news.event_id), SHOCK_IDS)
         hours = insanity = None
         if success:
             hours = dice.roll_dice(1, 10)[0]

@@ -112,12 +112,11 @@ HERO_QUERY = "SELECT " + ", ".join(
 ) + " FROM coc_sheets s LEFT JOIN characters c ON c.character_id=s.investigator_id ORDER BY s.investigator_id"
 
 NOTES = ("belief_source", "mp_before", "magic_after", "magic_damage")
-HISTORY = {t: fields for t, fields in CAMPAIGNS.items() if t not in ("campaign_events", "sheet_quiet_events")}
-HISTORY.update({
+HISTORY_TABLES = {
     "events": ("history", EMPTY["events"] + " campaign_id quiet ref origin reason_given"),
     "event_reversals": ("history", "event_id reversed_by"),
     "event_notes": ("history", "event_id key value"),
-})
+}
 HISTORY_FIELDS = {
     "investigator_id": ("events", "character_id"), "actor_user_id": ("events", "actor"),
     "ref_id": ("events", "ref"), "reverts_event_id": ("events", "reverts"),
@@ -137,4 +136,22 @@ ROLL_LAYOUT = {
 SEPARATE_DETAILS = JOURNAL | ROLL_LAYOUT
 SHEETS_WITH_DETAILS = SHEETS | ROLL_LAYOUT
 CAMPAIGNS_WITH_DETAILS = CAMPAIGNS | ROLL_LAYOUT
-HISTORY_WITH_DETAILS = HISTORY | ROLL_LAYOUT
+
+
+QUESTION_LINKS = {"investigator_id": "character_id", "roll_id": "test_id",
+                  "damage_id": "object_id", "bout_id": "episode_id"}
+
+
+def with_questions(layout):
+    """Keep the decision in its original position for handle allocation."""
+    return {
+        "question_records" if table == "questions" else table:
+            (group, " ".join(QUESTION_LINKS.get(c, c) for c in cols.split())) if table == "questions" else (group, cols)
+        for table, (group, cols) in layout.items()
+    }
+
+
+def with_history(layout):
+    """Replace the two logical History rows without changing other table mappings."""
+    return {t: fields for t, fields in layout.items()
+            if t not in ("campaign_events", "sheet_quiet_events")} | HISTORY_TABLES

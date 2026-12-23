@@ -12,6 +12,7 @@ import itertools
 import json
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -33,7 +34,7 @@ def main():
     start = time.perf_counter()
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        for mode, tree in (("make", args.old), ("press", args.new)):
+        for mode, tree in (("make", args.old), ("restart", args.old), ("press", args.new)):
             subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), "--worker", mode, tmp],
                            cwd=tree, check=True)
         results = json.loads((folder / "results.json").read_text(encoding="utf8"))
@@ -67,7 +68,15 @@ else:
 P, E, K = D.P, D.E, D.K
 
 
+# These controls can behave differently after an ordinary restart than in
+# uninterrupted play. Compare the upgrade with a restart of the old bot.
+RANDOM_POSTS = ("roll buttons", "ammunition", "choices", "free draw undone", "free draw removed",
+                "free draw relinked", "free draw alone")
+
+
 def sequences():
+    for kind in RANDOM_POSTS:
+        yield kind, False, False
     for kind in ("push", "luck", "opposed", "comparison", "defender luck", "keeper pick", "concealed",
                  "single", "shots", "shooter luck", "wound", "healed", "killing", "sanity", "confirm reduction",
                  "reduce alone", "insanity", "already drawn", "party", "draft", "editor", "announcement"):
@@ -150,6 +159,99 @@ class Table(D.SheetGame):
         ids.update(r[0] for r in self.db.execute("SELECT investigator_id FROM investigators WHERE owner_user_id=?",
                                                (str(self.uid(P)),)))
         return D.snapshot(self.db, ids, self.cid, sheets=True)
+
+
+async def random_posts(g, kind):
+    """Save real stamped, colonless controls with the actor who will press each one."""
+    def mark(name, post, key, who=P):
+        _, message, item = post.get(key)
+        bare = D.bare_id(item.custom_id)
+        if bare == item.custom_id or not re.fullmatch("[0-9a-f]{32}", bare):
+            raise D.Missing(f"{name} lacks a stamped random id")
+        g.targets[name] = message.id, item.custom_id, who
+
+    if kind == "roll buttons":
+        miss = await g.check("Spot Hidden", 75)
+        mark("push", miss, "push_button")
+        mark("retry luck", miss, "luck_button")
+        mark("luck", await g.check("Spot Hidden", 41), "luck_button")
+        mark("offers", await g.detail(), "luck_button")
+        hit = await g.check("Handgun", 41, E, weapon=D.GUN)
+        mark("hit luck", hit, "luck_button", E)
+        mark("damage", hit, "damage_buttons.0", E)
+        await g.cmd("adjust", hp="-3")
+        heal = await g.check("First Aid", 30, E)
+        mark("heal luck", heal, "luck_button", E)
+        mark("heal", heal, "heal_button", E)
+        mark("sanity", await g.check("SAN", 90), "sanity_button", K)
+        await g.check("Spot Hidden", 41, E, opposed=True)
+        mark("pick", await g.cmd("check", "Brawl"), "select")
+        menu = await g.press(await g.cmd("check", "Brawl"), "select", value="list")
+        mark("list", menu, "list_select")
+    elif kind == "ammunition":
+        from cocbot import weapon_list
+        g.talent("insane_accuracy")
+        shots = await g.cmd("check", "Handgun", weapon=D.GUN, shots=2, declare="insane_accuracy",
+                            feed=(1, 2, 2, 9, 9, 9, 5, 5, 5, 5, 5, 5))
+        mark("stray", shots, "stray_button")
+        g.skill("Rifle/Shotgun", 60)
+        add = D.SheetRestService(g.db).add_weapon
+        gun = weapon_list.sheet_fields(weapon_list.get("g12_semi"), "pulp", "en")
+        add(g.uid(P), g.iid[P], **gun)
+        mark("targets", await g.cmd("check", "Rifle/Shotgun", shots=2, weapon=gun["name"]), "same_button")
+        add(g.uid(P), g.iid[P], name="Empty", skill="Handgun", damage="1D10", ammo="0")
+        mark("reload", await g.cmd("check", "Handgun", weapon="Empty"), "reload_button")
+    elif kind == "choices":
+        g.talent("insane_understanding")
+        g.talent("fast_load")
+        talents = await g.cmd("pulp talents")
+        mark("talents", talents, "pick")
+        mark("understanding", talents, "used")
+        mark("choice", await g.press(talents, "pick", value="fast_load"), 0)
+        await D.initial(g, "zero")
+        panel = await g.keep("party", "Spot Hidden")
+        await g.press(panel, "pick", K, (g.iid[P], g.iid[E]))
+        mark("confirm", await g.press(panel, "picked_button", K), "confirm_button", K)
+    else:
+        svc = D.CampaignService(g.db)
+        if kind != "free draw alone":
+            await g.cmd("adjust", san="-5")
+            await g.check("INT", 30, extra=(4,))
+            if kind == "free draw relinked":
+                svc.remove_player(K, g.cid, g.uid(P))
+                svc.unlink_channel(K, g.cid, g.ch)
+            else:
+                condition, = g.db.execute("SELECT condition_id FROM campaign_conditions WHERE investigator_id=? "
+                                          "AND removed_at IS NULL", (g.iid[P],)).fetchone()
+                svc.remove_condition(K, g.cid, condition)
+                removal = g.db.execute("SELECT max(event_id) FROM campaign_events").fetchone()[0]
+        draw = await g.cmd("pulp table", D.play.choice("insane_talents"), g.name[P], feed=(4,))
+        mark("add", draw, "~Add")
+        if kind == "free draw undone":
+            svc.revert(K, g.cid, removal)
+        elif kind == "free draw relinked":
+            svc.link_channel(K, g.cid, g.ch)
+            svc.invite(K, g.cid, g.uid(P))
+            svc.join(g.uid(P), g.cid, g.iid[P])
+
+
+async def check_random_posts(g, kind, recovery):
+    for name, (mid, cid, who) in recovery.saved["targets"].items():
+        page = await recovery.press(mid, cid, who)
+        g.line["post"] = g.messages[mid].save()
+        if name == "add":
+            if kind == "free draw undone":
+                # Both recovered copies must draw on the same receipt.
+                other = await recovery.press(mid, cid, who)
+                await g.press(page, "~Add")
+                await g.press(other, "~Add")
+                await recovery.press(mid, cid, who)
+            receipts = [tuple(r) for r in g.db.execute("SELECT status,answer FROM questions WHERE kind='san.add'")]
+            held = g.db.execute("SELECT count(*) FROM investigator_talents WHERE investigator_id=? "
+                                "AND talent_key='insane_constitution'", (g.iid[P],)).fetchone()[0]
+            expected = [("answered", "insane_constitution")] if kind == "free draw undone" else []
+            if receipts != expected or held != len(expected):
+                recovery.problems.append(f"unexpected Add receipts {receipts}, held {held}")
 
 
 async def prepare(g, kind):
@@ -618,13 +720,18 @@ async def make(file, kind, std, zh, result):
         try:
             await g.characters()
             with patch.object(D.play, "it", g.interaction):
-                live = await prepare(g, kind)
+                if kind in RANDOM_POSTS:
+                    await random_posts(g, kind)
+                else:
+                    live = await prepare(g, kind)
                 with closing(D.sqlite_open(file)) as dst:
                     db.backup(dst)
                 saved = dict(fixtures=fixtures, channel=g.ch, n=g.n, next_id=next(g.ids),
                              messages={str(mid): m.save() for mid, m in g.messages.items()},
                              forms=g.forms, targets=g.targets)
                 result["saved"] = saved
+                if kind in RANDOM_POSTS:
+                    return
                 start = g.state()
                 if kind == "announcement" and not any(r["delivery"] == "pending"
                                                       for r in start["sheet_outbox"].values()):
@@ -652,6 +759,9 @@ async def press(file, kind, std, zh, result):
         try:
             with patch.object(D.play, "it", g.interaction):
                 await g.restart()
+                if kind in RANDOM_POSTS:
+                    await check_random_posts(g, kind, recovery)
+                    return
                 if kind == "concealed":
                     if any(m.get("embeds") and not m["private"] for m in saved["messages"].values()):
                         failures.append("the concealed check was posted publicly before the restart")
@@ -689,6 +799,8 @@ async def worker(mode, folder):
     results = {} if mode == "make" else json.loads(index.read_text(encoding="utf8"))
     with patch.object(sqlite3, "connect", D.timed_db), patch.object(D, "Message", Message):
         for kind, std, zh in sequences():
+            if mode == "restart" and kind not in RANDOM_POSTS:
+                continue
             name = kind + (" 7e" if std else " pulp") + (" zh" if zh else "")
             result = results.setdefault(name, dict(setup=[], uninterrupted=[], upgrade=[], failures=[]))
             D.instant = D.epoch
@@ -697,12 +809,22 @@ async def worker(mode, folder):
             try:
                 if mode == "make":
                     await make(file, kind, std, zh, result)
-                elif "saved" in result:
+                elif "saved" not in result:
+                    continue
+                elif mode == "restart":
+                    result["restart"] = []
+                    copy = folder / ("restart " + file.name)
+                    shutil.copyfile(file, copy)
+                    await press(copy, kind, std, zh, dict(result, upgrade=result["restart"]))
+                else:
                     await press(file, kind, std, zh, result)
+                    if kind in RANDOM_POSTS and result["restart"] != result["upgrade"]:
+                        result["failures"].append("reply or post differs from restarting the old bot")
             except Exception as exc:
                 result["failures"].append(f"{mode}: {exc!r}")
                 result[mode + "_traceback"] = traceback.format_exc()
-            for stage in (("setup", "uninterrupted") if mode == "make" else ("upgrade",)):
+            stages = {"make": ("setup", "uninterrupted"), "restart": ("restart",), "press": ("upgrade",)}
+            for stage in stages[mode]:
                 check_log(result[stage], result["failures"])
     index.write_text(json.dumps(results, ensure_ascii=False), encoding="utf8")
 

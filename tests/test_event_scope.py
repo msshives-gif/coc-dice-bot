@@ -11,7 +11,7 @@ import pytest
 
 from engine.launch import current
 from engine.rolling import dice
-from engine.storage import campaigns, history, migrate
+from engine.storage import campaigns, history, migrate, questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import contracts
@@ -57,18 +57,18 @@ def workshop_image():
         journal_tables(conn)
         conn.executescript("""
             CREATE TABLE wallets (character_id INTEGER PRIMARY KEY, shop INTEGER, tokens INTEGER, fee INTEGER);
-            CREATE TABLE questions (question_id INTEGER PRIMARY KEY, status TEXT, answer TEXT,
-                                    answered_by TEXT, ended_at TEXT);
-            INSERT INTO questions VALUES (7,'open',NULL,NULL,NULL), (8,'open',NULL,NULL,NULL);
             INSERT INTO characters(owner,name,variant) VALUES ('A','Red','x'), ('B','Blue','x'), ('C','Green','x');
             INSERT INTO wallets VALUES (1,4,10,2), (2,4,8,3), (3,5,7,1);
         """)
         schema = Path(__file__).resolve().parents[1] / "engine/schema"
         with conn:
             migrate._atomic_batch(conn, (schema / "013_campaigns.sql").read_text("utf8") +
-                                  (schema / "014_history.sql").read_text("utf8"))
+                                  (schema / "014_history.sql").read_text("utf8") +
+                                  (schema / "015_questions.sql").read_text("utf8"))
         conn.execute("PRAGMA foreign_keys=ON")
         with conn:
+            conn.execute("INSERT INTO question_records(question_id,kind,audience,snapshot) "
+                         "VALUES (7,'rent','manager','{}'), (8,'rent','manager','{}')")
             conn.execute("INSERT INTO campaign_records(campaign_id,name,created_by) VALUES(4,'Workshop','M')")
             for actor in ("M", "17"):
                 campaigns.set_person(conn, 4, actor, "manager", "active")
@@ -211,6 +211,37 @@ def test_two_connections(workshop):
     assert conn.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
 
 
+def test_workshop_delivery_and_answer(workshop):
+    _, db, _ = workshop
+    with one_tx(db) as tx:
+        key = questions.ask(tx, "fire", "{}", "manager", campaign=4, character=1, subject=19)
+        questions.posted(tx, key, "31", "c")
+        questions.present(tx, key, "Glaze?", None, None)
+        questions.move(tx, key, "32")
+
+    def read(tx, number):
+        return tx.execute("SELECT * FROM question_records WHERE question_id=?", (number,)).fetchone()
+
+    def press():
+        return questions.answering(db, key, "M", "yes", read=read, closed=lambda *_: ValueError("decided"))
+
+    before = db.serialize()
+    with pytest.raises(RuntimeError, match="only one stale question"), press() as (tx, row):
+        questions.ask(tx, "fire", "{}", "manager")
+        raise questions.StaleAnswer(ValueError("cooled"))
+    assert db.serialize() == before
+    with press() as (tx, row):
+        assert (row["message_id"], row["channel_id"], row["snapshot"]) == ("32", "c", '{"prompt":"Glaze?"}')
+        other = questions.ask(tx, "fire", "{}", "manager", subject=19)
+        assert questions.revise(tx, other, '{"batch":1}')
+        questions.close_matching(tx, "withdrawn", "SELECT question_id FROM question_records "
+                                 "WHERE object_id=:item AND question_id<>:key", dict(item=19, key=key))
+    assert read(db, other)["status"] == "withdrawn"
+    assert read(db, key)["answer"] == "yes"
+    with pytest.raises(ValueError, match="decided"), press():
+        pytest.fail("second answer")
+
+
 def test_refusal(workshop):
     path, conn, req = workshop
     before = conn.serialize()
@@ -220,19 +251,24 @@ def test_refusal(workshop):
         call.tx.execute("DELETE FROM wallets")
         return stale
 
+    def recorded(call):
+        with one_tx(call.tx) as tx:
+            history.append(tx, 4, 1, "M", "manager", "lend", "tool", None, "saw")
+        return stale
+
     def caught(call):
         with one_tx(call.tx) as inner:
             with pytest.raises(UnauthorizedRecord):
                 replace(call.journal, tx=inner).event("note", 3)
         return stale
 
-    for writer in (edited, caught, lambda call: replace(stale, close_question=8)):
+    for writer in (edited, recorded, caught, lambda call: replace(stale, close_question=8)):
         with pytest.raises(JournalError):
             run(path, req, writer)
         assert conn.serialize() == before
     assert run(path, req, lambda call: stale) == stale
     assert run(path, req, collect) == stale
-    assert [tuple(r) for r in conn.execute("SELECT status,answered_by FROM questions ORDER BY question_id")] == [
+    assert [tuple(r) for r in conn.execute("SELECT status,answered_by FROM question_records ORDER BY question_id")] == [
         ("stale", "M"), ("open", None)]
     assert conn.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
 

@@ -11,27 +11,6 @@ from engine.text.i18n import render
 from cocbot.mechanics.derived import CHARACTERISTICS
 
 
-def legacy_hint(message, lang):
-    """Old random ids cannot identify a sheet. Recognize the screen, never guess the owner."""
-    text = getattr(message, "content", "") or ""
-    for loc in ("en", "zh"):
-        start, end = render("delete_confirm", loc, name="{}").split("{}")
-        if start in text and end in text and getattr(getattr(message, "flags", None), "ephemeral", False):
-            return render("screen_delete", lang)
-    for embed in getattr(message, "embeds", ()):
-        footer = embed.footer.text or ""
-        title = embed.title or ""
-        if "/character edit" in footer or any(
-                title.endswith(render(key, loc, name="")) for loc in ("en", "zh")
-                for key in ("arr_title", "b1_weapons_page_title")):
-            return render("screen_legacy_edit", lang)
-        if footer.startswith(("Investigator #", "Hero #", "英雄 #", "调查员 #")) or any(
-                title.endswith(render(key, loc, name="")) for loc in ("en", "zh")
-                for key in ("b1_page_title_backstory", "b1_page_title_story")):
-            return render("screen_legacy_sheet", lang)
-    return None
-
-
 STEPS = ("age", "occupation", "choices", "allocation", "review", "archetype", "talents")
 
 

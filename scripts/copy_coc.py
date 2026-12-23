@@ -14,6 +14,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import cocbot
+from cocbot.db import question_records
 from cocbot.occupations import catalogue
 from engine.config import settings
 from engine.storage.connection import connect_read_only, get_conn
@@ -143,7 +144,11 @@ def journal(db, path, role):
         marks["campaign_records"] = max(marks.pop("campaigns"), marks.get("campaign_records", 0))
     if "investigators" in marks:
         marks["characters"] = max(marks.pop("investigators"), marks.get("characters", 0))
+    if "questions" in marks:
+        marks["question_records"] = max(marks.pop("questions"), marks.get("question_records", 0))
     display = dict(marks)
+    if "question_records" in display:
+        display["questions"] = display.pop("question_records")
     if "campaign_records" in display:
         display["campaigns"] = display.pop("campaign_records")
     if "characters" in display:
@@ -181,6 +186,9 @@ def reserve(db, previous):
         if table == "events" and db.execute(
                 "SELECT 1 FROM sqlite_master WHERE name='campaign_events' AND type='table'").fetchone():
             table = "campaign_events"
+        if table == "question_records" and not db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='question_records'").fetchone():
+            table = "questions"
         if mark >= current.get(table, 0):
             set_counter(db, table, mark + 1)
     return raise_generation(db, abandoned=served.number)
@@ -202,8 +210,7 @@ def close_open(conn, previous=None):
             "LEFT JOIN characters i ON i.character_id=q.investigator_id "
             "WHERE q.status='open' ORDER BY q.question_id").fetchall()
         kinds = Counter(row[1] for row in questions)
-        db.execute("UPDATE questions SET status='stale', answer='new database', "
-                   "ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='open'")
+        question_records.retire_for_switch(db)
         offline = db.execute("UPDATE sheet_outbox SET delivery='offline' WHERE delivery='pending'").rowcount
         before = read_generation(db)
         current = reserve(db, previous)

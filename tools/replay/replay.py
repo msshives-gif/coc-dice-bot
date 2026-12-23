@@ -268,7 +268,8 @@ def clean(x):
 
 
 def snapshot(db, ids, cid, *, sheets=False):
-    views = {"campaign_records": ("campaigns", ["campaign_id"]),
+    views = {"question_records": ("questions", ["question_id"]),
+             "campaign_records": ("campaigns", ["campaign_id"]),
              "campaign_links": ("campaign_channels", ["channel_id"]),
              "campaign_people": ("campaign_members", ["campaign_id", "user_id"]),
              "campaign_cast": ("campaign_investigators", ["campaign_id", "investigator_id"]),

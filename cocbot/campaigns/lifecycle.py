@@ -20,6 +20,7 @@ from cocbot.event_kinds import (
 )
 from cocbot.campaigns.membership import ROLE_KEEPER, ROLE_PLAYER, Campaign
 from cocbot.campaigns.roster import NAME_MAX_LEN, CampaignRoster
+from cocbot.db import question_records
 from engine.storage import campaigns
 from engine.errors import InvalidState, ValidationError
 from engine.text.i18n import Msg, render
@@ -77,9 +78,7 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
             svc._log(campaign_id, actor_id, ek.CHANNEL_UNLINK, old=str(ch))
         svc._log(campaign_id, actor_id, END_EVENT, field="status", old="active", new="archived")
         campaigns.archive(conn, campaign_id)
-        conn.execute("UPDATE questions SET status='stale', answer='campaign.end', ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                     "WHERE campaign_id=? AND status='open' AND question_id IS NOT ?",
-                     (int(campaign_id), getattr(conn, "answering_id", None)))
+        question_records.end_campaign(conn, campaign_id)
     return camp, names, channels
 
 

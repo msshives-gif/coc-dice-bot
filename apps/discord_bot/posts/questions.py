@@ -6,6 +6,7 @@ from contextvars import ContextVar
 
 import discord
 
+from cocbot.db import question_records
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns import questions as store
 from engine.discord import announcer, post_views, replies
@@ -100,10 +101,7 @@ class Question:
         msg = getattr(sent, "resource", sent)
         channel = getattr(interaction, "channel_id", None)
         with get_conn(self.question_db) as conn, one_tx(conn):
-            conn.execute("UPDATE questions SET snapshot=json_set(snapshot,'$.prompt',?), "
-                         "channel_id=coalesce(?,channel_id), message_id=coalesce(?,message_id) "
-                         "WHERE question_id=? AND status='open'",
-                         (text, channel, getattr(msg, "id", None), self.question_id))
+            question_records.present(conn, self.question_id, text, channel, getattr(msg, "id", None))
 
     def tag(self):
         for item in ([self] if isinstance(self, discord.ui.Modal) else self.children):
@@ -132,11 +130,8 @@ class Question:
                     yield tx
                 if answer == "roll" and getattr(self, "dying_condition", None):
                     original = self.question_data.get("round_question", self.question_id)
-                    tx.execute("UPDATE questions SET status='answered', answer='roll', answered_by=?, "
-                               "ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE condition_id=? "
-                               "AND status='open' AND question_id<>? AND "
-                               "(question_id=? OR json_extract(snapshot,'$.data.round_question')=?)",
-                               (str(interaction.user.id), self.dying_condition, self.question_id, original, original))
+                    question_records.answer_round(tx, interaction.user.id, self.dying_condition,
+                                                  self.question_id, original)
 
 
 class Decision(Question):
@@ -168,9 +163,8 @@ def posted(view, msg):
         return
     for key in _offers(view):
         with get_conn(key.question_db) as conn, one_tx(conn):
-            conn.execute("UPDATE questions SET message_id=?, channel_id=coalesce(?, channel_id) "
-                         "WHERE question_id=? AND message_id IS NULL",
-                         (str(msg.id), getattr(getattr(msg, "channel", None), "id", None), key.question_id))
+            question_records.posted(conn, key.question_id, str(msg.id),
+                                    getattr(getattr(msg, "channel", None), "id", None))
 
 
 class QuestionView(Question, announcer.View):

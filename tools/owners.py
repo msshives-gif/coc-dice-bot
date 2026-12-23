@@ -5,6 +5,8 @@ import re
 import sys
 
 OWNERS = {
+    "question_records": "engine/storage/questions.py",
+    "questions": "engine/storage/questions.py",
     "coc_sanity_losses": "cocbot/db/roll_details.py",
     "coc_psychic_costs": "cocbot/db/roll_details.py",
 }
@@ -14,7 +16,7 @@ WRITE = re.compile(
 
 
 def check(root):
-    for folder in ("cocbot", "apps/discord_bot"):
+    for folder in ("cocbot", "apps/discord_bot", "engine", "scripts"):
         for path in (root / folder).rglob("*.py"):
             source = path.read_text("utf-8-sig")
             if not any(name in source.lower() for name in OWNERS):
