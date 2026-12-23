@@ -1,16 +1,18 @@
 """Exercise the registered command against a local campaign, including a stranded announcement."""
 import json
+import re
+import time
+from types import SimpleNamespace
 import sqlite3
 import tempfile
 import unittest
 from tests.test_event_kinds import record_event
-from contextlib import closing
+from contextlib import closing, nullcontext
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, unquote_plus, urlsplit
 
-from cocbot.bug_reports import bot_version, report
 from cocbot.campaigns import concealed, lifecycle, questions
 from cocbot.campaigns.checks import plan_check
 from cocbot.campaigns.quick_adjust import keeper_adjust
@@ -20,6 +22,13 @@ from cocbot.characters.sheet_edit import SheetRestService
 from engine.config import settings
 from engine.storage.connection import get_conn
 from engine.storage.requests import request
+from engine.version import bot_version
+from engine.text.preferences import set_language
+from engine.text.i18n import render
+from cocbot.catalogue import CATALOG
+from engine.config import GAME
+from engine.table import audience
+from engine.game import resolve
 from cocbot.pulp.con_checks import con_roll_due
 from cocbot.rolls.service import RollService
 from tests.helpers import fresh_db, old_private_roll, prepared_db
@@ -28,6 +37,9 @@ from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, TABLE, heroe
 
 if HAVE_DISCORD:
     from engine.discord.bot import GameBot, register_commands
+    from engine.discord import help, limits
+    from engine.discord.report import file as report
+    from apps.discord_bot.coc_commands import help_page
 
 SHA = "0123456789abcdef" * 2 + "deadbeef"
 HERO, CAMPAIGN = "JuniperQuill", "GlassObelisk"
@@ -88,7 +100,7 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (root / ".git").mkdir()
         (root / ".git" / "HEAD").write_text(SHA)
-        self.enterContext(patch("cocbot.bug_reports.settings", replace(
+        self.enterContext(patch("engine.discord.report.settings", replace(
             settings, ROOT=root, ISSUES_URL="https://github.com/example/project/issues/new")))
         bot = GameBot(db_path=path)
         self.addAsyncCleanup(bot.close)
@@ -293,6 +305,100 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[str(KEEPER)], self.roll)
         self.assertIsNone(rows[str(BOB)])
 
+    async def _help(self, actor):
+        """One /help, through the registered callback: (its private calls, the guide's text)."""
+        interaction = it(actor, TABLE)
+        await self.interaction.client.tree.get_command("help").callback(interaction)
+        calls = interaction.response.calls + [("followup", a, k) for a, k in interaction.followup.calls]
+        self.assertTrue(calls and all(kw["ephemeral"] for _, _, kw in calls))
+        embeds = [e for _, _, kw in calls for e in kw.get("embeds", [kw.get("embed")]) if e is not None]
+        self.assertTrue(all(len(e.description) <= limits.DESCRIPTION for e in embeds))
+        return calls, "\n\n".join(e.description for e in embeds)
+
+    async def test_help_shows_the_keepers_tools_to_keepers_alone(self):
+        """/help is the engine's, drawn from this game's sections: one private guide in the reader's language, the
+        Keeper's section only for a Keeper or assistant of an active campaign."""
+        bot = self.interaction.client
+        with get_conn(bot.db_path) as conn, conn:
+            CampaignService(conn).set_assistant(KEEPER, self.cid, ASSISTANT, True)
+            set_language(conn, BOB, "zh")
+            set_language(conn, ASSISTANT, "both")
+            set_language(conn, VISITOR, "both")
+        guides = {actor: (await self._help(actor))[1] for actor in (ALICE, KEEPER, BOB, ASSISTANT, VISITOR)}
+        self.assertIn("**Checks and dice**", guides[ALICE])
+        self.assertNotIn("/keeper panel", guides[ALICE])
+        self.assertIn("**Keeper's tools**", guides[KEEPER])
+        self.assertIn("**检定与掷骰**", guides[BOB])
+        self.assertNotIn("**守秘人工具**", guides[BOB])
+        self.assertIn("Keeper's tools / 守秘人工具", guides[ASSISTANT])
+        self.assertIn("Checks and dice / 检定与掷骰", guides[VISITOR])
+        self.assertNotIn("/keeper panel", guides[VISITOR])
+        # The test is audience.is_gm_anywhere: a GM of any active campaign, asked with no campaign (a DM's guide).
+        self.assertEqual([audience.is_gm_anywhere(bot.db_path, a) for a in (KEEPER, ASSISTANT, ALICE, VISITOR)],
+                         [True, True, False, False])
+        dm = it(KEEPER, None)
+        dm.guild_id = None
+        await bot.tree.get_command("help").callback(dm)
+        self.assertIn("/keeper panel", dm.response.calls[0][2]["embeds"][-1].description)
+        with get_conn(bot.db_path) as conn:
+            lifecycle.end(conn, KEEPER, self.cid)
+        self.assertFalse(audience.is_gm_anywhere(bot.db_path, KEEPER))
+        self.assertNotIn("/keeper panel", (await self._help(KEEPER))[1])  # an ended campaign's Keeper: a player's guide
+
+    async def test_help_names_only_what_the_bot_has(self):
+        """The guide cannot drift from the bot: every command and subcommand it names in backticks is in the command
+        tree; every option it names is on the command it follows on that line, with a value of the option's kind;
+        every caption in bold is the caption of a control, in that language: a catalogue key a button, menu or form
+        is labelled with (help_check_guide below), whole or up to its first {name}, … or ·."""
+        bot = self.interaction.client
+        for group in GAME.commands.groups:
+            await bot.add_cog(resolve(group)(bot, bot.db_path))
+        help_check_guide(self, bot.tree, help_page())
+
+    async def test_help_answers_a_busy_database_at_once(self):
+        """A locked database costs /help no more than its short wait: Discord's language, the sections for anyone and
+        a line saying the Keeper's could not be checked. With announce=False nothing else waits on the database
+        (the outbox delivery after a command would wait its full ten seconds)."""
+        bot = self.interaction.client
+        # The test harness's own PRAGMA on every new connection (tests/conftest.py) would wait on the lock itself,
+        # so /help's connection is opened before another one takes the database.
+        opened = self.enterContext(get_conn(bot.db_path))
+        locker = sqlite3.connect(bot.db_path)
+        self.addCleanup(locker.close)
+        locker.execute("BEGIN EXCLUSIVE")
+        started = time.monotonic()
+        with patch.object(help, "get_conn", return_value=nullcontext(opened)):
+            calls, guide = await self._help(KEEPER)
+        locker.rollback()
+        self.assertLess(time.monotonic() - started, 2)
+        self.assertIn("leaves out the Keeper's tools", calls[0][1][0])
+        self.assertIn("**Checks and dice**", guide)
+        self.assertNotIn("/keeper panel", guide)
+
+    async def test_help_without_a_question_reads_nothing_and_answers_every_guide(self):
+        """One language and no GM's section: nothing to look up, so no database is opened. A section longer than an
+        embed continues whole into the next; a guide with nothing for this reader still gets a private answer."""
+        guide = help.Guide("help_command", "help_title", 0, (help.Section("help_hero", "help_hero_text"),))
+        with patch.object(help, "LANG_NAMES", {"en": "English"}), patch.object(help, "get_conn") as opened:
+            self.assertEqual(help._reader("unused", it(ALICE, TABLE), guide), ("en", False, None))
+        opened.assert_not_called()
+        long = "line\n" * 900 + "END"
+        pages = help.pages(["**First**\nshort", long, "**Last**\nend"])
+        self.assertTrue(all(len(d) <= limits.DESCRIPTION for page in pages for d in page))
+        self.assertEqual("".join(d for page in pages for d in page).replace("\n", "").count("line"), 900)
+        self.assertTrue(pages[-1][-1].endswith("**Last**\nend") and "END" in "".join(pages[-1]))
+        only_gm = help.Guide("help_command", "help_title", 0, (help.Section("help_keeper", "help_keeper_text",
+                                                                              audience="gm"),))
+        commands = {}
+        tree = SimpleNamespace(command=lambda **kw: lambda fn: commands.setdefault(kw["name"], fn))
+        with patch.object(help, "resolve", return_value=lambda: only_gm):
+            help.register(SimpleNamespace(tree=tree, db_path=self.interaction.client.db_path))
+        interaction = it(ALICE, TABLE)
+        await commands["help"](interaction)
+        (_, (text,), options), = interaction.response.calls
+        self.assertTrue(options["ephemeral"])
+        self.assertIn("nothing in this guide for you", text)
+
     async def test_refusal_returns_the_unsaved_draft_privately(self):
         bot = self.interaction.client
         again = it(ALICE, TABLE)
@@ -339,3 +445,68 @@ class ScriptTests(unittest.TestCase):
         now = datetime(2026, 1, 2, tzinfo=timezone.utc)
         self.assertIn("5", loaded["reports"]._age(now - timedelta(minutes=5), now, "en"))
 
+
+
+
+# The calls that caption a control: i18n's capped label, and the app's button helpers built on it.
+CAPTIONERS = ("label", "_label", "btn", "_btn", "_button")
+
+
+def control_captions() -> dict:
+    """The captions of the bot's controls, by language: every catalogue key that a captioning call (CAPTIONERS: the
+    label of a button, menu, option or form) is given in apps/ and engine/discord/, directly or through a variable of
+    the function that makes the call; never a key of the guide itself."""
+    import ast
+    root = Path(__file__).resolve().parents[1]
+    keys = set()
+    for path in [*root.glob("apps/**/*.py"), *root.glob("engine/discord/*.py")]:
+        tree = ast.parse(path.read_text(encoding="utf8"))
+        for function in ast.walk(tree):
+            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            literals = {n.value for n in ast.walk(function) if isinstance(n, ast.Constant) and n.value in CATALOG}
+            for call in ast.walk(function):
+                name = getattr(call.func, "id", getattr(call.func, "attr", None)) if isinstance(call, ast.Call) else None
+                if name in CAPTIONERS:
+                    for arg in call.args:
+                        if isinstance(arg, ast.Constant) and arg.value in CATALOG:
+                            keys.add(arg.value)
+                        elif isinstance(arg, ast.Name):
+                            keys |= literals
+    captions = {"en": set(), "zh": set()}
+    for key in keys - {k for k in CATALOG if k.startswith("help_")}:
+        for lang, value in zip(("en", "zh"), CATALOG[key]):
+            if isinstance(value, str):
+                captions[lang] |= {value, re.split(r"\{|…| · |：|: ", value)[0].rstrip()}
+    return captions
+
+
+def help_check_guide(case, tree, guide, captions=None):
+    import discord
+    captions = captions or control_captions()
+    for section in guide.sections:
+        for lang in ("en", "zh"):
+            for line in render(section.body, lang).splitlines():
+                group, last = None, None
+                for token in re.findall(r"`([^`]+)`", line):
+                    if token.startswith("/"):
+                        words = token[1:].split()
+                        last = tree.get_command(words[0])
+                        case.assertIsNotNone(last, token)
+                        group = last if hasattr(last, "commands") else None
+                        for word in words[1:]:
+                            last = last.get_command(word)
+                            case.assertIsNotNone(last, token)
+                    elif re.fullmatch(r"[a-z_]+:\S*", token):
+                        option, value = token.split(":", 1)
+                        parameter = next((p for p in getattr(last, "parameters", ()) if p.name == option), None)
+                        case.assertIsNotNone(parameter, (token, "is not an option of the command it follows", line))
+                        if value and parameter.type is discord.AppCommandOptionType.boolean:
+                            case.assertIn(value, ("True", "False"), (token, line))
+                        elif value and parameter.type is discord.AppCommandOptionType.integer:
+                            case.assertRegex(value, r"^(\d+|[A-Z])$", (token, line))
+                    elif re.fullmatch(r"[a-z_]+", token):
+                        case.assertIsNotNone(group and group.get_command(token), (token, line))
+                        last = group.get_command(token)
+                for caption in re.findall(r"\*\*([^*]+)\*\*", line):
+                    case.assertIn(caption.strip(), captions[lang], (lang, "is no control's caption", line))

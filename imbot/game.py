@@ -13,7 +13,7 @@ GAME = Game(
     commands=Commands(("apps.im_bot.commands:fate_commands", "apps.im_bot.commands:wound_commands",
                        "apps.im_bot.commands:condition_commands"), ("apps.im_bot.commands:register",),
                       quick_answer=True),
-    texts=Texts({"en": "English"}, "imbot.catalogue:ENTRIES"), adjust_digits=9,
+    texts=Texts({"en": "English"}, "imbot.catalogue:ENTRIES"), adjust_digits=9, help="apps.im_bot.commands:guide",
     value_list="imbot.sheet:value_list", sheet_storage="imbot.sheet:sheet_storage",
     sheet_forms="imbot.sheet:sheet_forms", read_values="imbot.sheet:read_values",
     creation_state="imbot.sheet:creation_state", start_sheet="imbot.changes:start_sheet",

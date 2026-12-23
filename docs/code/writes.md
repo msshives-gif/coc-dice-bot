@@ -214,8 +214,8 @@ changes, including trigger writes. Other refusals roll back the entire action.
   `CampaignService.spend_luck_in_tx`, `CampaignService.pulp_change_in_tx`, `CampaignService._set_value`,
   `CampaignService._log`, `cocbot/campaigns/questions.py::ask`, and `hits.apply`, which raises
   `RuntimeError` when no write transaction is open.
-- **Reports.** `cocbot/bug_reports.py::_save` uses two blocks so that a failure to make the
-  shareable file can leave the private report intact.
+- **Reports.** `engine/discord/report.py::file` uses two blocks so that a failure to make the
+  shareable file (the game's `snapshot`) can leave the private report (its `save`) intact.
 
 The sheet outbox rows are written by triggers on whatever connection makes the change, so they commit or
 roll back with it. Every connection must come from `engine/storage/connection.py::connect` (through `get_conn`),

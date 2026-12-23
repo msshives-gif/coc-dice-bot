@@ -119,6 +119,15 @@ The description supplies the following inputs to shared tools.
   `Texts.languages` names them, and must list `engine/schema`, where the choice is saved.
   A game's `lang_note` follows the shared `lang_set` confirmation. Supply the game's variant labels, names for its dice terms,
   game-specific refusals and command text.
+- `Game.help` names the sections of `/help` (`engine/discord/help.py::Guide`): text keys the game words, drawn in
+  the reader's language, a section marked `gm` only for a GM of any active campaign (`engine/table/audience.py::is_gm_anywhere`). Nothing is
+  cut: a long guide continues in further embeds and a long section at its line breaks, and a reader with no section
+  still gets an answer. A game with one language and no GM section costs `/help` no database read; otherwise a busy
+  database gives the language already read (else Discord's) and the sections for anyone, with a line saying so.
+  Before login, `engine/discord/bot.py::GameBot` refuses a blank title, an unknown audience and a GM section in a game
+  with no GM role. `Game.reports`
+  (`engine/game.py::Reports`) switches on `/report`: the game stores the ticket in its own tables (`save`), tells the
+  engine how long ago the person last reported (`last`) and may keep a file the person can share (`snapshot`).
 - `Commands.posted` records a control's message before the private-message check.
   `Commands.has_open_question` can keep its buttons on timeout. Both are optional.
   The game supplies any longer timeout on the view itself.
@@ -644,7 +653,8 @@ with closing(connect(backup)) as db, db:
 
 ### Bug reports
 
-In one transaction `cocbot/bug_reports.py` saves the description,
+`engine/discord/report.py` owns the command, the checks before saving, the wait between one person's reports and
+the reply. In one transaction `cocbot/bug_reports.py::save` stores the description,
 reporter, location, active sheet revision, optional roll, version, language and ruleset. Only
 `/report` sets a 1 second SQLite busy timeout. It skips announcement delivery and retries.
 If the database is busy or the reporter has saved a report in the last 20 seconds, the private

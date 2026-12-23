@@ -8,8 +8,10 @@ covers it, and whether what it posts has to work again after a restart.
 The bot builds its command tree in `engine/discord/bot.py::GameBot.setup_hook`. It adds four cogs (`CharacterCog`,
 `CampaignCog`, `KeeperCog`, `PulpCog`, each a `commands.GroupCog` that is one top-level group) and then calls
 `engine/discord/bot.py::register_commands`. It follows the order in `cocbot/coc.py::GAME` for
-`/report`, `/roll`, `/check`, `/rolls` and `/adjust`, adds the shared `/language` (`engine/discord/language.py::register`,
-only for a game with two or more languages), then sets the error handler.
+`/roll`, `/check`, `/rolls` and `/adjust`, adds the shared `/language` (`engine/discord/language.py::register`,
+only for a game with two or more languages), `/help` (`engine/discord/help.py::register`, for a game that declares
+`Game.help`) and `/report` (`engine/discord/report.py::register`, for a game that declares `Game.reports`), then sets
+the error handler.
 The bot registers no context-menu commands.
 
 Every command goes through the wrapper in `engine/discord/announcer.py`:
@@ -162,12 +164,15 @@ question (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`).
 
 ### Top-level commands
 
-`apps/discord_bot/coc_commands.py::register_report` defines the handler for `/report`. The same file wires autocomplete
-into `/check` and recovery into `/rolls`. `/language` is the engine's, built from the game's `Texts.languages`.
+`apps/discord_bot/coc_commands.py` wires autocomplete into `/check` and recovery into `/rolls`, and declares the
+sections of `/help` (`apps/discord_bot/coc_commands.py::help_page`). `/language`, `/help` and `/report` are the engine's:
+`/language` built from the game's `Texts.languages`, `/help` from the sections the game declares, `/report` behind
+`cocbot/coc.py::GAME`'s `reports`.
 
 | Command | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
-| /report | inner `report_bug` | `cocbot/bug_reports.py::report`, `cocbot/report_context.py::share_text` | `tests/test_bug_reports.py` | No |
+| /report | inner `report` in `engine/discord/report.py::register` | `engine/discord/report.py::file`, then the game's `cocbot/bug_reports.py::save` and `cocbot/bug_reports.py::snapshot` (`cocbot/report_context.py::share_text`) | `tests/test_bug_reports.py` | No |
+| /help | inner `help_page` in `engine/discord/help.py::register` | `apps/discord_bot/coc_commands.py::help_page` (the sections; the Keeper's only for a Keeper or assistant) | `tests/test_bug_reports.py` | No |
 | /roll | `roll` in `apps/discord_bot/play/rolls/roll_command.py::register_roll` | `apps/discord_bot/play/rolls/roll_command.py::roll_terms`, `cocbot/campaigns/checks.py::dice_terms`, `engine/rolling/expression.py::parse`, `engine/rolling/expression.py::roll` | `tests/test_roll_terms.py` | No |
 | /check | `check`, then `plain_check` in `apps/discord_bot/play/rolls/check_command.py::register_check` | `cocbot/rolls/check_run.py::run_check`, `cocbot/campaigns/checks.py::plan_check`, `cocbot/pulp/roll_talent_service.py::RollTalentService.check` | `tests/test_roll_discord.py` (37 test files call `/check`) | See below |
 | /rolls | `rolls` in `apps/discord_bot/play/rolls/roll_history.py::register_rolls` | `apps/discord_bot/play/rolls/roll_history.py::recent_embed`, `apps/discord_bot/play/rolls/roll_history.py::detail_embed`, `apps/discord_bot/recovery/dead_buttons.py::recover_roll_controls` | `tests/test_roll_discord.py` | It is a restart route itself: `roll:N` attaches the roll's stored questions and live Luck and Push again |
@@ -196,6 +201,6 @@ into `/check` and recovery into `/rolls`. `/language` is the engine's, built fro
 
 ## Counts
 
-62 commands a player can type: 18 under `/character`, 4 under `/campaign`, 20 under `/keeper`, 14 under `/pulp`,
-and 6 top-level. A throwaway script that builds the tree as `tests/test_command_limits.py` does printed the same
-62 and the same handlers.
+63 commands a player can type: 18 under `/character`, 4 under `/campaign`, 20 under `/keeper`, 14 under `/pulp`,
+and 7 top-level. A throwaway script that builds the tree as `tests/test_command_limits.py` does printed the same
+63 and the same handlers.

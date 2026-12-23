@@ -141,6 +141,17 @@ class Texts:
 
 
 @dataclass(frozen=True)
+class Reports:
+    """`/report` (engine/discord/report.py). The game keeps its private tickets in its own database; the engine
+    owns the command, the checks before saving, the wait between one person's tickets and the reply."""
+    last: str                    # (tx, user) -> seconds since the person's latest saved ticket, or None
+    save: str                    # (tx, Ticket) -> Filed: the private ticket, inside the engine's transaction;
+                                 # the game recognises or ignores the roll number the person named
+    snapshot: str | None = None  # (tx, Ticket, Filed) -> Share or None: the file the person may share, kept by
+                                 # the game in a second transaction, so that a failure loses only the file
+
+
+@dataclass(frozen=True)
 class Facilities:
     questions: bool
     outbox: bool
@@ -166,7 +177,8 @@ class Game:
     dice_terms: str | None = None  # (character or None) -> word -> expression.NamedTerm
     variant_aliases: dict[str, str] = field(default_factory=dict)
     issues_url: str = ""
-    issue_link: str | None = None
+    help: str | None = None  # () -> engine/discord/help.py::Guide, the sections of /help
+    reports: Reports | None = None
     first_install: bool = False
     campaign_gm_role: str | None = None  # opt in to links and locked role lookup on scoped actions
     # Stored campaign roles that count as the audience "gm" (engine/table/audience.py); campaign_gm_role alone if empty.
@@ -231,7 +243,9 @@ class Game:
             ("texts.names", self.texts.names), ("dice_terms", self.dice_terms),
             ("schema.functions", self.schema.functions), ("schema.before_open", self.schema.before_open),
             ("load_content", self.load_content),
-            ("issue_link", self.issue_link), ("commands.groups", commands.groups),
+            ("help", self.help), *(("reports." + name, getattr(self.reports, name, None))
+                                   for name in ("last", "save", "snapshot")),
+            ("commands.groups", commands.groups),
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),
             ("commands.after_ready", commands.after_ready), ("commands.posted", commands.posted),
             ("commands.has_open_question", commands.has_open_question),
@@ -312,6 +326,9 @@ class Game:
                 raise SystemExit(f"{self.title} field gm_roles names {role!r}, which is not in roles.")
         if self.gm_roles and self.campaign_gm_role and self.campaign_gm_role not in self.gm_roles:
             raise SystemExit(f"{self.title} field gm_roles must include campaign_gm_role {self.campaign_gm_role!r}.")
+        if self.reports is not None and not (isinstance(self.reports, Reports) and isinstance(self.reports.last, str)
+                                             and isinstance(self.reports.save, str)):
+            raise SystemExit(f"{self.title} field reports must be a Reports naming last and save.")
         if (self.sheet_lines is None) != (self.mark_changes is None):
             raise SystemExit(f"{self.title} needs both sheet_lines = {self.sheet_lines!r} "
                              f"and mark_changes = {self.mark_changes!r} for sheet delivery.")

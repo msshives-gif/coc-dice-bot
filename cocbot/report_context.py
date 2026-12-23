@@ -254,7 +254,7 @@ def share_text(report, *, role, roles, rolls, history, changes, waiting, alerts,
     header = [render("rep_header", id=report["report_id"], version=report["version"], ruleset=report["ruleset"],
                      language=report["language"], place=render(report["place"]), role=role)]
     if keeper:
-        header.insert(0, render("rep_keeper_warning"))
+        header.insert(0, render("rep_gm_warning"))
     if rules:
         header.append(rules)
     if resources:

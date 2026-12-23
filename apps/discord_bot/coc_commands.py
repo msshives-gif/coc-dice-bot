@@ -1,11 +1,5 @@
-"""Call of Cthulhu's free commands and restart work."""
+"""Call of Cthulhu's free commands, the sections of its /help, and restart work."""
 from __future__ import annotations
-
-from io import BytesIO
-from typing import Optional
-
-import discord
-from discord import app_commands
 
 from engine.storage.one_tx import one_tx
 from apps.discord_bot.play.rolls import check_command, roll_history
@@ -13,34 +7,9 @@ from engine.discord import announcer
 # Load the whole restart path during setup so a broken import fails before the first press.
 from apps.discord_bot.recovery import question_recovery, screen_recovery  # noqa: F401
 from apps.discord_bot.recovery.dead_buttons import recover_roll_controls
-from cocbot.bug_reports import TEXT_LIMIT, report
 from cocbot.campaigns.questions import expire
 from engine.storage.connection import get_conn
-from engine.text.i18n import render
-
-
-def register_report(bot) -> None:
-    tree = bot.tree
-
-    # No sheet edits. Even checking for pending announcements could block again after a busy refusal.
-    @tree.command(name="report", description=render("rep_command"), announce=False)
-    @app_commands.describe(text=render("rep_text", limit=TEXT_LIMIT), roll=render("rep_roll"))
-    async def report_bug(interaction: discord.Interaction, text: app_commands.Range[str, 1, TEXT_LIMIT],
-                         roll: Optional[int] = None) -> None:
-        with get_conn(bot.db_path) as conn:
-            reply = report(conn, interaction.user.id, interaction.guild_id, interaction.channel_id,
-                           getattr(interaction, "locale", None), text, roll)
-        if reply.body:
-            try:
-                file = discord.File(BytesIO(reply.body.encode("utf-8")), filename=reply.filename)
-                await interaction.response.send_message(reply.text, file=file, ephemeral=True, suppress_embeds=True)
-                return
-            except Exception:
-                # Do not save twice or ask for an attachment that never arrived.
-                if interaction.response.is_done():
-                    await interaction.followup.send(reply.fallback, ephemeral=True, suppress_embeds=True)
-                    return
-        await interaction.response.send_message(reply.fallback or reply.text, ephemeral=True, suppress_embeds=True)
+from engine.discord.help import Guide, Section
 
 
 def register_check(bot) -> None:
@@ -59,3 +28,15 @@ async def expire_questions(bot) -> None:
 
 async def sweep(bot) -> None:
     await announcer.sweep(bot.db_path, bot=bot)
+
+
+# What each part of /help covers, in table order. The Keeper's tools are for Keepers and assistants alone.
+HELP = ("hero", "rolls", "sanity", "fights", "pulp", "campaigns")
+
+
+def help_page() -> Guide:
+    """The sections of /help (engine/discord/help.py): what the commands do, in this game's words."""
+    return Guide("help_command", "help_title", 0x2E5E4E, (
+        *(Section(f"help_{key}", f"help_{key}_text") for key in HELP),
+        Section("help_keeper", "help_keeper_text", audience="gm"),
+        Section("help_more", "help_more_text")))

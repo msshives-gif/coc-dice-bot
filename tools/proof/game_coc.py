@@ -49,8 +49,11 @@ def open_tree(root, install):
     r.GameBot.fetch_user = AsyncMock(side_effect=OSError("offline"))
     r.sheet_pdf = importlib.import_module("cocbot.export.sheet_pdf")
     r.sheet_pdf.fill = forbid_blank
-    # A report includes the checkout's Git revision even on identical code.
-    importlib.import_module("cocbot.bug_reports").bot_version = lambda root: "123456789abc"
+    # A report includes the checkout's Git revision even on identical code: the engine's (update 9), or an older
+    # tree's in the game.
+    for name in ("engine.version", "cocbot.bug_reports"):
+        if importlib.util.find_spec(name) and hasattr(importlib.import_module(name), "bot_version"):
+            importlib.import_module(name).bot_version = lambda root: "123456789abc"
     r.age = importlib.import_module("cocbot.characters.age")
     r.generation = importlib.import_module("cocbot.mechanics.generation")
     r.pulp_views = r.bot_module("pulp_creation_views")

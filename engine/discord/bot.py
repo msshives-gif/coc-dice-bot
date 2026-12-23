@@ -16,7 +16,7 @@ from engine.storage.connection import get_conn
 from engine.storage.generation import read_generation
 from engine.game import resolve
 from engine.text.i18n import render
-from engine.discord import announcer, controls, language, recovery, replies, response_watch
+from engine.discord import announcer, controls, help, language, recovery, replies, report, response_watch
 
 log = logging.getLogger(GAME.logger_name(__name__))
 
@@ -45,6 +45,8 @@ class GameBot(commands.Bot):
 
     def __init__(self, db_path: Optional[str] = None) -> None:
         GAME.resolve_startup()
+        if GAME.help:  # a guide that could not answer as declared stops here, before login and any migration
+            help.check(resolve(GAME.help)())
         self.dead_press = resolve(GAME.commands.dead_press) if GAME.commands.dead_press else None
         self.sheet_changes = set()
         self.cancelled_prompts = set()
@@ -107,8 +109,8 @@ class GameBot(commands.Bot):
             applied = bootstrap(conn, log=log.info)
             controls.active = read_generation(conn)
         log.info("Database ready at %s (%d migration(s) applied)", self.db_path, len(applied))
-        if GAME.issue_link:
-            log.info(resolve(GAME.issue_link)(settings.ISSUES_URL)[1])
+        if GAME.reports:
+            log.info(report.issue_link(settings.ISSUES_URL)[1])
         for group in GAME.commands.groups:
             await self.add_cog(resolve(group)(self, self.db_path))
         register_commands(self)
@@ -144,6 +146,8 @@ def register_commands(bot: GameBot) -> None:
     for register in GAME.commands.free:
         resolve(register)(bot)
     language.register(bot)
+    help.register(bot)
+    report.register(bot)
 
     @bot.tree.error
     async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:

@@ -1,18 +1,12 @@
-"""Local diagnostic snapshots. The optional issue link has a separate, narrow input list."""
+"""Call of Cthulhu's side of /report (engine/discord/report.py): the stored report, the operator's snapshot and
+the reporter's shareable file."""
 from __future__ import annotations
 
 import json
-import re
-import sqlite3
-from dataclasses import dataclass
 from itertools import zip_longest
-from math import ceil
-from pathlib import Path
-from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from cocbot import event_kinds as ek
 from cocbot import report_context
-from engine.storage.one_tx import one_tx
 from cocbot.campaigns import carried, questions, sanity_day, sanity_int, standing
 from cocbot.campaigns.checks import _scope
 from cocbot.campaigns.rules import STANDALONE_PROFILE
@@ -20,40 +14,15 @@ from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import RESOURCES, resource_value
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError
-from engine.config import settings
+from engine.table.contracts import Filed, Share, Ticket
 from engine.text.i18n import render
-from engine.text.preferences import get_language, language_from_locale
 from cocbot.pulp import con_checks
 from cocbot.rolls import improvement, opposed, push
 from cocbot.rolls.outcome import outcome
 from cocbot.rolls.service import RollService
 from cocbot.ui.keeper_text import rules_summary
 
-TEXT_LIMIT = 1000
 CONTEXT_BYTES = 20 * 1024
-
-
-def bot_version(root: Path) -> str:
-    """Resolve HEAD in a checkout, including a linked worktree, without invoking git."""
-    git = root / ".git"
-    try:
-        if git.is_file():
-            git = root / git.read_text().strip().removeprefix("gitdir: ")
-        head = (git / "HEAD").read_text().strip()
-        if head.startswith("ref: refs/"):
-            ref = head[5:]
-            if (git / "commondir").is_file():
-                git = git / (git / "commondir").read_text().strip()
-            if (git / ref).is_file():
-                head = (git / ref).read_text().strip()
-            else:
-                with (git / "packed-refs").open(encoding="utf-8") as refs:
-                    head = next((line.split()[0] for line in refs if line.rstrip().endswith(" " + ref)), "")
-        if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", head):
-            return head
-    except (OSError, ValueError):
-        pass
-    return "unknown"
 
 
 def _rolls(conn, channel):
@@ -215,64 +184,6 @@ def place(guild_id, campaign_id):
     return "rep_dm" if guild_id is None else "rep_campaign" if campaign_id else "rep_channel"
 
 
-def issue_link(url):
-    """Return the form URL and a startup diagnostic that never logs credentials or query values."""
-    if not url:
-        return None, render("rep_link_off")
-    if not url.isprintable() or any(c in url for c in '()<> "\\`{}|^'):
-        return None, render("rep_link_invalid")
-    try:
-        base = urlsplit(url)
-        if base.scheme != "https":
-            return None, render("rep_link_https")
-        if base.username is not None or base.password is not None:
-            return None, render("rep_link_auth")
-        if not base.hostname or base.port == 0:
-            return None, render("rep_link_invalid")
-    except ValueError:
-        return None, render("rep_link_invalid")
-    return base, render("rep_link_on", host=base.hostname)
-
-
-def _with_link(reply, url, text, version, ruleset, lang, kind, filename=None, keeper=False):
-    # Never pass a report row or a Discord interaction to the link builder.
-    base, _ = issue_link(url)
-    if not base:
-        return reply
-    language = "zh" if lang == "zh" else "en"  # one form and one copy of the text in bilingual mode
-
-    def message(length):
-        excerpt = text[:length] + ("…" if length < len(text) else "")
-        title = " ".join(excerpt.split()[:10])[:80]
-        body = render("rep_body", language, text=excerpt, version=version, ruleset=ruleset,
-                      language=lang, place=render(kind, language))
-        if filename:
-            body += "\n" + render("rep_attach", language, filename=filename)
-        query = urlencode(dict(title=title, body=body))
-        if base.query:
-            query = base.query + "&" + query
-        link = urlunsplit((base.scheme, base.netloc, base.path, query, ""))
-        result = reply + "\n" + render("rep_link", language, url=link)
-        if filename:
-            result += "\n" + render("rep_read_file", lang, filename=filename)
-            if keeper:
-                result += "\n" + render("rep_keeper_warning", lang)
-        return result
-
-    full = message(len(text))
-    if len(full) <= 2000:
-        return full
-    low, high, best = 0, len(text) - 1, reply
-    while low <= high:
-        mid = (low + high) // 2
-        candidate = message(mid)
-        if len(candidate) <= 2000:
-            best, low = candidate, mid + 1
-        else:
-            high = mid - 1
-    return best
-
-
 def _named_roll(conn, user, channel, campaign_id, number):
     if channel is None or number is None or number <= 0:
         return None
@@ -290,80 +201,42 @@ def _named_roll(conn, user, channel, campaign_id, number):
     return None
 
 
-@dataclass(frozen=True)
-class Reply:
-    text: str
-    filename: str | None = None
-    body: str | None = None
-    fallback: str | None = None
+def last(conn, user):
+    """Seconds since this person's latest saved report, or None: the engine's wait between two reports."""
+    row = conn.execute("SELECT utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) - utc_epoch(created_at) FROM bug_reports "
+                       "WHERE reporter_id=? ORDER BY utc_epoch(created_at) DESC LIMIT 1", (user,)).fetchone()
+    return row[0] if row else None
 
 
-def report(conn, user, guild, channel, locale, text, roll=None):
-    """This command owns its connection. Even the preference read can meet an exclusive lock."""
-    conn.execute("PRAGMA busy_timeout=1000")  # the answer must reach Discord within its 3 seconds
-    lang = language_from_locale(locale)
-    try:
-        lang = get_language(conn, user, locale)
-        return _save(conn, user, guild, channel, lang, text, roll)
-    except sqlite3.OperationalError as error:
-        if (getattr(error, "sqlite_errorcode", 0) & 0xff) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-            raise
-        return Reply(render("rep_busy", lang) + "\n" + text[:TEXT_LIMIT])
+def save(conn, ticket: Ticket) -> Filed:
+    """The private report and the operator's snapshot, in the engine's transaction."""
+    user, guild, channel, lang = ticket.user, ticket.guild, ticket.channel, ticket.language
+    campaign, _, inv, _, rules = _scope(conn, user, guild, channel)
+    campaign_id = campaign.id if campaign else None
+    roll_id = _named_roll(conn, user, channel, campaign_id, ticket.number)
+    ruleset = rules.ruleset if rules else inv.ruleset if inv else STANDALONE_PROFILE.ruleset
+    context = _context(conn, channel, campaign, inv, rules, lang)
+    number = conn.execute(
+        "INSERT INTO bug_reports(reporter_id,guild_id,channel_id,campaign_id,investigator_id,sheet_rev,"
+        "roll_id,text,version,ruleset,language,context_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (user, guild, channel, campaign_id, inv.id if inv else None, inv.rev if inv else None,
+         roll_id, ticket.text, ticket.version, ruleset, lang, context)).lastrowid
+    notes = (render("rep_unrecognised", lang),) if ticket.number is not None and roll_id is None else ()
+    return Filed(number, ruleset, place(guild, campaign_id), notes)
 
 
-def _save(conn, user, guild, channel, lang, text, roll):
-    if not text.strip():
-        return Reply(render("rep_empty", lang))
-    if len(text) > TEXT_LIMIT:
-        return Reply(render("rep_long", lang, limit=TEXT_LIMIT))
-    channel = str(channel) if channel is not None else None
-    with one_tx(conn):
-        recent = conn.execute(
-            "SELECT round(20 - (utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now')) - utc_epoch(created_at)), 3) FROM bug_reports "
-            "WHERE reporter_id=? AND utc_epoch(created_at) > utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-20 seconds')) "
-            "ORDER BY utc_epoch(created_at) DESC LIMIT 1", (str(user),)).fetchone()
-        if recent:
-            return Reply(render("rep_slow", lang, seconds=ceil(recent[0])) + "\n" + text)
-        campaign, _, inv, _, rules = _scope(conn, user, guild, channel)
-        campaign_id = campaign.id if campaign else None
-        roll_id = _named_roll(conn, user, channel, campaign_id, roll)
-        ruleset = rules.ruleset if rules else inv.ruleset if inv else STANDALONE_PROFILE.ruleset
-        version = bot_version(settings.ROOT)
-        context = _context(conn, channel, campaign, inv, rules, lang)
-        number = conn.execute(
-            "INSERT INTO bug_reports(reporter_id,guild_id,channel_id,campaign_id,investigator_id,sheet_rev,"
-            "roll_id,text,version,ruleset,language,context_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (str(user), guild, channel, campaign_id, inv.id if inv else None, inv.rev if inv else None,
-             roll_id, text, version, ruleset, lang, context)).lastrowid
-    # SQLITE_FULL on an optional insert can roll back its entire transaction.
-    kind = place(guild, campaign_id)
-    try:
-        conn.execute("PRAGMA busy_timeout=300")  # the file is optional: do not spend the reply's time waiting for it
-        with one_tx(conn):
-            row = conn.execute("SELECT report_id, created_at, reporter_id, investigator_id, version, ruleset, roll_id, "
-                               "language FROM bug_reports WHERE report_id=?", (number,)).fetchone()
-            campaign, _, inv, _, rules = _scope(conn, user, guild, channel)
-            if (campaign.id if campaign else None, inv.id if inv else None) != (campaign_id, row["investigator_id"]):
-                raise ValueError("Report scope changed between transactions")
-            view = report_context.collect(conn, channel, campaign, inv, rules, str(user),
-                                          (q for _, q in _questions(conn, channel, str(user))),
-                                          _announcements(conn, channel, str(user)))
-            body = report_context.share_text(dict(row, place=kind), **view)
-            conn.execute("INSERT INTO bug_report_shares(report_id, body) VALUES (?,?)", (number, body))
-    except Exception:
-        # Never substitute the operator snapshot, even on older databases.
-        body = None
-    reply = render("rep_saved", lang, id=number) + "\n" + render("rep_reader", lang)
-    if roll is not None and roll_id is None:
-        reply += "\n" + render("rep_unrecognised", lang)
-    try:
-        args = (reply, settings.ISSUES_URL, text, version, ruleset, lang, kind)
-        if body:
-            filename = f"report-{number}.txt"
-            message = _with_link(*args, filename, keeper=view["role"] in KEEPER_ROLES)
-            if message != reply:
-                return Reply(message, filename, body, _with_link(*args))
-        return Reply(_with_link(*args))
-    except Exception:
-        # The report has already committed. A broken optional form cannot undo that.
-        return Reply(reply)
+def snapshot(conn, ticket: Ticket, filed: Filed) -> Share:
+    """The reporter's shareable file, read afresh and kept with the report. A changed scope keeps no file."""
+    user, guild, channel = ticket.user, ticket.guild, ticket.channel
+    row = conn.execute("SELECT report_id, created_at, reporter_id, campaign_id, investigator_id, version, ruleset, "
+                       "roll_id, language FROM bug_reports WHERE report_id=?", (filed.number,)).fetchone()
+    campaign, _, inv, _, rules = _scope(conn, user, guild, channel)
+    if (campaign.id if campaign else None, inv.id if inv else None) != (row["campaign_id"], row["investigator_id"]):
+        raise ValueError("Report scope changed between transactions")
+    view = report_context.collect(conn, channel, campaign, inv, rules, user,
+                                  (q for _, q in _questions(conn, channel, user)),
+                                  _announcements(conn, channel, user))
+    shown = {key: row[key] for key in row.keys() if key != "campaign_id"}
+    body = report_context.share_text(dict(shown, place=filed.place), **view)
+    conn.execute("INSERT INTO bug_report_shares(report_id, body) VALUES (?,?)", (filed.number, body))
+    return Share(body, gm=view["role"] in KEEPER_ROLES)

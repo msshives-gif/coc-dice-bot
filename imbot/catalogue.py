@@ -12,42 +12,61 @@ ENGLISH = {
     "select_sheet": "Choose your sheet by number. See /sheet to list or create sheets.",
     "select_test": "Choose your sheet by number or enter a value to roll without a sheet.",
     "sheet_conflict": "Choose one sheet for both your subject (#{selected}) and the sheet option (#{sheet}).",
-    "help_body": (
-        "**Sheets**\nUse /sheet with a name to start. Edit the scores, advances and Fate, then Finish. "
-        "The Specialisations page lists them to add, edit or remove; type - to clear an optional subject. "
-        "Give a sheet number and a new name to copy.\n\n"
-        "**Tests**\n/test uses your only sheet. With several, select one. For a roll without a sheet, "
-        "give a name and value instead. Choose a kind for double reminders. "
-        "The bot calculates scores, target, dice order and SL. Enter effects from conditions, injuries and "
-        "talents as modifiers, sources or added SL. Apply consequences yourselves. "
-        "For a restricted test, ask if the GM waives the requirement before confirming.\n\n"
-        "**Opposed**\nTurn on opposed. Another player has 30 minutes to answer. "
-        "The button uses defaults and your only sheet or a typed value. Use /answer for sheet selection "
-        "or options. The GM settles ties. Use /rolls here to reopen results.\n\n"
-        "**Fate**\nSpend for Advantage before rolling. Afterwards buy +1 SL, or reroll once on failure or defeat. "
-        "Use buy for ordinary points and buy_extra for single-use points. Burn one available ordinary point "
-        "to pick a number before rolling or after failure or defeat. This permanently lowers your total. "
-        "Changes close 30 minutes after either side last rolled or chose a number. "
-        "/fate session refills ordinary points and leaves extra points as they are. "
-        f"{RECENT} Lower a temporary increase by hand when it ends. /fate other charges one point. "
-        "Apply its effect yourself. After a restart, repeat an unconfirmed /fate other.\n\n"
-        "**Wounds**\n/wound damage records damage after Armour. Wounds stop at the maximum and the rest is excess. "
-        "Excess, or a Critical Hit, brings one Critical Wound: the bot rolls the location if you leave it out, "
-        "rolls the severity, adds the conditions its row gives and marks it untreated. "
-        "/wound critical rolls one directly, /wound heal and /wound treat record healing and treatment. "
-        "The Wounds page on /sheet lists Critical Wounds and conditions to add, edit or remove by hand. "
-        "/condition add gains a condition again when you already have it, /condition remove takes it off. "
-        "/fumble rolls the Fumble table; name your sheet to say whose it is. Critical Wound and condition "
-        "numbers count across all sheets. Changes made with the page's buttons are posted for the table too. "
-        "The bot works out the numbers. The GM decides what they mean at the table.\n\n"
-        "**Weapons, armour and gear**\nThe Weapons, Armour and Gear pages of /sheet hold what you carry. Add from "
-        "the list (search, a category, a card, Take) or type it. A weapon shows its Damage, range, magazine and "
-        "traits with its qualities, modifications and ammunition applied. /reload refills a magazine from its "
-        "spares, as many as one fill takes, or marks an item that recharges. Armour is worked out by location; a shield and a force field are shown beside it. The Gear page "
-        "counts Encumbrance against your limit and adds or removes the conditions it brings. Type solars and "
-        "a sundries figure for small items.\n\n"
-        "**Table reminders**\n{reminders}"
+    "help_command": "Show a private guide to sheets, tests, contests, Fate and wounds.",
+    "help_sheets": "Sheets",
+    "help_sheets_text": (
+        "Use /sheet with a name to start. Edit the scores, advances and Fate, then Finish. The "
+        "Specialisations page lists them to add, edit or remove; type - to clear an optional subject. Give a "
+        "sheet number and a new name to copy."
     ),
+    "help_tests": "Tests",
+    "help_tests_text": (
+        "/test uses your only sheet. With several, select one. For a roll without a sheet, give a name and "
+        "value instead. Choose a kind for double reminders. The bot calculates scores, target, dice order and"
+        " SL. Enter effects from conditions, injuries and talents as modifiers, sources or added SL. Apply "
+        "consequences yourselves. For a restricted test, ask if the GM waives the requirement before "
+        "confirming."
+    ),
+    "help_opposed": "Opposed",
+    "help_opposed_text": (
+        "Turn on opposed. Another player has 30 minutes to answer. The button uses defaults and your only "
+        "sheet or a typed value. Use /answer for sheet selection or options. The GM settles ties. Use /rolls "
+        "here to reopen results."
+    ),
+    "help_fate": "Fate",
+    "help_fate_text": (
+        f"Spend for Advantage before rolling. Afterwards buy +1 SL, or reroll once on failure or defeat. Use "
+        f"buy for ordinary points and buy_extra for single-use points. Burn one available ordinary point to "
+        f"pick a number before rolling or after failure or defeat. This permanently lowers your total. Changes"
+        f" close 30 minutes after either side last rolled or chose a number. /fate session refills ordinary "
+        f"points and leaves extra points as they are. "
+        f"{RECENT}"
+        f" Lower a temporary increase by hand when it ends. /fate other charges one point. Apply its effect "
+        f"yourself. After a restart, repeat an unconfirmed /fate other."
+    ),
+    "help_wounds": "Wounds",
+    "help_wounds_text": (
+        "/wound damage records damage after Armour. Wounds stop at the maximum and the rest is excess. "
+        "Excess, or a Critical Hit, brings one Critical Wound: the bot rolls the location if you leave it "
+        "out, rolls the severity, adds the conditions its row gives and marks it untreated. /wound critical "
+        "rolls one directly, /wound heal and /wound treat record healing and treatment. The Wounds page on "
+        "/sheet lists Critical Wounds and conditions to add, edit or remove by hand. /condition add gains a "
+        "condition again when you already have it, /condition remove takes it off. /fumble rolls the Fumble "
+        "table; name your sheet to say whose it is. Critical Wound and condition numbers count across all "
+        "sheets. Changes made with the page's buttons are posted for the table too. The bot works out the "
+        "numbers. The GM decides what they mean at the table."
+    ),
+    "help_gear": "Weapons, armour and gear",
+    "help_gear_text": (
+        "The Weapons, Armour and Gear pages of /sheet hold what you carry. Add from the list (search, a "
+        "category, a card, Take) or type it. A weapon shows its Damage, range, magazine and traits with its "
+        "qualities, modifications and ammunition applied. /reload refills a magazine from its spares, as many"
+        " as one fill takes, or marks an item that recharges. Armour is worked out by location; a shield and "
+        "a force field are shown beside it. The Gear page counts Encumbrance against your limit and adds or "
+        "removes the conditions it brings. Type solars and a sundries figure for small items."
+    ),
+    "help_reminders": "Table reminders",
+    "help_reminders_text": "{reminders}",
     "im_title": "Imperium Maledictum",
     "role_gm": "GM",
     "role_assistant": "Assistant",

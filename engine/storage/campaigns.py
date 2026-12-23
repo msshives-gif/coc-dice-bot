@@ -48,6 +48,13 @@ def person(tx, campaign, user):
                       (int(campaign), str(user))).fetchone()
 
 
+def active_roles(tx, user):
+    """The user's stored roles in every active campaign where they are an active person."""
+    return {r[0] for r in tx.execute(
+        "SELECT p.role FROM campaign_people p JOIN campaign_records c USING(campaign_id) "
+        "WHERE p.user_id=? AND p.status='active' AND c.status='active'", (str(user),))}
+
+
 def role(tx, campaign, user):
     row = person(tx, campaign, user)
     return row[2] if row and row[3] == "active" else None

@@ -123,6 +123,31 @@ ENGLISH = {
     "jr_integer": "Enter a whole number.",
     "jr_number": "Choose a number",
     "jr_invalid": "Check the sheet number, value and options.",
+    # /help (engine/discord/help.py)
+    "help_empty": "There is nothing in this guide for you yet.",
+    "help_busy": "The bot was busy, so this guide leaves out what a GM reads. Ask with /help again in a moment.",
+    # /report (engine/discord/report.py)
+    "rep_command": "Report a bug here privately, with recent game activity.",
+    "rep_text": "What looked wrong? Up to {limit} characters.",
+    "rep_roll": "A roll number from this channel, yours or one you can act on as GM (/rolls)",
+    "rep_empty": "Say what looked wrong.",
+    "rep_long": "Keep the description within {limit} characters.",
+    "rep_slow": "Report NOT saved. Send it again in {seconds} s.",
+    "rep_busy": "Report NOT saved. The database is busy. Please send it again.",
+    "rep_saved": "Report #{id} saved.",
+    "rep_reader": "Whoever runs this bot can read it and the game context.",
+    "rep_link": ("Check your text for private details before opening the [issue form]({url}). "
+                 "The link carries your text, bot version, rules, language and channel type."),
+    "rep_read_file": ("Read {filename}, then attach it to the issue. "
+                      "It shows game activity without names or Discord IDs."),
+    "rep_gm_warning": "This file includes results and changes players haven't seen.",
+    "rep_attach": "Attach {filename} from the bot's reply.",
+    "rep_body": "{text}\n\nVersion: {version}\nRules: {variant}\nLanguage: {language}\nPlace: {place}",
+    "rep_link_on": "Issue link on ({host}).",
+    "rep_link_off": "Issue link off. No URL configured.",
+    "rep_link_https": "Issue link off. An HTTPS URL is required.",
+    "rep_link_auth": "Issue link off. The URL contains a username or password.",
+    "rep_link_invalid": "Issue link off. Invalid host, port or link characters.",
 }
 
 CHINESE = {
@@ -245,6 +270,29 @@ CHINESE = {
     "jr_integer": "请输入整数。",
     "jr_number": "输入整数",
     "jr_invalid": "请检查角色卡编号、数值和选项。",
+    # /help (engine/discord/help.py)
+    "help_empty": "本指南暂时没有给你的内容。",
+    "help_busy": "机器人正忙，本指南未包含主持人的部分。请稍后再用 /help 查看。",
+    # /report (engine/discord/report.py)
+    "rep_command": "私下报告此处的问题，附上最近的游戏记录。",
+    "rep_text": "哪里不对？最多 {limit} 个字符。",
+    "rep_roll": "本频道中你自己的检定编号，或你作为主持人可处理的检定编号（见 /rolls）",
+    "rep_empty": "请说明哪里不对。",
+    "rep_long": "描述请勿超过 {limit} 个字符。",
+    "rep_slow": "报告未保存。请在 {seconds} 秒后重新发送。",
+    "rep_busy": "报告未保存。数据库正忙，请重新发送。",
+    "rep_saved": "报告 #{id} 已保存。",
+    "rep_reader": "运行此机器人的人可以查看报告和相关游戏记录。",
+    "rep_link": "打开[问题表单]({url})前，请检查描述中是否有隐私信息。链接包含你的描述、机器人版本、规则、语言和频道类型。",
+    "rep_read_file": "请先阅读 {filename}，再将它附到问题中。文件包含游戏记录，不含名称或 Discord ID。",
+    "rep_gm_warning": "文件包含玩家未见的结果和改动。",
+    "rep_attach": "请附上机器人回复中的 {filename}。",
+    "rep_body": "{text}\n\n版本：{version}\n规则：{variant}\n语言：{language}\n位置：{place}",
+    "rep_link_on": "问题链接已启用（{host}）。",
+    "rep_link_off": "问题链接已关闭。未配置网址。",
+    "rep_link_https": "问题链接已关闭。需要 HTTPS 网址。",
+    "rep_link_auth": "问题链接已关闭。网址含用户名或密码。",
+    "rep_link_invalid": "问题链接已关闭。主机名、端口或链接字符无效。",
 }
 
 CATALOGUES = {"en": ENGLISH, "zh": CHINESE}

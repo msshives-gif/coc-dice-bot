@@ -22,7 +22,9 @@ from cocbot import coc
 from engine import config
 from engine.bootstrap import bootstrap
 from engine.game import Commands, Game, Schema, Texts
-from cocbot.bug_reports import issue_link
+from engine.discord import help
+from engine.discord.help import Guide, Section
+from engine.discord.report import issue_link
 from cocbot.db.startup import check_destination
 from engine.storage import connection, migrate as runner
 from engine.storage.connection import connect
@@ -131,7 +133,7 @@ def test_reserved_targets_before_choice(game, monkeypatch):
             launch.choose(broken)
         assert str(stop.value) == f"Greetings field {field} = {value!r} names a first-installation package."
     # Choosing inspects module boundaries without importing another game's code.
-    launch.choose(replace(game, issue_link="cocbot_extra:link", loggers="apps.discord_bot_extra:logs"))
+    launch.choose(replace(game, help="cocbot_extra:link", loggers="apps.discord_bot_extra:logs"))
 
 
 def test_choose_once_before_imports(game, monkeypatch):
@@ -400,7 +402,8 @@ def test_broken_installation_before_run(tmp_path, monkeypatch):
         for broken in (replace(game, load_content=missing), replace(game, schema=replace(game.schema, functions=(missing,))),
                        replace(game, texts=replace(game.texts, entries=missing)),
                        replace(game, texts=replace(game.texts, names=missing)), replace(game, dice_terms=missing),
-                       replace(game, texts=replace(game.texts, defaults=missing)), replace(game, issue_link=missing),
+                       replace(game, texts=replace(game.texts, defaults=missing)), replace(game, help=missing),
+                       replace(game, reports=replace(game.reports, snapshot=missing)),
                        *(replace(game, commands=replace(game.commands, **{attr: (missing,)}))
                          for attr in ("groups", "free", "after_ready")),
                        *(replace(game, commands=replace(game.commands, **{attr: missing}))
@@ -412,8 +415,17 @@ def test_broken_installation_before_run(tmp_path, monkeypatch):
                 main.main()
             assert game.title in str(stop.value) and missing in str(stop.value)
             assert len(str(stop.value).splitlines()) == 1
+        # A guide that resolves but could not answer as declared stops at the same place: before login, before the
+        # database is opened or migrated (engine/discord/bot.py::GameBot).
+        monkeypatch.setattr(main, "GAME", replace(game, help=f"{__name__}:misdeclared_guide"))
+        with pytest.raises(SystemExit, match="unknown audience"):
+            main.main()
         run.assert_not_called()
         opened.assert_not_called()
+
+
+def misdeclared_guide():
+    return Guide("help_command", "help_title", 0, (Section("help_hero", "help_hero_text", audience="keeper"),))
 
 
 def test_target_errors_name_the_field(game):
@@ -433,6 +445,15 @@ def test_target_errors_name_the_field(game):
     with pytest.raises(SystemExit) as stop:     # the log says what was missing, not only where it was named
         replace(game, load_content="missing_greetings_module:thing").resolve_startup()
     assert "No module named 'missing_greetings_module'" in str(stop.value) and len(str(stop.value).splitlines()) == 1
+    with pytest.raises(SystemExit, match="field reports must be a Reports"):    # a name where the type belongs
+        replace(game, reports="cocbot.bug_reports:save").resolve_startup()
+    # /help's guide: a blank title, an unknown audience, a GM's section in a game with no GM role (engine/discord/help.py)
+    for guide, why in ((Guide("help_command", "blank", 0, ()), "blank title"),
+                       (Guide("help_command", "title", 0, (Section("a", "b", audience="keeper"),)), "unknown audience"),
+                       (Guide("help_command", "title", 0, (Section("a", "b", audience="gm"),)), "no GM role")):
+        with patch.object(help, "render", lambda key, *args, **kwargs: " " if key == "blank" else key), \
+                pytest.raises(SystemExit, match=why):
+            help.check(guide, game)
 
 
 @pytest.fixture(scope="module", params=["delete", "wal"])

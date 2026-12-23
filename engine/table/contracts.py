@@ -475,3 +475,33 @@ def offers_for(tx: Reader, position: Position, viewer: Viewer, place: Place, now
 def answer(call: Call, about: About, key: str, typed: Answer) -> Outcome:
     """Apply a freshly authorized offer and return the resulting journal outcome."""
     return _function("answer")(call, about, key, typed)
+
+
+# /report (engine/discord/report.py, engine/game.py::Reports): the game stores the ticket in its own database.
+@dataclass(frozen=True)
+class Ticket:
+    """What a person reported and where. ``number`` is the optional number they named (a roll), unchecked."""
+    user: str
+    guild: str | None
+    channel: str | None
+    language: str
+    text: str
+    version: str
+    number: int | None = None
+
+
+@dataclass(frozen=True)
+class Filed:
+    """The saved ticket. ``notes`` follow the receipt, already in the person's language. ``variant`` and ``place``
+    (a text key) go into the optional issue form beside the person's text, the bot's version and the language."""
+    number: int
+    variant: str
+    place: str
+    notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Share:
+    """The file the person may share: safe text only. ``gm``: it holds what players haven't seen."""
+    text: str
+    gm: bool = False

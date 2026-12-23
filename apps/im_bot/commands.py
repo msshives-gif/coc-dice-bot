@@ -1,11 +1,11 @@
 """Discord command signatures and selections. The journal authorizes the writes."""
 import time
 
-import discord
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
 from engine.discord import announcer, interactions, replies, rolls, sheets
+from engine.discord.help import Guide, Section
 from engine.storage.connection import get_conn
 from engine.table.contracts import Change
 from engine.table.records import Action
@@ -177,12 +177,6 @@ def register(bot):
         await _public(interaction, sheet if sheet is not None else _weapon_sheet(interaction, weapon),
                       "reload", section="weapons", row=weapon)
 
-    @bot.tree.command(name="help", description="Show a private guide to sheets, tests, contests, Fate and wounds.")
-    async def help_page(interaction):
-        reminders = "\n".join("• " + line for line in data.reminders)
-        embed = discord.Embed(colour=0x936C32, description=render("help_body", reminders=reminders))
-        await replies.private(interaction, render("im_title"), embed=embed)
-
 
 def fate_commands(bot, db_path):
     """Create the cog after bootstrap so its choices use this installation's data."""
@@ -344,3 +338,18 @@ def condition_commands(bot, db_path):
             await _public(interaction, sheet, "uncondition", name=name)
 
     return Condition()
+
+
+HELP = ("sheets", "tests", "opposed", "fate", "wounds", "gear")
+
+
+def _reminders():
+    return {"reminders": "\n".join("• " + line for line in content().reminders)}
+
+
+def guide():
+    """The sections of /help (engine/discord/help.py). The table reminders come from the private content file, read
+    when the guide is drawn: start-up checks the guide before the content is loaded."""
+    return Guide("help_command", "im_title", 0x936C32, (
+        *(Section("help_" + key, f"help_{key}_text") for key in HELP),
+        Section("help_reminders", "help_reminders_text", _reminders)))

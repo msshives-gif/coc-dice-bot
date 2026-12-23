@@ -1,5 +1,5 @@
 """Call of Cthulhu's start-up data. Importing this never loads Discord or settings."""
-from engine.game import Commands, Game, Schema, Texts
+from engine.game import Commands, Game, Reports, Schema, Texts
 
 # Old messages in finished heroes' notes predate the book parameter.
 QUICK_DEFAULTS = {"book": {"en": "Pulp Cthulhu p. 41", "zh": "《Pulp Cthulhu》第 41 页"}, "others": 5, "boost": 20}
@@ -33,7 +33,9 @@ GAME = Game(
     loggers="cocbot.coc:LOGGERS",
     sheet_lines="cocbot.ui.sheet_changes:lines",
     mark_changes="cocbot.db.sheet_outbox:mark",
-    issue_link="cocbot.bug_reports:issue_link",
+    help="apps.discord_bot.coc_commands:help_page",
+    reports=Reports(last="cocbot.bug_reports:last", save="cocbot.bug_reports:save",
+                    snapshot="cocbot.bug_reports:snapshot"),
     schema=Schema(folders=("data/sql", "engine/schema"), functions=("cocbot.db.sheet_outbox:install",),
                   before_open="cocbot.db.startup:check_destination", apply_with={13: 102, 14: 103, 15: 104, 16: 105}),
     operations=("run", "character", "copy_sheet", "forget_sheet", "write_test", "change_test"),
@@ -50,8 +52,7 @@ GAME = Game(
                 "apps.discord_bot.campaigns.campaign_cog:CampaignCog",
                 "apps.discord_bot.keeper.keeper_cog:KeeperCog",
                 "apps.discord_bot.play.luck.pulp_cog:PulpCog"),
-        free=("apps.discord_bot.coc_commands:register_report",
-              "apps.discord_bot.play.rolls.roll_command:register_roll",
+        free=("apps.discord_bot.play.rolls.roll_command:register_roll",
               "apps.discord_bot.coc_commands:register_check",
               "apps.discord_bot.coc_commands:register_rolls",
               "apps.discord_bot.keeper.adjust_commands:register_adjust"),

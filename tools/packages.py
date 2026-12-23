@@ -154,6 +154,7 @@ INTENDED = {
     "engine/errors.py": "errors",
     "engine/game.py": "game",
     "engine/launch.py": "launch",
+    "engine/version.py": "game",
 }
 
 TO_SPLIT = set()
