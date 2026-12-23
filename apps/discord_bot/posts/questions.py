@@ -122,9 +122,13 @@ class Question:
                     with using_connection(self.question_db, tx):
                         callback(tx, q)
 
+            # a refusal names the hero only on a post everyone sees (replies.on_private_control: a form or a
+            # private message is not one)
+            public = False if isinstance(self, discord.ui.Modal) else None if getattr(
+                interaction, "message", None) is None else not replies.on_private_control(interaction)
             with store.answering(conn, self.question_id, interaction.user.id, channel,
                                  answer, withdrawn=withdrawn, validate=verify,
-                                 selected=selected) as tx:
+                                 selected=selected, public=public) as tx:
                 tx.presser = interaction.user.id
                 with using_connection(self.question_db, tx):
                     yield tx

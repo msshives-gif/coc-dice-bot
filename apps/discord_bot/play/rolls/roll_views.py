@@ -317,6 +317,12 @@ class RollActionsView(QuestionView):
             await press_bout(self, interaction, replies.language(self.db_path, interaction), key)
         return cb
 
+    def refusal_words(self, interaction) -> dict:
+        """Someone else's press on this roll's buttons: the hero named on a public roll's public post, nothing more
+        on a hidden roll or a private message."""
+        hidden = self.private or replies.on_private_control(interaction)
+        return dict(hidden=hidden, name=None if hidden else self.hero_name)
+
     def _next(self, which: str):
         async def cb(interaction: discord.Interaction) -> None:
             from apps.discord_bot.play.combat.fumbles import press_fumble
@@ -426,7 +432,7 @@ class RollActionsView(QuestionView):
                 await with_cost(self.db_path, interaction, lang, self.roll_id, write, post, retry=True, question=question)
             except NotFound:    # not the roller's: someone else's on a public post, nothing more on a private one
                 await replies.refuse(interaction, "not_yours", self.db_path, audience=audience.ACTOR,
-                                     hidden=replies.on_private_control(interaction))
+                                     **self.refusal_words(interaction))
                 return
             except CharacterError as e:
                 await replies.reply_error(interaction, e, self.db_path)
@@ -447,7 +453,7 @@ class RollActionsView(QuestionView):
                 damage = bool(damage_choices(conn, status.roll))     # Luck first, then damage
         except NotFound:        # not the roller's: someone else's on a public post, nothing more on a private one
             await replies.refuse(interaction, "not_yours", self.db_path, audience=audience.ACTOR,
-                                 hidden=replies.on_private_control(interaction))
+                                 **self.refusal_words(interaction))
             return
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)

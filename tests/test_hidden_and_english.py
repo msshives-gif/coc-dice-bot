@@ -91,6 +91,23 @@ class HiddenAndEnglishTests(unittest.TestCase):
         self.assertTrue(self.check(KEEPER, "50", 40, hidden=True)["ephemeral"])     # no investigator at all
         self.assertEqual(self.visibility(), ["public", "private", "private"])
 
+    def test_a_public_rolls_tick_names_its_hero_to_anyone_else(self):
+        """A stranger and the Keeper pressing Ada's Tick on her public roll are told whose it is; the same press on
+        her hidden roll's private buttons names no one."""
+        from types import SimpleNamespace
+        self.campaign()
+        public = self.check(ALICE, "Spot Hidden", 30, channel=TABLE)["view"]
+        hidden = self.check(ALICE, "Spot Hidden", 30, hidden=True)["view"]
+        for who in (BOB, KEEPER):
+            press = it(who, TABLE)
+            press.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=False), id=1)
+            self.arun(public.tick_button.callback(press))
+            self.assertEqual(press.response.calls[0][1][0], "⚠️ Only Ada’s player can use this.")
+            press = it(who, LOUNGE)
+            press.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True), id=2)
+            self.arun(hidden.tick_button.callback(press))
+            self.assertEqual(press.response.calls[0][1][0], "⚠️ Only the person who opened this can use it.")
+
     def test_a_hidden_rolls_buttons_name_no_one_to_someone_else(self):
         """Someone else pressing a hidden roll's own buttons (Heal, Pay the cost) by id: who can use such a control,
         no hero named, and the same words when the roll is missing."""

@@ -231,7 +231,7 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
             roll_view = failed_major(KEEPER).response.calls[0][2]["view"]
         # the Keeper's role is read once at the press, then by the locked check; by_keeper reuses the first read
         self.assertNotIn("by_keeper", callers)
-        self.assertIn("This belongs to someone else", play.text_of(self.press(roll_view.luck_button, KEEPER,
+        self.assertIn("Only Bob’s player can use this.", play.text_of(self.press(roll_view.luck_button, KEEPER,
                                                                              LAMP_CH).response.calls[0]))
         opened = self.press(roll_view.luck_button, BOB, LAMP_CH)
         self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(play.it(BOB, LAMP_CH)))

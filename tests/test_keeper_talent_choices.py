@@ -199,7 +199,7 @@ class KeeperPickTests(_Helpers):
             for button in (view.roll_without_button, view.cancel_button):
                 p = self.press(button, uid)
                 with self.subTest(roller_button=button.label, uid=uid):
-                    self.assertIn("This belongs to someone else", self.ephemeral(p))
+                    self.assertIn("Only Ada’s player can use this.", self.ephemeral(p))
         for uid, effect in ((KEEPER, "easier"), (CAROL, "bonus_die"), (KEEPER, "easier")):
             p = self.press(view.pick_buttons[effect], uid)
             kind, _, k = self.shown(p)
@@ -210,7 +210,7 @@ class KeeperPickTests(_Helpers):
                 self.assertIn(render(f"pp_apply_{effect}", "en"), k["content"])
                 self.assertIsNotNone(view.roll_with_button)
         p = self.press(view.roll_with_button, KEEPER)
-        self.assertIn("This belongs to someone else", self.ephemeral(p))
+        self.assertIn("Only Ada’s player can use this.", self.ephemeral(p))
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls")[0][0], 0)
 
     def test_appearance_outside_the_examples_needs_the_keepers_agreement(self):
@@ -366,7 +366,7 @@ class KeeperPickTests(_Helpers):
             _, _, view = self.request()
             clock[0] = 1000.0 + 28 * 60                                         # minute 28: a bystander, a pick
             self.assertEqual(self.ephemeral(self.press(view.cancel_button, BOB)),
-                             "⚠️ This belongs to someone else.")
+                             "⚠️ Only Ada’s player can use this.")
             self.assertEqual(self.shown(self.press(view.pick_buttons["easier"], KEEPER))[0], "edit_original_response")
             for minute in (30, 31):
                 clock[0] = 1000.0 + minute * 60

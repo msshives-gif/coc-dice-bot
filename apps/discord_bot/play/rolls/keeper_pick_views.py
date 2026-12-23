@@ -82,6 +82,7 @@ class KeeperPickView(QuestionView):
         self.resume = None  # opposed sides and sets have their own roll and post
         self.skill, self.typed = skill, typed
         self.who = f"{hero} · {display_name}" if hero and hero != display_name else display_name
+        self.hero_name = hero               # the hero the public request names: said to anyone else who presses
         self.pick: Optional[str] = None
         self.picked_by = ""
         self.picked_by_id: Optional[object] = None
@@ -312,7 +313,9 @@ class KeeperPickView(QuestionView):
         try:
             if why := audience.refusal(self.db_path, audience.ACTOR, audience.About(actor=self.roller), interaction.user.id):
                 stated = True
-                await replies.refuse(interaction, why, self.db_path, audience=audience.ACTOR)
+                hidden = replies.on_private_control(interaction)
+                await replies.refuse(interaction, why, self.db_path, audience=audience.ACTOR,
+                                     name=None if hidden else self.hero_name, hidden=hidden)
                 return
             ended = self._ended_code()
             if ended:
@@ -390,7 +393,9 @@ class KeeperPickView(QuestionView):
             await interaction.response.defer()                          # as for a pick
             await self._turn(before)
             if why := audience.refusal(self.db_path, audience.ACTOR, audience.About(actor=self.roller), interaction.user.id):
-                await replies.refuse(interaction, why, self.db_path, audience=audience.ACTOR)
+                hidden = replies.on_private_control(interaction)
+                await replies.refuse(interaction, why, self.db_path, audience=audience.ACTOR,
+                                     name=None if hidden else self.hero_name, hidden=hidden)
                 return
             ended = self._ended_code()
             if ended:

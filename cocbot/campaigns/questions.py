@@ -628,10 +628,31 @@ def check(conn, q, selected=None, *, answer=None):
             raise InvalidState(Msg("con1c_reduction_closed"))
 
 
+def shown_name(conn, q):
+    """The character of the person the question was asked of, as a public post of it shows them: the roll's hero
+    where they rolled it, else the question's investigator where it is theirs (a damage question's roll is the
+    attacker's, a treatment's investigator is the patient). None for a roll that is hidden or concealed (or gone),
+    whose post names no one, or when neither is theirs."""
+    if q["roll_id"] is not None:
+        seen = conn.execute("SELECT visibility, investigator_name, user_id FROM rolls WHERE roll_id=?",
+                            (q["roll_id"],)).fetchone()
+        if seen is None or seen[0] != "public":
+            return None
+        if str(seen[2]) == str(q["user_id"]):
+            return seen[1]
+    if q["investigator_id"] is None:
+        return None
+    row = conn.execute("SELECT name, owner_user_id FROM investigators WHERE investigator_id=?",
+                       (q["investigator_id"],)).fetchone()
+    return row[0] if row and str(row[1]) == str(q["user_id"]) else None
+
+
 @contextmanager
 def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=None, selected=None,
-              defer_stale=False):
-    """Keep game-specific refusal precedence, including on copies of a closed control."""
+              defer_stale=False, public=None):
+    """Keep game-specific refusal precedence, including on copies of a closed control. ``public``: the press was on
+    a message everyone sees (True), on a private one (False), or not known (None); a refusal of the press names the
+    investigator only on a public one, and says only who can use such a control on a private one."""
     def closed(tx, q):
         if q and q["kind"] == "push" and q["status"] == "answered" and allowed(tx, q, actor, channel):
             from cocbot.rolls.service import RollService
@@ -666,7 +687,8 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
                 raise InvalidState(Msg("b3_dev_unlinked"))
             raise InvalidState(Msg("screen_channel"))
         if why := refusal(tx, q, actor, channel):
-            raise InvalidState(refusals.message(why, rule_of(q)))
+            raise InvalidState(refusals.message(why, rule_of(q), name=shown_name(tx, q) if public else None,
+                                                private=public is False))
         try:
             if not withdrawn:
                 check(tx, q, selected, answer=answer)

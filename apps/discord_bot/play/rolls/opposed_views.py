@@ -416,6 +416,8 @@ class TieLuckView(QuestionView):
     def __init__(self, parent: OpposedView, first_id: int, offer, lang: str):
         super().__init__(timeout=OPPOSED_WINDOW_SECONDS)
         self.parent, self.first_id, self.user_id, self.message = parent, first_id, str(offer.roll.user_id), None
+        # the side's hero, named to anyone else who presses on a public post (never for a hidden roll)
+        self.hero_name = offer.roll.investigator_name if offer.roll.visibility == "public" else None
         self.luck_button = discord.ui.Button(label=label("sw_d_btn_tie", lang, 80, cost=offer.cost), emoji="🍀",
                                              style=discord.ButtonStyle.success)
         self.luck_button.callback = self._press  # type: ignore[assignment]
@@ -426,7 +428,7 @@ class TieLuckView(QuestionView):
 
     async def _press(self, interaction: discord.Interaction) -> None:
         lang = replies.language(self.parent.db_path, interaction)
-        if not await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.user_id),
+        if not await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.user_id, name=self.hero_name),
                                    self.parent.db_path):
             return
         from apps.discord_bot.play.combat.combat_luck_views import repost, resync
