@@ -53,7 +53,8 @@ def previous_stay(svc, cid, iid):
             if counts[state, bot, label]:
                 counts[state, bot, label] -= 1
                 old[key] = state, bot, label
-    return day.before_return(db, cid, iid), sanity_bouts.open_bout(db, cid, iid), day.int_due(db, cid, iid), old
+    # The day as the sheet shows it now: this stay's losses (an earlier return named the ones before).
+    return day.day_state(db, cid, iid), sanity_bouts.open_bout(db, cid, iid), day.int_due(db, cid, iid), old
 
 
 def _arrivals(svc, cid, iid, old):
@@ -165,14 +166,17 @@ def offers(svc, cid, inv, actor, join, previous):
         return start, battered_to(start, inv.hp or 0)
 
     if earlier.lost and earlier.threshold:
-        say("rejoin_day", lost=earlier.lost, start=earlier.start_san, fifth=earlier.threshold)
+        say("rejoin_day", name=name, lost=earlier.lost, start=earlier.start_san, fifth=earlier.threshold)
     elif earlier.threshold and earlier.start_san != inv.san:
-        say("rejoin_start", now=inv.san, start=earlier.start_san, fifth=earlier.threshold)
+        say("rejoin_start", name=name, now=inv.san, start=earlier.start_san, fifth=earlier.threshold)
     if running:
         say("rejoin_running")
-    if int_loss and day.int_due(db, cid, iid) != int_loss and db.execute(
-            "SELECT 1 FROM questions WHERE kind='int' AND event_id=? AND status='open'", (int_loss,)).fetchone():
-        say("rejoin_int", loss=day.shock_loss(db, int_loss))
+    if int_loss:
+        typed = day.int_due(db, cid, iid) == int_loss
+        posted = db.execute("SELECT 1 FROM questions WHERE kind='int' AND event_id=? AND status='open'",
+                            (int_loss,)).fetchone()
+        if typed or posted:
+            say("rejoin_int_waiting" if typed else "rejoin_int", loss=day.shock_loss(db, int_loss))
     if pulp and db.execute(
             "SELECT 1 FROM pulp_events p JOIN campaign_events e ON e.event_id=? WHERE p.campaign_id=? "
             "AND p.investigator_id=? AND p.kind='heal' AND json_extract(p.detail_json,'$.heal_kind')='natural' "

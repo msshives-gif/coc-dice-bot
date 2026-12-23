@@ -324,7 +324,9 @@ def rebuild(conn, db_path, q, lang):
     kind = q["kind"]
     if kind == "rejoin":
         from apps.discord_bot.campaigns.rejoin import ApplyView
-        return ApplyView(db_path, lang, [q])
+        view = ApplyView(db_path, lang, [q])
+        view.original_id = q["message_id"]      # the public join post, to show the control as used there
+        return view
     data = q["snapshot"]["data"]
     cid, iid = q["campaign_id"], q["investigator_id"]
     ctx = Ctx(db_path, int(q["user_id"] or 0), data.get("guild") if isinstance(data, dict) else None,

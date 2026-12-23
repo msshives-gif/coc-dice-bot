@@ -109,7 +109,7 @@ class Returns(KeeperAdjustBase):
             text = None
             if depart:
                 warning, buttons = self.join(user, channel)
-                self.assertIn("left out on return", warning)
+                self.assertIn("Not carried over when", warning)
                 self.assertFalse(SANITY_CONTROLS & set(buttons))
                 reply = self.apply(buttons[action], channel)
                 text, view = play.text_of(reply), reply[2]["view"]
@@ -233,7 +233,7 @@ class Returns(KeeperAdjustBase):
         self.kadjust(san="-6")      # 9 of 45: indefinitely insane, with Mythos, bout and talent offered
         text, buttons = self.join()
         self.assertFalse(buttons)
-        for line in ("9 Sanity lost earlier today is not counted", "a fifth is 9", "`/keeper change`",
+        for line in ("9 Sanity lost earlier today is no longer in the bot's total", "reach 9 (a fifth of the 45", "`/keeper change`",
                      "real-time or summary bout is closed", "`/pulp table table:Insane talent`"):
             self.assertIn(line, text)
         self.assertFalse({"mythos", "san.bout"} & {q.kind for q in questions.keeper_waiting(self.reader, self.cid)})
@@ -388,6 +388,64 @@ class Returns(KeeperAdjustBase):
         self.click(loss.buttons.int_button, ALICE, dice=(0, 3, 4))
         self.assertIn("temporary", [m.bot_key for m in self.svc.conditions(self.cid, self.ada_id)])
 
+    def test_sanity_line_is_the_sheet_figure(self):
+        """A reverted loss, and a loss already named at an earlier return, are not in the sheet's day line."""
+        self.kadjust(san="-1")
+        (loss,), = self.q("SELECT event_id FROM campaign_events WHERE kind='resource' AND field='san'")
+        self.svc.revert(KEEPER, self.cid, loss)
+        self.assertNotIn("Not carried over", self.join()[0])
+        self.kadjust(san="-1")
+        self.assertIn("1 Sanity lost earlier today", self.join()[0])
+        self.assertIn("Sanity lost today 0", sanity_day.day_line(self.reader, self.cid, self.ada_id, "en"))
+        self.assertNotIn("Sanity lost earlier", self.join()[0])
+
+    def test_sanity_line_says_what_the_figures_are(self):
+        self.kadjust(san="-3")
+        line = self.line(self.join()[0], "Sanity lost earlier")
+        self.assertIn("no longer in the bot's total for the day", line)
+        self.assertIn("If today's losses reach 9 (a fifth of the 45 the day began at), **Ada** becomes "
+                      "indefinitely insane", line)
+
+    def test_int_roll_still_owed_is_named_and_typed_check_counts(self):
+        self.kadjust(san="-5")              # below a fifth: no mark comes back with her
+        line = self.line(self.join()[0], "INT")
+        self.assertIn("The INT roll for the 5 Sanity lost is still waiting", line)
+        self.assertIn("`/check INT`", line)
+        play.feed(0, 3, 4)
+        self.arun(self.bot.tree.get_command("check").callback(play.it(ALICE, TABLE), "INT"))
+        self.assertIn("temporary", [m.bot_key for m in self.svc.conditions(self.cid, self.ada_id)])
+
+    def test_no_int_line_for_a_reverted_loss(self):
+        self.kadjust(san="-5")
+        (loss,), = self.q("SELECT event_id FROM campaign_events WHERE kind='resource' AND field='san'")
+        self.svc.revert(KEEPER, self.cid, loss)
+        self.assertEqual(sanity_day.day_state(self.reader, self.cid, self.ada_id).lost, 0)
+        self.assertNotIn("INT", self.join()[0])
+
+    def test_used_control_shows_used_live_and_after_a_restart(self):
+        self.kadjust("Bob", channel=LAMP_CH, hp="-6")
+        self.keeper_cmd("recovery", play.it(KEEPER, LAMP_CH))
+        self.join(BOB, LAMP_CH)
+        major, week = self.controls
+        post = Message()
+        it = play.it(KEEPER, LAMP_CH, message=post)
+        self.arun(major.callback(it))
+        self.assertEqual([b.disabled for b in post.edits[-1]["view"].children], [True, False])
+        with self.reader:       # the id a delivered post records (the test channel returns none)
+            self.reader.execute("UPDATE question_records SET message_id='900' WHERE kind='rejoin'")
+        view, _ = recover(self.db, KEEPER, LAMP_CH, "en", custom=bare(week.custom_id))
+        self.assertEqual(view.original_id, "900")
+        view.original_post = post               # as the dead-button reply sets it for the public post
+        self.click(view.children[0], channel=LAMP_CH)
+        self.assertEqual([b.disabled for b in post.edits[-1]["view"].children], [True, True])
+
+    def test_one_control_says_button(self):
+        self.kadjust(hp="-12")
+        self.kadjust(hp="-12")
+        text, _ = self.join()
+        self.assertIn("with the button below.", text)
+        self.assertIn("Not carried over when **Ada** returned", text)
+
     def test_controls_that_no_longer_apply_are_not_offered(self):
         self.kadjust("Bob", channel=LAMP_CH, hp="-6")
         self.kadjust("Bob", channel=LAMP_CH, hp="-6")      # dying before the wound's CON was rolled
@@ -430,12 +488,12 @@ class Returns(KeeperAdjustBase):
             with self.subTest(fault=fault), self.assertLogs("cocbot.campaigns.roster", "ERROR"), \
                     mock.patch("cocbot.campaigns.rejoin._arrivals", side_effect=fault):
                 text, buttons = self.join_anyway()
-                self.assertNotIn("left out", text)
+                self.assertNotIn("Not carried over", text)
                 self.assertIn("joined", text)
 
     def test_clean_return_and_other_campaign(self):
         text, buttons = self.join()
-        self.assertNotIn("left out", text)
+        self.assertNotIn("Not carried over", text)
         self.assertFalse(buttons)
         self.kadjust(hp="-12", san="-3")
         self.kadjust(hp="-12")
@@ -443,5 +501,5 @@ class Returns(KeeperAdjustBase):
         self.svc.set_rules(KEEPER, self.lamp, allow_other_ruleset=True)
         text, buttons = self.join(ALICE, LAMP_CH, leave=False)
         self.assertIn("Dying", text)
-        self.assertNotIn("left out", text)
+        self.assertNotIn("Not carried over", text)
         self.assertFalse(buttons)

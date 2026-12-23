@@ -223,7 +223,7 @@ family missing from `WHAT` prints `(not described)`.
 | `qa_` | 8 | `cocbot/campaigns/quick_adjust.py`, `apps/discord_bot/keeper/adjust_commands.py`, `cocbot/ui/quick_adjust_text.py` and 5 more | `/adjust` quick changes |
 | `rd_` | 6 | `engine/rolling/expression.py`, `cocbot/campaigns/checks.py`, `engine/text/neutral.py` and 1 more | `/roll` dice expressions |
 | `reconcile_` | 7 | `apps/discord_bot/creation/review_views.py`, `cocbot/occupations/allocation.py`, `cocbot/characters/experience.py` and 3 more | creation: hand-entered values to convert or discard |
-| `rejoin_` | 50 | `cocbot/campaigns/rejoin.py`, `apps/discord_bot/campaigns/rejoin.py`, `apps/discord_bot/recovery/question_recovery.py` and 1 more | a return to the same campaign: what was left out, and a wound prompt asked again |
+| `rejoin_` | 52 | `cocbot/campaigns/rejoin.py`, `apps/discord_bot/campaigns/rejoin.py`, `apps/discord_bot/recovery/question_recovery.py` and 1 more | a return to the same campaign: what was left out, and a wound prompt asked again |
 | `rep_` | 64 | `cocbot/report_context.py`, `cocbot/bug_reports.py`, `apps/discord_bot/coc_commands.py` | `/report` bug reports and the reports script |
 | `roll_` | 8 | `cocbot/ui/roll_text.py`, `cocbot/rolls/service.py`, `cocbot/campaigns/questions.py` and 12 more | roll posts: required difficulty, Luck line |
 | `rolls_` | 27 | `cocbot/ui/roll_text.py`, `apps/discord_bot/play/rolls/roll_history.py` | `/rolls`: the roll list and one roll's detail |
@@ -257,7 +257,7 @@ family missing from `WHAT` prints `(not described)`.
 | `xp_` | 66 | `apps/discord_bot/creation/experience_views.py`, `cocbot/characters/experience.py`, `apps/discord_bot/creation/review_views.py` and 8 more | experience packages |
 | other | 180 | `cocbot/campaigns/roster.py`, `cocbot/occupations/rules.py`, `cocbot/ui/creation_text.py` and 84 more | plain-word families of fewer than 5 keys: `adjust`, `already`, `arch`, `archetype`, `assistant`, `base`, `basic`, `below`, `bio`, `budget`, `budgets`, `campaign`, `cannot`, `change`, `changed`, `channel`, `check`, `choices`, `choose`, `con`, `condition`, `confirm`, `control`, `convert`, `core`, `credit`, `ct`, `delete`, `development`, `diff`, `difficulty`, `enter`, `event`, `f`, `field`, `finish`, `first`, `footer`, `hr`, `int`, `join`, `keeper`, `keepers`, `kv`, `lang`, `low`, `manual`, `modal`, `mythos`, `no`, `note`, `occupation`, `over`, `own`, `panel`, `party`, `pick`, `picks`, `points`, `primary`, `psychoanalysis`, `reason`, `reconciled`, `remaining`, `remove`, `reply`, `request`, `res`, `resource`, `result`, `revert`, `review`, `ruleset`, `sanity`, `set`, `sfa`, `sfc`, `shot`, `slot`, `stat`, `table`, `talents`, `understanding`, `unknown`, `unspent`, `user` |
 
-4379 keys in 265 families; 179 rows of their own, 86 merged into other.
+4381 keys in 265 families; 179 rows of their own, 86 merged into other.
 
 `engine/text/variant_text.py::readable_variants` expands the fields named in `cocbot/coc.py::RULESET_PARAMS` using the selected game’s variants, both in campaign notes and in `engine/discord/replies.py::error_text`.
 

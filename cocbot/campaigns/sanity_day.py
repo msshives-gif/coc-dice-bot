@@ -167,14 +167,6 @@ def day_state(conn: sqlite3.Connection, campaign_id: int, investigator_id: int,
     return _read_day(conn, campaign_id, investigator_id, start, end, number)
 
 
-def before_return(conn, campaign_id, investigator_id, join=None):
-    """The whole of this game day before the return, even after several short stays."""
-    start, number = current_day(conn, campaign_id)
-    first = conn.execute("SELECT min(event_id) FROM campaign_events WHERE campaign_id=? AND investigator_id=? "
-                         "AND kind=?", (campaign_id, investigator_id, ek.JOIN)).fetchone()[0]
-    return _read_day(conn, campaign_id, investigator_id, max(start, first or 0), join, number)
-
-
 def _read_day(conn, campaign_id, investigator_id, start, end, number):
     rows = conn.execute(
         "SELECT event_id, kind, old_value, new_value, ref_id, reverted_by_event_id FROM campaign_score_history e "

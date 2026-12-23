@@ -1,4 +1,5 @@
 """One public warning on a return, with a Keeper's control for each wound prompt that can be asked again."""
+import logging
 from dataclasses import replace
 
 import discord
@@ -11,7 +12,10 @@ from cocbot.rulesets import PULP
 from engine.discord import announcer, replies
 from engine.discord.post_views import announce, drop_buttons
 from engine.errors import CharacterError, InvalidState
+from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, localize, render
+
+log = logging.getLogger(__name__)
 
 
 async def announce_join(it, ctx, cid, post, offers):
@@ -34,7 +38,7 @@ async def announce_join(it, ctx, cid, post, offers):
                 data = row["snapshot"]["data"]
                 lines.append("• " + render("rejoin_" + data["action"], ctx.lang) + _number(data, ctx.lang))
         if view.children:
-            lines.append(render("rejoin_buttons", ctx.lang))
+            lines.append(render("rejoin_buttons" if len(view.children) > 1 else "rejoin_button", ctx.lang))
         await announce(it, ctx.db_path, cid, "\n".join(lines), ctx.lang, view if view.children else None)
 
 
@@ -54,6 +58,7 @@ class ApplyView(QuestionView):
             title = label("rejoin_apply_" + data["action"], lang, 70)
             button = discord.ui.Button(label=title + (f" #{data['number']}" if data.get("number") else ""),
                                        style=discord.ButtonStyle.primary)
+            button.disabled = q["status"] != "open"
             decision = Decision(button).ask(path, "rejoin", "keeper", existing=q)
             button.callback = self._press(path, lang, q, decision)
             self.add_item(button)
@@ -74,7 +79,29 @@ class ApplyView(QuestionView):
                 await replies.reply_error(it, exc, path)
                 return
             await announcer.post(it, text, view)
+            await self._spent(it, path, lang, q, decision)
         return press
+
+    async def _spent(self, it, path, lang, q, decision):
+        """Show the control as used on the join post. After a restart the press came through a private copy:
+        redraw the public post's controls from their questions (original_post, set by the dead-button reply)."""
+        try:
+            if hasattr(self, "original_id"):
+                post = getattr(self, "original_post", None)
+                if post is None:
+                    return
+                with get_conn(path) as conn:
+                    rows = [questions.get(conn, key) for key, in conn.execute(
+                        "SELECT question_id FROM questions WHERE kind='rejoin' AND message_id=? ORDER BY question_id",
+                        (str(self.original_id),))]
+                await post.edit(view=ApplyView(path, lang, rows))
+            elif getattr(it, "message", None) is not None:
+                for item in self.children:
+                    if getattr(item, "question", None) is decision:
+                        item.disabled = True
+                await it.message.edit(view=self)
+        except discord.HTTPException:
+            log.warning("Could not show a used rejoin control as used")
 
 
 def reoffer(svc, ctx, actor, entry, q):
