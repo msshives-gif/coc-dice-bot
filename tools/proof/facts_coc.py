@@ -10,12 +10,14 @@ import sqlite3
 if __package__:
     from .handles import Handles
     from .schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
-                             HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
+                             HERO_QUERY, HISTORY, HISTORY_FIELDS, HISTORY_WITH_DETAILS, NOTES,
+                             IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
                              ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 else:
     from handles import Handles
     from schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
-                            HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
+                            HERO_QUERY, HISTORY, HISTORY_FIELDS, HISTORY_WITH_DETAILS, NOTES,
+                            IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
                             ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 
 # Membership and condition times can affect ordering or a later roll.
@@ -74,6 +76,11 @@ def readonly(uri, r):
                        "created_by, created_at FROM main.campaign_rules")
             db.execute("CREATE TEMP VIEW campaign_cast AS SELECT campaign_id, investigator_id AS character_id, "
                        "user_id, status, joined_at, updated_at FROM main.campaign_investigators")
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='campaign_events'").fetchone():
+            # Open questions can follow a belief or damage note on an older file.
+            db.execute("CREATE TEMP VIEW event_notes AS " + " UNION ALL ".join(
+                f"SELECT event_id, '{key}' AS key, {key} AS value FROM main.campaign_events WHERE {key} IS NOT NULL"
+                for key in NOTES))
         db.execute("PRAGMA query_only=ON")
         db.set_authorizer(lambda op, *args: sqlite3.SQLITE_OK if op in
                           (sqlite3.SQLITE_READ, sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION,
@@ -119,6 +126,8 @@ def schema(db):
             declared = SHEETS_WITH_DETAILS if details else SHEETS
     elif details:
         declared = SEPARATE_DETAILS
+    if "event_reversals" in names:
+        declared = HISTORY_WITH_DETAILS if details else HISTORY
     if names != declared.keys():
         raise ValueError(f"unclassified or missing tables {sorted(names ^ declared.keys())}")
     result = {}
@@ -137,6 +146,17 @@ def schema(db):
         views = [("coc_sheets", "investigators", [0]), ("active_characters", "active_investigators", [0, 1])]
         if "campaign_records" in names:
             views.extend((physical, old, key) for old, (physical, key, _) in CAMPAIGN_TABLES.items())
+        if "event_reversals" in names:
+            if any(result[t][2] != key for t, key in (("events", [0]), ("event_reversals", [0]),
+                                                     ("event_notes", [0, 1]))):
+                raise ValueError("wrong history key")
+            # Keep handle allocation in the old order. The two logical rows
+            # are decoded together from the three checked physical tables.
+            campaigns = CAMPAIGNS_WITH_DETAILS if details else CAMPAIGNS
+            result = {t: result[t] if t in result else (group, cols.split(), [0])
+                      for t, (group, cols) in campaigns.items() if t != "events"}
+            for t in ("campaign_events", "sheet_quiet_events"):
+                views.append((t, t, [0]))
         for table, original, key in views:
             if result[table][2] != key:
                 raise ValueError(f"wrong key on {table}")
@@ -179,7 +199,8 @@ def check_metadata(table, rows, previous):
 
 
 def describe(db, inv, root, r):
-    for table, (group, cols, pk) in schema(db).items():
+    layout = schema(db)
+    for table, (group, cols, pk) in layout.items():
         if group is None:
             continue
         for col in cols:
@@ -193,6 +214,11 @@ def describe(db, inv, root, r):
                     column = "pending_character_id"
                 if table == "campaign_settings" and col == "rules_json":
                     column = "settings"
+                if "events" not in layout:
+                    if table == "campaign_events":
+                        source, column = HISTORY_FIELDS.get(col, ("events", col))
+                    if table == "sheet_quiet_events":
+                        source, column = "events", "quiet"
                 inv.add("fact", group + "." + field_name(col), origin(root, source, column))
     for group, names in EXTRA.items():
         for key in names.split():
@@ -318,8 +344,49 @@ class Reader:
         self.rows["characters"] = ids
         return previous
 
+    def history_rows(self):
+        marks = dict(self.db.execute("SELECT event_id, reversed_by FROM event_reversals"))
+        notes = {}
+        for event, key, value in self.db.execute("SELECT * FROM event_notes"):
+            if key not in NOTES or type(value) is not int:
+                raise ValueError("unexpected event note")
+            notes.setdefault(event, {})[key] = value
+        ledger, quiet, first, meta = [], [], {}, {}
+        previous = self.rows.get("history_metadata")
+        for row in self.db.execute("SELECT * FROM events ORDER BY event_id"):
+            (number, request, action, kind, hero, actor, authority, reason, lines, follows, reads, reverts,
+             pays, test, version, stamp, campaign, silent, ref, origin, given) = row
+            if (campaign is None or type(stamp) is not str or silent not in (0, 1) or given not in (0, 1)
+                    or any(v is not None for v in (follows, pays, test, version))):
+                raise ValueError("unexpected History metadata")
+            if origin == "action":
+                if (not request or not request.startswith("history:") or action != first.setdefault(request, number)
+                        or not authority or reads != "[]" or reason is None or (not given and reason != "")):
+                    raise ValueError("invalid History action")
+            elif (origin != "import" or any(v is not None for v in (request, action, authority, reads))
+                  or given != (reason is not None) or (previous is not None and number not in previous)):
+                raise ValueError("invalid imported History")
+            meta[number] = request, action, authority, origin
+            if previous is not None and previous.get(number, meta[number]) != meta[number]:
+                raise ValueError("changed History metadata")
+            line, = json.loads(lines)
+            if (set(line) != {"key", "old", "new", "asked", "row"} or line["asked"] is not None
+                    or line["row"] is not None or any(v is not None and type(v) is not str for v in line.values())):
+                raise ValueError("invalid History line")
+            extra = notes.pop(number, {})
+            ledger.append((number, campaign, hero, actor, kind, line["key"], line["old"], line["new"],
+                           reason if given else None, ref, reverts, marks.pop(number, None), stamp,
+                           *(extra.get(k) for k in NOTES)))
+            if silent:
+                quiet.append((number,))
+        if marks or notes:
+            raise ValueError("orphan History rows")
+        self.rows["history_metadata"] = meta
+        return {"campaign_events": ledger, "sheet_quiet_events": quiet}
+
     def read(self):
         changes = {}
+        history = self.history_rows() if "events" not in self.layout and "campaign_records" in self.layout else {}
         split = "coc_sheets" in self.layout
         if split:
             revisions = self.check_journal()
@@ -338,10 +405,13 @@ class Reader:
             # preparation on every game connection, including trigger bodies.
             if group in CATALOGUE and table in self.rows and table not in self.r.dirty:
                 continue
-            query = HERO_QUERY if table == "coc_sheets" else f'SELECT * FROM "{table}" ORDER BY rowid'
-            cursor = self.db.execute(query)
-            cursor.row_factory = None
-            data = cursor.fetchall()
+            if table in history:
+                data = history[table]
+            else:
+                query = HERO_QUERY if table == "coc_sheets" else f'SELECT * FROM "{table}" ORDER BY rowid'
+                cursor = self.db.execute(query)
+                cursor.row_factory = None
+                data = cursor.fetchall()
             if table == "campaign_links":
                 # The tape identifies links by channel. The extra column preserves the old rowid order.
                 order = {(r[1], r[2]): r[0] for r in data}

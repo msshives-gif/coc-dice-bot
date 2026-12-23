@@ -18,6 +18,7 @@ from typing import Callable, List, Mapping, Optional, Tuple
 
 from engine.storage.one_tx import one_tx
 from engine.storage.requests import typed
+from cocbot.db import history
 from cocbot import event_kinds as ek
 from cocbot.campaigns.membership import KEEPER_ROLES, Campaign
 from cocbot.campaigns.records import MP_CEILING, QUIET_REF, RESOURCES, resource_max, resource_value
@@ -206,8 +207,8 @@ def quick_adjust(conn: sqlite3.Connection, actor_id: object, resolve: Resolver,
                 continue
             if magic_hit and c.field == "mp":
                 damage = next(x.loss for x in changes if x.field == "hp")
-                conn.execute("UPDATE campaign_events SET mp_before=?, magic_after=?, magic_damage=? WHERE event_id=?",
-                             (c.old, prior_hp.hp_event_id if prior_hp else None, damage, hp_event))
+                history.annotate(conn, hp_event, mp_before=c.old, magic_damage=damage,
+                                 magic_after=prior_hp.hp_event_id if prior_hp else None)
                 if c.applied:
                     svc._set_value(camp.id, inv.id, "mp", c.new, actor_id, source=hp_event)
                 continue

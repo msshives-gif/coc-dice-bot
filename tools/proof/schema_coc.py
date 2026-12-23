@@ -111,6 +111,21 @@ HERO_QUERY = "SELECT " + ", ".join(
     for col in JOURNAL["investigators"][1].split()
 ) + " FROM coc_sheets s LEFT JOIN characters c ON c.character_id=s.investigator_id ORDER BY s.investigator_id"
 
+NOTES = ("belief_source", "mp_before", "magic_after", "magic_damage")
+HISTORY = {t: fields for t, fields in CAMPAIGNS.items() if t not in ("campaign_events", "sheet_quiet_events")}
+HISTORY.update({
+    "events": ("history", EMPTY["events"] + " campaign_id quiet ref origin reason_given"),
+    "event_reversals": ("history", "event_id reversed_by"),
+    "event_notes": ("history", "event_id key value"),
+})
+HISTORY_FIELDS = {
+    "investigator_id": ("events", "character_id"), "actor_user_id": ("events", "actor"),
+    "ref_id": ("events", "ref"), "reverts_event_id": ("events", "reverts"),
+    "reverted_by_event_id": ("event_reversals", "reversed_by"),
+    **{c: ("events", "lines") for c in ("field", "old_value", "new_value")},
+    **{c: ("event_notes", "value") for c in NOTES},
+}
+
 # Each optional record contributes one cell to the roll with the same number.
 # Keep the original field order when assigning handles to nested references.
 ROLL_DETAILS = {"coc_sanity_losses": "sanity_loss_json", "coc_psychic_costs": "psychic_cost_json"}
@@ -122,3 +137,4 @@ ROLL_LAYOUT = {
 SEPARATE_DETAILS = JOURNAL | ROLL_LAYOUT
 SHEETS_WITH_DETAILS = SHEETS | ROLL_LAYOUT
 CAMPAIGNS_WITH_DETAILS = CAMPAIGNS | ROLL_LAYOUT
+HISTORY_WITH_DETAILS = HISTORY | ROLL_LAYOUT

@@ -6,6 +6,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from cocbot.db import history
 from cocbot import event_kinds as ek
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.creation import CreationCampaign, campaign_for_creation, choosable_campaigns, latest_rules
@@ -83,16 +84,8 @@ class CampaignRoster(Membership):
         st = self.conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
         if st is not None and st[1] != "active":    # nothing more is written to an ended campaign
             raise InvalidState(Msg("fx13k_ended", campaign=st[0]))
-        cur = self.conn.execute(
-            """
-            INSERT INTO campaign_events (campaign_id, investigator_id, actor_user_id, kind, field, old_value,
-                                         new_value, reason, ref_id, reverts_event_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (int(campaign_id), investigator_id, str(actor_id), kind, field,
-             None if old is None else str(old), None if new is None else str(new), reason, ref_id, reverts),
-        )
-        return int(cur.lastrowid)
+        return history.append(self.conn, campaign_id, investigator_id, actor_id, kind, field, old, new,
+                              reason, ref_id, reverts)
 
     @staticmethod
     def _clean_reason(reason: Optional[object]) -> Optional[str]:

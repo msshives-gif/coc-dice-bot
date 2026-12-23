@@ -200,3 +200,11 @@ changes, including trigger writes. Other refusals roll back the entire action.
 The sheet outbox rows are written by triggers on whatever connection makes the change, so they commit or
 roll back with it. Every connection must come from `engine/storage/connection.py::connect` (through `get_conn`),
 which registers `sheet_write` and `sheet_event`. A plain `sqlite3` connection fails on a sheet write.
+
+### History and delivery limits
+
+- Deleting a campaign by hand now removes its quiet lines too. A separate quiet mark used to block deletion.
+- The upgrade drops a quiet mark whose line is missing. Enforced foreign keys prevent such marks.
+- Direct writes face stricter guards. Duplicate reversal membership (also possible in a race outside the press lock) reports `event_reversals is append-only`, and reusing a line number reports `campaign events are append-only`.
+- If Discord accepts a delivery but saving its acknowledgement fails, a retry can send the same message twice.
+- The migration check precedes ledger inserts and does not cover triggers added by hand to `schema_migrations`.

@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 from typing import List, Optional, Sequence
 
+from cocbot.db import history
 from cocbot import event_kinds as ek
 from cocbot.db.repo_investigators import undo_belief
 from cocbot.campaigns.changes import CampaignChanges
@@ -114,12 +115,11 @@ class CampaignService(CampaignChanges):
                        "WHERE condition_id=?", (str(actor), current.condition_id))
             back = svc._log(cid, actor, ek.REVERT, iid, "condition", svc._event(cid, death).new_value, None,
                             reason, ref_id=current.condition_id, reverts=death)
-            tx.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id IN (?,?)",
-                       (back, ruling, death))
+            history.reverse(tx, back, ruling, death)
             if hp:
                 from cocbot.campaigns.hits import change
                 back = change(svc, cid, iid, actor, "revert", 0, 1, reason=reason, reverts=hp).event
-                tx.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, hp))
+                history.reverse(tx, back, hp)
             self.last_states = after_revert(svc, cid, iid, hp or ruling, 0, int(bool(hp)), actor)
             if (STABILISED if hp else DYING) not in held(tx, cid, iid):
                 raise InvalidState(Msg("fx17c2_patient_changed"))
@@ -291,10 +291,9 @@ class CampaignService(CampaignChanges):
                     close_pending(self.conn, campaign_id, ev.investigator_id, actor_id)
                 new_id = self._log(campaign_id, actor_id, ek.REVERT, ev.investigator_id, "condition", None,
                                    ev.old_value, reason, ref_id=ev.ref_id, reverts=ev.id)
-            self.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id IN (?,?,?)",
-                              (new_id, ev.id, linked, refund))
+            history.reverse(self.conn, new_id, ev.id, linked, refund)
             if ev.mp_before is not None:
-                self.conn.execute("UPDATE campaign_events SET mp_before=? WHERE event_id=?", (ev.mp_before, new_id))
+                history.annotate(self.conn, new_id, mp_before=ev.mp_before)
             if san_change is not None:  # the day's insanities after the revert (raised: a gain undone)
                 from cocbot.campaigns.sanity_revert import settle_in_tx
                 self.last_withdrawn = settle_in_tx(self, actor_id, campaign_id, ev.investigator_id, ev.id,
@@ -325,8 +324,7 @@ class CampaignService(CampaignChanges):
         with one_tx(self.conn, dry=True):
             self._set_value(cid, iid, "san", old, actor_id)
             preview = self._log(cid, actor_id, ek.REVERT, iid, "san", current, old, reverts=ev.id)
-            self.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id IN (?,?,?)",
-                              (preview, ev.id, linked, refund))
+            history.reverse(self.conn, preview, ev.id, linked, refund)
             settle_in_tx(self, actor_id, cid, iid, ev.id)
             return resource_max(self._view(self._participant(cid, iid)), "san")
 

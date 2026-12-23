@@ -28,6 +28,7 @@ from dataclasses import dataclass, replace
 from typing import List, Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek
+from cocbot.db import history
 from engine.errors import InvalidState, NotFound
 from engine.text.i18n import Msg
 from cocbot.pulp import data
@@ -207,7 +208,7 @@ def own_lines(conn, damage_id: Optional[int], investigator_id: int, hits: Sequen
     if damage_id is None:
         for event in tuple(out):
             out.update(row[0] for row in conn.execute(
-                "SELECT event_id FROM campaign_events WHERE magic_after=? AND reverted_by_event_id IS NULL", (event,)))
+                f"SELECT event_id {history.BY_HIT}", (event,)))
     if damage_id is not None:
         r = conn.execute("SELECT detail_json FROM combat_damage WHERE damage_id=?", (int(damage_id),)).fetchone()
         detail = json.loads(r[0] or "{}") if r else {}
@@ -342,8 +343,7 @@ def _redo(tx, actor_id, campaign_id: int, investigator_id: int, hits: Sequence[H
     magic = None
     if hit_of is not None and hits[0].event:
         magic = tx.execute("SELECT mp_before, magic_damage, reason, CASE WHEN ref_id>0 THEN ref_id ELSE event_id END "
-                           "FROM campaign_events "
-                           "WHERE magic_after=? AND reverted_by_event_id IS NULL", (hits[0].event,)).fetchone()
+                           f"{history.BY_HIT} ORDER BY event_id LIMIT 1", (hits[0].event,)).fetchone()
     for event in sorted((e for e in own if _standing(tx, e)), reverse=True):
         svc.revert(actor_id, campaign_id, int(event), reason="Tough Guy")
     since = mark(tx)

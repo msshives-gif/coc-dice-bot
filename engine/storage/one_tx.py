@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from itertools import count
 from typing import Iterator, List
+from uuid import uuid4
 
 
 _names = count()
@@ -18,6 +19,7 @@ class _Abort(BaseException):
 
 class _Owner:
     failure = None
+    history = None
 
     def __init__(self, raw):
         self.raw = raw
@@ -106,6 +108,18 @@ class Shared:
         return getattr(self._conn, name)
 
 
+def history_request(conn):
+    """One identity across nested writers, including writers using the raw connection."""
+    while isinstance(conn, Shared):
+        conn = conn._conn
+    for owner in _owners.get():
+        if owner.raw is conn:
+            if owner.history is None:
+                owner.history = "history:" + uuid4().hex
+            return owner.history
+    return None
+
+
 @contextmanager
 def one_tx(conn: sqlite3.Connection, dry: bool = False) -> Iterator[Shared]:
     """Join a caller with a savepoint. A dry run starts deferred and always rolls back."""
@@ -171,4 +185,4 @@ def one_tx(conn: sqlite3.Connection, dry: bool = False) -> Iterator[Shared]:
             _owners.reset(token)
 
 
-__all__ = ["Shared", "one_tx"]
+__all__ = ["Shared", "history_request", "one_tx"]

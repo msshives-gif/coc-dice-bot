@@ -50,7 +50,7 @@ class PulpTableResultsTests(rs.KeeperAdjustBase):
         self.assertIn("used already", self.press(view.apply_button))
         self.assertEqual(self.sheet(self.erin_id), (41, 102))
         logged = self.q("SELECT kind, field, old_value, new_value FROM campaign_events WHERE campaign_id=? AND "
-                        "investigator_id=? AND kind IN ('resource', 'pulp_pow')", self.cid, self.erin_id)
+                        "investigator_id=? AND kind IN ('resource', 'pulp_pow') ORDER BY event_id", self.cid, self.erin_id)
         self.assertEqual(sorted(logged), [("pulp_pow", "pow", "99", "102"), ("resource", "san", "45", "41")])
 
     def test_power_surge_waits_for_the_bout_ruling_and_applies_once(self):

@@ -38,7 +38,7 @@ def test_hand_repair_saves_only_on_commit_and_is_never_announced():
             assert bot_can_write()      # a query left on the screen holds nothing
             yield "UPDATE coc_sheets"
             yield f"SET luck=luck-5 WHERE investigator_id={ada};  -- two lines and a comment"
-            yield "DROP TABLE sheet_quiet_events;"
+            yield "DROP VIEW sheet_quiet_events;"
             yield "COMMIT;"
             yield ".quit"
 

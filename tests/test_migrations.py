@@ -131,11 +131,13 @@ class MigrationTests(unittest.TestCase):
                               WHEN NEW.version=102 BEGIN SELECT RAISE(ABORT,'interrupted'); END""")
             before = db.serialize()
             with self.assertRaisesRegex(sqlite3.IntegrityError, "interrupted"):
-                migrate(db)
+                migrate(db, through=102)
             self.assertEqual(db.serialize(), before)
             self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
             db.execute("DROP TRIGGER interrupt")
-            migrate(db)
+            migrate(db, through=102)
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "occupied"):
+                migrate(db)
             self.assertEqual(db.execute("SELECT request FROM events").fetchone()[0], "r")
             self.assertEqual(repo.insert(db, "8", {"name": "Next"}), 3)
 

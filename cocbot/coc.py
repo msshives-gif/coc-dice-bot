@@ -34,7 +34,7 @@ GAME = Game(
     mark_changes="cocbot.db.sheet_outbox:mark",
     issue_link="cocbot.bug_reports:issue_link",
     schema=Schema(folders=("data/sql", "engine/schema"), functions=("cocbot.db.sheet_outbox:install",),
-                  before_open="cocbot.db.startup:check_destination", apply_with={13: 102}),
+                  before_open="cocbot.db.startup:check_destination", apply_with={13: 102, 14: 103}),
     operations=("run", "character", "copy_sheet", "forget_sheet"),
     read_values="cocbot.campaigns.creation:read_values",
     rules_in_force="cocbot.campaigns.creation:rules_in_force",

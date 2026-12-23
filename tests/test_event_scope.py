@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from dataclasses import replace
 from pathlib import Path
+import sqlite3
 import tempfile
 from threading import Barrier
 
@@ -10,7 +11,7 @@ import pytest
 
 from engine.launch import current
 from engine.rolling import dice
-from engine.storage import campaigns
+from engine.storage import campaigns, history, migrate
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import contracts
@@ -62,7 +63,11 @@ def workshop_image():
             INSERT INTO characters(owner,name,variant) VALUES ('A','Red','x'), ('B','Blue','x'), ('C','Green','x');
             INSERT INTO wallets VALUES (1,4,10,2), (2,4,8,3), (3,5,7,1);
         """)
-        conn.executescript((Path(__file__).resolve().parents[1] / "engine/schema/013_campaigns.sql").read_text("utf8"))
+        schema = Path(__file__).resolve().parents[1] / "engine/schema"
+        with conn:
+            migrate._atomic_batch(conn, (schema / "013_campaigns.sql").read_text("utf8") +
+                                  (schema / "014_history.sql").read_text("utf8"))
+        conn.execute("PRAGMA foreign_keys=ON")
         with conn:
             conn.execute("INSERT INTO campaign_records(campaign_id,name,created_by) VALUES(4,'Workshop','M')")
             for actor in ("M", "17"):
@@ -80,6 +85,32 @@ def workshop(monkeypatch, workshop_image):
         path.write_bytes(workshop_image)
         with get_conn(path) as conn:
             yield path, conn, Request("collect", "M", "c", Action("shop"), campaign=4)
+
+
+def test_return_batch(workshop):
+    _, db, _ = workshop
+    with one_tx(db) as tx:
+        first, second = (history.append(tx, 4, i, "M", "manager", "lend", "tool", None, "saw",
+                                        quiet=True, ref=-1) for i in (1, 2))
+        history.note(tx, first, "mp_before", 0)
+    with one_tx(db) as tx:
+        back = history.append(tx, 4, None, "M", "manager", "return", "tool", "saw", None, reverts=first)
+        with pytest.raises(sqlite3.OperationalError, match="rowid"):
+            tx.execute("""INSERT OR REPLACE INTO event_notes(rowid,event_id,key,value)
+                          SELECT rowid,?,'belief_source',0 FROM event_notes
+                          WHERE event_id=? AND key='mp_before'""", (back, first))
+        history.reverse(tx, back, first, second)
+        history.note(tx, second, "rack", 2)
+        with pytest.raises(sqlite3.IntegrityError):
+            history.note(tx, first, "mp_before", 1)
+    with one_tx(db) as tx, pytest.raises(sqlite3.IntegrityError):
+        history.note(tx, first, "shelf", 3)
+    with pytest.raises(sqlite3.IntegrityError, match="import"), db:
+        db.execute("INSERT INTO events(origin,kind,actor,lines,created_at) VALUES ('import','lend','M','[]',1)")
+    assert [tuple(r) for r in db.execute("SELECT event_id, reversed_by FROM event_reversals ORDER BY event_id")] == [
+        (first, back), (second, back)]
+    assert tuple(db.execute("SELECT quiet, ref, origin FROM events WHERE event_id=?", (first,)).fetchone()) == (
+        1, -1, "action")
 
 
 def test_workshop_records(workshop):

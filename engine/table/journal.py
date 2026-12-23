@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from functools import wraps
 
+from engine.storage import history
 from engine.storage.one_tx import Shared
 from engine.table.contracts import EventScope, Reader, Values, allocate
 from engine.table.records import Price, Request, Scalar, Source, Throw, Version
@@ -109,7 +110,7 @@ def closed(tx: Reader, test: int) -> tuple[Dependency, ...]:
         SELECT DISTINCT e.event_id, coalesce(nullif(e.reason, ''), e.kind)
         FROM event_causes c JOIN events e USING(event_id)
         WHERE c.kind='test' AND c.record_id=? AND e.paid_test_id IS NOT ?
-          AND NOT EXISTS (SELECT 1 FROM events r WHERE r.reverts=e.event_id)
+          AND NOT EXISTS (SELECT 1 FROM event_reversals r WHERE r.event_id=e.event_id)
         ORDER BY e.event_id
     """, (test, test))
     return tuple(Dependency(*row) for row in rows)
@@ -254,10 +255,10 @@ class Journal:
         authority = self.scope.authority if self.scope else req.authority
         first, = self.tx.execute("SELECT min(event_id) FROM events WHERE request=?", (req.request,)).fetchone()
         if follows is not None and self.tx.execute(
-                "SELECT 1 FROM events WHERE event_id=? AND request<>?", (follows, req.request)).fetchone() is None:
+                "SELECT 1 FROM events WHERE event_id=? AND request IS NOT ?", (follows, req.request)).fetchone() is None:
             raise JournalError("follows needs a previous action")
         if reverts is not None and self.tx.execute(
-                "SELECT 1 FROM events WHERE reverts=?", (reverts,)).fetchone():
+                "SELECT 1 FROM event_reversals WHERE event_id=?", (reverts,)).fetchone():
             raise AlreadyReverted(reverts)
         for cause in causes:
             if cause.kind == "test" and not self.tx.execute(
@@ -280,6 +281,8 @@ class Journal:
         """, (req.request, first, kind, character_id, req.actor, authority, reason,
               json.dumps(lines, default=asdict), follows, json.dumps(reads, default=asdict), reverts,
               json.dumps(metadata) if pays else None, test, version, self.now)).lastrowid
+        if reverts is not None:
+            history.reverse(self.tx, number, reverts)
         self.tx.executemany("INSERT INTO event_causes(event_id, kind, record_id, version) VALUES (?, ?, ?, ?)",
                             ((number, c.kind, c.id, c.version) for c in dict.fromkeys(causes)))
         if first is None:

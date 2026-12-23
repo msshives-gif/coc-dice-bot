@@ -28,6 +28,7 @@ WRITE = re.compile(r'\b(INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE)\s+[
 SQL_WRITERS = {"questions": {"cocbot/campaigns/questions.py"},
                "pulp_events": {"cocbot/pulp/service.py", "cocbot/combat_attacks.py"},
                "roll_events": {"cocbot/rolls/service.py", "cocbot/rolls/opposed.py"},
+               "events": {"engine/storage/history.py", "engine/table/journal.py"},
                "campaign_events": {"cocbot/campaigns/roster.py", "cocbot/characters/sheet_log.py"}}
 
 

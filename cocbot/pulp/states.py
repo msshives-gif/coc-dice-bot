@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cocbot.db import history
 from cocbot import event_kinds as ek
 from engine.text.i18n import render, Msg
 from cocbot.rulesets import PULP
@@ -308,7 +309,7 @@ def after_revert(svc, campaign_id: int, investigator_id: int, reverted_event: in
         conn.execute("UPDATE campaign_conditions SET removed_by=NULL, removed_at=NULL WHERE condition_id=?", (cond,))
         back = svc._log(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", None, LABELS[key], None,
                         ref_id=cond, reverts=ev_id)
-        conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, ev_id))
+        history.reverse(conn, back, ev_id)
         out.append(make(key, True, int(campaign_id), int(investigator_id), *who, restored=True))
     return tuple(out)
 

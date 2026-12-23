@@ -7,9 +7,9 @@ Use [the release procedure](../../docs/code/release.md) to move an existing game
 Keep released files unchanged. Add `NNN_description.sql` or `NNN_description.py` here starting
 at 100. The engine owns 002 through 099 in `engine/schema/`, including preferences and the
 journal. Startup and `python scripts/apply_sql.py` apply missing versions in number order
-across both folders except for pairs in `Schema.apply_with`. CoC defers 013 until 102.
+across both folders except for pairs in `Schema.apply_with`. CoC defers 013 until 102 and 014 until 103.
 A fresh install and an upgrade from 011 run 012 and 100 together, then Python migration
-101 alone, then 013 and 102 together. Files in subdirectories do not run.
+101 alone, then 013, 102, 014 and 103 together. Files in subdirectories do not run.
 
 For a single migration, start a transaction and leave it open for the runner to record the
 version and commit. Consecutive pending SQL files starting with the exact first line

@@ -273,9 +273,15 @@ def snapshot(db, ids, cid, *, sheets=False):
              "campaign_people": ("campaign_members", ["campaign_id", "user_id"]),
              "campaign_cast": ("campaign_investigators", ["campaign_id", "investigator_id"]),
              "campaign_settings": ("campaign_rules", ["campaign_id", "version"])}
+    tables = {name for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "event_reversals" in tables:
+        tables.difference_update(("events", "event_notes", "event_reversals"))
+        for name in ("campaign_events", "sheet_quiet_events"):
+            tables.add(name)
+            views[name] = name, ["event_id"]
     result = {}
     roll_details = db.execute("SELECT 1 FROM sqlite_master WHERE type='view' AND name='coc_roll_details'").fetchone()
-    for table, in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+    for table in sorted(tables):
         if roll_details and table in ("coc_sanity_losses", "coc_psychic_costs"):
             continue  # apply the campaign and investigator filters to the whole roll
         if table.startswith(("sqlite_", "skill_", "occupation", "schema_")) or table in ("user_preferences", "control_generation"):

@@ -137,6 +137,8 @@ def journal(db, path, role):
         raise ValueError(f"Expected an initialized journal at {path}")
     generation, marks = read_generation(db), counters(db)
     # Compare the same logical allocator across a change of table name.
+    if "campaign_events" in marks:
+        marks["events"] = max(marks.pop("campaign_events"), marks.get("events", 0))
     if "campaigns" in marks:
         marks["campaign_records"] = max(marks.pop("campaigns"), marks.get("campaign_records", 0))
     if "investigators" in marks:
@@ -176,6 +178,9 @@ def reserve(db, previous):
         if table == "campaign_records" and not db.execute(
                 "SELECT 1 FROM sqlite_master WHERE name='campaign_records'").fetchone():
             table = "campaigns"
+        if table == "events" and db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='campaign_events' AND type='table'").fetchone():
+            table = "campaign_events"
         if mark >= current.get(table, 0):
             set_counter(db, table, mark + 1)
     return raise_generation(db, abandoned=served.number)

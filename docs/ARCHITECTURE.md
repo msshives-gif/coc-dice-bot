@@ -91,8 +91,8 @@ The description supplies the following inputs to shared tools.
   The first produces text and row IDs. The second acknowledges delivered rows.
   Call of Cthulhu keeps owner attribution and ammunition handling in
   `cocbot/ui/sheet_changes.py` and `cocbot/db/sheet_outbox.py::mark`.
-  Omit both to run without the sheet outbox. Games that enable delivery must supply
-  `sheet_outbox`. Startup does not check for this table.
+  Omit both to disable delivery. The journal schema supplies `sheet_outbox`.
+  Games that enable delivery record their own changes in that queue.
 - The shared schema includes `user_preferences`. Without that schema a separate
   installation uses the Discord locale and can't save language choices.
 - Set `Game.campaign_gm_role` to enable campaign links and role lookup. The engine
@@ -648,7 +648,7 @@ clears the closure details.
 
 Implemented in M3A; the full design is in `CAMPAIGNS.md`. In short:
 
-* `campaigns`, `campaign_channels` (one campaign per channel, many per server), `campaign_members` (keeper / assistant / player; invited / requested / active / removed), `campaign_investigators` (a player-owned investigator's participation), `campaign_conditions`, `campaign_events` (append-only audit, enforced by triggers) and `campaign_rules` (versioned JSON rule profiles).
+* `campaigns`, `campaign_channels` (one campaign per channel, many per server), `campaign_members` (keeper / assistant / player; invited / requested / active / removed), `campaign_investigators` (a player-owned investigator's participation), `campaign_conditions`, `campaign_events` (the History view over `events`, `event_reversals` and `event_notes`) and `campaign_rules` (versioned JSON rule profiles).
 * Joining links an investigator; ownership never transfers, and a trigger rejects participants who do not own the investigator.
 * `Membership` checks roles and participation for campaign services and stored questions. Non-members get the same "not found" as for a missing campaign. Stored questions also check who may answer at the press.
 * An investigator has one set of current HP/MP/SAN/Luck, its own, so `/check`, the player's sheet and the Keeper Console read the same numbers; maxima always come from the characteristics.

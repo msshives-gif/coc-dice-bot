@@ -190,18 +190,18 @@ def record_event(conn, campaign, investigator, kind, **values):
 
 class HistoryTests(unittest.TestCase):
     def check_guards(self, db):
-        for sql in ("UPDATE campaign_events SET kind='other'", "DELETE FROM campaign_events"):
+        for sql in ("UPDATE events SET kind='other'", "DELETE FROM events"):
             with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"), db:
                 db.execute(sql)
 
     def test_history_text_and_score_view(self):
         db = self.enterContext(closing(fresh_db()))
         db.execute("INSERT INTO campaign_records(name,created_by) VALUES ('Masks','7')")
-        for kind, field, a, b, *_ in CASES:
-            db.execute("INSERT INTO campaign_events(campaign_id,actor_user_id,kind,field,old_value,new_value,"
-                       "ref_id,created_at) VALUES (1,'7',?,?,?,?,23,'2026-01-15T12:00:00Z')", (kind, field, a, b))
-        db.execute("""INSERT INTO keeper_talent_changes VALUES (9,'brave','pulp','award',NULL,'{"SAN":[60,50]}')""")
+        db.create_function("strftime", 2, lambda fmt, now: "2026-01-15T12:00:00Z")
         svc = CampaignService(db)
+        for kind, field, a, b, *_ in CASES:
+            svc._log(1, 7, kind, field=field, old=a, new=b, ref_id=23)
+        db.execute("""INSERT INTO keeper_talent_changes VALUES (9,'brave','pulp','award',NULL,'{"SAN":[60,50]}')""")
         db.commit()
         self.check_guards(db)
         self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)

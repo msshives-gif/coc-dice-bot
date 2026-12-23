@@ -88,9 +88,6 @@ def install(conn, path=None):
         if field.lower() in {"str", "con", "siz", "dex", "app", "int", "pow", "edu"}:
             field = field.upper()
         req = requests.current.get()
-        if req and req.quiet:
-            # A quiet edit can have several reversible consequences, including marks.
-            conn.execute("INSERT INTO sheet_quiet_events(event_id) VALUES (?)", (eid,))
         prefix = (req.key if req else None, iid)
 
         def link(name):

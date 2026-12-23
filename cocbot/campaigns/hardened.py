@@ -21,6 +21,7 @@ from __future__ import annotations
 import sqlite3
 from typing import List, Optional, Tuple
 
+from cocbot.db import history
 from cocbot import event_kinds as ek
 from cocbot.campaigns.service import CampaignService
 
@@ -138,7 +139,7 @@ def undo_source(svc: CampaignService, campaign_id: int, investigator_id: int, ac
     svc.conn.execute("UPDATE campaign_conditions SET removed_by=?, removed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                      "WHERE condition_id=?", (str(actor_id), cond))
     back = svc._log(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", LABEL, ref_id=cond, reverts=added)
-    svc.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, added))
+    history.reverse(svc.conn, back, added)
     _just_set(svc).discard((campaign_id, investigator_id))
     return True
 

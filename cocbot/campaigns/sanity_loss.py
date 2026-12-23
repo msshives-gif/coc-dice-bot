@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek
-from cocbot.db import roll_details
+from cocbot.db import history, roll_details
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.quick_adjust import quick_adjust
 from cocbot.campaigns.membership import KEEPER_ROLES
@@ -400,9 +400,7 @@ def check_reduce(conn: sqlite3.Connection, player_id: object, roll_id: int,
         if r is None or r[0] is not None:               # the Keeper reverted the loss: nothing to reduce
             raise InvalidState(Msg("rs3_reduce_reverted"))
         # A conversion at zero cost has no later Sanity loss to block reducing its trigger.
-        if conn.execute(f"SELECT 1 FROM campaign_events WHERE kind='{ek.BELIEF}' AND belief_source=? "
-                        "AND reverted_by_event_id IS NULL",
-                        (rec.event_id,)).fetchone():
+        if conn.execute(f"SELECT 1 {history.BY_BELIEF} AND kind='{ek.BELIEF}'", (rec.event_id,)).fetchone():
             raise InvalidState(Msg("fx17c3_converted_already"))
         from cocbot.campaigns.sanity_day import int_rolled
         if int_rolled(conn, rec.campaign_id, rec.investigator_id, rec.event_id):     # the INT roll came first

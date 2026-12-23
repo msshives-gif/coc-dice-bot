@@ -62,6 +62,7 @@ from engine.storage.generation import BARE_LIMIT
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.storage.requests import prune
+from engine.storage.migrate import migrate
 from engine.table import contracts as c
 from engine.table.confirmation import Button
 from engine.table.journal import Line
@@ -776,6 +777,12 @@ def limits():
                 expected = "Thread" if key == "sheets_value" else default.format(**params)
                 assert render(key, lang, **params) == expected
 
+
+# The shared schema supplies a queue. Remove it from this disposable game
+# before startup to catch any delivery access when that facility is off.
+with get_conn(DB) as db:
+    migrate(db)
+    db.execute("DROP TABLE sheet_outbox")
 
 limits()
 with fixed_database_path(DB):

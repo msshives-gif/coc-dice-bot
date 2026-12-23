@@ -289,7 +289,7 @@ class JoinNoteTests(Base):
         self.camps.invite(KEEPER, cid, ALICE)
         self.camps.join(ALICE, cid, i)
         notes = [m for m in self.camps.join_warnings(cid, self.get(i)) if m.code == "ha_join_over_cap"]
-        reason = self.conn.execute("SELECT reason FROM campaign_events WHERE campaign_id=? AND kind='join'",
+        reason = self.conn.execute("SELECT reason FROM campaign_events WHERE campaign_id=? AND kind='join' ORDER BY event_id",
                                    (cid,)).fetchone()[0]
         return notes, reason
 
@@ -662,7 +662,7 @@ class CampaignCreationLimitsServiceTests(Base):
         return i
 
     def reason(self, cid):
-        return self.conn.execute("SELECT reason FROM campaign_events WHERE campaign_id=? AND kind='join'",
+        return self.conn.execute("SELECT reason FROM campaign_events WHERE campaign_id=? AND kind='join' ORDER BY event_id",
                                  (cid,)).fetchone()[0]
 
 

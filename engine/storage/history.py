@@ -1,0 +1,30 @@
+"""Campaign records for writers that already own a transaction."""
+from uuid import uuid4
+
+from engine.storage.one_tx import history_request
+
+
+def append(tx, campaign, character, actor, authority, kind, field, old, new, *,
+           reason=None, ref=None, reverts=None, quiet=False):
+    # A standalone write has no continuation. Nested writes share their outer
+    # identity, separate from any receipt with a narrower accounting scope.
+    request = history_request(tx) or "history:" + uuid4().hex
+    return tx.execute("""
+        INSERT INTO events(request, action, campaign_id, character_id, actor, authority, kind,
+                           lines, reason, reason_given, ref, reverts, quiet, reads, created_at)
+        VALUES (?, coalesce((SELECT min(event_id) FROM events WHERE request=?),
+                            (SELECT seq+1 FROM sqlite_sequence WHERE name='events'), 1),
+                ?, ?, ?, ?, ?, json_array(json_object('key',?,'old',?,'new',?,'asked',NULL,'row',NULL)),
+                ?, ?, ?, ?, ?, '[]', strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    """, (request, request, campaign, character, actor, authority, kind, field, old, new,
+          reason if reason is not None else "", reason is not None, ref, reverts, quiet)).lastrowid
+
+
+def reverse(tx, reversal, *events):
+    """The game chooses all affected events, including the named one."""
+    tx.executemany("INSERT INTO event_reversals(event_id, reversed_by) VALUES (?,?)",
+                   ((event, reversal) for event in dict.fromkeys(events) if event is not None))
+
+
+def note(tx, event, key, value):
+    tx.execute("INSERT INTO event_notes(event_id, key, value) VALUES (?,?,?)", (event, key, value))

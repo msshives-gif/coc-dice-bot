@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from cocbot import event_kinds as ek
+from cocbot.db import history
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.carried import in_force
 from cocbot.campaigns.service import CampaignService
@@ -405,7 +406,8 @@ def _source(conn, event_id: int) -> int:
 
 # A decision belongs to its encounter even after a deduction is undone and charged again.
 # Only the standing deduction counts toward the amount or owns a pending INT button.
-SHOCK_IDS = "SELECT :first UNION ALL SELECT event_id FROM campaign_events WHERE belief_source=:first"
+SHOCK_IDS = ("SELECT :first UNION ALL SELECT event_id FROM event_notes "
+             "WHERE key='belief_source' AND value=:first")
 
 
 def shock_loss(conn, event_id: int) -> int:
@@ -416,8 +418,7 @@ def shock_loss(conn, event_id: int) -> int:
 def shock_events(conn, event_id: int) -> Tuple[int, int]:
     """The encounter and belief lines, or the same event twice. One horror has one set of buttons."""
     first = _source(conn, event_id)
-    row = conn.execute(f"SELECT event_id FROM campaign_events WHERE belief_source=? AND kind='{ek.RESOURCE}' "
-                       "AND reverted_by_event_id IS NULL", (first,)).fetchone()
+    row = conn.execute(f"SELECT event_id {history.BY_BELIEF} AND kind='{ek.RESOURCE}' ORDER BY event_id LIMIT 1", (first,)).fetchone()
     return first, int(row[0]) if row else first
 
 

@@ -11,8 +11,8 @@ Depending on the reader, that is a crash, a wrong answer or a silent loss.
 
 Three things make a rename expensive:
 
-- **Append-only tables.** Triggers refuse any change to `campaign_events` (`trg_campaign_events_no_edit` in
-  `data/sql/001_coc.sql`), `pulp_events` (`trg_pulp_events_no_update` in `data/sql/001_coc.sql`) and
+- **Append-only tables.** Triggers refuse edits to campaign rows in `events` (`trg_campaign_events_no_edit` in
+  `data/sql/103_history.sql`), `pulp_events` (`trg_pulp_events_no_update` in `data/sql/001_coc.sql`) and
   `roll_events` (`trg_roll_events_no_update` in `data/sql/001_coc.sql`). A migration cannot simply `UPDATE` old
   rows to a new name: it has to drop the trigger, rewrite the rows and create the trigger again. `AGENTS.md` says to
   keep `pulp_events` append-only, so for that table the only way is a reader that accepts both names.
@@ -224,7 +224,7 @@ Offer keys are `answer`, `correct`, `keep`, `reverse`, `burn`, `add_now`, `add_e
 ### SQL functions that triggers call
 
 - **Written:** migration `data/sql/001_coc.sql` creates triggers `sheet_<table>_<INSERT|UPDATE|DELETE>`
-  that call `sheet_write(...)`, and trigger `sheet_history` on `campaign_events` that calls `sheet_event(...)`.
+  that call `sheet_write(...)`, and trigger `sheet_history` on `events` that calls `sheet_event(...)`.
 - **Registered:** `cocbot/db/sheet_outbox.py::install` registers both with `create_function`;
   `engine/storage/connection.py::connect` calls it on every connection the project opens.
 - **Rule:** renaming either Python-side name makes every write that fires one of these triggers fail with "no such
@@ -246,6 +246,27 @@ Offer keys are `answer`, `correct`, `keep`, `reverse`, `burn`, `add_now`, `add_e
 - `data/sql/001_coc.sql` creates the view `campaign_score_history`, which reads `field='talent'` and
   the JSON keys `SAN` and `cthulhu_mythos` of `keeper_talent_changes.effects`.
 - **Full list:** the migrations under `data/sql/`.
+
+### History storage
+
+`cocbot/db/history.py` calls `engine/storage/history.py`. The `campaign_events` view projects
+`events` with a `campaign_id`. Each `event_id` identifies one line in `lines`. Its `key`, `old` and
+`new` hold the field and the two text values, including nulls. `actor` and `character_id` name
+the actor and subject. `created_at` preserves the timestamp text. `reason_given` distinguishes
+an absent reason from an empty one. `ref` retains every meaning of `ref_id`, including markers.
+`quiet` supplies `sheet_quiet_events`. The delivery queue keeps its `sheet_outbox` names and numbers.
+
+`origin` is `import` for earlier History whose request, action, authority and reads were never recorded.
+New rows have `origin` set to `action`. A `history:` request groups writes in the outer transaction,
+separate from the action runner's receipt. `action` points at the first event in that group.
+The connection function `history_request()` limits notes to the writing or reversing action.
+
+`events.reverts` names the primary line. Each `event_reversals(event_id, reversed_by)` row
+marks one member of the group. Each `event_notes(event_id, key, value)` row supplies one of
+`belief_source`, `mp_before`, `magic_after` or `magic_damage`. Zero is a value. A missing row means null.
+The `history_keep_magic_target` trigger protects a surviving campaign's `magic_after` reference.
+The `history_character_field` index uses the same field expression as the History view.
+See `engine/schema/014_history.sql` and `data/sql/103_history.sql`.
 
 ### Campaign event kinds (`campaign_events.kind`)
 

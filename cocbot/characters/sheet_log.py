@@ -1,6 +1,6 @@
 """A change to a finished investigator's sheet while it plays in a campaign goes to that campaign's history.
 
-Nothing is refused and nothing is posted: one ``campaign_events`` row per changed value (who, what, old → new), written
+Nothing is refused and nothing is posted: one History row per changed value (who, what, old → new), written
 in the caller's transaction so it lands or rolls back with the change itself. Imports nothing from the campaign
 service, so the characters service can call it.
 """
@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Iterator, Optional
 
+from cocbot.db import history
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import (
     SHEET_SKILL,
@@ -75,10 +76,8 @@ def log_sheet_change(conn: sqlite3.Connection, investigator_id: int, status: str
     reason = None
     if keeper is not None and kind in KEEPER_KINDS:
         kind, reason = KEEPER_KINDS[kind], keeper[0]
-    conn.execute("INSERT INTO campaign_events (campaign_id, investigator_id, actor_user_id, kind, field, old_value, "
-                 "new_value, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                 (int(camp), int(investigator_id), str(actor_id), kind, field,
-                  "—" if old is None else str(old), "—" if new is None else str(new), reason))
+    history.append(conn, camp, int(investigator_id), actor_id, kind, field,
+                   "—" if old is None else old, "—" if new is None else new, reason)
 
 
 __all__ = ["DEVELOP", "KEEPER_KINDS", "SHEET_CHAR", "SHEET_SKILL", "as_keeper", "follow_here", "followed",

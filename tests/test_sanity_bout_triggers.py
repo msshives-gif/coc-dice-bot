@@ -60,10 +60,12 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         from cocbot.campaigns.questions import keeper_waiting
         self.keeper_cmd("change", play.it(KEEPER, TABLE), "Ada", "Believer", "no")
         _, loss = self.loss("4")
+        source = self.last_event()
         post, fresh = self.restart(loss, loss.reduce_button, ALICE)
         self.assertTrue(callable(fresh.spent_controls))
         self.assertIsNone(recover(self.db, ALICE, TABLE + 1, "en", roll=loss.roll_id)[0])
         self.halve(fresh)
+        gain = self.last_event()
         self.assertEqual(self.values()[2:], (43, 42))
         self.assertIn("spent 8 Luck", post.edits[-1]["content"])
         waiting = keeper_waiting(self.reader, self.cid)
@@ -72,6 +74,15 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         live, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(belief.custom_id))
         self.press(live.buttons.belief_button)
         self.assertTrue(self.inv().believer)
+
+        from cocbot.campaigns.service import CampaignService
+        linked = self.last_event()
+        back = CampaignService(self.reader).revert(KEEPER, self.cid, source)
+        self.assertEqual(back.reverts_event_id, source)
+        self.assertEqual(self.q("SELECT event_id FROM campaign_events WHERE reverted_by_event_id=? ORDER BY event_id",
+                                back.id), [(source,), (gain,), (linked,)])
+        self.assertEqual(self.values()[2:], (45, 42))
+        self.assertFalse(self.inv().believer)
 
     def insanity(self):
         button = self.adjust(san="-5")[2]["view"].buttons.int_button

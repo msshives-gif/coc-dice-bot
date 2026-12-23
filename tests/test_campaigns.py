@@ -380,11 +380,11 @@ class HistoryAndRevertTests(Base):
         self.svc.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 9}, confirmed=True)
         ev = self.last("resource")
         with self.assertRaises(sqlite3.IntegrityError):
-            self.conn.execute("DELETE FROM campaign_events WHERE event_id=?", (ev.id,))
+            self.conn.execute("DELETE FROM events WHERE event_id=?", (ev.id,))
         with self.assertRaises(sqlite3.IntegrityError):
-            self.conn.execute("UPDATE campaign_events SET new_value='99' WHERE event_id=?", (ev.id,))
+            self.conn.execute("UPDATE events SET lines='99' WHERE event_id=?", (ev.id,))
         with self.assertRaises(sqlite3.IntegrityError):
-            self.conn.execute("UPDATE campaign_events SET actor_user_id='x' WHERE event_id=?", (ev.id,))
+            self.conn.execute("UPDATE events SET actor='x' WHERE event_id=?", (ev.id,))
 
     def test_players_and_outsiders_cannot_revert(self):
         self.svc.adjust(KEEPER, self.camp.id, self.ada.id, {"hp": 9}, confirmed=True)

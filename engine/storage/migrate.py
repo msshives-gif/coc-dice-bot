@@ -48,14 +48,23 @@ def discover(directory: Path | None = None) -> List[Migration]:
             continue
         version = int(m.group(1))
         if version in seen:
-            raise RuntimeError(f"Duplicate migration version {version}: {seen[version]} and {p.name}")
-        seen[version] = p.name
+            raise RuntimeError(f"Duplicate migration version {version}: {seen[version].name} and {p.name}")
+        seen[version] = p
         found.append(Migration(version=version, name=p.name, path=p))
     for version, partner in GAME.schema.apply_with.items():
-        if directory is None and (version >= partner or version not in seen or partner not in seen
-                                  or partner in GAME.schema.apply_with):
+        if directory is not None:
+            continue
+        if (version >= partner or version not in seen or partner not in seen or partner in GAME.schema.apply_with
+                or not all(_batch_script(seen[n]) for n in (version, partner))):
             raise RuntimeError(f"Invalid migration pair {version} and {partner}")
     return sorted(found, key=lambda m: (m.step, m.version))
+
+
+def _batch_script(path: Path) -> bool:
+    if path.suffix != ".sql":
+        return False
+    with path.open(encoding="utf-8") as script:
+        return script.readline() == "-- atomic batch\n"
 
 
 def check_database(conn: sqlite3.Connection) -> bool:
@@ -166,6 +175,9 @@ def _atomic_batch(conn, sql):
 def _apply(conn, migrations, done, log):
     applied: List[str] = []
     pending = [m for m in migrations if m.version not in done]
+    for mig in pending:
+        if mig.step in done:
+            raise RuntimeError(f"Migration {mig.step} recorded without prerequisite {mig.version}")
     while pending:
         mig = pending.pop(0)
         batch = [mig]

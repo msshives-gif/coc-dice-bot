@@ -14,6 +14,8 @@ PathLike = Union[str, Path]
 
 
 def install_functions(conn: sqlite3.Connection, path=None) -> None:
+    from engine.storage.one_tx import history_request
+    conn.create_function("history_request", 0, lambda: history_request(conn))
     conn.create_function("utc_epoch", 1, utc_epoch, deterministic=True)
     for installer in GAME.schema.functions:
         resolve(installer)(conn, path)

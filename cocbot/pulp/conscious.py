@@ -10,6 +10,7 @@ Every writer here runs inside its caller's transaction.
 """
 from __future__ import annotations
 
+from cocbot.db import history
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import CONSCIOUS_LIFT as LIFT, CONSCIOUS_FALL as FALL
 import dataclasses
@@ -121,7 +122,7 @@ def fall(svc, campaign_id: int, investigator_id: int, actor_id: object):
     back = svc._log(campaign_id, actor_id, ek.REVERT, investigator_id, "condition", None, S.LABELS[key], None,
                     ref_id=cond, reverts=None if removal is None else int(removal[0]))
     if removal is not None:
-        svc.conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, int(removal[0])))
+        history.reverse(svc.conn, back, int(removal[0]))
     who = S._who(svc.conn, campaign_id, investigator_id)
     return (S.StateChange(key, True, int(campaign_id), int(investigator_id), *who, restored=True),), True
 

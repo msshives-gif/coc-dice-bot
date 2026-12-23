@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Optional
 
+from cocbot.db import history
 from cocbot import event_kinds as ek
 from cocbot.campaigns import hardened, sanity_day as SD, sanity_mythos, sanity_revert
 from cocbot.campaigns.service import CampaignService
@@ -48,9 +49,9 @@ def correct(db, actor, cid, iid, value, reason):
 def linked_changes(svc, cid, ev):
     """One History reversal covers the encounter, its Sanity refund (Luck stays spent)
     and the compulsory deduction. Never overwrite an intervening unrelated change."""
-    row = svc.conn.execute("SELECT event_id, kind, old_value, new_value FROM campaign_events "
-                           "WHERE campaign_id=? AND investigator_id=? AND belief_source=? "
-                           "AND reverted_by_event_id IS NULL", (cid, ev.investigator_id, ev.id)).fetchone()
+    row = svc.conn.execute(f"SELECT event_id, kind, old_value, new_value {history.BY_BELIEF} "
+                           "AND campaign_id=? AND investigator_id=? ORDER BY event_id LIMIT 1",
+                           (ev.id, cid, ev.investigator_id)).fetchone()
     expected = ev.new_value
     if not row:
         return None, None, expected
@@ -191,7 +192,7 @@ def convert(db, actor, iid, channel, lang, *, encounter: Optional[SD.News] = Non
         else:
             event = (svc._log(cid, actor, ek.BELIEF, iid, "believer", 0, 1) if now.old == now.new else
                      svc._log(cid, actor, ek.RESOURCE, iid, "san", now.old, now.new))
-            conn.execute("UPDATE campaign_events SET belief_source=? WHERE event_id=?", (source, event))
+            history.annotate(conn, event, belief_source=source)
             if now.old != now.new:
                 svc._set_value(cid, iid, "san", now.new, actor, source=event)
                 marked = hardened.check(svc, cid, iid, actor)

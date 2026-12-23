@@ -20,6 +20,7 @@ successful push takes back what the failure set and applies the success, as Luck
 Every writer here runs inside its caller's transaction.
 """
 from __future__ import annotations
+from cocbot.db import history
 from cocbot import event_kinds as ek
 from cocbot.event_kinds import JUDGED_ROLL as JUDGED, JUDGED_UNDONE as UNDONE
 from cocbot.rolls.outcome import outcome
@@ -217,7 +218,7 @@ def undo(svc, roll, actor_id: object, how: str) -> Optional[Undone]:
             back = change(svc, cid, iid, actor_id, "revert", int(new), int(old), reverts=line).event
         else:
             continue
-        conn.execute("UPDATE campaign_events SET reverted_by_event_id=? WHERE event_id=?", (back, int(line)))
+        history.reverse(conn, back, int(line))
     svc._log(cid, actor_id, UNDONE, iid, j.kind, how, str(int(roll.id)), "partial" if partial else None,
              ref_id=int(rid))
     name, user = S._who(conn, cid, iid)
