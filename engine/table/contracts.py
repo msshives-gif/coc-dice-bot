@@ -232,10 +232,24 @@ def creation_state(tx: Reader, character: int) -> Creation:
     return _function("creation_state")(tx, character)
 
 
-def allocate(tx: Shared, actor: str, name: str, variant: str, limit: int) -> int | None:
-    count, = tx.execute("SELECT count(*) FROM characters WHERE owner=?", (actor,)).fetchone()
-    if count >= limit:
-        return None
+@dataclass(frozen=True)
+class SheetWrite:
+    """A game-owned transaction with no journal request, dice or receipt."""
+    tx: Reader
+    actor: str
+    action: Action
+
+    @property
+    def character(self):
+        return self.action.character
+
+
+def allocate(tx: Reader, actor: str, name: str, variant: str, limit: int | None) -> int | None:
+    """Use None when the game limits a subset of the collection itself."""
+    if limit is not None:
+        count, = tx.execute("SELECT count(*) FROM characters WHERE owner=?", (actor,)).fetchone()
+        if count >= limit:
+            return None
     return tx.execute("INSERT INTO characters(owner, name, variant) VALUES (?, ?, ?)",
                       (actor, name, variant)).lastrowid
 
@@ -255,7 +269,7 @@ def finish_sheet(call: Call) -> Outcome:
     return _function("finish_sheet")(call)
 
 
-def copy_sheet(call: Call, name: str, *, limit: int) -> Outcome:
+def copy_sheet(call: Call | SheetWrite, name: str, *, limit: int | None) -> Outcome:
     """Allocate a copy and preserve the game's per-collection old-to-new row maps."""
     source = call.character
     variant, = call.tx.execute("SELECT variant FROM characters WHERE character_id=?", (source,)).fetchone()
@@ -271,7 +285,7 @@ def copy_sheet(call: Call, name: str, *, limit: int) -> Outcome:
     return replace(result, made=replace(result.made, character=new))
 
 
-def forget_sheet(call: Call) -> Outcome:
+def forget_sheet(call: Call | SheetWrite) -> Outcome:
     """Run game cleanup first and remove just the character on success."""
     result = _function("forget_sheet")(call, call.character)
     if result.status == "done":

@@ -126,7 +126,7 @@ def _questions(conn, channel, viewer=None):
     # Console waiting filters by Keeper audience. Here we need every open audience in just this channel.
     rows = conn.execute(
         "SELECT q.*, i.name, max(0, strftime('%s','now') - CAST(utc_epoch(asked_at) AS INTEGER)) AS age_seconds "
-        "FROM questions q LEFT JOIN investigators i ON i.investigator_id=q.investigator_id "
+        "FROM questions q LEFT JOIN characters i ON i.character_id=q.investigator_id "
         "WHERE q.channel_id=? AND q.status='open' ORDER BY utc_epoch(asked_at) DESC, question_id DESC LIMIT ?",
         (channel, 30 if viewer is None else -1))
     for row in rows:

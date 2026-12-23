@@ -40,7 +40,7 @@ def shifted_fixture(seed, uniform_width):
             # Blast receipts iterate JSON keys in decimal string order.
             # Keep the fixture's 9/10 digit boundary at 9999/10000 for the
             # identity-only check. Also support probing the display change.
-            if name == "investigators" and not uniform_width:
+            if name in ("investigators", "characters") and not uniform_width:
                 amount = 9990
             key, = [c[1] for c in db.execute(f'PRAGMA table_info("{name}")') if c[5]]
             if db.execute(f'SELECT 1 FROM "{name}" LIMIT 1').fetchone():

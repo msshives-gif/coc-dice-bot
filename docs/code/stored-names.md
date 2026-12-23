@@ -78,6 +78,30 @@ own lineage. Both operations advance past the last served generation.
 Never wrap or reuse a number on the same application.
 Ordinary restarts and schema upgrades preserve the row.
 
+### Characters and selections
+
+`engine/schema/012_active_characters.sql` stores one `character_id` and `updated_at`
+per `(user_id, scope)` in `active_characters`. The triggers `active_owner_insert` and
+`active_owner_update` require ownership. Call of Cthulhu uses `global` and `guild:<id>`
+and preserves the accepted `campaign:<id>` spelling.
+
+`data/sql/100_coc_sheets.sql` keeps `investigator_id` as the primary key of `coc_sheets`
+and a cascading reference to `characters.character_id`. All columns of the original
+`investigators` stay there except `owner_user_id`, `name` and `ruleset`. The read view
+`investigators` supplies those three from `characters.owner`, `name` and `variant`.
+`active_investigators` exposes `active_characters.character_id` as `investigator_id`.
+
+The `revision_<table>_<operation>` triggers advance `characters.revision` for the runner.
+Only `coc_sheets.rev` guards an open editor. A successful explicit selection stores the
+interaction ID as `receipts.request` and one `sheet:<investigator_id>` redraw hint.
+The `live_name_insert`, `live_name_update` and `live_name_change` triggers enforce live
+name uniqueness. `trg_active_characters_owner_ins` and `trg_active_characters_owner_upd`
+check ownership and availability. `sheet_characters_UPDATE` and `sheet_coc_sheets_UPDATE`
+both report changes under the original `investigators` name.
+`active_scope_insert` and `active_scope_update` check scope spelling separately.
+`character_name_insert` and `character_name_update` check name length.
+`sheet_key_fixed` rejects a change of investigator number, including through a rowid alias.
+
 ### Optional journal
 
 `engine/schema/010_journal.sql` shares the game's migration ledger.

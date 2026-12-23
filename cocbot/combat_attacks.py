@@ -6,6 +6,7 @@ import sqlite3
 from typing import Optional
 
 from engine.storage.one_tx import one_tx
+from cocbot.db.repo_investigators import write_resources
 from cocbot.rolls.outcome import outcome
 from engine.text.i18n import Msg
 from engine.errors import InvalidState
@@ -85,9 +86,7 @@ def give_back_heavy_hitter(conn: sqlite3.Connection, roll_ids, actor: object, wh
                 else:
                     from cocbot.characters.collection import touch
                     touch(conn, int(roll.investigator_id), None)
-                    if conn.execute("UPDATE investigators SET luck=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                                    "WHERE investigator_id=? AND luck=?",
-                                    (after, int(roll.investigator_id), before)).rowcount != 1:
+                    if write_resources(conn, roll.investigator_id, {"luck": after}, expected_luck=before) != 1:
                         raise ValueError("luck changed")
         except Exception:
             out.append({"name": inv[0], "cost": cost, "failed": True})

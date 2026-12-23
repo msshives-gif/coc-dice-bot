@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
+from cocbot.db.repo_investigators import write_resources
 from cocbot import event_kinds as ek
 from cocbot.campaigns.records import COLUMNS, MP_CEILING, RESOURCES, ResourceChange, resource_max, resource_value
 from cocbot.campaigns.roster import CampaignContext, CampaignRoster
@@ -22,12 +23,7 @@ class CampaignChanges(CampaignRoster):
         set by actor_id; cocbot.campaigns.hardened.after_change)."""
         if field == "hp":
             raise ValueError("Use campaigns.hits for HP")
-        n = self.conn.execute(
-            f"UPDATE investigators SET {COLUMNS[field]}=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-            f"WHERE investigator_id=? AND EXISTS (SELECT 1 FROM campaign_investigators ci JOIN campaigns c "
-            f"ON c.campaign_id = ci.campaign_id WHERE ci.campaign_id=? AND ci.investigator_id=? "
-            f"AND ci.status='active' AND c.status='active')",
-            (value, int(investigator_id), int(campaign_id), int(investigator_id))).rowcount
+        n = write_resources(self.conn, investigator_id, {COLUMNS[field]: value}, campaign=int(campaign_id))
         if n != 1:                                  # an archived campaign writes nothing
             raise InvalidState(Msg("not_in_campaign"))
         if field == "san":
@@ -128,15 +124,10 @@ class CampaignChanges(CampaignRoster):
         nothing changes and the caller rolls back. Logged as ``luck_spend``,
         which is not Keeper-revertible because the roll result depends on it.
         """
-        cur = self.conn.execute(
-            "UPDATE investigators SET luck=luck-?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-            "WHERE investigator_id=? AND luck=? AND luck>=? AND EXISTS (SELECT 1 FROM campaign_investigators "
-            "WHERE campaign_id=? AND investigator_id=? AND user_id=? AND status='active')",
-            (int(amount), int(investigator_id), int(expected_luck), int(amount), int(campaign_id),
-             int(investigator_id), str(user_id)))
-        if cur.rowcount != 1:
-            raise InvalidState(Msg("luck_changed"))
         new = int(expected_luck) - int(amount)
+        if write_resources(self.conn, investigator_id, {"luck": new}, campaign=int(campaign_id), participant=user_id,
+                           expected_luck=int(expected_luck), spend=int(amount)) != 1:
+            raise InvalidState(Msg("luck_changed"))
         self._log(campaign_id, user_id, ek.LUCK_SPEND, investigator_id, "luck", expected_luck, new, reason,
                   ref_id=int(roll_id))      # a combined roll's verdict after it, as its post says
         return new
@@ -158,13 +149,8 @@ class CampaignChanges(CampaignRoster):
             why = con_zero_refusal(self, campaign_id, investigator_id)
             if why is not None:
                 raise InvalidState(why)
-        sets, args = ["luck=?"], [int(luck_after)]
-        cur = self.conn.execute(
-            f"UPDATE investigators SET {', '.join(sets)}, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-            f"WHERE investigator_id=? AND luck=? AND EXISTS (SELECT 1 FROM campaign_investigators "
-            f"WHERE campaign_id=? AND investigator_id=? AND status='active')",
-            (*args, int(investigator_id), int(luck_before), int(campaign_id), int(investigator_id)))
-        if cur.rowcount != 1:
+        if write_resources(self.conn, investigator_id, {"luck": int(luck_after)}, campaign=int(campaign_id),
+                           expected_luck=int(luck_before)) != 1:
             raise InvalidState(Msg("luck_changed"))
         if luck_after != luck_before:
             self._log(campaign_id, actor_id, ek.PULP_LUCK[kind], investigator_id, "luck", luck_before, luck_after, None,

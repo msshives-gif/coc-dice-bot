@@ -80,7 +80,7 @@ class SchemaTests(unittest.TestCase):
 
     def test_repo_reads_and_writes_new_columns(self):
         repo.update(self.conn, self.inv.id, {"archetype_key": "adventurer", "core_characteristic": "DEX",
-                                             "low_pulp_hp": 1, "ruleset": "pulp"})
+                                             "low_pulp_hp": 1})
         self.conn.commit()
         inv = repo.get(self.conn, self.inv.id)
         self.assertEqual((inv.ruleset, inv.archetype_key, inv.core_characteristic, inv.low_pulp_hp),

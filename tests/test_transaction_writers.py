@@ -166,7 +166,7 @@ def test_opposed_payment(db):
 def test_failed_refund_only_undoes_refund(db):
     ada, _, cid, erin, _ = _campaigns(db)
     first = tie(db, ada, erin)
-    db.execute(f"""CREATE TEMP TRIGGER decline BEFORE UPDATE OF luck ON investigators
+    db.execute(f"""CREATE TEMP TRIGGER decline BEFORE UPDATE OF luck ON coc_sheets
                    WHEN NEW.investigator_id={ada} BEGIN SELECT RAISE(ABORT,'declined'); END""")
     key = ask(db, ERIN, cid)
     before = db.serialize()

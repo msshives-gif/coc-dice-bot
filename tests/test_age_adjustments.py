@@ -25,7 +25,7 @@ class AgeStepTests(unittest.TestCase):
             inv = s.create(ALICE, "Edna", "coc7e", age=age)
             s.set_characteristics(ALICE, inv.id, FULL)
             chars = {k: v for k, v in FULL.items() if k != "LUCK"}
-            conn.execute("UPDATE investigators SET char_rolls=? WHERE investigator_id=?",
+            conn.execute("UPDATE coc_sheets SET char_rolls=? WHERE investigator_id=?",
                          (arrangement.dump("coc7e", None, chars), inv.id))
             conn.commit()
         return inv.id

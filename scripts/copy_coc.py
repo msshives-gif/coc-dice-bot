@@ -14,10 +14,9 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import cocbot
-from engine.bootstrap import bootstrap
 from engine.storage.connection import connect_read_only, get_conn
 from engine.storage.generation import raise_generation, read_generation
-from engine.storage.migrate import check_database
+from engine.storage.migrate import check_database, migrate
 from engine.storage.one_tx import one_tx
 from scripts.coc_archive import LEDGER, ledger
 
@@ -135,7 +134,13 @@ def journal(db, path, role):
     if not check_database(db):
         raise ValueError(f"Expected an initialized journal at {path}")
     generation, marks = read_generation(db), counters(db)
-    print(f"{role} {path.resolve()}  {generation.stamp}  counters {dict(sorted(marks.items()))}", flush=True)
+    # Compare the same logical allocator across a change of table name.
+    if "investigators" in marks:
+        marks["characters"] = max(marks.pop("investigators"), marks.get("characters", 0))
+    display = dict(marks)
+    if "characters" in display:
+        display["investigators"] = display.pop("characters")
+    print(f"{role} {path.resolve()}  {generation.stamp}  counters {dict(sorted(display.items()))}", flush=True)
     return generation, marks
 
 
@@ -159,6 +164,9 @@ def reserve(db, previous):
     served, issued = previous
     current = counters(db)
     for table, mark in issued.items():
+        if table == "characters" and not db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='coc_sheets'").fetchone():
+            table = "investigators"
         if mark >= current.get(table, 0):
             set_counter(db, table, mark + 1)
     return raise_generation(db, abandoned=served.number)
@@ -177,7 +185,7 @@ def close_open(conn, previous=None):
         questions = db.execute(
             "SELECT q.question_id, q.kind, c.name, q.campaign_id, i.name, q.investigator_id, q.channel_id "
             "FROM questions q LEFT JOIN campaigns c ON c.campaign_id=q.campaign_id "
-            "LEFT JOIN investigators i ON i.investigator_id=q.investigator_id "
+            "LEFT JOIN characters i ON i.character_id=q.investigator_id "
             "WHERE q.status='open' ORDER BY q.question_id").fetchall()
         kinds = Counter(row[1] for row in questions)
         db.execute("UPDATE questions SET status='stale', answer='new database', "
@@ -214,8 +222,10 @@ def copy_database(backup: Path, target: Path, *, served: Path | None = None):
             staging = Path(folder, "journal.db")
             staging.touch(mode=0o600)
             with get_conn(staging) as db:
-                bootstrap(db)
+                # Transfer and verify in the frozen import layout, then upgrade normally.
+                migrate(db, through=11)
                 copy_rows(source, db, date)
+                migrate(db)
                 summary = close_open(db, previous)
             try:
                 os.link(staging, target)

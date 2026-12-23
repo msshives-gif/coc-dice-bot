@@ -326,8 +326,8 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         post = p.response.calls[0][2]["view"]
         self.assertEqual(list(post.prompted), [str(ALICE)])
         with self.conn() as c:
-            c.execute("UPDATE investigators SET luck = 80 WHERE investigator_id=?", (self.ada_id,))
-            c.execute("UPDATE investigators SET luck = 40 WHERE investigator_id=?", (self.erin_id,))
+            c.execute("UPDATE coc_sheets SET luck = 80 WHERE investigator_id=?", (self.ada_id,))
+            c.execute("UPDATE coc_sheets SET luck = 40 WHERE investigator_id=?", (self.erin_id,))
             c.commit()
             c.execute("BEGIN IMMEDIATE")
             dying = states.held(c, self.cid, self.erin_id)[states.DYING]

@@ -378,7 +378,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
         "r.guild_id AS guild_id, r.roll_id AS stored_roll, "
         "coalesce(q.investigator_id,r.investigator_id) AS subject_id "
         "FROM questions q LEFT JOIN rolls r ON r.roll_id=q.roll_id AND r.channel_id=q.channel_id "
-        "LEFT JOIN investigators i ON i.investigator_id=coalesce(q.investigator_id,r.investigator_id) "
+        "LEFT JOIN characters i ON i.character_id=coalesce(q.investigator_id,r.investigator_id) "
         f"WHERE q.campaign_id=? AND {OPEN_OR_APPLIED} AND (q.audience IN (?,?,?) "
         "OR (q.kind IN ('psychic.pay','psychic.amount','psychic','psychic.hit') "
         "AND r.luck_scope='campaign' AND r.visibility='public')) "

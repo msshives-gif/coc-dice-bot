@@ -42,7 +42,10 @@ REMOVED = {"campaign_investigators": ("hp", "mp", "san", "luck"),
 def worker(path, refuse):
     with closing(connect(path)) as db:
         try:
-            migrate(db)
+            if Path.cwd().resolve() == ROOT:
+                migrate(db, through=11)
+            else:
+                migrate(db)
         except SystemExit as exc:
             if refuse and "Wrong database" in str(exc):
                 return

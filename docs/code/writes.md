@@ -13,12 +13,34 @@ says how far the code keeps them. One check traced end to end, with its writes, 
 
 ## The writers
 
+Use `cocbot/db/repo_investigators.py` for identity, sheet and selection writes.
+The old names `investigators` and `active_investigators` are read views.
+`cocbot/db/repo_investigators.py::write_resources` handles the guarded updates in play.
+Call it from the existing rule path so the checks, History and announcements stay together.
+Sheet edits and creation still use the general sheet writer.
+
+Explicit selection from the command or editor uses `cocbot/characters/journal.py::select`.
+It includes the displaced hero in the same request. Other writes keep their service transaction.
+Triggers advance `characters.revision` on identity, sheet, selection and child writes.
+Only `cocbot/characters/collection.py::touch` advances `coc_sheets.rev` for open screens.
+Campaign balance changes alone leave those screens usable.
+
+The collection's 25-hero limit is checked before taking the write lock. Two simultaneous
+creates or copies at 24 can both pass and leave 26. The database enforces live name
+uniqueness independently of that count.
+
+For edits across both tables, `cocbot/db/repo_investigators.py::update` keeps a single
+savepoint. Bio writes the name first so all notices use the new name. A rename with an
+archive writes the status first and stays silent. Draft age undo and ruleset switches
+also stay silent. Before allowing any other combination, check the order and values
+of the notices against a single edit of the original sheet.
+
 | What | The writer | Guard test |
 |------|-----------|------------|
-| Hit points (`investigators.hp_current`) | `cocbot/campaigns/hits.py::apply`. `cocbot/campaigns/hits.py::change` and `cocbot/campaigns/hits.py::sheet_update` call it. Use `cocbot/campaigns/hits.py::plan` for a preview or a question. `apply` raises if it is not inside a write transaction | `tests/test_hp_writer.py` |
+| Hit points (`coc_sheets.hp_current`) | `cocbot/campaigns/hits.py::apply`. `cocbot/campaigns/hits.py::change` and `cocbot/campaigns/hits.py::sheet_update` call it. Use `cocbot/campaigns/hits.py::plan` for a preview or a question. `apply` raises if it is not inside a write transaction | `tests/test_hp_writer.py` |
 | Magic points (`mp_current`) | **No single writer.** In a campaign most writes go through `cocbot/campaigns/changes.py::CampaignChanges._set_value` (for example `cocbot/campaigns/quick_adjust.py::keeper_adjust`). On a personal sheet they go through `cocbot/db/repo_investigators.py::update`, either from a sheet edit (`cocbot/characters/characteristics.py::Characteristics.set_resources`, which ends in `hits.sheet_update`) or directly (a psychic power's cost in `cocbot/pulp/psychic.py`) | none |
-| Sanity (`san_current`) | **No single writer.** `CampaignService._set_value` writes it in a campaign and then runs `cocbot/campaigns/hardened.py::after_change`. Others call `repo_investigators.update` directly, which skips that step: `cocbot/campaigns/belief.py::convert`, `cocbot/campaigns/keeper_talents.py::revert`, `cocbot/characters/experience.py`, `cocbot/characters/service.py::InvestigatorService._set_skill`, `cocbot/pulp/hero_creation.py::HeroCreation._finish`, `cocbot/rolls/improvement.py::develop`. `cocbot/pulp/service.py::PulpService._apply` writes it in raw SQL on a personal sheet | none |
-| Luck (`investigators.luck`) | **No single writer.** Each writer is a guarded `UPDATE` that also checks that Luck still holds the value it read: `cocbot/rolls/service.py::RollService._spend` (personal sheet), `cocbot/campaigns/changes.py::CampaignChanges.spend_luck_in_tx` (a Luck spend on a campaign roll), `cocbot/campaigns/changes.py::CampaignChanges.pulp_change_in_tx` and `PulpService._apply` (Pulp spends; each records a `pulp_events` row), `cocbot/rolls/opposed.py::spend_tie_luck`, `cocbot/combat_attacks.py::give_back_heavy_hitter`, `CampaignService._set_value` (Keeper adjustments), and `repo_investigators.update` from a sheet edit | none |
+| Sanity (`san_current`) | **No single writer.** `CampaignService._set_value` writes it in a campaign and then runs `cocbot/campaigns/hardened.py::after_change`. Others call `repo_investigators.update` directly, which skips that step: `cocbot/campaigns/belief.py::convert`, `cocbot/campaigns/keeper_talents.py::revert`, `cocbot/characters/experience.py`, `cocbot/characters/service.py::InvestigatorService._set_skill`, `cocbot/pulp/hero_creation.py::HeroCreation._finish`, `cocbot/rolls/improvement.py::develop`. `cocbot/pulp/service.py::PulpService._apply` calls `write_resources` on a personal sheet | none |
+| Luck (`coc_sheets.luck`) | The following rule paths share `write_resources` for play. Payments check the quoted balance. See `cocbot/rolls/service.py::RollService._spend` (personal sheet), `cocbot/campaigns/changes.py::CampaignChanges.spend_luck_in_tx` (a Luck spend on a campaign roll), `cocbot/campaigns/changes.py::CampaignChanges.pulp_change_in_tx` and `PulpService._apply` (Pulp spends; each records a `pulp_events` row), `cocbot/rolls/opposed.py::spend_tie_luck`, `cocbot/combat_attacks.py::give_back_heavy_hitter`, `CampaignService._set_value` (Keeper adjustments), and `repo_investigators.update` from a sheet edit | none |
 | Conditions (`campaign_conditions`, `carried_marks`) | **No single writer.** `campaign_conditions` rows are added, removed or relabelled by SQL under `cocbot/`, among them `cocbot/campaigns/roster.py::CampaignRoster._insert_condition` and `cocbot/campaigns/roster.py::CampaignRoster.remove_condition`, `cocbot/pulp/states.py::_add` and `cocbot/pulp/states.py::_remove`, `cocbot/pulp/states_std.py::_add`, `cocbot/campaigns/hardened.py::add`, `cocbot/pulp/amnesia.py::suspend`, `cocbot/campaigns/sanity_day.py::_set`, `cocbot/campaigns/sanity_revert.py::_withdraw`, and `cocbot/campaigns/carried.py`; `carried_marks` (a personal sheet's marks) has writers of its own. `grep -rnE "campaign_conditions\|carried_marks" cocbot` finds them all | `tests/test_sheet_outbox.py` checks only that every change is recorded for the sheet announcer, not who makes it |
 | Roll verdicts (`rolls`, `roll_events`) | A roll row is inserted only by `cocbot/rolls/service.py::RollService.roll_check` and `cocbot/rolls/service.py::RollService.insert_replacement` (a talent applied after the roll, a push). Its result changes only by a Luck spend: `RollService._spend`, and `spend_tie_luck` for an opposed tie. Database triggers in `data/sql/001_coc.sql` refuse deleting a roll, changing its dice, target, difficulty or natural result, lowering `luck_spent`, or changing the Luck spent or the effective number without raising `state_version` (`trg_rolls_immutable`, `trg_rolls_no_delete`); they also refuse updating or deleting `roll_events`. Other updates of `rolls` touch only side columns (`sanity_loss_json`, `psychic_cost_json`, `opposed_of`). Readers take the verdict from `cocbot/rolls/outcome.py::outcome` | `tests/test_roll_outcome.py` (reads only) |
 | Stored questions (`questions`) | `cocbot/campaigns/questions.py::ask` inserts. `cocbot/campaigns/questions.py::answering` settles one, and `cocbot/campaigns/questions.py::finish` records how. `withdraw_forms`, `expire` and `revise` in the same file close or update others. `apps/discord_bot/posts/questions.py` adds the prompt and the message id after posting (`Question.present`, `posted`). Other direct writers include `apps/discord_bot/play/sanity/sanity_loss_views.py::SanityLossModal.recheck`, which withdraws competing loss forms and bout questions for the same roll. `cocbot/campaigns/lifecycle.py::end` marks a campaign's open questions stale, `cocbot/campaigns/sanity_int.py::int_result` marks other open `int` questions of the same encounter answered, and `apps/discord_bot/play/sanity/sanity_reduce_views.py::ReduceView._move_questions` moves a reduced loss's open questions to the post sent after it. A reduced loss also closes, through `finish`, the questions the reduction ended (`apps/discord_bot/play/sanity/sanity_reduce_views.py::ReduceView._after_reduce`) | `tests/test_questions.py` (Discord classes only) |
@@ -34,7 +56,7 @@ All four scan the source or the schema. None of them proves that a callback beha
 
 **`tests/test_hp_writer.py`** parses every `.py` file under `apps/`, `cocbot/`, `engine/`, `scripts/` and `data/`
 (migrations under `data/sql/` are skipped) and fails on anything that looks like a write of
-`hp_current`. That means a SQL string that assigns it or inserts it into `investigators`, a dict key, a
+`hp_current`. That means a SQL string that assigns it or inserts it into `coc_sheets`, a dict key, a
 subscript or attribute assignment, a `hp_current=` keyword, a `setattr`, `COLUMNS["hp"]`, or
 `_set_value(…, …, "hp")`. It also follows a local name bound to `"hp_current"` inside one function. It
 cannot follow the key through mappings, helpers or SQL built at run time. The failure says to use
@@ -74,9 +96,9 @@ table. The test cannot tell whether a callback actually uses `answering`, and it
 attached at run time or under another name.
 
 **`tests/test_sheet_outbox.py`**, first test (`test_sheet_writes_have_triggers`): on a freshly built
-database, every table whose name starts with `investigator`, plus `campaign_conditions` and
+database, every table whose name starts with `investigator`, plus `coc_sheets`, `characters`, `campaign_conditions` and
 `carried_marks`, must have triggers named `sheet_<table>_<INSERT|UPDATE|DELETE>` (only `UPDATE` for
-`investigators`) that call `sheet_write(` and pass every column of the table outside the exception lists below: as `NEW.<column>` for an
+`coc_sheets` and the name and variant of `characters`) that call `sheet_write(` and pass every column of the table outside the exception lists below: as `NEW.<column>` for an
 insert, `OLD.<column>` for a delete, and both for an update.
 It has three exception lists:
 
@@ -137,7 +159,9 @@ price protects its balance, even when the charge is skipped. List keys in an eve
 to allow separate changes on its lines. These checks cover journal events for this request
 and payer balances. Games must use the journal API. Direct SQL and triggers inserting journal
 rows are outside the contract. Supply a unique request ID, such as the Discord interaction ID.
-The runner looks up receipts by that ID alone.
+The runner looks up receipts by that ID alone. Reuse the ID only on redelivery of
+the same press. If one interaction needs two runner calls, give each a distinct,
+repeatable ID. Rebuild a selection reply from the current choices and check target.
 
 To close a stale question on refusal, name it in the scope and return a refused outcome
 with `close_question` set to that number before writing anything. The runner marks the open

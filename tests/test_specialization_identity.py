@@ -341,7 +341,7 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
         from tests.test_pulp_discord_creation import check_embed_limits
         inv_id = self.hero(occupation=None)
         with self.conn() as conn:
-            conn.execute("UPDATE investigators SET status='ready', creation_notes=? WHERE investigator_id=?",
+            conn.execute("UPDATE coc_sheets SET status='ready', creation_notes=? WHERE investigator_id=?",
                          (encode_msgs([Msg("warn_lore_uncommon", skill="lore")]), inv_id))
             conn.commit()
             camp = CampaignService(conn)

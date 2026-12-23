@@ -103,7 +103,7 @@ class CharacterCreationRulesTests(unittest.TestCase):
         camps.set_rules(KEEPER, c.id, ruleset="pulp")
         camps.invite(KEEPER, c.id, ALICE)
         camps.join(ALICE, c.id, i)
-        self.conn.execute("UPDATE investigators SET hp_current=20 WHERE investigator_id=?", (i,))
+        self.conn.execute("UPDATE coc_sheets SET hp_current=20 WHERE investigator_id=?", (i,))
         self.conn.commit()
         on = keeper_set_low_hp(self.conn, KEEPER, c.id, i, True)
         self.assertEqual((on.max_before, on.hp_before, on.max_after, on.hp_after), (24, 20, 12, 8))

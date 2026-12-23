@@ -18,7 +18,7 @@ def test_in_play_hp_writes_go_through_hits():
         "cocbot/characters/collection.py": {"copy"},
         "cocbot/characters/characteristics.py": {"_set_resources"},
     }
-    sql = re.compile(r"""\bhp_current\b[\]"'\x60]*\s*=|\b(?:insert|replace)\b.*?\binvestigators\b.*?\bhp_current\b""",
+    sql = re.compile(r"""\bhp_current\b[\]"'\x60]*\s*=|\b(?:insert|replace)\b.*?\b(?:investigators|coc_sheets)\b.*?\bhp_current\b""",
                      re.I | re.S)
     violations = []
 

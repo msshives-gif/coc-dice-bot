@@ -392,7 +392,7 @@ class KeeperPickTests(_Helpers):
         name = "<@222222222222222222> @everyone"
         self.table()
         with self.conn() as c:
-            c.execute("UPDATE investigators SET name=? WHERE investigator_id=?", (name, self.ada_id))
+            c.execute("UPDATE characters SET name=? WHERE character_id=?", (name, self.ada_id))
             c.commit()
 
         def sent(call):

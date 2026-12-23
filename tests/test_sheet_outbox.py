@@ -26,19 +26,19 @@ def test_sheet_writes_have_triggers():
     creation = {"creation_step", "creation_campaign_id", "creation_validated", "skill_point_stat",
                 "creation_talents", "core_pending", "char_rolls", "creation_notes", "experience_package",
                 "experience_json", "experience_san", "age_band", "imported_sheet", "quick_skills", "occupation_id"}
-    metadata = {"investigator_id", "owner_user_id", "status", "status_before_archive", "created_at",
+    metadata = {"investigator_id", "character_id", "owner", "revision", "status", "status_before_archive", "created_at",
                 "campaign_id", "from_campaign_id", "added_by", "removed_by", "state_source", "carried",
                 "carried_at", "detail", "added_at", "updated_at", "archived_at", "rev", "source", "roll_id", "kind"}
     drafts = {"investigator_quick_values", "investigator_occupation_picks", "investigator_skill_points"}
     errors = []
     with closing(fresh_db()) as conn:
         tables = {name for name, in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
-                  if name.startswith("investigator") or name in ("campaign_conditions", "carried_marks")}
+                  if name.startswith("investigator") or name in ("campaign_conditions", "carried_marks", "coc_sheets", "characters")}
         triggers = dict(conn.execute("SELECT name,sql FROM sqlite_master WHERE type='trigger'"))
         files = [p for folder in ("cocbot", "apps", "engine", "data/sql") for p in Path(folder).rglob("*")
                  if p.suffix in (".py", ".sql")]
         for table in tables - drafts:
-            for op in (("UPDATE",) if table == "investigators" else ("INSERT", "UPDATE", "DELETE")):
+            for op in (("UPDATE",) if table in ("coc_sheets", "characters") else ("INSERT", "UPDATE", "DELETE")):
                 sql = triggers.get(f"sheet_{table}_{op}", "")
                 missing = set()
                 if "sheet_write(" not in sql:
@@ -101,8 +101,8 @@ def test_all_interactions_and_recovery():
 
         async def edit(interaction):
             with get_conn(path) as db, db:
-                db.execute("UPDATE investigators SET luck=luck-1 WHERE investigator_id=?", (iid,))
-                db.execute("UPDATE investigators SET gear='rope' WHERE investigator_id=?", (iid,))
+                db.execute("UPDATE coc_sheets SET luck=luck-1 WHERE investigator_id=?", (iid,))
+                db.execute("UPDATE coc_sheets SET gear='rope' WHERE investigator_id=?", (iid,))
 
         @bot.tree.command(name="edit")
         async def command(interaction):
@@ -137,7 +137,7 @@ def test_all_interactions_and_recovery():
         async def fail(interaction):
             await edit(interaction)
             with get_conn(path) as db, db:
-                db.execute("UPDATE investigators SET name='never' WHERE investigator_id=?", (iid,))
+                db.execute("UPDATE characters SET name='never' WHERE character_id=?", (iid,))
                 raise ValueError("after commit")
 
         interaction = it(ALICE)
@@ -205,8 +205,8 @@ def test_all_interactions_and_recovery():
         # reasons are inputs to the public renderer.
         async def concealed(interaction):
             with get_conn(path) as db, db:
-                db.execute("UPDATE investigators SET notes='keeper only',char_pow=60 WHERE investigator_id=?", (iid,))
-                db.execute("UPDATE investigators SET luck=38 WHERE investigator_id=?", (iid,))
+                db.execute("UPDATE coc_sheets SET notes='keeper only',char_pow=60 WHERE investigator_id=?", (iid,))
+                db.execute("UPDATE coc_sheets SET luck=38 WHERE investigator_id=?", (iid,))
             await interaction.response.send_message("secret check 01", ephemeral=True)
 
         hidden = it(ALICE)

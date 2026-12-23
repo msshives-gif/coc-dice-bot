@@ -12,6 +12,33 @@ from typing import Iterable, List, Optional
 _TEMPLATES: dict = {}
 
 
+def check_orphan_upgrade(test, insert, error):
+    """Start with one missing parent. A second violation must still abort the upgrade."""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+    from engine.bootstrap import bootstrap
+    from engine.storage import migrate
+    from engine.storage.connection import connect
+
+    with closing(connect(":memory:")) as db, TemporaryDirectory() as folder:
+        migrate.migrate(db, through=11)
+        db.execute("PRAGMA foreign_keys=OFF")
+        with db:
+            db.execute(insert.format(999))
+        db.execute("PRAGMA foreign_keys=ON")
+        before = db.serialize()
+        extra = Path(folder, "999_orphan.sql")
+        extra.write_text("-- atomic batch\n" + insert.format(998) + ";", encoding="utf8")
+        files = migrate.discover() + [migrate.Migration(999, extra.name, extra)]
+        with patch.object(migrate, "discover", return_value=files), test.assertRaisesRegex(RuntimeError, error):
+            bootstrap(db)
+        test.assertEqual(db.serialize(), before)
+        test.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+        bootstrap(db)
+        test.assertEqual(len(db.execute("PRAGMA foreign_key_check").fetchall()), 1)
+
+
 def in_thread(interaction, channel_id, parent_id, kind=None):
     """Use any fixture's player, request and response objects in a thread."""
     from tests.fakes import fake_thread

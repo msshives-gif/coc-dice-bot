@@ -394,6 +394,37 @@ class ScreenTests(spec_tests.ScreenTests):
         return it.response.calls[0]
 
 
+    def test_redelivered_selection_reports_current_choice_without_writing(self):
+        svc = self.svc()
+        a, b = (svc.create(OWNER, name).id for name in ("A", "B"))
+
+        def press(key, iid, button=None):
+            it = fake_interaction(OWNER)
+            it.id = key
+            self.arun(button(it) if button else self.cog.select.callback(self.cog, it, str(iid)))
+            _, args, kw = it.response.calls[0]
+            return args[0] if args else kw["content"]
+
+        for key, editor in ((123, False), (223, True)):
+            button = self.editor(b).select_button.callback if editor else None
+            self.assertEqual(press(key, b, button), "Server choice **B**. `/check` → **B**")
+            press(key + 1, a)
+            before = self.dump()
+            self.assertEqual(press(key, b, button), "Server choice **A**. `/check` → **A**")
+            self.assertEqual(self.dump(), before)
+            svc.clear_selection(OWNER, spec_tests.GUILD)
+            before = self.dump()
+            self.assertEqual(press(key, b, button), "No server choice to clear. `/check` uses base values here.")
+            self.assertEqual(self.dump(), before)
+
+    def test_bio_conflict_when_unicode_lowercase_and_sqlite_disagree(self):
+        svc = self.svc()
+        self.current = svc.create(OWNER, "Ä").id
+        svc.create(OWNER, "ä")
+        submit = self.form(lambda inv: self.V.BioModal(self.ctx(), inv), name_input="ä")
+        self.assertEqual(self.use(submit, ())[1][0], "⚠️ Rejected by the database: UNIQUE constraint failed: "
+                                                     "investigators.owner_user_id, investigators.name")
+
     def test_commands_typed_fresh_proceed_after_a_change_elsewhere(self):
         a = self.hero(occupation=None)
         svc = self.svc()
@@ -442,6 +473,69 @@ class ScreenTests(spec_tests.ScreenTests):
         inv = self.get(a)
         self.assertEqual((inv.status, inv.creation_validated), ("draft", False))
         self.step(a)                                                       # the creation steps still open
+
+    def test_open_bio_across_play_membership_and_selection(self):
+        from cocbot.campaigns import belief
+        from cocbot.campaigns.checks import plan_check
+        from cocbot.campaigns.service import CampaignService
+        from tests.helpers import SeqRandom
+
+        db = self.reader()
+        heroes = InvestigatorService(db)
+        campaigns = CampaignService(db)
+        rolls = RollService(db)
+        guild = spec_tests.GUILD
+        a = heroes.create(OWNER, "Ada", "pulp").id
+        heroes.set_characteristics(OWNER, a, FULL)
+        heroes.finalize(OWNER, a)
+        heroes.set_resources(OWNER, a, hp=15)
+        heroes.select(OWNER, a, guild)
+
+        def opened(iid=a, residence="London"):
+            self.current = iid
+            return self.form(lambda inv: self.V.BioModal(self.ctx(), inv),
+                             name_input=self.get(iid).name, residence_input=residence)
+
+        submit = opened()
+        heroes.update_bio(OWNER, a, birthplace="York")
+        self.stale_save(submit)
+        submit = opened()
+        PulpService(db).scratch(OWNER, SeqRandom([2]), guild, LOUNGE, request_id="heal")
+        self.stale_save(submit)
+        other = heroes.copy(OWNER, a).id
+        displaced, selected = opened(), opened(other)
+        heroes.select(OWNER, other, guild)
+        self.stale_save(displaced)
+        self.stale_save(selected)
+
+        cid = campaigns.create("100", "Masks", channel_id=5001, guild_id=guild).id
+        campaigns.set_rules("100", cid, ruleset="pulp", luck_spending=True)
+        campaigns.invite("100", cid, OWNER)
+        submit = opened()
+        campaigns.join(OWNER, cid, a)
+        self.stale_save(submit)
+        for field, value in (("hp", 16), ("mp", 8), ("san", 44), ("luck", 40)):
+            with self.subTest(field=field):
+                submit = opened(residence=field)
+                self.assertTrue(campaigns.adjust("100", cid, a, {field: value}, confirmed=True))
+                self.use(submit, ())
+                self.assertEqual(self.get(a).residence, field)
+        dice.set_rng(SeqRandom([0, 3]))
+        self.addCleanup(lambda: dice.set_rng(__import__("random").Random()))
+        plan = plan_check(db, OWNER, guild, 5001, "Spot Hidden")
+        roll = rolls.roll_check(plan, OWNER, guild_id=guild, channel_id=5001)
+        submit = opened()
+        rolls.spend_luck(OWNER, roll.id, "regular")
+        self.use(submit, ())
+        self.assertEqual((self.get(a).residence, self.get(a).luck), ("London", 35))
+        belief.correct(db, "100", cid, a, "no", "correction")
+        submit = opened()
+        belief.convert(db, OWNER, a, 5001, "en", confirmed=belief.price(db, OWNER, a, 5001))
+        self.assertTrue(self.get(a).believer)
+        self.stale_save(submit)
+        submit = opened()
+        campaigns.leave(OWNER, cid)
+        self.stale_save(submit)
 
     def test_stale_characteristics_form_after_a_luck_spend_writes_nothing_back(self):
         from cocbot.campaigns.checks import plan_check

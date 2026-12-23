@@ -11,6 +11,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# Import the sibling helper directly. Initializing the tests package would load CoC.
+sys.path.insert(1, str(Path(__file__).resolve().parent))
 for package in ("discord", "cocbot", "apps"):
     assert package not in sys.modules
     sys.modules[package] = None
@@ -361,6 +363,7 @@ def template():
     # Each test still opens its own file, including both connections in a race.
     path = root / "template.db"
     with get_conn(path) as tx:
+        migrate.migrate(tx, through=1)
         bootstrap(tx)
         original = read_generation(tx)
         assert bootstrap(tx) == []
@@ -584,6 +587,20 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(stale.status, "replayed")
         self.assertEqual(self.rows("SELECT confirmation FROM receipts WHERE request='confirm'"), [(button.encode(),)])
         self.assertEqual(self.rows("SELECT frills FROM spools"), [(36,)])
+
+    def test_game_managed_collection(self):
+        from helpers import check_orphan_upgrade
+        check_orphan_upgrade(self, "INSERT INTO folds(id,parent) VALUES({},42)", "folds rowid=998 -> folds")
+        with get_conn(self.db) as db, one_tx(db) as tx:
+            call = sheets.SheetWrite(tx, USER, Action("duplicate", self.person))
+            target = sheets.copy_sheet(call, "Poplin", limit=None).made.character
+            select = "INSERT INTO active_characters(user_id,scope,character_id) VALUES(?,?,?)"
+            with self.assertRaises(sqlite3.IntegrityError):
+                tx.execute(select, ("other", "workshop", target))
+            tx.execute(select, (USER, "workshop", target))
+            sheets.forget_sheet(replace(call, action=Action("remove", target)))
+            self.assertIsNone(tx.execute("SELECT * FROM active_characters").fetchone())
+            self.assertIsNone(tx.execute("SELECT * FROM spools WHERE owner=?", (target,)).fetchone())
 
     def test_collection(self):
         test, = run(self.db, self.req, pleat).tests

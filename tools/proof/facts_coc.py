@@ -9,10 +9,10 @@ import sqlite3
 
 if __package__:
     from .handles import Handles
-    from .schema_coc import ARCHIVE, EMPTY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES
+    from .schema_coc import ARCHIVE, EMPTY, HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES, SHEETS
 else:
     from handles import Handles
-    from schema_coc import ARCHIVE, EMPTY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES
+    from schema_coc import ARCHIVE, EMPTY, HERO_QUERY, IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES, SHEETS
 
 # Membership and condition times can affect ordering or a later roll.
 STAMP = {"imported_at"}  # legacy import audit time only. Other stamps can determine ordering.
@@ -67,7 +67,7 @@ def readonly(uri, r):
 def sources(root):
     result = {}
     paths = list((root / "data/sql").glob("[0-9]*.*"))
-    paths.extend((root / "engine/schema").glob("[0-9]*_preferences.sql"))
+    paths.extend((root / "engine/schema").glob("[0-9]*.sql"))
     for p in sorted(paths):
         if p.suffix not in (".sql", ".py"):
             continue
@@ -87,6 +87,8 @@ def schema(db):
     names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
              if not t.startswith("sqlite_")}
     declared = JOURNAL if "control_generation" in names else ARCHIVE
+    if "coc_sheets" in names:
+        declared = SHEETS
     if names != declared.keys():
         raise ValueError(f"unclassified or missing tables {sorted(names ^ declared.keys())}")
     result = {}
@@ -97,6 +99,17 @@ def schema(db):
         if len(set(map(field_name, cols.split()))) != len(info):
             raise ValueError(f"ambiguous fact names in {table}")
         result[table] = group, cols.split(), [c[0] for c in sorted(info, key=lambda x: x[5]) if c[5]]
+    if declared is SHEETS:
+        for table, original, key in (("coc_sheets", "investigators", [0]),
+                                     ("active_characters", "active_investigators", [0, 1])):
+            if result[table][2] != key:
+                raise ValueError(f"wrong key on {table}")
+            columns = JOURNAL[original][1].split()
+            if [x[1] for x in db.execute(f"PRAGMA table_xinfo({original})")] != columns:
+                raise ValueError(f"wrong view columns on {original}")
+            result[table] = result[table][0], columns, key
+        if result["characters"][2] != [0] or result["receipts"][2] != [0]:
+            raise ValueError("wrong journal key")
     return result
 
 
@@ -135,7 +148,12 @@ def describe(db, inv, root, r):
             continue
         for col in cols:
             if col not in STAMP:
-                inv.add("fact", group + "." + field_name(col), origin(root, table, col))
+                source, column = table, col
+                if table == "coc_sheets" and col in IDENTITY:
+                    source, column = "characters", IDENTITY[col]
+                if table == "active_characters" and col == "investigator_id":
+                    column = "character_id"
+                inv.add("fact", group + "." + field_name(col), origin(root, source, column))
     for group, names in EXTRA.items():
         for key in names.split():
             loc = {"weapons": "cocbot/characters/sheet_values.py:111", "suspended": "cocbot/pulp/service.py:412",
@@ -184,10 +202,41 @@ class Reader:
         self.history = {}
         self.hits = set()
 
+    def check_journal(self):
+        """Check both halves independently, including identities with no sheet."""
+        ids = dict(self.db.execute("SELECT character_id, revision FROM characters"))
+        previous = self.rows.get("characters", {})
+        if any(type(v) is not int or v < previous.get(i, 0) for i, v in ids.items()):
+            raise ValueError("invalid character revision")
+        receipts = self.db.execute("SELECT * FROM receipts ORDER BY rowid").fetchall()
+        old = self.rows.get("receipts", [])
+        if receipts[:len(old)] != old:
+            raise ValueError("selection receipt changed")
+        for request, outcome, created, confirmation in receipts[len(old):]:
+            saved = json.loads(outcome)
+            tags = saved.get("redraw")
+            if (not request or type(created) is not int or confirmation is not None
+                    or not isinstance(tags, list) or len(tags) != 1 or not re.fullmatch(r"sheet:[1-9]\d*", tags[0])
+                    or saved != dict(status="done", tests=[], contests=[], events=[],
+                                     made=dict(character=None, rows={}), redraw=tags)):
+                raise ValueError("unexpected selection receipt")
+            iid = int(tags[0].split(":")[1])
+            if "receipts" in self.rows and not self.db.execute(
+                    "SELECT 1 FROM active_characters WHERE character_id=?", (iid,)).fetchone():
+                raise ValueError("selection receipt without selection")
+        self.rows["receipts"] = receipts
+        self.rows["characters"] = ids
+        return previous
+
     def read(self):
         changes = {}
+        split = "coc_sheets" in self.layout
+        if split:
+            revisions = self.check_journal()
         dirty = set()
         for table, (group, columns, pk) in self.layout.items():
+            if split and table in ("characters", "receipts"):
+                continue
             if group is None:
                 data = self.db.execute(f'SELECT * FROM "{table}" ORDER BY rowid').fetchall()
                 check_metadata(table, data, self.rows.get(table))
@@ -197,9 +246,12 @@ class Reader:
             # preparation on every game connection, including trigger bodies.
             if group in CATALOGUE and table in self.rows and table not in self.r.dirty:
                 continue
-            cursor = self.db.execute(f'SELECT * FROM "{table}" ORDER BY rowid')
+            query = HERO_QUERY if table == "coc_sheets" else f'SELECT * FROM "{table}" ORDER BY rowid'
+            cursor = self.db.execute(query)
             cursor.row_factory = None
             data = cursor.fetchall()
+            if table == "coc_sheets" and {row[0] for row in data} != self.rows["characters"].keys():
+                raise ValueError("unpaired character and sheet")
             if self.rows.get(table) == data:
                 continue
             dirty.add(group)
@@ -217,6 +269,8 @@ class Reader:
             for k, values in after.items():
                 if before.get(k) == values:
                     continue
+                if table == "coc_sheets" and revisions.get(k[0]) == self.rows["characters"][k[0]]:
+                    raise ValueError(f"sheet {k} changed without a revision")
                 raw = dict(zip(columns, values))
                 fact = {field_name(c): self.ids.field(group, c, v, raw, self.game.messages)
                         for c, v in raw.items() if c not in STAMP}

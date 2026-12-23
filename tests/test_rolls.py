@@ -375,7 +375,7 @@ class SpendTests(Base):
 
         def stale_status(r):
             status = real(r)
-            self.conn.execute("UPDATE investigators SET luck=10 WHERE investigator_id=?", (self.ada.id,))
+            self.conn.execute("UPDATE coc_sheets SET luck=10 WHERE investigator_id=?", (self.ada.id,))
             return status
         self.rolls._status = stale_status
         with self.assertRaises(InvalidState):

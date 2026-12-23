@@ -11,6 +11,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 
+from cocbot.db.repo_investigators import write_resources
 from cocbot import event_kinds as ek
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.carried import in_force
@@ -204,18 +205,13 @@ class PulpService(LuckPreview):
                                          None, ref_id=event_id)
                 self.campaigns._set_value(campaign_id, inv.id, "san", san_after, actor_id, source=ev)
         else:
-            sets, args = ["luck=?"], [luck_after]
+            values = {"luck": luck_after}
             if hp_after is not None and hp_after != hp_before:
                 from cocbot.campaigns.hits import apply
                 apply(self.campaigns, None, inv, actor_id, "pulp", 0, expected={"hp": hp_before}, target=hp_after)
             if san_changes:
-                sets.append("san_current=?")
-                args.append(san_after)
-            cur = self.conn.execute(
-                f"UPDATE investigators SET {', '.join(sets)}, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                f"WHERE investigator_id=? AND owner_user_id=? AND luck=? AND status <> 'archived'",
-                (*args, inv.id, str(actor_id), luck_before))
-            if cur.rowcount != 1:
+                values["san_current"] = san_after
+            if write_resources(self.conn, inv.id, values, owner=actor_id, expected_luck=luck_before) != 1:
                 raise InvalidState(Msg("luck_changed"))
         return dataclasses.replace(provisional, event_id=event_id, states=states)
 

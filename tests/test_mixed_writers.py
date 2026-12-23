@@ -1,30 +1,42 @@
-"""Test adapters only. The game continues to write every row in its own tables."""
+"""Test adapters only. The real game supplies the sheet and rules readers."""
 from dataclasses import replace
 import sqlite3
 
 import pytest
 
-from cocbot.campaigns import lifecycle, questions
+from cocbot.campaigns import hits, lifecycle, questions
+from cocbot.campaigns.service import CampaignService
+from cocbot.db import repo_investigators as repo
 from cocbot.rolls import improvement, opposed
 from cocbot.rolls.service import RollService
 from engine.launch import current
 from engine.rolling import dice
+from engine.errors import InvalidState
+from engine.storage.one_tx import one_tx
 from engine.storage.connection import get_conn
 from engine.table import contracts
 from engine.table.actions import run
-from engine.table.contracts import EventPermit, EventScope, Value, Values
+from engine.table.contracts import EventPermit, EventScope
 from engine.table.journal import Line, Pays
 from engine.table.records import Action, Outcome, Request
 from tests.helpers import prepared_db
-from tests.test_event_scope import journal_tables, rules
 from tests.test_keeper_adjust import ALICE, ERIN, KEEPER, TABLE, _campaigns
 from tests.test_transaction_writers import ask, tie
 
 
-def values(tx, character, keys, viewer, place, purpose):
-    rev, balance = tx.execute("SELECT revision, luck FROM characters JOIN investigators ON "
-                              "character_id=investigator_id WHERE character_id=?", (character,)).fetchone()
-    return Values(rev, (Value("luck", balance, balance, rev),))
+def test_missing_ids_do_not_remove_resource_guards(table):
+    _, conn, (ada, _, cid, *_) = table
+    svc = CampaignService(conn)
+    before = conn.serialize()
+    with one_tx(conn):
+        with pytest.raises(InvalidState, match="Luck changed"):
+            svc.spend_luck_in_tx(None, cid, ada, 2, 50, 1)
+        with pytest.raises(InvalidState, match="not participating"):
+            hits._write(svc, None, ada, 11)
+        with pytest.raises(TypeError):
+            svc._set_value(None, ada, "mp", 7)
+        assert not repo.write_resources(conn, ada, {"luck": 48}, owner=None, expected_luck=50)
+    assert conn.serialize() == before
 
 
 def scope(tx, request):
@@ -41,16 +53,11 @@ def scope(tx, request):
 
 @pytest.fixture
 def table(monkeypatch):
-    game = replace(current(), event_scope=__name__ + ":scope", rules_in_force=__name__ + ":rules",
-                   read_values=__name__ + ":values")
+    game = replace(current(), event_scope=__name__ + ":scope")
     monkeypatch.setattr(contracts, "current", lambda: game)
     rng = dice.current_rng()
     try:
         with prepared_db(_campaigns) as (path, ids), get_conn(path) as conn:
-            journal_tables(conn)
-            with conn:
-                conn.execute("INSERT INTO characters(character_id,owner,name,variant) "
-                             "SELECT investigator_id,owner_user_id,name,ruleset FROM investigators")
             yield path, conn, ids
     finally:
         dice.set_rng(rng)

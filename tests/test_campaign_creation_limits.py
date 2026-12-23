@@ -219,6 +219,24 @@ class LoweringTests(Base):
 
 # --- read live -----------------------------------------------------------------------------------
 class LiveTests(Base):
+    def test_journal_distinguishes_campaign_hp_from_the_draft_value(self):
+        from engine.table.contracts import read_values
+        from engine.table.records import Viewer
+
+        cid = self.campaign(ruleset="pulp")
+        i = self.hero(cid, "pulp", occupation=None)
+        self.camps.set_rules(KEEPER, cid, pulp_low_hp=True)
+
+        def hp():
+            value, = read_values(self.conn, i, ("hp",), Viewer(ALICE, i), "private", "rule").items
+            return value.now, value.stored
+
+        self.assertEqual(hp(), (12, None))
+        self.camps.set_rules(KEEPER, cid, pulp_low_hp=False)
+        self.inv.set_resources(ALICE, i, hp=20)
+        self.camps.set_rules(KEEPER, cid, pulp_low_hp=True)
+        self.assertEqual(hp(), (12, 20))
+
     def test_the_keepers_change_shows_on_the_next_review_and_changes_no_investigator_row(self):
         cid = self.campaign(cap=0)
         i = self.hero(cid)

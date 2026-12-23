@@ -16,7 +16,7 @@ _spec.loader.exec_module(db_shell)
 def test_hand_repair_saves_only_on_commit_and_is_never_announced():
     with prepared_db(heroes) as (path, ids):
         ada = ids[0]
-        change = f"UPDATE investigators SET luck=luck-5 WHERE investigator_id={ada};"
+        change = f"UPDATE coc_sheets SET luck=luck-5 WHERE investigator_id={ada};"
         luck = "SELECT luck FROM investigators WHERE investigator_id=?"
         with closing(sqlite3.connect(path)) as plain:
             try:
@@ -36,7 +36,7 @@ def test_hand_repair_saves_only_on_commit_and_is_never_announced():
         def reading_then_leaving():
             yield "SELECT name FROM investigators;"
             assert bot_can_write()      # a query left on the screen holds nothing
-            yield "UPDATE investigators"
+            yield "UPDATE coc_sheets"
             yield f"SET luck=luck-5 WHERE investigator_id={ada};  -- two lines and a comment"
             yield "DROP TABLE sheet_quiet_events;"
             yield "COMMIT;"

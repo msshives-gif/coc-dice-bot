@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Callable, Optional, Tuple
 
+from cocbot.db.repo_investigators import write_resources
 from cocbot import combat_attacks
 from engine.storage.one_tx import one_tx
 from cocbot.specializations import save_planned
@@ -163,11 +164,8 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
             after = svc.campaigns.spend_luck_in_tx(user_id, roll.campaign_id, roll.investigator_id, offer.cost,
                                                    before, roll.id)
         else:
-            cur = conn.execute(
-                "UPDATE investigators SET luck=luck-?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                "WHERE investigator_id=? AND owner_user_id=? AND luck=? AND luck>=? AND status <> 'archived'",
-                (offer.cost, roll.investigator_id, str(user_id), before, offer.cost))
-            if cur.rowcount != 1:
+            if write_resources(conn, roll.investigator_id, {"luck": before - offer.cost},
+                               owner=user_id, expected_luck=before, spend=offer.cost) != 1:
                 raise InvalidState(Msg("luck_changed"))
             after = before - offer.cost
         conn.execute(

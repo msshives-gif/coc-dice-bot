@@ -21,6 +21,7 @@ from engine.discord.screen_tags import tag
 from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from apps.discord_bot.sheet.sheet_embed import sheet_embed
 
+from cocbot.characters import journal
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import check_current, playing_campaign
@@ -38,15 +39,23 @@ from cocbot.characters import experience
 # engine.text.i18n "b16p1_finished_basic" (in the viewer's language).
 
 
-def selection_notice(svc, ctx, inv, everywhere=False):
+def selection_notice(svc, ctx, everywhere=False):
+    # A redelivered press can refer to a choice since replaced or cleared.
+    choices = svc.selections(ctx.owner_id, ctx.guild_id)
+    default = everywhere or ctx.guild_id is None
+    selected = choices["default" if default else "server"]
     here = roller_investigator(svc.conn, ctx.owner_id, ctx.guild_id, ctx.channel_id)
-    key = "sheet_selected_default" if everywhere or ctx.guild_id is None else "sheet_selected_server"
-    notice = render(key, ctx.lang, name=inv.name)
-    if everywhere and ctx.guild_id is not None:
-        server = svc.selections(ctx.owner_id, ctx.guild_id).get("server")
-        if server and server.id != inv.id:
-            notice += " " + render("sheet_server_override", ctx.lang, name=server.name)
-    return notice + " " + render("sheet_check_kept", ctx.lang, name=here.name)
+    if selected is None:
+        notice = render("sheet_no_default" if default else "sheet_no_server_choice", ctx.lang)
+        check = render("sheet_check_here", ctx.lang, name=here.name) if here else render("sheet_check_base", ctx.lang)
+        return notice + " " + check
+    key = "sheet_selected_default" if default else "sheet_selected_server"
+    notice = render(key, ctx.lang, name=selected.name)
+    server = choices.get("server")
+    if default and server and server.id != selected.id:
+        notice += " " + render("sheet_server_override", ctx.lang, name=server.name)
+    check = render("sheet_check_kept", ctx.lang, name=here.name) if here else render("sheet_check_base", ctx.lang)
+    return notice + " " + check
 
 
 def render_panel(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "EditorView"]:
@@ -493,10 +502,14 @@ class EditorView(Question, OwnedView):
 
     @discord.ui.button(label="Make active", style=discord.ButtonStyle.success, emoji="⭐", row=2)
     async def select_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        result = journal.select(self.ctx.db_path, self.inv.id, self.ctx.guild_id, expect_rev=self.rev)
         with service(self.ctx) as svc:
-            inv = svc.select(self.ctx.owner_id, self.inv.id, self.ctx.guild_id, expect_rev=self.rev)
-            notice = selection_notice(svc, self.ctx, inv)
-        await refresh_panel(interaction, self.ctx, inv.id, content=notice)
+            notice = selection_notice(svc, self.ctx)
+        if result.status == "replayed":
+            # Building another EditorView would persist a new question on a retry.
+            await interaction.response.edit_message(content=notice)
+            return
+        await refresh_panel(interaction, self.ctx, self.inv.id, content=notice)
 
     @discord.ui.button(label="Occupation & skills", style=discord.ButtonStyle.primary, emoji="🧭", row=0)
     async def creation_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:

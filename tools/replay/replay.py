@@ -272,6 +272,14 @@ def snapshot(db, ids, cid, *, sheets=False):
     for table, in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
         if table.startswith(("sqlite_", "skill_", "occupation", "schema_")) or table in ("user_preferences", "control_generation"):
             continue
+        split = table in ("coc_sheets", "active_characters")
+        if table == "coc_sheets":
+            table, pk = "investigators", ["investigator_id"]
+        elif table == "active_characters":
+            table, pk = "active_investigators", ["user_id", "scope"]
+        elif table in ("characters", "receipts") and db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='coc_sheets'").fetchone():
+            continue
         cols = "*"
         if table == "investigators" and not sheets:
             cols = "investigator_id,name,hp_current,mp_current,san_current,luck,char_pow,rev"
@@ -286,7 +294,7 @@ def snapshot(db, ids, cid, *, sheets=False):
             if sheets and table == "investigators" and data["investigator_id"] not in ids:
                 continue
             # Natural primary keys, including composite receipt keys.
-            if not rows:
+            if not rows and not split:
                 pk = [r[1] for r in sorted(db.execute(f'PRAGMA table_info("{table}")'), key=lambda r: r[5]) if r[5]]
             key = "|".join(str(data[c]) for c in pk) if pk else str(len(rows))
             if key in rows:
@@ -699,12 +707,18 @@ async def apply(g, route, post, target=P, index=0):
     return result
 
 
+def fixture_hp(db, hp, iid):
+    split = db.execute("SELECT 1 FROM sqlite_master WHERE name='coc_sheets'").fetchone()
+    table = "coc_sheets" if split else "investigators"
+    db.execute(f"UPDATE {table} SET hp_current=? WHERE investigator_id=?", (hp, iid))
+
+
 async def initial(g, state):
     cap = 12 if g.standard else 24
     if state in ("above", "below", "one", "zero", "dying"):
         # Start with no prior wound. Establish actual marks with the game's own hits.
         hp = dict(above=cap//2+1, below=cap//2-1, one=1, zero=1, dying=cap//2)[state]
-        g.db.execute("UPDATE investigators SET hp_current=? WHERE investigator_id=?", (hp, g.iid[P]))
+        fixture_hp(g.db, hp, g.iid[P])
         g.db.commit()
     if state in ("zero", "dying", "dead"):
         return await g.cmd("adjust", hp=str(-dict(zero=1, dying=cap//2, dead=cap+1)[state]))

@@ -30,7 +30,7 @@ class Setup:
         return getattr(self.db, key)
 
     def execute(self, sql, args=()):
-        if sql.startswith("UPDATE investigators SET hp_current=?"):
+        if sql.startswith(("UPDATE investigators SET hp_current=?", "UPDATE coc_sheets SET hp_current=?")):
             self.game.setup.append(["hp", args[0]])
         elif sql.startswith("INSERT INTO investigator_talents(") and "'psychic_power'" in sql:
             self.game.setup.append(["power", sql.split("'")[-2]])
@@ -43,7 +43,7 @@ def prepare(g, instructions):
     r = g.r
     for op, *args in instructions:
         if op == "hp":
-            g.db.execute("UPDATE investigators SET hp_current=? WHERE investigator_id=?", (args[0], g.iid[r.P]))
+            r.fixture_hp(g.db, args[0], g.iid[r.P])
             g.db.commit()
         elif op == "power":
             g.db.execute("INSERT INTO investigator_talents(investigator_id,talent_key,kind,source,note) "

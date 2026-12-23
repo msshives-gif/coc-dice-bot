@@ -163,7 +163,7 @@ class KeeperSheetChangesTests(unittest.TestCase):
             return (len([c for c in self.camps.conditions(self.camp, self.ada) if c.bot_key == "permanent"]),
                     self.conn.execute("SELECT COUNT(*) FROM campaign_events WHERE kind=? AND field='permanent'",
                                       (SANITY_INSANITY,)).fetchone()[0])
-        self.conn.execute("UPDATE investigators SET san_current=1 WHERE investigator_id=?", (self.ada,))
+        self.conn.execute("UPDATE coc_sheets SET san_current=1 WHERE investigator_id=?", (self.ada,))
         self.conn.commit()
         keeper_change(self.conn, KEEPER, self.camp, self.ada, "Cthulhu Mythos", "99")      # maximum 0: SAN 1 -> 0
         line = self.conn.execute("SELECT MAX(event_id) FROM campaign_events WHERE field='san'").fetchone()[0]

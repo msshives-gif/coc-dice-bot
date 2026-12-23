@@ -42,7 +42,7 @@ class HealCapTests(PulpSkillsAndTalentsBase):
         hero = self.finished()
         camp = self.campaign()
         self.seat(camp, ALICE, hero)
-        self.conn.execute("UPDATE investigators SET hp_current=23 WHERE investigator_id=?", (hero.id,))   # max 24
+        self.conn.execute("UPDATE coc_sheets SET hp_current=23 WHERE investigator_id=?", (hero.id,))   # max 24
         self.conn.commit()
         res = self.pulp.heal(ALICE, "first_aid", SeqRandom([3]), guild_id=GUILD, channel_id=CH, request_id="h1")
         self.assertEqual((res.heal_amount, res.heal, res.hp_after, res.applied), (3, 1, 24, True))   # applied
@@ -75,7 +75,7 @@ class RecoveryRowTests(PulpSkillsAndTalentsBase):
         hero = self.finished(talents=("lucky", "keen_vision"))
         camp = self.campaign()
         self.seat(camp, ALICE, hero)
-        self.conn.execute("UPDATE investigators SET luck=80 WHERE investigator_id=?", (hero.id,))
+        self.conn.execute("UPDATE coc_sheets SET luck=80 WHERE investigator_id=?", (hero.id,))
         self.conn.commit()
         # planted: 1D100 50 is not above 80, so 1D10+5: 4 + 5, Lucky 7 -> 16
         rec = self.pulp.recover_luck_campaign(KEEPER, camp.id, SeqRandom([50, 4, 7]), request_id="r1")

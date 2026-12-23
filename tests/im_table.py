@@ -13,6 +13,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# Import the sibling helper directly. Initializing the tests package would load CoC.
+sys.path.insert(1, str(Path(__file__).resolve().parent))
 from engine.launch import choose
 from imbot.game import GAME
 
@@ -41,10 +43,14 @@ from engine.text.preferences import language_from_locale
 from imbot.catalogue import ENGLISH
 from imbot.sheet import balance
 from imbot.rules import PROFILE
+from helpers import check_orphan_upgrade
 
 
+check_orphan_upgrade(unittest.TestCase(), "INSERT INTO im_sheets(character_id,fate_total,fate_now) VALUES({},1,1)",
+                     "im_sheets rowid=998 -> characters")
 with get_conn() as db:
-    assert bootstrap(db) == ["001_im_sheet.sql", "002_preferences.sql", "010_journal.sql", "011_control_generation.sql"]
+    assert bootstrap(db) == ["001_im_sheet.sql", "002_preferences.sql", "010_journal.sql",
+                             "011_control_generation.sql", "012_active_characters.sql"]
     assert bootstrap(db) == []
     assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='investigators'").fetchone()
 with get_conn(root / "other.db") as db:

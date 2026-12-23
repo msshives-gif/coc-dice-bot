@@ -8,7 +8,10 @@ from __future__ import annotations
 import sqlite3
 from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
+from engine.storage.one_tx import one_tx
 from engine.storage.requests import copying
+from engine.table import contracts
+from engine.table.records import Action, Outcome
 from cocbot.characters.models import CHAR_COLUMNS, HeldTalent, Investigator
 
 NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
@@ -112,7 +115,7 @@ def set_talent_note(conn: sqlite3.Connection, investigator_id: int, talent_key: 
     """The choice a held talent was taken with. No commit."""
     conn.execute("UPDATE investigator_talents SET note=? WHERE investigator_id=? AND talent_key=?",
                  (note, int(investigator_id), talent_key))
-    conn.execute(f"UPDATE investigators SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
+    conn.execute(f"UPDATE coc_sheets SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
 
 
 def add_talent(conn: sqlite3.Connection, investigator_id: int, talent_key: str, kind: str,
@@ -122,13 +125,13 @@ def add_talent(conn: sqlite3.Connection, investigator_id: int, talent_key: str, 
         "INSERT INTO investigator_talents (investigator_id, talent_key, kind, source, note) VALUES (?, ?, ?, ?, ?)",
         (int(investigator_id), talent_key, kind, source, note),
     )
-    conn.execute(f"UPDATE investigators SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
+    conn.execute(f"UPDATE coc_sheets SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
 
 
 def remove_talent(conn: sqlite3.Connection, investigator_id: int, talent_key: str) -> None:
     conn.execute("DELETE FROM investigator_talents WHERE investigator_id=? AND talent_key=?",
                  (int(investigator_id), talent_key))
-    conn.execute(f"UPDATE investigators SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
+    conn.execute(f"UPDATE coc_sheets SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
 
 
 def get(conn: sqlite3.Connection, investigator_id: int) -> Optional[Investigator]:
@@ -169,16 +172,20 @@ def name_taken(conn: sqlite3.Connection, owner_user_id: str, name: str, exclude_
 
 
 def insert(conn: sqlite3.Connection, owner_user_id: str, fields: Mapping[str, object]) -> int:
-    cols = ["owner_user_id"] + list(fields)
-    for c in fields:
-        if c not in _UPDATABLE:
-            raise KeyError(c)
-    marks = ",".join("?" for _ in cols)
-    cur = conn.execute(
-        f"INSERT INTO investigators ({','.join(cols)}) VALUES ({marks})",
-        (str(owner_user_id), *fields.values()),
-    )
-    return int(cur.lastrowid)
+    values = _checked(fields)
+    iid = contracts.allocate(conn, str(owner_user_id), values.pop("name"), values.pop("ruleset", "coc7e"),
+                             limit=None)  # The service counts live sheets only.
+    values["investigator_id"] = iid
+    marks = ",".join("?" for _ in values)
+    conn.execute(f"INSERT INTO coc_sheets ({','.join(values)}) VALUES ({marks})", tuple(values.values()))
+    return iid
+
+
+def _checked(fields):
+    for field in fields:
+        if field not in _UPDATABLE:
+            raise KeyError(field)
+    return dict(fields)
 
 
 # Everything an investigator's sheet is made of besides its own row (copies). Not the campaign
@@ -186,7 +193,7 @@ def insert(conn: sqlite3.Connection, owner_user_id: str, fields: Mapping[str, ob
 SHEET_TABLES = ("investigator_skills", "investigator_occupation_picks", "investigator_skill_points",
                 "investigator_talents", "investigator_weapons", "investigator_quick_values")
 # Columns of the investigators row a copy does not take from its source.
-_NOT_COPIED = {"investigator_id", "owner_user_id", "name", "status", "status_before_archive", "archived_at",
+_NOT_COPIED = {"investigator_id", "status", "status_before_archive", "archived_at",
                "created_at", "updated_at", "rev"}
 
 
@@ -199,40 +206,149 @@ def copy_investigator(conn: sqlite3.Connection, source_id: int, fields: Mapping[
     """A new investigator with every column and every sheet row of ``source_id`` (talents in their order),
     and ``fields`` (name, status, ...) in place of the source's. Every column is read from the table, so a
     later migration's column is copied too. No commit."""
-    for c in fields:
-        if c not in _UPDATABLE:
-            raise KeyError(c)
-    owner = conn.execute("SELECT owner_user_id FROM investigators WHERE investigator_id=?",
-                         (int(source_id),)).fetchone()[0]
-    taken = [c for c in _columns(conn, "investigators") if c not in _NOT_COPIED and c not in fields]
-    chosen = ["?" for _ in fields]
+    owner, = conn.execute("SELECT owner FROM characters WHERE character_id=?", (source_id,)).fetchone()
+    values = _checked(fields)
+    name = values.pop("name")
+    call = contracts.SheetWrite(conn, owner, Action("copy", source_id, data=values))
+    return contracts.copy_sheet(call, name, limit=None).made.character
+
+
+def copy_sheet(call, source_id, new_id):
+    """The identity has already been allocated with the source variant."""
+    conn, fields = call.tx, dict(call.action.data)
+    if "ruleset" in fields:
+        conn.execute("UPDATE characters SET variant=? WHERE character_id=?", (fields.pop("ruleset"), new_id))
+    taken = [c for c in _columns(conn, "coc_sheets") if c not in _NOT_COPIED and c not in fields]
+    columns = ["investigator_id", *fields, *taken]
+    select = ["?"] * (1 + len(fields)) + taken
     cur = conn.execute(
-        f"INSERT INTO investigators ({','.join(['owner_user_id', *fields, *taken])}) "
-        f"SELECT {','.join(['?', *chosen, *taken])} FROM investigators WHERE investigator_id=?",
-        (owner, *fields.values(), int(source_id)))
-    new_id = int(cur.lastrowid)
+        f"INSERT INTO coc_sheets ({','.join(columns)}) "
+        f"SELECT {','.join(select)} FROM coc_sheets WHERE investigator_id=?",
+        (new_id, *fields.values(), source_id))
+    if cur.rowcount != 1:
+        raise sqlite3.IntegrityError("missing source sheet")
     for table in SHEET_TABLES:
         rest = [c for c in _columns(conn, table) if c not in ("investigator_id", "weapon_id")]  # a weapon: new id
         conn.execute(f"INSERT INTO {table} (investigator_id, {','.join(rest)}) SELECT ?, {','.join(rest)} "
                      f"FROM {table} WHERE investigator_id=? ORDER BY rowid", (new_id, int(source_id)))
-    return new_id
+    return Outcome("done")
+
+
+_BIO = {"occupation", "age", "pronouns", "residence", "birthplace", "notes"}
+_AGE_UNDO = {"age_band", *CHAR_COLUMNS.values(), "luck", "hp_current", "mp_current"}
+_SWITCH = {"creation_step", "char_rolls", *_AGE_UNDO, "san_current", "archetype_key",
+           "core_characteristic", "core_pending", "low_pulp_hp", "creation_talents", "occupation_id",
+           "skill_point_stat", "occupation"}
+
+
+def _check_mixed_update(conn, iid, identity, values):
+    """Only Bio announces both halves. Draft changes and archiving are silent."""
+    if not values:
+        return
+    keys = values.keys()
+    if identity.keys() == {"name"}:
+        if keys <= _BIO or ("age" in values and keys <= _BIO | {"age_band"}):
+            return
+        if values.get("status") == "archived" and keys <= {"status", "status_before_archive", "archived_at"}:
+            return
+    draft = conn.execute("SELECT 1 FROM coc_sheets WHERE investigator_id=? AND status='draft'", (iid,)).fetchone()
+    if draft:
+        if identity.keys() == {"name"} and {"age", "age_band"} <= keys <= _BIO | _AGE_UNDO:
+            return
+        if identity.keys() == {"variant"} and {"creation_step", "char_rolls", "age_band"} <= keys <= _SWITCH:
+            return
+    raise ValueError("Unsupported mixed identity and sheet edit")
+
+
+def _update_sheet(conn, iid, values):
+    assignments = [*(f"{c}=?" for c in values), f"updated_at={NOW}"]
+    conn.execute(f"UPDATE coc_sheets SET {', '.join(assignments)} WHERE investigator_id=?",
+                 (*values.values(), iid))
 
 
 def update(conn: sqlite3.Connection, investigator_id: int, fields: Mapping[str, object]) -> None:
     if not fields:
         return
-    for c in fields:
-        if c not in _UPDATABLE:
-            raise KeyError(c)
-    assignments = ", ".join(f"{c}=?" for c in fields)
-    conn.execute(
-        f"UPDATE investigators SET {assignments}, updated_at={NOW} WHERE investigator_id=?",
-        (*fields.values(), int(investigator_id)),
-    )
+    values = _checked(fields)
+    identity = {column: values.pop(key) for key, column in (("name", "name"), ("ruleset", "variant"))
+                if key in values}
+    if not identity:
+        return _update_sheet(conn, investigator_id, values)
+
+    # Preserve statement atomicity even if a caller catches the second error.
+    with one_tx(conn) as tx:
+        _check_mixed_update(tx, investigator_id, identity, values)
+        archive = values.get("status") == "archived"
+        if archive:
+            _update_sheet(tx, investigator_id, values)
+        assignments = ", ".join(f"{c}=?" for c in identity)
+        tx.execute(f"UPDATE characters SET {assignments} WHERE character_id=?",
+                   (*identity.values(), investigator_id))
+        if not archive:
+            _update_sheet(tx, investigator_id, values)
 
 
-def delete(conn: sqlite3.Connection, investigator_id: int) -> None:
-    conn.execute("DELETE FROM investigators WHERE investigator_id=?", (int(investigator_id),))
+def advance_screen(conn, iid, expect):
+    sql = "UPDATE coc_sheets SET rev=rev+1 WHERE investigator_id=?"
+    if expect is None:
+        return conn.execute(sql, (iid,)).rowcount
+    return conn.execute(sql + " AND rev=?", (iid, int(expect))).rowcount
+
+
+def undo_belief(conn, iid):
+    # Like the original reversal, leave the editor timestamp alone.
+    conn.execute("UPDATE coc_sheets SET believer=0 WHERE investigator_id=?", (iid,))
+
+
+_OMITTED = object()
+
+
+def write_resources(conn, iid, values, *, campaign=_OMITTED, participant=_OMITTED, owner=_OMITTED,
+                    expected_luck=_OMITTED, spend=_OMITTED):
+    """Update live balances in the caller's transaction. Return the guarded row count.
+
+    Adjustments check that the campaign is open. Payments check participation
+    and the quoted balance. Personal spends also require a live, owned sheet.
+    Only the hit pipeline supplies a hit point change.
+    """
+    if not values or not values.keys() <= {"hp_current", "mp_current", "san_current", "luck"}:
+        raise ValueError("Expected resource columns")
+    if participant is not _OMITTED and campaign is _OMITTED:
+        raise ValueError("A participant needs a campaign")
+    sets = [f"{column}=?" for column in values]
+    args = [*values.values(), int(iid)]
+    guards = ["investigator_id=?"]
+    if expected_luck is not _OMITTED:
+        guards.append("luck=?")
+        args.append(expected_luck)
+    if spend is not _OMITTED:
+        guards.append("luck>=?")
+        args.append(spend)
+    if owner is not _OMITTED:
+        guards.append("status <> 'archived' AND EXISTS (SELECT 1 FROM characters "
+                      "WHERE character_id=coc_sheets.investigator_id AND owner=?)")
+        args.append(str(owner))
+    if campaign is not _OMITTED:
+        sql = ("SELECT 1 FROM campaign_investigators ci WHERE ci.campaign_id=? "
+               "AND ci.investigator_id=coc_sheets.investigator_id AND ci.status='active'")
+        args.append(campaign)
+        if participant is not _OMITTED:
+            sql += " AND ci.user_id=?"
+            args.append(str(participant))
+        if expected_luck is _OMITTED:
+            sql += " AND EXISTS (SELECT 1 FROM campaigns c WHERE c.campaign_id=ci.campaign_id AND c.status='active')"
+        guards.append(f"EXISTS ({sql})")
+    return conn.execute(f"UPDATE coc_sheets SET {', '.join(sets)}, updated_at={NOW} "
+                        f"WHERE {' AND '.join(guards)}", args).rowcount
+
+
+def delete(conn, investigator_id, actor):
+    contracts.forget_sheet(contracts.SheetWrite(conn, str(actor), Action("delete", investigator_id)))
+
+
+def forget_sheet(call, character):
+    # All dependent rows follow the engine's DELETE through the sheet foreign key.
+    return Outcome("done")
 
 
 def set_skill(conn: sqlite3.Connection, investigator_id: int, skill_key: str, value: int,
@@ -259,7 +375,7 @@ def set_skill(conn: sqlite3.Connection, investigator_id: int, skill_key: str, va
             """,
             (int(investigator_id), skill_key, int(value), source),
         )
-    conn.execute(f"UPDATE investigators SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
+    conn.execute(f"UPDATE coc_sheets SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
 
 
 def remove_skill(conn: sqlite3.Connection, investigator_id: int, skill_key: str) -> None:
@@ -267,7 +383,7 @@ def remove_skill(conn: sqlite3.Connection, investigator_id: int, skill_key: str)
         "DELETE FROM investigator_skills WHERE investigator_id=? AND skill_key=? AND specialization=''",
         (int(investigator_id), skill_key),
     )
-    conn.execute(f"UPDATE investigators SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
+    conn.execute(f"UPDATE coc_sheets SET updated_at={NOW} WHERE investigator_id=?", (int(investigator_id),))
 
 
 # --- active selection -----------------------------------------------------
@@ -275,15 +391,15 @@ def remove_skill(conn: sqlite3.Connection, investigator_id: int, skill_key: str)
 def set_active(conn: sqlite3.Connection, user_id: str, scope: str, investigator_id: int) -> None:
     conn.execute(
         f"""
-        INSERT INTO active_investigators (user_id, scope, investigator_id) VALUES (?, ?, ?)
-        ON CONFLICT(user_id, scope) DO UPDATE SET investigator_id=excluded.investigator_id, updated_at={NOW}
+        INSERT INTO active_characters (user_id, scope, character_id) VALUES (?, ?, ?)
+        ON CONFLICT(user_id, scope) DO UPDATE SET character_id=excluded.character_id, updated_at={NOW}
         """,
         (str(user_id), scope, int(investigator_id)),
     )
 
 
 def clear_active(conn: sqlite3.Connection, user_id: str, scope: str) -> None:
-    conn.execute("DELETE FROM active_investigators WHERE user_id=? AND scope=?", (str(user_id), scope))
+    conn.execute("DELETE FROM active_characters WHERE user_id=? AND scope=?", (str(user_id), scope))
 
 
 def active_ids(conn: sqlite3.Connection, user_id: str, scopes: Iterable[str]) -> Dict[str, int]:

@@ -8,12 +8,13 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+from cocbot.db import repo_investigators as repo
 from engine.storage import migrate as runner
 from engine.storage.connection import connect
 from engine.storage.generation import raise_generation, read_generation
 from engine.storage.migrate import migrate
 from scripts import apply_sql, coc_archive, copy_coc, db_shell, reports
-from tests.helpers import fresh_db
+from tests.helpers import check_orphan_upgrade, fresh_db
 
 
 def _tables(conn):
@@ -22,7 +23,8 @@ def _tables(conn):
 
 def _archive(path):
     """Build the old transfer shape without shipping a second migration chain."""
-    with closing(fresh_db(str(path))) as db, db:
+    with closing(connect(path)) as db, db:
+        migrate(db, through=11)
         db.execute("PRAGMA foreign_keys=OFF")
         for name in ("control_generation", "weapon_pick_cutoff", "characters", "tests", "test_versions",
                      "contests", "events", "event_causes", "receipts"):
@@ -47,6 +49,27 @@ def _archive(path):
 
 
 class MigrationTests(unittest.TestCase):
+    def test_old_orphan_follows_renamed_parent_but_new_one_blocks_startup(self):
+        check_orphan_upgrade(self, "INSERT INTO investigator_skills(investigator_id,skill_key,value) "
+                                   "VALUES({},'brawl',1)", "investigator_skills rowid=2 -> coc_sheets")
+
+    def test_sheet_upgrade_can_retry_after_last_ledger_write_fails(self):
+        with closing(connect(":memory:")) as db:
+            migrate(db, through=11)
+            with db:
+                db.execute("INSERT INTO investigators(owner_user_id,name) VALUES ('8','Ada'), ('8','Retired')")
+                db.execute("DELETE FROM investigators WHERE investigator_id=2")
+                db.execute("""CREATE TRIGGER interrupt BEFORE INSERT ON schema_migrations
+                              WHEN NEW.version=100 BEGIN SELECT RAISE(ABORT,'interrupted'); END""")
+            before = db.serialize()
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "interrupted"):
+                migrate(db)
+            self.assertEqual(db.serialize(), before)
+            self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            db.execute("DROP TRIGGER interrupt")
+            migrate(db)
+            self.assertEqual(repo.insert(db, "8", {"name": "Next"}), 3)
+
     def test_switch_preserves_identity_and_retires_unfinished_work(self):
         with tempfile.TemporaryDirectory() as folder:
             old, new, later = (Path(folder, name) for name in ("old", "new", "later"))
@@ -65,13 +88,13 @@ class MigrationTests(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT delivery FROM sheet_outbox").fetchone()[0], "offline")
                 self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
                 self.assertEqual(copy_coc.counters(db)["sheet_outbox"], 1000001)
-                issued = db.execute("INSERT INTO investigators(owner_user_id,name) VALUES('8','Later')").lastrowid
+                issued = repo.insert(db, "8", {"name": "Later"})
                 self.assertEqual(issued, 13)
             copy_coc.copy_database(old, later, served=new)
             with closing(connect(later)) as db:
                 self.assertNotEqual(read_generation(db).lineage, first.lineage)
                 self.assertEqual(read_generation(db).number, 2)
-                self.assertGreater(copy_coc.counters(db)["investigators"], issued)
+                self.assertGreater(copy_coc.counters(db)["characters"], issued)
 
     def test_restoring_with_swapped_paths_does_not_change_either_file(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -79,7 +102,7 @@ class MigrationTests(unittest.TestCase):
             with closing(fresh_db(str(served))) as db, db:
                 with closing(sqlite3.connect(backup)) as other:
                     db.backup(other)
-                db.execute("INSERT INTO investigators(owner_user_id,name) VALUES('8','Later')")
+                repo.insert(db, "8", {"name": "Later"})
             before = served.read_bytes(), backup.read_bytes()
             with self.assertRaisesRegex(ValueError, "look swapped"):
                 copy_coc.after_restore(backup, served)
@@ -135,27 +158,29 @@ class MigrationTests(unittest.TestCase):
                 self.assertFalse(_tables(conn))
 
     def test_restore_does_not_reissue_a_deleted_number(self):
-        insert = "INSERT INTO investigators(owner_user_id,name) VALUES('7','Ada')"
         with tempfile.TemporaryDirectory() as folder:
             abandoned, restored = Path(folder, "later.db"), Path(folder, "backup.db")
-            with closing(fresh_db(str(abandoned))) as db, db:
+            with closing(connect(abandoned)) as db, db:
+                migrate(db, through=11)
                 with closing(sqlite3.connect(restored)) as backup:
                     db.backup(backup)
+                migrate(db)
                 served = raise_generation(db)
-                lost = db.execute(insert).lastrowid
-                db.execute("DELETE FROM investigators WHERE investigator_id=?", (lost,))
+                lost = repo.insert(db, "7", {"name": "Ada"})
+                repo.delete(db, lost, "7")
             copy_coc.after_restore(abandoned, restored)
             with self.assertRaisesRegex(ValueError, "already reserved"):
                 copy_coc.after_restore(abandoned, restored)
             with closing(connect(restored)) as db:
+                migrate(db)
                 self.assertEqual(read_generation(db).lineage, served.lineage)
                 self.assertEqual(read_generation(db).number, 2)
-                self.assertGreater(db.execute(insert).lastrowid, lost)
+                self.assertGreater(repo.insert(db, "7", {"name": "Ada"}), lost)
 
     def test_fresh_database(self):
         with closing(connect(":memory:")) as conn:
             migrate(conn)
-            self.assertTrue({"investigators", "tests", "user_preferences"} <= _tables(conn))
+            self.assertTrue({"coc_sheets", "characters", "tests", "user_preferences"} <= _tables(conn))
             self.assertEqual(migrate(conn), [])
 
 if __name__ == "__main__":

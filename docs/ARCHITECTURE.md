@@ -150,7 +150,9 @@ touch only engine tables. Game migrations must never alter an engine table.
 
 Listing `engine/schema/` enables journal storage. Each game lists the operations it calls
 in `Game.operations`. Startup checks the corresponding callbacks in `engine/game.py`
-before login. Call of Cthulhu uses shared preferences and declares no journal operations.
+before login. Call of Cthulhu declares `run`, `character`, `copy_sheet` and `forget_sheet`.
+Explicit selection runs under the journal lock with both the chosen and displaced sheets.
+Creation, copying and deletion use the shared identity operations inside the game's transaction.
 Both bots get a single control generation through migration 011. For a game that omits
 `engine/schema/`, bootstrap installs that table alone outside the migration ledger.
 The journal provides
@@ -487,8 +489,9 @@ See [what survives a restart](code/restart.md).
 ## Data model
 
 ```
-investigators            one row per investigator, owned by a Discord user
-  owner_user_id TEXT     Discord snowflake (TEXT avoids precision issues)
+characters               character_id, owner (Discord snowflake as TEXT), name, variant, revision
+investigators            read view joining character_id to investigator_id
+coc_sheets               one game row per character, with its own editor rev
   status                 draft | ready | archived  (ready = basic sheet complete, not
                          a check of full CoC 7e creation)
   status_before_archive  restored exactly on un-archive
@@ -501,7 +504,8 @@ investigator_skills      (investigator_id, skill_key, specialization) -> value
   skill_key → skill_defs.key, including specializations
   specialization         reserved and always empty
 investigator_ticks       improvement checks by investigator and skill
-active_investigators     (user_id, scope) -> investigator_id
+active_characters        (user_id, scope) -> character_id
+active_investigators     read view with character_id exposed as investigator_id
   scope = 'global' | 'guild:<id>'
 weapon_pick_cutoff       original date when weapon selection began
 schema_migrations        applied migration versions
@@ -510,6 +514,11 @@ schema_migrations        applied migration versions
 Database triggers refuse an active selection whose investigator is not owned by that user or is archived, and archiving clears all of an investigator's active slots.
 
 ### Hand repairs
+
+`investigators` and `active_investigators` are read-only views. Change owner, name or
+variant (ruleset) in `characters` by `character_id`, and other sheet fields in
+`coc_sheets` by the same number in `investigator_id`. Selections live in
+`active_characters`, keyed by `user_id` and `scope`, with `character_id` as the choice.
 
 Open a repair connection with `engine.storage.connection.connect`. The sheet triggers call
 `sheet_write` and `sheet_event`, which the factory registers on each connection. A plain SQLite
@@ -533,7 +542,7 @@ from engine.storage.connection import connect
 
 backup = settings.ROOT / "backup" / "bot.sqlite3"
 with closing(connect(backup)) as db, db:
-    db.execute("UPDATE investigators SET notes=? WHERE investigator_id=?", ("Corrected", 42))
+    db.execute("UPDATE coc_sheets SET notes=? WHERE investigator_id=?", ("Corrected", 42))
 ```
 
 ### Bug reports

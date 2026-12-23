@@ -58,7 +58,7 @@ class PulpDiscordPromptsTests(_Base):
         with self.conn() as c:
             from cocbot.campaigns.records import COLUMNS
             for k, v in values.items():
-                c.execute(f"UPDATE investigators SET {COLUMNS[k]}=? WHERE investigator_id IN "
+                c.execute(f"UPDATE coc_sheets SET {COLUMNS[k]}=? WHERE investigator_id IN "
                           f"(SELECT investigator_id FROM campaign_investigators WHERE campaign_id=?)", (v, cid))
             c.commit()
 

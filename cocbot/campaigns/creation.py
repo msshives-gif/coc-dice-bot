@@ -16,12 +16,15 @@ import dataclasses
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from cocbot.campaigns.rules import RAW_PROFILE, CampaignRules, from_json
+from cocbot.campaigns.rules import RAW_PROFILE, STANDALONE_PROFILE, CampaignRules, from_json, standalone_profile
 from engine.storage.channel_links import linked_channel
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.rulesets import PULP, normalize
 from engine.text.i18n import Msg
 from engine.errors import NotFound
+from engine.table.contracts import Value, Values
+from engine.table.records import Rules
+from cocbot.db import repo_investigators as repo
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,17 @@ def latest_rules(conn: sqlite3.Connection, campaign_id: int) -> Tuple[int, Campa
     if r is None:  # pragma: no cover - created with every campaign
         return 0, RAW_PROFILE
     return int(r[0]), from_json(r[1])
+
+
+def rules_in_force(tx, campaign, character):
+    if campaign is not None:
+        version, profile = latest_rules(tx, campaign)
+    elif character is not None:
+        variant, = tx.execute("SELECT variant FROM characters WHERE character_id=?", (character,)).fetchone()
+        version, profile = 0, standalone_profile(variant)
+    else:
+        version, profile = 0, STANDALONE_PROFILE
+    return Rules(dataclasses.asdict(profile), version)
 
 
 def campaign_for_creation(conn: sqlite3.Connection, campaign_id: Optional[int]) -> Optional[CreationCampaign]:
@@ -210,6 +224,17 @@ def hp_in_force(conn: sqlite3.Connection, inv):
     if inv.hp_current is None:
         return forced
     return dataclasses.replace(forced, hp_current=min(int(inv.hp_current), int(forced.derived().hp_max or 0)))
+
+
+def read_values(tx, character, keys, viewer, place, purpose):
+    """Internal rule inputs, including implicit balances on incomplete drafts."""
+    revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (character,)).fetchone()
+    inv = repo.get(tx, character)
+    effective = hp_in_force(tx, inv)
+    items = (Value(key, getattr(effective, key), getattr(inv, column), revision)
+             for key, column in (("hp", "hp_current"), ("mp", "mp_current"), ("san", "san_current"), ("luck", "luck"))
+             if keys is None or key in keys)
+    return Values(revision, tuple(items))
 
 
 def talents_bound(conn: sqlite3.Connection, inv) -> bool:

@@ -28,6 +28,40 @@ class ServiceTestCase(unittest.TestCase):
 
 
 class CollectionTests(ServiceTestCase):
+    def test_implicit_key_and_rekey_cannot_bypass_live_name_check(self):
+        self.svc.create(ALICE, "Ada")
+        draft = self.svc.create(ALICE, "Other")
+        with self.conn:
+            key = self.conn.execute("INSERT INTO characters(owner,name,variant) VALUES(?,'aDA','pulp')",
+                                    (ALICE,)).lastrowid
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "UNIQUE constraint failed"):
+                self.conn.execute("INSERT INTO coc_sheets DEFAULT VALUES")
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "identity cannot change"):
+                self.conn.execute("UPDATE coc_sheets SET rowid=? WHERE investigator_id=?", (key, draft.id))
+            self.conn.execute("UPDATE characters SET name='Distinct' WHERE character_id=?", (key,))
+            self.conn.execute("INSERT INTO coc_sheets DEFAULT VALUES")
+        self.assertEqual(self.svc.get(ALICE, key).name, "Distinct")
+
+    def test_caught_error_cannot_leave_half_a_bio_or_a_rename_notice(self):
+        from cocbot.db import repo_investigators as repo
+        from engine.storage.one_tx import one_tx
+
+        i = self.svc.create(ALICE, "Ada").id
+        self.svc.set_characteristics(ALICE, i, FULL)
+        self.svc.finalize(ALICE, i)
+        with one_tx(self.conn):
+            before = self.conn.serialize()
+            with self.assertRaises(sqlite3.IntegrityError):
+                repo.update(self.conn, i, {"name": "Changed", "age": 200})
+            with self.assertRaises(ValueError):
+                repo.update(self.conn, i, {"ruleset": "pulp", "char_con": 100})
+            self.assertEqual(self.conn.serialize(), before)
+            other = repo.copy_investigator(self.conn, i, {"name": "More", "status": "draft", "ruleset": "pulp"})
+            self.assertEqual(repo.get(self.conn, other).ruleset, "pulp")
+            repo.update(self.conn, i, {"name": "More", "status": "archived"})
+            self.assertTrue(repo.get(self.conn, i).is_archived)
+            self.assertIsNone(self.conn.execute("SELECT 1 FROM sheet_outbox WHERE field='name'").fetchone())
+
     def test_two_users_multiple_characters(self):
         a1 = self.svc.create(ALICE, "Ada Byrne", occupation="Librarian", age="31")
         a2 = self.svc.create(ALICE, "Harvey Walters")
@@ -95,7 +129,7 @@ class OwnershipTests(ServiceTestCase):
     def test_database_trigger_blocks_foreign_selection(self):
         with self.assertRaises(sqlite3.IntegrityError):
             self.conn.execute(
-                "INSERT INTO active_investigators(user_id, scope, investigator_id) VALUES (?, 'global', ?)",
+                "INSERT INTO active_characters(user_id, scope, character_id) VALUES (?, 'global', ?)",
                 (BOB, self.alice_inv.id),
             )
 
@@ -271,7 +305,7 @@ class ArchiveStatusRegressionTests(ServiceTestCase):
         self.svc.set_characteristics(ALICE, inv.id, FULL)
         self.svc.archive(ALICE, inv.id)
         # simulate a row archived before migration 008 recorded the status
-        self.conn.execute("UPDATE investigators SET status_before_archive=NULL WHERE investigator_id=?", (inv.id,))
+        self.conn.execute("UPDATE coc_sheets SET status_before_archive=NULL WHERE investigator_id=?", (inv.id,))
         self.conn.commit()
         self.assertEqual(self.svc.restore(ALICE, inv.id).status, "draft")
 
@@ -310,7 +344,7 @@ class SanityCapRegressionTests(ServiceTestCase):
     def test_stored_value_above_max_is_still_capped_on_read(self):
         # e.g. legacy-imported data or a direct database edit
         self.svc.set_skill(ALICE, self.inv.id, "cthulhu_mythos", 30)
-        self.conn.execute("UPDATE investigators SET san_current=95 WHERE investigator_id=?", (self.inv.id,))
+        self.conn.execute("UPDATE coc_sheets SET san_current=95 WHERE investigator_id=?", (self.inv.id,))
         self.conn.commit()
         self.assertEqual(self.svc.get(ALICE, self.inv.id).san, 69)
 
@@ -430,7 +464,7 @@ class HpMpConsistencyRegressionTests(ServiceTestCase):
 
     def test_out_of_range_stored_value_capped_on_read(self):
         # e.g. legacy-imported data or a direct database edit
-        self.conn.execute("UPDATE investigators SET hp_current=50, mp_current=50 WHERE investigator_id=?",
+        self.conn.execute("UPDATE coc_sheets SET hp_current=50, mp_current=50 WHERE investigator_id=?",
                           (self.inv.id,))
         self.conn.commit()
         inv = self.svc.get(ALICE, self.inv.id)

@@ -50,7 +50,7 @@ class PulpLuckConfirmationsBase(Base):
         ada = self.hero()
         camp = self.campaign(**rules)
         self.seat(camp, ALICE, ada)
-        self.conn.execute("UPDATE investigators SET hp_current=10, luck=60 WHERE investigator_id=?", (ada.id,))
+        self.conn.execute("UPDATE coc_sheets SET hp_current=10, luck=60 WHERE investigator_id=?", (ada.id,))
         self.conn.commit()
         return ada, camp
 
@@ -131,7 +131,7 @@ class ExpectationTests(PulpLuckConfirmationsBase):
 class HistoryDetailTests(PulpLuckConfirmationsBase):
     def run_all(self, camp):
         w = dict(guild_id=GUILD, channel_id=CH)
-        self.conn.execute("UPDATE investigators SET luck=99, hp_current=10 WHERE investigator_id IN (SELECT investigator_id FROM campaign_investigators WHERE campaign_id=?)", (camp.id,))
+        self.conn.execute("UPDATE coc_sheets SET luck=99, hp_current=10 WHERE investigator_id IN (SELECT investigator_id FROM campaign_investigators WHERE campaign_id=?)", (camp.id,))
         self.conn.commit()
         self.pulp.halve_sanity(ALICE, 4, 2, **w)          # 4 -> 2 halved (8 Luck), -2 Resilient -> 0
         self.pulp.halve_sanity(ALICE, 5, 0, **w)          # 5 -> 2 halved (10 Luck)

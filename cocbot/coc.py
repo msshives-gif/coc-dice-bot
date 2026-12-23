@@ -35,7 +35,12 @@ GAME = Game(
     issue_link="cocbot.bug_reports:issue_link",
     schema=Schema(folders=("data/sql", "engine/schema"), functions=("cocbot.db.sheet_outbox:install",),
                   before_open="cocbot.db.startup:check_destination"),
-    operations=(),
+    operations=("run", "character", "copy_sheet", "forget_sheet"),
+    read_values="cocbot.campaigns.creation:read_values",
+    rules_in_force="cocbot.campaigns.creation:rules_in_force",
+    event_scope="cocbot.characters.journal:event_scope",
+    copy_sheet="cocbot.db.repo_investigators:copy_sheet",
+    forget_sheet="cocbot.db.repo_investigators:forget_sheet",
     load_content="cocbot.occupations.catalogue:load_content",
     commands=Commands(
         groups=("apps.discord_bot.sheet.characters_cog:CharacterCog",

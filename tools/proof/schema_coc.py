@@ -81,3 +81,19 @@ JOURNAL = {
 }
 JOURNAL.update({name: (None, cols) for name, cols in EMPTY.items()})
 JOURNAL["control_generation"] = (None, "singleton lineage generation started_at")
+
+# Physical columns and their original fact names. Keep the original table order:
+# the first encounter with a numbered row determines its tape handle.
+IDENTITY = {"owner_user_id": "owner", "name": "name", "ruleset": "variant"}
+SHEETS = {
+    {"investigators": "coc_sheets", "active_investigators": "active_characters"}.get(table, table):
+        (group, " ".join(c for c in cols.split() if c not in IDENTITY)) if table == "investigators"
+        else (group, "user_id scope character_id updated_at") if table == "active_investigators"
+        else (group, cols)
+    for table, (group, cols) in JOURNAL.items()
+}
+# Do not use the game's views to check its own mapping.
+HERO_QUERY = "SELECT " + ", ".join(
+    "c." + IDENTITY[col] if col in IDENTITY else "s." + col
+    for col in JOURNAL["investigators"][1].split()
+) + " FROM coc_sheets s LEFT JOIN characters c ON c.character_id=s.investigator_id ORDER BY s.investigator_id"

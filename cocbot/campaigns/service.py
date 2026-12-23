@@ -9,6 +9,7 @@ import dataclasses
 from typing import List, Optional, Sequence
 
 from cocbot import event_kinds as ek
+from cocbot.db.repo_investigators import undo_belief
 from cocbot.campaigns.changes import CampaignChanges
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import Event, resource_max
@@ -187,7 +188,7 @@ class CampaignService(CampaignChanges):
                 # Do not undo a subsequent correction of belief.
                 if not self.later_belief(ev.investigator_id, linked or ev.id):
                     touch(self.conn, ev.investigator_id)
-                    self.conn.execute("UPDATE investigators SET believer=0 WHERE investigator_id=?", (ev.investigator_id,))
+                    undo_belief(self.conn, ev.investigator_id)
                     self.last_belief_restored = True
             if ev.kind == ek.KEEPER_TALENT:
                 from cocbot.campaigns.keeper_talents import revert

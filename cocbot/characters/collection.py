@@ -42,14 +42,8 @@ def touch(conn: sqlite3.Connection, investigator_id: int, expect: Optional[int] 
     writer compares first through it, so the player hears that the screen is out of date before any
     other refusal."""
     iid = int(investigator_id)
-    if write:
-        if expect is None:
-            cur = conn.execute("UPDATE investigators SET rev = rev + 1 WHERE investigator_id = ?", (iid,))
-        else:
-            cur = conn.execute("UPDATE investigators SET rev = rev + 1 WHERE investigator_id = ? AND rev = ?",
-                               (iid, int(expect)))
-        if cur.rowcount == 1:
-            return
+    if write and repo.advance_screen(conn, iid, expect) == 1:
+        return
     row = conn.execute("SELECT rev FROM investigators WHERE investigator_id = ?", (iid,)).fetchone()
     if not write and row is not None and (expect is None or int(row[0]) == int(expect)):
         return
@@ -292,7 +286,7 @@ class Collection:
             if not inv.is_archived:
                 raise InvalidState("Archive the investigator first; only archived investigators can be deleted.")
             self._ensure_not_in_campaign(inv)
-            repo.delete(self.conn, inv.id)
+            repo.delete(self.conn, inv.id, actor_id)
             drop_unused(self.conn)            # specializations only this investigator used
 
     # --- active selection --------------------------------------------------------

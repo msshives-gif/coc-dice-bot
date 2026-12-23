@@ -179,11 +179,7 @@ def seen(inv, raw):
 
 
 def _write(svc, cid, iid, value):
-    n = svc.conn.execute(
-        "UPDATE investigators SET hp_current=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-        "WHERE investigator_id=? AND EXISTS (SELECT 1 FROM campaign_investigators ci JOIN campaigns c "
-        "ON c.campaign_id=ci.campaign_id WHERE ci.campaign_id=? AND ci.investigator_id=? "
-        "AND ci.status='active' AND c.status='active')", (value, iid, cid, iid)).rowcount
+    n = repo.write_resources(svc.conn, iid, {"hp_current": value}, campaign=cid)
     if n != 1:
         raise InvalidState(Msg("not_in_campaign"))
 

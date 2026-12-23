@@ -17,6 +17,7 @@ from discord.ext import commands
 from apps.discord_bot.posts.panels import Ctx, ctx_for, service
 from apps.discord_bot.sheet.collection_views import ConfirmDeleteView, delete_warning, render_collection
 from apps.discord_bot.sheet.editor_views import BioModal, render_panel, selection_notice
+from cocbot.characters import journal
 from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
@@ -205,8 +206,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         try:
             with service(ctx) as svc:
                 inv = svc.find(interaction.user.id, investigator)
-                svc.select(interaction.user.id, inv.id, interaction.guild_id, everywhere=everywhere)
-                notice = selection_notice(svc, ctx, inv, everywhere)
+                journal.select(ctx.db_path, inv.id, interaction.guild_id, everywhere=everywhere)
+                notice = selection_notice(svc, ctx, everywhere)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return

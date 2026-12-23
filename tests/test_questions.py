@@ -12,8 +12,9 @@ def test_campaign_amounts_keep_the_original_player_order():
     with closing(fresh_db()) as db:
         db.execute("INSERT INTO campaigns(name,created_by) VALUES('Lamp','1')")
         for iid, owner in ((10, "9999"), (12, "1111")):
-            db.execute("INSERT INTO investigators(investigator_id,name,owner_user_id,hp_current) VALUES(?,?,?,12)",
+            db.execute("INSERT INTO characters(character_id,name,owner,variant) VALUES(?,?,?,'coc7e')",
                        (iid, owner, owner))
+            db.execute("INSERT INTO coc_sheets(investigator_id,hp_current) VALUES(?,12)", (iid,))
             db.execute("INSERT INTO campaign_investigators(campaign_id,investigator_id,user_id) VALUES(1,?,?)",
                        (iid, owner))
         key = ask(db, "rest", {"amounts": ("hp",)}, "keeper", campaign=1)

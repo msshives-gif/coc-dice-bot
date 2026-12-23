@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, List, Optional, Tuple
 
+from cocbot.db.repo_investigators import write_resources
 from cocbot import event_kinds as ek
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.checks import CheckPlan
@@ -546,11 +547,8 @@ class RollService:
             after = self.campaigns.spend_luck_in_tx(user_id, roll.campaign_id, roll.investigator_id, option.cost,
                                                     before, roll.id, reason=reason)
         else:
-            cur = self.conn.execute(
-                "UPDATE investigators SET luck=luck-?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                "WHERE investigator_id=? AND owner_user_id=? AND luck=? AND luck>=? AND status <> 'archived'",
-                (option.cost, roll.investigator_id, str(user_id), before, option.cost))
-            if cur.rowcount != 1:
+            if write_resources(self.conn, roll.investigator_id, {"luck": before - option.cost},
+                               owner=user_id, expected_luck=before, spend=option.cost) != 1:
                 raise InvalidState(Msg("luck_changed"))
             after = before - option.cost
         self.conn.execute(

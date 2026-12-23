@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib.util
 import re
 import sqlite3
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, List, Optional
@@ -110,11 +111,14 @@ def migrate(
     conn: sqlite3.Connection,
     directory: Path | None = None,
     log: Optional[Callable[[str], None]] = None,
+    *, through: int | None = None,
 ) -> List[str]:
     """Apply all pending migrations. Returns the names that were applied."""
     log = log or (lambda _msg: None)
     initialized = check_database(conn)
     migrations = discover(directory)
+    if through is not None:  # Import into a known historical layout before upgrading.
+        migrations = [m for m in migrations if m.version <= through]
     if not migrations or migrations[0].version != 1 or migrations[0].name != GAME.first_migration:
         raise SystemExit(f"Missing first migration for {GAME.title}. Expected {GAME.first_migration}.")
     if initialized:
@@ -133,19 +137,49 @@ def migrate(
         conn.execute("SELECT count(*) FROM main.sqlite_master").fetchone()  # release on next access
 
 
+def _atomic_batch(conn, sql):
+    # Capture the old violations under the same write lock. A migration that
+    # renames a table also translates its names in this temporary inventory.
+    conn.executescript("""PRAGMA foreign_keys=OFF;
+        BEGIN IMMEDIATE;
+        CREATE TEMP TABLE migration_orphans AS
+            SELECT "table" AS child, rowid AS child_row, parent, fkid FROM pragma_foreign_key_check;
+    """ + sql)
+    before = Counter(map(tuple, conn.execute("SELECT * FROM temp.migration_orphans")))
+    conn.execute("DROP TABLE temp.migration_orphans")
+    # WITHOUT ROWID tables can have several violations with identical tuples.
+    added = Counter(map(tuple, conn.execute("PRAGMA foreign_key_check"))) - before
+    if added:
+        sample = ", ".join(f"{table} rowid={row} -> {parent}" for table, row, parent, _ in list(added)[:5])
+        raise RuntimeError(f"Foreign key check failed during migration: {sample}")
+
+
 def _apply(conn, migrations, done, log):
     applied: List[str] = []
-    for mig in migrations:
-        if mig.version in done:
-            continue
+    pending = [m for m in migrations if m.version not in done]
+    while pending:
+        mig = pending.pop(0)
+        batch = [mig]
         try:
             if mig.path.suffix == ".sql":
-                conn.executescript(mig.path.read_text(encoding="utf-8"))
+                sql = mig.path.read_text(encoding="utf-8")
+                # Contiguous opt-in scripts supply statements only. One executescript
+                # avoids Python's implicit commit between the shared and game DDL.
+                if sql.startswith("-- atomic batch\n"):
+                    while pending and pending[0].path.suffix == ".sql":
+                        following = pending[0].path.read_text(encoding="utf-8")
+                        if not following.startswith("-- atomic batch\n"):
+                            break
+                        sql += "\n" + following
+                        batch.append(pending.pop(0))
+                    _atomic_batch(conn, sql)
+                else:
+                    conn.executescript(sql)
             else:
                 _run_python(conn, mig.path)
-            conn.execute(
+            conn.executemany(
                 "INSERT INTO schema_migrations(version, name) VALUES (?, ?)",
-                (mig.version, mig.name),
+                [(m.version, m.name) for m in batch],
             )
             conn.commit()
         except BaseException:
@@ -153,6 +187,7 @@ def _apply(conn, migrations, done, log):
             raise
         finally:
             conn.execute("PRAGMA foreign_keys = ON;")
-        applied.append(mig.name)
-        log(f"[migrate] applied {mig.name}")
+        for m in batch:
+            applied.append(m.name)
+            log(f"[migrate] applied {m.name}")
     return applied

@@ -255,7 +255,7 @@ class CampaignConfirmations(KeeperAdjustBase):
 
     def test_wake_buttons_distinguish_patients_after_restart(self):
         for iid, suffix in ((self.ada_id, "A"), (self.erin_id, "B")):
-            self.reader.execute("UPDATE investigators SET name=? WHERE investigator_id=?", ("X" * 63 + suffix, iid))
+            self.reader.execute("UPDATE characters SET name=? WHERE character_id=?", ("X" * 63 + suffix, iid))
             self.mark(self.cid, iid, states.UNCONSCIOUS_CON)
         buttons = self.keeper_cmd("rest", play.it(KEEPER, TABLE))[2]["view"].children
         first, second = buttons
