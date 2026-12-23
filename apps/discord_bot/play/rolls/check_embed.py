@@ -1,18 +1,12 @@
+"""The ordinary check's card: the engine's Display (engine/table/records.py), drawn by engine/discord/cards.py."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Mapping, Optional, Sequence
 
-import discord
-
 from cocbot.mechanics.checks import RAW_RULES, CheckRules, SuccessLevel, success_level
-
-
-# --- CoC result labeling helpers ---
-
-def _success_band(roll: int, target: int, rules: CheckRules = RAW_RULES) -> str:
-    """Display label for a roll. Delegates to the single rules implementation."""
-    return BAND_LABELS[success_level(roll, target, rules)]
+from cocbot.rolls.rules import EXTREME, HARD, threshold
+from engine.table.records import Display, Footer
 
 
 BAND_LABELS = {
@@ -24,27 +18,16 @@ BAND_LABELS = {
     SuccessLevel.FUMBLE: "FUMBLE",
 }
 
-
-def _emoji_for_band(band: str) -> str:
-    return {
-        "CRITICAL SUCCESS": "✨",
-        "EXTREME SUCCESS": "🔥",
-        "HARD SUCCESS": "✅",
-        "SUCCESS": "✅",
-        "FAILURE": "❌",
-        "FUMBLE": "💥",
-    }.get(band, "🎲")
-
-
-def _color_for_band(band: str) -> discord.Color:
-    return {
-        "CRITICAL SUCCESS": discord.Color.gold(),
-        "EXTREME SUCCESS": discord.Color.orange(),
-        "HARD SUCCESS": discord.Color.green(),
-        "SUCCESS": discord.Color.green(),
-        "FAILURE": discord.Color.red(),
-        "FUMBLE": discord.Color.dark_red(),
-    }.get(band, discord.Color.blurple())
+# The tone of each result (Discord's gold, orange, green, red and dark red), and of an answered opposed roll.
+GOLD, ORANGE, GREEN, RED, DARK_RED, LIGHT_GREY = 0xF1C40F, 0xE67E22, 0x2ECC71, 0xE74C3C, 0x992D22, 0x979C9F
+_LOOK = {
+    "CRITICAL SUCCESS": ("✨", GOLD),
+    "EXTREME SUCCESS": ("🔥", ORANGE),
+    "HARD SUCCESS": ("✅", GREEN),
+    "SUCCESS": ("✅", GREEN),
+    "FAILURE": ("❌", RED),
+    "FUMBLE": ("💥", DARK_RED),
+}
 
 
 @dataclass(frozen=True)
@@ -80,65 +63,39 @@ class CheckEmbedInput:
 
 
 CHECK_WORDS = {"target": "Target", "hard": "Hard", "extreme": "Extreme", "base": "Base", "mod": "Mod", "bonus": "Bonus",
-               "penalty": "Penalty", "dice": "Dice", "check_by": "Check by {actor}", "roll_no": "Roll #{id}"}
+               "penalty": "Penalty", "dice": "Dice", "check_by": "Check by {actor}"}
 
 
-def build_check_embed(inp: CheckEmbedInput) -> discord.Embed:
-    band = (BAND_LABELS[inp.level_override] if inp.level_override is not None
-            else _success_band(inp.rolled, inp.skill_value, inp.rules))
-    emoji = _emoji_for_band(band)
-    color = _color_for_band(band)
+def check_card(inp: CheckEmbedInput) -> Display:
+    """The result heading with its band, the roll against its target, Hard and Extreme, the base, the bonus or
+    penalty dice, then ``extra_lines``; the footer names the roller and the context, and the engine adds the number."""
+    level = inp.level_override if inp.level_override is not None else success_level(inp.rolled, inp.skill_value,
+                                                                                  inp.rules)
+    band = BAND_LABELS[level]
+    emoji, colour = _LOOK[band]
     w = {**CHECK_WORDS, **(inp.words or {})}
-    shown_band = w.get(band, band)
 
-    extreme = inp.skill_value // 5
-    hard = inp.skill_value // 2
-
-    title = f"{emoji} {inp.skill_name_display} — {shown_band}"
-    desc_lines = []
-
-    # Big “roll vs target” line (old-style readability)
-    # Big roll number as its own line
-    if inp.effective:
+    title = f"{emoji} {inp.skill_name_display} — {w.get(band, band)}"
+    lines = []
+    if inp.effective:                   # after Luck the title carries both numbers
         title += f" · {inp.effective}"
     else:
-        desc_lines.append(f"## 🎲 `{inp.rolled:02d}`")
-    desc_lines.append(f"**{w['target']}:** `{inp.skill_value}`")
-
-    # Tier thresholds in one tight line
-    desc_lines.append(f"**{w['hard']}:** `{hard}`   **{w['extreme']}:** `{extreme}`")
-
-    # The base line always shows a dash for the modifier.
-    if inp.base_value is not None:
-        desc_lines.append(
-            f"**{w['base']}:** `{inp.base_value}`   **{w['mod']}:** `—`"
-        )
-
-    # Bonus/Penalty “candidate rolls” line (this is the part most newer embeds make ugly)
+        lines.append(f"## 🎲 `{inp.rolled:02d}`")
+    lines.append(f"**{w['target']}:** `{inp.skill_value}`")
+    lines.append(f"**{w['hard']}:** `{threshold(inp.skill_value, HARD)}`   "
+                 f"**{w['extreme']}:** `{threshold(inp.skill_value, EXTREME)}`")
+    if inp.base_value is not None:      # the modifier always shows a dash
+        lines.append(f"**{w['base']}:** `{inp.base_value}`   **{w['mod']}:** `—`")
     if inp.bp_mode in ("bonus", "penalty") and inp.bp_dice > 0:
         mode = w["bonus"] if inp.bp_mode == "bonus" else w["penalty"]
-        if inp.bp_candidates:
-            # Example: [42, 12, 72] -> show and indicate chosen
-            parts = []
-            for r in inp.bp_candidates:
-                if r == inp.rolled:
-                    parts.append(f"`{r:02d}`*")
-                else:
-                    parts.append(f"`{r:02d}`")
-            desc_lines.append(f"**{mode} {w['dice']} ({inp.bp_dice}):** " + " ".join(parts))
+        if inp.bp_candidates:           # every die, the one kept starred
+            shown = " ".join(f"`{r:02d}`*" if r == inp.rolled else f"`{r:02d}`" for r in inp.bp_candidates)
+            lines.append(f"**{mode} {w['dice']} ({inp.bp_dice}):** " + shown)
         else:
-            desc_lines.append(f"**{mode} {w['dice']}:** `{inp.bp_dice}`")
-
+            lines.append(f"**{mode} {w['dice']}:** `{inp.bp_dice}`")
     if inp.combined_lines:
-        desc_lines = list(inp.combined_lines)
-
-    desc_lines.extend(inp.extra_lines)
-
-    e = discord.Embed(title=title, description="\n".join(desc_lines), color=color)
-    footer = w["check_by"].format(actor=inp.actor_name)
-    if inp.context_note:
-        footer += f" · {inp.context_note}"
-    if inp.roll_id is not None:
-        footer += " · " + w["roll_no"].format(id=inp.roll_id)
-    e.set_footer(text=footer)
-    return e
+        lines = list(inp.combined_lines)
+    lines.extend(inp.extra_lines)
+    footer = Footer(actor=w["check_by"].format(actor=inp.actor_name), context=inp.context_note or "",
+                    number=inp.roll_id)
+    return Display(title, colour, tuple(lines), (), footer)

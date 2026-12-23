@@ -16,6 +16,7 @@ from cocbot import combat as C
 from cocbot.combat_apply import BLAST_RINGS, PendingHit, ZeroHits, apply_damage, menu_expect
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
+from engine.text import limits
 from engine.text.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from cocbot.campaigns.service import CampaignService
@@ -104,12 +105,27 @@ def menu_data(d, people, **kwargs):
 def _armour_option(name: str, armour, lang: str, limit: int = 100) -> str:
     """The chooser's line for a participant with armour on the sheet, within an option's 100 characters: a long
     name is shortened, never the sentence (in both languages each keeps its own)."""
-    short = name
+    return _armour_options([(name, armour)], lang, limit)[0]
+
+
+def _armour_room(name: str, armour, lang: str, limit: int) -> int:
+    # Not label(fit_field=): it falls back to English in both languages first, and this option keeps both sentences.
+    short, room = name, len(name)
     while True:
         text = render("cb_apply_option_armour", lang, name=short, armour=armour)
-        if len(text) <= limit or len(short) <= 2:
-            return text[:limit]
-        short = short[:max(1, len(short) - max(1, (len(text) - limit + 1) // (2 if lang == "both" else 1)) - 1)] + "…"
+        if len(text) <= limit or room <= 2:
+            return room
+        room = max(2, room - max(1, (len(text) - limit + 1) // (2 if lang == "both" else 1)))
+        short = limits.fit(name, room, separators=())
+
+
+def _armour_options(people, lang: str, limit: int = 100):
+    """_armour_option for one menu's (name, armour) pairs: the names give way together, so that two different
+    participants never read the same (engine/text/limits.py::apart)."""
+    names = limits.apart([name for name, _ in people], [_armour_room(name, a, lang, limit) for name, a in people],
+                         separators=())
+    return [limits.fit(render("cb_apply_option_armour", lang, name=short, armour=a), limit, separators=())
+            for short, (_, a) in zip(names, people)]
 
 
 class ApplyPickView(QuestionView):
@@ -126,9 +142,12 @@ class ApplyPickView(QuestionView):
         size = 25 - len(own)
         if offset >= len(others):
             offset = 0
-        opts = [discord.SelectOption(label=_armour_option(name, a, lang) if a else name[:100], value=str(iid),
+        listed = others[offset:offset + size] + own
+        armoured = [(name, a) for _, name, a in listed if a]
+        lines = iter(_armour_options(armoured, lang))
+        opts = [discord.SelectOption(label=next(lines) if a else name[:100], value=str(iid),
                                      description=label("fx18t_attacker", lang, 100) if iid == attacker else None)
-                for iid, name, a in others[offset:offset + size] + own]
+                for iid, name, a in listed]
         self.select = discord.ui.Select(placeholder=label("cb_apply_pick", lang, 150), options=opts, row=0)
         self.select.callback = self._picked  # type: ignore[assignment]
         self.add_item(self.select)

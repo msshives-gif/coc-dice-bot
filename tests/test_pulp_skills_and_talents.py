@@ -17,7 +17,7 @@ from cocbot.pulp import data as pulp_data
 from cocbot.pulp import rules as R
 from cocbot.pulp.service import CampaignRecovery, PulpActionResult
 from cocbot.ui import luck_text
-from engine.text import post_text
+from engine.text import limits, post_text
 from cocbot.ui import table_text, talent_text, wound_text
 from tests.helpers import SeqRandom
 from tests.test_pulp_ruleset_changes import ALICE, BOB, CH, FULL, GUILD, KEEPER, Base, codes
@@ -250,7 +250,7 @@ class MessageSizeTests(PulpSkillsAndTalentsBase):
         return dataclasses.replace(self.get(hero), talents=tuple(_all_talent_keys()))
 
     def assert_parts(self, text, limit=None):
-        limit = limit or post_text.MESSAGE_LIMIT
+        limit = limit or limits.MESSAGE
         parts = post_text.split_message(text, limit)
         for p in parts:
             self.assertLessEqual(len(p), limit)

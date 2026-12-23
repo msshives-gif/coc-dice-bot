@@ -9,6 +9,7 @@ from apps.discord_bot.creation.creation_views import Pending, StepView, creation
 from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from engine.discord.screen_tags import tag_form
+from engine.text import limits
 from cocbot import specializations as specs
 from engine.errors import CharacterError
 from engine.text.i18n import Msg, label, localized_names, render
@@ -82,12 +83,18 @@ def points_field_label(lang: str, name: str, total: Optional[int], budget: str, 
     """A point form's field label: the skill's present value (None: unknown, shown as ?), then the points
     it has from the budget the form spends ("Archaeology = 51 · interest 0"). The name gives way when the
     label is too long."""
+    return points_field_labels(lang, [(name, total, current)], budget, limit)[0]
+
+
+def points_field_labels(lang: str, rows: Sequence[Tuple[str, Optional[int], int]], budget: str,
+                        limit: int = 45) -> List[str]:
+    """One form's field labels, one per (name, total, current), as points_field_label words them; the names give
+    way together, so that two different skills never read the same (limits.apart)."""
     tag = render({"occupation": "tag_occ", "interest": "tag_int", "archetype": "tag_arch", "package": "xp_tag"}[budget],
                  "en" if lang == "both" else lang)
-    tail = f" = {'?' if total is None else total} · {tag} {current}"
-    room = max(1, limit - len(tail))
-    shown = name if len(name) <= room else name[:room - 1] + "…"
-    return (shown + tail)[:limit]
+    tails = [f" = {'?' if total is None else total} · {tag} {current}" for _, total, current in rows]
+    names = limits.apart([name for name, _, _ in rows], [max(1, limit - len(tail)) for tail in tails], separators=())
+    return [limits.fit(name + tail, limit, separators=()) for name, tail in zip(names, tails)]
 
 
 def carry_specializations(conn, keys: Sequence[str], named_specs: Sequence[Tuple[str, str, str]] = ()) -> Pending:

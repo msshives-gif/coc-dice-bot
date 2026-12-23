@@ -5,6 +5,7 @@ import re
 from typing import List, Mapping, Optional, Sequence
 
 from cocbot.campaigns import carried
+from engine.text.limits import fit
 
 VALUE_MAX = 4000                 # characters read from one field
 SHOWN_MAX = 60                   # characters of a typed text quoted back in a note
@@ -113,4 +114,4 @@ def talent_texts(box: str) -> List[str]:
 
 def _short(text: object) -> str:
     s = " ".join(str(text or "").split())
-    return s if len(s) <= SHOWN_MAX else s[: SHOWN_MAX - 1] + "…"
+    return fit(s, SHOWN_MAX, separators=())

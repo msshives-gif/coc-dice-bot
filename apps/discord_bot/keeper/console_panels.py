@@ -12,7 +12,8 @@ from engine.discord.screen_tags import tag
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
-from engine.text.i18n import label, render, trim_lines
+from engine.text import limits
+from engine.text.i18n import label, render
 from cocbot.ui.keeper_text import Screen, WAITING_PAGE, waiting_text
 from engine.text.post_text import split_message
 
@@ -28,7 +29,8 @@ def campaigns(ctx: Ctx) -> Iterator[CampaignService]:
 def to_embed(screen: Screen, color: discord.Color = ROSTER_COLOR) -> discord.Embed:
     e = discord.Embed(title=screen.title, description=screen.description or None, color=color)
     for name, value in screen.fields:
-        e.add_field(name=name[:256], value=trim_lines(value or "—", 1024), inline=False)
+        e.add_field(name=limits.fit(name, limits.FIELD_NAME, separators=()),
+                    value=limits.fit(value or "—", limits.FIELD_VALUE, separators=()), inline=False)
     if screen.footer:
         e.set_footer(text=screen.footer)
     return e
@@ -62,12 +64,13 @@ def with_waiting(screen, view, items, start, rebuild):
     embed.description = body
     # Links count at their full length. Shorten the tail (recent history first)
     # if the detail fields together would put the embed over Discord's limit.
-    excess = len(embed) - 6000
+    excess = len(embed) - limits.EMBED_TOTAL
     for index, field in reversed(list(enumerate(embed.fields))):
         if excess <= 0:
             break
         limit = max(1, len(field.value) - excess)
-        value = trim_lines(field.value, limit, whole="<t:" in field.value)
+        # History (a timestamp a line) keeps whole lines, so a kept line never ends inside its markup.
+        value = limits.fit(field.value, limit, separators=(), lines_only="<t:" in field.value)
         embed.set_field_at(index, name=field.name, value=value, inline=False)
         excess -= len(field.value) - len(value)
     if longest > WAITING_PAGE:

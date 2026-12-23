@@ -41,7 +41,7 @@ from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import choice_count, named_slot, slot_picks, weapon_families
 from cocbot.occupations.choices import ChoicesChanged, load_picks, load_points
 from cocbot.occupations.service import CreationService
-from cocbot.ui.creation_text import choices_text, occupation_label, skill_total_label, slot_text
+from cocbot.ui.creation_text import choices_text, occupation_label, skill_total_labels, slot_text
 from cocbot.ui.skill_picker import OTHER_GROUP, group_label, group_of
 from engine.discord.screen_tags import tag_form
 
@@ -186,13 +186,11 @@ def _part_texts(r, p: Plan, saved: Dict[int, Tuple[str, ...]]) -> Dict[int, dict
     value = creation_display.skill_values(r)
     out: Dict[int, dict] = {}
     for part in p.parts:
-        options = []
-        for k in part.options:
-            if specs.is_family(k):
-                options.append((r.lbl("cf_opt_family", OPTION_MAX, skill=k), k))
-            else:
-                total, base = value(k)
-                options.append((skill_total_label(r.names.get(k, k), total, base, r.lang, OPTION_MAX), k))
+        skills = [k for k in part.options if not specs.is_family(k)]
+        shown = dict(zip(skills, skill_total_labels([(r.names.get(k, k), *value(k)) for k in skills], r.lang,
+                                                    OPTION_MAX)))      # two different skills never read the same
+        options = [(r.lbl("cf_opt_family", OPTION_MAX, skill=k), k) if specs.is_family(k) else (shown[k], k)
+                   for k in part.options]
         mine = saved.get(part.slot, ())
         out[part.slot] = {
             "label": part_label(r, part), "description": part_description(r, part), "options": options,

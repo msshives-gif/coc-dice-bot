@@ -599,6 +599,11 @@ class RecordTests(KeeperAdjustBase):
         waiting = waiting_text(questions.keeper_waiting(self.reader, self.cid), "en")
         self.assertEqual([line.split(" · ")[-1] for line in waiting.splitlines()[1:]],
                          ["<t:1768478280:R>", "<t:1768478340:R>", "<t:1768478400:R>", "—"])
+        # Two names that one cut would make the same stay apart in the list.
+        two = [questions.WaitingQuestion("int", f"Professor Archibald Fitzgerald {who}", None, None, None, None, None)
+               for who in ("Montgomery", "Montague")]
+        shown = [line.split("`")[1] for line in waiting_text(two, "en").splitlines()[1:]]
+        self.assertEqual(len(set(shown)), 2, shown)
 
     def test_history_and_roll_times_render_in_the_readers_zone(self):
         from apps.discord_bot.keeper.console_history import render_history

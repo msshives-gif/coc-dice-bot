@@ -13,7 +13,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
-from engine.discord import limits, replies
+from engine.discord import replies
+from engine.text import limits
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, creation_finished_text, finish_copy_line, render_step
 from apps.discord_bot.creation.choices_views import choice_slots
 from apps.discord_bot.posts.panels import Ctx
@@ -40,7 +41,6 @@ from cocbot.ui.talent_text import talent_display
 from cocbot.export.sheet_import import kind_label, warning_lines
 from cocbot.characters.models import STATUS_DRAFT
 
-DESCRIPTION = limits.DESCRIPTION
 SKILLS_ROOM = 120            # kept for the skills list at least (its field name and "… N more")
 BUTTON_ROWS = (0, 1, 2, 3)   # row 4 is the navigation row
 
@@ -368,7 +368,7 @@ def summary_lines(r: StepContext, check) -> List[str]:
     return lines
 
 
-def list_text(r: StepContext, f: Findings, room: int = DESCRIPTION) -> str:
+def list_text(r: StepContext, f: Findings, room: int = limits.DESCRIPTION) -> str:
     """What stops Finish, then what is worth knowing, then what is optional, in whole lines within room: a list
     cut short ends "… and N more"; the stopping items come first and are given the room first."""
     sections: List[Tuple[str, List[str]]] = []
@@ -508,7 +508,7 @@ def review_step(r: StepContext, confirm: bool = False) -> Tuple[discord.Embed, "
     if r.lang == "en":
         first += " · " + r.t("tr3_skill_key_pulp" if r.inv.is_pulp else "tr3_skill_key")
     # the room: what Discord takes in one embed, less the title, footer, these fields and the skills' least
-    room = min(DESCRIPTION, EMBED_ROOM - len(e) - sum(len(x["name"]) + len(x["value"]) for x in fields)
+    room = min(limits.DESCRIPTION, EMBED_ROOM - len(e) - sum(len(x["name"]) + len(x["value"]) for x in fields)
                - len(first) - SKILLS_ROOM)
     summary = "\n".join(summary_lines(r, check))
     if f.imported is not None:          # Review says the draft was imported

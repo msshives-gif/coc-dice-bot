@@ -10,6 +10,7 @@ from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
+from engine.text.limits import fit
 
 
 @dataclass(frozen=True)
@@ -155,7 +156,7 @@ ECHO_MAX = 60                  # a typed value echoed in a refusal is cut to thi
 def echo(text: object) -> str:
     """A value the player typed, as a refusal repeats it: at most ECHO_MAX characters."""
     s = str(text or "")
-    return s if len(s) <= ECHO_MAX else s[:ECHO_MAX - 1] + "…"
+    return fit(s, ECHO_MAX, separators=())
 
 
 def parse_choice(text: str) -> Tuple[str, str, str]:

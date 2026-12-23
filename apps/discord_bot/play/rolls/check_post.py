@@ -6,7 +6,10 @@ from typing import Optional, Sequence
 
 import discord
 
-from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput, build_check_embed, BAND_LABELS, CHECK_WORDS
+from apps.discord_bot.play.rolls.check_embed import CheckEmbedInput, check_card, BAND_LABELS, CHECK_WORDS, GOLD, LIGHT_GREY
+from engine.discord import cards
+from engine.text import limits
+from engine.table.records import Display, Section
 
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
@@ -74,8 +77,8 @@ def luck_and_talent_display(conn, roll: Roll, push: int = 0):
                                                      room=MAX_COMPONENTS - int(push))
 
 
-def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
-               extra_lines: Sequence[str] = (), buttons: bool = True, show_conditions: bool = True) -> discord.Embed:
+def roll_card(db_path: str, roll: Roll, display_name: str, lang: str,
+              extra_lines: Sequence[str] = (), buttons: bool = True, show_conditions: bool = True) -> Display:
     """The check result, built only from the stored roll and its talent rows (so it looks the same before and
     after Luck). ``extra_lines`` are shown after the talent lines. ``buttons=False``: a message with no talent
     buttons (the Keeper's concealed check), so no line says to press one."""
@@ -148,30 +151,38 @@ def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
         roll_id=roll.id,
         words=check_words(lang),
     )
-    embed = build_check_embed(inp)
+    card = check_card(inp)
+    title, colour, text = card.title, card.colour, "\n".join(card.lines)
     if heading:
-        embed.title = heading.replace("{title}", embed.title)[:256]
-        embed.color = discord.Color.gold()
+        title, colour = heading.replace("{title}", title), GOLD
     if roll.subject_key == "SAN" and not result.passed:
         action = render("rs3_involuntary", lang)
-        if action in embed.description:
-            embed.description = action + "\n" + embed.description.replace("\n" + action, "", 1)
+        if action in text:
+            text = action + "\n" + text.replace("\n" + action, "", 1)
     if result.waiting:
-        embed.title = f"{roll.subject_label} — {render('fx17b2_pending', lang)}"
-        embed.color = discord.Color.gold()
+        title, colour = f"{roll.subject_label} — {render('fx17b2_pending', lang)}", GOLD
+    sections = ()
     if reminder:
-        if len(embed.description) + len(reminder) < 4096:
-            embed.description += "\n" + reminder
+        if len(text) + len(reminder) < limits.DESCRIPTION:
+            text += "\n" + reminder
         else:
-            embed.add_field(name="\u200b", value=reminder, inline=False)
-    if ammo and len(embed.description) + len(ammo) + 1 <= 4096 and len(embed) + len(ammo) < 6000:
-        embed.description = ammo + "\n" + embed.description
-    if result.malfunction:
-        embed.description = "\n".join([*combat, embed.description])
+            sections = (Section(lines=(reminder,)),)
+    above = 0                           # the receipt's lines above the carried ammunition line
+    if result.malfunction:              # a thrown or demolitions dud spends its item: its lines stay above that line
+        text = "\n".join([*combat, text])
+        above = len("\n".join(combat).split("\n")) if combat else 0
     if roll.opposed_by:
-        embed.title = label("po_answered_line", lang, 256, id=roll.opposed_by, skill=roll.subject_label)
-        embed.color = discord.Color.light_grey()
-    return embed
+        title = label("po_answered_line", lang, limits.TITLE, id=roll.opposed_by, skill=roll.subject_label)
+        colour = LIGHT_GREY
+    # The ammunition the attack spent, kept when the post is drawn again (as announcer.Receipt put it the first time).
+    return dataclasses.replace(card, title=title, colour=colour, lines=tuple(text.split("\n")), sections=sections,
+                               receipt=ammo, receipt_at=above)
+
+
+def roll_embed(db_path: str, roll: Roll, display_name: str, lang: str,
+               extra_lines: Sequence[str] = (), buttons: bool = True, show_conditions: bool = True) -> discord.Embed:
+    """The check result as the engine draws it (engine/discord/cards.py), from ``roll_card``."""
+    return cards.draw(roll_card(db_path, roll, display_name, lang, extra_lines, buttons, show_conditions), lang)
 
 
 def check_words(lang: str):

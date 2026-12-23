@@ -18,7 +18,8 @@ from cocbot.characters.collection import touch
 from engine.storage.one_tx import one_tx
 from engine.errors import InvalidState, NotFound
 from cocbot.event_kinds import PULP_RECOVER_LUCK as RECOVERY_EVENT, SAN_OUTSIDE_DAY
-from engine.text.i18n import Msg, localize, render, timestamp_boundary
+from engine.text import limits
+from engine.text.i18n import Msg, localize, render
 
 
 # A zero-HP ruling may still own an MP payment or have set or removed marks.
@@ -443,7 +444,7 @@ class CampaignService(CampaignChanges):
         def cut(text: str) -> str:
             if len(text) <= self.NEWEST_LINE_MAX:
                 return text
-            text = text[:timestamp_boundary(text, self.NEWEST_LINE_MAX - 1)] + "…"
+            text = limits.fit(text, self.NEWEST_LINE_MAX, separators=())
             return text + ("_" if text.count("_") % 2 else "")      # an italic reason cut short is still closed
         if stuck:
             e, _ = stuck[0]

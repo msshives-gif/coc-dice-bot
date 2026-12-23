@@ -13,6 +13,7 @@ from apps.discord_bot.sheet.editor_views import render_panel
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from cocbot.export import sheet_import as si
+from engine.text import limits
 from engine.text.i18n import localize, localized_names, render
 
 log = logging.getLogger(__name__)
@@ -76,16 +77,14 @@ async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRea
         lines.append(render("b16i_done_taken", lang, taken=result.taken_name, name=inv.name))
     if result.marks_note:
         lines.append(localize(result.marks_note, lang))
-    if result.notes:
-        lines.append(render("b16i_done_notes", lang, n=len(result.notes)))
-        lines += [f"- {localize(m, lang, names)}" for m in result.notes[:NOTES_SHOWN]]
-        if len(result.notes) > NOTES_SHOWN:
-            lines.append(render("b16i_more", lang, n=len(result.notes) - NOTES_SHOWN))
+    notes = [f"- {localize(m, lang, names)}" for m in result.notes]
+    if notes:
+        lines.append(render("b16i_done_notes", lang, n=len(notes)))
     if not warnings:
-        lines.append(render("b16i_done_clean", lang))
+        last = render("b16i_done_clean", lang)
     else:               # Review opens once an occupation is chosen; until then the editor lists them
-        lines.append(render("b16i_done_review" if inv.occupation_id else "fx15i_done_editor", lang, n=warnings))
-    text = _fit(lines)
+        last = render("b16i_done_review" if inv.occupation_id else "fx15i_done_editor", lang, n=warnings)
+    text = report_text(lines, notes, lambda n: render("b16i_more", lang, n=n), last)
     try:
         embed, view = render_panel(ctx, inv.id)
     except CharacterError:
@@ -94,13 +93,14 @@ async def finish_import(interaction: discord.Interaction, ctx, read: si.SheetRea
     await interaction.followup.send(text, embed=embed, view=view, ephemeral=True)
 
 
-def _fit(lines: List[str], limit: int = 2000) -> str:
-    """Whole lines within Discord's message limit; the last line (what Review holds) always kept."""
-    last = lines[-1]
-    out: List[str] = []
-    for line in lines[:-1]:
-        if sum(len(x) + 1 for x in out) + len(line) + len(last) + 2 > limit:
-            out.append("…")
-            break
-        out.append(line)
-    return "\n".join([*out, last])[:limit]
+def report_text(head: List[str], notes: List[str], more, last: str, limit: int = limits.MESSAGE) -> str:
+    """The import's message within Discord's limit: the head, as many whole notes as fit (at most NOTES_SHOWN), the
+    count of the rest (``more(n)``) and the last line (what Review holds), the count and the last line always kept.
+    A head too long for even that is fitted by the one rule, the last line still whole."""
+    for shown in range(min(len(notes), NOTES_SHOWN), -1, -1):
+        rest = len(notes) - shown
+        text = "\n".join([*head, *notes[:shown], *([more(rest)] if rest else []), last])
+        if len(text) <= limit:
+            return text
+    tail = "\n".join(filter(None, (more(len(notes)) if notes else "", last)))
+    return "\n".join(filter(None, (limits.fit("\n".join(head), limit - len(tail) - 1), limits.fit(tail, limit))))

@@ -6,7 +6,8 @@ from typing import List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.campaigns.campaign_context import campaign_context_for
-from engine.discord import limits, replies
+from engine.discord import replies
+from engine.text import limits
 from apps.discord_bot.posts.panels import Ctx, service
 from engine.discord.screen_tags import tag
 

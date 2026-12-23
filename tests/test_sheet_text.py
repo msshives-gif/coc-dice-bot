@@ -97,7 +97,8 @@ class ListPaginationRegressionTests(unittest.TestCase):
         return self.svc.list("1", include_archived=True)
 
     def test_every_page_within_limits(self):
-        from cocbot.ui.sheet_text import EMBED_DESCRIPTION_LIMIT, LIST_PAGE_SIZE, build_list_page, selection_summary
+        from cocbot.ui.sheet_text import LIST_PAGE_SIZE, build_list_page, selection_summary
+        from engine.text.limits import DESCRIPTION
         invs = self._many(60)
         summary = selection_summary(invs[0], invs[1], in_guild=True)
         first = build_list_page(invs, invs[0].id, 0, summary)
@@ -105,7 +106,7 @@ class ListPaginationRegressionTests(unittest.TestCase):
         seen = []
         for page in range(first.pages):
             p = build_list_page(invs, invs[0].id, page, summary)
-            self.assertLessEqual(len(p.description), EMBED_DESCRIPTION_LIMIT)
+            self.assertLessEqual(len(p.description), DESCRIPTION)
             self.assertLessEqual(len(p.footer), 2048)
             self.assertLessEqual(p.description.count("`#"), LIST_PAGE_SIZE)
             seen += [i.id for i in invs if f"`#{i.id}`" in p.description]

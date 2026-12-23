@@ -5,6 +5,7 @@ from dataclasses import replace
 from engine.table.contracts import Suggestion
 from engine.table.records import Outcome, Rules, Subject, Viewer
 from engine.text.i18n import Msg
+from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
 from imbot.content import content
@@ -92,7 +93,7 @@ def _choice_label(subject, sheet, value, number=None):
             left = width // 2
             subject = subject[:left] + "…" + subject[-(width - left - 1):]
         if len(sheet) > room - len(subject):
-            sheet = sheet[:room - len(subject) - 1] + "…"
+            sheet = fit(sheet, room - len(subject), separators=())
     return f"{subject} · {sheet}{suffix}"
 
 

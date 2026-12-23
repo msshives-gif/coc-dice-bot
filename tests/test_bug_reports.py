@@ -37,7 +37,8 @@ from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, TABLE, heroe
 
 if HAVE_DISCORD:
     from engine.discord.bot import GameBot, register_commands
-    from engine.discord import help, limits
+    from engine.discord import help
+    from engine.text import limits
     from engine.discord.report import file as report
     from apps.discord_bot.coc_commands import help_page
 

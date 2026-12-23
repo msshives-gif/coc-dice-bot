@@ -256,12 +256,39 @@ class Position:
 
 
 @dataclass(frozen=True)
+class Section:
+    """A part of a card under the description, in order: a heading over its lines (no heading: the lines alone),
+    then its fields side by side. A result with more than one axis gives each axis a section, worded by the game."""
+    heading: str = ""
+    lines: tuple[str, ...] = ()
+    fields: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class Footer:
+    """The footer's parts, as the game words them: who acted and the context (a campaign, its rules).
+    The engine adds the roll's number in the shared wording and joins the parts."""
+    actor: str = ""
+    context: str = ""
+    number: int | None = None
+
+
+@dataclass(frozen=True)
 class Display:
+    """A card, already projected for its viewer: a title and tone (``colour``), the description's ``lines``,
+    full-width ``fields`` and then ``sections``, the footer (finished text or a ``Footer``), an optional ``content``
+    line sent beside the card, and an optional ``receipt`` (what the action changed on a sheet). The receipt goes
+    under the first ``receipt_at`` lines of the description (0: first), when the card has room for it; one that
+    does not fit is left off (engine/discord/cards.py::with_receipt says so to a caller that must deliver it)."""
     title: str
     colour: int
     lines: tuple[str, ...]
     fields: tuple[tuple[str, str], ...]
-    footer: str
+    footer: str | Footer
+    sections: tuple[Section, ...] = ()
+    content: str | None = None
+    receipt: str = ""
+    receipt_at: int = 0
 
 
 @dataclass(frozen=True)

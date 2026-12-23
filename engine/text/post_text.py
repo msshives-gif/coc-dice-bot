@@ -4,13 +4,11 @@ from __future__ import annotations
 import re
 from typing import List, Optional, Sequence
 
-from engine.text.i18n import render, timestamp_boundary
-
-MESSAGE_LIMIT = 2000           # Discord message content
-FIELD_LIMIT = 1024             # embed field value (cannot be split: fits it and counts the rest)
+from engine.text.i18n import render
+from engine.text.limits import MESSAGE, timestamp_boundary
 
 
-def split_message(text: str, limit: int = MESSAGE_LIMIT) -> List[str]:
+def split_message(text: str, limit: int = MESSAGE) -> List[str]:
     """The parts to send for ``text``, each at most ``limit`` characters, split at line ends (a
     single longer line is split inside it). Keep blank lines within a part, but skip parts
     Discord cannot send because they contain only whitespace."""
@@ -46,7 +44,7 @@ def data_lang(lang: str) -> str:
 
 
 def split_groups(head: Sequence[str], groups: Sequence[Sequence[str]], tail: Sequence[str] = (),
-                 limit: int = MESSAGE_LIMIT) -> List[str]:
+                 limit: int = MESSAGE) -> List[str]:
     """Lines in messages of at most ``limit`` characters that break only between groups (one group per
     talent: its heading line, then its part lines), so no message starts with a part line whose heading is in the
     previous one. A group too long for one message is split at its line ends, its heading repeated at the start of

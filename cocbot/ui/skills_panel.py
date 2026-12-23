@@ -16,6 +16,8 @@ from typing import Collection, Iterable, List, Mapping, Optional, Sequence, Tupl
 from cocbot.occupations.rules import SkillRow
 from cocbot.specializations import family_of, short_name
 
+from engine.text.limits import distinct
+
 NAME_WIDTH = 18
 # (on the current form, occupation skill, neither)
 MARKS_TABLE = ("»", "•", " ")          # inside the English code block: one column each in any font
@@ -52,13 +54,17 @@ def panel_rows(check_rows: Sequence[SkillRow], bases: Mapping[str, Optional[int]
     return sorted(rows, key=lambda r: (names.get(r.key, r.key).casefold(), r.key)), unknown
 
 
-def fit_name(key: str, name: str, width: int = NAME_WIDTH) -> str:
-    """A name for the English table's name column: a specialization too long for it first gets its family's
-    short name ("Lang (Mandarin)", "Surv (Arctic)"), and anything still too long is cut with an ellipsis."""
-    family = family_of(key)
-    if len(name) > width and family and "(" in name:
-        name = f"{short_name(family)} {name[name.index('('):]}"
-    return name if len(name) <= width else name[:width - 1] + "…"
+def fit_names(named: Sequence[Tuple[str, str]], width: int = NAME_WIDTH) -> List[str]:
+    """The English table's name column, one per (key, name): a specialization too long for it first gets its
+    family's short name ("Lang (Mandarin)", "Surv (Arctic)"); anything still too long is cut with an ellipsis, over
+    the whole column, so that two different names never read the same (limits.distinct)."""
+    shown = []
+    for key, name in named:
+        family = family_of(key)
+        if len(name) > width and family and "(" in name:
+            name = f"{short_name(family)} {name[name.index('('):]}"
+        shown.append(name)
+    return distinct(shown, width, separators=())
 
 
 def _mark(row: SkillRow, form_keys: Sequence[str], lang: str) -> str:
@@ -74,7 +80,9 @@ def panel_lines(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = 
     """One line per skill. ``form_keys`` are the occupation skills the point forms open now;
     ``credit`` is the occupation's Credit Rating range, shown with that row's name."""
     out: List[str] = []
-    for r in rows:
+    column = fit_names([(r.key, f"Credit ({credit[0]}-{credit[1]})" if credit and r.key == CREDIT_KEY  # type: ignore[index]
+                         else names.get(r.key, r.key)) for r in rows]) if lang == "en" else ()
+    for n, r in enumerate(rows):
         name = names.get(r.key, r.key)
         is_credit = bool(credit) and r.key == CREDIT_KEY
         lost = r.key in unknown                             # no base, so no value either
@@ -83,9 +91,7 @@ def panel_lines(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = 
                    (r.archetype_points if pulp else 0, "a", "Arc", "原"),
                    (r.package_points, "p", "Pkg", "经历"))          # experience package points
         if lang == "en":
-            if is_credit:                                   # in the name column, so the row stays narrow
-                name = f"Credit ({credit[0]}-{credit[1]})"  # type: ignore[index]
-            shown = fit_name(r.key, name)
+            shown = column[n]                               # Credit's range is in the name column, so the row stays narrow
             parts = ""
             if has_points(r):
                 parts = f"  {base}" + "".join(f"+{points}{letter}" for points, letter, _, _ in sources if points)

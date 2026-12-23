@@ -7,7 +7,8 @@ from typing import Optional
 
 import discord
 
-from engine.discord import announcer, delivery, limits, replies
+from engine.discord import announcer, delivery, replies
+from engine.text import limits
 from engine.discord.channels import THREADS, destination, post_channels
 from engine.config import GAME
 from engine.game import resolve

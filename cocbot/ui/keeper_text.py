@@ -16,7 +16,8 @@ from cocbot.campaigns.roster import RosterEntry
 from engine.errors import ValidationError
 from engine.table import console_text
 from engine.text.post_text import escape_markdown
-from engine.text.i18n import Msg, label, render, decode_msgs, localize, timestamp, trim_lines
+from engine.text import limits
+from engine.text.i18n import Msg, label, render, decode_msgs, localize, timestamp
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import keeper_pulp_field, pulp_event_detail, roll_event_detail, rules_pulp_summary
 
@@ -143,12 +144,17 @@ def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0, *,
         return ""
     title = "wl_players" if items[0].player_roll else "wl_title"
     lines = ["**" + render(title, lang, n=len(items)) + "**"]
-    for item in items[start:start + WAITING_PAGE]:
+    page = items[start:start + WAITING_PAGE]
+    # Subjects and names are columns of names: two different ones never read the same once cut.
+    subjects = limits.distinct([" ".join(item.subject.split()).replace("`", "ʼ")
+                                if item.subject and item.kind != "payment" else ""
+                                for item in page], 28, separators=())
+    rows, rooms = [], []
+    for item, subject in zip(page, subjects):
         code = "wl_" + item.kind.replace(".", "_")
         phrase = render("sfa_payment", lang, left=item.subject) if item.kind == "payment" else render(code, lang)
         if item.subject and item.kind != "payment":
-            subject = " ".join(item.subject.split()).replace("`", "ʼ")
-            phrase += " · `" + (subject if len(subject) <= 28 else subject[:27] + "…") + "`"
+            phrase += " · `" + subject + "`"
         age = timestamp(item.asked_at, "R")
         roll = ""
         if item.channel_id and (not item.can_reopen or str(channel_id) != str(item.channel_id)):
@@ -156,11 +162,12 @@ def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0, *,
         if item.roll_id:
             roll += " · " + (render("wl_roll", lang, n=item.roll_id) if item.can_reopen and item.channel_id
                              else f"#{item.roll_id}")
-        name = ""
-        if item.name:
-            clean = " ".join(item.name.split()).replace("`", "ʼ")
-            room = max(4, min(32, 82 - len(phrase + age + roll)))
-            name = "`" + (clean if len(clean) <= room else clean[:room - 1] + "…") + "` · "
+        rows.append((item, phrase, age, roll))
+        rooms.append(max(4, min(32, 82 - len(phrase + age + roll))))
+    names = limits.apart([" ".join(item.name.split()).replace("`", "ʼ") if item.name else "" for item in page], rooms,
+                         separators=())
+    for (item, phrase, age, roll), shown in zip(rows, names):
+        name = "`" + shown + "` · " if item.name else ""
         if item.guild_id and item.channel_id and item.message_id:
             phrase = f"[{phrase}](https://discord.com/channels/{item.guild_id}/{item.channel_id}/{item.message_id})"
         lines.append(f"{name}{phrase} · {age}{roll}")
@@ -181,7 +188,8 @@ def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_co
         lines.append(render("kp_pending", lang, count=pending_count))
     footer = render("kp_footer", lang, cap=skill_cap_msg(rules.skill_cap),
                     role={c: role_name(role, c) for c in ("en", "zh")})
-    return Screen(label("kp_roster_title", lang, 256, name=campaign_name), "\n".join(lines)[:4000], (), footer[:2048])
+    return Screen(label("kp_roster_title", lang, limits.TITLE, name=campaign_name), limits.fit("\n".join(lines), 4000), (),
+                  limits.fit(footer, limits.FOOTER, separators=()))
 
 
 def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
@@ -314,7 +322,7 @@ def history_text(events: Sequence[Event], lang: str, names: Optional[Mapping[int
         line = event_line(ev, lang, names, skills, time_style="R")
         if size + len(line) + 1 > limit:
             if not out:
-                return trim_lines(line, limit)
+                return limits.fit(line, limit, separators=())
             break
         out.append(line)
         size += len(line) + 1
@@ -341,11 +349,12 @@ def detail_screen(entry: RosterEntry, recent: Sequence[Event], lang: str,
     fields = (
         (render("kp_detail_resources", lang), "\n".join(resources + ([day] if day else []))),   # the day
         *([pulp] if pulp is not None else []),
-        (render("kp_detail_conditions", lang), conditions[:1024]),
-        *([(notes[0][:256], notes[1][:1024])] if notes is not None else []),
-        (render("kp_recent", lang), history_text(recent, lang, limit=1024, skills=skills)),
+        (render("kp_detail_conditions", lang), limits.fit(conditions, limits.FIELD_VALUE)),
+        *([(limits.fit(notes[0], limits.FIELD_NAME, separators=()), limits.fit(notes[1], limits.FIELD_VALUE))]
+          if notes is not None else []),
+        (render("kp_recent", lang), history_text(recent, lang, limit=limits.FIELD_VALUE, skills=skills)),
     )
-    return Screen(title[:256], render("kp_detail_player", lang, user=console_text.mention(entry.participant.user_id)), fields)
+    return Screen(limits.fit(title, limits.TITLE, separators=()), render("kp_detail_player", lang, user=console_text.mention(entry.participant.user_id)), fields)
 
 
 def change_lines(changes: Sequence[ResourceChange], lang: str) -> List[str]:

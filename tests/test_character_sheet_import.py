@@ -239,6 +239,8 @@ class ImportTests(unittest.TestCase):
         read = si.read_fields(si.fields_from_pdf(_pdf(fields)))
         self.assertEqual((read.kind, read.name), ("standard", "Rita"))
         self.assertEqual([(l.value, l.ticked) for l in read.lines if l.part == "spot_hidden"], [(45, True)])
+        fields["skill_spot_hidden"] = "x" * 70             # an unreadable value is quoted in the note cut, with a mark
+        self.assertEqual(si.read_fields(fields).unreadable, [("spot hidden", "x" * 59 + "…")])
         for data in (b"not a pdf", _pdf({"some_other_form": "x"})):
             with self.assertRaises(si.ImportRefused):
                 si.read_fields(si.fields_from_pdf(data))
@@ -306,3 +308,13 @@ def _pdf(fields):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+def test_the_import_reply_counts_the_notes_it_could_not_show():
+    from apps.discord_bot.sheet.sheet_import_command import report_text
+    notes = [f"- note {n} " + "Z" * 150 for n in range(16)]
+    text = report_text(["Imported."], notes, lambda n: f"{n} more in Review", "Open Review.")
+    shown = [line for line in text.split("\n") if line.startswith("- note")]
+    assert len(text) <= 2000 and text.endswith(f"\n{16 - len(shown)} more in Review\nOpen Review.")
+    assert all(line in notes for line in shown)                     # whole notes only

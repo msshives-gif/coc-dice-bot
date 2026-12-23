@@ -73,7 +73,7 @@ class PanelTextTests(unittest.TestCase):
             "• Credit (10-40)      25  0+25o",
             "  Dodge               60  40+20i",
             "• Spot Hidden         65  25+30o+10i",
-            "  Operate Heavy Mac…   6  1+5i",
+            "  Operate Heavy…       6  1+5i",           # a name too long for the column: cut at a word
         ])
         self.assertEqual(sp.HEADER, "  SKILL              NOW")
         # no occupation known: the plain name
@@ -82,6 +82,15 @@ class PanelTextTests(unittest.TestCase):
         # standard 7e: no archetype column even if a row carried such points
         self.assertEqual(sp.panel_lines([row("climb", 20, 0, 10, False, 30)], NAMES, "en", False),
                          ["  Climb               60  20+10i"])
+        # Two specializations whose cut names would read the same stay apart, in both English tables.
+        from cocbot.ui.creation_text import rows_table
+        two = {"science__forensic_chemistry": "Science (Forensic Chemistry)",
+               "science__forensic_biology": "Science (Forensic Biology)"}
+        both = [row(key, 1, 0, 30) for key in two]
+        names = [line[2:20] for line in sp.panel_lines(both, two, "en")]
+        self.assertEqual(len(set(names)), 2, names)
+        table = rows_table(both, two, "en").split("\n")[2:4]
+        self.assertEqual(len({line[:20] for line in table}), 2, table)
 
 
     def test_other_languages_use_a_list(self):
@@ -242,8 +251,16 @@ class PanelScreenTests(unittest.TestCase):
         _, view = self.step()
         self.assertEqual(SkillEditModal(view, "climb", False).title, "Climb 60 (base 20)")     # 20 + 10 + 30 archetype
         long = points_field_label("en", "Operate Heavy Machinery (Experimental)", 100, "occupation", 99)
-        self.assertEqual(long, "Operate Heavy Machiner… = 100 · occupation 99")
-        self.assertEqual(len(long), 45)
+        self.assertEqual(long, "Operate Heavy… = 100 · occupation 99")
+        self.assertLessEqual(len(long), 45)                       # within a form label
+        # One form's labels, and one menu's options, keep two different skills apart.
+        from cocbot.ui.creation_text import skill_total_labels
+        from apps.discord_bot.creation.point_forms import points_field_labels
+        pair = ["Science (Forensic Chemistry and Toxicology)", "Science (Forensic Chemistry and Biology)"]
+        labels = points_field_labels("en", [(name, 31, 30) for name in pair], "occupation")
+        self.assertEqual(len(set(labels)), 2, labels)
+        options = skill_total_labels([(name * 2, 31, 1) for name in pair], "en")
+        self.assertEqual(len(set(options)), 2, options)
 
 
     def test_archetype_form_follows_the_mode(self):

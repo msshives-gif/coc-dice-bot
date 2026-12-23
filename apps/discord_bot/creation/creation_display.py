@@ -16,10 +16,10 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import discord
 
-from engine.discord import limits
+from engine.text import limits
 from engine.text.i18n import label, render
 from cocbot.characters.skill_bases import skill_bases
-from cocbot.ui.creation_text import budget_line, skill_total_label
+from cocbot.ui.creation_text import budget_line, skill_total_labels
 from engine.text.post_text import data_lang
 from cocbot.pulp import data as pulp_data
 from cocbot.characters.sheet_values import credit_rating
@@ -133,9 +133,10 @@ def skill_values(r, check=None, extra_bases: Optional[Mapping[str, Optional[int]
 
 def relabel(select, names: Mapping[str, str], value: Callable[[str], Value], lang: str) -> None:
     """A skill menu's options read "Listen 60 (base 20)"; the base is no longer repeated under them."""
-    for option in select.options:
-        total, base = value(option.value)
-        option.label = skill_total_label(names.get(option.value, option.value), total, base, lang)
+    shown = skill_total_labels([(names.get(option.value, option.value), *value(option.value))
+                                for option in select.options], lang)
+    for option, text in zip(select.options, shown):
+        option.label = text
         option.description = None
 
 

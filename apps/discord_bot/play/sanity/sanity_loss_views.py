@@ -10,6 +10,7 @@ from engine.discord.post_views import hold
 from apps.discord_bot.play.sanity.bout_gate import ask_bout, bout_running
 from apps.discord_bot.play.sanity.sanity_reduce_views import ReduceView
 from engine.discord import announcer, replies
+from engine.text import limits
 from apps.discord_bot.posts.questions import QuestionModal
 
 from cocbot.campaigns import sanity_loss as SL
@@ -122,7 +123,7 @@ class SanityLossModal(QuestionModal):
         # the campaign are its placeholder, and the post names them on a typo-looking near match.
         hint = ", ".join(known) if known else label("in_field_creature_hint", lang, 100)
         self.creature = self.add_text(label("in_field_creature", lang, 45), max_length=MAX_CREATURE_TEXT,
-                                      placeholder=hint if len(hint) <= 100 else hint[:99] + "…")
+                                      placeholder=limits.fit(hint, limits.FORM_HINT))
         with get_conn(db_path) as conn:
             roll = SL._roll(conn, roll_id)
         if roll:

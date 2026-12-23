@@ -11,6 +11,7 @@ from typing import List, Mapping, Optional, Sequence, Tuple
 from cocbot.characters.models import STATUS_ARCHIVED, STATUS_DRAFT, Investigator
 from cocbot.mechanics.derived import CHARACTERISTICS
 from engine.text.i18n import render
+from engine.text.limits import DESCRIPTION, fit
 
 # "Ready" means the basic sheet is filled in (characteristics + Luck), not that
 # full CoC 7e creation (occupation, skill points, age) was checked.
@@ -200,8 +201,7 @@ def _chunks(lines: Sequence[str], limit: int) -> List[str]:
     return out or [""]
 
 
-# Discord embed limits: description 4096 chars, footer 2048. Pages stay far below.
-EMBED_DESCRIPTION_LIMIT = 4096
+# Discord's embed limits (engine/text/limits.py): pages stay far below them.
 LIST_PAGE_SIZE = 10
 _OCCUPATION_MAX = 40
 
@@ -219,7 +219,7 @@ def _list_line(inv: Investigator, active_id: Optional[int]) -> str:
     occ = ""
     if inv.occupation:
         o = inv.occupation
-        occ = " — " + (o if len(o) <= _OCCUPATION_MAX else o[: _OCCUPATION_MAX - 1] + "…")
+        occ = " — " + fit(o, _OCCUPATION_MAX, separators=())
     return f"{star}**{inv.name}**{occ}  `#{inv.id}` · {status_badge(inv)}"
 
 
@@ -263,8 +263,7 @@ def build_list_page(
     body = "\n".join(_list_line(i, active_id) for i in chunk) if invs else \
         "You have no investigators yet. Create one with `/character create`."
     description = f"{summary}\n\n{body}" if summary else body
-    if len(description) > EMBED_DESCRIPTION_LIMIT:  # defensive; unreachable with page_size 10
-        description = description[: EMBED_DESCRIPTION_LIMIT - 1] + "…"
+    description = fit(description, DESCRIPTION)  # defensive; unreachable with page_size 10
     footer = f"Page {page + 1}/{pages} · {len(invs)} investigator(s)" if invs else ""
     return ListPage(description=description, footer=footer, page=page, pages=pages)
 

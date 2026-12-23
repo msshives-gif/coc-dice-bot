@@ -18,6 +18,7 @@ from apps.discord_bot.keeper.party_prompts import (
 from engine.discord import announcer, delivery, replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, PANEL_TIMEOUT
 from engine.discord.screen_tags import tag, tag_form
+from engine.text import limits
 
 from cocbot.campaigns.party import Readout, Row, parse_award, readout
 from cocbot.campaigns.sanity_loss import MAX_LOSS_TEXT, parse_loss
@@ -31,7 +32,6 @@ from engine.text.i18n import Msg, label, localize, render
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 from engine.table import audience
 
-TEXT_MAX = 2000
 DIFFICULTIES = ("regular", "hard", "extreme")
 log = logging.getLogger(__name__)
 
@@ -134,13 +134,13 @@ def readout_text(ro: Readout, lang: str) -> str:
     tail = "\n".join(help_lines)
     body, kept = [head], 0
     for line in lines:                       # the list is cut, never the help: what was left out is said
-        if len("\n".join(body + [line])) + len(tail) + 80 > TEXT_MAX:
+        if len("\n".join(body + [line])) + len(tail) + 80 > limits.MESSAGE:
             break
         body.append(line)
         kept += 1
     if kept < len(lines):
         body.append(render("b15r_cut", lang, n=len(lines) - kept))
-    return "\n".join(body + [tail])[:TEXT_MAX]
+    return limits.fit("\n".join(body + [tail]), limits.MESSAGE)
 
 
 async def party_command(bot, db_path: str, interaction: discord.Interaction, what: str) -> None:
@@ -178,7 +178,7 @@ class LossModal(announcer.Modal):
         hint = ", ".join(known) if known else label("in_field_creature_hint", lang, 100)
         self.creature = self.add_text(label("in_field_creature", lang, 45), max_length=MAX_CREATURE_TEXT,
                                       default=panel.creature or None,
-                                      placeholder=hint if len(hint) <= 100 else hint[:99] + "…")
+                                      placeholder=limits.fit(hint, limits.FORM_HINT))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         lang = self.panel.ctx.lang

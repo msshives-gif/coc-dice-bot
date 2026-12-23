@@ -22,7 +22,8 @@ import discord
 from cocbot.campaigns import questions as store
 from cocbot.rolls.check_run import CheckArgs
 from engine.storage.connection import get_conn
-from engine.text.i18n import age_seconds, localize, render, trim_lines
+from engine.text import limits
+from engine.text.i18n import age_seconds, localize, render
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.combat_luck import on_a_post
 from cocbot.rolls.service import RollService
@@ -243,7 +244,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             return found[0]
         if found:
             try:
-                return Offers(found), trim_lines("\n".join(prompt for _, prompt in found if prompt), 1600)
+                return Offers(found), limits.fit("\n".join(prompt for _, prompt in found if prompt), 1600, separators=())
             except ValueError:  # Discord limits a post to five component rows.
                 return Pages(found, lang), found[0][1]
     return None, None

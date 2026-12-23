@@ -32,6 +32,14 @@ class WeaponDamagePostsTests(rs.KeeperAdjustBase):
         self.assertIn("1D6 [3] + DB 1D4 [2] = **5**", play.text_of(post.response.calls[0]))
         with self.conn() as c:      # the damage stays the player's
             self.assertEqual(c.execute("SELECT user_id FROM combat_damage").fetchone()[0], str(ALICE))
+        # The Apply chooser's armour line keeps both languages, the name shortened in each.
+        from apps.discord_bot.play.combat.apply_views import _armour_option
+        both = _armour_option("Alexandra Josephine Montgomery", 2, "both")
+        self.assertEqual(both, "Alexandra Josephine…: own armour 2 also comes off\n"     # a whole word (fit)
+                               "Alexandra Josephine…：自身护甲 2 也会减去")
+        from apps.discord_bot.play.combat.apply_views import _armour_options          # two in one menu stay apart
+        pair = _armour_options([("Professor Archibald Montgomery", 2), ("Professor Archibald Montague", 2)], "both")
+        self.assertEqual(len(set(pair)), 2, pair)
 
     def test_a_hit_whose_line_is_reverted_can_be_applied_again_from_its_post(self):
         from cocbot.campaigns.service import CampaignService

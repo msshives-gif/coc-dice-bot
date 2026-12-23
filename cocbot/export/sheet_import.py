@@ -18,6 +18,7 @@ from engine.errors import InvalidState
 from cocbot.export import sheet_pdf as sp
 from cocbot.catalogue import CATALOG
 from engine.text.i18n import Msg, decode_msgs, encode_msgs, render, label, localize, localized_names
+from engine.text.limits import fit
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
 from engine.storage.one_tx import one_tx
 from cocbot.pulp import data as pulp_data
@@ -170,7 +171,7 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
             return None
         m = re.fullmatch(r"([+-]?\d{1,4})\s*%?", raw)
         if m is None:
-            r.unreadable.append((place(name), raw[:SHOWN_MAX]))
+            r.unreadable.append((place(name), fit(raw, SHOWN_MAX, separators=())))   # quoted in a note
             return None
         return int(m.group(1))
 
@@ -277,7 +278,7 @@ def _strip_bot_lines(r: SheetRead, story: str) -> str:
             r.story_marks.append(text)          # Only check boxes set marks. Keep the prose for the Keeper.
             continue
         if text.startswith(_prefix("sw_k_pdf_package")):
-            r.package = text[len(_prefix("sw_k_pdf_package")):].split(".", 1)[0].strip()[:SHOWN_MAX]
+            r.package = fit(text[len(_prefix("sw_k_pdf_package")):].split(".", 1)[0].strip(), SHOWN_MAX, separators=())
             continue
         keep.append(text)
     return "\n\n".join(keep)
@@ -322,7 +323,7 @@ def import_sheet(conn: sqlite3.Connection, actor_id: object, read: SheetRead) ->
 
 def _short_to(text: object, n: int) -> str:
     s = " ".join(str(text or "").split())
-    return s if len(s) <= n else s[: n - 1] + "…"
+    return fit(s, n, separators=())
 
 
 def record_text(rec: Mapping[str, object]) -> str:

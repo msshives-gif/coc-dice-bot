@@ -16,10 +16,11 @@ from typing import Callable, Literal
 import discord
 
 from engine.config import GAME
-from engine.discord import limits, replies
+from engine.discord import replies
 from engine.game import resolve
 from engine.storage.connection import get_conn
 from engine.table import audience
+from engine.text import limits
 from engine.text.i18n import LANG_NAMES, render
 from engine.text.preferences import get_language, language_from_locale
 

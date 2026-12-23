@@ -12,7 +12,8 @@ from apps.discord_bot.creation.point_forms import (
 )
 from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_status
 from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
-from engine.discord import announcer, limits, replies
+from engine.discord import announcer, replies
+from engine.text import limits
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from engine.discord.screen_tags import tag_form
 from cocbot import specializations as specs
@@ -120,7 +121,8 @@ def allocation_step(r: StepContext, page: int = 0, mode: Optional[str] = None, p
         from apps.discord_bot.creation.archetype_points_views import archetype_points_screen
         if naming:
             e = base_embed(r, "allocation")
-            e.description = (creation_display.balance(r, check) + "\n\n" + "\n".join(spec_lines(r, naming, "spec_intro_arch")))[:4096]
+            e.description = limits.fit(creation_display.balance(r, check) + "\n\n"
+                                       + "\n".join(spec_lines(r, naming, "spec_intro_arch")), limits.DESCRIPTION)
             return e, ArchetypeSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), apage, page, mode, named,
                                         named_specs)
         return archetype_points_screen(r, check, apage, page, mode, named=named, focus=focus, named_specs=named_specs)
@@ -128,8 +130,8 @@ def allocation_step(r: StepContext, page: int = 0, mode: Optional[str] = None, p
     if picking and naming:                    # a family's own skill picked for interest points: name it
         e = base_embed(r, "allocation")
         # Include the Credit Rating range in the balance.
-        e.description = (creation_display.balance(r, check) + "\n\n"
-                         + "\n".join(spec_lines(r, naming, "spec_intro_interest")))[:4096]
+        e.description = limits.fit(creation_display.balance(r, check) + "\n\n"
+                                   + "\n".join(spec_lines(r, naming, "spec_intro_interest")), limits.DESCRIPTION)
         return e, InterestSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), page, mode, left,
                                    load_points(r.svc.conn, r.inv.id), r.names, origin, last,
                                    {"category": category, "query": query, "ppage": ppage, "named_specs": named_specs})
@@ -155,8 +157,8 @@ def _interest_picker_step(r: StepContext, check, mode: str, page: int, category:
     points = load_points(r.svc.conn, r.inv.id)
     e = base_embed(r, "allocation")
     status = picker_status(r, pp)
-    e.description = (r.t("interest_pick_header") + "\n" + creation_display.balance(r, check)
-                     + (f"\n\n{status}" if status else ""))[:4096]
+    e.description = limits.fit(r.t("interest_pick_header") + "\n" + creation_display.balance(r, check)
+                               + (f"\n\n{status}" if status else ""), limits.DESCRIPTION)
     extra = {k: f"+{points[k][1]}" for k in pp.keys if points.get(k, (0, 0))[1]}
     return e, InterestPickerView(r.ctx, r.inv.id, pp, r.names, skill_bases(r.svc.conn, r.inv), extra, page, mode,
                                  (check.occupation_remaining, check.interest_remaining), points, origin, last,
@@ -261,7 +263,7 @@ def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Opti
         selected = None
         confirm_remove = False
     e = base_embed(r, "allocation")
-    e.description = creation_display.balance(r, check)[:4096]
+    e.description = limits.fit(creation_display.balance(r, check), limits.DESCRIPTION)
     bases = skill_bases(r.svc.conn, r.inv)
 
     def value(row) -> object:               # "?" when the base cannot be worked out, as on the skills list
@@ -273,7 +275,7 @@ def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Opti
     windows = limits.pages(rows, limits.OPTIONS, measure=lambda row: len(line(row)) + 3, limit=limits.FIELD_VALUE)
     ipage = limits.page_of(windows, by_key[selected]) if selected else min(max(0, ipage), len(windows) - 1)
     listing = [("👉 " if row.key == selected else "• ") + line(row) for row in windows[ipage]] or [r.t("interest_none")]
-    e.add_field(name=r.t("interest_screen_field")[:256], value=limits.fit("\n".join(listing), limits.FIELD_VALUE),
+    e.add_field(name=limits.fit(r.t("interest_screen_field"), limits.FIELD_NAME, separators=()), value=limits.fit("\n".join(listing), limits.FIELD_VALUE),
                 inline=False)
     if selected:
         row = by_key[selected]
@@ -282,9 +284,10 @@ def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Opti
         if confirm_remove:
             text += "\n" + r.t("interest_remove_confirm", skill=r.names.get(selected, selected),
                                 points=row.interest_points)
-        e.add_field(name="🎯", value=text[:1024], inline=False)
+        e.add_field(name="🎯", value=limits.fit(text, limits.FIELD_VALUE), inline=False)
     how = r.t("alloc_how_set" if mode == MODE_SET else "alloc_how_add")
-    e.add_field(name=r.t("alloc_how_field")[:256], value=how[:1024], inline=False)
+    e.add_field(name=limits.fit(r.t("alloc_how_field"), limits.FIELD_NAME, separators=()),
+                value=limits.fit(how, limits.FIELD_VALUE), inline=False)
     points = load_points(r.svc.conn, r.inv.id)
     keys = [row.key for row in windows[ipage]]
     carry = carry_specializations(r.svc.conn, [*keys, *[k for k in (selected, last) if k]], named_specs)   # Edit again
@@ -316,7 +319,8 @@ class InterestScreenView(StepView):
             suffix = render("picker_page_suffix", lang, p=ipage + 1, pages=ipages) if ipages > 1 else ""
             self.skill_select = discord.ui.Select(
                 placeholder=label("interest_pick_ph", lang, limits.PLACEHOLDER - len(suffix)) + suffix, row=0,
-                options=[discord.SelectOption(label=names.get(k, k)[:100], value=k, default=k == selected,
+                options=[discord.SelectOption(label=limits.fit(names.get(k, k), limits.OPTION_TEXT, separators=()), value=k,
+                                              default=k == selected,
                                               description=f"+{points.get(k, (0, 0))[1]}") for k in keys])
             self.skill_select.callback = self._on_select  # type: ignore[assignment]
             self.add_item(self.skill_select)

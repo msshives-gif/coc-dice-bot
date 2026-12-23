@@ -29,12 +29,15 @@ before loading its content. `engine/storage/requests.py` owns the request and co
 adds navigation to control IDs. The creation details come from
 `apps/discord_bot/creation/creation_views.py::tag_step`.
 
-`engine/discord/limits.py` is where Discord's numbers are named (rows, options, label and field lengths),
-with `fit` (text cut at a whole line or list entry when that keeps at least half the room, else at a whole
-word, never inside a number; a caller passes the separators its text uses, none for names and prose),
-`distinct` (labels that stay different once fitted), `pages` (every item on some page, by count and length)
-and `preflight` (a serialized message or form checked against every limit; the tests'
-`tests/fakes.py::check_controls` runs it on every reply, edit and form the fakes see).
+`engine/text/limits.py` is where Discord's numbers are named (rows, options, label and field lengths),
+with `fit` (text cut at a whole line, else a list entry, else a whole word, when that keeps at least half the
+room, else at the limit, never inside a number or a timestamp, mention or custom emoji, and only the mark when
+nothing fits; a caller passes the separators its text uses, none for names and prose, and `lines_only` for a
+text whose lines must stay whole), `distinct` and `apart` (a column or menu of names that stay different once fitted; `apart` when each name has its own room) and `pages` (every item on
+some page, by count and length). It has no Discord objects, so a game's rules side uses it too; every text cut
+in both games goes through `fit`. `engine/discord/limits.py::preflight` checks a serialized message or form
+against every limit; the tests' `tests/fakes.py::check_controls` runs it on every reply, edit and form the fakes
+see.
 `engine/discord/bot.py::GameBot` handles startup and dispatch. In the same package,
 `engine/discord/channels.py` selects a channel and `engine/discord/replies.py` sends
 private replies. `engine/discord/announcer.py` wraps commands, views and forms in a
@@ -368,6 +371,17 @@ use `label=value` entries with the displayed labels. Put each on its own line
 or separate entries with a comma before the next label. The form matches
 the longest complete label or choice first, including punctuation. The game validates
 the selections. Set `Offer.number` to request a number before acting.
+
+A roll's card is the game's `engine/table/records.py::Display`: a title and tone, the description's lines,
+full-width fields, then ordered sections (a heading over lines, then fields side by side, one section per axis of a
+result), a footer of the game's parts (who acted, the context) to which the engine adds the roll's number in the
+shared wording (`roll_footer`), an optional content line and an optional receipt (what the action changed on a
+sheet, put under the first `receipt_at` lines when the card has room). `engine/discord/cards.py::draw` is the one
+renderer: the second game's `show_result` and the first game's ordinary check
+(`apps/discord_bot/play/rolls/check_post.py::roll_card`) both go through it, and
+`engine/discord/announcer.py::Receipt.attach` uses its receipt rule. It fits each text and then the description to
+the card's 6,000 characters, never drops the roll's number or a field, and refuses (in `cards.check`, so a game's
+tests fail) a card of more than 25 fields; a card is one embed and is never paged.
 
 `engine/discord/roll_posts.py` passes an anonymous viewer to the public
 formatter. Each public message has its own roller's channel-safe labels. An

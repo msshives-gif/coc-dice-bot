@@ -4,7 +4,8 @@ from __future__ import annotations
 from typing import List, Optional, Sequence, Tuple
 
 from cocbot.rolls.outcome import outcome
-from engine.text.i18n import Msg, render, timestamp, trim_lines
+from engine.text import limits
+from engine.text.i18n import Msg, render, timestamp
 from cocbot.rulesets import PULP
 from cocbot.ui.luck_text import luck_prompt_lines
 from cocbot.ui.talent_text import tag, talent_display
@@ -231,4 +232,5 @@ def detail_fields(roll: Roll, events: Sequence[RollEvent], status: Optional[Luck
         code = "rolls_luck_available" if status.eligible else status.reason      # each language its own
         state = {c: render(code, c) for c in ("en", "zh")}
         fields.append(("🍀", render("rolls_luck_status", lang, status=state)))
-    return [(n[:256], trim_lines(v, 1024)) for n, v in fields]
+    return [(limits.fit(n, limits.FIELD_NAME, separators=()), limits.fit(v, limits.FIELD_VALUE, separators=()))
+            for n, v in fields]

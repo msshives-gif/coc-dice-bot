@@ -11,7 +11,8 @@ from engine.text.i18n import Msg, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.rulesets import PULP
-from engine.text.post_text import FIELD_LIMIT, data_lang
+from engine.text.limits import FIELD_VALUE
+from engine.text.post_text import data_lang
 from cocbot.ui.talent_text import _both, part_name, tag, talent_display
 
 REFERENCE_TOPICS = ("luck", "healing", "dying", "combat", "psychic", "casting", "dual_wielding", "mooks", "cash",
@@ -68,7 +69,7 @@ def rules_pulp_summary(rules: CampaignRules, lang: str) -> str:
         halve=on if rules.pulp_halve_san else off, fumble=fumble))
 
 
-def keeper_pulp_field(inv: Investigator, lang: str, limit: int = FIELD_LIMIT) -> Optional[Tuple[str, str]]:
+def keeper_pulp_field(inv: Investigator, lang: str, limit: int = FIELD_VALUE) -> Optional[Tuple[str, str]]:
     """Keeper Console detail: a Pulp hero's archetype and talents (None for standard 7e). The lines
     carrying English-only data (archetype and talent names) are shown once, in English, in bilingual
     mode (``data_lang``), and the value is built to fit ``limit`` (an embed field cannot be split): the

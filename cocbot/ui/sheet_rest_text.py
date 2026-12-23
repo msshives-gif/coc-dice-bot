@@ -11,9 +11,8 @@ from typing import List, Mapping, Sequence, Tuple
 from cocbot.characters.models import Investigator
 from cocbot.characters.sheet_values import BACKSTORY_KEYS, SheetRest, Weapon, money_for
 from engine.text.i18n import label, render
+from engine.text.limits import EMBED_TOTAL, FIELD_VALUE
 
-EMBED_TOTAL = 6000
-FIELD_MAX = 1024
 WEAPONS_ON_SHEET = 3
 
 Field = Tuple[str, str]
@@ -57,7 +56,7 @@ def _chunked(title: str, more_title: str, lines: Sequence[str]) -> List[Field]:
     part: List[str] = []
     size = 0
     for line in lines:
-        if part and size + len(line) + 1 > FIELD_MAX:
+        if part and size + len(line) + 1 > FIELD_VALUE:
             fields.append((more_title if fields else title, "\n".join(part)))
             part, size = [], 0
         part.append(line)

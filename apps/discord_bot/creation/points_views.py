@@ -20,6 +20,7 @@ from apps.discord_bot.creation.points_box import (
 from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from engine.discord.screen_tags import tag, tag_form
+from engine.text import limits
 
 from cocbot import specializations as specs
 from cocbot.campaigns import modern
@@ -32,7 +33,6 @@ from cocbot.occupations.choices import ChoicesChanged, all_skill_keys
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.pulp import quick_skills
 
-MESSAGE = 2000                      # Discord's longest message
 PREVIEW_FIELDS = 6                  # fields a preview may run on into after its description
 
 
@@ -86,7 +86,7 @@ def preview_text(r: StepContext, outcome: Outcome, unread: Sequence[Tuple[int, s
                      + "\n".join(f"❌ {localize(e, r.lang, nbl)}" for e in outcome.errors))
     if unread:
         parts.append(r.t("pts_unread_head") + "\n" + "\n".join(
-            "⚠️ " + r.t("pts_unread_line", n=n, text=text[:80], reason=localize(why, r.lang, nbl))
+            "⚠️ " + r.t("pts_unread_line", n=n, text=limits.fit(text, 80, separators=()), reason=localize(why, r.lang, nbl))
             for n, text, why in unread))
     ready = bool(outcome.changes) and not outcome.errors and not unread
     if ready:
@@ -127,15 +127,15 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
         head = balance(r, svc.check_for(inv))
         if head:
             head += "\n\n"
-        more = r.t("sp_continued")[:256]
-        limits = (4096 - len(head),) + (1024,) * PREVIEW_FIELDS
+        more = limits.fit(r.t("sp_continued"), limits.FIELD_NAME, separators=())
+        rooms = (limits.DESCRIPTION - len(head),) + (limits.FIELD_VALUE,) * PREVIEW_FIELDS
         room = EMBED_ROOM - len(e) - len(head) - PREVIEW_FIELDS * len(more)
-        blocks, left = fit(body.split("\n"), limits, room)
+        blocks, left = fit(body.split("\n"), rooms, room)
         if left:        # every change, refusal and unread line Save depends on is shown, or Save is off
             ready = False
             body = r.t("pts_too_long") + "\n\n" + body
-            blocks, _ = fit(body.split("\n"), limits, room, render("pts_more", r.lang, n="{n}"))
-        e.description = (head + blocks[0])[:4096]
+            blocks, _ = fit(body.split("\n"), rooms, room, render("pts_more", r.lang, n="{n}"))
+        e.description = limits.fit(head + blocks[0], limits.DESCRIPTION)
         for extra in blocks[1:]:
             e.add_field(name=more, value=extra, inline=False)
         view = PointsPreviewView(ctx, investigator_id, pool, text, outcome, reading, ready, source)
@@ -224,10 +224,10 @@ def receipt(ctx: Ctx, investigator_id: int, outcome: Outcome, names: Dict[str, s
     head = render("pts_saved", ctx.lang)
     if standalone:  # /character allocate removes the preview, including its investigator name.
         head = f"**{inv.name}** · " + head
-    room = MESSAGE - len(head) - len(block) - 2
+    room = limits.MESSAGE - len(head) - len(block) - 2
     shown, _ = fit(change_lines(ctx.lang, names, outcome.changes), (room,), room,
                    render("pts_more", ctx.lang, n="{n}"))
-    return "\n".join(x for x in (head, *shown, block) if x)[:MESSAGE]
+    return limits.fit("\n".join(x for x in (head, *shown, block) if x), limits.MESSAGE)
 
 
 _KEEP = object()
@@ -348,10 +348,10 @@ def overview_lines(r: StepContext, check, occ, full: bool) -> List[str]:
     return lines
 
 
-def _pack(lines: Sequence[str], limits: Sequence[int], total: int, more: str) -> List[str]:
+def _pack(lines: Sequence[str], rooms: Sequence[int], total: int, more: str) -> List[str]:
     """Lines in order into blocks within limits (one block each) and total together; what does not fit is
     counted at the end ("… N more"), never dropped silently."""
-    return fit(lines, limits, total, more)[0] or ["—"]
+    return fit(lines, rooms, total, more)[0] or ["—"]
 
 
 def overview(r: StepContext, check) -> Tuple[discord.Embed, "AllocationStepView"]:
@@ -364,7 +364,8 @@ def overview(r: StepContext, check) -> Tuple[discord.Embed, "AllocationStepView"
     common = (r.t("ha_alloc_how_common_cap", cap=cap.value, campaign=cap.campaign)
               if cap is not None and (pulp or cap.value < 99)
               else r.t("alloc_how_common_pulp" if pulp else "alloc_how_common"))
-    e.add_field(name=r.t("alloc_how_field")[:256], value=(r.t("pts_how") + "\n" + common)[:1024], inline=False)
+    e.add_field(name=limits.fit(r.t("alloc_how_field"), limits.FIELD_NAME, separators=()),
+                value=limits.fit(r.t("pts_how") + "\n" + common, limits.FIELD_VALUE), inline=False)
     if getattr(check, "quick", None) is not None:      # the quick-fire skill step
         m = quick_skills.method(r.inv)      # the draft's book's numbers
         how = [r.t("b15c_how_text", array=m.array, **m.params())]
@@ -376,10 +377,12 @@ def overview(r: StepContext, check) -> Tuple[discord.Embed, "AllocationStepView"
         how += [r.t("fx17a3_high", skill=r.names.get(row.key, row.key), base=row.base)
                 for row in check.rows if row.key in check.quick.high_bases]
         how += [localize(w, r.lang, r.nbl) for w in check.warnings if getattr(w, "code", None) == "fx17a3_move"]
-        e.add_field(name=r.t("b15c_how_field")[:256], inline=False, value="\n".join(how)[:1024])
+        e.add_field(name=limits.fit(r.t("b15c_how_field"), limits.FIELD_NAME, separators=()), inline=False,
+                    value=limits.fit("\n".join(how), limits.FIELD_VALUE))
     switch = getattr(check, "quick", None) is None and quick_skills.array(r.inv)    # points held keep the budgets
     if switch:
-        e.add_field(name=r.t("fx15c_switch_field")[:256], inline=False, value=r.t("fx15c_switch_text", **quick_skills.method(r.inv).params())[:1024])
+        e.add_field(name=limits.fit(r.t("fx15c_switch_field"), limits.FIELD_NAME, separators=()), inline=False,
+                    value=limits.fit(r.t("fx15c_switch_text", **quick_skills.method(r.inv).params()), limits.FIELD_VALUE))
     alts = alternative_stats(occ) if getattr(check, "quick", None) is None else ()    # no formula to choose
     stat_options = []
     if alts:
@@ -392,17 +395,18 @@ def overview(r: StepContext, check) -> Tuple[discord.Embed, "AllocationStepView"
             if s == suggested:
                 text += render("stat_suggested", r.lang if r.lang != "both" else "en")
             stat_options.append((s, text, s == (chosen or suggested)))
-        e.add_field(name=r.t("formula_field")[:256], value=(
+        e.add_field(name=limits.fit(r.t("formula_field"), limits.FIELD_NAME, separators=()), value=limits.fit(
             r.t("formula_choose", formula=occ.formula_text())
-            + (r.t("formula_chosen", stat=chosen) if chosen else r.t("formula_suggested", stat=suggested)))[:1024],
-            inline=False)
+            + (r.t("formula_chosen", stat=chosen) if chosen else r.t("formula_suggested", stat=suggested)),
+            limits.FIELD_VALUE), inline=False)
     budgets = balance(r, check)
     full = show_all_skills(r.ctx)
-    more = r.t("sp_continued")[:256]
-    blocks = _pack(overview_lines(r, check, occ, full), (4096 - len(budgets) - 2,) + (1024,) * PANEL_FIELDS,
+    more = limits.fit(r.t("sp_continued"), limits.FIELD_NAME, separators=())
+    blocks = _pack(overview_lines(r, check, occ, full),
+                   (limits.DESCRIPTION - len(budgets) - 2,) + (limits.FIELD_VALUE,) * PANEL_FIELDS,
                    EMBED_ROOM - len(e) - len(budgets) - 2 - PANEL_FIELDS * len(more),
                    render("pts_more", r.lang, n="{n}"))
-    e.description = (budgets + "\n\n" + blocks[0])[:4096]
+    e.description = limits.fit(budgets + "\n\n" + blocks[0], limits.DESCRIPTION)
     for n, extra in enumerate(blocks[1:]):
         e.insert_field_at(n, name=more, value=extra, inline=False)
     editable = occupation_rows(check) + [row for row in interest_rows(r, check) if not row.is_occupation_skill]
@@ -481,7 +485,7 @@ class AllocationStepView(StepView):
             self.add_item(review)
         if stat_options:
             sel = discord.ui.Select(placeholder=label("stat_placeholder", lang, 150), row=2, options=[
-                discord.SelectOption(label=text[:100], value=stat, default=default)
+                discord.SelectOption(label=limits.fit(text, limits.OPTION_TEXT, separators=()), value=stat, default=default)
                 for stat, text, default in stat_options])
             sel.callback = self._on_stat  # type: ignore[assignment]
             self.stat_select = sel
@@ -495,7 +499,8 @@ class AllocationStepView(StepView):
                 total = "?" if key in self.unknown else (base or 0) + o + i + a + p
                 code = ("edit_one_desc_pulp" if pulp else "edit_one_desc") + ("_xp" if p else "")
                 text = label(code, lang, 100, occ=o, interest=i, arch=a, pkg=p, total=total)
-                opts.append(discord.SelectOption(label=names.get(key, key)[:100], value=key, description=text))
+                opts.append(discord.SelectOption(label=limits.fit(names.get(key, key), limits.OPTION_TEXT, separators=()), value=key,
+                                                 description=text))
             self.edit_select = discord.ui.Select(placeholder=label("edit_one_ph", lang, 150), row=3, options=opts)
             self.edit_select.callback = self._on_edit_one  # type: ignore[assignment]
             self.add_item(self.edit_select)

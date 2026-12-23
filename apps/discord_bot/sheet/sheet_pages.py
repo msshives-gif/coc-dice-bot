@@ -11,7 +11,8 @@ from engine.discord.screen_tags import tag
 
 from typing import Callable, Dict, List, Optional, Tuple
 
-from engine.discord import announcer, limits, replies
+from engine.discord import announcer, replies
+from engine.text import limits
 import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedModal, OwnedView
@@ -57,8 +58,9 @@ def _add_fitting(embed: discord.Embed, fields, lang: str, *, note_key="b1_more_p
         omitted = True
     for name, value in fields:
         value = value or "—"
-        if len(name) > 256 or len(value) > txt.FIELD_MAX:
-            name, value = name[:limits.FIELD_NAME], limits.fit(value, txt.FIELD_MAX, mark="")
+        if len(name) > limits.FIELD_NAME or len(value) > limits.FIELD_VALUE:
+            name = limits.fit(name, limits.FIELD_NAME, separators=())
+            value = limits.fit(value, limits.FIELD_VALUE, mark="") or "—"     # a field is never empty
             omitted = True
         if len(embed.fields) == 25 or not txt.fits(len(embed), (name, value)):
             omitted = True

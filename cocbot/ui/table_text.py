@@ -6,7 +6,8 @@ from typing import List, Optional, Sequence, Tuple
 from engine.text.i18n import render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from engine.text.post_text import MESSAGE_LIMIT, data_lang, split_groups
+from engine.text.limits import MESSAGE
+from engine.text.post_text import data_lang, split_groups
 from cocbot.ui.talent_text import part_list_lines, talent_display
 
 # /pulp table choices (3.1-3.3, 4.3, 1.8).
@@ -119,6 +120,6 @@ def random_talents_text(rolled, lang: str, wanted: Optional[int] = None, campaig
 
 
 def random_talents_messages(rolled, lang: str, wanted: Optional[int] = None, campaign: bool = False,
-                            limit: int = MESSAGE_LIMIT, about: Optional[str] = None) -> List[str]:
+                            limit: int = MESSAGE, about: Optional[str] = None) -> List[str]:
     """``random_talents_text`` in messages that split only between talents (``split_groups``)."""
     return split_groups(*random_talents_groups(rolled, lang, wanted, campaign, about), limit=limit)

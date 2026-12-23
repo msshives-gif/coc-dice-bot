@@ -7,6 +7,7 @@ import json
 from engine.table.records import Comparison, Display, Result, Test
 from engine.table.results import UnknownVersion, Unreadable
 from engine.text.i18n import render
+from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
 from imbot.changes import payment_text
@@ -215,7 +216,7 @@ def _unknown(histories, viewer, place, size):
                 if inputs.get("kind") in ("attack", "manifesting", "ordinary"):
                     lines.append(render("kind_"+inputs["kind"]))
         lines.extend(current.values())
-    return Display(render("im_title"), 0, ("\n".join(lines)[:4000],), (), _footer(histories))
+    return Display(render("im_title"), 0, (fit("\n".join(lines), 4000),), (), _footer(histories))
 
 
 def show_result(tx, position, viewer, place, size):

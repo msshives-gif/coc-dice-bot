@@ -15,7 +15,7 @@ from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import MODE_SET
-from cocbot.ui.creation_text import skill_total_label
+from cocbot.ui.creation_text import skill_total_labels
 
 def merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str, str, str]],
                    keep: Sequence[str]) -> Pending:
@@ -40,13 +40,15 @@ def spec_options(r: StepContext, family: str) -> List[Tuple[str, str, str]]:
     suggested = {specs.key_for(family, s) for s in specs.suggestions(family)}
     value = skill_values(r)
     family_base = value(family)[1]
+    named = list(specs.name_options(r.svc.conn, family, r.inv.id))
+    values = [value(key) if key else (family_base, family_base) for _, key in named]
+    with_base = [n for n, (_, base) in enumerate(values) if base is not None]
+    shown = dict(zip(with_base, skill_total_labels([(named[n][0], *values[n]) for n in with_base], r.lang)))
     out = []
-    for text, key in specs.name_options(r.svc.conn, family, r.inv.id):
+    for n, (text, key) in enumerate(named):    # the labels give way together: two names never read the same
         code = ("spec_opt_yours" if key in mine else "spec_opt_suggested" if key is None or key in suggested
                 else "spec_opt_named")
-        total, base = value(key) if key else (family_base, family_base)
-        shown = text if base is None else skill_total_label(text, total, base, r.lang)
-        out.append((text, r.lbl(code, 100), shown))
+        out.append((text, r.lbl(code, 100), shown.get(n, text)))
     return out
 
 

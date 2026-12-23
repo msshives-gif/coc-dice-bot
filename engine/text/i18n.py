@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 from engine import launch
 from engine.game import resolve
-from engine.text import neutral
+from engine.text import limits, neutral
 
 
 def _load_texts(game=None):
@@ -167,30 +167,6 @@ def timestamp(at: str | datetime | None, style: str = "f") -> str:
     return f"<t:{int(seconds)}:{style}>" if seconds is not None else "—"
 
 
-def timestamp_boundary(text: str, limit: int) -> int:
-    """Move a split inside a timestamp, mention or custom emoji back to its opening bracket."""
-    start = text.rfind("<", 0, limit)
-    if start >= 0:
-        token = re.match(r"<(?:t:-?\d+(?::[a-zA-Z])?|[@#][!&]?\d+|a?:\w+:\d+)>", text[start:])
-        if token and start + token.end() > limit:
-            return start
-    return limit
-
-
-def trim_lines(text: str, limit: int, *, whole: bool = False) -> str:
-    """Prefer a whole line unless that would discard more than half the space."""
-    if limit <= 0:
-        return ""
-    if len(text) <= limit:
-        return text
-    end = text.rfind("\n", 0, limit)
-    if whole:
-        end = max(0, end)
-    elif end * 2 < limit:
-        end = timestamp_boundary(text, limit - 1)
-    return text[:end] + "…"
-
-
 def label(code: str, lang: str, limit: int, names: Optional[NamesByLang] = None, *,
           fit_field: Optional[str] = None, **params: Any) -> str:
     """Fall back to English for long bilingual labels. Shorten a variable field before cutting a suffix."""
@@ -202,9 +178,9 @@ def label(code: str, lang: str, limit: int, names: Optional[NamesByLang] = None,
         value = params[fit_field]
         room = limit - (len(text) - len(value))
         if room > 0:
-            params[fit_field] = value[:room - 1] + "…"
+            params[fit_field] = limits.fit(value, room, separators=())
             text = render(code, lang, names, **params)
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+    return limits.fit(text, limit, separators=())
 
 
 class Msg(str):

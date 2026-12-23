@@ -76,7 +76,7 @@ async def _refused(it, result, about):
     text = interactions.reason(result.why, posts.lang, roll=True)
     if about and about.kind == "contest" and result.why == "not_found":
         text = render("jr_invitation_missing", posts.lang)
-    if about and result.why in ("expired", "closed", "already_answered", "out_of_date"):
+    if about and result.why in roll_posts.NOTICE_WHYS:
         number, _ = _target(it, about)
         if number:
             await posts.private(number, text, follow=result.why == "out_of_date")

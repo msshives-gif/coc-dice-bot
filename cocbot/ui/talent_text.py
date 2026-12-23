@@ -7,7 +7,8 @@ from cocbot.characters.models import Investigator
 from engine.text.i18n import NamesByLang, render
 from cocbot.pulp import data
 from cocbot.pulp import rules as R
-from engine.text.post_text import MESSAGE_LIMIT, data_lang, split_groups
+from engine.text.limits import MESSAGE
+from engine.text.post_text import data_lang, split_groups
 
 TALENT_KINDS = ("pulp", "insane")
 
@@ -267,7 +268,7 @@ def talents_text(inv: Investigator, lang: str, campaign: bool = False) -> str:
     return "\n".join(head + [line for g in groups for line in g])
 
 
-def talents_messages(inv: Investigator, lang: str, campaign: bool = False, limit: int = MESSAGE_LIMIT) -> List[str]:
+def talents_messages(inv: Investigator, lang: str, campaign: bool = False, limit: int = MESSAGE) -> List[str]:
     """``talents_text`` as the messages /pulp talents sends: split only between talents."""
     head, groups = _talent_groups(inv, lang, campaign)
     return split_groups(head, groups, limit=limit)

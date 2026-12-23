@@ -211,6 +211,28 @@ class CombatTests(rs.KeeperAdjustBase):
         with self.conn() as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM rolls").fetchone()[0], 2)
 
+    def test_a_thrown_dud_redraws_with_its_ammunition_under_its_malfunction(self):
+        """A thrown weapon's malfunction still spends the item. Drawn again later (a redraw in the same channel), the
+        card keeps the malfunction lines first and the carried ammunition line under them, as the first post had it."""
+        from apps.discord_bot.play.rolls.check_post import roll_embed
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_edit import SheetRestService
+        from cocbot.rolls.service import RollService
+        from engine.storage.requests import request
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Throw", 50)
+            SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Fusethrow", skill="Throw", damage="1D6",
+                                           weapon_range="10", attacks="1", ammo="3", malfunction=90)
+        self.check("Throw", 1, 9, weapon="Fusethrow")                           # 91: the dud is thrown and spent
+        with self.conn() as c:
+            roll = RollService(c)._get(1)
+        for lang in ("en", "zh", "both"):
+            with request(ALICE, TABLE, None):
+                lines = roll_embed(self.db, roll, "Ada", lang).description.split("\n")
+            ammo = next(n for n, line in enumerate(lines) if "3 → 2" in line)
+            self.assertIn("🗡️", lines[ammo - 1], lang)                        # under the malfunction's lines
+            self.assertTrue(lines[ammo + 1].startswith("## 🎲"), lang)        # and over the roll
+
     def test_a_malfunction_and_a_round_on_a_single_shot(self):
         """A revolver that jams at 96 hit on 96 and Luck could buy it; a single shot used no ammunition.
         A shot took its round only when its damage was rolled, and an empty gun still fired; now the

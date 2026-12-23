@@ -16,9 +16,10 @@ from apps.discord_bot.creation.pulp_options import (
     cleared_text, render_options, render_ruleset, rules_name, show_ruleset,
 )
 from apps.discord_bot.creation.pulp_steps import (
-    CONTENT_LIMIT, _talent_names, archetype_step, creation_talents, talents_number, talents_step,
+    _talent_names, archetype_step, creation_talents, talents_number, talents_step,
 )
-from engine.discord import limits, replies
+from engine.discord import replies
+from engine.text import limits
 from apps.discord_bot.posts.panels import Ctx, OwnedView, service
 from apps.discord_bot.posts.questions import Question
 
@@ -191,7 +192,7 @@ class ArchetypeStepView(Question, StepView):
                                      list=", ".join(f"{names.get(k, k)} {v}" for k, v in result.dropped))
         # the service says whether the core value present is a core roll, and what a re-roll would roll.
         reroll = tuple(result.core_reroll) if (result.core_unrolled or result.core_reroll) else ()
-        await self.show(interaction, "archetype", content=limits.fit(content, CONTENT_LIMIT), reroll=reroll,
+        await self.show(interaction, "archetype", content=limits.fit(content, limits.MESSAGE), reroll=reroll,
                         previous_core=result.previous_core, rev=None)    # notes of the write just made
 
     async def _reroll(self, interaction: discord.Interaction) -> None:
@@ -257,7 +258,7 @@ def rolled_text(inv: Investigator, lang: str) -> str:
         name = "Luck" if key == "LUCK" else key
         tag = f" ({render('pc_core_tag', lang)})" if key == core else ""
         parts.append(f"**{name}** {value} = {formula}{tag}")
-    return limits.fit(render("pc_rolled", lang, list=" · ".join(parts)) + "\n" + render("arr_hint", lang), CONTENT_LIMIT)
+    return limits.fit(render("pc_rolled", lang, list=" · ".join(parts)) + "\n" + render("arr_hint", lang), limits.MESSAGE)
 
 
 # --- step: talents (docs/PULP.md 1.8, 1.9) -------------------------------------------------------
@@ -361,7 +362,7 @@ class TalentsStepView(StepView):
         saved = (render("pc_tal_saved", data_lang(lang), list=_talent_names(result.talents)) if result.talents
                  else render("pc_tal_cleared", lang))
         await self.show(interaction, "talents", content=limits.fit((content + "\n" if content else "") + saved,
-                                                             CONTENT_LIMIT))
+                                                             limits.MESSAGE))
         from apps.discord_bot.creation.pulp_talent_choice import ask_choice
         for k in result.talents:
             if k not in self.chosen:
@@ -513,7 +514,7 @@ class RulesetView(Question, OwnedView):
         content = render("pc_ruleset_done", lang, rules=rules_name(inv.ruleset, lang))
         if switch.cleared:          # what the service cleared
             content += "\n" + render("pc_ruleset_cleared", lang, list=cleared_text(switch.cleared, lang))
-        await refresh_panel(interaction, self.ctx, inv.id, content=limits.fit(content, CONTENT_LIMIT))
+        await refresh_panel(interaction, self.ctx, inv.id, content=limits.fit(content, limits.MESSAGE))
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor_views import refresh_panel

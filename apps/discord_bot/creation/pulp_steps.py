@@ -5,7 +5,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
-from engine.discord import limits
+from engine.text import limits
 
 from apps.discord_bot.creation import creation_display
 from apps.discord_bot.creation.creation_views import StepContext, base_embed
@@ -17,9 +17,6 @@ from engine.text.i18n import render
 from cocbot.mechanics import generation
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
 from cocbot.ui.talent_text import talent_display
-
-CONTENT_LIMIT = limits.MESSAGE
-FIELD_LIMIT = limits.FIELD_VALUE
 
 
 def creation_talents(conn, investigator_id: int) -> List[str]:
@@ -86,9 +83,9 @@ def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequen
         else:
             core_text = r.t("pc_core_two", options=creation_display.joined("pc_or", shown.core),
                             formula=generation.CORE_FORMULA)
-        e.add_field(name=r.t("pc_f_core"), value=core_text[:FIELD_LIMIT], inline=False)
+        e.add_field(name=r.t("pc_f_core"), value=limits.fit(core_text, limits.FIELD_VALUE, separators=()), inline=False)
         e.add_field(name=r.t("pc_f_arch_skills", points=shown.bonus_points)[:256],
-                    value=limits.fit(_skill_list(r, shown.skills), FIELD_LIMIT), inline=False)
+                    value=limits.fit(_skill_list(r, shown.skills), limits.FIELD_VALUE), inline=False)
         n = talents_number(inv, r.svc.conn)          # the number THIS draft takes (campaign's or own)
         rule = [talent_rule_text(n, r.lang)]
         required = pulp_rules.required_talents(shown, n)
@@ -96,14 +93,14 @@ def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequen
             rule.append(creation_display.once("pc_talent_required", r.lang, list=_talent_names(required)))
         if shown.recommended_talents and n >= 1:      # no recommendation when the hero takes none
             rule.append(creation_display.once("pc_talent_recommended", r.lang, list=_talent_names(shown.recommended_talents)))
-        e.add_field(name=r.t("pc_f_talent_rule"), value=limits.fit(" ".join(rule), FIELD_LIMIT, separators=()), inline=False)
+        e.add_field(name=r.t("pc_f_talent_rule"), value=limits.fit(" ".join(rule), limits.FIELD_VALUE, separators=()), inline=False)
         if shown.traits:                # the suggested traits, names only (English data, said once)
-            e.add_field(name=r.t("sw_o_f_traits"), value=limits.fit(", ".join(shown.traits), FIELD_LIMIT), inline=False)
+            e.add_field(name=r.t("sw_o_f_traits"), value=limits.fit(", ".join(shown.traits), limits.FIELD_VALUE), inline=False)
         if shown.suggested_occupations:
-            e.add_field(name=r.t("pc_f_suggested"), value=limits.fit(", ".join(shown.suggested_occupations), FIELD_LIMIT),
+            e.add_field(name=r.t("pc_f_suggested"), value=limits.fit(", ".join(shown.suggested_occupations), limits.FIELD_VALUE),
                         inline=False)
         if shown.special:
-            e.add_field(name=r.t("pc_f_special"), value=limits.fit(shown.special, FIELD_LIMIT, separators=()), inline=False)
+            e.add_field(name=r.t("pc_f_special"), value=limits.fit(shown.special, limits.FIELD_VALUE, separators=()), inline=False)
         hint = creation_display.each("pc_arch_core_hint") if len(shown.core) > 1 else ""
         lines += ["", r.t("pc_arch_confirm_hint", core_hint=hint)]
     elif offer:

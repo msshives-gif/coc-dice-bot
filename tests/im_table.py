@@ -60,7 +60,16 @@ with get_conn(root / "other.db") as db:
         bootstrap(db)
     assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='im_sheets'").fetchone()
 assert not {"cocbot", "apps.discord_bot"}.intersection(sys.modules)
-from engine.discord.roll_posts import _display
+from engine.discord import cards
+from imbot.subjects import _choice_label
+
+# A long sheet name in a suggestion is cut by the one rule: never inside a number.
+assert _choice_label("S" * 50, "T" * 43 + "123456" + "T" * 21, 44).endswith(" · " + "T" * 43 + "… (44)")
+
+
+def _display(tx, state, viewer, place, size, lang):
+    """The game's card for one viewer, as the engine draws it."""
+    return cards.draw(c.show_result(tx, state, viewer, place, size), lang)
 
 A, B, C = "101", "202", "303"
 CHANNEL = "909"

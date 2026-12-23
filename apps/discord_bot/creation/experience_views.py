@@ -10,7 +10,8 @@ from engine.discord.screen_tags import tag, tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from engine.discord import announcer, limits, replies
+from engine.discord import announcer, replies
+from engine.text import limits
 import discord
 
 from apps.discord_bot.creation.creation_display import balance
@@ -18,7 +19,7 @@ from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, render_step
 from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
-from apps.discord_bot.creation.point_forms import carry_specializations, skill_receipt_names, points_field_label, signed_in_set
+from apps.discord_bot.creation.point_forms import carry_specializations, skill_receipt_names, points_field_labels, signed_in_set
 from apps.discord_bot.posts.panels import Ctx, OwnedModal
 from cocbot import specializations as specs
 from cocbot.characters import experience as xp
@@ -32,7 +33,6 @@ from cocbot.ui.creation_text import ALLOC_PAGE, parse_points
 from cocbot.pulp.data import GROUP_TOKENS
 from cocbot.specializations import names_for
 
-FIELD_LIMIT = limits.FIELD_VALUE
 NONE = "none"
 
 
@@ -86,7 +86,7 @@ def summary_field(r: StepContext) -> Optional[dict]:
     t = xp.taken(r.svc.conn, r.inv)
     if t is None:
         return {"name": r.t("xp_review_title")[:256], "value": limits.fit(r.t("xp_review_none") + "\n" + permission_text(r),
-                                                                     FIELD_LIMIT), "inline": False}
+                                                                     limits.FIELD_VALUE), "inline": False}
     lines = [f"**{localize(Msg('xp_name', package=t.label), r.lang)}**", roll_text(r, t)]
     if t.package.note:
         lines.append(r.t("xp_note_line", note=t.package.note))
@@ -95,7 +95,7 @@ def summary_field(r: StepContext) -> Optional[dict]:
     lines.append("📖 " + reminder_text(r, t))
     if not xp.campaign_allows(r.svc.conn, r.inv)[1]:
         lines.append(r.t("xp_keeper_agrees"))
-    return {"name": r.t("xp_review_title")[:256], "value": limits.fit("\n".join(x for x in lines if x), FIELD_LIMIT),
+    return {"name": r.t("xp_review_title")[:256], "value": limits.fit("\n".join(x for x in lines if x), limits.FIELD_VALUE),
             "inline": False}
 
 
@@ -148,11 +148,11 @@ def package_screen(r: StepContext, check, ppage: int = 0, alloc_page: int = 0, m
                            other=(total - (base or 0) - p) if base is not None else "?", pkg=p,
                            total="?" if base is None else total))
             values[k] = (0 if base is None else base, p, None if base is None else total)
-        e.add_field(name=r.t("xp_page_field", p=ppage + 1, pages=pages)[:256], value=limits.fit("\n".join(out), FIELD_LIMIT),
+        e.add_field(name=r.t("xp_page_field", p=ppage + 1, pages=pages)[:256], value=limits.fit("\n".join(out), limits.FIELD_VALUE),
                     inline=False)
     if families:
         e.add_field(name=r.t("spec_btn_add")[:256],
-                    value=limits.fit("\n".join(r.t("spec_ap_entry", skill=f) for f in families), FIELD_LIMIT), inline=False)
+                    value=limits.fit("\n".join(r.t("spec_ap_entry", skill=f) for f in families), limits.FIELD_VALUE), inline=False)
     left = None if check.package_budget is None else check.package_budget - check.package_spent
     current = None
     if t is not None:
@@ -401,9 +401,10 @@ class PackagePointsModal(OwnedModal):
         self.parent = parent
         tag_form(self, parent)
         self.inputs: Dict[str, Tuple[discord.ui.TextInput, int]] = {}
-        for key in parent.keys:             # always the number of package points the skill is to hold (set)
-            _, current, total = parent.values.get(key, (0, 0, 0))
-            field = points_field_label(lang, parent.names.get(key, key), total, "package", current)
+        values = [parent.values.get(key, (0, 0, 0)) for key in parent.keys]
+        fields = points_field_labels(lang, [(parent.names.get(key, key), total, current)
+                                            for key, (_, current, total) in zip(parent.keys, values)], "package")
+        for key, (_, current, total), field in zip(parent.keys, values, fields):   # the package points it is to hold
             ti = self.add_text(field, current, max_length=3, placeholder=label("xp_ph", lang, 100),
                                description=label("hint_package_points", lang, 100))
             self.inputs[key] = (ti, current)

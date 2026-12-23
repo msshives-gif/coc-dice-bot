@@ -34,7 +34,8 @@ from cocbot.campaigns.roster import RosterEntry
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
-from engine.text.i18n import label, localized_names, render, trim_lines
+from engine.text import limits
+from engine.text.i18n import label, localized_names, render
 from engine.storage.one_tx import one_tx
 from engine.table import audience
 from cocbot.ui.keeper_text import change_lines, detail_screen, resource_name
@@ -95,7 +96,7 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
     async def cancel(it: discord.Interaction) -> None:
         await show(it, ctx, back, content=panel_text(ctx, "kp_cancelled"))
 
-    embed = discord.Embed(description=trim_lines(prompt, 4000), color=discord.Color.orange())
+    embed = discord.Embed(description=limits.fit(prompt, 4000, separators=()), color=discord.Color.orange())
     view = ConfirmView(ctx, confirm, cancel)
     if campaign:
         view.confirm_button.label = label("tr3_keeper_confirm", ctx.lang, 80)

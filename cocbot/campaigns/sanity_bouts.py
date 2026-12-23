@@ -21,6 +21,7 @@ from dataclasses import replace
 from cocbot import event_kinds as ek
 from engine.storage.one_tx import one_tx
 from engine.text.i18n import Msg, render
+from engine.text.limits import fit
 from cocbot.pulp import data
 from cocbot.rulesets import PULP
 from engine.errors import CharacterError
@@ -132,7 +133,7 @@ def trigger_names(labels, lang: str, room: int = 400) -> str:
             counts.append(render("fx17d2_" + code, lang, n=len(group)))
             names.extend(s for s in group if s)
     text = ", ".join(counts) + (" · " + ", ".join(names) if names else "")
-    return text if len(text) <= room else text[:room - 1] + "…"
+    return fit(text, room)
 
 
 def trigger_line(conn, lang: str, *rolls, room: int = 1024) -> str:

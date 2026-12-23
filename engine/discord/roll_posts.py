@@ -11,12 +11,13 @@ from weakref import WeakValueDictionary
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, interactions, limits, replies
+from engine.discord import announcer, cards, interactions, replies
+from engine.text import limits
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import contracts, results
 from engine.table.confirmation import OfferButton
-from engine.table.records import About, Display, Viewer
+from engine.table.records import About, Viewer
 from engine.text.i18n import localize, render
 
 log = logging.getLogger(GAME.logger_name(__name__))
@@ -25,6 +26,7 @@ PREFIX = "jr:"
 TURN = PREFIX + "n:"  # jr:n:<c or p>:<number>:<page>, a page of a roll's buttons on the post or a private copy
 _TURN = re.compile(r"jr:n:([cp]):([1-9][0-9]{0,18}):([0-9]{1,9})")
 _PAGES_KEPT = 500  # posts whose turned page a redraw keeps, in memory
+NOTICE_WHYS = ("expired", "closed", "already_answered", "out_of_date")  # refusals answered with the private copy
 
 
 def code(button, place):
@@ -46,21 +48,10 @@ class Controls(announcer.View):
         await replies.reply_error(interaction, error, interaction.client.db_path)
 
 
-def _display(tx, state, viewer, place, size, lang):
-    item = contracts.show_result(tx, state, viewer, place, size)
-    if (not isinstance(item, Display) or type(item.colour) is not int or not 0 <= item.colour <= 0xffffff
-            or not isinstance(item.lines, tuple) or not isinstance(item.fields, tuple)
-            or any(not isinstance(pair, tuple) or len(pair) != 2 for pair in item.fields)):
-        raise TypeError("Malformed show_result display")
-    text = (item.title, *item.lines, *(v for pair in item.fields for v in pair), item.footer)
-    if not all(isinstance(v, str) for v in text) or not any(v.strip() for v in text):
-        raise ValueError("show_result needs text")
-    embed = discord.Embed(title=localize(item.title, lang), colour=item.colour,
-                          description="\n".join(localize(line, lang) for line in item.lines))
-    for name, value in item.fields:
-        embed.add_field(name=localize(name, lang), value=localize(value, lang), inline=False)
-    embed.set_footer(text=localize(item.footer, lang))
-    return embed
+def _private_text(notice, content):
+    """A private copy's text: its one-line notice whole, then the game's line and any warning, in one message."""
+    rest = limits.fit(content, limits.MESSAGE - len(notice) - 1) if content and notice else content
+    return "\n".join(filter(None, (notice, rest)))
 
 
 def _viewer(tx, record):
@@ -133,10 +124,13 @@ class Posts:
             if match:
                 state = results.position(tx, About("contest", match.id), now)
             private = not public and own is not None
-            embed = _display(tx, state, viewer if private else PUBLIC, "private" if private else "channel",
-                             "full" if private else "post", self.lang)
+            card = contracts.show_result(tx, state, viewer if private else PUBLIC, "private" if private else "channel",
+                                         "full" if private else "post")
+            embed = cards.draw(card, self.lang)
+            line = localize(card.content, self.lang) if card.content else None
             if not state.reads:
-                return dict(content=None, embed=embed, view=None, allowed_mentions=discord.AllowedMentions.none())
+                return dict(content=limits.fit(line, limits.MESSAGE) if line else None, embed=embed, view=None,
+                            allowed_mentions=discord.AllowedMentions.none())
             view = Controls(timeout=900)
             warnings, buttons = [], []
             if replacement:
@@ -147,8 +141,20 @@ class Posts:
                 warnings.append(self._choices(tx, buttons, About("contest", match.id),
                                               PUBLIC if public else viewer, place, now))
             self._paged(view, buttons, number, place, page)
-            return dict(content=next(filter(None, warnings), None), embed=embed,
+            # The game's line and the first warning, as one message holds them.
+            content = limits.fit("\n".join(filter(None, (line, next(filter(None, warnings), None)))), limits.MESSAGE)
+            return dict(content=content or None, embed=embed,
                         view=view if view.children else None, allowed_mentions=discord.AllowedMentions.none())
+
+    def _notice(self, number, text):
+        """The fixed notice a private copy of roll ``number`` begins with, whole (in two languages it may take two
+        lines): the roll's number, why it came privately, or why a press was refused. None when it begins with
+        none of them."""
+        for notice in (render("roll_footer", self.lang, id=number), render("jr_private", self.lang, id=number),
+                       *(interactions.reason(why, self.lang, roll=True) for why in NOTICE_WHYS)):
+            if text == notice or text.startswith(notice + "\n"):
+                return notice
+        return None
 
     def _lock(self):
         """One per channel: a read and the edit it makes finish before another read of that channel's rolls."""
@@ -178,12 +184,15 @@ class Posts:
                     exists = tx.execute("SELECT 1 FROM tests WHERE test_id=?", (number,)).fetchone()
                 return await replies.private(self.it, render("jr_channel" if exists else "jr_missing", self.lang))
             message = getattr(self.it, "message", None)
-            if not public:
-                warning, text = data.pop("content"), getattr(message, "content", None)
-                if warning and text and warning not in text:
-                    data["content"] = limits.fit(text + "\n" + warning, limits.MESSAGE)
-                elif warning and not text:
-                    data["content"] = warning
+            if not public:                  # the copy's fixed notice stays whole; the rest is replaced
+                fresh, text = data.pop("content"), getattr(message, "content", None) or ""
+                notice = self._notice(number, text)
+                if notice is not None:
+                    shown = _private_text(notice, fresh)
+                else:                       # a beginning not known (the language changed since): nothing is lost
+                    shown = text if not fresh or fresh in text else limits.fit(text + "\n" + fresh, limits.MESSAGE)
+                if shown != text:
+                    data["content"] = shown or None
             sent = await self.it.response.edit_message(**data)
             if public:                      # the page a redraw keeps, once the post shows it
                 pages = self._pages()
@@ -204,7 +213,8 @@ class Posts:
                     state = results.position(tx, About("test", number), now)
                     if not state.histories:
                         raise results.Unreadable(number)
-                    item = _display(tx, state, _viewer(tx, state.test or state.histories[0]), "private", "line", self.lang)
+                    item = cards.draw(contracts.show_result(tx, state, _viewer(tx, state.test or state.histories[0]),
+                                                            "private", "line"), self.lang)
                     text = item.description or item.title or item.footer.text
                     if not text:
                         raise results.Unreadable(number)
@@ -228,8 +238,7 @@ class Posts:
             with get_conn(self.path) as tx:
                 exists = tx.execute("SELECT 1 FROM tests WHERE test_id=?", (number,)).fetchone()
             return await replies.private(self.it, render("jr_channel" if exists else "jr_missing", self.lang))
-        text = notice or render("roll_footer", self.lang, id=number)
-        text = "\n".join(filter(None, (text, data.pop("content"))))
+        text = _private_text(notice or render("roll_footer", self.lang, id=number), data.pop("content"))
         try:
             sent = await replies.private(self.it, text, log_failure=not saved, **data)
         except (OSError, discord.HTTPException):

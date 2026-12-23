@@ -11,6 +11,7 @@ import json
 from typing import List, Mapping, Optional, Sequence, Tuple
 
 from engine.text.i18n import localize, render
+from engine.text.limits import FIELD_VALUE, MESSAGE, apart, distinct, fit
 from cocbot.occupations.catalogue import Occupation, SlotDef, occupation_name
 from cocbot.occupations.rules import AllocationChange, BatchResult, Budget, CreationCheck, SkillRow, named_slot
 from cocbot.occupations.rules import FAMILY_MEMBERS, slot_picks, weapon_families
@@ -27,7 +28,6 @@ STEP_CODES = {
 }
 STEP_TITLES = {k: render(v, "en") for k, v in STEP_CODES.items()}   # English, kept for compatibility
 ALLOC_PAGE = 5          # Discord modals hold at most 5 inputs
-FIELD_LIMIT = 1024
 
 
 def _n(names: Mapping[str, str], key: str) -> str:
@@ -141,11 +141,11 @@ def occupation_detail(occ: Occupation, names: Mapping[str, str], lang: str = "en
     fields = [
         (render("f_credit", lang), f"{occ.credit_min}–{occ.credit_max}"),
         (render("f_points", lang), occ.formula_text()),
-        (render("f_skills", lang), _clip("\n".join("• " + slot_text(s, names, lang) for s in occ.slots)
-                                         + "\n• " + names.get("credit_rating", "Credit Rating"))),
+        (render("f_skills", lang), fit("\n".join("• " + slot_text(s, names, lang) for s in occ.slots)
+                                        + "\n• " + names.get("credit_rating", "Credit Rating"), FIELD_VALUE)),
     ]
     if occ.aliases:                  # the books' other names for it ("Dilettante")
-        fields.append((render("sw_o_f_aliases", lang), _clip(", ".join(occ.aliases))))
+        fields.append((render("sw_o_f_aliases", lang), fit(", ".join(occ.aliases), FIELD_VALUE)))
     notes = []
     if not occ.verified and not occ.is_homebrew:
         notes.append(render("note_unverified", lang))
@@ -157,7 +157,7 @@ def occupation_detail(occ: Occupation, names: Mapping[str, str], lang: str = "en
     if occ.keeper_note_zh and lang != "en":        # the note exists in Chinese only
         notes.append(render("note_keeper", lang, text=occ.keeper_note_zh))
     if notes:
-        fields.append((render("f_notes", lang), _clip("\n".join(notes))))
+        fields.append((render("f_notes", lang), fit("\n".join(notes), FIELD_VALUE)))
     return fields
 
 
@@ -178,7 +178,7 @@ def choices_text(occ: Occupation, picks: Mapping[Tuple[int, int], str], names: M
                 selected = ", ".join(_n(names, key) for key in slot_picks(picks, i))
             lines.append(f"{marker} {selected or '—'}  ·  _{label}_")
     lines.append("✔ " + render("credit_rating_always", lang))
-    return _clip("\n".join(lines), 4000)
+    return fit("\n".join(lines), 4000)
 
 
 def budget_explanation(b: Budget, lang: str = "en") -> str:
@@ -281,11 +281,17 @@ def skill_total_label(name: str, total: Optional[int], base: Optional[int], lang
                       limit: int = 100) -> str:
     """A skill as a player may spend on it: what they would roll first, the base beside it ("Listen 60 (base 20)");
     the name gives way when the text is too long."""
+    return skill_total_labels([(name, total, base)], lang, limit)[0]
+
+
+def skill_total_labels(rows: Sequence[Tuple[str, Optional[int], Optional[int]]], lang: str = "en",
+                       limit: int = 100) -> List[str]:
+    """skill_total_label for the options of one menu, one per (name, total, base): the names give way together,
+    so that two different skills never read the same (engine/text/limits.py::apart)."""
     word = render("u1_base", "en" if lang == "both" else lang)
-    tail = f" {'?' if total is None else total} ({word} {'?' if base is None else base})"
-    room = max(1, limit - len(tail))
-    shown = name if len(name) <= room else name[:room - 1] + "…"
-    return (shown + tail)[:limit]
+    tails = [f" {'?' if total is None else total} ({word} {'?' if base is None else base})" for _, total, base in rows]
+    names = apart([name for name, _, _ in rows], [max(1, limit - len(tail)) for tail in tails], separators=())
+    return [fit(name + tail, limit, separators=()) for name, tail in zip(names, tails)]
 
 
 def rows_table(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = "en", pulp: bool = False) -> str:
@@ -301,17 +307,16 @@ def rows_table(rows: Sequence[SkillRow], names: Mapping[str, str], lang: str = "
                  + (f" + {arc_l}{r.archetype_points}" if pulp else "")
                  + (f" + {pkg_l}{r.package_points}" if r.package_points else "")
                  + f" = **{r.total}**" for r in rows]
-        return _clip("\n".join(lines) or "—")
+        return fit("\n".join(lines) or "—", FIELD_VALUE)
     head = f"{'Skill':<20}{'Base':>5}{'Occ':>5}{'Int':>5}" + (f"{'Arc':>5}" if pulp else "") + (f"{'Pkg':>5}" if pkg else "")
     lines = [head + f"{'=':>5}"]
-    for r in rows:
-        nm = _n(names, r.key)
-        nm = nm if len(nm) <= 19 else nm[:18] + "…"
+    column = distinct([_n(names, r.key) for r in rows], 19, separators=())   # different names never read the same
+    for r, nm in zip(rows, column):
         lines.append(f"{nm:<20}{r.base:>5}{r.occupation_points or '·':>5}{r.interest_points or '·':>5}"
                      + (f"{r.archetype_points or '·':>5}" if pulp else "") + (f"{r.package_points or '·':>5}" if pkg else "")
                      + f"{r.total:>5}")
     table = "```\n" + "\n".join(lines) + "\n```"
-    return _clip(table) if pulp else table
+    return fit(table, FIELD_VALUE) if pulp else table
 
 
 def allocation_pages(check: CreationCheck) -> Tuple[List[List[SkillRow]], List[SkillRow]]:
@@ -328,29 +333,29 @@ def creation_notes_text(notes: Sequence[object], lang: str = "en", names_by_lang
     title = render("creation_notes_title", lang)
     if full:
         return title, "\n".join(lines)
-    lines = [_clip(line, 900) for line in lines]
+    lines = [fit(line, 900, separators=()) for line in lines]
     for shown in range(len(lines), -1, -1):
         parts = lines[:shown]
         if shown < len(lines):
             parts = parts + [render("creation_notes_more", lang, n=len(lines) - shown)]
         value = "\n".join(parts)
-        if len(value) <= FIELD_LIMIT:
+        if len(value) <= FIELD_VALUE:
             return title, value
-    return title, _clip(render("creation_notes_more", lang, n=len(lines)), FIELD_LIMIT)
+    return title, fit(render("creation_notes_more", lang, n=len(lines)), FIELD_VALUE, separators=())
 
 
 def archetype_result_text(result, names: Mapping[str, str], lang: str = "en", names_by_lang=None) -> str:
     """Message after an archetype-point batch (docs/PULP.md 1.13; result is an ArchetypeBatchResult):
     the changes and the points left, or why nothing was saved."""
     if not result.ok:
-        return _clip(render("result_nothing_saved", lang) + "\n"
-                     + "\n".join(f"❌ {localize(e, lang, names_by_lang)}" for e in result.errors), 2000)
+        return fit(render("result_nothing_saved", lang) + "\n"
+                     + "\n".join(f"❌ {localize(e, lang, names_by_lang)}" for e in result.errors), MESSAGE)
     left = render("pc_ap_left", lang, left=result.remaining_after)
     if not result.changes:
         return render("result_nothing_changed", lang) + "\n" + left
     lines = [render("pc_ap_change", lang, skill=_n(names, ch.key), old=ch.old, new=ch.new, total=ch.new_total)
              for ch in result.changes]
-    return _clip(render("result_saved", lang) + "\n" + "\n".join(lines) + "\n" + left, 2000)
+    return fit(render("result_saved", lang) + "\n" + "\n".join(lines) + "\n" + left, MESSAGE)
 
 
 # --- batch allocation feedback ----------------------------------------------------------------
@@ -370,15 +375,15 @@ def batch_result_text(result: BatchResult, names: Mapping[str, str], lang: str =
                       names_by_lang=None) -> str:
     """Message after a batch: what changed and what is left, or why nothing was saved."""
     if not result.ok:
-        return _clip(render("result_nothing_saved", lang) + "\n"
-                     + "\n".join(f"❌ {localize(e, lang, names_by_lang)}" for e in result.errors), 2000)
+        return fit(render("result_nothing_saved", lang) + "\n"
+                     + "\n".join(f"❌ {localize(e, lang, names_by_lang)}" for e in result.errors), MESSAGE)
     left_o, left_i = result.remaining_after
     remaining = render("remaining_line", lang, occ="—" if left_o is None else left_o,
                        int="—" if left_i is None else left_i)
     if not result.changes:
         return render("result_nothing_changed", lang) + "\n" + remaining
     lines = [line for ch in result.changes for line in _change_lines(ch, names, lang)]
-    return _clip(render("result_saved", lang) + "\n" + "\n".join(lines) + "\n" + remaining, 2000)
+    return fit(render("result_saved", lang) + "\n" + "\n".join(lines) + "\n" + remaining, MESSAGE)
 
 
 _INT_RE = re.compile(r"^[+-]?\d{1,3}$")
@@ -405,7 +410,3 @@ def parse_points(raw: str, mode: str, current: int) -> Optional[int]:
     if not _INT_RE.match(text):
         raise ValueError(text)
     return int(text)
-
-
-def _clip(text: str, limit: int = FIELD_LIMIT) -> str:
-    return text if len(text) <= limit else text[: limit - 1] + "…"

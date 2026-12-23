@@ -108,6 +108,14 @@ class RollDiscordTests(unittest.TestCase):
         self.assertIn("Rolled: **Hard success**", desc)               # the level rolled, underneath
         self.assertIn("Roll #1", kw["embed"].footer.text)
         self.assertIn("view", kw)                       # 13 Luck lowers 25 to 12: Extreme reachable
+        # The engine places the number; a press on an old post still finds it there, in either language.
+        from apps.discord_bot.recovery.dead_buttons import _roll_number
+        from engine.discord.cards import footer_text
+        from engine.table.records import Footer
+        for footer in (kw["embed"].footer.text, footer_text(Footer("检定者 Ada", "", 1), "zh"),
+                       footer_text(Footer("Check by Roll #8", "x" * 3000, 1), "en")):       # cut, never the number
+            self.assertEqual(_roll_number(SimpleNamespace(embeds=[SimpleNamespace(footer=SimpleNamespace(text=footer))])),
+                             "1", footer)
 
     def test_regular_checks_look_as_before(self):
         kw = self.check(ALICE, "STR", 10)

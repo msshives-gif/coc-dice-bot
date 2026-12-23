@@ -6,9 +6,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation
-from apps.discord_bot.creation.point_forms import points_field_label, signed_in_set
-from apps.discord_bot.creation.pulp_steps import FIELD_LIMIT
-from engine.discord import limits, replies
+from apps.discord_bot.creation.point_forms import points_field_labels, signed_in_set
+from engine.discord import replies
+from engine.text import limits
 from apps.discord_bot.posts.panels import Ctx, OwnedModal
 from engine.discord.screen_tags import tag_form
 
@@ -70,10 +70,10 @@ def archetype_points_screen(r: StepContext, check, apage: int = 0, alloc_page: i
                           total="?" if base is None else total))      # total first
         values[k] = (0 if base is None else base, a, None if base is None else total)
     e.add_field(name=r.t("pc_ap_page_field", p=apage + 1, pages=len(pages))[:256],
-                value=limits.fit("\n".join(lines) or "—", FIELD_LIMIT), inline=False)
+                value=limits.fit("\n".join(lines) or "—", limits.FIELD_VALUE), inline=False)
     if families:
         e.add_field(name=r.t("spec_btn_add")[:256],
-                    value=limits.fit("\n".join(r.t("spec_ap_entry", skill=f) for f in families), FIELD_LIMIT), inline=False)
+                    value=limits.fit("\n".join(r.t("spec_ap_entry", skill=f) for f in families), limits.FIELD_VALUE), inline=False)
     adds = [(f, r.lbl("spec_btn_add", 80) if len(families) == 1 else r.lbl("spec_btn_add_family", 80, skill=f))
             for f in families]
     return e, ArchetypePointsView(r.ctx, inv.id, pages[apage], apage, len(pages), r.names, values,
@@ -171,9 +171,10 @@ class ArchetypePointsModal(OwnedModal):
         tag_form(self, parent)
         self.inputs: Dict[str, Tuple[discord.ui.TextInput, int]] = {}
         set_mode = parent.mode == MODE_SET
-        for key in parent.keys:
-            _, current, total = parent.values.get(key, (0, 0, 0))
-            field = points_field_label(lang, parent.names.get(key, key), total, "archetype", current)
+        values = [parent.values.get(key, (0, 0, 0)) for key in parent.keys]
+        fields = points_field_labels(lang, [(parent.names.get(key, key), total, current)
+                                            for key, (_, current, total) in zip(parent.keys, values)], "archetype")
+        for key, (_, current, total), field in zip(parent.keys, values, fields):
             if set_mode:
                 ti = self.add_text(field, current, max_length=3, placeholder=label("pc_ap_ph", lang, 100))
             else:                                  # adding and removing, as on the other point forms

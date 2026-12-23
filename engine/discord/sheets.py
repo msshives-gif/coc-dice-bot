@@ -9,7 +9,8 @@ from zlib import crc32
 
 import discord
 
-from engine.discord import announcer, limits, replies, screen_tags
+from engine.discord import announcer, replies, screen_tags
+from engine.text import limits
 from engine.discord.interactions import perform, present
 from engine.storage.connection import get_conn
 from engine.storage.generation import BARE_LIMIT

@@ -1,8 +1,10 @@
-"""Discord's limits (engine/discord/limits.py): fitting text, paging items, checking a payload."""
+"""Discord's limits: fitting text and paging items (engine/text/limits.py), checking a payload
+(engine/discord/limits.py)."""
 import discord
 import pytest
 
-from engine.discord import limits
+from engine.discord.limits import TooLarge, preflight
+from engine.text import limits
 from tests.fakes import check_controls
 
 
@@ -36,30 +38,30 @@ def test_check_controls_refuses_what_discord_would():
     view = discord.ui.View()
     view.add_item(discord.ui.Select(custom_id="x", options=[discord.SelectOption(label=str(n)) for n in range(25)]))
     view.children[0].options.append(discord.SelectOption(label="26"))
-    with pytest.raises(limits.TooLarge, match="menu options 26 is not between 1 and 25"):
+    with pytest.raises(TooLarge, match="menu options 26 is not between 1 and 25"):
         check_controls(view)
-    with pytest.raises(limits.TooLarge, match="content 2001 exceeds 2000"):
+    with pytest.raises(TooLarge, match="content 2001 exceeds 2000"):
         check_controls(None, ("x" * 2001,))
     embed = discord.Embed(description="d").add_field(name="n", value="v" * 1025)
-    with pytest.raises(limits.TooLarge, match="field value 1025 exceeds 1024"):
+    with pytest.raises(TooLarge, match="field value 1025 exceeds 1024"):
         check_controls(None, sent={"embed": embed})
     check_controls(None, sent={"embed": discord.Embed(title=" " + "A" * 256)})     # Discord trims the ends
     twice = discord.ui.View()
     for _ in range(2):
         twice.add_item(discord.ui.Button(label="Go", custom_id="repeat"))
-    with pytest.raises(limits.TooLarge, match="repeated custom id"):
+    with pytest.raises(TooLarge, match="repeated custom id"):
         check_controls(twice)
-    with pytest.raises(limits.TooLarge, match="max_values 26 above its 1 options"):
-        limits.preflight({"components": [{"type": 1, "components": [
+    with pytest.raises(TooLarge, match="max_values 26 above its 1 options"):
+        preflight({"components": [{"type": 1, "components": [
             {"type": 3, "custom_id": "m", "options": [{"label": "a", "value": "a"}], "max_values": 26}]}]})
-    with pytest.raises(limits.TooLarge, match="radio group options 1 is not between 2 and 10"):
-        limits.preflight({"title": "t", "custom_id": "f", "components": [{"type": 18, "label": "Pick", "component": {
+    with pytest.raises(TooLarge, match="radio group options 1 is not between 2 and 10"):
+        preflight({"title": "t", "custom_id": "f", "components": [{"type": 18, "label": "Pick", "component": {
             "type": 21, "custom_id": "r", "options": [{"label": "a", "value": "a"}]}}]})
-    with pytest.raises(limits.TooLarge, match="text min_length 4001"):
-        limits.preflight({"title": "t", "custom_id": "f", "components": [{"type": 1, "components": [
+    with pytest.raises(TooLarge, match="text min_length 4001"):
+        preflight({"title": "t", "custom_id": "f", "components": [{"type": 1, "components": [
             {"type": 4, "custom_id": "i", "label": "x", "min_length": 4001}]}]})
-    with pytest.raises(limits.TooLarge, match="form fields 0"):
-        limits.preflight({"title": "t", "custom_id": "f", "components": []})
+    with pytest.raises(TooLarge, match="form fields 0"):
+        preflight({"title": "t", "custom_id": "f", "components": []})
 
 
 def test_a_sections_menu_keeps_whole_wounds_and_tells_two_choices_apart():
@@ -88,16 +90,64 @@ def test_distinct_is_distinct_across_the_whole_result_and_within_the_limit():
         out = limits.distinct(texts, limit, separators=())
         assert len(set(out)) == len(set(texts)) and all(len(text) <= limit for text in out), (texts, out)
         assert limits.distinct(texts, limit, separators=()) == out               # the same every time
-    assert limits.distinct(["aXa", "aYa"], 1, separators=()) == ["a", "a"]       # no room even for a digit: a clash
-    assert limits.distinct(["aXa", "aYa", "aZa"], 2, separators=()) == ["…a", "a1", "a…"]   # numbered: "1" fits
-    assert limits.fit("Wound #12345", 8, separators=()) == "Wound …"               # never "#" without its digits
+    assert limits.distinct(["aXa", "aYa"], 1, separators=()) == ["…", "…"]       # no room even for a digit: a clash
+    assert limits.distinct(["aXa", "aYa", "aZa"], 2, separators=()) == ["…a", "…1", "a…"]   # numbered: "1" fits
+    assert limits.fit("Wound #12345", 8, separators=()) == "Wound…"                # never "#" without its digits
     assert limits.fit("Critical Wound #123456 end", 11, keep="end", separators=()) == "… end"
+    assert limits.fit("Asked <t:1700000000:R> by Ada", 18, separators=()) == "Asked …"         # never inside <t:…>
+    assert limits.fit("Ada asked <t:1700000000:R>", 12, keep="end", separators=()) == "…"
+    # No room for any text: as much of the mark as fits, never a piece of a token; an empty mark keeps nothing.
+    for limit, how, out in ((1, {}, "…"), (1, {"keep": "end"}, "…"), (2, {"mark": "..."}, ".."),
+                            (2, {"mark": "...", "keep": "end"}, ".."), (3, {"mark": ""}, ""),
+                            (5, {"separators": ("1",)}, "…")):
+        assert limits.fit("<@1234> <t:123456789:R>", limit, **how) == out, (limit, how)
+    assert limits.fit("The quick brown fox", 13, separators=()) == "The quick…"    # a word, though no list or line
+    assert limits.fit("123456789", 5) == "…" and limits.fit("ab 123456789", 8, separators=()) == "ab …"
+    dated = "<t:1716307200:f> — _fell_\n<t:1716308200:f> — **rose** later"
+    assert limits.fit(dated, 40, lines_only=True) == "<t:1716307200:f> — _fell_…"   # whole lines only
+    assert limits.fit(dated, 20, lines_only=True) == "…"
+
+
+def test_a_card_draws_sections_a_numbered_footer_and_its_receipt_within_discords_limits():
+    from engine.discord import cards
+    from engine.table.records import Display, Footer, Section
+    card = Display("T" * 300, 0xF1C40F, ("Target 60",), (("Note", "kept"),),
+                   Footer("Check by Ada", "Masks", 12), (Section("Sanity", ("lost 3",), (("Now", "57"), ("Max", "99"))),
+                                                         Section(lines=("a reminder",))),
+                   content="beside the card", receipt="Ammo: 5 left")
+    embed = cards.draw(card, "en")
+    assert len(embed.title) == limits.TITLE and embed.title.endswith(limits.MARK)
+    assert embed.description == "Ammo: 5 left\nTarget 60" and embed.colour.value == 0xF1C40F
+    assert [(f.name, f.value, f.inline) for f in embed.fields] == [
+        ("Note", "kept", False), ("Sanity", "lost 3", False), ("Now", "57", True), ("Max", "99", True),
+        (cards.UNNAMED, "a reminder", False)]
+    assert embed.footer.text == "Check by Ada · Masks · Roll #12"
+    assert cards.footer_text(Footer("检定者 Ada", "", 12), "zh") == "检定者 Ada · 检定 #12"
+    full = cards.draw(Display("t", 0, ("x" * 4090,), (), "Roll #1"), "en")
+    assert not cards.with_receipt(full, "Ammo: 5 left") and full.description == "x" * 4090   # no room: sent alone
+    under = cards.draw(Display("t", 0, ("  ", "l2"), (), "", receipt="R", receipt_at=1), "en")
+    assert under.description == "  \nR\nl2"                       # under the first line, a blank one included
+    for wrong in (Display("t", -1, (), (), ""), Display("t", 0, ["x"], (), ""), Display("", 0, (), (), ""),
+                  Display("t", 0, (), (), Footer(number="12")),
+                  Display("t", 0, (), (), "", tuple(Section("H", ("v",)) for _ in range(26)))):   # 26 fields
+        with pytest.raises((TypeError, ValueError)):
+            cards.draw(wrong, "en")
+    # The whole card stays inside Discord's limits: the description gives way to the total, a blank field shows a
+    # blank, and the roll's number is never the part of the footer that is cut.
+    for card in (Display("T", 0, ("x" * 4096,), (("key", ""),), Footer("y" * 1904)),
+                 Display("T", 0, ("x" * 4000,), (), Footer("Roll #8", "x" * 3000, 42))):
+        drawn = cards.draw(card, "en")
+        preflight({"embeds": [drawn.to_dict()]})
+    assert drawn.footer.text.endswith(" · Roll #42") and len(drawn.footer.text) == limits.FOOTER
+    assert cards.footer_text(Footer("Roll #8", "x" * 3000, 42), "zh").endswith(" · 检定 #42")
+    with pytest.raises(TooLarge):
+        cards.draw(Display("T", 0, (), tuple((str(n), "v" * 1024) for n in range(6)), ""), "en")
 
 
 def test_preflight_reads_discords_defaults_and_the_forms_own_id():
     three = [{"label": x, "value": x} for x in "abc"]
-    limits.preflight({"title": "T", "custom_id": "f", "components": [{"type": 18, "label": "Pick", "component": {
+    preflight({"title": "T", "custom_id": "f", "components": [{"type": 18, "label": "Pick", "component": {
         "type": 22, "custom_id": "cb", "min_values": 2, "options": three}}]})     # max_values left out: 3
-    with pytest.raises(limits.TooLarge, match="form's custom id is empty"):
-        limits.preflight({"title": "T", "custom_id": "", "components": [{"type": 1, "components": [
+    with pytest.raises(TooLarge, match="form's custom id is empty"):
+        preflight({"title": "T", "custom_id": "", "components": [{"type": 1, "components": [
             {"type": 4, "custom_id": "i", "label": "x"}]}]})

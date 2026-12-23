@@ -132,7 +132,8 @@ def show_result(tx, position, viewer, place, size):
         own, = [t for t in sides if t.roller == viewer.user]
         if size == "full":
             lines.append(f"inside {own.id}")
-    return r.Display("Loom", 730, tuple(lines), (("Stitch", size),), f"Swatch #{sides[0].id}")
+    return r.Display("Loom", 730, tuple(lines), (("Stitch", size),), f"Swatch #{sides[0].id}",
+                     content=faults.get("content"))
 
 
 def offers_for(tx, position, viewer, place, now):
@@ -565,12 +566,14 @@ async def delivery(bot, log):
     assert reply(await click(bot, old, user=B, component=3))["body"] == "This is no longer available."
     assert count() == before
     faults["replace"] = True
+    faults["content"] = "Weather: rain"             # the game's content line, sent beside the card
     second, = (await click(bot, old, user=B)).sent
     faults.clear()
     new_id = roll_posts.decode(key(second.data, "Lift"))[0].about.id
+    assert second.data["content"] == "Weather: rain"
     assert new_id != old_id and f"TWINE #{new_id}" in body(second.data)
     assert kit.query(f"SELECT post FROM tests WHERE replaces={old_id}") == [(str(second.id),)]
-    assert not names(first.data) and first.data["content"] == f"Replaced by roll #{new_id}."
+    assert not names(first.data) and first.data["content"] == f"Weather: rain\nReplaced by roll #{new_id}."
     updated = await click(bot, key(second.data, "Lift"), user=B)
     assert not updated.sent and "v2" in body(second.data)
     stale = reply(await click(bot, old, user=B))
@@ -754,6 +757,19 @@ async def pages(bot):
         own = await history(bot, number, user=C)
         private = await click(bot, key(own, "Next"), user=C, text=own["body"])
         assert "content" not in private.response.calls[0][2] and names(private.response.calls[0][2])[-1] == "Previous"
+        # The game's line and any warning are replaced on a turn, not added to the old ones; the first line stays.
+        faults["content"] = "New state"
+        fresh = await click(bot, key(own, "Next"), user=C, text=own["body"] + "\nOld state")
+        assert fresh.response.calls[0][2]["content"] == own["body"].split("\n")[0] + "\nNew state"
+        # A notice in two languages, as "both" draws it (one under the other when long), is kept whole.
+        def paired(code, lang, **kw):
+            text = render(code, lang, **kw)
+            return text + "\n" + text.upper() if code == "roll_footer" else text
+        with patch.object(roll_posts, "render", paired):
+            notice = paired("roll_footer", "en", id=number)
+            both = await click(bot, key(own, "Next"), user=C, text=notice + "\nOld state")
+        assert both.response.calls[0][2]["content"] == notice + "\nNew state"
+        del faults["content"]
         assert "belongs to another" not in reply(await click(bot, "jr:n:c:999999:1"))["body"]   # no such roll
         bot = await restart(bot)
         again = await click(bot, key(data, "Previous"))

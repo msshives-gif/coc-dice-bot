@@ -14,7 +14,8 @@ from engine.discord.screen_tags import tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from engine.discord import announcer, limits, replies
+from engine.discord import announcer, replies
+from engine.text import limits
 import discord
 
 from apps.discord_bot.creation.creation_views import (

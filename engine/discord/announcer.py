@@ -9,7 +9,7 @@ from functools import wraps
 import discord
 from discord import app_commands
 
-from engine.discord import controls, delivery, replies
+from engine.discord import cards, controls, delivery, replies
 from engine.discord.channels import FORUMS, channel_scope
 from engine.config import GAME
 from engine.game import resolve
@@ -72,12 +72,8 @@ class Receipt:
         return "\n".join(filter(None, (self.text, text.strip())))
 
     def attach(self, embed):
-        if self.text:
-            body = self.with_text(embed.description or "")
-            if len(body) > 4096 or len(embed) + len(self.text) + 1 > 6000:
-                self.ids = []  # leave a full embed intact and deliver separately
-                return
-            embed.description = body
+        if self.text and not cards.with_receipt(embed, self.text):
+            self.ids = []  # leave a full embed intact and deliver separately
 
     def claim(self, *, private=False, attack=None, message=None):
         # A callback that can send or edit may only know its destination after sending.
