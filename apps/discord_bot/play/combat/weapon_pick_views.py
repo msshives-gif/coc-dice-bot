@@ -236,7 +236,7 @@ class PickView(announcer.View):
     # --- answers ---------------------------------------------------------------------------------------------
     async def interaction_check(self, interaction) -> bool:
         if str(interaction.user.id) != self.owner:
-            await replies.private(interaction, render("panel_not_yours", self.lang))
+            await replies.refuse(interaction, "not_yours", self.db_path)
             return False
         return True
 
@@ -284,7 +284,7 @@ class PickView(announcer.View):
 
     async def _picked(self, interaction, pick: P.Pick) -> None:
         if self.used:
-            await replies.private(interaction, render("nb_used", self.lang))
+            await replies.refuse(interaction, "used", self.db_path)
             return
         if pinned(self.db_path, self.roller, self.original, self.args.target_or_skill) != self.pin:
             # the investigator or the campaign changed since the question was asked: nothing rolled
@@ -411,13 +411,13 @@ class AddView(announcer.View):
 
     async def interaction_check(self, interaction) -> bool:
         if str(interaction.user.id) != self.owner:
-            await replies.private(interaction, render("panel_not_yours", self.lang))
+            await replies.refuse(interaction, "not_yours", self.db_path)
             return False
         return True
 
     async def _yes(self, interaction) -> None:
         if self.used:
-            await replies.private(interaction, render("nb_used", self.lang))
+            await replies.refuse(interaction, "used", self.db_path)
             return
         self.used = True
         entry = WL.get(self.pick.list_id or "")
@@ -482,7 +482,7 @@ class AddView(announcer.View):
 
     async def _no(self, interaction) -> None:
         if self.used:
-            await replies.private(interaction, render("nb_used", self.lang))
+            await replies.refuse(interaction, "used", self.db_path)
             return
         self.used = True
         self.stop()

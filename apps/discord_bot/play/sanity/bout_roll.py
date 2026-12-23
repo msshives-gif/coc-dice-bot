@@ -57,7 +57,7 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
         await replies.private(interaction, render("fx17c_bout_rules", lang))
         return
     if due is None or done:
-        await replies.private(interaction, f"⚠️ {render('nb_used', lang)}")
+        await replies.refuse(interaction, "used", parent.db_path)
         return
     talent_key, part = due
     tr = R.roll_table(table_key, rng())

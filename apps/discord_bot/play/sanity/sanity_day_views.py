@@ -232,7 +232,7 @@ class SanityButtons:
 
         async def run(interaction: discord.Interaction) -> None:
             if id(b) in self.used:
-                await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+                await replies.refuse(interaction, "used", self.db_path)
                 return
             await cb(interaction, b)
         b.callback = run  # type: ignore[assignment]

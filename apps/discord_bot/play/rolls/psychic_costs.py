@@ -418,7 +418,7 @@ class PsychicConView(Question, OwnedView):
         from apps.discord_bot.play.rolls.followup_checks import post_stored_check
         lang, db = self.lang, self.parent.db_path
         if self.busy:
-            await replies.private(interaction, f"⚠️ {render('nb_used', lang)}")
+            await replies.refuse(interaction, "used", db)
             return
         channel = getattr(interaction, "channel_id", None)
         def write(conn, reduce):

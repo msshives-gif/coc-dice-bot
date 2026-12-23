@@ -94,7 +94,7 @@ class BoutQuestionView(QuestionView):
 
     async def _gate(self, interaction) -> bool:
         if self.done:
-            await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            await replies.refuse(interaction, "used", self.db_path)
             return False
         if not self._keeper(interaction):
             await replies.private(interaction, f"⚠️ {render('nt_keeper_only', self.lang)}")

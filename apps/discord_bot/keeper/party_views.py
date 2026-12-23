@@ -382,7 +382,7 @@ class ReadoutView(OwnedView):
         async def confirm(it: discord.Interaction) -> None:
             nonlocal posting
             if posting:
-                return await replies.private(it, render("nb_used", lang))
+                return await replies.refuse(it, "used", self.ctx.db_path)
             again = await self._fresh(it)
             if again is None:
                 return

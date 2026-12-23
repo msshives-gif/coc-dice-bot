@@ -53,7 +53,6 @@ GAME = Game(
               "apps.discord_bot.play.rolls.roll_command:register_roll",
               "apps.discord_bot.coc_commands:register_check",
               "apps.discord_bot.coc_commands:register_rolls",
-              "apps.discord_bot.coc_commands:register_language",
               "apps.discord_bot.keeper.adjust_commands:register_adjust"),
         posted="apps.discord_bot.posts.questions:posted",
         has_open_question="apps.discord_bot.posts.questions:has_open_question",

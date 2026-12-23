@@ -93,7 +93,7 @@ async def _saved(it, result, new, confirm, place="channel"):
     except Exception:
         log.exception("Display failed for saved roll request %s", it.id)
         try:
-            lang = replies.language(None, it)
+            lang = replies.presser_language(None, it)
             await replies.private(it, interactions._saved(result, lang), log_failure=False)
         except Exception:
             pass

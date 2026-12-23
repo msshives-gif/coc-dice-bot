@@ -174,9 +174,7 @@ class SheetPagesView(announcer.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if str(interaction.user.id) != str(self.viewer_id):
-            lang = replies.language(self.db_path, interaction) \
-                if self.db_path else self.lang
-            await replies.private(interaction, render("panel_not_yours", lang))
+            await replies.refuse(interaction, "not_yours", self.db_path)
             return False
         return True
 

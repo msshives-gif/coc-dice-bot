@@ -468,7 +468,7 @@ class Sites(unittest.TestCase):
                              campaign_id=1), {}, "en", OWNER, None, "first_aid", False, reopened=True)
         view.used = True
         for user, said in ((OWNER, "⚠️ This button has been used already."),
-                           (OTHER, "This panel belongs to someone else.")):
+                           (OTHER, "⚠️ This panel belongs to someone else.")):
             it = fake_interaction(user)
             it.client, it.locale = SimpleNamespace(db_path=self.path), None
             it.data = {"values": ["5"], "component_type": 3}

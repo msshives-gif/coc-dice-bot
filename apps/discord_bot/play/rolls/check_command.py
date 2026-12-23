@@ -202,7 +202,7 @@ def register_check(bot) -> app_commands.Command:
             return
         except RollStored:                      # the roll is stored; reading it back failed
             log.exception("/check: the roll is stored, but reading it back failed")
-            await replies.private(interaction, f"⚠️ {render('kv_roll_stored', lang)}")
+            await replies.private(interaction, f"⚠️ {render('roll_stored', lang)}")
             return
         if out.ask is not None:
             # a Keeper picks the declared part's effect first; the request is public, nothing is rolled
@@ -236,7 +236,7 @@ def register_check(bot) -> app_commands.Command:
             if not thread_parent(channel_id):
                 raise
             log.warning("Thread refused the saved check", exc_info=True)
-            await replies.private(interaction, f"⚠️ {render('kv_roll_stored', lang)}")
+            await replies.private(interaction, f"⚠️ {render('roll_stored', lang)}")
             return
         hold(view, sent)
         if not roll.private:

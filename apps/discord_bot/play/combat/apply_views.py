@@ -145,7 +145,7 @@ class ApplyPickView(QuestionView):
         values = getattr(self.select, "values", None) or []
         if not values or self.used:
             if self.used:
-                await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+                await replies.refuse(interaction, "used", self.parent.db_path)
                 return
             return await replies.refuse(interaction, "gone", self.parent.db_path)
         d = self.parent._damage()
@@ -335,7 +335,7 @@ class BlastPickView(QuestionView):
 
             async def pick(interaction, ring=divisor):
                 if self.used:
-                    await replies.private(interaction, render("nb_used", self.lang))
+                    await replies.refuse(interaction, "used", self.parent.db_path)
                     return
                 await apply_and_post(self, interaction, iid, expect=expect, ring=ring)
 
@@ -365,7 +365,7 @@ class AutoTargetPickView(QuestionView):
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         if self.used or not self.select.values:
-            await replies.private(interaction, render("nb_used", self.lang))
+            await replies.refuse(interaction, "used" if self.used else "gone", self.parent.db_path)
             return
         chosen = self.groups[int(self.select.values[0])]
         # apply_and_post reads this damage id again inside one_tx and checks every selected hit.
@@ -395,7 +395,7 @@ class HitPickView(QuestionView):
         values = getattr(self.select, "values", None) or []
         if not values or self.used:
             if self.used:
-                await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+                await replies.refuse(interaction, "used", self.parent.db_path)
                 return
             return await replies.refuse(interaction, "gone", self.parent.db_path)
         chosen = [int(v) for v in values]

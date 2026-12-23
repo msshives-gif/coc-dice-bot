@@ -40,7 +40,7 @@ def error_text(err: Exception, lang: str, db_path: PathLike | None) -> str:
     """Only a rules refusal is safe to show. Keep unexpected details in the traceback."""
     if not isinstance(err, CharacterError):
         log.exception("Unhandled Discord error", exc_info=err)
-        return "⚠️ Something went wrong. Please try again."
+        return f"⚠️ {render('unexpected_error', lang)}"
     payload = err.args[0] if err.args else str(err)
     names = None
     if isinstance(payload, Msg):
@@ -78,12 +78,14 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
         log.exception("Discord error after answering interaction %s", getattr(interaction, "id", None),
                       exc_info=err)
         return
+    else:
+        lang = presser_language(db_path, interaction)
     if in_thread() and isinstance(err, (discord.HTTPException, PermissionError)):
         log.warning("Thread refused delivery", exc_info=err)
         req = current.get()
         lang = language(db_path, interaction)
         if req and req.roll_id:
-            await private(interaction, f"⚠️ {render('kv_roll_stored', lang)}")
+            await private(interaction, f"⚠️ {render('roll_stored', lang)}")
             return
         if req and req.path and GAME.facilities.outbox:
             with get_conn(req.path) as conn:
@@ -95,7 +97,8 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
     await private(interaction, error_text(err, lang, db_path))
 
 
-def _presser_language(db_path: PathLike | None, interaction: discord.Interaction) -> str:
+def presser_language(db_path: PathLike | None, interaction: discord.Interaction) -> str:
+    """The presser's saved language (the bot's database when none is given), else Discord's locale."""
     if db_path is None:
         db_path = getattr(getattr(interaction, "client", None), "db_path", None)
     try:
@@ -112,7 +115,7 @@ def refusal(reason: str, lang: str) -> str:
 async def refuse(interaction: discord.Interaction, reason: str, db_path: PathLike | None = None):
     """The one answer for a press that goes no further: "not_yours" (someone else's control), "used" (already
     answered) or "gone" (it no longer applies). Private, in the presser's language, in the game's words."""
-    return await private(interaction, f"⚠️ {refusal(reason, _presser_language(db_path, interaction))}")
+    return await private(interaction, f"⚠️ {refusal(reason, presser_language(db_path, interaction))}")
 
 
 async def settle(interaction: discord.Interaction, where: object = None, db_path: PathLike | None = None):
@@ -127,7 +130,7 @@ async def settle(interaction: discord.Interaction, where: object = None, db_path
     log.warning("Interaction %s (%s) showed nothing%s; sending the delivery note", getattr(interaction, "id", None),
                 name, f" after {len(rec.refused)} refused send(s)" if rec.refused else "",
                 exc_info=rec.refused[-1] if rec.refused else None)
-    sent = await private(interaction, f"⚠️ {refusal('unseen', _presser_language(db_path, interaction))}")
+    sent = await private(interaction, f"⚠️ {refusal('unseen', presser_language(db_path, interaction))}")
     if sent is None:
         log.warning("Interaction %s: the delivery note was refused too", getattr(interaction, "id", None))
     return sent

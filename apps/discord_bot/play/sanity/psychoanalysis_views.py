@@ -149,7 +149,7 @@ class PatientPickView(Question, OwnedView):
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         if self.used:
-            await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            await replies.refuse(interaction, "used", self.db_path)
             return
         values = getattr(self.select, "values", None) or []
         if not values:
@@ -243,7 +243,7 @@ class TreatAgainView(Question, OwnedView):
 
     async def _go(self, interaction: discord.Interaction) -> None:
         if self.is_finished():
-            await replies.private(interaction, render("nb_used", self.pick.lang))
+            await replies.refuse(interaction, "used", self.ctx.db_path)
             return
         self.stop()
         await self.pick._do(interaction, self.patient_id, anyway=self.event, month=self)

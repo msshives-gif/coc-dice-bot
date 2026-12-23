@@ -88,7 +88,7 @@ class SoakView(Question, OwnedView):
 
     async def _open(self, interaction: discord.Interaction) -> None:
         if self.used:
-            await replies.private(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
+            await replies.refuse(interaction, "used", self.ctx.db_path)
             return
         self.message = getattr(interaction, "message", None)
         if self.event_id is not None:   # what is left of the payment (the hit's post may draw on it)
@@ -120,7 +120,7 @@ class SoakView(Question, OwnedView):
             await replies.private(interaction, f"⚠️ {render('tg_invalid', lang, max=self.allowance)}")
             return
         if self.used:
-            await replies.private(interaction, f"⚠️ {render('nb_used', lang)}")
+            await replies.refuse(interaction, "used", self.ctx.db_path)
             return
         damage, off = int(damage), int(off)
         why = _soak_suspended(self.ctx.db_path, interaction)

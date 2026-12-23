@@ -13,9 +13,11 @@ if __package__ != "tests":
 
 from engine.game import Commands, Game, Schema, Texts
 from engine.launch import choose
+from engine.text import neutral
 
 folder = Path(sys.argv[1])
-entries = {"hello": ("Greet the table",), "word": ("Welcome",), "other": ("Farewell",),
+# A language the engine does not speak supplies the shared wording too (here, the English).
+entries = {**{key: (text,) for key, text in neutral.ENGLISH.items()}, "hello": ("Greet the table",), "word": ("Welcome",), "other": ("Farewell",),
            "wrong": ("Expected {mode}",), "ability": ("Use {gift}",),
            "rd_invalid": ("Unknown term",), "charm": ("Charm",), "adjust_invalid": ("Bad {field}",)}
 choose(Game(

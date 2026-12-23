@@ -19,11 +19,13 @@ for package in ("discord", "cocbot", "apps"):
 
 from engine.game import Commands, Game, Schema, Texts
 from engine.launch import choose
+from engine.text import neutral
 
 root = Path(sys.argv[1])
 using_journal = sys.argv[2] == "journal"
 folders = (str(root), "engine/schema") if using_journal else (str(root),)
-entries = {}
+# A language the engine does not speak supplies the shared wording too (here, the English).
+entries = {key: (text,) for key, text in neutral.ENGLISH.items()}
 (root / "settings").write_text("DISCORD_TOKEN=offline\nPLEAT_APPLICATION_ID=837\n", encoding="utf8")
 (root / "001_pleats.sql").write_text("""
     CREATE TABLE spools(owner INTEGER PRIMARY KEY, frills INTEGER, note TEXT);

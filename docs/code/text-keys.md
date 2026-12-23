@@ -113,7 +113,7 @@ family missing from `WHAT` prints `(not described)`.
 | `cf_` | 29 | `apps/discord_bot/creation/choices_form.py`, `apps/discord_bot/creation/choices_views.py` | creation: the occupation choices form |
 | `con1b_` | 4 | `apps/discord_bot/play/rolls/psychic_costs.py`, `cocbot/ui/keeper_text.py`, `apps/discord_bot/play/rolls/roll_views.py` | absorbed hits and psychic-cost damage lines |
 | `con1c_` | 16 | `apps/discord_bot/recovery/question_recovery.py`, `cocbot/campaigns/questions.py`, `apps/discord_bot/keeper/adjust_commands.py` and 14 more | stored questions refused because something changed since |
-| `con1d_` | 54 | `cocbot/ui/luck_text.py`, `cocbot/ui/sheet_changes.py`, `apps/discord_bot/sheet/editor_views.py` and 8 more | sheet-change posts: field names (`con1d_<field>`), Pulp spends |
+| `con1d_` | 53 | `cocbot/ui/luck_text.py`, `cocbot/ui/sheet_changes.py`, `apps/discord_bot/sheet/editor_views.py` and 5 more | sheet-change posts: field names (`con1d_<field>`), Pulp spends |
 | `creation_` | 5 | `cocbot/ui/creation_text.py`, `apps/discord_bot/creation/creation_views.py` | resuming a draft, finishing and Keeper notes |
 | `cs_` | 56 | `apps/discord_bot/campaigns/campaign_cog.py`, `cocbot/campaigns/keeper_sheet.py`, `apps/discord_bot/keeper/keeper_cog.py` and 34 more | lanes `cs_c` combat, `cs_k` Keeper, `cs_p` player, `cs_s` Sanity notes |
 | `edit_` | 5 | `apps/discord_bot/creation/points_views.py` | creation: the edit-one-skill menu |
@@ -156,7 +156,7 @@ family missing from `WHAT` prints `(not described)`.
 | `fx17c2_` | 14 | `apps/discord_bot/play/wounds/fatal_first_aid.py`, `apps/discord_bot/play/sanity/table_changes.py`, `cocbot/campaigns/service.py` and 7 more | medical push and fatal first aid |
 | `fx17c3_` | 27 | `cocbot/campaigns/belief.py`, `apps/discord_bot/play/sanity/belief_views.py`, `apps/discord_bot/keeper/magic_point_shortfall.py` and 14 more | Mythos belief and magic-point shortfalls |
 | `fx17d_` | 8 | `cocbot/rolls/combined.py`, `cocbot/pulp/roll_talent_service.py`, `apps/discord_bot/keeper/party_views.py` and 2 more | bonus and penalty dice lines; Luck offer text |
-| `fx17d2_` | 21 | `apps/discord_bot/play/wounds/hit_resistance.py`, `cocbot/campaigns/sanity_bouts.py`, `cocbot/pulp/insane_failures.py` and 6 more | insane talent failures: phobias, languages, damage |
+| `fx17d2_` | 21 | `apps/discord_bot/play/wounds/hit_resistance.py`, `cocbot/campaigns/sanity_bouts.py`, `cocbot/pulp/insane_failures.py` and 5 more | insane talent failures: phobias, languages, damage |
 | `fx17w_` | 9 | `apps/discord_bot/play/sanity/psychoanalysis_views.py`, `cocbot/campaigns/keeper_sheet.py`, `apps/discord_bot/keeper/party_views.py` and 7 more | Psychoanalysis by months |
 | `fx17x_` | 2 | `apps/discord_bot/keeper/console_history.py`, `cocbot/pulp/insane_failures.py` | failed talent injuries that block Luck |
 | `fx17y_` | 6 | `cocbot/occupations/service.py`, `apps/discord_bot/keeper/console_history.py`, `apps/discord_bot/play/sanity/belief_views.py` and 4 more | belief at encounters and on import |
@@ -177,7 +177,7 @@ family missing from `WHAT` prints `(not described)`.
 | `fx18u_` | 24 | `cocbot/weapon_list.py`, `apps/discord_bot/creation/choices_form.py`, `apps/discord_bot/creation/choices_views.py` and 5 more | special weapons in the weapons list; one-skill group text |
 | `fx18v_` | 21 | `apps/discord_bot/play/rolls/improvement_views.py`, `cocbot/rolls/luck_pow.py`, `cocbot/campaigns/self_help.py` and 5 more | psychic power notes (`fx18v_<skill>`); POW gain from Luck |
 | `fx18w_` | 25 | `apps/discord_bot/play/wounds/zero_hit.py`, `apps/discord_bot/play/combat/damage_text.py`, `apps/discord_bot/keeper/party_views.py` and 20 more | killing blow or ignore at 0 HP; looks bonus die; insane understanding |
-| `fx18x_` | 19 | `apps/discord_bot/play/combat/damage_views.py`, `cocbot/combat_apply.py`, `cocbot/combat_damage.py` and 4 more | NPC damage form |
+| `fx18x_` | 19 | `apps/discord_bot/play/combat/damage_views.py`, `cocbot/combat_apply.py`, `cocbot/combat_damage.py` and 3 more | NPC damage form |
 | `fx18y_` | 203 | `cocbot/campaigns/sanity_bouts.py`, `cocbot/pulp/data.py` | phobia, mania and bout table entries, English and Chinese (`fx18y_<table>_<roll>`) |
 | `fx18z_` | 21 | `apps/discord_bot/play/sanity/game_day_views.py`, `apps/discord_bot/keeper/keeper_views.py`, `cocbot/campaigns/keeper_talents.py` and 14 more | temporary insanity end and Keeper talent changes |
 | `fx2_` | 9 | `apps/discord_bot/keeper/console_history.py`, `cocbot/campaigns/service.py`, `apps/discord_bot/creation/choices_views.py` and 3 more | revert messages; newer or older pages |
@@ -196,7 +196,7 @@ family missing from `WHAT` prints `(not described)`.
 | `hint_` | 10 | `apps/discord_bot/creation/experience_views.py`, `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/creation/characteristic_methods.py` and 5 more | one-line hints under form fields (shown when the field is wrapped in a Label) |
 | `in_` | 18 | `apps/discord_bot/play/sanity/sanity_loss_views.py`, `apps/discord_bot/play/sanity/sanity_news.py`, `cocbot/ui/sanity_loss_text.py` and 5 more | creatures an investigator is used to; joining while in a campaign |
 | `interest_` | 9 | `apps/discord_bot/creation/allocation_views.py` | creation: personal interest points |
-| `kit_` | 10 | `engine/discord/bot.py`, `engine/text/neutral.py` | start-up checks for the test bot's settings |
+| `kit_` | 10 | `engine/text/neutral.py`, `engine/discord/bot.py` | start-up checks for the test bot's settings |
 | `kp_` | 56 | `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/keeper/roster_views.py`, `cocbot/ui/keeper_text.py` and 23 more | Keeper Console: roster, buttons, roles (`kp_role_*`) |
 | `ks_` | 9 | `apps/discord_bot/keeper/sheet_and_check.py`, `cocbot/campaigns/concealed.py`, `apps/discord_bot/keeper/keeper_views.py` and 1 more | Keeper's concealed checks (`ks_history` is stored) |
 | `lk_` | 13 | `cocbot/ui/luck_text.py`, `apps/discord_bot/play/luck/pulp_views.py`, `apps/discord_bot/play/luck/pulp_cog.py` and 2 more | standard 7e Luck recovery |
@@ -204,7 +204,7 @@ family missing from `WHAT` prints `(not described)`.
 | `luck_` | 25 | `cocbot/rolls/rules.py`, `apps/discord_bot/play/rolls/luck_views.py`, `cocbot/ui/roll_text.py` and 13 more | spending Luck on a roll |
 | `lvl_` | 6 | `apps/discord_bot/play/rolls/luck_views.py`, `apps/discord_bot/play/combat/combat_luck_views.py`, `apps/discord_bot/play/combat/damage_text.py` and 6 more | success level names (`lvl_<SuccessLevel name>`) |
 | `nav_` | 5 | `apps/discord_bot/creation/pulp_creation_views.py`, `apps/discord_bot/creation/creation_views.py`, `apps/discord_bot/creation/points_views.py` | creation: navigation tabs |
-| `nb_` | 19 | `cocbot/pulp/psychic.py`, `apps/discord_bot/play/wounds/heal_views.py`, `apps/discord_bot/play/sanity/table_views.py` and 33 more | Pulp next steps after a roll: fumbles, Sanity, healing |
+| `nb_` | 19 | `cocbot/pulp/psychic.py`, `apps/discord_bot/play/wounds/heal_views.py`, `apps/discord_bot/play/wounds/hit_resistance.py` and 22 more | Pulp next steps after a roll: fumbles, Sanity, healing |
 | `not_` | 7 | `cocbot/characters/service.py`, `cocbot/campaigns/roster.py`, `cocbot/campaigns/questions.py` and 22 more | 'not ...' refusals in creation and campaigns |
 | `np_` | 15 | `apps/discord_bot/play/rolls/psychic_costs.py`, `cocbot/pulp/psychic.py` | paying a magic-point cost |
 | `nt_` | 29 | `apps/discord_bot/play/sanity/table_views.py`, `cocbot/ui/table_text.py`, `apps/discord_bot/play/sanity/table_changes.py` and 15 more | next-step buttons and units after a table roll |
@@ -221,7 +221,7 @@ family missing from `WHAT` prints `(not described)`.
 | `pulp_` | 27 | `cocbot/pulp/luck_preview.py`, `cocbot/pulp/service.py`, `cocbot/pulp/insane_failures.py` and 31 more | Pulp service refusals |
 | `push_` | 18 | `cocbot/rolls/push.py`, `apps/discord_bot/play/rolls/roll_views.py`, `cocbot/ui/roll_text.py` and 4 more | pushing a roll |
 | `qa_` | 8 | `cocbot/campaigns/quick_adjust.py`, `apps/discord_bot/keeper/adjust_commands.py`, `cocbot/ui/quick_adjust_text.py` and 5 more | `/adjust` quick changes |
-| `rd_` | 6 | `engine/rolling/expression.py`, `cocbot/campaigns/checks.py`, `engine/text/neutral.py` and 1 more | `/roll` dice expressions |
+| `rd_` | 6 | `engine/rolling/expression.py`, `engine/text/neutral.py`, `cocbot/campaigns/checks.py` and 1 more | `/roll` dice expressions |
 | `reconcile_` | 7 | `apps/discord_bot/creation/review_views.py`, `cocbot/occupations/allocation.py`, `cocbot/characters/experience.py` and 3 more | creation: hand-entered values to convert or discard |
 | `rejoin_` | 52 | `cocbot/campaigns/rejoin.py`, `apps/discord_bot/campaigns/rejoin.py`, `apps/discord_bot/recovery/question_recovery.py` and 1 more | a return to the same campaign: what was left out, and a wound prompt asked again |
 | `rep_` | 64 | `cocbot/report_context.py`, `cocbot/bug_reports.py`, `apps/discord_bot/coc_commands.py` | `/report` bug reports and the reports script |
@@ -255,9 +255,9 @@ family missing from `WHAT` prints `(not described)`.
 | `wl_` | 63 | `cocbot/ui/keeper_text.py`, `apps/discord_bot/keeper/console_panels.py`, `apps/discord_bot/recovery/dead_buttons.py` and 1 more | Keeper Console waiting list (`wl_<question kind>`) |
 | `wn_` | 22 | `cocbot/pulp/spend_warnings.py`, `apps/discord_bot/play/rolls/psychic_costs.py`, `cocbot/ui/talent_text.py` | Pulp spend warnings: no matching roll found |
 | `xp_` | 66 | `apps/discord_bot/creation/experience_views.py`, `cocbot/characters/experience.py`, `apps/discord_bot/creation/review_views.py` and 8 more | experience packages |
-| other | 180 | `cocbot/campaigns/roster.py`, `cocbot/occupations/rules.py`, `cocbot/ui/creation_text.py` and 84 more | plain-word families of fewer than 5 keys: `adjust`, `already`, `arch`, `archetype`, `assistant`, `base`, `basic`, `below`, `bio`, `budget`, `budgets`, `campaign`, `cannot`, `change`, `changed`, `channel`, `check`, `choices`, `choose`, `con`, `condition`, `confirm`, `control`, `convert`, `core`, `credit`, `ct`, `delete`, `development`, `diff`, `difficulty`, `enter`, `event`, `f`, `field`, `finish`, `first`, `footer`, `hr`, `int`, `join`, `keeper`, `keepers`, `kv`, `lang`, `low`, `manual`, `modal`, `mythos`, `no`, `note`, `occupation`, `over`, `own`, `panel`, `party`, `pick`, `picks`, `points`, `primary`, `psychoanalysis`, `reason`, `reconciled`, `remaining`, `remove`, `reply`, `request`, `res`, `resource`, `result`, `revert`, `review`, `ruleset`, `sanity`, `set`, `sfa`, `sfc`, `shot`, `slot`, `stat`, `table`, `talents`, `understanding`, `unknown`, `unspent`, `user` |
+| other | 178 | `cocbot/campaigns/roster.py`, `cocbot/occupations/rules.py`, `cocbot/ui/creation_text.py` and 78 more | plain-word families of fewer than 5 keys: `adjust`, `already`, `arch`, `archetype`, `assistant`, `base`, `basic`, `below`, `bio`, `budget`, `budgets`, `campaign`, `cannot`, `change`, `changed`, `channel`, `check`, `choices`, `choose`, `con`, `condition`, `confirm`, `control`, `convert`, `core`, `credit`, `ct`, `delete`, `development`, `diff`, `difficulty`, `enter`, `event`, `f`, `field`, `finish`, `first`, `footer`, `hr`, `int`, `join`, `keeper`, `keepers`, `kv`, `lang`, `low`, `manual`, `modal`, `mythos`, `no`, `note`, `occupation`, `over`, `own`, `panel`, `party`, `pick`, `picks`, `points`, `primary`, `psychoanalysis`, `reason`, `reconciled`, `remaining`, `remove`, `reply`, `request`, `res`, `resource`, `result`, `revert`, `review`, `ruleset`, `sanity`, `set`, `sfa`, `sfc`, `shot`, `slot`, `stat`, `table`, `talents`, `understanding`, `unknown`, `unspent`, `user` |
 
-4381 keys in 265 families; 179 rows of their own, 86 merged into other.
+4378 keys in 265 families; 179 rows of their own, 86 merged into other.
 
 `engine/text/variant_text.py::readable_variants` expands the fields named in `cocbot/coc.py::RULESET_PARAMS` using the selected game’s variants, both in campaign notes and in `engine/discord/replies.py::error_text`.
 

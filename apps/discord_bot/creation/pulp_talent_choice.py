@@ -71,8 +71,7 @@ class _Owned(announcer.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
-            lang = replies.language(self.db_path, interaction)
-            await replies.private(interaction, render("panel_not_yours", lang))
+            await replies.refuse(interaction, "not_yours", self.db_path)
             return False
         return True
 

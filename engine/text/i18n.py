@@ -1,4 +1,7 @@
-"""Display-language support for the creation wizard (English, 简体中文, bilingual).
+"""Rendering a game's text in the languages it declares (and both, for a pair).
+
+The shared wording comes from ``engine.text.neutral``; a game's catalogue row wins, column by column, and a
+column left None uses the engine's wording.
 
 Canonical identifiers (skill keys, occupation keys) never change with the
 language; only rendering does.
@@ -26,8 +29,8 @@ from engine.game import resolve
 from engine.text import neutral
 
 
-def _load_texts():
-    game = launch.current()
+def _load_texts(game=None):
+    game = game or launch.current()
     texts = game.texts
     languages = texts.languages.copy()
     if len(languages) == 2:
@@ -35,7 +38,43 @@ def _load_texts():
     entries = game.resolve_target("texts.entries", texts.entries)
     if texts.replaces:
         entries = entries | texts.replaces
+    if len(texts.languages) > 1 and not game.uses_journal:
+        # /language saves the choice in the shared schema's user_preferences.
+        raise RuntimeError(f"{game.title} declares {len(texts.languages)} languages, so it offers /language, which "
+                           "saves each person's choice in the shared schema: add engine/schema to Schema.folders.")
+    _check_shared(tuple(texts.languages), entries)
     return languages, entries, game.resolve_target("texts.defaults", texts.defaults) if texts.defaults else {}
+
+
+def _check_shared(columns: tuple[str, ...], entries: Mapping[str, Any]) -> None:
+    """Every shared key must read in every declared language: from the engine, or from the game's row. A row has one
+    column per language, each a non-blank string, or None for the engine's wording where the engine has one."""
+    malformed, gaps = [], {}
+    for key in neutral.ENGLISH:
+        row = entries.get(key)
+        if row is not None and not (isinstance(row, tuple) and len(row) == len(columns)):
+            malformed.append(key)
+            continue
+        for i, lang in enumerate(columns):
+            cell = row[i] if row is not None else None
+            optional = not neutral.ENGLISH[key]    # a slot the engine leaves empty (lang_note)
+            if cell is None and (lang in neutral.CATALOGUES or optional) or optional and cell == "":
+                continue    # the engine's wording, or the optional slot left empty
+            if not (isinstance(cell, str) and cell.strip()):
+                gaps.setdefault(lang, []).append(key)
+    problems = []
+    if malformed:
+        problems.append(f"These shared keys in Texts.entries need one entry per language of Texts.languages "
+                        f"({', '.join(columns)}), as a tuple: {', '.join(malformed)}.")
+    for lang, keys in gaps.items():
+        if lang in neutral.CATALOGUES:
+            problems.append(f"The {lang} column of these keys in Texts.entries is blank or not text; write the text, "
+                            f"or None for the engine's wording: {', '.join(keys)}.")
+        else:
+            problems.append(f"Texts.languages declares {lang}, but the engine has no shared wording in {lang}. "
+                            f"Add a {lang} column to these keys in Texts.entries: {', '.join(keys)}.")
+    if problems:
+        raise RuntimeError(" ".join(problems))
 
 
 LANG_NAMES, CATALOG, _PARAM_DEFAULTS = _load_texts()
@@ -57,7 +96,8 @@ def _render_one(code: str, lang: str, params: Mapping[str, Any], names: Optional
     if params.get("n") == 1:
         code = launch.current().texts.singular.get(code, code)
     params = {**_PARAM_DEFAULTS.get(code, {}), **params}
-    template = CATALOG[code][LANGS.index(lang)] if code in CATALOG else neutral.template(code, lang)
+    row = CATALOG.get(code)
+    template = row[LANGS.index(lang)] if row and row[LANGS.index(lang)] is not None else neutral.template(code, lang)
     names_l = (names or {}).get(lang) or {}
     names_en = (names or {}).get(DEFAULT_LANG) or {}
     values = {}
@@ -83,8 +123,11 @@ def render(code: str, lang: str = DEFAULT_LANG, names: Optional[NamesByLang] = N
         lang = DEFAULT_LANG
     if lang != "both":
         return _render_one(code, lang, params, names)
-    en = _render_one(code, LANGS[0], params, names)
-    zh = _render_one(code, LANGS[1], params, names)
+    return both(_render_one(code, LANGS[0], params, names), _render_one(code, LANGS[1], params, names))
+
+
+def both(en: str, zh: str) -> str:
+    """The pair of a two-language game: on one line when short, else one under the other."""
     if en == zh:
         return en
     if "\n" not in en and "\n" not in zh and len(en) + len(zh) + 3 <= 80:

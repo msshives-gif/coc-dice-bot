@@ -9,15 +9,14 @@ from discord import app_commands
 
 from engine.storage.one_tx import one_tx
 from apps.discord_bot.play.rolls import check_command, roll_history
-from engine.discord import announcer, replies
+from engine.discord import announcer
 # Load the whole restart path during setup so a broken import fails before the first press.
 from apps.discord_bot.recovery import question_recovery, screen_recovery  # noqa: F401
 from apps.discord_bot.recovery.dead_buttons import recover_roll_controls
 from cocbot.bug_reports import TEXT_LIMIT, report
 from cocbot.campaigns.questions import expire
 from engine.storage.connection import get_conn
-from engine.text.i18n import LANG_NAMES, render
-from engine.text.preferences import set_language
+from engine.text.i18n import render
 
 
 def register_report(bot) -> None:
@@ -51,28 +50,6 @@ def register_check(bot) -> None:
 
 def register_rolls(bot) -> None:
     roll_history.register_rolls(bot, recover_roll_controls)
-
-
-def register_language(bot) -> None:
-    tree = bot.tree
-
-    @tree.command(name="language", description="Display language for creation steps and skill lists")
-    @app_commands.describe(language="English, Chinese, or both")
-    @app_commands.choices(language=[
-        app_commands.Choice(name="English", value="en"),
-        app_commands.Choice(name="Chinese (Simplified)", value="zh"),
-        app_commands.Choice(name="Bilingual (English + Chinese)", value="both"),
-    ])
-    async def language(interaction: discord.Interaction,
-                       language: Optional[app_commands.Choice[str]] = None) -> None:
-        with get_conn(bot.db_path) as conn:
-            if language is None:
-                lang = replies.language(conn, interaction)
-                text = render("lang_current", lang, name=LANG_NAMES[lang])
-            else:
-                lang = set_language(conn, interaction.user.id, language.value)
-                text = render("lang_set", lang, name=LANG_NAMES[lang])
-        await replies.private(interaction, text)
 
 
 async def expire_questions(bot) -> None:

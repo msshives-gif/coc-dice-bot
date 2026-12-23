@@ -62,7 +62,7 @@ class ReloadView(announcer.View):
 
     async def interaction_check(self, interaction) -> bool:
         if str(interaction.user.id) != self.owner:
-            await replies.private(interaction, render("panel_not_yours", self.lang))
+            await replies.refuse(interaction, "not_yours", self.db_path)
             return False
         return True
 
@@ -126,7 +126,7 @@ class ReloadView(announcer.View):
         if not await self.interaction_check(interaction):
             return
         if self.is_finished() or (self.offered is not None and count is None):
-            await replies.private(interaction, render("nb_used", self.lang))
+            await replies.refuse(interaction, "used", self.db_path)
             return
         try:
             result = self._step(interaction.user.id, capacity, count)
@@ -201,7 +201,7 @@ class TargetView(announcer.View):
 
     async def interaction_check(self, interaction) -> bool:
         if str(interaction.user.id) != self.owner:
-            await replies.private(interaction, render("panel_not_yours", self.lang))
+            await replies.refuse(interaction, "not_yours", self.db_path)
             return False
         return True
 
@@ -213,7 +213,7 @@ class TargetView(announcer.View):
 
     async def _go(self, interaction, same: bool) -> None:
         if self.used:
-            await replies.private(interaction, render("nb_used", self.lang))
+            await replies.refuse(interaction, "used", self.db_path)
             return
         self.used = True
         self.stop()

@@ -90,10 +90,11 @@ class PlayFollowupView(Question, OwnedView):
             keeper = self.by_keeper(interaction)
             if (self.keeper_campaign is not None and not keeper
                     and str(interaction.user.id) != str(self.ctx.owner_id)):     # in plain words
-                await replies.private(interaction, f"⚠️ {render('sw_w_not_yours_keeper', self.ctx.lang)}")
+                lang = replies.presser_language(self.ctx.db_path, interaction)
+                await replies.private(interaction, f"⚠️ {render('sw_w_not_yours_keeper', lang)}")
                 return
             if self.used:
-                await replies.private(interaction, f"⚠️ {render('nb_used', self.ctx.lang)}")
+                await replies.refuse(interaction, "used", self.ctx.db_path)
                 return
             # The campaign may have ended or the hero left.
             closed = refused(self.ctx.db_path, interaction, lambda: (

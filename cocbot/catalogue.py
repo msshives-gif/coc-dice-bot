@@ -983,7 +983,6 @@ CATALOG: Dict[str, tuple] = {
     "con1d_weapon_ammo_capacity": ("Capacity", "容量"),
     "con1d_weapon_loaded_one": ("Single round loaded", "单发装填"),
     "con1d_revert": ("Reverted #{event}", "已撤销 #{event}"),
-    "con1d_private": ("Couldn’t post here. Only you can see this change.", "无法在这里发布。只有你能看到本次变更。"),
     "kp_applied": ("✅ Saved.", "✅ 已保存。"),
     "adjust_saved": ("Saved, but the table post failed. Revert in History, then enter it again.",
                      "已保存，但发帖失败。请在历史记录中撤销后重新输入。"),
@@ -2438,9 +2437,6 @@ CATALOG: Dict[str, tuple] = {
                                  "channel with you and link it with `/keeper channel link:True`.",
         "“暗骰”已不再是团的设置：守秘人能看到团内各频道中的所有检定。若有不想让其他玩家看到的检定，请为每位玩家建立一个与你"
         "共享的私人频道，并用 `/keeper channel link:True` 将其关联到本团。"),
-    # a /check or an after-roll talent whose roll was stored, then reading it back failed
-    "kv_roll_stored": ("The roll was made and stored, but showing it failed: look at `/rolls` to see it.",
-        "这次检定已掷出并记录，但显示时出现故障：请用 `/rolls` 查看。"),
     # --- /adjust and /keeper adjust (cocbot.campaigns.quick_adjust; docs/CAMPAIGNS.md) -------------
     "qa_line": ("{field} {old} → {new} of {max} ({diff})", "{field} {old} → {new}，上限 {max}（{diff}）"),
     "qa_stopped": (" · {asked} asked, stopped at {limit}", " · 要求 {asked}，止于 {limit}"),
@@ -5763,11 +5759,8 @@ CATALOG: Dict[str, tuple] = {
                            "🍀 这组射击的当前结果（其上已花费幸运；原消息无法更新，按钮在这里）："),
     "fx15l_post_failed": ("The Luck was spent and the result judged again, but Discord did not take the post. Press the button again to post it.",
                           "幸运已花费，结果已重新判定，但 Discord 未能发布消息。再按一次按钮即可发布。"),
-    # --- language preference ------------------------------------------------------------
-    "lang_set": ("Display language set to **{name}**. Searches still accept English and Chinese.",
-                 "显示语言已设为 **{name}**。搜索仍可使用中文或英文。"),
-    "lang_current": ("Your display language is **{name}**. Change it with `/language`.",
-                     "你的显示语言为 **{name}**。可用 `/language` 更改。"),
+    # --- language preference: the note /language adds after the engine's lang_set (its own leading space) -------
+    "lang_note": (" Searches still accept English and Chinese.", "搜索仍可使用中文或英文。"),
     # --- the quick-fire skill step (cocbot.pulp.quick_skills; Pulp Cthulhu p. 41) -------------------
     "b15c_err_unfit": ("Quick-fire values {values}: not among the values still free ({left}). The nine values are {array}, each used once ({book}).",
                        "速攻数值 {values}：不在尚未使用的数值中（{left}）。九个数值为 {array}，每个只用一次（{book}）。"),

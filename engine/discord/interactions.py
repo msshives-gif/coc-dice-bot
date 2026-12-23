@@ -80,7 +80,7 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None):
     except (discord.HTTPException, PermissionError):
         pass
     notice = (render("action_private", lang, id=outcome.tests[0]) if outcome.tests
-              else render("con1d_private", lang))
+              else render("post_private", lang))
     private = _lines(it, outcome, viewer, "private", lang)
     # Never track this as a public post.
     sent = await replies.private(it, notice + "\n" + private, allowed_mentions=discord.AllowedMentions.none(),

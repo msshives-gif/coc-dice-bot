@@ -72,6 +72,17 @@ class Replies(unittest.IsolatedAsyncioTestCase):
             conn.close()
             refusal = CharacterError(Msg("join_ruleset_mismatch", name="Lee", hero="pulp", campaign="coc7e"))
             await replies.reply_error(it, refusal, db)
+            # The unexpected error and a roll display that failed after saving read the presser's saved language too.
+            with self.assertLogs(replies.log, "ERROR"):
+                await replies.reply_error(it, RuntimeError("internal"), db)
+            from engine.discord import rolls
+            broken = SimpleNamespace(Posts=lambda *_: SimpleNamespace(committed=AsyncMock(side_effect=RuntimeError)))
+            it.client, it.id = SimpleNamespace(db_path=db), 74
+            with patch.object(rolls, "roll_posts", broken), self.assertLogs(rolls.log, "ERROR"):
+                await rolls._saved(it, SimpleNamespace(tests=[47]), True, None)
+            said = [call[0][0] for call in it.followup.calls[1:]]
+            self.assertEqual(said, ["⚠️ 出了点问题，请重试。", "已保存检定 #47。"])
+            del it.followup.calls[1:]
             it.locale = "zh-CN"
             with patch.object(replies, "get_conn", side_effect=sqlite3.OperationalError("locked")), \
                     self.assertLogs(replies.log, "ERROR"):

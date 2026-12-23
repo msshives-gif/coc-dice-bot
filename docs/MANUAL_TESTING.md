@@ -108,7 +108,7 @@ Use a fresh draft with characteristics entered (account A).
 - [ ] (Superseded by grouped choices — see "Creation UX follow-up" below.)
 
 ### Language
-- [ ] `/language` without an option shows the current language; `English`, `简体中文`, `Bilingual / 双语` change it, and the choice survives a bot restart.
+- [ ] `/language` without an option shows the current language; `English`, `简体中文`, `English + 简体中文` change it, and the choice survives a bot restart.
 - [ ] A user who never chose and whose Discord client is Chinese sees Chinese by default.
 - [ ] In 简体中文: the creation steps, buttons, picker, point forms, and validation errors (e.g. occupation points on a non-occupation skill) are Chinese; skill and occupation names are Chinese.
 - [ ] In Bilingual: titles and messages show both languages; short labels that would not fit fall back to English.

@@ -604,7 +604,7 @@ class KeeperWhichView(QuestionView):
         if not values:
             return await replies.refuse(interaction, "gone", self.prompt_view.db_path)
         if self.used:
-            await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            await replies.refuse(interaction, "used", self.prompt_view.db_path)
             return
         self.used = True
         self.stop()

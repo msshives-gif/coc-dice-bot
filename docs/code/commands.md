@@ -8,7 +8,8 @@ covers it, and whether what it posts has to work again after a restart.
 The bot builds its command tree in `engine/discord/bot.py::GameBot.setup_hook`. It adds four cogs (`CharacterCog`,
 `CampaignCog`, `KeeperCog`, `PulpCog`, each a `commands.GroupCog` that is one top-level group) and then calls
 `engine/discord/bot.py::register_commands`. It follows the order in `cocbot/coc.py::GAME` for
-`/report`, `/roll`, `/check`, `/rolls`, `/language` and `/adjust`, then sets the error handler.
+`/report`, `/roll`, `/check`, `/rolls` and `/adjust`, adds the shared `/language` (`engine/discord/language.py::register`,
+only for a game with two or more languages), then sets the error handler.
 The bot registers no context-menu commands.
 
 Every command goes through the wrapper in `engine/discord/announcer.py`:
@@ -161,8 +162,8 @@ question (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`).
 
 ### Top-level commands
 
-`apps/discord_bot/coc_commands.py::register_report` and `apps/discord_bot/coc_commands.py::register_language`
-define the handlers for `/report` and `/language`. The same file wires autocomplete into `/check` and recovery into `/rolls`.
+`apps/discord_bot/coc_commands.py::register_report` defines the handler for `/report`. The same file wires autocomplete
+into `/check` and recovery into `/rolls`. `/language` is the engine's, built from the game's `Texts.languages`.
 
 | Command | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
@@ -170,7 +171,7 @@ define the handlers for `/report` and `/language`. The same file wires autocompl
 | /roll | `roll` in `apps/discord_bot/play/rolls/roll_command.py::register_roll` | `apps/discord_bot/play/rolls/roll_command.py::roll_terms`, `cocbot/campaigns/checks.py::dice_terms`, `engine/rolling/expression.py::parse`, `engine/rolling/expression.py::roll` | `tests/test_roll_terms.py` | No |
 | /check | `check`, then `plain_check` in `apps/discord_bot/play/rolls/check_command.py::register_check` | `cocbot/rolls/check_run.py::run_check`, `cocbot/campaigns/checks.py::plan_check`, `cocbot/pulp/roll_talent_service.py::RollTalentService.check` | `tests/test_roll_discord.py` (37 test files call `/check`) | See below |
 | /rolls | `rolls` in `apps/discord_bot/play/rolls/roll_history.py::register_rolls` | `apps/discord_bot/play/rolls/roll_history.py::recent_embed`, `apps/discord_bot/play/rolls/roll_history.py::detail_embed`, `apps/discord_bot/recovery/dead_buttons.py::recover_roll_controls` | `tests/test_roll_discord.py` | It is a restart route itself: `roll:N` attaches the roll's stored questions and live Luck and Push again |
-| /language | inner `language` | `engine/text/preferences.py::set_language` | `tests/test_discord_layer.py` | No |
+| /language | inner `language` in `engine/discord/language.py::register` | `engine/text/preferences.py::set_language` | `tests/test_discord_layer.py` | No |
 | /adjust | `adjust` in `apps/discord_bot/keeper/adjust_commands.py::register_adjust` | `apps/discord_bot/keeper/adjust_commands.py::player_command`, `cocbot/campaigns/quick_adjust.py::player_adjust`, `engine/rolling/adjust.py::parse_adjust` | `tests/test_keeper_adjust.py` | Only when it asks before writing: `typed.zero` or `typed.resist`, `bout`, `magic`, and `personal` outside a campaign (`apps/discord_bot/play/wounds/zero_hit.py::personal_offer`). The confirmation before lowering a value uses `apps/discord_bot/keeper/adjust_commands.py::ADJUST_CONFIRM_PREFIX` for `tr3_adjust:<interaction>:set` and `:cancel`. After a restart either button reports expiry |
 
 `/check` has several routes, chosen in the inner `go` function:

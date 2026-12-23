@@ -100,9 +100,16 @@ The description supplies the following inputs to shared tools.
   this setting use the interaction channel, including in threads. In a scoped
   campaign action the runner supplies the actor's active role through `Call.authority`
   (otherwise `anyone`). The game checks rights in its own refusal order.
-- `engine/text/neutral.py` supplies English defaults for shared messages. Rendering
-  looks in the game's catalogue first. Keep the same format parameters when
-  overriding an entry. Supply the game's variant labels, names for its dice terms,
+- `engine/text/neutral.py` supplies the shared messages in English and Chinese. Rendering
+  looks in the game's catalogue first. Override an entry only for the game's own
+  vocabulary, and keep its format parameters. A game row has one column per language;
+  a column left `None` uses the engine's wording, so a game adding a language writes only
+  that column. Start-up (`engine/text/i18n.py::_check_shared`) stops on a shared key whose
+  row is not one tuple per language, or that would read blank in a language: a language
+  the engine lacks needs the game's text for every shared key. A game with two or more
+  languages gets `/language` (`engine/discord/language.py`), its choices named as
+  `Texts.languages` names them, and must list `engine/schema`, where the choice is saved.
+  A game's `lang_note` follows the shared `lang_set` confirmation. Supply the game's variant labels, names for its dice terms,
   game-specific refusals and command text.
 - `Commands.posted` records a control's message before the private-message check.
   `Commands.has_open_question` can keep its buttons on timeout. Both are optional.

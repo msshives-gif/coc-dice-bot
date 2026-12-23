@@ -150,7 +150,7 @@ class MagicChoice(Question, OwnedView):
         if not await self.interaction_check(interaction):
             return
         if self.used:
-            await replies.private(interaction, render("nb_used", ctx.lang))
+            await replies.refuse(interaction, "used", ctx.db_path)
             return
 
         async def post(it, out, said):

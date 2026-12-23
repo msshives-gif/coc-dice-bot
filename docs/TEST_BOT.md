@@ -140,7 +140,7 @@ ready outside the test checkout. Leave any already installed copies in place.
 10. [ ] Put `standard.pdf` and `pulp.pdf` in `data/sheets/` on the test machine. Repeat the command
     without restarting. Open the private attachment and find Ada's name. If blanks are unavailable,
     mark this check untested.
-11. [ ] Set `/language language:Chinese (Simplified)` and check a skill list for Chinese names.
+11. [ ] Set `/language language:简体中文` and check a skill list for Chinese names.
     Select Ada in `/character list`. Check that **Bio** stays English and **Backstory** reads
     **背景故事**. Restore `/language language:English`.
 12. [ ] Make another standard draft, **Bea**, age **31**, and press **Roll**. Run

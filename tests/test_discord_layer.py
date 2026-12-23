@@ -602,12 +602,16 @@ class DiscordLayerTests(unittest.TestCase):
         from apps.discord_bot.posts.panels import Ctx
         inv_id = self._draft_with_characteristics()
         cmd = self.bot.tree.get_command("language")
+        # The shared command offers the game's languages, and both for a pair.
+        self.assertEqual([(c.value, c.name) for c in cmd.parameters[0].choices],
+                         [("en", "English"), ("zh", "简体中文"), ("both", "English + 简体中文")])
         it = fake_interaction(ALICE)
         self.arun(cmd.callback(it, None))
         self.assertIn("English", it.response.calls[0][1][0])
         it = fake_interaction(ALICE)
         self.arun(cmd.callback(it, SimpleNamespace(value="zh")))
-        self.assertIn("简体中文", it.response.calls[0][1][0])
+        # the shared confirmation, then this game's own note
+        self.assertEqual(it.response.calls[0][1][0], "显示语言已设为 **简体中文**。搜索仍可使用中文或英文。")
         # the cog now builds a Chinese context for Alice, but not for Bob
         self.assertEqual(self.cog.ctx(fake_interaction(ALICE)).lang, "zh")
         self.assertEqual(self.cog.ctx(fake_interaction(BOB)).lang, "en")

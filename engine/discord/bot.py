@@ -16,7 +16,7 @@ from engine.storage.connection import get_conn
 from engine.storage.generation import read_generation
 from engine.game import resolve
 from engine.text.i18n import render
-from engine.discord import announcer, controls, recovery, replies, response_watch
+from engine.discord import announcer, controls, language, recovery, replies, response_watch
 
 log = logging.getLogger(GAME.logger_name(__name__))
 
@@ -143,6 +143,7 @@ class GameBot(commands.Bot):
 def register_commands(bot: GameBot) -> None:
     for register in GAME.commands.free:
         resolve(register)(bot)
+    language.register(bot)
 
     @bot.tree.error
     async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:

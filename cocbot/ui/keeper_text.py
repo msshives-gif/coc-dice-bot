@@ -15,10 +15,24 @@ from cocbot.campaigns.records import RESOURCES, Event, ResourceChange, resource_
 from cocbot.campaigns.roster import RosterEntry
 from engine.errors import ValidationError
 from engine.table import console_text
-from engine.text.post_text import escape_markdown, reason_text
+from engine.text.post_text import escape_markdown
 from engine.text.i18n import Msg, label, render, decode_msgs, localize, timestamp, trim_lines
 from cocbot.rulesets import PULP
 from cocbot.ui.pulp_text import keeper_pulp_field, pulp_event_detail, roll_event_detail, rules_pulp_summary
+
+
+def reason_text(reason: str, lang: str) -> str:
+    # History stores the generated English reason, including on older rolls: the footer and the two reasons
+    # this game writes with a roll number (insane talent damage, a non-player character's damage).
+    head, sep, rest = reason.partition(" · ")
+    prefix = render("roll_footer", "en", id="")
+    if sep and head.startswith(prefix) and head[len(prefix):].isdigit():
+        return render("roll_footer", lang, id=head[len(prefix):]) + sep + rest
+    for key in ("fx17d2_reason", "fx18x_npc_reason"):
+        prefix = render(key, "en", id="")
+        if reason.startswith(prefix) and reason[len(prefix):].isdigit():
+            return render(key, lang, id=reason[len(prefix):])
+    return reason
 
 
 def resource_name(field: str, lang: str) -> str:

@@ -104,14 +104,14 @@ async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=No
     except (discord.HTTPException, PermissionError):
         if fallback and not quiet and not GAME.facilities.outbox:
             lang = replies.language(receipt.req.path if receipt.req else None, it)
-            return await replies.private(it, render("con1d_private", lang) + "\n" + body, view,
+            return await replies.private(it, render("post_private", lang) + "\n" + body, view,
                                          allowed_mentions=discord.AllowedMentions.none())
         if not fallback or quiet or not receipt.ids:
             raise
         # The actor can still see the ruling if the channel refused the post.
         with get_conn(receipt.req.path) as conn:
             row = conn.execute("SELECT language FROM sheet_outbox WHERE id=?", (receipt.ids[0],)).fetchone()
-        notice = render("con1d_private", row[0])
+        notice = render("change_private", row[0])
         sent = await replies.private(it, notice + "\n" + body, view, track=True,
                                      allowed_mentions=discord.AllowedMentions.none())
         if sent is not None:
@@ -145,7 +145,7 @@ async def deliver(path, rows, *, it=None, channel=None, late=False):
                 if late:
                     raise  # never send another actor's backlog privately to this user
                 destination = "private"
-                text = render("con1d_private", rows[0]["language"]) + "\n" + part
+                text = render("change_private", rows[0]["language"]) + "\n" + part
                 sent = await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
                 if sent is None:
                     break  # Leave this group pending for the next sweep.

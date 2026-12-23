@@ -40,9 +40,8 @@ def split_message(text: str, limit: int = MESSAGE_LIMIT) -> List[str]:
 
 
 def data_lang(lang: str) -> str:
-    """The language for a line that carries English-only data (talent names and summaries, table
-    entries): bilingual mode shows such a line once, in English, instead of the same data twice
-    (the Talents step does the same)."""
+    """The language for a line that carries English-only data (a game's list entries): bilingual mode
+    shows such a line once, in English, instead of the same data twice."""
     return "en" if lang == "both" else lang
 
 
@@ -92,16 +91,3 @@ _MARKDOWN = re.compile(r"([\\*_~`|])")
 def escape_markdown(text: str) -> str:
     """A typed reason shown as it was typed (Discord markdown characters escaped)."""
     return _MARKDOWN.sub(r"\\\1", text)
-
-
-def reason_text(reason: str, lang: str) -> str:
-    # History stores the generated English reason, including on older rolls.
-    head, sep, rest = reason.partition(" · ")
-    prefix = render("roll_footer", "en", id="")
-    if sep and head.startswith(prefix) and head[len(prefix):].isdigit():
-        return render("roll_footer", lang, id=head[len(prefix):]) + sep + rest
-    for key in ("fx17d2_reason", "fx18x_npc_reason"):
-        prefix = render(key, "en", id="")
-        if reason.startswith(prefix) and reason[len(prefix):].isdigit():
-            return render(key, lang, id=reason[len(prefix):])
-    return reason

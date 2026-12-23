@@ -149,7 +149,7 @@ class TableResultView(QuestionView):
 
         async def run(interaction: discord.Interaction) -> None:
             if id(b) in self.used:
-                await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+                await replies.refuse(interaction, "used", self.db_path)
                 return
             if self.message is None:
                 self.message = getattr(interaction, "message", None)
@@ -372,7 +372,7 @@ class TableResultView(QuestionView):
 
     async def add_condition(self, interaction: discord.Interaction, b: discord.ui.Button, picked: Optional[str]) -> None:
         if id(b) in self.used:
-            await replies.private(interaction, f"⚠️ {render('nb_used', self.lang)}")
+            await replies.refuse(interaction, "used", self.db_path)
             return
         base = self.entry.condition.label
         if any(is_amnesia(k, self.entry) for k in _BOUTS) and no_pulp_talents(self.db_path, self.target):
