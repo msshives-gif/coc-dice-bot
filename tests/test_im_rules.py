@@ -1,12 +1,17 @@
 """Numeric cases for percentiles and point accounting."""
 from dataclasses import replace
+from pathlib import Path
 
+import pytest
+
+from imbot import advancement as xp
+from imbot.content import read_file
 from imbot import rules as r
 
 
 SCORES = (
-    (42, 2, 0, 52),  # S1 p. 91
-    (42, 4, 1, 67),  # S2 p. 92
+    (37, 2, 0, 47),  # S1 p. 91
+    (37, 4, 1, 62),  # S2 p. 92
     (35, 0, 2, 45),  # S3
     (31, 0, 0, 31),  # S4
 )
@@ -237,11 +242,36 @@ def test_wounds():
     assert [w.gain(None, 2), w.gain(1, 2), w.gain(2, 2), w.gain(2, 3), w.gain(None, 1)] == [1, 2, 2, 3, 1]
 
 
+def test_advancement():
+    data = read_file(Path(__file__).with_name("im_fixture.json"))
+    # p. 90. Price the new score at a band edge, even on the first paid step.
+    assert xp.characteristic_price(data, 43) == 11
+    assert xp.characteristic_price(data, 44) == 17
+    assert xp.characteristic_price(data, 59) == 29
+    for old in (60, 64):
+        with pytest.raises(xp.Limit, match="xp_maximum"):
+            xp.characteristic_price(data, old)
+    # pp. 90–92. Granted advances count for the next ordinal. A full parent is independent.
+    assert xp.training_price(data, 2) == 23
+    assert xp.training_price(data, 3) == 37
+    with pytest.raises(xp.Limit, match="xp_full"):
+        xp.training_price(data, 4)
+    # Facilities and a first-step price overlap. The mutation changes only the named skill.
+    assert xp.alternatives(data, "Kiting", "Tails", 0) == {"School": 3, "Sky atlas": 4}
+    assert xp.alternatives(data, "Kiting", "Tails", 1) == {"School": 3}
+    assert xp.alternatives(data, "Chiming", "", 2) == {"Heavy boots": 69}
+    assert not xp.alternatives(data, "Chiming", "Lilt", 0)
+    # pp. 90, 102. A second allowed taking costs the full price again.
+    assert xp.talent_price(data, xp.Talent(True, 1, 2)) == 43
+    with pytest.raises(xp.Limit, match="xp_requirement"):
+        xp.talent_price(data, xp.Talent(False))
+    with pytest.raises(xp.Limit, match="xp_repeat"):
+        xp.talent_price(data, xp.Talent(True, 1))
+
+
 def test_gear():
     """Weapon profiles, armour by location and encumbrance, on the invented fixture's items."""
-    from pathlib import Path
     from imbot import gear as g
-    from imbot.content import read_file
     data = read_file(Path(__file__).with_name("im_fixture.json")).armoury
 
     def weapon(key, **changes):

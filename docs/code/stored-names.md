@@ -281,8 +281,8 @@ and `start_test` identify public choices, private choices and new rolls respecti
 
 ### Imperium Maledictum
 
-`imbot/schema/001_im_sheet.sql` shares the journal's `characters.character_id`. All
-ten tables (four from 001, two from 100, three from 101, one from 102) use `character_id` for ownership and follow
+`imbot/schema/001_im_sheet.sql` shares the journal's `characters.character_id`. The
+sheet tables use `character_id` for ownership and follow
 deletion of that identity.
 Journal references survive deletion.
 
@@ -292,6 +292,10 @@ Journal references survive deletion.
 | `im_characteristics` | `short_name` is the content abbreviation. `score` is the entered value. A missing row means blank. |
 | `im_skills` | `name` is the content name. `advances` counts steps, defaulting to zero for a missing row. |
 | `im_specialisations` | `specialisation_id` is never reused. `skill` identifies the parent. `name` and `subject` distinguish entries under it, with an empty subject for an unqualified name. `advances` counts only this row's steps. |
+| `im_sheets.xp_earned`, `im_sheets.xp_spent` | Totals in `imbot/schema/104_im_advancement.sql`. Available XP is their difference. |
+| `im_xp_log` | Permanent `entry` within a sheet, journal `event_id`, `target` (empty for awards, `manual` for a manual expense, otherwise `stat:code`, `steps:skill` or `spec:skill:name:subject`), display `label`, signed change in available XP (`amount`), `previous` and `current` values (null for an absent row), `note` and the original entry a reversal cancels (`refund_of`). |
+| `im_xp_active` | Original entries on this sheet with no reversal. |
+| `im_advances` | View of active purchases by sheet and target. `bought` counts paid advances only. `latest` is the entry the player can undo. |
 | `im_sheets.wounds` | Wounds suffered, from migration `imbot/schema/100_im_wounds.sql`. |
 | `im_critical_wounds` | `critical_id` is never reused. `location` is a content hit location name, `severity` the roll with any excess, `entry` the content Critical Wound `id`, `treated` 0 or 1, `event_id` the event that made it (a copy keeps its source's), `note` entered text. |
 | `im_sheets.solars`, `im_sheets.sundries` | Money, and the typed Encumbrance of small items, from `imbot/schema/101_im_gear.sql`. |

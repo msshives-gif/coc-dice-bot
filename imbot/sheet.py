@@ -9,7 +9,7 @@ from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from imbot import combatants, gear_sheet, talent_sheet, talents
+from imbot import combatants, gear_sheet, talent_sheet, talents, xp_sheet
 from imbot.content import content
 from imbot.rules import Fate, advanced
 from imbot.wounds import allowance, bonus, dying, initiative, maximum, untreated
@@ -18,7 +18,7 @@ from imbot.wounds import allowance, bonus, dying, initiative, maximum, untreated
 POINTS = ("fate_total", "fate_now", "fate_extra")
 DETAILS = ("name", "dominant_hand", "talents", "notes")
 SPECIAL = ("skill", "specialisation", "subject", "advances")
-COLUMNS = ("dominant_hand", "talents", "notes", *POINTS, "wounds", "solars", "sundries")
+COLUMNS = ("dominant_hand", "talents", "notes", *POINTS, "wounds", "solars", "sundries", "xp_earned", "xp_spent")
 CRITICAL = ("cw_location", "cw_severity", "cw_treated", "cw_note")
 CONDITION = ("cn_name", "cn_grade", "cn_source", "cn_until")
 WOUNDS_PAGE = "wounds"
@@ -29,6 +29,7 @@ def sheet_storage():
     return (
         c.Storage("characters", "owner", ("name", "variant", "revision"), True, True),
         c.Storage("im_sheets", "character_id", ("finished", *COLUMNS), True, False),
+        c.Storage("im_xp_log", "character_id", xp_sheet.LOG, True, False),
         c.Storage("im_characteristics", "character_id", ("short_name", "score"), True, False),
         c.Storage("im_skills", "character_id", ("name", "advances"), True, False),
         c.Storage("im_specialisations", "character_id", ("skill", "name", "subject", "advances"), True, True),
@@ -81,7 +82,8 @@ def suit_text(line):
 def _over_reason(tx, character, wounds, highest):
     """Only attribute an excess to the most recent maximum change. A score edit breaks that link."""
     rows = tx.execute("SELECT lines FROM events WHERE character_id=? AND "
-                      "(lines LIKE '%suit_%' OR kind='correct') ORDER BY event_id DESC", (character,))
+                      "(lines LIKE '%suit_%' OR kind IN ('correct','xp_spend','xp_refund')) ORDER BY event_id DESC",
+                      (character,))
     for raw, in rows:
         for line in reversed(json.loads(raw)):
             if line["key"].startswith("stat:") and line["key"][5:] in content().wound_scores.values():
@@ -185,6 +187,8 @@ def value_list():
     return (
         *(c.Definition(k, "text") for k in DETAILS),
         *(c.Definition(k, "counter") for k in POINTS),
+        *(c.Definition(k, "text") for k in xp_sheet.FIELDS),
+        *(c.Definition(k, "derived") for k in ("xp_earned", "xp_spent")),
         *(c.Definition(k, "stat") for k in stat_keys()),
         *(c.Definition(k, "skill") for k in skill_keys()),
         *(c.Definition("skill:"+k, "derived") for k in content().skills),
@@ -216,6 +220,7 @@ def sheet_forms():
     add_form("condition", CONDITION, when="section")
     gear_sheet.forms(add_form)
     add_form("take_talent", talent_sheet.FORM, when="section")
+    forms.append(xp_sheet.form())
     return tuple(forms)
 
 
@@ -236,7 +241,8 @@ def name_of(tx, kind, key, owner, viewer, place):
         if key.startswith("skill:") and key[6:] in content().skills:
             return key[6:]
         if key in (*DETAILS, *POINTS, *SPECIAL, "rating", "finished", "wounds", *CRITICAL, *CONDITION,
-                   *gear_sheet.ROW_KEYS, *gear_sheet.MONEY, *talent_sheet.FORM):
+                   *gear_sheet.ROW_KEYS, *gear_sheet.MONEY, *talent_sheet.FORM,
+                   *xp_sheet.FIELDS, "xp_earned", "xp_spent"):
             return render("field_"+key)
     return None
 
@@ -277,6 +283,11 @@ def read_values(tx, character, keys, viewer, place, purpose):
 
     for k in DETAILS:
         put(k, row[k], blank="")
+    for k in ("xp_earned", "xp_spent"):
+        put(k, row[k], derived=True)
+    if purpose == "edit":
+        for k in xp_sheet.FIELDS:
+            put(k, None)
     for k in POINTS:
         put(k, row[k], low=0, high=row["fate_total"] if k == "fate_now" else None, blank=0)
     stats = dict(tx.execute("SELECT short_name,score FROM im_characteristics WHERE character_id=?", (character,)))
@@ -341,6 +352,8 @@ def sheet_view(tx, character, page, viewer, place):
     items = read_values(tx, character, None, viewer, place, "show").items
     fields = {v.key: v.now for v in items if v.row is None}
     scores, skills, special = [], [], []
+    paid = {key for key, in tx.execute("SELECT target FROM im_advances WHERE character_id=? AND target LIKE 'spec:%'",
+                                       (character,))} if page == SPECIAL_PAGE else set()
     for item in items:
         shown = "—" if item.now is None else str(item.now)
         p = item.parts
@@ -349,11 +362,12 @@ def sheet_view(tx, character, page, viewer, place):
         elif item.key.startswith("skill:"):
             skills.append((item.key[6:], render("sheet_score", value=shown, stat=p["characteristic"],
                                                base=p["score"] or "—", steps=p["advances"])))
-        elif item.key == "rating":
+        elif page == SPECIAL_PAGE and item.key == "rating":
             label = special_label(p["skill"], p["name"], p["subject"])
-            special.append(c.Row(item.row, escape_markdown(label),
-                                 render("sheet_score", value=shown, stat=p["skill"], base=p["parent"] or "—",
-                                        steps=p["advances"])))
+            locked = xp_sheet.special_key(p["skill"], p["name"], p["subject"]) in paid
+            line = render("sheet_score", value=shown, stat=p["skill"], base=p["parent"] or "—", steps=p["advances"])
+            special.append(c.Row(item.row, escape_markdown(label), line + (render("xp_locked") if locked else ""),
+                                 greyed=("remove",) if locked else ()))
     sections = {"": [(render("field_"+k), escape_markdown(str(fields[k])) or "—")
                      for k in (*POINTS, "dominant_hand")] + scores}
     for i in range(0, len(skills), 10):
@@ -372,13 +386,16 @@ def sheet_view(tx, character, page, viewer, place):
     footer = f"{pages.index(page)+1}/{len(pages)}"
     if page == WOUNDS_PAGE:
         return wounds_page(tx, character, title, footer, pages)
+    if page == xp_sheet.PAGE:
+        return xp_sheet.page(tx, character, title, tuple(sections[page]), footer, pages)
     if page == "talents":
         return talent_sheet.page(tx, character, title, footer, pages, fields["talents"])
     if page in gear_sheet.PAGES:
         return gear_sheet.page(tx, character, page, title, footer, pages)
     if page == SPECIAL_PAGE:
+        editable = tuple(row.id for row in special if not row.greyed)
         section = c.Section("special", render("special_title"), tuple(special), "special", render("special_none"),
-                            render("special_add"), render("row_remove"))
+                            render("special_add"), render("row_remove"), editable=editable)
         return c.Page(title, (), (), footer, pages, (section,))
     return c.Page(title, tuple(sections[page]), (), footer, pages)
 

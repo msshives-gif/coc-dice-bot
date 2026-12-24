@@ -29,6 +29,13 @@ class Content:
     armoury: dict = None           # the lists of imbot/gear_content.py, by key
     combat: dict = None            # the lists of imbot/attack_content.py, by key
     talents: talent_content.Catalogue | None = None
+    characteristic_costs: tuple = ()
+    skill_costs: tuple = ()
+    xp_rewards: tuple = ()
+    talent_cost: int = 0
+    training_discount: int = 0
+    xp_sources: tuple = ()
+    xp_prerequisites: tuple = ()
 
     def band_name(self, level):
         return next(b["name"] for b in self.bands if b["passed"] == level.passed
@@ -105,6 +112,11 @@ _FIELDS = {
     "difficulties": {"name", "modifier", "default"},
     "bands": {"name", "passed", "min", "max"},
     "uses": {"name", "cost", "reminder"},
+    "characteristic_costs": {"min", "max", "cost"},
+    "skill_costs": {"advance", "through", "cost"},
+    "xp_sources": {"name", "kind", "value", "targets"},
+    "xp_prerequisites": {"training", "requires"},
+    "xp_rewards": {"name", "min", "max"},
     "hit_locations": {"name", "table", "units"},
     "critical_wounds": {"id", "table", "min", "max", "name", "effects", "conditions", "treatment",
                         "needs_treatment", "deadly", "further"},
@@ -258,10 +270,90 @@ def _access(row, field):
         _require(row.get("requirement") == "", field+"requirement", "expected empty text")
 
 
+def _training_rules(data, skills, steps):
+    """Check the named price sources and the supporting training the sheet can verify."""
+    def target(value, path, *, custom=False):
+        skill, _, spec = _text(value, path, 65).partition(":")
+        _require(skill in skills, path, "unknown skill")
+        if value != skill:
+            _require(spec and ":" not in spec and len(spec) <= 32, path, "expected skill:specialisation")
+            if not custom:
+                _require(any(s["name"] == spec for s in skills[skill]["specialisations"]), path,
+                         "unknown specialisation")
+        return skill, spec
+
+    sources = []
+    for row, path in _named(data, "xp_sources", width=60, cap=10):
+        kind = row.get("kind")
+        _require(kind in ("facility", "first", "multiply"), path+"kind", "unknown price rule")
+        if kind == "facility":
+            _require("value" not in row, path+"value", "use training_discount")
+        else:
+            value = _integer(row.get("value"), path+"value", 1)
+            _require(value < steps[0] if kind == "first" else value > 1 and value*max(steps) <= 999999999,
+                     path+"value", "invalid price or multiplier")
+        targets = [target(v, path+"targets", custom=kind == "facility")
+                   for v in _list(row.get("targets"), path+"targets")]
+        _require(all(bool(s) == (kind != "multiply") for _, s in targets), path+"targets",
+                 "expected skills for multipliers, specialisations for reductions")
+        sources.append((row["name"], kind, row.get("value"), tuple(targets)))
+    needs = []
+    for i, row in enumerate(_list(data.get("xp_prerequisites"), "xp_prerequisites")):
+        path = f"xp_prerequisites[{i}]"
+        _require(isinstance(row, dict), path, "expected an object")
+        _known(row, _FIELDS["xp_prerequisites"], path)
+        item = target(row.get("training"), path+".training")
+        required = target(row.get("requires"), path+".requires")
+        _require(item[1] and item != required, path, "expected dependent specialisation")
+        needs.append((item, required))
+    return tuple(sources), tuple(needs)
+
+
+def _experience(data, skills):
+    """Prices, one training reduction and suggested awards (pp. 29–36, 85, 90, 312)."""
+    def points(value, field):
+        n = _integer(value, field, 1)
+        _require(n <= 999999999, field, "too large for an XP amount")
+        return n
+
+    def prices(key):
+        for i, row in enumerate(_list(data.get(key), key)):
+            path = f"{key}[{i}]"
+            _require(isinstance(row, dict), path, "expected an object")
+            _known(row, _FIELDS[key], path)
+            yield row, path+".", points(row.get("cost"), path+".cost")
+
+    bands = []
+    for row, path, cost in prices("characteristic_costs"):
+        low, high, _ = _span(row, path, False)
+        _require(not bands or low == bands[-1][1]+1, path+"min", "gap or overlap")
+        bands.append((low, high, cost))
+    _require(bands[0][0] <= 20 and bands[-1][1] >= 60, "characteristic_costs", "missing human scores")
+    steps = []
+    for row, path, cost in prices("skill_costs"):
+        _require(_integer(row.get("advance"), path+"advance") == len(steps)+1, path+"advance",
+                 "expected consecutive steps from 1")
+        end = _integer(row.get("through", row["advance"]), path+"through", row["advance"])
+        _require(end <= 4, path+"through", "advance beyond limit")
+        steps.extend([cost] * (end-len(steps)))
+    _require(len(steps) == 4, "skill_costs", "expected a price for each of four advances")
+    discount = points(data.get("training_discount"), "training_discount")
+    _require(discount < min(steps), "training_discount", "must leave a positive price")
+    rewards = []
+    for row, path in _named(data, "xp_rewards", cap=6):
+        low = points(row.get("min"), path+"min")
+        high = points(row.get("max"), path+"max")
+        _require(high >= low, path+"max", "below min")
+        rewards.append((row["name"], low, high))
+    return (tuple(bands), tuple(steps), tuple(rewards), points(data.get("talent_cost"), "talent_cost"),
+            discount, *_training_rules(data, skills, steps))
+
+
 def validate(data):
     _require(isinstance(data, dict), "root", "expected an object")
     _known(data, (_FIELDS.keys() - _PARTS) | set(gear_content.KEYS) | set(attack_content.KEYS)
-           | set(talent_content.KEYS) | {"starting_fate", "reminders", "wound_scores", "wound_notes"}, "root")
+           | set(talent_content.KEYS)
+           | {"starting_fate", "reminders", "wound_scores", "wound_notes", "talent_cost", "training_discount"}, "root")
     stats, skills, difficulties, uses = {}, {}, {}, {}
     aliases = set()
     for row, field in _named(data, "characteristics"):
@@ -321,7 +413,8 @@ def validate(data):
     combat = attack_content.validate(data, CHECK, armoury, skills, wounds[3], wounds[1])
     armoury["adding"] = (combat["attack_traits"]["pierces"],)  # W36: ammunition's piercing adds to the weapon's
     return Content(stats, skills, difficulties, defaults[0], tuple(data["bands"]), fate, uses, reminders,
-                   *wounds, armoury, combat, talent_content.validate(data, CHECK, stats, skills, armoury))
+                   *wounds, armoury, combat, talent_content.validate(data, CHECK, stats, skills, armoury),
+                   *_experience(data, skills))
 
 
 CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named)

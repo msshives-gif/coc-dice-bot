@@ -3,6 +3,8 @@ from imbot.catalogue_attacks import ATTACKS
 from imbot.catalogue_talents import TALENTS
 
 RECENT = "Use /rolls to spend newly available Fate on a roll made within 30 minutes."
+COMBINED_PRICE = ("For a combined price, first take back any paid advances on that value in XP log. "
+                  "Enter the agreed total steps by hand, then record each cost with /xp manual.")
 
 ENGLISH = {
     "control_expired": ("This button predates an update and no longer works. "
@@ -14,7 +16,77 @@ ENGLISH = {
     "select_sheet": "Choose your sheet by number. See /sheet to list or create sheets.",
     "select_test": "Choose your sheet by number or enter a value to roll without a sheet.",
     "sheet_conflict": "Choose one sheet for both your subject (#{selected}) and the sheet option (#{sheet}).",
-    "help_command": "Show a private guide to sheets, tests, contests, Fate and wounds.",
+    "help_command": "Show a private guide to sheets, XP, tests, contests, Fate and wounds.",
+    "help_xp": "Experience",
+    "help_xp_text": (
+        "Record your GM’s award with /xp award. Suggested XP • {rewards}.\n"
+        "Use /xp spend for one characteristic or skill. For a specialisation, enter its skill first. "
+        "Check the price, any agreed adjustment and the balance before confirming. "
+        "The bot cannot buy talents or powers yet. Use /xp manual for their cost or a price the GM settles. "
+        "It changes only XP. Add the details yourself. The GM decides transfers and combined discounts. "
+        + COMBINED_PRICE + " "
+        "In XP log, select an entry and press Take back. Undo the newest award or newest advance on that value first."
+    ),
+    "xp_heading": "**XP log**",
+    "xp_log": "XP log",
+    "xp_empty": "No XP entries yet. Use /xp award to record your GM’s award.",
+    "xp_hint": "Use /xp award or /xp manual. Select an entry to take it back.",
+    "xp_balance": "Earned {earned} XP · spent {spent} XP · available {left} XP",
+    "xp_awarded": "Awarded {amount} XP",
+    "xp_award_confirm": "**{name} (#{sheet})** · Record an award of **{cost} XP**? Available {left} → {after} XP.",
+    "xp_award_back": "**{name} (#{sheet})** · Take back the **{cost} XP** award? Available {left} → {after} XP.",
+    "xp_award_removed": "Took back an award of {amount} XP",
+    "xp_manual_confirm": "**{name} (#{sheet})** · Record **{cost} XP** spent by hand? Only XP changes.\n" + COMBINED_PRICE,
+    "xp_manual_back": "**{name} (#{sheet})** · Refund **{cost} XP** spent by hand? Only XP changes.",
+    "xp_manual_spent": "Manual spend · {amount} XP · only XP changed",
+    "xp_manual_returned": "Refunded {amount} XP · only XP changed",
+    "xp_withdrawn": " · taken back",
+    "xp_later_award": " · take back the newer award first",
+    "xp_committed": "You have {left} XP available. To undo this {cost} XP award, first take back spending such as {label} ({price} XP).",
+    "xp_bought": "{label} {old} → {new} · spent {amount} XP",
+    "xp_returned": "Took back {label} to {value} · refunded {amount} XP",
+    "xp_reversed": " · refunded",
+    "xp_later": " · take back the later advance first",
+    "xp_undo": "Take back",
+    "xp_locked": " · undo purchases in the XP log to edit",
+    "xp_confirm": "**{name} (#{sheet}) · {label} {old} → {new}**\nSpend **{cost} XP**? Available {left} → {after} XP.",
+    "xp_confirm_return": "**{name} (#{sheet}) · {label} {old} → {new}**\nTake back for **{cost} XP**? Available {left} → {after} XP.",
+    "xp_boon": "{boon} · {base} XP less {discount} XP",
+    "xp_extra": "{boon} · {base} XP plus {discount} XP",
+    "xp_agree": "Confirm only if your GM agreed that this price applies.",
+    "xp_option": "{source} (change {change} XP, pay {cost} XP)",
+    "xp_options": ("Check with your GM before paying the ordinary price. If eligible, reopen /xp spend "
+                   "with the source and change amount. {choices}. " + COMBINED_PRICE),
+    "xp_check": "Confirm only with your GM’s agreement. Check the requirement or waiver — {requirement}",
+    "xp_custom": "The GM must approve this custom specialisation.",
+    "form_spend": "Spend XP",
+    "field_xp_name": "Characteristic or skill",
+    "field_xp_spec": "Specialisation",
+    "field_xp_topic": "Subject",
+    "field_xp_discount": "Price change in XP",
+    "field_xp_boon": "Price source",
+    "field_xp_earned": "XP earned",
+    "field_xp_spent": "XP spent",
+    "hint_xp_name": "Enter a name or characteristic code. For a specialisation, enter its parent skill.",
+    "hint_xp_spec": "Leave blank to advance the characteristic or skill itself.",
+    "hint_xp_topic": "Only for a specialisation that needs a subject.",
+    "hint_xp_discount": "Enter the size of the agreed reduction or increase as a positive number.",
+    "hint_xp_boon": "Name the training, item or other source. Leave both fields blank to see options.",
+    "xp_owner": "Only the player who owns a character sheet can record or spend its XP. Choose your own sheet.",
+    "xp_card": "Combatant cards have no XP. Choose one of your character sheets.",
+    "xp_amount": "Use a positive whole XP amount and a single line of up to 100 characters. Manual spending needs a reason.",
+    "xp_input": "Enter a characteristic or skill. Only a skill can have a specialisation. The bot cannot buy talents or powers yet. Record their cost with /xp manual.",
+    "xp_short": "That costs {price} XP. You have {left} XP available.{options}",
+    "xp_blank": "Enter the starting characteristic on your sheet before buying an advance.",
+    "xp_unpriced": "The table gives no price for that score. Ask the GM, then use /xp manual and edit the score by hand.",
+    "xp_maximum": "A human characteristic cannot advance past {limit} with XP.",
+    "xp_full": "That skill or specialisation already has four advances.",
+    "xp_training": "That source and change do not match this training step. Check with your GM.{options}",
+    "xp_unavailable": "Select the latest unrefunded purchase for that value, a live manual expense or the newest active award in XP log.",
+    "xp_dependency": "{training} requires {required}. Take back or correct {training} first. Nothing changed.",
+    "xp_protected": "Take back the purchases for that value in your XP log before editing it by hand.",
+    "xp_requirement": "You must meet the talent’s requirements to buy it with XP.",
+    "xp_repeat": "You already have the maximum number of takings of that talent.",
     "help_sheets": "Sheets",
     "help_sheets_text": (
         "Use /sheet with a name to start. Edit the scores, advances and Fate, then Finish. The "

@@ -66,6 +66,13 @@ Critical Wounds and conditions through `imbot/wound_changes.py::take_hit` and `_
 a shield's loss and a field's collapse on the one record it lands on (`imbot/attack_apply.py::apply`, the same
 writes the post runs in a rolled-back savepoint to show the pending result); a combatant card's values only in `imbot/combatants.py`. Weapons, armour and gear rows are written only by `imbot/gear_changes.py`.
 
+`imbot/changes.py::_experience` handles `xp_award`, `xp_manual`, the `spend` form and the `refund` row action on the
+`details` page's `xp` section. The shared confirmation checks the quoted target, row, price and balance
+again under the write lock. The ordinary sheet writers apply the value and its consequences.
+`imbot/experience.py::record` saves the balances, numbered log entry, revision and one journal event
+(`xp_award`, `xp_manual`, `xp_spend` or `xp_refund`) in that transaction. Copies keep the original event ids.
+Refunding a copy of a purchase leaves the source event alone.
+
 ### Roll storage boundaries
 
 - A concealed check loses its History marker if someone deletes the campaign by hand before conversion. It imports as private.

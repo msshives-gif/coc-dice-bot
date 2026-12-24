@@ -41,7 +41,7 @@ from engine.table.confirmation import Button, OfferButton
 from engine.text.i18n import render
 from engine.text.preferences import language_from_locale
 from imbot.catalogue import ENGLISH
-from imbot import talents
+from imbot import advancement, experience, talents
 from imbot.sheet import balance
 from imbot.rules import PROFILE
 from helpers import check_orphan_upgrade, fixed_database_path
@@ -115,10 +115,10 @@ class Table(unittest.TestCase):
         return actions.run(self.path, req, c.finish_sheet, confirm=button, clock=lambda: 100,
                            preview=lambda ctx: actions.preview_input(ctx, c.finish_sheet, req.expect))
 
-    def edit(self, who, kind="edit", data=None, confirm=None, receipt=None, row=None, **values):
+    def edit(self, who, kind="edit", data=None, confirm=None, receipt=None, row=None, reason="", **values):
         """A form's edits; `row` binds them to a section row, as Edit on that row does."""
         fields = tuple(c.Edit(k, "set" if v != "" else "clear", str(v), row) for k, v in values.items())
-        change = c.Change(kind, who.character, fields, "", data or {})
+        change = c.Change(kind, who.character, fields, reason, data or {})
         writer = partial(c.make_change, change=change)
         req = request(who, change.action())
         if receipt is not None:
@@ -274,6 +274,125 @@ class Table(unittest.TestCase):
         alias.hardlink_to(outside)
         with self.assertRaisesRegex(SystemExit, "IM_CONTENT_FILE"):
             checked_input_path(alias, "IM_CONTENT_FILE")
+
+    def agree(self, who, kind="edit", data=None, **kwargs):
+        ask = self.edit(who, kind, data, **kwargs)
+        return self.edit(who, kind, data, seal(ask), **kwargs)
+
+    def test_ledger(self):
+        who = self.a
+        self.agree(who, "xp_award", {"amount": 12})
+        self.agree(who, "xp_award", {"amount": 19})
+        assert self.edit(who, "refund", {"row": 1}).status == "refused"
+        assert self.edit(who, "xp_manual", {"amount": 16}, reason=" ").status == "refused"
+        self.agree(who, "xp_manual", {"amount": 16}, reason="Ribbon")
+        assert "Ribbon" in self.edit(who, "refund", {"row": 2}).why
+        self.agree(who, "xp_manual", {"amount": 3}, reason="Thread")
+        self.agree(who, "refund", {"row": 3})
+        self.agree(who, "refund", {"row": 2})
+        assert tuple(self.tx.execute("SELECT xp_earned,xp_spent,talents FROM im_sheets").fetchone()) == (12, 3, "")
+        assert self.edit(who, "refund", {"row": 3}).status == "refused"
+        assert self.edit(who, "refund", {"row": 5}).status == "refused"
+        assert not self.tx.execute("SELECT * FROM im_advances").fetchone()
+
+    def test_prerequisites(self):
+        who = self.a
+        self.agree(who, "xp_award", {"amount": 83})
+        self.agree(who, data={"form": "spend"}, xp_name="Kiting")
+        self.agree(who, data={"form": "spend"}, xp_name="Piping", xp_spec="Tune", xp_topic="Wind")
+        assert "Wind" in self.edit(who, "refund", {"row": 2}).why
+        self.agree(who, "refund", {"row": 3})
+        self.agree(who, "refund", {"row": 2})
+        self.edit(who, **{"steps:Kiting": 1})
+        self.edit(who, skill="Piping", specialisation="Tune", subject="Rain", advances=2)
+        assert "Rain" in self.edit(who, **{"steps:Kiting": 0}).why
+        self.edit(who, skill="Whistling", specialisation="Lilt", advances=1)
+        row = self.tx.execute("SELECT specialisation_id FROM im_specialisations WHERE name='Lilt'").fetchone()[0]
+        self.edit(who, skill="Drumming", specialisation="Beats", advances=1)
+        assert "Beats" in self.remove(who, row).why
+        assert "Beats" in self.edit(who, row=row, specialisation="Whirl").why
+        assert self.tx.execute("SELECT advances FROM im_specialisations WHERE name='Lilt'").fetchone()[0] == 1
+
+    def test_experience(self):
+        who = self.a
+        spend = {"form": "spend"}
+        self.edit(who, **{"stat:Sp": 37, "steps:Kiting": 2})
+        # pp. 91–92. Start with granted training. After two purchases the parent is full.
+        assert self.state(self.roll(who, 33, "Kiting")).result.detail.target == 47
+        ask = self.edit(who, "xp_award", {"amount": 63})
+        assert "available 63 XP" in ask.need.text
+        assert self.tx.execute("SELECT xp_earned FROM im_sheets").fetchone()[0] == 0
+        self.edit(who, "xp_award", {"amount": 63}, seal(ask), receipt="7000")
+        assert self.edit(who, "xp_award", {"amount": 63}, receipt="7000").status == "replayed"
+        for price in (23, 37):
+            prompt = self.edit(who, data=spend, xp_name="Kiting")
+            assert f"**{price} XP**" in prompt.need.text
+            self.edit(who, data=spend, xp_name="Kiting", confirm=seal(prompt))
+        assert self.edit(who, data=spend, xp_name="Kiting").status == "refused"
+        assert self.edit(who, **{"steps:Kiting": 1}).status == "refused"
+        assert self.edit(who, "refund", {"row": 2}).status == "refused"
+        assert self.edit(who, data=spend, xp_name="Sp").status == "refused"
+        details = dict(xp_name="Kiting", xp_spec="Tails", xp_discount="6", xp_boon="School")
+        prompt = self.edit(who, data=spend, **details)
+        assert "9 XP less 6 XP" in prompt.need.text
+        button = seal(prompt)
+        saved = self.edit(who, data=spend, confirm=button, **details)
+        assert self.edit(who, data=spend, confirm=button, **details).status == "replayed"
+        assert self.state(self.roll(who, 33, "Kiting (Tails)")).result.detail.target == 62
+        assert not c.tell(self.tx, saved, who, "channel")
+        assert dict(self.tx.execute("SELECT target,bought FROM im_advances")) == {
+            "steps:Kiting": 2, "spec:Kiting:Tails:": 1}
+        clone = actions.run(self.path, request(who), lambda call: c.copy_sheet(call, "Red", limit=4))
+        undo = {"row": 4}
+        for viewer in (r.Viewer(A, clone.made.character), who):
+            ask = self.edit(viewer, "refund", undo)
+            assert "**3 XP**" in ask.need.text
+            assert self.edit(viewer, "refund", undo, seal(ask)).status == "done"
+            assert self.edit(viewer, "refund", undo).status == "refused"
+            assert tuple(self.tx.execute("SELECT xp_earned,xp_spent FROM im_sheets WHERE character_id=?",
+                                         (viewer.character,)).fetchone()) == (63, 60)
+        assert not self.tx.execute("SELECT 1 FROM im_specialisations").fetchone()
+        assert self.tx.execute("SELECT event_id FROM event_reversals").fetchone()[0] == saved.events[0]
+
+    def test_talent_purchase(self):
+        # pp. 90, 102. A stand-in for one more taking of an eligible option.
+        def take(call, key, *, apply):
+            if not apply:
+                return advancement.Talent(True, 1, 2)
+            applied.append(key)
+            return ()
+
+        applied = []
+        self.agree(self.a, "xp_award", {"amount": 43})
+        writer = partial(experience.buy_talent, key="ribbon", label="Ribbon", take=take)
+
+        def buy(button=None):
+            return actions.run(self.path, request(self.a), writer, confirm=button, clock=lambda: 100,
+                               preview=lambda ctx: actions.preview_input(ctx, writer, ctx.request.expect))
+
+        ask = buy()
+        assert "**43 XP**" in ask.need.text and not applied
+        button = seal(ask)
+        assert buy(button).status == "done"
+        assert buy(button).status == "replayed"
+        assert buy().status == "refused" and applied == ["ribbon"]
+        assert self.tx.execute("SELECT xp_spent FROM im_sheets").fetchone()[0] == 43
+
+    def test_advance_load(self):
+        # p. 122. The extra point increases carrying capacity. Only the load change is public.
+        who = self.a
+        self.edit(who, **{"stat:Ti": 39, "stat:Bl": 30})
+        self.edit(who, data={"form": "money"}, sundries=7)
+        self.agree(who, "xp_award", {"amount": 25})
+        args = dict(data={"form": "spend"}, xp_name="Ti")
+        result = self.edit(who, confirm=seal(self.edit(who, **args)), **args)
+        public = " ".join(c.tell(self.tx, result, who, "channel"))
+        assert "Inky" in public and "XP" not in public
+        assert "11 XP" in " ".join(c.tell(self.tx, result, who, "private"))
+        ask = self.edit(who, "refund", {"row": 2})
+        result = self.edit(who, "refund", {"row": 2}, seal(ask))
+        assert "Inky" in " ".join(c.tell(self.tx, result, who, "channel"))
+        assert self.tx.execute("SELECT 1 FROM im_conditions WHERE load=1").fetchone()
 
     def test_sheet(self):
         who = self.create(B)

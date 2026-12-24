@@ -2337,5 +2337,31 @@
   ],
   "talent_aliases": {
     "Chiming:Chimes": "Chiming:Lilt"
-  }
+  },
+  "characteristic_costs": [
+    {"min": 12, "max": 31, "cost": 7},
+    {"min": 32, "max": 44, "cost": 11},
+    {"min": 45, "max": 54, "cost": 17},
+    {"min": 55, "max": 68, "cost": 29}
+  ],
+  "skill_costs": [
+    {"advance": 1, "through": 2, "cost": 9},
+    {"advance": 3, "cost": 23},
+    {"advance": 4, "cost": 37}
+  ],
+  "xp_sources": [
+    {"name": "School", "kind": "facility", "targets": ["Kiting:*", "Whistling:Lilt"]},
+    {"name": "Sky atlas", "kind": "first", "value": 4, "targets": ["Kiting:Tails"]},
+    {"name": "Heavy boots", "kind": "multiply", "value": 3, "targets": ["Chiming"]}
+  ],
+  "xp_prerequisites": [
+    {"training": "Piping:Tune", "requires": "Kiting"},
+    {"training": "Drumming:Beats", "requires": "Whistling:Lilt"}
+  ],
+  "xp_rewards": [
+    {"name": "Lantern festival", "min": 31, "max": 46},
+    {"name": "Winning a race", "min": 87, "max": 87}
+  ],
+  "talent_cost": 43,
+  "training_discount": 6
 }

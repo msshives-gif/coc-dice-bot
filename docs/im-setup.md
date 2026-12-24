@@ -122,6 +122,58 @@ condition, a range for one that takes a range. Use `null` where the book prints 
   (`major_at`), or that their own entry's note governs (`manual`: the GM gives it). A file without cover,
   npc_roles, attack_traits and defence is for an earlier version and is refused at start-up.
 
+### Experience data
+
+Install the code and private file together. Older code rejects the added fields and a missing field
+stops the new code at startup. Back up both the content and the database first.
+
+- `characteristic_costs` lists inclusive `min`, `max` and `cost` for the **new** score. Cover 20 through
+  60 at least, in order with no gaps or overlaps (core book p. 90).
+- `skill_costs` gives `advance` and `cost` in order from the first through the fourth step. An optional
+  inclusive `through` shares a price across consecutive steps. Skills and
+  specialisations use the same prices and independent counts. `talent_cost` is the price per taking
+  (pp. 90–92, 102). Talent purchases need the talent selector and eligibility checks.
+- `training_discount` is the reduction for qualifying specialisation training (pp. 29, 30, 33, 36).
+  Use positive whole XP amounts. The reduction must leave a positive price at every step.
+- `xp_sources` lists each source's `name`, `kind` and `targets`. A `facility` applies the training reduction
+  to a named `skill:specialisation` or all specialisations of a skill (`skill:*`). A `first` source sets
+  the first price of a named specialisation to `value` (Player's Guide p. 96). A `multiply` source
+  multiplies each price for a named skill by `value` (core p. 222).
+- `xp_prerequisites` pairs each dependent `training` (a `skill:specialisation`) with what it `requires`
+  (one step in a skill or specialisation, core pp. 94, 96, 101).
+- `xp_rewards` holds up to six suggestions for `/help`, each with a `name` and positive `min` and `max`
+  amounts. Use equal bounds for a fixed amount (pp. 85, 312).
+
+## Experience at the table
+
+1. The GM sets the award. On your character or draft, use `/xp award` with the amount and an optional
+   reason. Choose the sheet, check the new totals and confirm. Include starting XP or a goal reward once. The GM
+   settles transfers on retirement or death by hand (pp. 85, 89). Combatant cards have no XP.
+2. Use `/xp spend` or open **XP log** on the details page and press **Spend XP**. Type a characteristic
+   name or code, or a skill. For a specialisation, give the parent skill, specialisation and any required
+   subject. Check restrictions and custom training with the GM. Leave both price fields blank to see
+   possible adjustments. If one applies, reopen the form and enter its name and the size of the change
+   as a positive amount. The GM confirms access to training, completed reading or a mutation.
+3. Check the sheet, change, actual cost and remaining XP. **Cancel** leaves everything alone.
+   **Confirm** buys one advance. A change to a load condition is announced like a manual score edit.
+   The receipt stays private.
+4. Use `/xp manual` with the amount and reason for a talent, power or price the GM settles. Confirming
+   changes only XP. Record the benefit separately. The GM handles combined adjustments, power discounts
+   and a familiar's share of an award (Player's Guide pp. 35, 101, 103, 108).
+   For a combined price, first take back any paid advances on that value in **XP log**. Enter the
+   agreed total steps by hand, then record each cost with `/xp manual`, including the earlier purchases.
+5. In **XP log**, select an entry and press **Take back**. Withdraw awards newest first, after returning
+   spending that would leave a negative balance. Refund any live manual expense independently.
+   Undo purchases on the same value newest first for exactly what you paid. The history remains visible.
+   Undo all purchases on a value before correcting it by hand. Remove dependent training before dropping
+   its last prerequisite, even for granted steps. The bot cannot establish a continuing waiver from a
+   GM's earlier approval (core pp. 90, 92).
+
+Starting increases count in the score and granted steps count toward the limit. Neither is a purchase
+(pp. 48, 50, 74). Creation XP follows the same rules as later XP. A purchase adds one point to the
+natural characteristic up to 60. A higher starting value stays in place. Where the table has no price,
+ask the GM. Each skill and each specialisation can reach four steps independently (pp. 90–92).
+
 ## Talent data and play
 
 The content file also needs these keys. Use the invented examples in `tests/im_fixture.json`
@@ -153,7 +205,8 @@ restricted paths against recorded grants. Use the same topic on the grant and sp
 (up to 32 printable characters, without a colon or a lone dash).
 
 Enter the source of the grant. Append `gm` for an approved exception. For example,
-`xp gm` records an approved purchase. Manual entry never charges XP. Creation waives
+`xp gm` records an approved purchase. Adding the talent here charges no XP.
+Record the agreed cost separately with `/xp manual`. Creation waives
 ordinary requirements at acquisition. The GM checks missing requirements now, separate
 permissions, disputed repeats and whether earlier grants count toward a purchase limit.
 Removing a Fate grant reduces both total and available points to a minimum of zero.

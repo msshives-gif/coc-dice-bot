@@ -7,6 +7,27 @@ show: modal rendering, ephemeral visibility, autocomplete and button behaviour.
 **Setup:** a private test server (commands register globally; `DISCORD_GUILD_ID` is not needed), two Discord
 accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 
+## Imperium Maledictum experience
+
+Use a separate test application and the [IM setup](im-setup.md) for this check.
+Keep the live application offline from the test installation.
+
+1. On a phone, open `/help`, read all the private replies and check the three XP commands. Give A a draft, a finished
+   sheet and a combatant. Check that `/xp award` suggests only A's two sheets. Try B's number and
+   the combatant number. A should get a private refusal in each case.
+2. Check the new totals and confirm an award with a reason. Open `/xp spend` and enter a characteristic code near a price
+   boundary. Check the sheet, old and new score, price and remaining balance fit on screen.
+   Cancel, reopen, then confirm twice. Check one debit, one advance and one purchase in **XP log**.
+3. Buy training with a subject and an agreed discount. Check the explanation and actual debit.
+   Buy another step on the same row. The earlier purchase's **Take back** should be greyed out.
+4. Open two refund prompts for the latest purchase. Confirm one after restarting the test application.
+   Try the stale prompt. Verify one refund of the amount paid, the restored row and the log's
+   **Next** and **Previous** buttons on a long history. B should see no XP receipt.
+5. Record a cost and reason with `/xp manual`. Check that only XP changes. Try to withdraw the newest
+   award while its points are in use, then undo the spending and withdraw the award.
+6. Change a load condition with a purchase, then block public posting and refund it. Check for one
+   public announcement on purchase, one private refund receipt and one short private delivery notice.
+
 ## Creation and editing (account A)
 - [ ] The job title hint appears on Create and draft Bio. It disappears on a finished investigator.
 - [ ] `/character create` opens a form; submit name "Ada", occupation, age 31. The reply is visible only to A, shows a Draft sheet and the editor buttons.

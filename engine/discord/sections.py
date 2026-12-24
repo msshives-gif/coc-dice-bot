@@ -53,7 +53,7 @@ def draw(tx, it, viewer, place, lang, opened=None):
     count = len(windows)
     window = limits.page_of(windows, selected) if selected else min(place.window, count - 1)
     shown = windows[window]
-    here = place._replace(window=window, row=selected.id if selected else 0)
+    here = place._replace(window=window, row=selected.id if selected else 0, defer_private=section.defer_private)
     binding = revision if section.positional else None
     move = partial(sheets.show, character=character, key="rows", campaign=viewer.campaign, opener=it.user.id,
                    opened=binding)

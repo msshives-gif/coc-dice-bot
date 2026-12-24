@@ -137,7 +137,13 @@ async def restore(it, custom):
         hint = (*hint, False, custom.rsplit(":", 1)[1][:4])
     if await sheets._allowed(it, user, channel, public=_where(it) == "public"):   # unknown: worded as private
         if modal:
-            with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
+            if screen == "rows":
+                with get_conn(it.client.db_path) as tx:
+                    viewer = sheets._viewing(tx, it, character, lang, campaign=campaign)
+                    place = sheets._find(tx, viewer, *hint) if viewer else None
+                if place and place.defer_private:
+                    await replies.defer_private(it)
+            with get_conn(it.client.db_path) as conn, one_tx(conn, dry=True) as tx:
                 saved = receipts.editor_saved(tx, it.id, custom if screen == "form" else None)
             if saved:
                 again = (partial(sheets._redraw_rows, character=character, restore=hint, opened=opened) if screen == "rows"

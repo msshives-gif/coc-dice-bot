@@ -51,6 +51,7 @@ class Place(NamedTuple):
     row: int = 0
     editor: int = 0
     origin: str = ""
+    defer_private: bool = False
 
     @property
     def code(self):
@@ -342,7 +343,8 @@ def _find(tx, viewer, code, window, row, editor=False, origin=""):
     found = []
     for index, key in enumerate(_pages(tx, viewer)):
         for section in _view_page(tx, viewer, index)[0].sections:
-            place = Place(key, section.key, window, row, origin=origin if origin in dict(section.hosts) else "")
+            place = Place(key, section.key, window, row, origin=origin if origin in dict(section.hosts) else "",
+                          defer_private=section.defer_private)
             if place.code == code:
                 found.append(place._replace(editor=index) if editor else place)
     return found[0] if len(found) == 1 else None
@@ -559,6 +561,14 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
         raise ValueError("A registered change takes only a character")
     expect = Expect() if revision is None else Expect.sheet(character, revision, token)
 
+    def quote(call):
+        result = write(call)
+        # The runner has authorised this actor again. Preserve the writer's private explanation
+        # when it cannot offer replacement terms, without retaining any provisional writes.
+        if result.status == "refused" and isinstance(result.why, Msg):
+            raise authority.Cancel(Outcome("refused", result.why))
+        return result
+
     def terms(context):
         current = Expect() if revision is None else Expect.sheet(
             character, contracts.screen_revision(context.sheet, token), token)
@@ -567,7 +577,7 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
             if change.kind == "remove" and screen:
                 raise authority.Cancel(Outcome("refused", why="remove_changed"))
             return None
-        return actions.preview_input(context, write, current)
+        return actions.preview_input(context, quote, current)
 
     again = (None if command else partial(_redraw_rows, character=character, screen=screen, opened=revision) if screen
              else partial(redraw, character=character))
@@ -575,10 +585,12 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
     del saved["target"]
     ask = _ask(it, {"do": "change", "character": character, "change": saved, "revision": revision,
                     **({"token": token} if token else {}),
-                    "screen": {k: v for k, v in screen._asdict().items() if k not in ("editor", "origin") or v} if screen else None, "command": command},
+                    "screen": {k: v for k, v in screen._asdict().items()
+                               if k not in ("editor", "origin", "defer_private") or v} if screen else None,
+                    "command": command},
                danger=change.kind == "remove", asked=asked)
     return await perform(it, change.action(), write, expect=expect, preview=terms, confirm=confirm, redraw=again,
-                         announce=True, ask=ask, form_id=form_id)
+                         announce=True, ask=ask, form_id=form_id, defer_private=bool(screen and screen.defer_private))
 
 
 class _RowGone(LookupError):
@@ -663,7 +675,7 @@ async def edit(it, character, form_key, *, index=0, row=None, place=None, expect
     """Open an available form with the stored values of its exact rows, or of the chosen section row."""
     viewer = Viewer(str(it.user.id), character)
     modal = gone = None
-    with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
+    with get_conn(it.client.db_path) as conn, one_tx(conn, dry=True) as tx:
         lang = replies.language(conn, it)
         if _owned(tx, viewer):
             viewer = replace(viewer, lang=lang)

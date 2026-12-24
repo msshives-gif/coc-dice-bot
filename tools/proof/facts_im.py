@@ -19,7 +19,8 @@ SCHEMA = journal_facts.SCHEMA | {
     "im_talents": ("talent", "talent_id character_id entry taking option subject source waived used rolled parent_id"),
     "im_gear": ("gear", "gear_id character_id entry name quantity encumbrance adds worn note"),
     "im_sheets": ("sheet", "character_id finished dominant_hand talents notes fate_total fate_now fate_extra wounds "
-                           "solars sundries"),
+                           "solars sundries xp_earned xp_spent"),
+    "im_xp_log": ("experience", "character_id entry event_id target label amount previous current note refund_of"),
     "im_skills": ("skill", "character_id name advances"),
     "im_specialisations": ("specialisation", "specialisation_id character_id skill name subject advances"),
     "im_weapons": ("weapon", "weapon_id character_id entry name type skill specialisation damage bonus range magazine "

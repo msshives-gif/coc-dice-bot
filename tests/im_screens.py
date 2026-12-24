@@ -79,6 +79,7 @@ from engine.discord.bot import GameBot
 import discord
 from engine.rolling import dice
 from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
 from fakes import fake_interaction, fake_thread, source_message
 import im_attacks
 import im_gear
@@ -212,7 +213,7 @@ async def check():
     entries = {c.name: c.to_dict(bot.tree) for c in bot.tree.get_commands()}
     tree_limits(entries.values())
     assert set(entries) == {"sheet", "test", "answer", "rolls", "fate", "help", "wound", "condition", "fumble", "reload",
-                            "attack", "combatant"}
+                            "attack", "combatant", "xp"}
     for name in ("test", "answer"):
         opts = {o["name"]: o for o in entries[name]["options"]}
         for field in ("buy", "buy_extra", "advantage", "disadvantage"):
@@ -224,11 +225,15 @@ async def check():
     assert opts["contest"]["autocomplete"] and "opposed" not in opts
     other = next(o for o in entries["fate"]["options"] if o["name"] == "other")
     assert len(next(o for o in other["options"] if o["name"] == "use")["choices"]) == 18
-    shown = reply(await command(bot, "help"))  # the guide takes two cards now that it explains attacks
-    guide = "\n".join(str(card.to_dict()) for card in shown.get("embeds") or [shown["embed"]])
-    for part in ("Note 4", "Ask the guild", "/fate other", "restart", "GM", "30 minutes", "/answer", "newly available"):
-        assert part in guide
-    assert all(len(card.description or "") <= 4096 for card in shown.get("embeds") or [shown["embed"]])
+    help_it = await command(bot, "help")
+    messages = [reply(help_it), *(data for _, data in help_it.followup.calls)]
+    assert all(msg.get("ephemeral") for msg in messages)
+    cards = [card for msg in messages for card in (msg.get("embeds") or [msg["embed"]])]
+    guide = "\n".join(card.description for card in cards)
+    for part in ("Note 4", "Ask the guild", "/fate other", "restart", "GM", "30 minutes", "/answer", "newly available",
+                 "/xp award", "/xp spend", "/xp manual", "cannot buy talents", "Lantern festival"):
+        assert part in guide, part
+    assert all(len(card.description or "") <= 4096 for card in cards)
     await make_sheet(bot, "Amber", A)
     await make_sheet(bot, "Birch", B)
     for path in ("sheet", "fate session", "fate other"):
@@ -270,7 +275,13 @@ async def replay_deleted_form(bot):
     events = query("SELECT event_id FROM events")
     live = await submit(bot, form, "7", "7", "4")
     defaults = await submit(bot, form, *(field.component.default or "" for field in form.children))
+    spend = reply(await command(bot, "xp spend", sheet=number))
     bot = await restart(bot)
+    # Recovery must answer the old form even while a different connection owns the writer.
+    with get_conn(DB) as writer, one_tx(writer):
+        expired = await click(bot, bare(spend.custom_id), modal=True)
+        assert expired.response.calls[0][0] == "defer"
+        assert "This form expired. Nothing was saved." in reply(expired)["body"]
     recovered = await click(bot, bare(form.custom_id), modal=True)
     for retry in (live, defaults, recovered):
         page = reply(retry)

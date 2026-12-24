@@ -697,10 +697,22 @@ def register(add):
     for i, (key, values) in enumerate(EDITOR_FORMS):
         add(f"editor.{i+1}.open", button(editor, key))
         add(f"editor.{i+1}.submit", form(editor, key, values))
-    for title in ("Specialisations", "Critical Wounds", "Conditions", "Weapons", "Armour", "Gear"):
+    for title in ("Specialisations", "Critical Wounds", "Conditions", "Weapons", "Armour", "Gear", "XP log"):
         async def page(g, title=title):
             return await g.page(await hazel(g), title)
         add("page." + title.lower().replace(" ", "-"), button(page, title))
+    add("xp.spend", button(experience, "Spend XP"))
+    add("xp.submit", form(experience, "Spend XP", ("Spark", "", "", "", "")))
+    add("xp.menu", menu(experience, lambda g: 1))
+    add("xp.view", button(experience, "View sheet"))
+    add("xp.next", button(long_log, "Next"))
+    add("xp.previous", button(press_then(long_log, "Next"), "Previous"))
+    add("xp.undo", button(purchased, "Take back"))
+    for key in ("Confirm", "Cancel"):
+        add("xp.award." + key.lower(), confirm(award_prompt, key))
+        add("xp.manual." + key.lower(), confirm(manual_prompt, key))
+        add("xp.spend." + key.lower(), confirm(xp_prompt, key))
+        add("xp.refund." + key.lower(), confirm(press_then(purchased, "Take back"), key))
     add("finish.confirm", confirm(press_then(draft, "Finish")))
     add("finish.cancel", confirm(press_then(draft, "Finish"), "Cancel"))
     add("delete.confirm", confirm(delete_prompt))
@@ -870,6 +882,35 @@ def register(add):
     add("attack.fumble-private", button(fumbled_attack, "Roll the Fumble", other="peer", feed=(6,)))
     add("layers.elsewhere", screen_elsewhere)
     add("layers.sheet-gone", sheet_gone)
+
+
+async def award_prompt(g):
+    return await g.cmd("xp award", amount=53, reason="Relay")
+
+
+async def experience(g):
+    return await g.press(await award_prompt(g), "Confirm")
+
+
+async def manual_prompt(g):
+    await experience(g)
+    return await g.cmd("xp manual", amount=13, reason="Extra practice")
+
+
+async def long_log(g):
+    if not g.has("im_xp_log", entry=26):
+        for i in range(26):
+            await g.press(await g.cmd("xp award", amount=1, reason=f"Lap {i+1}"), "Confirm")
+    return await g.section(g.number("Amber"), "XP log")
+
+
+async def xp_prompt(g):
+    await experience(g)
+    return await g.fill(await g.cmd("xp spend"), "Kiting", "Tails", "", "6", "School")
+
+
+async def purchased(g):
+    return await g.press(await xp_prompt(g), "Confirm")
 
 
 async def burn(g):

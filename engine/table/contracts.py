@@ -144,6 +144,7 @@ class Section:
     # Alternate picker hosts by opening screen ("editor" or a registered four-digit return marker).
     # Each host returns the picker to the same Place including its origin.
     hosts: tuple[tuple[str, str], ...] = ()
+    defer_private: bool = False  # reserve a private response before a section write or its confirmation
 
 
 @dataclass(frozen=True)

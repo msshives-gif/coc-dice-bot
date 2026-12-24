@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from engine.table.contracts import Edit
 from engine.table.journal import Line
 from engine.table.records import Made, Need, Outcome, Viewer
 from engine.text.i18n import Msg, render
@@ -16,7 +17,7 @@ from imbot.sheet import (
 )
 from imbot.subjects import find_name, specialisation
 from imbot.talent_content import valid_topic
-from imbot import attack_text, combatants, gear_changes, talent_changes, talents, wound_changes, wound_text
+from imbot import attack_text, combatants, experience, gear_changes, talent_changes, talents, wound_changes, wound_text, xp_sheet
 
 
 WOUNDS_CAP = 10**6  # what a Wounds edit may hold while the maximum cannot be worked out
@@ -59,6 +60,7 @@ def copy_sheet(call, source, target):
         return Outcome("refused", Msg("sheet_invalid_name"))
     card = combatants.card(call.tx, source) is not None
     for table, fields in (("im_sheets", "finished,"+",".join(COLUMNS)),
+                          ("im_xp_log", ",".join(xp_sheet.LOG)),
                           ("im_characteristics", "short_name,score"), ("im_skills", "name,advances"),
                           ("im_combatants", ",".join(combatants.FIELDS))):
         call.tx.execute(f"INSERT INTO {table}(character_id,{fields}) "
@@ -133,7 +135,7 @@ class MissingRow(LookupError):
     pass
 
 
-def _special(call, fields, remove=None):
+def _special(call, fields, remove=None, *, paid=False):
     """Add, edit or remove a specialisation row: the section's form, bound to its row, or its Remove."""
     tx, character = call.tx, call.character
     rows = {e.row for e in fields.values()}
@@ -146,6 +148,8 @@ def _special(call, fields, remove=None):
     if row is not None and row not in existing:
         raise MissingRow(row)
     old = existing.get(row, (None,)*4)
+    if row and not paid and xp_sheet.protected(tx, character, xp_sheet.special_key(*old[:3])):
+        raise InvalidEdit("xp_protected")
     if remove:
         tx.execute("DELETE FROM im_specialisations WHERE specialisation_id=?", (row,))
         new = (None,)*4
@@ -180,10 +184,13 @@ def _special(call, fields, remove=None):
         else:
             row = tx.execute("INSERT INTO im_specialisations(character_id,skill,name,subject,advances) "
                              "VALUES (?,?,?,?,?)", (character, *new)).lastrowid
+    if not paid and old[3] and (not new[3] or old[:3] != new[:3]):
+        if why := experience.dependency(call, *old[:2]):
+            raise InvalidEdit(why)
     return [Line(k, a, b, row=row) for k, a, b in zip(SPECIAL, old, new) if a != b]
 
 
-def _correct(call, fields):
+def _correct(call, fields, *, paid=False):
     tx, character = call.tx, call.character
     items = read_values(tx, character, tuple(fields), Viewer(call.actor, character), "private", "edit")
     old = {v.key: v.now for v in items.items if v.row is None}
@@ -216,8 +223,13 @@ def _correct(call, fields):
         elif key in stat_keys() or key in skill_keys():
             stat = key.startswith("stat:")
             new = _number(edit, old[key], 1, 100, None) if stat else _number(edit, old[key], 0, 4)
+            if not paid and old[key] != new and xp_sheet.protected(tx, character, key):
+                raise InvalidEdit("xp_protected")
             table = "im_characteristics" if stat else "im_skills"
             name = key.split(":", 1)[1]
+            if not paid and not stat and old[key] and not new:
+                if why := experience.dependency(call, name):
+                    raise InvalidEdit(why)
             column = "short_name" if stat else "name"
             tx.execute(f"DELETE FROM {table} WHERE character_id=? AND {column}=?", (character, name))
             if new is not None:
@@ -253,9 +265,59 @@ def _session(call):
     return _done(call.character)
 
 
+def _effects(call, fields):
+    """The same consequences for manual corrections, advances and refunds."""
+    lines = []
+    roles = content().wound_scores
+    if any(k == "wounds" or (k.startswith("stat:") and k[5:] in roles.values()) for k in fields):
+        wounds, _, count, facts = wound_facts(call.tx, call.character)
+        if wounds or count:
+            lines.extend(facts)
+    if {f"stat:{roles['strength']}", f"stat:{roles['toughness']}"} & fields.keys():
+        lines.extend(gear_changes.settle(call))  # the encumbrance limit moves with them (p. 122)
+    return lines
+
+
+def _experience(call, change):
+    if call.authority != "owner":
+        return Outcome("refused", Msg("xp_owner"))
+    if combatants.card(call.tx, call.character):
+        return Outcome("refused", Msg("xp_card"))
+    if change.kind in ("xp_award", "xp_manual"):
+        move = experience.entry(call, change.data.get("amount"), change.reason, manual=change.kind == "xp_manual")
+    elif change.kind == "refund":
+        move = experience.refund(call, change.data.get("row"))
+    else:
+        move = experience.spend(call, change.fields)
+    if isinstance(move, Outcome):
+        return move
+    if move.target in ("", "manual"):
+        return experience.record(call, move)
+
+    # Apply the exact change that was priced, using the same writers as the ordinary forms.
+    if move.target.startswith("spec:"):
+        if move.current is None:
+            lines = _special(call, {}, move.row, paid=True)
+        else:
+            values = (*move.target.split(":")[1:], move.current)
+            fields = {k: Edit(k, "set", v, move.row) for k, v in zip(SPECIAL, values)}
+            lines = _special(call, fields, paid=True)
+    else:
+        fields = {move.target: Edit(move.target, "set", move.current or 0)}
+        lines = _correct(call, fields, paid=True)
+        if move.current is None:  # refunding the very first advance on an absent skill
+            call.tx.execute("DELETE FROM im_skills WHERE character_id=? AND name=?",
+                            (call.character, move.target.split(":", 1)[1]))
+        lines.extend(_effects(call, fields))
+    return experience.record(call, move, lines)
+
+
 def make_change(call, change):
     if not call.character:
         return Outcome("refused", "unavailable")
+    if (change.kind in ("xp_award", "xp_manual", "refund") and not change.fields
+            or change.kind == "edit" and change.data.get("form") == xp_sheet.FORM):
+        return _experience(call, change)
     if change.kind == "session" and not change.fields:
         return _session(call)
     if change.kind == "card" and not change.fields:
@@ -267,11 +329,16 @@ def make_change(call, change):
         return other_use(call, content().uses[key], change.data.get("source"))
     if change.kind == "remove" and change.data.get("section") == "special" and not change.fields:
         row = change.data.get("row")
-        found = call.tx.execute("SELECT skill,name,subject FROM im_specialisations WHERE character_id=? "
+        found = call.tx.execute("SELECT skill,name,subject,advances FROM im_specialisations WHERE character_id=? "
                                 "AND specialisation_id=?", (call.character, row)).fetchone() if type(row) is int else None
+        if found and xp_sheet.protected(call.tx, call.character, xp_sheet.special_key(*found[:3])):
+            return Outcome("refused", Msg("xp_protected"))
+        if found and found[3]:
+            if why := experience.dependency(call, *found[:2]):
+                return Outcome("refused", why)
         if found and not call.confirmed:
             return Outcome("needs", need=Need(("remove",), render("special_remove_ask", id=row, name=escape_markdown(
-                special_label(*found))), {"row": row}))
+                special_label(*found[:3]))), {"row": row}))
         try:
             changes = _special(call, {}, row if type(row) is int and 0 < row < 2**63 else -1)
         except MissingRow:
@@ -300,10 +367,12 @@ def make_change(call, change):
     except MissingRow:
         return wound_changes.unsaved("special_missing")
     except InvalidEdit as exc:
+        if isinstance(exc.args[0], Msg):
+            return Outcome("refused", exc.args[0])
         key = str(exc)
         if key == "duplicate":
             return Outcome("refused", Msg("sheet_duplicate"))
-        if key in ("subject_required", "subject_unwanted", "subject_colon"):
+        if key in ("subject_required", "subject_unwanted", "subject_colon", "xp_protected"):
             return Outcome("refused", Msg(key))
         label = name_of(call.tx, "value", key, call.character, Viewer(call.actor), "private")
         if key.startswith("stat:"):
@@ -321,14 +390,7 @@ def make_change(call, change):
             return Outcome("refused", Msg("wounds_range", high=highest))
         return Outcome("refused", Msg("sheet_field", name=label or render("sheets_value")))
     if changes:
-        if any(k == "wounds" or (k.startswith("stat:") and k[5:] in content().wound_scores.values()) for k in fields):
-            # A lower score or a typed counter can cross the maximum or the allowance unseen.
-            wounds, _, count, facts = wound_facts(call.tx, call.character)
-            if wounds or count:
-                changes += facts
-        roles = content().wound_scores
-        if {f"stat:{roles['strength']}", f"stat:{roles['toughness']}"} & fields.keys():
-            changes += gear_changes.settle(call)  # the encumbrance limit moves with them (p. 122)
+        changes.extend(_effects(call, fields))
         revise(call.tx, call.character)
         call.journal.event("correct", call.character, reason=change.reason, lines=tuple(changes))
     rows = {line.row for line in changes if line.row} if fields.keys() <= set(SPECIAL) else ()
@@ -357,6 +419,14 @@ def tell(tx, result, viewer, place):
         if not row:
             continue
         owner, kind, raw, payment = row
+        if not public and kind in ("xp_award", "xp_manual", "xp_spend", "xp_refund"):
+            lines = json.loads(raw)
+            output.append(lines[0]["asked"])
+            output.extend(fact_text(t["key"], t["new"], t["asked"]) for t in lines if t["key"] in FACTS)
+            load = [t for t in lines if t["key"] in (*gear_changes.PUBLIC, "load")]
+            if load:
+                output.extend(gear_changes.tell_event(tx, owner, load))
+            continue
         # The query above restricts the receipt to its actor.
         correction = kind == "correct" and isinstance(result, Outcome) and result.status == "replayed"
         if not combatants.may_see_numbers(tx, owner, viewer, place, own_correction=correction):

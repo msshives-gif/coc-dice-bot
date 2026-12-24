@@ -8,7 +8,7 @@ from functools import partial
 import discord
 
 from engine.config import GAME
-from engine.discord import confirm as confirmation, controls, delivery, replies
+from engine.discord import announcer, confirm as confirmation, controls, delivery, replies
 from engine.storage.connection import get_conn
 from engine.table import actions, contracts, prompts, receipts
 from engine.table.confirmation import Button
@@ -35,6 +35,11 @@ def _lines(it, outcome, viewer, place, lang):
     return text
 
 
+def _destination(it):
+    with get_conn(it.client.db_path) as tx:
+        announcer.guard_link(tx, it.channel_id)
+
+
 async def send_public(it, *args, from_private=False, **data):
     """Avoid a reply to a message that only the presser can see."""
     flags = getattr(getattr(it, "message", None), "flags", None)
@@ -46,6 +51,7 @@ async def send_public(it, *args, from_private=False, **data):
                 pass
         channel = getattr(it, "channel", None)
         if hasattr(channel, "send") and str(channel.id) == str(it.channel_id):
+            _destination(it)
             try:
                 sent = await channel.send(*args, **data)
                 delivery.shown(it)
@@ -53,6 +59,7 @@ async def send_public(it, *args, from_private=False, **data):
             except (discord.HTTPException, PermissionError):
                 # The interaction may still publish where the bot cannot send.
                 pass
+    _destination(it)
     if it.response.is_done():
         return await it.followup.send(*args, wait=True, **data)
     return await it.response.send_message(*args, **data)
@@ -69,7 +76,7 @@ def _channel_lines(it, outcome, viewer, lang):
     return "\n".join(localize(line, lang) for line in lines if line.strip())
 
 
-async def _publish(it, outcome, viewer, lang, *, confirmed, body=None):
+async def _publish(it, outcome, viewer, lang, *, confirmed, body=None, receipt_shown=False):
     body = body or _lines(it, outcome, viewer, "channel", lang)
     before = delivery.record(it).sent
     send = partial(send_public, it, from_private=confirmed)
@@ -83,9 +90,10 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None):
             raise  # don't send an entire second copy after an earlier part succeeded
     notice = (render("action_private", lang, id=outcome.tests[0]) if outcome.tests
               else render("post_private", lang))
-    private = _lines(it, outcome, viewer, "private", lang)
+    private = (render("action_saved", lang) + " " + notice if receipt_shown
+               else notice + "\n" + _lines(it, outcome, viewer, "private", lang))
     # Never track this as a public post.
-    sent = await replies.private(it, notice + "\n" + private, allowed_mentions=discord.AllowedMentions.none(),
+    sent = await replies.private(it, private, allowed_mentions=discord.AllowedMentions.none(),
                                  log_failure=False)
     if sent is None:
         raise RuntimeError("Private delivery failed")
@@ -214,8 +222,8 @@ async def _confirmed(it, result, viewer, lang, redraw, channel):
         shown = await confirmation.deliver(it, body, view) is not None
     except Exception:
         log.exception("Private answer failed for committed request %s", it.id)
-    status = await _publish(it, result, viewer, lang, confirmed=True, body=channel)
-    if not shown:
+    status = await _publish(it, result, viewer, lang, confirmed=True, body=channel, receipt_shown=shown)
+    if not shown and status != delivery.Status.SAVED:
         raise RuntimeError("Private confirmation failed")
     return status
 
@@ -223,7 +231,8 @@ async def _confirmed(it, result, viewer, lang, redraw, channel):
 async def perform(it: discord.Interaction, action: Action, write: Writer, *, expect: Expect = Expect(),
                   preview: actions.Preview | None = None, confirm: Button | None = None,
                   public: bool = False, redraw: Redraw | None = None, announce: bool = False,
-                  ask: confirmation.Ask | None = None, after=None, reopened=False, form_id=None) -> Outcome:
+                  ask: confirmation.Ask | None = None, after=None, reopened=False, form_id=None,
+                  defer_private=False) -> Outcome:
     """Commands, components and forms all use the interaction as the request.
 
     The target is a selection. The runner checks its owner and channel under lock.
@@ -232,6 +241,12 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
     """
     if confirm is not None and not await confirmation.prompt_answers(it, confirm):
         return None
+    if defer_private:
+        await replies.defer_private(it)
+    # A separate sheet outbox owns its own destination. Pre-binding that request
+    # would silently route ordinary outbox rows to private delivery.
+    if (public or announce) and not GAME.facilities.outbox:
+        _destination(it)
     path = it.client.db_path
     if confirm and ask and ask.danger and not controls.on_message(it, confirm.encode()):
         # A late delivery may already see the next screen. A receipt is safe to report, never to act on.
@@ -261,11 +276,13 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         await confirmation.closed(it, result, lang)
     elif result.status == "needs":
         resume = partial(perform, action=action, write=write, expect=expect, preview=preview,
-                         public=public, redraw=redraw, announce=announce, ask=ask, after=after)
+                         public=public, redraw=redraw, announce=announce, ask=ask, after=after,
+                         defer_private=defer_private)
         await ask_confirmation(it, result, lang, resume, ask=ask, confirm=confirm, reopened=reopened)
     else:  # "refused", the runner's only other status
         delivery.record(it).status = delivery.Status.REFUSED
-        if confirm and confirmation.already_dismissed(it, confirm, result):
+        closed = Outcome("refused", "unavailable") if isinstance(result.why, Msg) else result
+        if confirm and confirmation.already_dismissed(it, confirm, closed):
             await confirmation.report_end(it, confirm, fallback=result)
             return result
         if confirm and preview is None:

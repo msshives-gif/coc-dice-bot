@@ -97,6 +97,14 @@ def test_content():
             ("talents.0.summary", "{bonus:Missing}", "unknown calculation"),
             ("talents.0.hooks.0.on.0", "Gone", "unknown trigger"),
             ("random_talents.2.max", 99, "every percentile"),
+            ("characteristic_costs.1.min", 33, "gap or overlap"),
+            ("skill_costs.2.advance", 2, "consecutive"),
+            ("skill_costs.0.through", 7, "limit"),
+            ("xp_sources.1.value", 9, "price"),
+            ("xp_prerequisites.0.requires", "Absent", "unknown skill"),
+            ("training_discount", 9, "positive price"),
+            ("xp_rewards.0.max", 4, "below min"),
+            ("talent_cost", True, "integer"),
         ):
             raw = json.loads(FIXTURE.read_text(encoding="utf8"))
             *parts, last = key.split(".")

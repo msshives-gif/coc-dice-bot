@@ -33,6 +33,8 @@ QUESTIONS = (
     "roll/start_test//restricted/False/channel", "roll/start_test//restricted+burn/False/channel",
     "roll/start_test//restricted/True/invitation channel",
     "sheet/delete//delete/False/delete:", "sheet/finish//blanks/False/finish:",
+    "sheet/edit//xp/False/change:", "sheet/refund//xp/False/change:xp",
+    "sheet/xp_award//xp/False/change:", "sheet/xp_manual//xp/False/change:",
     "sheet/fate_other//burn/False/change:", "sheet/heal//heal/False/change:", "sheet/session//session/False/change:",
     "sheet/power//repaired/False/change:armour",   # a collapsed force field switched on as repaired (W18)
     *(f"sheet/remove//remove/False/change:{section}"
@@ -230,6 +232,12 @@ def _highest(g, name):
                  "VALUES (?,?,'Drum',1,'wood-1')", (2**63 - 1, _number(g, name)))
 
 
+def _overloaded(g, name):
+    n = _number(g, name)
+    g.db.execute("UPDATE im_sheets SET sundries=7 WHERE character_id=?", (n,))
+    g.db.execute("INSERT INTO im_conditions(character_id,name,grade,load) VALUES (?,'Inky',1,1)", (n,))
+
+
 def _talent_rows(g, name, count):
     """Near the storage limit, or many different reminders on a single subject."""
     g.db.executemany("INSERT INTO im_talents(character_id,entry,taking,source,waived) VALUES (?,?,?,'play',0)",
@@ -309,8 +317,9 @@ def _rules(g, version, *numbers):
 
 FIXTURES = {"sheet": _sheet, "rename": _rename, "score": _score, "finished": _finished, "fate": _fate,
             "wounds": _wounds, "specialisation": _specialisation, "later": _later, "rules": _rules,
-            "highest": _highest, "gear_rows": _gear_rows, "talent_rows": _talent_rows, "weapon": _weapon, "armed": _armed, "armoured": _armoured,
-            "revised": _revised, "collapsed": _collapsed, "talent_state": _talent_state}
+            "highest": _highest, "gear_rows": _gear_rows, "weapon": _weapon, "armed": _armed, "armoured": _armoured,
+            "talent_rows": _talent_rows, "talent_state": _talent_state, "overloaded": _overloaded,
+            "revised": _revised, "collapsed": _collapsed}
 
 
 class Mixin:

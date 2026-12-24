@@ -19,6 +19,7 @@ from imbot.gear_sheet import recharges
 from imbot.rolls import COUNT_LIMIT, KINDS, MODIFIER_LIMIT, SL_LIMIT
 from imbot.subjects import VALUE_LIMIT, finished_sheets, split_selection
 from imbot.wound_changes import AMOUNT_LIMIT, fumble
+from imbot import xp_sheet
 
 
 PositiveID = app_commands.Range[int, 1]
@@ -488,7 +489,72 @@ def combatant_commands(bot, db_path):
     return Combatant()
 
 
+async def _xp_sheets(it, current: str):
+    with get_conn(it.client.db_path) as tx:
+        rows = tx.execute("SELECT character_id,name FROM characters WHERE owner=? AND variant='im' ORDER BY character_id",
+                          (str(it.user.id),))
+        return _sheet_choices(rows, current)
+
+
+async def _xp_target(it, sheet):
+    target = _only_sheet(it) if sheet is None else sheet
+    if target is None:
+        await replies.private(it, render("select_sheet"))
+        return None
+    with get_conn(it.client.db_path) as tx:
+        found = tx.execute("SELECT variant FROM characters WHERE owner=? AND character_id=?",
+                           (str(it.user.id), target)).fetchone()
+    if found and found[0] == "im":
+        return target
+    await replies.private(it, render("xp_card" if found else "xp_owner"))
+    return None
+
+
+def xp_commands(bot, db_path):
+    place = sheets.Place(xp_sheet.PAGE, xp_sheet.SECTION, defer_private=True)
+
+    class Experience(GroupCog, group_name="xp", group_description="Record and spend experience on your sheet."):
+        @announcer.command(name="award", description="Record the XP the GM awarded you.", defer_private=True)
+        @app_commands.describe(amount="XP to add.", reason="What you earned it for.", sheet=SHEET_HINT)
+        @app_commands.autocomplete(sheet=_xp_sheets)
+        async def award(self, interaction, amount: app_commands.Range[int, 1, xp_sheet.AWARD_LIMIT],
+                        reason: app_commands.Range[str, 1, 100] = None, sheet: PositiveID = None):
+            target = await _xp_target(interaction, sheet)
+            if target is None:
+                return
+            change = Change("xp_award", target, (), reason or "", {"amount": amount})
+            await sheets.change(interaction, change, screen=place)
+
+        @announcer.command(name="manual", description="Record an agreed XP expense without changing any other value.",
+                           defer_private=True)
+        @app_commands.describe(amount="XP spent.", reason="What you paid for.", sheet=SHEET_HINT)
+        @app_commands.autocomplete(sheet=_xp_sheets)
+        async def manual(self, interaction, amount: app_commands.Range[int, 1, xp_sheet.AWARD_LIMIT],
+                         reason: app_commands.Range[str, 1, 100], sheet: PositiveID = None):
+            target = await _xp_target(interaction, sheet)
+            if target is None:
+                return
+            change = Change("xp_manual", target, (), reason, {"amount": amount})
+            await sheets.change(interaction, change, screen=place)
+
+        @announcer.command(name="spend", description="Check the XP price of one advance before buying it.")
+        @app_commands.describe(sheet=SHEET_HINT)
+        @app_commands.autocomplete(sheet=_xp_sheets)
+        async def spend(self, interaction, sheet: PositiveID = None):
+            target = await _xp_target(interaction, sheet)
+            if target is None:
+                return
+            await sheets.edit(interaction, target, xp_sheet.FORM, place=place)
+
+    return Experience()
+
+
 HELP = ("sheets", "tests", "opposed", "fate", "wounds", "gear", "attacks", "byhand", "talents")
+
+
+def _rewards():
+    return {"rewards": " · ".join(f"{escape_markdown(name)} {low}" + (f"–{high}" if low != high else "")
+                                  for name, low, high in content().xp_rewards)}
 
 
 def _reminders():
@@ -500,4 +566,5 @@ def guide():
     when the guide is drawn: start-up checks the guide before the content is loaded."""
     return Guide("help_command", "im_title", 0x936C32, (
         *(Section("help_" + key, f"help_{key}_text") for key in HELP),
+        Section("help_xp", "help_xp_text", _rewards),
         Section("help_reminders", "help_reminders_text", _reminders)))

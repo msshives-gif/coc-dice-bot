@@ -285,6 +285,8 @@ def edit(call, change):
     if change.kind in ("remove", "press") or change.data.get("form") == "tuck":
         return tuck(call, change)
     if change.kind == "tack":
+        if faults.get("blocked"):
+            return Outcome("refused", Msg("tuck_flat"))
         if not call.confirmed:
             return Outcome("needs", need=Need(("pin",), "Tack?", {}))
         call.journal.event("tack", change.target)
@@ -379,6 +381,8 @@ def tell(tx, result, viewer, place):
         shows.append(place)
         return ("Hidden stitch" if place == "private" else "Posted stitch",)
     if place == "channel":
+        if faults.get("announce"):
+            return ("Tacked",)
         # The table sees a pressed tuck, whether a command or a button pressed it; the rest is the presser's.
         pressed = any('"press"' in lines for lines, in tx.execute(
             f"SELECT lines FROM events WHERE event_id IN ({','.join('?' * len(result.events))})", result.events))
@@ -812,6 +816,47 @@ def pick(view):
     return select
 
 
+async def confirmed_section(bot, number):
+    """An acknowledged private action, a changed quote and a failed public announcement."""
+    async def question():
+        it = interaction(bot)
+        place = sheets.Place("seam", "tucks", defer_private=True)
+        await sheets.change(it, c.Change("tack", number, (), ""), screen=place)
+        assert it.response.calls[0][0] == "defer"
+        return button(answer(it)[1], "Confirm")
+
+    yes = await question()
+    faults["blocked"] = True
+    it = on_private_button(interaction(bot), yes)
+    await yes.callback(it)
+    assert it.edited[0]["content"].startswith("Already flat.")
+    faults.clear()
+    yes = await question()
+    faults["announce"] = True
+    it = on_private_button(interaction(bot), yes)
+    it.message.id = 409
+    send = it.followup.send
+
+    async def only_private(*args, **kwargs):
+        if not kwargs.get("ephemeral"):
+            raise discord.Forbidden(SimpleNamespace(status=403, reason="blocked"), "blocked")
+        return await send(*args, **kwargs)
+
+    it.channel = SimpleNamespace(id=it.channel_id, send=only_private)
+    it.followup.send = only_private
+    with patch.object(announcer, "guard_link", wraps=announcer.guard_link) as guard:
+        async with replies.host_lock(it):
+            task = asyncio.create_task(yes.callback(it))
+            await asyncio.sleep(0)
+            assert it.response.calls[0][0] == "defer" and not task.done()
+        await asyncio.wait_for(task, 5)
+        assert guard.call_count >= 2
+    assert it.edited[0]["content"].startswith("Stitched")
+    (notice, _), = it.followup.calls
+    assert "Saved" in notice[0] and "Stitched" not in notice[0]
+    faults.clear()
+
+
 async def sections(bot, number):
     """A page's rows: add, select, edit, a row action, removal after a question, and a restart in between."""
     it = interaction(bot)
@@ -878,6 +923,7 @@ async def sections(bot, number):
     assert text.startswith("Stitched") and "No tucks." in text
     assert not query(f"SELECT 1 FROM tucks WHERE owner={number}")
     faults.clear()
+    await confirmed_section(restart, number)
     # Past ten windows a new row can still be reached, and so can the highest row number after a restart.
     with get_conn(DB) as tx, tx:
         tx.executemany("INSERT INTO tucks(owner, colour) VALUES (?, 'puce')", [(number,)]*250)
