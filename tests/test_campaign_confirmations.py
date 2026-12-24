@@ -19,7 +19,7 @@ from cocbot.pulp import states
 from cocbot.pulp.service import PulpService
 from tests import test_pulp_discord_play as play
 from tests.helpers import SeqRandom
-from tests.test_keeper_adjust import ALICE, CAROL, DM, ERIN, GUILD, KEEPER, LAMP_CH, LOUNGE, TABLE, KeeperAdjustBase
+from tests.test_keeper_adjust import ALICE, CAROL, DM, DORA, ERIN, GUILD, KEEPER, LAMP_CH, LOUNGE, TABLE, KeeperAdjustBase
 from tests.test_roll_followups import Message
 from cocbot.campaigns.questions import get as store_get
 from cocbot.campaigns.waiting import keeper_waiting
@@ -590,6 +590,59 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.assertIn("new invitation", play.text_of(fresh))
         self.restored(fresh[2]["view"])
         self.assertEqual(self.svc._member(self.cid, ALICE).status, "removed")
+
+    def test_end_asks_again_after_an_invitation(self):
+        self.check_new_pending("invited", "invitation for")
+
+    def test_end_asks_again_after_a_join_request(self):
+        self.check_new_pending("requested", "request from")
+
+    def check_new_pending(self, state, detail):
+        for player in (ALICE, ERIN, DORA):
+            self.svc.leave(player, self.cid)
+        ask = self.decision("end")
+        self.assertIn("0 investigator(s)", play.text_of(ask))
+        self.assertNotIn("pending", play.text_of(ask))
+        if state == "invited":
+            self.svc.invite(KEEPER, self.cid, ALICE)
+        else:
+            self.svc.join(ALICE, self.cid, self.ada_id)
+        old = self.restored(ask[2]["view"])
+        fresh = old.response.calls[0]
+        self.assertIn("Something changed. Check the new details.", play.text_of(fresh))
+        self.assertIn(f"There is now a new {detail} <@{ALICE}>.", play.text_of(fresh))
+        self.assertFalse(old.followup.calls)
+        self.assertEqual(self.svc._campaign(self.cid).status, "active")
+        self.assertEqual(self.svc._member(self.cid, ALICE).status, state)
+        ended = self.restored(fresh[2]["view"])
+        self.assertEqual(self.svc._campaign(self.cid).status, "archived")
+        self.assertEqual(self.svc._member(self.cid, ALICE).status, "removed")
+        ((post,), kw), = ended.followup.calls
+        self.assertFalse(kw.get("ephemeral"))
+        self.assertIn("1 pending request(s) or invitation(s) were closed.", post)
+
+    def test_end_shows_an_existing_invitation_and_accepts_one_confirm_after_restart(self):
+        self.svc.leave(ALICE, self.cid)
+        self.svc.invite(KEEPER, self.cid, ALICE)
+        ask = self.decision("end")
+        self.assertIn(f"1 pending invitation(s) for <@{ALICE}>", play.text_of(ask))
+        self.restored(ask[2]["view"])
+        self.assertEqual(self.svc._campaign(self.cid).status, "archived")
+
+    def test_end_rechecks_a_remade_then_denied_request(self):
+        self.svc.leave(ALICE, self.cid)
+        self.svc.join(ALICE, self.cid, self.ada_id)
+        ask = self.decision("end")
+        self.assertIn(f"1 pending request(s) from <@{ALICE}>", play.text_of(ask))
+        self.svc.deny(KEEPER, self.cid, ALICE)
+        self.svc.join(ALICE, self.cid, self.ada_id)
+        fresh = self.restored(ask[2]["view"]).response.calls[0]
+        self.assertIn(f"new request from <@{ALICE}>", play.text_of(fresh))
+        self.svc.deny(KEEPER, self.cid, ALICE)
+        gone = self.restored(fresh[2]["view"]).response.calls[0]
+        self.assertIn(f"The request from <@{ALICE}> is no longer pending.", play.text_of(gone))
+        self.assertNotIn("1 pending request", play.text_of(gone))
+        self.assertEqual(self.svc._campaign(self.cid).status, "active")
 
     def test_end_requires_the_name_roster_and_ticks_shown_together(self):
         from cocbot.campaigns.lifecycle import rename

@@ -87,6 +87,10 @@ def _prompt(kind, terms, lang):
         return render("kp_confirm_remove_player", lang, user=user, campaign=camp)
     names = [m["name"] for m in terms["members"]]
     prompt = render("sw_k_end_confirm", lang, campaign=camp, n=len(names), who=_names(names), id=terms["cid"])
+    for state, code in (("requested", "camp_end_requests"), ("invited", "camp_end_invites")):
+        users = [mention(m["user"]) for m in terms["pending"] if m["state"] == state]
+        if users:
+            prompt += "\n" + render(code, lang, n=len(users), who=", ".join(users))
     if terms["ticks"]:
         prompt += "\n" + render("cs_k_end_ticks", lang, who=_names(terms["ticks"]))
     return prompt
@@ -131,6 +135,13 @@ def _changes(old, now, lang):
                 names.extend(dict.fromkeys(affected or [mention(user)]))
         if names:
             lines.append(render("camp_members_changed", lang, who=_names(names)))
+        for state, added, gone in (("requested", "camp_request_changed", "camp_request_gone"),
+                                   ("invited", "camp_invite_changed", "camp_invite_gone")):
+            prior = {m["user"]: m for m in old.get("pending", ()) if m["state"] == state}
+            latest = {m["user"]: m for m in now.get("pending", ()) if m["state"] == state}
+            for user in sorted(prior.keys() | latest.keys()):
+                if prior.get(user) != latest.get(user):
+                    lines.append(render(added if user in latest else gone, lang, user=mention(user)))
         prior_ticks = {renamed.get(name, name) for name in old["ticks"]}
         if changed := sorted(prior_ticks ^ set(now["ticks"])):
             lines.append(render("camp_ticks_changed", lang, who=_names(changed)))

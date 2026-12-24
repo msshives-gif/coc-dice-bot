@@ -5,7 +5,7 @@ import json
 from contextlib import contextmanager
 
 from cocbot import event_kinds as ek
-from cocbot.campaigns.membership import Membership
+from cocbot.campaigns.membership import Membership, ROLE_PLAYER
 from cocbot.db import question_records as records
 from cocbot.db.question_records import StaleAnswer, expire, finish, withdraw_forms
 from engine.errors import InvalidState
@@ -96,6 +96,15 @@ def roster(conn, cid, target):
 def campaign_terms(conn, camp, target, held_ticks):
     """One locked reading for the prompt and its comparison, including a return by the same player.
     Keep the older roster for readers of existing snapshots. All ids here are plain data."""
+    def membership(user, state):
+        event, = conn.execute(
+            "SELECT max(event_id) FROM campaign_events WHERE campaign_id=? AND "
+            "((kind=? AND actor_user_id=?) OR (kind IN (?,?,?,?) AND new_value=?) "
+            "OR (kind IN (?,?,?) AND old_value=?))",
+            (camp.id, ek.REQUEST, user, ek.INVITE, ek.JOIN, ek.DENY, ek.ASSISTANT_ADD, user,
+             ek.LEAVE, ek.REMOVE, ek.ASSISTANT_REMOVE, user)).fetchone()
+        return dict(user=user, state="member" if state == "active" else state, event=event)
+
     svc = Membership(conn)
     participants = conn.execute(
         "SELECT ci.user_id, ci.investigator_id, i.name FROM campaign_investigators ci JOIN investigators i "
@@ -113,18 +122,15 @@ def campaign_terms(conn, camp, target, held_ticks):
             hero = member.pending_investigator_id
             row = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (hero,)).fetchone()
             pending = dict(investigator=hero, name=row[0] if row else None)
-        event, = conn.execute(
-            "SELECT max(event_id) FROM campaign_events WHERE campaign_id=? AND "
-            "((kind=? AND actor_user_id=?) OR (kind IN (?,?,?,?) AND new_value=?) "
-            "OR (kind IN (?,?,?) AND old_value=?))",
-            (camp.id, ek.REQUEST, user, ek.INVITE, ek.JOIN, ek.DENY, ek.ASSISTANT_ADD, user,
-             ek.LEAVE, ek.REMOVE, ek.ASSISTANT_REMOVE, user)).fetchone()
-        members.append(dict(user=user, state="member" if state == "active" else state, event=event,
-                            investigator=iid, name=name, pending=pending))
+        members.append(dict(membership(user, state), investigator=iid, name=name, pending=pending))
         if target is None and held_ticks(conn, iid):
             ticks.append(name)
-    return dict(terms=dict(cid=camp.id, name=camp.name, members=members, ticks=ticks),
-                roster=roster(conn, camp.id, target))
+    terms = dict(cid=camp.id, name=camp.name, members=members, ticks=ticks)
+    if target is None:
+        terms["pending"] = [membership(user, state) for user, state in conn.execute(
+            "SELECT user_id, status FROM campaign_members WHERE campaign_id=? AND role=? "
+            "AND status IN ('invited', 'requested') ORDER BY user_id", (camp.id, ROLE_PLAYER))]
+    return dict(terms=terms, roster=roster(conn, camp.id, target))
 
 
 def get(conn, key):
