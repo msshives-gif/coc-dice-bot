@@ -6,7 +6,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation.creation_views import Pending, StepView, creation, pending_name
-from engine.discord import announcer, replies
+from engine.discord import announcer, replies, sheet_fields
+from engine.table.contracts import FormField
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from engine.discord.screen_tags import tag_form
 from engine.text import limits
@@ -92,9 +93,7 @@ def points_field_labels(lang: str, rows: Sequence[Tuple[str, Optional[int], int]
     way together, so that two different skills never read the same (limits.apart)."""
     tag = render({"occupation": "tag_occ", "interest": "tag_int", "archetype": "tag_arch", "package": "xp_tag"}[budget],
                  "en" if lang == "both" else lang)
-    tails = [f" = {'?' if total is None else total} · {tag} {current}" for _, total, current in rows]
-    names = limits.apart([name for name, _, _ in rows], [max(1, limit - len(tail)) for tail in tails], separators=())
-    return [limits.fit(name + tail, limit, separators=()) for name, tail in zip(names, tails)]
+    return sheet_fields.captions(rows, tag, limit)
 
 
 def carry_specializations(conn, keys: Sequence[str], named_specs: Sequence[Tuple[str, str, str]] = ()) -> Pending:
@@ -165,20 +164,18 @@ class SkillEditModal(announcer.Modal):
         self.current = (o, i)
         set_mode = parent.mode == MODE_SET
         ph = label("field_ph_set" if set_mode else "field_ph_add", lang, 100)
-        self.occ_input = None
-        if is_occupation:
-            self.occ_input = self.add_text(
-                label("u1_skill_modal_occ", lang, 45, current=o, left="—" if left_o is None else left_o),
-                o if set_mode else None,
-                max_length=3 if set_mode else 4,
-                placeholder=ph,
-            )
-        self.int_input = self.add_text(
-            label("u1_skill_modal_int", lang, 45, current=i, left="—" if left_i is None else left_i),
-            i if set_mode else None,
-            max_length=3 if set_mode else 4,
-            placeholder=ph,
-        )
+        def box(key, current, left):
+            caption = label("u1_skill_modal_" + key, lang, limits.FORM_LABEL,
+                            current=current, left="—" if left is None else left)
+            spec = FormField(key, "", style="number" if set_mode else "signed", initial=current,
+                             maximum=3 if set_mode else 4, placeholder=ph, caption=caption)
+            return sheet_fields.add_field(self, spec, lang)
+
+        self.occ_input = box("occ", o, left_o) if is_occupation else None
+        self.int_input = box("int", i, left_i)
+
+    async def interaction_check(self, interaction):
+        return await self.parent.interaction_check(interaction)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()                       # out of date before what was typed is judged

@@ -14,7 +14,13 @@ def fits(screen, channel, character_id, detail):
     return len(f"screen:{screen}:{channel or 0}:{character_id or 0}:{detail}:") <= PREFIX_LIMIT
 
 
-def tag(view, screen, character_id=0, detail="", *, ctx=None):
+def marked(custom, marker):
+    """An optional route hint in the random suffix. Normal IDs use all available space, up to 32 digits."""
+    head, _, tail = custom.rpartition(":")
+    return tail.startswith(marker) and len(tail) == min(32, BARE_LIMIT - len(head) - 1) - 1
+
+
+def tag(view, screen, character_id=0, detail="", *, ctx=None, marker=""):
     """Keep the random component suffix and leave stored decisions alone."""
     ctx = ctx or getattr(view, "ctx", None)
     channel = getattr(ctx, "channel_id", None) or 0
@@ -24,7 +30,11 @@ def tag(view, screen, character_id=0, detail="", *, ctx=None):
     view.recovery_prefix = prefix
     for item in ([view] if isinstance(view, discord.ui.Modal) else view.children):
         if item.custom_id and ":" not in item.custom_id:
-            item.custom_id = (prefix + item.custom_id)[:BARE_LIMIT]
+            tail = item.custom_id
+            if marker:
+                # Older readers ignore this hex suffix. Reserve the one-short length for a marked route.
+                tail = (marker + tail)[:min(32, BARE_LIMIT - len(prefix)) - 1]
+            item.custom_id = (prefix + tail)[:BARE_LIMIT]
     return view
 
 

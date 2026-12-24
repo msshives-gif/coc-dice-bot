@@ -184,7 +184,11 @@ Its identifying filename at version 001 belongs to the game. The engine owns
 - `event_causes` has `event_id`, `kind`, `record_id`, `version`. The count uses
   the index on `kind` and `record_id` to find the events for a test.
 - `receipts` has `request`, `outcome`, `created_at` and `confirmation`. The unique
-  index `receipts_confirmation` covers non-null confirmation codes. Receipt JSON holds `status` (`done`), `tests`,
+  index `receipts_confirmation` covers non-null confirmation codes. An editor form uses its bare
+  `screen:jform:` ID here, including its random suffix. This identifies one opening of the form
+  across Submit retries. It carries no typed values and has no matching question. An editor that
+  detected no change includes `unchanged` in the redraw tags so a retry keeps that answer.
+  Receipt JSON holds `status` (`done`), `tests`,
   `contests`, `events`, `made` (`character` and `rows` by collection), `redraw`. A refusal that closes
   a question stores `status` (`refused`), `why` and `close_question` (the question number). A Cancel stores
   `status` (`cancelled`), `by` (the person) and `confirm_question` (the stored question it withdrew, or null), with the

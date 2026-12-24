@@ -11,6 +11,8 @@ Text follows the player's display language (``Ctx.lang``: en / zh / both).
 """
 from __future__ import annotations
 
+from cocbot.ui.editor import creation_finished_text, finish_copy_line
+
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Dict, Iterator, List, Optional, Tuple
@@ -34,24 +36,6 @@ from cocbot.occupations.service import CreationService
 STEPS = ("occupation", "choices", "allocation", "review")
 STEP_NAV = {"occupation": "nav_occupation", "choices": "nav_choices", "allocation": "nav_allocation",
             "review": "nav_review"}
-
-
-def creation_finished_text(name: str, lang: str = "en", pulp: bool = False) -> str:
-    """The message after Finish. Pulp heroes take no age adjustments (docs/PULP.md 1.4), so theirs does
-    not send them to the Keeper for any."""
-    return render("pc_creation_finished" if pulp else "ag_creation_finished", lang, name=name)
-
-
-# --- after Finish -------------------------------------------------------------------------
-
-def finish_copy_line(inv: Investigator, saved: object, lang: str) -> str:
-    """The Finish message's line about the as-created copy (``InvestigatorService.finish_copy``): saved, how to
-    get it back, or that it could not be saved; empty when Finish made none."""
-    if saved is False:
-        return "\n" + render("un_copy_failed", lang, name=inv.name)
-    if isinstance(saved, Investigator):
-        return "\n" + render("un_copy_saved", lang, name=inv.name, copy=saved.name)
-    return ""
 
 
 @contextmanager
@@ -309,7 +293,7 @@ class StepView(OwnedView):
             check_current(svc.conn, self.investigator_id, getattr(self, "rev", None))
 
     async def _to_sheet(self, interaction: discord.Interaction, *, content: Optional[str] = None) -> None:
-        from apps.discord_bot.sheet.editor_views import refresh_panel
+        from apps.discord_bot.sheet.editor import refresh_panel
         await refresh_panel(interaction, self.ctx, self.investigator_id, content=content)
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:

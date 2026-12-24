@@ -19,7 +19,7 @@ have given, so they can be fixed where they are:
 - a view, form, layout view or dynamic item class that does not use the shared bases, under any
   import spelling, including classes written inside functions.
 
-It follows every callback: `@ui.button`/`@ui.select` methods (also under an alias), `on_submit`,
+A command with defer_private=True starts with only an acknowledgement. The scan also follows callbacks: `@ui.button`/`@ui.select` methods (also under an alias), `on_submit`,
 `on_error`, `interaction_check`, a `callback` method on an item subclass, and every
 `x.callback = ...` (methods, local and imported functions, `partial`, a forwarding `lambda`, the
 function a local factory returns, and arguments a factory assigns to `.callback`, by position or
@@ -244,7 +244,8 @@ class Scan:
         if key in self.callbacks or not isinstance(func, ast.AsyncFunctionDef):
             return
         self.callbacks[key] = how
-        Paths(self, module, func, cls, param, callback=True).result(NO)
+        start = DEFERRED if how == "reserved" else NO
+        Paths(self, module, func, cls, param, callback=True).result(start)
 
     def report(self, module, func, line, what, owner=None):
         self.findings.add((module.path, line, owner or func.name, what))
@@ -365,7 +366,7 @@ class Paths:
             answer = self.response(func)
             nxt = set()
             for s in states:
-                if answer == "defer" and awaited:
+                if awaited and (answer == "defer" or name == "replies.defer_private" and self.mentions(call)):
                     nxt.add(s.to(DEFERRED))
                 elif awaited and (answer in RESPONSES or any(self.response(a) in RESPONSES for a in call.args)
                                   or any(isinstance(a, ast.Name) and a.id in self.aliases for a in call.args)
@@ -594,6 +595,10 @@ def walk_callbacks(scan):
             if not isinstance(top, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             cls = enclosing_class(module, top)
+            if any(isinstance(d, ast.Call) and short(d.func).endswith(".command")
+                   and any(k.arg == "defer_private" and isinstance(k.value, ast.Constant) and k.value.value is True
+                           for k in d.keywords) for d in top.decorator_list):
+                scan.callback(module, top, cls, 0, "reserved")
             for sub in ast.walk(top):
                 if isinstance(sub, ast.Assign) and any(isinstance(t, ast.Attribute) and t.attr == "callback"
                                                       for t in sub.targets):

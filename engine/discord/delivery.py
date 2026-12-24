@@ -55,8 +55,9 @@ class Record:
     status: Status | None = None
     sent: int = 0
     shown: bool = False          # the person saw a result of this press
+    reserved: bool = False       # a new private answer reserved by defer_private
     selection: bool = False      # a deliberate defer that only remembers a choice on the screen
-    control: bool = False        # a button, menu or form (a slash command is not settled here)
+    control: bool = False        # a button, menu or form
     notifying: bool = False
     noted: bool = False          # the one delivery note was sent (or tried)
     watched: bool = False        # the recorder is installed, so the record alone says what was shown

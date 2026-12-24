@@ -122,13 +122,30 @@ def checked_edit(calls):
 def fake_interaction(user_id, guild_id=GUILD, name="Player"):
     edited = []
     return SimpleNamespace(
-        user=SimpleNamespace(id=user_id, display_name=name),
+        id=next(_editor_ids), user=SimpleNamespace(id=user_id, display_name=name),
         guild_id=guild_id,
         response=FakeResponse(),
         followup=FakeFollowup(),
         edited=edited,
         edit_original_response=checked_edit(edited),
     )
+
+
+def editor_press(it, callback, path, channel=900):
+    """Supply the real private post, actor, channel and request ID for a shared confirmation."""
+    from engine.discord import confirm, sheet_editor
+    parent = getattr(callback, "parent", None)
+    if isinstance(parent, (confirm.Decision, sheet_editor.EditorView)) or hasattr(parent, "roll_button"):
+        it.client = SimpleNamespace(db_path=path)
+        it.channel_id = getattr(it, "channel_id", None) or channel
+        it.id = getattr(it, "id", None) or next(_editor_ids)
+        button = next((item for item in parent.children if item.callback is callback), None)
+        if button:
+            on_private_button(it, button)
+    return it
+
+
+_editor_ids = iter(range(7000000, 8000000))
 
 
 def on_private_button(it, button):

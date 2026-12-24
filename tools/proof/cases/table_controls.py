@@ -113,7 +113,7 @@ async def crowded(g):
         page = await g.press(page, "roll_button", uid, feed=r.ROLLS)
         page = await g.cmd("character edit", name, who=uid)
         ask = await g.press(page, "finish_button", uid)
-        await g.press(ask, "finish_button", uid)
+        await g.press(ask, 0, uid)
         await g.cmd("campaign join", name, who=uid)
     post = await r.attack(g, "single")
     menu = await g.press(post, "apply_button", k)

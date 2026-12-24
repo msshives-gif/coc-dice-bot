@@ -233,7 +233,7 @@ class HiddenAndEnglishTests(unittest.TestCase):
         from apps.discord_bot.creation.skill_picker_views import SkillSearchModal
         from apps.discord_bot.creation.occupation_views import OccupationSearchModal
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.sheet.editor_views import BioModal, CharacteristicsModal, ResourcesModal, SkillModal
+        from apps.discord_bot.sheet.editor import modal as editor_form
         from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             inv = InvestigatorService(c).get(ALICE, self.ada_id)
@@ -241,9 +241,9 @@ class HiddenAndEnglishTests(unittest.TestCase):
         def forms(lang):
             ctx = Ctx(self.db, ALICE, GUILD, lang)
             async def make():
-                return [SkillModal(ctx, inv), SkillSearchModal(SimpleNamespace(ctx=ctx, picker=None)),
+                return [editor_form(ctx, inv, "skill"), SkillSearchModal(SimpleNamespace(ctx=ctx, picker=None)),
                         OccupationSearchModal(SimpleNamespace(ctx=ctx, query=None)),
-                        BioModal(ctx, inv), CharacteristicsModal(ctx, inv, ("POW", "LUCK")), ResourcesModal(ctx, inv)]
+                        editor_form(ctx, inv, "bio"), editor_form(ctx, inv, "chars2", keys= ("POW", "LUCK")), editor_form(ctx, inv, "resources")]
             return self.arun(make())
 
         for lang in ("en", "zh", "both"):

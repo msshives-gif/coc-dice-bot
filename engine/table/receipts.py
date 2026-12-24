@@ -3,8 +3,11 @@ repeated press (engine/table/actions.py::run), and a Cancel's (engine/table/prom
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
+import time
+from dataclasses import asdict, replace
 
+from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
 from engine.table.confirmation import Button
 from engine.table.journal import JournalError
 from engine.table.records import Made, Outcome
@@ -45,6 +48,41 @@ def _replay(receipt: str) -> Outcome:
     return Outcome("replayed", tests=tuple(saved["tests"]), contests=tuple(saved["contests"]),
                    events=tuple(saved["events"]), made=Made(made["character"], rows),
                    redraw=tuple(saved["redraw"]))
+
+
+def submit_form(path, request, form, run):
+    """Bind one direct form submission to the runner's receipt before either can commit."""
+    with get_conn(path) as conn, one_tx(conn) as tx:
+        if saved := editor_saved(tx, request, form):
+            return saved
+        result = run(inside=tx)
+        if result.status == "done" and not tx.execute(
+                "UPDATE receipts SET confirmation=? WHERE request=? AND confirmation IS NULL",
+                (form, request)).rowcount:
+            raise JournalError("Expected a new form receipt")
+        return result
+
+
+def remember_editor(tx, request, character, *, form=None, changed=True):
+    """Only a destination and outcome, never the form's private field values. Commit with the edit."""
+    tags = ("editor", f"edit:{character}")
+    saved = Outcome("done", redraw=tags if changed else (*tags, "unchanged"))
+    tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES (?, ?, ?, ?)",
+               (str(request), _receipt(saved, {}), int(time.time()), form))
+
+
+def editor_saved(tx, request, form):
+    """Discord can submit the same form again with a different request ID."""
+    saved = recorded(tx, str(request))
+    if saved or not form:
+        return saved
+    row = tx.execute("SELECT outcome FROM receipts WHERE confirmation=?", (form,)).fetchone()
+    if row:
+        # A new Submit on an already consumed form gets the current page and a
+        # short receipt. Re-delivery of the original request keeps its full answer.
+        result = _replay(row[0])
+        return replace(result, redraw=(*result.redraw, "form_retry"))
+    return None
 
 
 def recorded(tx, request: str) -> Outcome | None:

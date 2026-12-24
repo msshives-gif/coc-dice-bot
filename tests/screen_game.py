@@ -439,6 +439,13 @@ def interaction(bot, user=USER, channel=CHANNEL, request=None):
 
 def answer(it):
     (method, args, options), = it.response.calls
+    if method == "defer":
+        if options.get("ephemeral") and it.edited:
+            page, = it.edited
+            return page["content"], page.get("view")
+        (args, options), = it.followup.calls
+        assert options["ephemeral"]
+        return args[0], options.get("view")
     if method == "edit_message":
         assert it.message.flags.ephemeral
         return options["content"], options.get("view")
@@ -1068,7 +1075,7 @@ async def check():
     _, edited = await submit(bot, form, "burlap", "")
     assert "burlap" in (await submit(bot, form, "flax", "tuft", submit_id))[0]
     current, controls = await submit(bot, form, "reset", "")
-    assert "changed" in current and "burlap" in current and controls
+    assert "Saved." in current and "burlap" in current and controls
     new = saved()
     assert new[0] == [(1, "burlap", "tuft", 0, 2)]
     text, fresh = await press(bot, decision, "Confirm")
@@ -1077,6 +1084,7 @@ async def check():
     assert (await press(bot, decision, "Cancel"))[0] == render("action_replaced", "en")
     assert (await press(bot, decision, "Confirm"))[0] == render("action_replaced", "en")
     new = saved()
+    unsubmitted = await press(bot, editor, "Pleat")
     _, tack = await command(bot, "tack", 1)
     await refused(bot)
     await bot.close()
@@ -1091,7 +1099,9 @@ async def check():
                                     (editor, "Edit", ("edit", 1, "0"))):
         text, restored_view = await stale(bot, control.children[0].custom_id)
         assert word in text and restored_view and restored[-1] == expected
-    assert "Nothing was saved." in (await stale(bot, form.custom_id, modal=True))[0]
+    retry, page = await stale(bot, form.custom_id, modal=True)
+    assert retry.startswith("Saved.") and "burlap" in retry and page
+    assert "Nothing was saved." in (await stale(bot, unsubmitted.custom_id, modal=True))[0]
     assert restored[-1] == ("form", 1, "0")
     # A Cancel is kept across the restart: its Confirm still says so, and writes nothing.
     assert (await stale(bot, button(cancelled_finish, "Confirm").custom_id))[0] == "This was already cancelled."

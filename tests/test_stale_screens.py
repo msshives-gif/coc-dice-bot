@@ -233,7 +233,7 @@ class ScreenTests(spec_tests.ScreenTests):
 
     def setUp(self):
         super().setUp()
-        from apps.discord_bot.sheet import editor_views as views
+        from apps.discord_bot.sheet import editor as views
         from apps.discord_bot.sheet.characters_cog import CharacterCog
         self.V = views
         self.conns = []
@@ -279,8 +279,8 @@ class ScreenTests(spec_tests.ScreenTests):
     def dump(self):
         return dump(self.reader())
 
-    def editor(self, a, confirm=None):
-        return self.build(lambda: self.V.EditorView(self.ctx(), self.get(a), confirm=confirm))
+    def editor(self, a):
+        return self.build(lambda: self.V.render_panel(self.ctx(), a)[1])
 
     def form(self, make, inputs=None, **fields):
         """A form opened now (prefilled from the investigator as its button reads it); returns its submit."""
@@ -421,7 +421,7 @@ class ScreenTests(spec_tests.ScreenTests):
         svc = self.svc()
         self.current = svc.create(OWNER, "Ä").id
         svc.create(OWNER, "ä")
-        submit = self.form(lambda inv: self.V.BioModal(self.ctx(), inv), name_input="ä")
+        submit = self.form(lambda inv: self.V.modal(self.ctx(), inv, "bio"), name_input="ä")
         self.assertEqual(self.use(submit, ())[1][0], "⚠️ Rejected by the database: UNIQUE constraint failed: "
                                                      "investigators.owner_user_id, investigators.name")
 
@@ -493,7 +493,7 @@ class ScreenTests(spec_tests.ScreenTests):
 
         def opened(iid=a, residence="London"):
             self.current = iid
-            return self.form(lambda inv: self.V.BioModal(self.ctx(), inv),
+            return self.form(lambda inv: self.V.modal(self.ctx(), inv, "bio"),
                              name_input=self.get(iid).name, residence_input=residence)
 
         submit = opened()
@@ -543,7 +543,7 @@ class ScreenTests(spec_tests.ScreenTests):
         a = self.hero(occupation=None)
         self.svc().finalize(OWNER, a)
         self.current = a
-        submit = self.form(lambda inv: self.V.CharacteristicsModal(self.ctx(), inv, ("INT", "POW", "EDU", "LUCK")))
+        submit = self.form(lambda inv: self.V.modal(self.ctx(), inv, "chars2"))
         dice.set_rng(SeqRandom([0, 3]))                     # 30 against Spot Hidden 25
         self.addCleanup(lambda: dice.set_rng(__import__("random").Random()))
         conn = self.c()
@@ -552,7 +552,8 @@ class ScreenTests(spec_tests.ScreenTests):
         RollService(conn).spend_luck(OWNER, roll.id, "regular")             # Luck 50 -> 45 from a /check
         self.assertEqual(self.get(a).luck, 45)
         kind, _, kw = self.use(submit, ())                                  # the form still says 50
-        self.assertEqual(kw["content"], STALE_EN)
+        self.assertTrue(kw["content"].startswith(STALE_EN))
+        self.assertIn("Luck", kw["content"])
         self.assertEqual(self.get(a).luck, 45)
 
 
@@ -563,7 +564,7 @@ class ScreenTests(spec_tests.ScreenTests):
     def stale_save(self, callback, *args):
         before = self.dump()
         kind, _, kw = self.click(callback, *args)
-        self.assertEqual(kw["content"], STALE_EN)
+        self.assertEqual(kw["content"].splitlines()[0], STALE_EN)
         self.assertEqual(self.dump(), before)                              # nothing saved, anywhere
         return kw
 
@@ -659,7 +660,7 @@ class ScreenTests(spec_tests.ScreenTests):
         self.current = a = self.hero(occupation=None)
         self.svc().finalize(OWNER, a)
         before = self.svc().set_skill(OWNER, a, "Spot Hidden", 60)
-        submit = self.form(lambda inv: self.V.SkillModal(self.ctx(), inv), skill_input="Spot Hidden", value_input="65")
+        submit = self.form(lambda inv: self.V.modal(self.ctx(), inv, "skill"), skill_input="Spot Hidden", value_input="65")
         it = fake_interaction(OWNER)
         self.arun(self.cog.skill.callback(self.cog, it, "Spot Hidden", 60, str(a)))
         self.assertIn("Nothing changed", it.response.calls[0][1][0])
@@ -711,6 +712,7 @@ class ScreenTests(spec_tests.ScreenTests):
         from apps.discord_bot.posts.panels import Ctx
         ctx = Ctx(self.db, OWNER, spec_tests.GUILD, "en", channel)
         _, editor = self.build(lambda: self.V.render_panel(ctx, a))
+        resources = self.build(lambda: self.V.modal(ctx, self.get(a), "resources")).on_submit
         self.assertFalse(editor.resources_button.disabled)
         with self.conn() as conn:
             camps = CampaignService(conn)
@@ -718,6 +720,9 @@ class ScreenTests(spec_tests.ScreenTests):
             camps.set_rules("100", cid, ruleset="coc7e")
             camps.invite("100", cid, OWNER)
             camps.join(OWNER, cid, a)
+        kind, _, reply = self.use(resources, ())
+        self.assertIn("Night", reply["content"])
+        self.assertIn("/adjust", reply["content"])
         kw = self.stale_save(editor.select_button.callback)
         self.assertTrue(kw["view"].resources_button.disabled)                  # the campaign sheet, as it is now
 
@@ -773,11 +778,12 @@ class ScreenTests(spec_tests.ScreenTests):
                 text = it.response.calls[0][1][0]
                 self.assertIn(name, text)
                 self.assertNotIn(other, text)
-                submit = self.form(lambda inv: self.V.SkillModal(self.ctx(lang), inv), skill_input=typed,
+                submit = self.form(lambda inv: self.V.modal(self.ctx(lang), inv, "skill"), skill_input=typed,
                                    value_input="45")
                 kind, args_, kw = self.use(submit, ())
-                self.assertIn(name, args_[0])
-                self.assertNotIn(other, args_[0])
+                body = args_[0] if args_ else kw["content"]
+                self.assertIn(name, body)
+                self.assertNotIn(other, body)
 
     def test_skill_receipt_names_a_removed_specialization_as_stored(self):
         """a blank value removing a specialization's last value; the receipt names it."""

@@ -368,6 +368,28 @@ CATALOG: Dict[str, tuple] = {
                     "已恢复保存的角色卡。用 `/character edit investigator:{id}` 重新打开。未保存的修改请重新输入。"),
     "screen_resume_edit": ("Check the saved sheet with `/character edit investigator:{id}`.",
                            "用 `/character edit investigator:{id}` 查看已保存的角色卡。"),
+    "editor_bio": ("Bio", "基本信息"),
+    "editor_int": ("INT-Luck", "INT-幸运"),
+    "editor_roll": ("Roll", "掷骰"),
+    "editor_skill": ("Skill", "技能"),
+    "editor_select": ("Make active", "设为当前"),
+    "editor_creation": ("Occupation & skills", "职业与技能"),
+    "editor_review": ("Review & finish", "检查并完成"),
+    "editor_recheck": ("Values changed. Check the new totals before confirming.", "数值有变。请核对新总值后再确认。"),
+    "editor_totals": ("{ruleset} · HP {hp}/{hp_max} · MP {mp}/{mp_max} · SAN {san}/{san_max} · Luck {luck}\nStarting SAN {start} · Believer {belief} (1 = yes)",
+                      "{ruleset} · 生命 {hp}/{hp_max} · 魔法 {mp}/{mp_max} · 理智 {san}/{san_max} · 幸运 {luck}\n初始理智 {start} · 信者 {belief}（1 表示是）"),
+    "editor_profile": ("{campaign} · {profile} · Skill cap {cap} · Packages {packages} · Age modifiers {age} · Mixed rules {mixed} (1 = on)",
+                       "{campaign} · {profile} · 技能上限 {cap} · 经历包 {packages} · 年龄调整 {age} · 混合规则 {mixed}（1 表示开启）"),
+    "editor_pulp": ("Core {core} · Low Pulp HP {low} (1 = on) · Talents {talents}",
+                    "核心 {core} · 低俗低生命值 {low}（1 表示开启） · 天赋 {talents}"),
+    "editor_points": ("Points left (occupation/interest/archetype/package) {points}",
+                      "剩余点数（职业/兴趣/原型/经历包）{points}"),
+    "editor_archive_ask": ("Archiving hides this investigator and clears it as active. You can restore it later "
+                           "with `/character restore`.", "归档会隐藏这名调查员并取消其当前选择。之后可用 `/character restore` 恢复。"),
+    "editor_archived": ("🗄️ **{name}** archived.", "🗄️ 已归档 **{name}**。"),
+    "restore_limit": ("You already have {n} live investigators.", "你已拥有 {n} 名未归档的调查员。"),
+    "restore_namesake": ("Rename your other '{name}' before restoring this one.", "请先为另一名“{name}”改名，再恢复这名调查员。"),
+    "editor_restored": ("♻️ **{name}** restored.", "♻️ 已恢复 **{name}**。"),
     "screen_restore": ("Restore with `/character restore investigator:{id}`.",
                        "用 `/character restore investigator:{id}` 恢复角色卡。"),
     "screen_resume_creation": ("Resume the draft with `/character creation investigator:{id}`.",
@@ -1437,13 +1459,12 @@ CATALOG: Dict[str, tuple] = {
     "pc_core_tag": ("core", "核心"),
     "pc_roll_no_arch": ("Pulp heroes roll their **core characteristic** with better dice ({formula}), and the "
                         "**archetype** decides which characteristic that is. This hero has no archetype yet. Choose one "
-                        "first with **Archetype**, or click **Roll anyway** to roll every characteristic with the "
+                        "first after **Cancel**, or click **Confirm** to roll every characteristic with the "
                         "usual dice now.",
                         "低俗英雄的**核心属性**用更好的骰子（{formula}）掷出，而**原型**决定哪项属性是核心属性。该英雄尚未"
-                        "选择原型。请先点 **原型** 选择，或点 **仍然掷骰** 现在用普通骰子掷出所有属性。"),
+                        "选择原型。请先点 **取消** 选择原型，或点 **确认** 现在用普通骰子掷出所有属性。"),
     "pc_roll_overwrite": ("This replaces every characteristic and Luck the hero already has.",
                           "这会替换该英雄现有的所有属性和幸运。"),
-    "pc_btn_roll_anyway": ("Roll anyway", "仍然掷骰"),
     "pc_char_label": ("{key} (Pulp roll: {formula})", "{key}（低俗掷骰：{formula}）"),
     "pc_char_core_label": ("{key} core (roll: {formula})", "{key} 核心（掷骰：{formula}）"),
     "pc_quickfire_core": ("0-99 · quick-fire value: {value}", "0-99 · 快速创建数值：{value}"),
@@ -2091,15 +2112,14 @@ CATALOG: Dict[str, tuple] = {
     "pc_cleared_ruleset_skills": ("points and values on skills the new rules do not have",
                                   "新规则中没有的技能上的点数和数值"),
     "pp_rules_cap_house": ("Luck limit per roll {cap} (house rule)", "每次检定幸运上限 {cap}（房规）"),
-    "pc_btn_finish_basic_confirm": ("Confirm unchecked", "确认：不检查完成"),
     "pc_basic_finish_warning": ("On a basic sheet the **archetype**, the **talents** and the **skill points** "
                                 "are not checked in full. Match your campaign’s exact talent count, even at zero. "
                                 "If talents are allowed, these archetypes require the following talents ({requirements}). "
-                                "For a full check, use **Occupation & skills** and follow "
-                                "the steps to Review. Click again to finish as a basic sheet anyway.",
+                                "For a full check, press **Cancel**, then **Occupation & skills** and follow "
+                                "the steps to Review. Press **Confirm** to finish as a basic sheet.",
                                 "以基础角色卡完成时，不会全面检查**原型**、**天赋**和**技能点**。天赋数量必须与战役规定一致，即使是零。"
                                 "如果允许选择天赋，以下原型必须选择对应的天赋（{requirements}）。"
-                                "如需检查，请使用“职业与技能”并按步骤进行到“检查”。再次点击仍以基础角色卡完成。"),
+                                "如需检查，请先按**取消**，再使用“职业与技能”并按步骤进行到“检查”。按**确认**以基础角色卡完成。"),
     "pc_basic_finished_unchecked": ("Archetype and talents also unchecked.",
         "原型和天赋也未经核验。"),
     # --- the skills panel of the creation screens (cocbot.ui.skills_panel) ------------------------
@@ -2237,10 +2257,10 @@ CATALOG: Dict[str, tuple] = {
                            "them to the specialization (for example Language (French)).",
                            "{skill} 本身持有点数或数值，但该技能需要指定专精：请改到具体专精上（例如 外语 (French)）。"),
     "basic_finish_warning": ("Finish unchecked skips the occupation and skill-point checks: the sheet is "
-                             "finished as it is. Press **Confirm unchecked** to finish anyway, or use "
+                             "finished as it is. Press **Confirm** to finish anyway, or press **Cancel**, then "
                              "**Occupation & skills** for the checked route.",
-                             "不检查直接完成会跳过职业和技能点检查，角色卡按现状完成。仍要完成请按**确认：不检查完成**，"
-                             "或使用**职业与技能**走检查流程。"),
+                             "不检查直接完成会跳过职业和技能点检查，角色卡按现状完成。仍要完成请按**确认**，"
+                             "或按**取消**，再使用**职业与技能**走检查流程。"),
     # --- specializations and the creation screens -----------
     "points_stale": ("These points changed after this screen was shown (another panel?). Nothing was saved: "
                      "check the numbers below and confirm again.",
@@ -5911,8 +5931,8 @@ CATALOG: Dict[str, tuple] = {
         "⚠️ 仍有 {n} 条警告。再按一次完成即带着它们完成：它们会作为守秘人备注保留。"),
     "b16i_finish_ask": ("This imported draft has {n} warning(s); finish it from Review (or the editor's Finish), which asks once before keeping them.",
         "这个导入的草稿有 {n} 条警告；请从复核（或编辑器的完成）中完成，会先确认一次再保留它们。"),
-    "b16i_editor_finish": ("📥 Imported from a {kind}, with {n} warning(s): press again to finish with them (kept as Keeper notes). Choose an occupation in 🧭 Occupation & skills to have the points checked.",
-        "📥 从{kind}导入，有 {n} 条警告：再按一次即带着它们完成（作为守秘人备注保留）。在 🧭 职业与技能中选择职业即可检查点数。"),
+    "b16i_editor_finish": ("📥 Imported from a {kind}, with {n} warning(s): press **Confirm** to finish with them (kept as Keeper notes). Choose an occupation in 🧭 Occupation & skills to have the points checked.",
+        "📥 从{kind}导入，有 {n} 条警告：按**确认**即带着它们完成（作为守秘人备注保留）。在 🧭 职业与技能中选择职业即可检查点数。"),
     "b16i_sheet_title": ("📥 Imported sheet", "📥 导入的角色卡"),
     "b16i_sheet_value": ("Made from a {kind}: {n} warning(s) to look at before Finish (🧭 Occupation & skills → Review).",
         "根据{kind}生成：完成前有 {n} 条警告需要查看（🧭 职业与技能 → 复核）。"),
@@ -6322,8 +6342,8 @@ CATALOG: Dict[str, tuple] = {
     "sheet_need_mp": ("MP (set POW first)", "MP（先填写 POW）"),
     "b16p1_created_draft": ("Enter or roll **{name}**’s characteristics, then choose **Occupation & skills**. Resume this draft with `/character edit investigator:{id}`.",
         "请填写或掷出 **{name}** 的属性，再选择“职业与技能”。用 `/character edit investigator:{id}` 继续此草稿。"),
-    "b16p1_roll_replaces": ("This replaces every characteristic and Luck. Click again to confirm.",
-                            "这会替换所有属性和幸运。再点一次以确认。"),
+    "b16p1_roll_replaces": ("This replaces every characteristic and Luck.",
+                            "这会替换所有属性和幸运。"),
     "b16p1_rolled_standard": ("🎲 Rolled with the standard method: 3D6×5 (STR, CON, DEX, APP, POW, Luck), (2D6+6)×5 (SIZ, INT, EDU).",
                               "🎲 已按标准方法掷出：3D6×5（力量、体质、敏捷、外貌、意志、幸运），(2D6+6)×5（体型、智力、教育）。"),
     "b16p1_finished_basic": ("✅ **{name}** is ready for checks. Finish skipped occupation and skill-point checks. {age_note}",

@@ -34,9 +34,10 @@ class CreationReviewTests(unittest.TestCase):
         return view.fix_buttons[n].callback
 
     def test_each_problem_has_a_button_to_its_screen_and_a_form_comes_back(self):
+        from types import SimpleNamespace
         from apps.discord_bot.creation.choices_form import ChoicesFormView
         from apps.discord_bot.creation.points_views import AllocationStepView
-        from apps.discord_bot.sheet.editor_views import ReviewBioModal
+        from engine.discord.sheet_editor import EditorForm
         from cocbot.characters.experience import ExperienceService
         from cocbot.characters.service import InvestigatorService
         inv_id = self.seven(picks=1)
@@ -59,13 +60,41 @@ class CreationReviewTests(unittest.TestCase):
             InvestigatorService(conn).update_bio(ALICE, inv_id, age="20")
         _, view = self.step(inv_id, "review")
         kind, (modal,), _ = self.click(self.fix(view, "Enter an age of 30 or more (Medical experience)"))
-        self.assertIsInstance(modal, ReviewBioModal)
+        self.assertIsInstance(modal, EditorForm)
         for ti, value in ((modal.name_input, "Bea"), (modal.occupation_input, ""), (modal.age_input, "40"),
                           (modal.residence_input, ""), (modal.birthplace_input, "")):
             set_input(ti, value)
         _, _, kw = self.click(modal.on_submit)
         self.assertIn("Nothing stops Finish", kw["embed"].description)
         self.assertFalse(kw["view"].finish_btn.disabled)
+        retry = fake_interaction(ALICE)
+        retry.client = SimpleNamespace(db_path=self.db)
+        retry.channel_id = 900
+        self.arun(modal.on_submit(retry))
+        _, (notice,), page = retry.response.calls[0]
+        self.assertEqual(notice, "Saved.")
+        self.assertIn("Nothing stops Finish", page["embed"].description)
+        self.assertFalse(page["view"].finish_btn.disabled)
+
+    def test_review_weapons_back_keeps_finish_and_fixes(self):
+        iid = self.seven(credit=40)
+        from apps.discord_bot.creation.creation_views import render_step
+        from dataclasses import replace
+        from types import SimpleNamespace
+        _, review = self.build(lambda: render_step(replace(self.ctx(), channel_id=900), iid, "review"))
+
+        def press(callback):
+            it = fake_interaction(ALICE)
+            it.client = SimpleNamespace(db_path=self.db)
+            it.channel_id = 900
+            self.arun(callback(it))
+            return it.response.calls[-1][2]
+
+        shown = press(self.fix(review, "Add a weapon"))
+        back = next(b for b in shown["view"].children if getattr(b, "label", None) == "Back")
+        reply = press(back.callback)
+        self.assertFalse(reply["view"].finish_btn.disabled)
+        self.assertTrue(reply["view"].fix_buttons)
 
     def test_creation_opens_on_review_when_only_optional_things_are_left(self):
         from apps.discord_bot.creation.points_views import AllocationStepView

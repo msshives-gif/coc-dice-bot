@@ -19,7 +19,9 @@ import discord
 from engine.text import limits
 from engine.text.i18n import label, render
 from cocbot.characters.skill_bases import skill_bases
-from cocbot.ui.creation_text import budget_line, skill_total_labels
+from cocbot.ui.creation_text import budget_line, occupation_title, skill_total_labels
+from cocbot.ui.talent_text import talent_display
+from cocbot.characters import experience as xp, sheet_values as sr
 from engine.text.post_text import data_lang
 from cocbot.pulp import data as pulp_data
 from cocbot.characters.sheet_values import credit_rating
@@ -63,7 +65,7 @@ def archetype_name(inv) -> Optional[str]:
     return arch.name if arch else None
 
 
-def balance(r, check=None) -> str:
+def balance(r, check=None, *, money=None) -> str:
     """The balance block for the investigator of a screen (r: creation_views.StepContext); "" before an occupation. The one
     call every creation screen that shows the balance makes: the occupation's Credit Rating range, and the Credit
     Rating the sheet has now (also a value typed on the sheet by hand) with the money for it, once."""
@@ -72,7 +74,31 @@ def balance(r, check=None) -> str:
         return ""
     check = check if check is not None else r.svc.check_for(r.inv)
     return budget_line(check, r.lang, r.inv.is_pulp, archetype_name(r.inv),
-                       credit_range=(occ.credit_min, occ.credit_max), credit=credit_rating(r.svc.conn, r.inv))
+                       credit_range=(occ.credit_min, occ.credit_max), credit=credit_rating(r.svc.conn, r.inv),
+                       money=money)
+
+
+def summary_lines(r, check) -> List[str]:
+    """The investigator in a few lines: name and occupation, archetype and talents (Pulp), package, and the
+    balance block (the budgets, Credit Rating and saved cash and assets where entered)."""
+    occ = r.svc.occupation_of(r.inv)
+    # Show the Bio title alongside the occupation used for the rules.
+    lines = [r.t("u5_sum_name", name=r.inv.name, occupation=occupation_title(r.svc.conn, r.inv, r.lang) or "—")]
+    if r.inv.is_pulp:
+        from apps.discord_bot.creation.pulp_steps import creation_talents
+        arch = pulp_data.archetype(r.inv.archetype_key) if r.inv.archetype_key else None
+        arch_text = (f"{arch.name} ({r.inv.core_characteristic})" if arch and r.inv.core_characteristic
+                     else arch.name if arch else "—")
+        held = {str(k): k for k in r.inv.talents}
+        talents = ", ".join(talent_display(held.get(k, k)) for k in creation_talents(r.svc.conn, r.inv.id)) or "—"
+        lines.append(r.t("u5_sum_hero", arch=arch_text, talents=talents))
+    t = xp.taken(r.svc.conn, r.inv)
+    if t is not None:
+        lines.append(r.t("u5_sum_package", package=t.label))
+    block = balance(r, check, money=sr.load(r.svc.conn, r.inv.id))
+    if block:
+        lines.append(block)
+    return lines
 
 
 def fit(lines: Sequence[str], limits: Sequence[int], total: int, more: Optional[str] = None

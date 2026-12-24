@@ -57,11 +57,16 @@ def error_text(err: Exception, lang: str, db_path: PathLike | None) -> str:
 
 
 async def reply_error(interaction: discord.Interaction, err: Exception, db_path: PathLike | None) -> None:
-    if isinstance(err, discord.HTTPException) and not in_thread():
+    rec = delivery.record(interaction)
+    if rec.reserved and rec.noted:
+        log.warning("Private answer already attempted for interaction %s", interaction.id, exc_info=err)
+        return
+    pending = rec.reserved and not rec.shown
+    if isinstance(err, discord.HTTPException) and not in_thread() and not pending:
         # Discord refused a send or an edit. A control that showed nothing gets the one note (settle), once.
         log.warning("Discord refused a send or an edit for interaction %s", getattr(interaction, "id", None),
                     exc_info=err)
-        if delivery.record(interaction).control or getattr(interaction, "type", None) in _CONTROLS:
+        if rec.control or getattr(interaction, "type", None) in _CONTROLS:
             await settle(interaction, "on_error", db_path)
         return
     lang = DEFAULT_LANG
@@ -72,7 +77,7 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
             log.exception("Could not look up the presser's language")
             lang = language_from_locale(getattr(interaction, "locale", None))
             db_path = None  # Don't retry the failed database for skill names.
-    elif isinstance(err, discord.InteractionResponded) or delivery.seen(interaction):
+    elif (isinstance(err, discord.InteractionResponded) and not pending) or delivery.seen(interaction):
         # A later step can fail after the player has already seen a receipt. A defer alone isn't a receipt.
         log.exception("Discord error after answering interaction %s", getattr(interaction, "id", None),
                       exc_info=err)
@@ -206,10 +211,40 @@ async def settle(interaction: discord.Interaction, where: object = None, db_path
     return sent
 
 
+async def defer_private(it):
+    """Keep a private screen in place, or reserve a new private reply for a command."""
+    if not it.response.is_done():
+        if on_private_screen(it):
+            await it.response.defer()
+        else:
+            rec = delivery.watch(it)
+            await it.response.defer(ephemeral=True, thinking=True)
+            rec.reserved = True
+
+
 async def private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
                   track: bool = False, **options):
     """Answer only the presser. None means delivery failed, so leave any receipt unclaimed. A screen drawn as a card
     carries it on its controls (``view.card``), and the card goes with it."""
+    rec = delivery.record(interaction)
+    if rec.reserved and not rec.shown:
+        try:
+            sent = await edit_private(interaction, text, view, fallback=True, track=track, **options)
+        except OSError:
+            rec.noted = True
+            raise
+        if sent is None:
+            rec.noted = True
+            raise RuntimeError("Reserved answer and private fallback both failed")
+        return sent
+    sent = await _send_private(interaction, text, view, track=track, **options)
+    if sent is None and rec.control and rec.original == "update" and not rec.shown and not rec.noted:
+        # Early refusals and error handlers can run outside the dispatcher's final check.
+        await settle(interaction, "private")  # the warning cannot claim the original delivery
+    return sent
+
+
+async def _send_private(interaction, text, view, *, track=False, **options):
     first = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
     if getattr(view, "card", None) is not None and "embed" not in options:
         options["embed"] = view.card
@@ -265,7 +300,8 @@ async def screen(interaction, text: str, view: discord.ui.View | None = None):
 
 
 async def edit_private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
-                       clear_embed: bool = False, log_failure: bool = True, fallback: bool = False, **fields):
+                       clear_embed: bool = False, log_failure: bool = True, fallback: bool = False,
+                       track: bool = False, **fields):
     """Replace a private prompt, clearing its old controls. Send overflow privately. With `fallback`, a replacement
     Discord refused (the prompt deleted or too old) is sent as a new private message instead. A new card goes with
     the controls on the last part. Clear an old sheet card on the original edit."""
@@ -283,12 +319,19 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
             more.setdefault("embed", None)
         return await edit(content=part, view=view, **more)
 
-    sent = await send_parts(replace, interaction.followup.send, text, view, track=False, ephemeral=True,
-                            log_failure=log_failure, **fields)
+    try:
+        sent = await send_parts(replace, interaction.followup.send, text, view, track=track, ephemeral=True,
+                                log_failure=log_failure, **fields)
+    except OSError as exc:
+        if not fallback:
+            raise
+        delivery.refused(interaction, exc)
+        sent = None
     if sent is None and fallback:
         log.warning("Interaction %s: the private prompt could not be replaced; sending it anew",
                     getattr(interaction, "id", None))
-        sent = await private(interaction, text, view, **{k: v for k, v in fields.items() if v is not None})
+        sent = await _send_private(interaction, text, view, track=track, log_failure=log_failure,
+                                   **{k: v for k, v in fields.items() if v is not None})
     return sent
 
 

@@ -28,16 +28,15 @@ from cocbot.characters.errors import UnspentPoints
 from engine.text.i18n import label, localize, render, Msg, localized_names
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import choice_count, named_slot
+from cocbot.sheet import editor
 from cocbot.occupations.choices import ChoicesChanged, all_skill_keys, load_picks
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
-from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit
-from cocbot.ui.creation_text import occupation_title
+from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, fit, summary_lines
 from cocbot.pulp import data as pulp_data
 from cocbot.characters import experience as xp, sheet_values as sr
 from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
 from cocbot.export import sheet_import as si
-from cocbot.ui.talent_text import talent_display
 from cocbot.export.sheet_import import kind_label, warning_lines
 from cocbot.characters.models import STATUS_DRAFT
 
@@ -345,29 +344,6 @@ def findings(r: StepContext, check) -> Findings:
 
 # --- the summary ----------------------------------------------------------------------------------------------
 
-def summary_lines(r: StepContext, check) -> List[str]:
-    """The investigator in a few lines: name and occupation, archetype and talents (Pulp), package, and the
-    balance block (the budgets, Credit Rating and the money it gives, once)."""
-    occ = r.svc.occupation_of(r.inv)
-    # Show the Bio title alongside the occupation used for the rules.
-    lines = [r.t("u5_sum_name", name=r.inv.name, occupation=occupation_title(r.svc.conn, r.inv, r.lang) or "—")]
-    if r.inv.is_pulp:
-        from apps.discord_bot.creation.pulp_steps import creation_talents
-        arch = pulp_data.archetype(r.inv.archetype_key) if r.inv.archetype_key else None
-        arch_text = (f"{arch.name} ({r.inv.core_characteristic})" if arch and r.inv.core_characteristic
-                     else arch.name if arch else "—")
-        held = {str(k): k for k in r.inv.talents}
-        talents = ", ".join(talent_display(held.get(k, k)) for k in creation_talents(r.svc.conn, r.inv.id)) or "—"
-        lines.append(r.t("u5_sum_hero", arch=arch_text, talents=talents))
-    t = xp.taken(r.svc.conn, r.inv)
-    if t is not None:
-        lines.append(r.t("u5_sum_package", package=t.label))
-    block = balance(r, check)
-    if block:
-        lines.append(block)
-    return lines
-
-
 def list_text(r: StepContext, f: Findings, room: int = limits.DESCRIPTION) -> str:
     """What stops Finish, then what is worth knowing, then what is optional, in whole lines within room: a list
     cut short ends "… and N more"; the stopping items come first and are given the room first."""
@@ -454,8 +430,27 @@ class ReviewStepView(Question, StepView):
             return
         await self.show(interaction, "review", content=self.t(f"reconciled_{action}", skill=name))
 
+    def current_totals(self):
+        return editor.summary(self.totals, self.ctx.lang)
+
+    async def _confirm_finish(self, interaction, content, *, recheck=False):
+        # Compute the explanation from the same read as the new button, even if
+        # the campaign changed again between the failed write and this redraw.
+        try:
+            embed, view = render_step(self.ctx, self.investigator_id, "review", confirm=True)
+        except CharacterError as error:
+            return await replies.reply_error(interaction, error, self.ctx.db_path)
+        if isinstance(view, ReviewStepView):
+            previous = getattr(self, "totals", None)
+            if recheck:
+                content += "\n" + view.current_totals()
+            elif previous != view.totals:
+                reason = self.t("editor_recheck" if previous else "sheets_again")
+                content = "\n".join((reason, view.current_totals(), content))
+        await interaction.response.edit_message(content=limits.fit(content, limits.MESSAGE), embed=embed, view=view)
+
     async def _finish(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.editor_views import refresh_panel
+        from apps.discord_bot.sheet.editor import refresh_panel
         if sum(self.unspent) and not self.confirm:
             content = self.t("unspent_confirm")
             if self.imported:           # the confirmation names the warnings it confirms
@@ -463,19 +458,27 @@ class ReviewStepView(Question, StepView):
                     lines = warning_lines(inv_svc.conn, inv_svc.get(self.ctx.owner_id, self.investigator_id),
                                           "en" if self.ctx.lang == "both" else self.ctx.lang)
                 content = "\n".join([self.t("b16i_finish_confirm", n=sum(self.unspent)), *lines])[:2000]
-            await self.show(interaction, "review", confirm=True, content=content)
+            await self._confirm_finish(interaction, content)
             return
         try:
-            with self.finish_btn.question.answering(interaction, "finish"), creation(self.ctx) as (inv_svc, _):
+            with self.finish_btn.question.answering(interaction, "finish"), creation(self.ctx) as (inv_svc, svc):
+                draft = inv_svc.get(self.ctx.owner_id, self.investigator_id)
+                if draft.rev == self.rev:
+                    now = editor.totals(inv_svc.conn, draft, svc.check_for(draft))
+                    if not getattr(self, "totals", None):
+                        raise ChoicesChanged(Msg("sheets_again"))
+                    if now != self.totals:
+                        raise ChoicesChanged(Msg("editor_recheck"))
                 inv = inv_svc.finalize(self.ctx.owner_id, self.investigator_id, confirm_unspent=self.confirm,
                                        expect_unspent=tuple(self.unspent) if self.confirm else None,
                                        expect_rev=self.rev)
                 saved = inv_svc.finish_copy
         except UnspentPoints:
-            await self.show(interaction, "review", confirm=True, content=self.t("unspent_confirm"))
+            await self._confirm_finish(interaction, self.t("unspent_confirm"))
             return
-        except ChoicesChanged as e:          # the number on the button changed: shown again, nothing saved
-            await self.show(interaction, "review", confirm=True, content=replies.error_text(e, self.ctx.lang, self.ctx.db_path))
+        except ChoicesChanged as e:
+            await self._confirm_finish(interaction, replies.error_text(e, self.ctx.lang, self.ctx.db_path),
+                                       recheck=True)
             return
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
@@ -535,6 +538,7 @@ def review_step(r: StepContext, confirm: bool = False) -> Tuple[discord.Embed, "
     view = ReviewFixView(r.ctx, r.inv.id, f.finish_ok, unspent, confirm,
                          [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())],
                          imported=f.imported is not None)
+    view.totals = editor.totals(r.svc.conn, r.inv, check)
     view.add_fixes([x for x in (*f.stops, *f.notes, *(() if f.stops else f.optional)) if x.button])
     return e, view
 
@@ -569,7 +573,7 @@ class ReviewFixView(ReviewStepView):
             return inv_svc.get(self.ctx.owner_id, self.investigator_id)
 
     async def go(self, interaction: discord.Interaction, where: tuple) -> None:
-        from apps.discord_bot.sheet.editor_views import ReviewBioModal
+        from apps.discord_bot.sheet.editor import modal
         kind = where[0]
         if kind == "step":
             await self.show(interaction, where[1], **where[2])
@@ -578,20 +582,21 @@ class ReviewFixView(ReviewStepView):
         elif kind == "imported_alloc":
             await self._imported_alloc(interaction, where[1] if len(where) > 1 else None)
         elif kind == "bio":
-            await interaction.response.send_modal(ReviewBioModal(self.ctx, self._fresh()))
+            await interaction.response.send_modal(modal(self.ctx, self._fresh(), "bio", review=True))
         elif kind == "form":
             from apps.discord_bot.creation.experience_views import BackstoryReminderModal
             await interaction.response.send_modal(BackstoryReminderModal.make(self.ctx, self._fresh(), where[1]))
         elif kind == "gear":
             await interaction.response.send_modal(review_gear_modal(self.ctx, self._fresh()))
         elif kind == "page":
-            from apps.discord_bot.sheet.sheet_pages import open_story
+            from apps.discord_bot.sheet.editor import open_story
             await open_story(interaction, self.ctx, self.investigator_id, where[1])
         elif kind == "weapons":
             from engine.discord import sheets
             if not await sheets._allowed(interaction, self.ctx.owner_id, self.ctx.channel_id):
                 return
-            await sheets.show(interaction, self.investigator_id, key="rows", place=sheets.Place("story", "weapons"))
+            from apps.discord_bot.sheet.weapon_list_views import REVIEW
+            await sheets.show(interaction, self.investigator_id, key="rows", place=REVIEW)
         elif kind == "choice":
             from apps.discord_bot.creation.pulp_talent_choice import TalentChoiceView, prompt_text
             await interaction.response.defer()            # this message stays the one the answer redraws
@@ -634,14 +639,9 @@ class ReviewFixView(ReviewStepView):
 
 
 def review_gear_modal(ctx: Ctx, inv):
-    """The gear form (TextModal) opened from Review, drawing Review again after saving."""
-    from apps.discord_bot.sheet.sheet_pages import TextModal
-
-    class _Modal(TextModal):
-        def redraw(self):
-            return render_step(self.ctx, self.investigator_id, "review")
-
-    return _Modal(ctx, inv, "gear")
+    """The shared gear form returns to Review."""
+    from apps.discord_bot.sheet.editor import modal
+    return modal(ctx, inv, "gear", review=True)
 
 
 # --- where /character creation and the editor's creation button open --------------------------------------------

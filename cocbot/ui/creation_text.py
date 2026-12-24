@@ -15,7 +15,7 @@ from engine.text.limits import FIELD_VALUE, MESSAGE, apart, distinct, fit
 from cocbot.occupations.catalogue import Occupation, SlotDef, occupation_name
 from cocbot.occupations.rules import AllocationChange, BatchResult, Budget, CreationCheck, SkillRow, named_slot
 from cocbot.occupations.rules import FAMILY_MEMBERS, slot_picks, weapon_families
-from cocbot.characters.sheet_values import money_for
+from cocbot.characters.sheet_values import SheetRest, money_for
 
 STEP_CODES = {
     "characteristics": "step_characteristics",
@@ -199,7 +199,7 @@ def budget_explanation(b: Budget, lang: str = "en") -> str:
 
 def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
                 archetype_name: Optional[str] = None, credit_range: Optional[Tuple[int, int]] = None,
-                credit: Optional[int] = None) -> str:
+                credit: Optional[int] = None, money: Optional[SheetRest] = None) -> str:
     """The balance block, the same on every creation screen: one line per pool the investigator has
     (occupation, interest, archetype for a Pulp hero (docs/PULP.md 1.13), an experience package's when one with
     points is taken), each "spent of total, left" with ✓ when spent exactly and ⚠ when overspent; then Credit
@@ -226,7 +226,7 @@ def budget_line(check: CreationCheck, lang: str = "en", pulp: bool = False,
             lo, hi = credit_range
             lines.append(render("u1_credit" if lo <= credit <= hi else "u1_credit_out", lang, value=credit, lo=lo,
                                 hi=hi))
-        lines.append(money_line(credit, lang))
+        lines.append(money_line(credit, lang, money))
     how = f"{budget_explanation(check.occupation_budget, lang)}; {budget_explanation(check.interest_budget, lang)}"
     if quick is not None:
         from cocbot.pulp import quick_skills
@@ -267,13 +267,15 @@ def _pool(code: str, total: Optional[int], spent: int, lang: str) -> str:
         " ✓" if spent == total else "")
 
 
-def money_line(credit_rating: int, lang: str = "en") -> str:
+def money_line(credit_rating: int, lang: str = "en", rest: Optional[SheetRest] = None) -> str:
     """What a Credit Rating buys now (cocbot.characters.sheet_values.money_for): spending level, cash and assets,
     one short line."""
     m = money_for(credit_rating)
-    assets = (render("u1_money_no_assets", lang) if m.assets is None
-              else f"{render('u1_money_assets', lang)} {m.assets}")
-    parts = [f"{render('u1_money_spending', lang)} {m.spending}", f"{render('u1_money_cash', lang)} {m.cash}", assets]
+    cash = rest.cash if rest and rest.cash else m.cash
+    held = rest.assets if rest and rest.assets else m.assets
+    assets = (render("u1_money_no_assets", lang) if held is None
+              else f"{render('u1_money_assets', lang)} {held}")
+    parts = [f"{render('u1_money_spending', lang)} {m.spending}", f"{render('u1_money_cash', lang)} {cash}", assets]
     return "💰 " + " · ".join(parts)         # each label in the player's language(s), each figure once
 
 

@@ -45,6 +45,9 @@ GAME = Game(
     waiting_host="apps.discord_bot.keeper.roster_views:waiting_host",
     # The shared sheet draws the investigator's pages (/character view, the Keeper's read-only view).
     sheet_view="apps.discord_bot.sheet.sheet_view:sheet_view",
+    sheet_editor="apps.discord_bot.sheet.editor:page",
+    editor_save="cocbot.sheet.editor:save",
+    editor_form="apps.discord_bot.sheet.editor:form",
     sheet_entries="apps.discord_bot.sheet.sheet_view:sheet_entries",
     delete_sheet="cocbot.characters.journal:delete_sheet",
     tell="cocbot.characters.journal:tell",
@@ -66,7 +69,8 @@ GAME = Game(
     load_content="cocbot.occupations.catalogue:load_content",
     pick_list="cocbot.ui.weapon_card:pick_list", pick_card="cocbot.ui.weapon_card:pick_card",
     commands=Commands(
-        edit_from_list="apps.discord_bot.sheet.characters_cog:edit_from_list",
+        editor_return="apps.discord_bot.sheet.editor:return_step",
+        editor_link="apps.discord_bot.sheet.editor:link",
         groups=("apps.discord_bot.sheet.characters_cog:CharacterCog",
                 "apps.discord_bot.campaigns.campaign_cog:CampaignCog",
                 "apps.discord_bot.keeper.keeper_cog:KeeperCog",

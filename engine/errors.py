@@ -19,12 +19,8 @@ class InvalidState(CharacterError):
 
 
 class StaleScreen(Exception):
-    """A screen's write was refused because the investigator changed after the screen was drawn (another
-    panel or command wrote in between): the revision the screen carried (``expected``) is not the stored
-    one (``current``). Nothing was written. Not a CharacterError on purpose: the screens' ordinary error
-    handling would show it as text, and a stale screen is redrawn instead (docs/PULP.md "Out-of-date
-    screens")."""
+    """A screen's write was refused because the character changed. Draw the current screen instead."""
 
     def __init__(self, character_id: int, expected: int, current: int) -> None:
-        super().__init__(f"investigator {character_id}: screen drawn at revision {expected}, now {current}")
+        super().__init__(f"character {character_id}: screen drawn at revision {expected}, now {current}")
         self.character_id, self.expected, self.current = character_id, expected, current

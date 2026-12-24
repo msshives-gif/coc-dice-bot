@@ -97,13 +97,13 @@ class PulpDiscordTests(unittest.TestCase):
 
     def create(self, name, ruleset=None, user=ALICE):
         from discord import app_commands
-        from apps.discord_bot.sheet.editor_views import BioModal
+        from apps.discord_bot.sheet.editor import CreateModal
         it = fake_interaction(user)
         choice = None if ruleset is None else app_commands.Choice(name=ruleset, value=ruleset)
         self.arun(self.sub("create").callback(self.cog, it, choice))
         kind, (modal,), _ = it.response.calls[0]
         self.assertEqual(kind, "send_modal")
-        self.assertIsInstance(modal, BioModal)
+        self.assertIsInstance(modal, CreateModal)
         set_input(modal.name_input, name)
         for ti in (modal.occupation_input, modal.age_input, modal.residence_input, modal.birthplace_input):
             set_input(ti, "")
@@ -123,6 +123,8 @@ class PulpDiscordTests(unittest.TestCase):
 
     def click(self, callback, *args):
         it = fake_interaction(ALICE)
+        from tests.fakes import editor_press
+        editor_press(it, callback, self.db)
         self.arun(as_discord(callback, it, *args))
         return it.response.calls[0]
 
@@ -155,10 +157,10 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("Rules: **Pulp Cthulhu**", kw["content"])
         self.assertIn("Choose an archetype", kw["content"])
         kw = self.create("Bram", "coc7e")
-        self.assertFalse(kw["view"].inv.is_pulp)
+        self.assertFalse(self.inv(kw["view"].viewer.character).is_pulp)
         self.assertIn("Rules: **Call of Cthulhu 7e**", kw["content"])
         kw = self.create("Cleo")                                   # omitted: default_ruleset() (coc7e here)
-        self.assertEqual(kw["view"].inv.ruleset, "coc7e")
+        self.assertEqual(self.inv(kw["view"].viewer.character).ruleset, "coc7e")
         with mock.patch.dict(os.environ, {"COC_DEFAULT_RULESET": "pulp"}):
             kw = self.create("Dora")
         self.assertEqual(self.inv(kw["view"].investigator_id).ruleset, "pulp")
@@ -173,7 +175,8 @@ class PulpDiscordTests(unittest.TestCase):
         from apps.discord_bot.creation.points_views import AllocationStepView
         from apps.discord_bot.creation.review_views import ReviewStepView
         from apps.discord_bot.creation.occupation_views import OccupationCardView, OccupationStepView
-        from apps.discord_bot.sheet.editor_views import EditorView, render_panel
+        from engine.discord.sheet_editor import EditorView
+        from apps.discord_bot.sheet.editor import render_panel
         kw = self.create("Ada", "pulp")
         self.assertIsInstance(kw["view"], P.ArchetypeStepView)      # created on the Archetype step
         inv_id = kw["view"].investigator_id
@@ -182,12 +185,12 @@ class PulpDiscordTests(unittest.TestCase):
         children = set(panel.children)
         for b in (panel.archetype_button, panel.talents_button, panel.pulp_options_button):
             self.assertIn(b, children)
-        self.assertNotIn(panel.rules_button, children)
+        self.assertFalse(hasattr(panel, "rules_button"))
         # Roll before an archetype: explained, not rolled (1.3)
         kind, _, kw = self.click(panel.roll_button.callback)
         self.assertIn("core characteristic", kw["content"])
         self.assertIn("(1D6+13)×5", kw["content"])
-        self.assertEqual(kw["view"].roll_button.label, "Roll anyway")
+        self.assertEqual(kw["view"].children[0].label, "Confirm")
         self.assertIsNone(self.inv(inv_id).characteristics.get("DEX"))
         # Archetype button -> archetype step
         _, _, kw = self.click(panel.archetype_button.callback)
@@ -310,8 +313,8 @@ class PulpDiscordTests(unittest.TestCase):
         # finished hero: no Archetype/Talents/ruleset buttons; Pulp options stay
         children = set(kw["view"].children)
         self.assertIn(kw["view"].pulp_options_button, children)
-        self.assertNotIn(kw["view"].archetype_button, children)
-        self.assertNotIn(kw["view"].rules_button, children)
+        self.assertFalse(hasattr(kw["view"], "archetype_button"))
+        self.assertFalse(hasattr(kw["view"], "rules_button"))
 
     def test_points_boxes_round_trip_and_an_interest_edit_uses_the_pool_number(self):
         from cocbot.characters.experience import ExperienceService
@@ -467,12 +470,12 @@ class PulpDiscordTests(unittest.TestCase):
         from apps.discord_bot.creation.points_views import AllocationStepView
         from engine.errors import CharacterError
         kw = self.create("Ada", "coc7e")
-        panel, inv_id = kw["view"], kw["view"].inv.id
+        panel, inv_id = kw["view"], kw["view"].viewer.character
         children = set(panel.children)
         self.assertIn(panel.rules_button, children)
         self.assertEqual(panel.rules_button.label, "Rules")              # short for a phone
-        for b in (panel.archetype_button, panel.talents_button, panel.pulp_options_button):
-            self.assertNotIn(b, children)
+        for name in ("archetype_button", "talents_button", "pulp_options_button"):
+            self.assertFalse(hasattr(panel, name))
         _, _, kw = self.click(panel.roll_button.callback)           # no archetype question
         self.assertIn("standard method", kw["content"])
         inv = self.inv(inv_id)
@@ -508,7 +511,7 @@ class PulpDiscordTests(unittest.TestCase):
                 self.step(inv_id, step)
         embed, review = self.step(inv_id, "review")
         self.assertNotIn("Archetype:", embed.description)
-        from apps.discord_bot.sheet.editor_views import render_panel
+        from apps.discord_bot.sheet.editor import render_panel
         sheet, _ = self.build(lambda: render_panel(self.ctx(), inv_id))
         self.assertNotIn("Pulp", sheet.description)
         self.assertEqual(sheet.footer.text, f"Investigator #{inv_id} · CoC 7e")
@@ -523,11 +526,11 @@ class PulpDiscordTests(unittest.TestCase):
         the characteristics; those values are now cleared, so no HP number is promised."""
         from apps.discord_bot.creation.pulp_creation_views import RulesetView
         kw = self.create("Ada", "coc7e")
-        inv_id = kw["view"].inv.id
+        inv_id = kw["view"].viewer.character
         with self.svc() as conn:
             from cocbot.characters.service import InvestigatorService
             InvestigatorService(conn).set_characteristics(ALICE, inv_id, FULL)
-        from apps.discord_bot.sheet.editor_views import render_panel
+        from apps.discord_bot.sheet.editor import render_panel
         panel = self.build(lambda: render_panel(self.ctx(), inv_id)[1])
         _, _, kw = self.click(panel.rules_button.callback)
         view = kw["view"]
@@ -719,7 +722,7 @@ class PulpDiscordTests(unittest.TestCase):
         keys = [c.value for c in self.arun(self.cog.skill_autocomplete(it, "tele"))]
         self.assertIn("telekinesis", keys)
         kw = self.create("Bram", "coc7e")
-        seven_id = kw["view"].inv.id
+        seven_id = kw["view"].viewer.character
         it = fake_interaction(ALICE)
         it.namespace = SimpleNamespace(investigator=str(seven_id))
         # Lore is an uncommon standard skill (migration 104), offered to everyone
@@ -739,7 +742,7 @@ class PulpDiscordTests(unittest.TestCase):
     def test_sheet_with_four_talents_an_insane_talent_and_many_skills_fits(self):
         """A hero holding four talents (docs/PULP.md 1.20 high pulp), an insane talent (3.3) and
         many skills stays inside the embed limits in every language."""
-        from apps.discord_bot.sheet.editor_views import render_panel
+        from apps.discord_bot.sheet.editor import render_panel
         from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.service import PulpService
         inv_id = self.pulp_hero(archetype="adventurer", core="DEX",

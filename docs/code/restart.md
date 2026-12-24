@@ -32,8 +32,8 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   button is its only control still enabled: a shared public post keeps its other decisions.
 - **Forms half filled in.** A form submitted after a restart is lost: the reply is "Reopen the form. It
   expired without saving." When the form was a stored question, a **Reopen form** button comes with it. A
-  form of a creation step or the sheet editor carries a `screen:` id: the reply says it saved nothing and
-  reopens the saved screen.
+  creation or editor form with a `screen:` id reopens its saved screen. An editor submission that already
+  committed has a receipt, so a duplicate delivery reports the saved result.
 - **Buttons that expired without a restart.** These get the same treatment, with "Button expired" instead
   of "The bot restarted". `apps/discord_bot/recovery/dead_buttons.py::_why` tells the two apart by comparing the post's
   time with `GameBot.started_at`, set when the process starts.
@@ -146,11 +146,9 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `sheet.ruleset` | switch a draft between 7e and Pulp | opener | `apps/discord_bot/creation/pulp_creation_views.py::RulesetView` | the same class |
 | `sheet.method` | save, edit or go back on a characteristics method's preview | opener | `apps/discord_bot/creation/characteristic_methods.py::MethodPreview` | the same class |
 | `sheet.undo_age` | undo the applied age band, or keep the age | opener | `apps/discord_bot/creation/age_views.py::AgeChangeView` | the same class |
-| `sheet.characteristics` | the characteristics form | opener | `apps/discord_bot/sheet/editor_views.py::CharacteristicsModal` | the same form |
-| `sheet.skill` | the skill form | opener | `apps/discord_bot/sheet/editor_views.py::SkillModal` | the same form |
-| `sheet.resources` | the resources form | opener | `apps/discord_bot/sheet/editor_views.py::ResourcesModal` | the same form |
-| `sheet.finish` | the sheet editor's second press of Finish | opener | `apps/discord_bot/sheet/editor_views.py::EditorView` | `apps/discord_bot/sheet/editor_views.py::EditorView` |
-| `sheet.roll` | the sheet editor's Roll button | opener | `apps/discord_bot/sheet/editor_views.py::EditorView` | `apps/discord_bot/sheet/editor_views.py::EditorView` |
+| `sheet.characteristics` | the characteristics form | opener | `cocbot/sheet/editor.py::opened` | the current editor, with an expired-form notice |
+| `sheet.skill` | the skill form | opener | `cocbot/sheet/editor.py::opened` | the current editor, with an expired-form notice |
+| `sheet.resources` | the resources form | opener | `cocbot/sheet/editor.py::opened` | the current editor, with an expired-form notice |
 | `join.offer` | join a campaign with this investigator | opener | `apps/discord_bot/campaigns/join_views.py::JoinOfferView` | the same class |
 | `join` | the Keeper approves or refuses a join request | opener_keeper | `apps/discord_bot/keeper/roster_views.py::RequestView` | the same class |
 | `rejoin` | ask a wound prompt again after a return | keeper | `cocbot/campaigns/rejoin.py::offers` | `apps/discord_bot/campaigns/rejoin.py::ApplyView` |
@@ -409,6 +407,33 @@ owner, page or selected sheet in their IDs. `apps/discord_bot/recovery/sheet_ids
 presser's own list privately, checks the original user when available and says the old choice did not
 take effect. Both old deletion buttons give the command for a fresh question. Retire these adapters
 only after the same window and check as the earlier pages.
+
+**Sheet editor.** `screen:jedit` and `screen:jform` carry the channel, character, user and page.
+The list command, list controls and editor submissions acknowledge before channel resolution or
+sheet reads. A list command fills its private reply by editing the original response, with one
+private fallback if the edit fails. A delayed public announcement goes through its own channel
+or stays queued. A private message stays in place for an update. Buttons that open a form must
+still use their first response to open it.
+The owner gets the current page privately. The editor records the request and return destination with
+each successful edit. Both games record a direct form save and its form ID in the same transaction.
+Another Submit with a new request ID shows the outcome and the current page. A no-change receipt
+keeps the no-change notice. Recovery checks the receipt before reporting an expired form. A stale submission
+names any known changed fields and redraws the current page. Opening a form again reads the saved
+values afresh. No refused input carries over.
+A section carries its origin in the suffix so Back can return to the editor page or creation step.
+For a section with a separate picker, declare an alternate host for each return route in
+`Section.hosts`. The host keeps the same origin on Take, Back and manual entry. The earlier
+`screen:edit`, `screen:backstory` and `screen:story` reopen the corresponding editor page through
+`apps/discord_bot/recovery/sheet_ids.py::answer`. `screen:create` points back to the create command.
+The same adapter's `old_question` handles earlier `question` controls of kinds `sheet.finish`,
+`sheet.roll`, `sheet.characteristics`, `sheet.resources` and `sheet.skill`. An old control cannot
+repeat a write. Confirm recomputes the displayed totals under the write lock. A change to the campaign
+can change these totals without moving the sheet revision. Cancel and the first press after expiry
+restore the opening step when it still exists. Recovered Review controls travel with their
+current card and totals. A recovered editor Finish or Roll asks again through
+`engine/discord/sheet_editor.py::_again`.
+The first press on a confirmation expired by the channel sweep can replace its question with the
+current page. Later presses get a private reply so they cannot replace a newer screen.
 
 **Older sheet pages.** Call of Cthulhu's sheet pages posted before they moved onto the shared sheet carry
 `screen:view:` (the owner's, private or public) and `screen:keeper_sheet:` (a Keeper's) ids.

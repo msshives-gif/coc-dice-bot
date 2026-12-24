@@ -256,7 +256,7 @@ async def membership(g, kind):
     if kind == "join.offer":
         await g.leave()
         page = await r.numbers(g, await g.submit(await g.cmd("character create"), **r.BIO), "manual")
-        offer = await g.press(await g.press(page, "finish_button"), "finish_button")
+        offer = await g.press(await g.press(page, "finish_button"), 0)
         return Answer(offer, 0)
     if kind == "console":
         return Answer(await r.question(g, "console", {}), "confirm_button", k)
@@ -301,7 +301,7 @@ async def sheet(g, kind):
         return Answer(await g.form(page, "quick_fire_button", box=r.QUICK[g.standard]), "save_button")
     page = await r.numbers(g, page, "manual")
     if kind == "sheet.finish":
-        return Answer(await g.press(page, "finish_button"), "finish_button")
+        return Answer(await g.press(page, "finish_button"), 0)
     age = await g.press(page, "creation_button")
     age = await g.form(age, "age_buttons.ag_btn_age", age_input="45")
     split = await g.form(age, "age_buttons.ag_btn_split", STR="2", CON="2", DEX="1")
@@ -357,8 +357,16 @@ async def exercise(g, opener, kind, mode):
             await g.dead(answer.posts, answer.key, who, True, components=True)
             await g.keep("panel")
             return
-        post = await g.restart(answer.posts, answer.key, who)
-        if kind in ("campaign.end", "campaign.remove", "campaign.leave", "tick"):
+        if kind == "sheet.finish":
+            # Recovery verifies the original message and asks again. Answer the fresh question below.
+            await g.restart()
+            post = await g.dead(answer.posts, answer.key, who, True, components=True)
+        else:
+            post = await g.restart(answer.posts, answer.key, who)
+        if kind in ("sheet.resources", "sheet.skill", "sheet.characteristics"):
+            button = {"sheet.resources": "resources", "sheet.skill": "skill", "sheet.characteristics": "chars1"}[kind]
+            post = await g.press(post, button + "_button")
+        elif kind in ("campaign.end", "campaign.remove", "campaign.leave", "tick"):
             # The first press already acted. Press the original button again for the settled reply.
             await g.dead(answer.posts, answer.key, who, True, components=True)
             g.ch = r.rs.LAMP_CH if g.standard else r.rs.TABLE
@@ -366,7 +374,7 @@ async def exercise(g, opener, kind, mode):
             return
         if post.has("~Resume"):
             post = await g.press(post, "~Resume", who)
-        if answer.key == "form":
+        if answer.key == "form" and post.has("~Reopen"):
             post = await g.press(post, "~Reopen", who)
         answer.posts = post
     if mode == "live":

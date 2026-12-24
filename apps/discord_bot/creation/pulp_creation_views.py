@@ -5,6 +5,8 @@ handoff to the sheet editor. See pulp_steps and pulp_options for the screens
 and archetype_points_views for the allocation form."""
 from __future__ import annotations
 
+from cocbot.ui.editor import rolled_text
+
 import random
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -232,9 +234,9 @@ class ArchetypeStepView(Question, StepView):
                                                                 value=inv.characteristics.get(core)))
 
     async def _roll(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.editor_views import ask_before_roll
+        from apps.discord_bot.sheet.editor import ask_before_roll
         try:
-            if await ask_before_roll(interaction, self.ctx, self.investigator_id, self.rev):
+            if await ask_before_roll(interaction, self.ctx, self.investigator_id, self.rev, self.drawn):
                 return
             with self.roll_button.question.answering(interaction, "roll"), service(self.ctx) as svc:
                 inv = svc.roll_characteristics(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev)
@@ -246,19 +248,6 @@ class ArchetypeStepView(Question, StepView):
 
 def _dash(value: Optional[int]) -> str:
     return "—" if value is None else str(value)
-
-
-def rolled_text(inv: Investigator, lang: str) -> str:
-    """What was rolled, with each characteristic's dice (docs/PULP.md 1.3, 1.5)."""
-    core = inv.core_characteristic if inv.is_pulp else None
-    f = generation.formulas(inv.ruleset, core)
-    parts = []
-    for key, formula in f.items():
-        value = inv.luck if key == "LUCK" else inv.characteristics.get(key)
-        name = "Luck" if key == "LUCK" else key
-        tag = f" ({render('pc_core_tag', lang)})" if key == core else ""
-        parts.append(f"**{name}** {value} = {formula}{tag}")
-    return limits.fit(render("pc_rolled", lang, list=" · ".join(parts)) + "\n" + render("arr_hint", lang), limits.MESSAGE)
 
 
 # --- step: talents (docs/PULP.md 1.8, 1.9) -------------------------------------------------------
@@ -476,7 +465,7 @@ class PulpOptionsView(OwnedView):
         await show_ruleset(interaction, self.ctx, self.inv.id)
 
     async def _back(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.editor_views import refresh_panel
+        from apps.discord_bot.sheet.editor import refresh_panel
         await refresh_panel(interaction, self.ctx, self.inv.id)
 
     def redraw(self) -> Tuple[discord.Embed, "PulpOptionsView"]:
@@ -502,7 +491,7 @@ class RulesetView(Question, OwnedView):
                  channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev, target=target))
 
     async def _confirm(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.editor_views import refresh_panel
+        from apps.discord_bot.sheet.editor import refresh_panel
         lang = self.ctx.lang
         try:
             with self.answering(interaction, "switch"), service(self.ctx) as svc:
@@ -517,7 +506,7 @@ class RulesetView(Question, OwnedView):
         await refresh_panel(interaction, self.ctx, inv.id, content=limits.fit(content, limits.MESSAGE))
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.editor_views import refresh_panel
+        from apps.discord_bot.sheet.editor import refresh_panel
         await refresh_panel(interaction, self.ctx, self.inv.id, content=render("pc_cancelled", self.ctx.lang))
 
     def redraw(self) -> Tuple[discord.Embed, "RulesetView"]:

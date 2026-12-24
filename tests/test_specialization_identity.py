@@ -258,7 +258,7 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
             self.assertIn(name, it.response.calls[0][1][0])
 
     def test_sheet_skill_form_and_skill_command_refuse_the_family_and_name_new_ones(self):
-        from apps.discord_bot.sheet.editor_views import SkillModal
+        from apps.discord_bot.sheet.editor import modal as editor_form
         from cocbot.characters.service import InvestigatorService
         from engine.errors import ValidationError
         for ruleset, owner in (("coc7e", ALICE), ("pulp", BOB)):
@@ -266,14 +266,16 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
                                owner=owner)
             with self.conn() as conn:
                 inv = InvestigatorService(conn).get(owner, inv_id)
-            modal = self.build(lambda: SkillModal(self.ctx(user=owner), inv))
+            modal = self.build(lambda: editor_form(self.ctx(user=owner), inv, "skill"))
             set_input(modal.skill_input, "Pilot")
             set_input(modal.value_input, "75")
-            with self.conn() as conn, self.assertRaises(ValidationError):
-                self.arun(modal.apply(InvestigatorService(conn)))
+            refused = fake_interaction(owner)
+            self.arun(modal.on_submit(refused))
+            self.assertIn("specialization", str(refused.response.calls[0]))
             set_input(modal.skill_input, "Pilot (Aircraft)")
+            self.arun(modal.on_submit(fake_interaction(owner)))
             with self.conn() as conn:
-                self.assertEqual(self.arun(modal.apply(InvestigatorService(conn))).skills["pilot__aircraft"], 75)
+                self.assertEqual(InvestigatorService(conn).get(owner, inv_id).skills["pilot__aircraft"], 75)
             it = fake_interaction(owner)
             it.namespace = SimpleNamespace(investigator=str(inv_id))
             self.arun(self.cog.skill.callback(self.cog, it, "Survival", 65, str(inv_id)))

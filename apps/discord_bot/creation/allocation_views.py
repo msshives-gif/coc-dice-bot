@@ -231,6 +231,9 @@ class InterestPointsModal(announcer.Modal):
         else:
             self.points_input = self.add_text(field, max_length=4, placeholder=label("field_ph_add", lang, 100))
 
+    async def interaction_check(self, interaction):
+        return await self.parent.interaction_check(interaction)
+
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()                       # out of date before what was typed is judged
         if signed_in_set(self.points_input.value, self.parent.mode):

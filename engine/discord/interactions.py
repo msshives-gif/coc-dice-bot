@@ -10,7 +10,7 @@ import discord
 from engine.config import GAME
 from engine.discord import confirm as confirmation, controls, delivery, replies
 from engine.storage.connection import get_conn
-from engine.table import actions, contracts, prompts
+from engine.table import actions, contracts, prompts, receipts
 from engine.table.confirmation import Button
 from engine.table.records import Action, Call, Expect, Outcome, Request, Viewer
 from engine.text import refusals
@@ -104,13 +104,15 @@ async def _dismiss(it, body):
     return await confirmation.deliver(it, body)
 
 
-async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, clock=None):
+async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, clock=None, reopened=False):
     """The question before a write, with its Confirm and Cancel (engine/discord/confirm.py). When the terms changed
     under a pressed Confirm, the new question replaces the old one; a question asked from a private screen its asker
     can put back replaces that screen. Otherwise it is a new private message. Its terms are stored first, so a press
     after a restart reads the same ones."""
     prompt = localize(result.need.text, lang)
-    if result.why:
+    if reopened and result.why == "out_of_date":
+        prompt = render("sheets_again", lang) + "\n" + prompt
+    elif result.why:
         prompt = reason(result.why, lang) + "\n" + prompt
     view = confirmation.Decision(result.confirmation, lang, answer, ask=ask)
     prompts.remember(it.client.db_path, view.button, view.asked, clock=clock)   # the runner's clock
@@ -176,7 +178,8 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
             if redraw is None:
                 return status  # a command: the post is its answer
             posted = True
-        text = _lines(it, result, viewer, "private", lang)
+        text = (_saved(result, lang) if "form_retry" in result.redraw and "unchanged" not in result.redraw
+                else _lines(it, result, viewer, "private", lang))
         screen, view = redraw(it, result) if redraw else ("", None)
         body = "\n".join(filter(None, (text, screen)))
         # Decided from what this interaction has actually done: in place only while its original response is
@@ -220,7 +223,7 @@ async def _confirmed(it, result, viewer, lang, redraw, channel):
 async def perform(it: discord.Interaction, action: Action, write: Writer, *, expect: Expect = Expect(),
                   preview: actions.Preview | None = None, confirm: Button | None = None,
                   public: bool = False, redraw: Redraw | None = None, announce: bool = False,
-                  ask: confirmation.Ask | None = None) -> Outcome:
+                  ask: confirmation.Ask | None = None, after=None, reopened=False, form_id=None) -> Outcome:
     """Commands, components and forms all use the interaction as the request.
 
     The target is a selection. The runner checks its owner and channel under lock.
@@ -240,7 +243,8 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         await confirmation.report_end(it, confirm)
         return None
     request = Request(str(it.id), str(it.user.id), str(it.channel_id), action, expect)
-    result = actions.run(path, request, write, confirm=confirm, preview=preview)
+    run = partial(actions.run, path, request, write, confirm=confirm, preview=preview)
+    result = receipts.submit_form(path, request.request, form_id, run) if form_id and not confirm else run()
     if result.status in ("done", "replayed"):
         # A second answer may arrive after another question took the first one's place.
         replay = confirm is not None and result.status == "replayed"
@@ -249,14 +253,16 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         else:
             await present(it, result, action.character, public=public, confirm=confirm, redraw=redraw,
                           announce=announce)
+            if after and result.status == "done":
+                await after(it, result)
         return result
     lang = replies.language(path, it)
     if result.status == "cancelled":
         await confirmation.closed(it, result, lang)
     elif result.status == "needs":
         resume = partial(perform, action=action, write=write, expect=expect, preview=preview,
-                         public=public, redraw=redraw, announce=announce, ask=ask)
-        await ask_confirmation(it, result, lang, resume, ask=ask, confirm=confirm)
+                         public=public, redraw=redraw, announce=announce, ask=ask, after=after)
+        await ask_confirmation(it, result, lang, resume, ask=ask, confirm=confirm, reopened=reopened)
     else:  # "refused", the runner's only other status
         delivery.record(it).status = delivery.Status.REFUSED
         if confirm and confirmation.already_dismissed(it, confirm, result):
@@ -268,7 +274,9 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
             viewer = _viewer(path, request.actor, action.character)
             body = _lines(it, result, viewer, "refusal", lang) or reason(result.why, lang)
         view, fields = None, {}
-        if result.why in ("out_of_date", "remove_changed") and redraw:
+        if ask and ask.stale_key and result.why == "out_of_date":
+            body = render(ask.stale_key, lang)
+        if result.why in ("out_of_date", "remove_changed", "editor_changed") and redraw:
             screen, view = redraw(it, result)
             if (view is None and screen == render("action_gone", lang)
                     or getattr(view, "selection_changed", False)):
@@ -282,5 +290,5 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         if confirm:
             await confirmation.deliver(it, body, view, **fields)
         else:
-            await _answer(it, body, view, **fields)
+            await _answer(it, body, view, replace_prompt=bool(ask and ask.stale_key and ask.in_place and view), **fields)
     return result

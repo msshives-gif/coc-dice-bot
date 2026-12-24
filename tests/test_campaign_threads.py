@@ -304,11 +304,11 @@ class ThreadTests(rs.KeeperAdjustBase):
 
     def test_stale_modal_and_view_fallback_retain_the_campaign(self):
         from apps.discord_bot.posts.panels import Ctx, OwnedView
-        from apps.discord_bot.sheet.editor_views import BioModal
+        from apps.discord_bot.sheet.editor import modal as editor_form
         from cocbot.characters.service import InvestigatorService
         from engine.errors import StaleScreen
         ctx = Ctx(self.db, ALICE, GUILD, "en", SCENE)
-        form = BioModal(ctx, InvestigatorService(self.reader).get(ALICE, self.ada_id))
+        form = editor_form(ctx, InvestigatorService(self.reader).get(ALICE, self.ada_id), "bio")
         stale = StaleScreen(self.ada_id, 1, 2)
         for source, args in ((form, ()), (OwnedView(ctx), (None,))):
             it = self.scene()

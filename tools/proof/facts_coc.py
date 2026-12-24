@@ -434,14 +434,15 @@ class Reader:
         if self.db.execute("""
                 SELECT 1 FROM questions q
                 WHERE q.kind='confirm' AND q.status='answered'
-                  AND json_extract(q.snapshot, '$.terms.change.kind')='remove'
+                  AND (json_extract(q.snapshot, '$.terms.change.kind')='remove'
+                       OR json_extract(q.snapshot, '$.asker')='editor')
                   AND NOT EXISTS (
                       SELECT 1 FROM receipts r WHERE r.request=q.answer
                         AND r.confirmation=json_extract(q.snapshot, '$.button')
                         AND json_extract(r.outcome, '$.confirm_question')=q.question_id
                         AND json_extract(r.outcome, '$.status')='done')
                 LIMIT 1""").fetchone():
-            raise ValueError("answered removal without matching receipt")
+            raise ValueError("answered removal or editor question without matching receipt")
         for request, outcome, created, confirmation in receipts[len(old):]:
             saved = json.loads(outcome)
             if "tests" not in self.layout and request.startswith("tests:"):
@@ -453,6 +454,18 @@ class Reader:
                 if not request or type(created) is not int or confirmation is not None:
                     raise ValueError("invalid campaign request")
                 self.check_campaign(saved)
+                continue
+            tags = saved.get("redraw")
+            if tags and tags[0] == "editor" and (confirmation is None or confirmation.startswith("screen:jform:")):
+                form = re.fullmatch(r"screen:jform:[0-9]+:([1-9][0-9]*):[0-9]+\.[0-9]+:[0-9a-f]{1,32}",
+                                    confirmation or "")
+                if (not request.isdecimal() or type(created) is not int or len(tags) < 2
+                        or tags[2:] not in ([], ["unchanged"])
+                        or tags[1] not in {f"edit:{iid}" for iid in ids}
+                        or confirmation is not None and (not form or tags[1] != f"edit:{form[1]}")
+                        or saved != dict(status="done", tests=[], contests=[], events=[],
+                                         made=dict(character=None, rows={}), redraw=tags)):
+                    raise ValueError("unexpected editor receipt")
                 continue
             if confirmation is not None:
                 qid = saved["confirm_question"]
@@ -468,7 +481,7 @@ class Reader:
                 snapshot = json.loads(raw)
                 target = snapshot["terms"]["character"]
                 terms = snapshot["terms"]
-                if snapshot["button"] != confirmation or terms["do"] not in ("delete", "change"):
+                if snapshot["button"] != confirmation or terms["do"] not in ("delete", "change", "editor"):
                     raise ValueError("different confirmation settled")
                 if terms["do"] == "change":
                     change = terms["change"]
@@ -478,7 +491,15 @@ class Reader:
                             or key != terms["screen"]["section"] or change["data"]["row"] != terms["screen"]["row"]
                             or terms["token"] != "editor_revision"):
                         raise ValueError("unexpected section question")
-                if status == "done" and terms["do"] == "change":
+                if status == "done" and terms["do"] == "editor":
+                    tags = ["editor", f"edit:{target}"]
+                    if terms["key"] == "finish":
+                        tags.append("link:join")
+                    if target not in ids or terms["key"] not in ("roll", "archive", "finish"):
+                        raise ValueError("unexpected editor target")
+                    expected = dict(status=status, tests=[], contests=[], events=[], confirm_question=qid,
+                                    made=dict(character=None, rows={}), redraw=tags)
+                elif status == "done" and terms["do"] == "change":
                     tags = saved["redraw"]
                     if (target not in ids or tags[:2] != [f"section:{key}", "row:0"]
                             or tags[2:] and (key != "possessions" or tags[2:] not in (["lost"], ["cleared"]))):
@@ -495,7 +516,6 @@ class Reader:
                 if saved != expected:
                     raise ValueError("unexpected sheet confirmation receipt")
                 continue
-            tags = saved.get("redraw")
             if tags and tags[0].startswith("section:"):
                 # Only a positional target carries the committed revision for its redraw.
                 positional = tags[0] in ("section:gear", "section:possessions", "section:talent", "section:choice")

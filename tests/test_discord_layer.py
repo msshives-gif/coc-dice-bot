@@ -55,12 +55,12 @@ class DiscordLayerTests(unittest.TestCase):
         return self.cog.app_command.get_command(name)
 
     def create(self, user, name, guild=GUILD):
-        from apps.discord_bot.sheet.editor_views import BioModal
+        from apps.discord_bot.sheet.editor import CreateModal
         it = fake_interaction(user, guild)
         self.arun(self.sub("create").callback(self.cog, it))
         kind, (modal,), _ = it.response.calls[0]
         self.assertEqual(kind, "send_modal")
-        self.assertIsInstance(modal, BioModal)
+        self.assertIsInstance(modal, CreateModal)
         set_input(modal.name_input, name)
         for ti in (modal.occupation_input, modal.age_input, modal.residence_input, modal.birthplace_input):
             set_input(ti, "")
@@ -78,19 +78,22 @@ class DiscordLayerTests(unittest.TestCase):
         return it.response.calls[0]
 
     def test_create_edit_and_check_flow(self):
-        from apps.discord_bot.sheet.editor_views import CharacteristicsModal, SkillModal
+        def open_form(button):
+            it = fake_interaction(ALICE)
+            self.arun(button.callback(it))
+            return it.response.calls[0][1][0]
 
         panel = self.create(ALICE, "Ada")
         # first investigator auto-selected here
         # fill characteristics through the modal
-        modal = self.build(lambda: CharacteristicsModal(panel.ctx, panel.inv, ("STR", "CON", "SIZ", "DEX", "APP")))
+        modal = open_form(panel.chars1_button)
         for k, v in zip(("STR", "CON", "SIZ", "DEX", "APP"), ("60", "55", "65", "70", "50")):
             set_input(modal.inputs[k], v)
         it = fake_interaction(ALICE)
         self.arun(modal.on_submit(it))
         self.assertEqual(it.response.calls[0][0], "edit_message")
 
-        skill = self.build(lambda: SkillModal(panel.ctx, panel._fresh()))     # as the Skill button opens it
+        skill = open_form(panel.skill_button)
         set_input(skill.skill_input, "Spot Hidden")
         set_input(skill.value_input, "80")
         it = fake_interaction(ALICE)
@@ -135,6 +138,69 @@ class DiscordLayerTests(unittest.TestCase):
         it.client, it.channel_id, it.id = self.bot, 444, next(self.requests)
         return it
 
+    def test_list_and_editor_acknowledge_before_waiting_for_the_channel(self):
+        from engine.discord import announcer
+
+        self.create(ALICE, "Ada")
+
+        async def queued(it, action, *, while_waiting=None):
+            resolve = announcer.channel_scope
+            entered = asyncio.Event()
+            lock = asyncio.Lock()
+
+            async def lookup(press):
+                entered.set()
+                async with lock:
+                    return await resolve(press)
+
+            with patch.object(announcer, "channel_scope", lookup):
+                async with lock:
+                    task = asyncio.create_task(action)
+                    await asyncio.wait_for(entered.wait(), 2)
+                    self.assertEqual(it.response.calls[0][0], "defer")
+                    self.assertFalse(task.done())
+                    if while_waiting:
+                        while_waiting()
+                await task
+
+        it = self.list_press()
+        self.arun(queued(it, self.sub("list").callback(self.cog, it)))
+        listing = it.edited[0]["view"]
+        pick = self.component(listing)
+        menu = listing.children[0]
+        menu._values = [menu.options[0].value]
+        self.arun(queued(pick, menu.callback(pick)))
+        self.assertIn("Ada", pick.edited[0]["content"])
+
+        card = pick.edited[0]["view"]
+        edit = self.component(card, 1)
+        self.arun(card.children[1].callback(edit))
+        panel = edit.edited[0]["view"]
+        opened = self.list_press()
+        self.arun(panel.bio_button.callback(opened))
+        form = opened.response.calls[0][1][0]
+        submit = self.list_press()
+        submit.type = discord.InteractionType.modal_submit
+        submit.data = {"custom_id": form.custom_id}
+        submit.message = pick.message
+        set_input(form.name_input, "Fern")
+        self.assertTrue(self.arun(form.interaction_check(submit)))
+        # Another Submit can refresh the modal while the acknowledgement is in flight.
+        self.arun(queued(submit, form.on_submit(submit), while_waiting=lambda: set_input(form.name_input, "Ivy")))
+        self.assertIn("Fern", submit.edited[0]["embed"].title)
+
+    def test_reserved_channel_refusal_falls_back_privately(self):
+        from unittest.mock import AsyncMock
+        from engine.discord import announcer, delivery
+        it = self.list_press()
+        it.edit_original_response = AsyncMock(side_effect=TimeoutError())
+        with patch.object(announcer, "channel_scope", return_value=None):
+            self.arun(self.sub("list").callback(self.cog, it))
+        it.edit_original_response.assert_awaited_once()
+        (args, data), = it.followup.calls
+        self.assertTrue(delivery.seen(it) and data["ephemeral"])
+        self.assertEqual(args[0], it.edit_original_response.await_args.kwargs["content"])
+
     def test_select_command_and_list(self):
         self.create(ALICE, "Ada")
         self.create(ALICE, "Harvey")
@@ -146,9 +212,11 @@ class DiscordLayerTests(unittest.TestCase):
 
         it = self.list_press()
         self.arun(self.sub("list").callback(self.cog, it, False))
-        _, args, kwargs = it.response.calls[0]
-        self.assertIn("⭐ Harvey", args[0])
-        self.assertNotIn("⭐ Ada", args[0])
+        self.assertEqual(it.response.calls, [("defer", (), {"ephemeral": True, "thinking": True})])
+        kwargs, = it.edited
+        self.assertFalse(it.followup.calls)
+        self.assertIn("⭐ Harvey", kwargs["content"])
+        self.assertNotIn("⭐ Ada", kwargs["content"])
         view = kwargs["view"]
         stranger = self.list_press(BOB)
         self.assertFalse(self.arun(view.interaction_check(stranger)))
@@ -156,9 +224,10 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertNotIn("Harvey", str(stranger.response.calls))
         menu = view.children[0]
         menu._values = [next(o.value for o in menu.options if o.label == "⭐ Harvey")]
-        it = self.list_press()
+        it = self.component(view)
         self.arun(menu.callback(it))
-        delete = it.response.calls[0][2]["view"].children[2]
+        self.assertEqual(it.response.calls, [("defer", (), {})])
+        delete = it.edited[0]["view"].children[2]
         self.assertTrue(delete.disabled)
         it = self.list_press()
         self.arun(delete.callback(it))   # even a delivered press cannot open a question for a live sheet
@@ -191,7 +260,7 @@ class DiscordLayerTests(unittest.TestCase):
         _, card = sheets._draw(self.list_press(), key="list", listing=dict(category="archived", entry=str(number)))
         it = self.component(card, 2)
         await card.children[2].callback(it)
-        return it.response.calls[0][2]["view"]
+        return it.edited[0]["view"]
 
     def question_state(self, question):
         from engine.storage.connection import get_conn
@@ -239,6 +308,7 @@ class DiscordLayerTests(unittest.TestCase):
             if value:
                 button._values = [value]
             await button.callback(it)
+            edits.extend(it.edited)
             return it
 
         # Both presses saw the original question. Hold both Discord answers after the runner returns.
@@ -349,15 +419,16 @@ class DiscordLayerTests(unittest.TestCase):
         self.arun(self.sub("list").callback(self.cog, it, True))
         seen = []
         while True:
-            _, args, kwargs = it.response.calls[0]
-            self.assertLessEqual(len(args[0]), 2000)
+            kwargs, = it.edited
+            text = kwargs["content"]
+            self.assertLessEqual(len(text), 2000)
             view = kwargs["view"]
             seen.extend(o.label.removeprefix("⭐ ") for o in view.children[0].options)
             nxt = next(c for c in view.children if getattr(c, "label", "") == "Next")
             if nxt.disabled:
                 break
             self.assertLess(len(seen), 35)
-            it = self.list_press()
+            it = self.component(view, view.children.index(nxt))
             self.arun(nxt.callback(it))
         self.assertCountEqual(seen, [f"Inv {n:02d} " + "x" * 50 for n in range(35)])
 
@@ -385,9 +456,9 @@ class DiscordLayerTests(unittest.TestCase):
         from engine.storage.connection import get_conn
         panel = self.create(user, name)
         with get_conn(self.db) as conn:
-            InvestigatorService(conn).set_characteristics(user, panel.inv.id, {
+            InvestigatorService(conn).set_characteristics(user, panel.viewer.character, {
                 "STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50})
-        return panel.inv.id
+        return panel.viewer.character
 
     def take_by_command(self, inv_id, occupation):
         """/character occupation, then its card's Take; the Take's reply."""
@@ -419,7 +490,8 @@ class DiscordLayerTests(unittest.TestCase):
         from apps.discord_bot.creation.creation_views import render_step
         from apps.discord_bot.creation.occupation_views import OccupationStepView
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.sheet.editor_views import EditorView, render_panel
+        from engine.discord.sheet_editor import EditorView
+        from apps.discord_bot.sheet.editor import render_panel
 
         inv_id = self._draft_with_characteristics()
         ctx = Ctx(self.db, ALICE, GUILD)
@@ -543,7 +615,7 @@ class DiscordLayerTests(unittest.TestCase):
             self.assertTrue(kw["ephemeral"])
         # the editor routes Finish to Review and disables manual skill entry
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.sheet.editor_views import render_panel
+        from apps.discord_bot.sheet.editor import render_panel
         panel = self.build(lambda: render_panel(Ctx(self.db, ALICE, GUILD), inv_id)[1])
         self.assertTrue(panel.skill_button.disabled)
         self.assertEqual(panel.finish_button.label, "Review & finish")

@@ -11,7 +11,9 @@ from typing import Dict, List, Optional
 
 import discord
 
-from engine.discord import replies
+from engine.discord import replies, sheet_fields
+from engine.table.contracts import FormField
+from engine.text import limits
 from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.posts.panels import Ctx, service, OwnedModal, OwnedView
@@ -59,10 +61,11 @@ class MethodModal(OwnedModal):
             ph = label("sw_p_m_ph_qf", lang, 100, array=array)
         start = text if text is not None else M.starting_text(method, inv.ruleset, inv.core_characteristic,
                                                                inv.characteristics)
-        self.box = self.add_text(label("sw_p_m_label", lang, 45), required=True, default=start[:200], max_length=200,
-                                 placeholder=ph, style=discord.TextStyle.paragraph,
-                                 description=label("hint_point_buy_characteristics", lang, 100)
-                                 if method == M.POINT_BUY else None)
+        note = label("hint_point_buy_characteristics", lang, limits.FORM_HINT) if method == M.POINT_BUY else ""
+        field = FormField(method, note, required=True, initial=limits.fit(start, 200, separators=(), mark=""),
+                          maximum=200, style="paragraph", placeholder=ph,
+                          caption=label("sw_p_m_label", lang, limits.FORM_LABEL))
+        self.box = sheet_fields.add_field(self, field, lang)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.compare_first()
@@ -105,24 +108,24 @@ class MethodPreview(Question, OwnedView):
         self.inv, self.method, self.text, self.values, self.left = inv, method, text, values, left
         self.rev = rev
         lang = ctx.lang
-        for code, style, cb, disabled in (("sw_p_btn_m_save", discord.ButtonStyle.success, self._save, not ok),
-                                           ("sw_p_btn_m_edit", discord.ButtonStyle.primary, self._edit, False),
-                                           ("sw_p_btn_m_back", discord.ButtonStyle.secondary, self._back, False)):
-            b = discord.ui.Button(label=label(code, lang, 80), style=style, disabled=disabled)
-            b.callback = cb  # type: ignore[assignment]
+        self.save_button = sheet_fields.save_button(label("sw_p_btn_m_save", lang, limits.BUTTON_LABEL), ok)
+        self.save_button.callback = self._save
+        self.add_item(self.save_button)
+        for code, style, cb in (("sw_p_btn_m_edit", discord.ButtonStyle.primary, self._edit),
+                                ("sw_p_btn_m_back", discord.ButtonStyle.secondary, self._back)):
+            b = discord.ui.Button(label=label(code, lang, limits.BUTTON_LABEL), style=style)
+            b.callback = cb
             self.add_item(b)
-            if code == "sw_p_btn_m_save":
-                self.save_button = b
         self.ask(ctx.db_path, "sheet.method", "opener", user=ctx.owner_id, investigator=inv.id,
                  channel=ctx.channel_id, data=dict(guild=ctx.guild_id, method=method, text=text, values=values,
                  ok=ok, left=left, rev=rev))
 
     def redraw(self):
-        from apps.discord_bot.sheet.editor_views import render_panel
+        from apps.discord_bot.sheet.editor import render_panel
         return render_panel(self.ctx, self.inv.id)
 
     async def _save(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.editor_views import refresh_panel
+        from apps.discord_bot.sheet.editor import refresh_panel
         try:
             with self.answering(interaction, "save"), service(self.ctx) as svc:
                 check_current(svc.conn, self.inv.id, self.rev)
@@ -146,7 +149,7 @@ class MethodPreview(Question, OwnedView):
         await interaction.response.send_modal(modal)
 
     async def _back(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.editor_views import refresh_panel
+        from apps.discord_bot.sheet.editor import refresh_panel
         await refresh_panel(interaction, self.ctx, self.inv.id)
 
 

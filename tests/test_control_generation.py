@@ -52,7 +52,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
                 recovery.register(route.prefix, route.screen, route.answer)
         from apps.discord_bot.creation.creation_views import STEPS as CREATION
         from apps.discord_bot.recovery.screen_recovery import STEPS
-        from apps.discord_bot.sheet.sheet_pages import PAGES
+        from apps.discord_bot.sheet.sheet_view import TABS as PAGES
         screens = {"list", "view", "edit", "create", "delete", "weapons", "catalogue", "options", "campaign",
                    "arrange", "console", "history", "keeper_sheet", "party", "prompt",
                    *STEPS, *CREATION, *(page for page, _, _ in PAGES)}

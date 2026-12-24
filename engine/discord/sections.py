@@ -91,7 +91,8 @@ def draw(tx, it, viewer, place, lang, opened=None):
                                                       place=here._replace(row=0)), disabled=bool(section.full))
     if viewer.access == audience.EDIT and (section.pick or section.host) and any(map(sheets._uses, PICKERS)):
         from engine.discord import picker  # the picker is drawn on top of this module
-        spot = picker.Spot(section.host or here._replace(window=0, row=0))
+        host = dict(section.hosts).get("editor" if here.editor else here.origin, section.host)
+        spot = picker.Spot(host or here._replace(window=0, row=0))
         view.add(localize(section.pick_label, lang) or render("sheets_pick", lang),
                  partial(picker.show, character=character, spot=spot),
                  disabled=bool(section.full))
@@ -130,6 +131,13 @@ def draw(tx, it, viewer, place, lang, opened=None):
     if forms:
         for key, title, needs_row in section.links:
             available = selected or not needs_row
+            if key == "back" and here.origin:
+                key = here.origin
+            if key == "back":
+                callback = (partial(sheets.show, character=character, key="edit", index=here.editor) if here.editor
+                            else partial(sheets.show, character=character, place=here))
+                view.add(localize(title, lang), callback)
+                continue
             callback = (partial(_LINKS[key], character=character, place=here, revision=revision, row=selected)
                         if available else partial(move, place=here))
             greyed = needs_row and selected is not None and key in selected.greyed

@@ -30,8 +30,9 @@ HANDLES = {"roll": "roll", "campaign": "campaign"}         # command options tha
 ACTIONS = False      # the tape names no press's callback (the reference predates it)
 FOUR_WAYS = False    # the casebook makes no claim that every control is pressed four ways
 QUESTIONS = ()       # its confirmations are not on the shared one yet (docs/code/restart.md, "Confirmations")
-# old_roll_question restores these stored kinds even when no current screen asks them.
+# Recovery still reads these stored kinds even when no current screen asks them.
 OLD_ROLL_QUESTIONS = ("tick", "push")
+OLD_EDITOR_QUESTIONS = ("sheet.finish", "sheet.roll")
 facts = facts_coc
 Balances = balances_coc.Balances
 links = references_coc.Links
@@ -126,7 +127,7 @@ def classes(r):
 
 def inventory(root, tree, r):
     inv = inventory_coc.build(root, tree, r)
-    for kind in OLD_ROLL_QUESTIONS:
+    for kind in (*OLD_ROLL_QUESTIONS, *OLD_EDITOR_QUESTIONS):
         if kind not in inv.items["question"]:  # keep the live writer's source where one remains
             inv.add("question", kind, "tools/proof/game_coc.py")
             inv.items["question"][kind]["uses"] = 1
@@ -296,6 +297,13 @@ def _old_delete(custom, view):
     return controls.stamped(f"screen:delete:{button.channel}:{button.target}::abcd1234")
 
 
+def _old_editor(custom, view):
+    controls = importlib.import_module("engine.discord.controls")
+    _, _, channel, hero, hint, suffix = controls.bare(custom).split(":")
+    page = ("edit", "backstory", "story")[int(hint.split(".")[1])]
+    return controls.stamped(f"screen:{page}:{channel}:{hero}::{suffix}")
+
+
 def _old_weapons(custom, view):
     controls = importlib.import_module("engine.discord.controls")
     _, _, channel, hero, detail, suffix = controls.bare(custom).split(":")
@@ -315,7 +323,7 @@ def _old_table(custom, view):
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
 LEGACY = {**{"check." + kind: (lambda custom, view, k=kind: _old_check(custom, view, kind=k))
              for kind in ("plain", "numbered", *OLD_ROLL_QUESTIONS, "luck")},
-          "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
+          "editor": _old_editor, "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
           "table": _old_table, "history": _old_history,
           "weapons": _old_weapons, "collection.live": _old_collection,
           "collection.all": lambda custom, view: _old_collection(custom, view, "archived"),
@@ -383,6 +391,22 @@ class Mixin:
         ctx = panels.Ctx(self.bot.db_path, it.user.id, it.guild_id, self.lang, self.ch)
         data = dict(guild=it.guild_id)
         render = self.r.i18n.render
+        if kind.startswith("sheet."):
+            questions = importlib.import_module("apps.discord_bot.posts.questions")
+            iid = self.iid["hero"]
+            rev, = self.db.execute("SELECT rev FROM coc_sheets WHERE investigator_id=?", (iid,)).fetchone()
+            data.update(rev=rev)
+            if kind == "sheet.characteristics":
+                data["keys"] = ["STR", "CON", "DEX", "SIZ", "APP"]
+            if kind in OLD_EDITOR_QUESTIONS:
+                data.update(confirm=kind.split(".")[1], in_campaign=True)
+                view = panels.ConfirmView(ctx, None, None)
+                view.ask(ctx.db_path, kind, "opener", investigator=iid, user=it.user.id, channel=self.ch, data=data)
+                return await it.response.send_message(kind, ephemeral=True, view=view)
+            view = questions.QuestionModal(title=kind)
+            view.add_text("Value")
+            view.ask(ctx.db_path, kind, "opener", investigator=iid, user=it.user.id, channel=self.ch, data=data)
+            return await it.response.send_modal(view)
         if kind == "history":
             svc = self.r.CampaignService(self.db)
             events = (e for e in svc.history(it.user.id, cid) if e.revertible)

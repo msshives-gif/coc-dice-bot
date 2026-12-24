@@ -421,7 +421,8 @@ class DiscordTests(unittest.TestCase):
 
     def test_the_campaign_screen_from_the_editor(self):
         from apps.discord_bot.creation.campaign_choice_views import CampaignChoiceView
-        from apps.discord_bot.sheet.editor_views import EditorView, render_panel
+        from engine.discord.sheet_editor import EditorView
+        from apps.discord_bot.sheet.editor import render_panel
         a, b = self.campaign("Alpha", 7001), self.campaign("Beta", 7002, ruleset="pulp")
         i = self.draft(a)
         _, editor = self.build(lambda: render_panel(self.ctx(), i))

@@ -75,6 +75,23 @@ class Replies(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Traceback", entry)
         self.assertIn("Unknown interaction", entry)
 
+    async def test_a_reserved_reply_does_not_loop_if_discord_refuses_both_attempts(self):
+        import discord
+        from engine.discord import delivery
+
+        it = fake_interaction(71)
+        error = discord.HTTPException(SimpleNamespace(status=503, reason="busy"), "unavailable")
+        it.edit_original_response = AsyncMock(side_effect=error)
+        it.followup.send = AsyncMock(side_effect=error)
+        await replies.defer_private(it)
+        with self.assertLogs(replies.log, "WARNING"):
+            with self.assertRaises(RuntimeError) as failed:
+                await replies.private(it, "Your sheets")
+            await replies.reply_error(it, failed.exception, None)
+        it.edit_original_response.assert_awaited_once()
+        it.followup.send.assert_awaited_once_with("Your sheets", ephemeral=True)
+        self.assertFalse(delivery.seen(it))
+
     async def test_unexpected_details_only_reach_the_log(self):
         import discord
 

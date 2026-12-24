@@ -270,6 +270,8 @@ class Response(FakeResponse):
             self.game.record(dict(kind=kind, title=form.title, controls=[control(x) for x in form.children]),
                              form, self.i.message)
         elif kind == "defer":
+            if kw.get("thinking"):
+                self.i.reserved_private = kw.get("ephemeral", False)
             self.game.record(dict(kind=kind, private=kw.get("ephemeral", False)))
         else:
             msg = self.i.message if kind == "edit_message" else Message(self.game, kw.get("ephemeral", False))
@@ -423,6 +425,11 @@ class Game:
         i.response, i.followup = Response(self, i), Followup(self)
 
         async def edit(**kw):
+            # The acknowledgement alone allocates no visible post. A first
+            # followup already creates its own Message in Followup.send.
+            if hasattr(i, "reserved_private"):
+                i.original = Message(self, i.reserved_private)
+                del i.reserved_private
             return i.original.record("edit_original", (), kw)
 
         async def original():

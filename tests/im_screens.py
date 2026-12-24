@@ -266,6 +266,16 @@ async def replay_deleted_form(bot):
     form = reply(await press(bot, menu, "Fate"))
     saved = await submit(bot, form, "9", "9", "6")
     assert pool(number) == (9, 9, 6)
+    events = query("SELECT event_id FROM events")
+    live = await submit(bot, form, "7", "7", "4")
+    defaults = await submit(bot, form, *(field.component.default or "" for field in form.children))
+    bot = await restart(bot)
+    recovered = await click(bot, bare(form.custom_id), modal=True)
+    for retry in (live, defaults, recovered):
+        page = reply(retry)
+        assert "Saved." in page["body"] and "Ada" in page["body"], page
+        assert not retry.sent and "Edit" in names(page)
+    assert events == query("SELECT event_id FROM events") and pool(number) == (9, 9, 6)
     page = reply(await command(bot, "sheet", sheet=number))
     decision = reply(await press(bot, page, "Delete"))
     await click(bot, key(decision, "Confirm"), source=decision["view"])
@@ -497,7 +507,12 @@ async def outside(bot):
     copied = reply(await command(bot, "sheet", sheet=1, name="Cedar"))
     assert "Cedar" in copied["body"] and pool(3) == (5, 5, 0)
     assert "Choose your sheet" in reply(await command(bot, "test", subject="Spark"))["body"]
-    collection = reply(await command(bot, "sheet"))
+    it = message(bot)
+    it.edit_original_response = AsyncMock(side_effect=discord.HTTPException(
+        SimpleNamespace(status=503, reason="busy"), "unavailable"))
+    await bot.tree.get_command("sheet").callback(it)
+    it.edit_original_response.assert_awaited_once()
+    collection = reply(it)
     assert "Cedar" in str(names(collection)) and "Birch" not in str(names(collection))
     await several_sheets(bot)
     await cross_roll_spending(bot)

@@ -200,6 +200,8 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 prompt = q["snapshot"]["prompt"]
                 if sheet_hint:
                     prompt = (prompt or render("con1c_recovered", lang)) + "\n" + sheet_hint
+                if q["kind"] == "sheet.step" and hasattr(view, "current_totals"):
+                    prompt = (prompt or render("con1c_recovered", lang)) + "\n" + view.current_totals()
                 found.append((view, prompt))
         if roll:
             # An ordinary roll owns the decision now. Retain the position of the old
@@ -399,13 +401,19 @@ def rebuild(conn, db_path, q, lang):
             ctx = Ctx(db_path, data["actor"], data["guild"], lang, data["channel"])
         return restore_console(conn, ctx, q)
     if kind.startswith("sheet."):
-        from apps.discord_bot.sheet import editor_views
+        from apps.discord_bot.sheet import editor
         inv = repo.get(conn, iid)
-        if not inv or inv.rev != data["rev"]:
+        review = kind == "sheet.step" and data["step"] == "review"
+        if not inv or not review and inv.rev != data["rev"]:
             return None
         if kind == "sheet.step":
             from apps.discord_bot.creation.creation_views import render_step
-            return render_step(ctx, iid, data["step"], rev=data["rev"], **data["state"])[1]
+            embed, view = render_step(ctx, iid, data["step"], rev=None if review else data["rev"], **data["state"])
+            if review:
+                # Recovery has no live comparison snapshot. Always display the
+                # Review that supplied this button's revision and totals.
+                view.card = embed
+            return view
         if kind == "sheet.ruleset":
             from apps.discord_bot.creation.pulp_creation_views import RulesetView
             return RulesetView(ctx, inv, data["target"])
@@ -414,14 +422,8 @@ def rebuild(conn, db_path, q, lang):
             return MethodPreview(ctx, inv, **{k: v for k, v in data.items() if k != "guild"})
         if kind == "sheet.undo_age":
             from apps.discord_bot.creation.age_views import AgeChangeView
-            return AgeChangeView(ctx, iid, inv.rev, data["bio"], lambda: editor_views.render_panel(ctx, iid))
-        if kind == "sheet.skill":
-            return editor_views.SkillModal(ctx, inv)
-        if kind == "sheet.resources":
-            return editor_views.ResourcesModal(ctx, inv)
-        if kind == "sheet.characteristics":
-            return editor_views.CharacteristicsModal(ctx, inv, tuple(data["keys"]))
-        return editor_views.EditorView(ctx, inv, data["confirm"], data["in_campaign"])
+            return AgeChangeView(ctx, iid, inv.rev, data["bio"], lambda: editor.render_panel(ctx, iid))
+        return None
     if kind.startswith("keeper.") or kind == "join":
         from apps.discord_bot.keeper import keeper_views as keeper
         if kind == "join":

@@ -48,6 +48,7 @@ WHAT: dict[str, str] = {
     "ag": "age table at creation: rolls, adjustments, its form",
     "alloc": "creation: the skill-point allocation screen",
     "am": "Pulp Amnesia: talents suspended, their return",
+    "editor": "investigator editor buttons, archiving and restoring",
     "arr": "creation: rearranging rolled characteristics",
     "section": "investigator sections, gear list and talent choices",
     "b1": "sheet editor: backstory boxes (`b1_box_*`), gear, buttons",

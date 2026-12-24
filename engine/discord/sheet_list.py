@@ -60,9 +60,6 @@ def _detail(it, view, spot, entry, lang):
         if kind == "view":
             return partial(sheets.show, character=number)
         if kind == "edit":
-            if game.commands.edit_from_list:
-                return partial(game.resolve_target("commands.edit_from_list", game.commands.edit_from_list),
-                               character=number)
             if game.uses("sheet_edit"):
                 return partial(sheets.show, character=number, key="edit")
         if kind == "delete" and game.uses("confirm") and (game.delete_sheet or game.forget_sheet):
@@ -79,6 +76,12 @@ def _detail(it, view, spot, entry, lang):
 
     picker.card_actions(view, card, lang, offered)
     view.add(render("browse_back", lang), partial(_move, there=spot._replace(entry="")))
+    if entry.toggle and game.uses("sheet_edit"):
+        from engine.discord import sheet_editor
+        key = {"archive": "sheets_archive", "restore": "sheets_restore"}[entry.toggle]
+        view.add(render(key, lang), partial(sheet_editor.write, character=number, key=entry.toggle,
+                                           revision=entry.revision, token=entry.token, listing=_state(spot)),
+                 disabled=entry.toggle_disabled)
     return (picker._listed(entry), *card.lines)
 
 

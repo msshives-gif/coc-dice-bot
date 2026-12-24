@@ -65,15 +65,6 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
                 finish(conn, key, "stale", user, "superseded")
         if existing is not None:
             return existing
-    if kind == "sheet.roll":
-        # A redraw of the very same offer shares its answer, including after restart.
-        existing = conn.execute(
-            "SELECT question_id FROM questions WHERE status='open' AND kind=? AND user_id=? "
-            "AND investigator_id=? AND channel_id IS ? AND snapshot=? ORDER BY asked_at,question_id LIMIT 1",
-            (kind, str(user), investigator, str(channel) if channel is not None else None,
-             json.dumps(snapshot, ensure_ascii=False))).fetchone()
-        if existing:
-            return existing[0]
     cid, iid = campaign, investigator
     # Balances for amounts are context for the post, never write preconditions.
     fields = snapshot.get("amounts")
@@ -387,8 +378,6 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
                     "SELECT question_id FROM questions WHERE kind=? AND roll_id=? AND user_id=? "
                     "AND status='open' AND question_id<>?", (kind, q["roll_id"], q["user_id"], key)).fetchall():
                 finish(tx, other, "stale", actor, "superseded")
-        if kind in ("sheet.finish", "sheet.roll") or kind == "sheet.step" and answer in ("finish", "roll"):
-            withdraw_forms(tx, "sheet.roll", q["user_id"], q["investigator_id"])
 
     with records.answering(conn, key, actor, answer, read=get, closed=closed, after=after,
                            withdrawn=withdrawn, defer_stale=defer_stale) as (tx, q):

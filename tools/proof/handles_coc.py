@@ -139,13 +139,16 @@ class Handles:
             button = Button.decode(obj["button"])
             terms = obj["terms"]
             if ((obj["asker"], terms["do"], button.kind) not in (
-                    ("sheet", "delete", "delete"), ("sheet", "change", "remove"), ("section_remove", "change", "remove"))
+                    ("editor", "editor", "editor"), ("sheet", "delete", "delete"), ("sheet", "change", "remove"), ("section_remove", "change", "remove"))
                     or button.offer or button.number is not None or button.target != terms["character"]
                     or button.actor != row["user_id"] or button.channel != row["channel_id"]
                     or button.until != obj["until"] or button.encode() != obj["button"]):
                 raise ValueError("unexpected sheet confirmation")
             obj["button"] = button.kind
             terms["character"] = self.get("hero", button.target)
+            if terms["do"] == "editor" and (terms["key"] not in ("roll", "archive", "finish")
+                                              or terms["token"] != "editor_revision" or type(terms["revision"]) is not int):
+                raise ValueError("unexpected editor question")
             if terms["do"] == "change":
                 change, screen = terms["change"], terms["screen"]
                 data = change["data"]

@@ -47,8 +47,8 @@ class Inventory(inventory.Inventory):
                 self.constants[name(n.targets[0])] = value
 
     def factory(self, stem, owner, fn):
-        return ((stem, owner) in (("panels", "btn"), ("sheet_pages", "_button")),
-                "button" if fn == "btn" or (stem == "sheet_pages" and fn == "_button") else None)
+        return ((stem, owner) == ("panels", "btn"),
+                "button" if fn == "btn" else None)
 
     def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
         if fn == "append" and target in ("cocbot.db.history.append", "engine.storage.history.append") \

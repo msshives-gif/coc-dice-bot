@@ -15,18 +15,20 @@ from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.posts.panels import Ctx, ctx_for, service
-from apps.discord_bot.sheet.editor_views import BioModal, check_line, render_panel, selection_notice
+from apps.discord_bot.sheet.editor import CreateModal, check_line, render_panel, selection_notice
 from cocbot.characters import journal
 from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from cocbot.db.repo_skill_defs import resolve_skill, search_skills
 from engine.text.i18n import render, label
+from cocbot.ui.editor import follow_lines
 from cocbot.ui.creation_text import occupation_title, occupation_label
 from cocbot.rulesets import default_ruleset
 from cocbot.occupations.choices import all_skill_keys
 from cocbot.specializations import held
 from cocbot.campaigns import modern
+from cocbot.campaigns.questions import withdraw_forms
 from cocbot.campaigns.creation import plan_creation, NO_CAMPAIGN_OPTION, choosable_campaigns
 from cocbot.campaigns.checks import roller_investigator
 from cocbot.rolls.improvement import set_tick
@@ -39,18 +41,6 @@ from apps.discord_bot.creation.creation_views import open_creation, render_step
 from apps.discord_bot.creation.points_views import command_preview
 
 INVESTIGATOR_DESC = "Your investigator (name or pick from the list)"
-
-
-async def edit_from_list(interaction, character):
-    path = interaction.client.db_path
-    ctx = ctx_for(path, interaction, replies.language(path, interaction))
-    with service(ctx) as svc:
-        archived = svc.get(ctx.owner_id, character).is_archived
-    if archived:
-        return await replies.private(interaction, render("screen_restore", ctx.lang, id=character))
-    embed, view = render_panel(ctx, character)
-    view.card = embed
-    return await replies.screen(interaction, "", view)
 
 
 class CharacterCog(commands.GroupCog, group_name="character", group_description="Manage your investigators"):
@@ -146,8 +136,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
-        await interaction.response.send_modal(BioModal(
-            ctx, None, from_panel=False, ruleset=plan.ruleset,
+        await interaction.response.send_modal(CreateModal(
+            ctx, ruleset=plan.ruleset,
             campaign_id=plan.campaign.id if plan.campaign is not None else None, campaign_choices=plan.choices,
             campaign_name=plan.campaign.name if plan.campaign is not None else None, ruleset_asked=plan.asked))
 
@@ -162,7 +152,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 for c in found if not cur or cur in c.name.lower() or cur == str(c.id)]
         return out[:25]
 
-    @announcer.command(name="list", description="List your investigators and which one is active here")
+    @announcer.command(name="list", defer_private=True, description="List your investigators and which one is active here")
     @app_commands.describe(show_archived="Include archived investigators")
     async def list_(self, interaction: discord.Interaction, show_archived: bool = False) -> None:
         await sheets.collection(interaction, category="" if show_archived else "live")
@@ -248,10 +238,8 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                 sd = resolve_skill("language_own" if own is not None else skill, conn=svc.conn)
                 before = names_for(svc.conn, [sd.key], lang).get(sd.key) if sd is not None and own is None else None
                 inv = svc.set_skill(interaction.user.id, inv.id, skill, value, base=base)
-                from cocbot.campaigns.questions import withdraw_forms
                 if svc.sheet_changed:
                     withdraw_forms(svc.conn, "sheet.skill", interaction.user.id, inv.id)
-                from cocbot.campaigns.keeper_sheet import follow_lines
                 follow = follow_lines(svc.conn, svc.sheet_follow, inv.name, lang)
                 sd = sd or resolve_skill(skill, conn=svc.conn)     # one defined by this save
                 shown = before or (sd.display_name if sd else skill)
@@ -332,7 +320,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return
-        await replies.private(interaction, f"♻️ **{inv.name}** restored.")
+        await replies.private(interaction, render("editor_restored", self.ctx(interaction).lang, name=inv.name))
 
     @announcer.command(name="copy", description="Save a separate copy of one of your investigators")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one",

@@ -372,7 +372,14 @@ def reply(it):
     kind, args, data = it.response.calls[0]
     if kind == "send_modal":
         return args[0]
-    assert data.get("ephemeral") and kind == "send_message"
+    if kind == "defer":
+        if data.get("ephemeral") and it.edited:
+            page, = it.edited
+            return dict(page, body=page["content"], ephemeral=True)
+        (args, data), = it.followup.calls
+    else:
+        assert kind == "send_message"
+    assert data.get("ephemeral")
     return dict(data, body=args[0])
 
 

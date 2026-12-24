@@ -11,7 +11,7 @@ from apps.discord_bot.play.combat import ammo_views, combat_views, damage_views,
 from apps.discord_bot.play.rolls import opposed_views, psychic_costs, roll_views
 from apps.discord_bot.play.sanity import sanity_loss_views, sanity_reduce_views, table_views
 from apps.discord_bot.posts.panels import Ctx
-from apps.discord_bot.sheet import editor_views, sheet_pages
+from apps.discord_bot.sheet import editor
 from cocbot.campaigns.service import CampaignService
 from engine.discord import picker
 from cocbot.characters import age, sheet_edit
@@ -53,17 +53,17 @@ class BilingualForms(KeeperAdjustBase):
         points.left = (100, 100)
         yield allocation_views.InterestPointsModal(points, "spot_hidden")
 
-        yield editor_views.BioModal(ctx)
-        yield editor_views.ReviewBioModal(ctx, inv)
-        yield editor_views.SkillModal(ctx, inv)
-        yield editor_views.CharacteristicsModal(ctx, inv, ("POW", "LUCK"))
-        yield editor_views.ResourcesModal(ctx, inv)
+        yield editor.CreateModal(ctx)
+        yield editor.modal(ctx, inv, "bio", review=True)
+        yield editor.modal(ctx, inv, "skill")
+        yield editor.modal(ctx, inv, "chars2", keys= ("POW", "LUCK"))
+        yield editor.modal(ctx, inv, "resources")
         for part in range(len(sheet_edit.BACKSTORY_FORMS)):
-            yield sheet_pages.BackstoryModal(ctx, inv, part)
+            yield editor.modal(ctx, inv, f"backstory{part}")
         for page in ("story", "gear"):
-            yield sheet_pages.TextModal(ctx, inv, page)
-        yield sheet_pages.LookModal(ctx, inv)
-        yield sheet_pages.MoneyModal(ctx, inv)
+            yield editor.modal(ctx, inv, page)
+        yield editor.modal(ctx, inv, "look")
+        yield editor.modal(ctx, inv, "money")
         from engine.discord import sheets
         from engine.table import contracts
         viewer = contracts.Viewer(str(ALICE), inv.id, "both")

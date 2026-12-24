@@ -55,6 +55,7 @@ RUNNER = {
     "unsupported_authority": "action_gone",
     "expired": "action_expired",
     "out_of_date": "action_changed",
+    "editor_changed": "screen_stale",
     "remove_changed": "sheets_remove_changed",
     # an audience refusal under the lock (a contest that names its answerer); the press is refused in words first
     "not_yours": "refuse_not_yours",

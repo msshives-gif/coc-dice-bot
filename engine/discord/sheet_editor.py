@@ -1,0 +1,269 @@
+"""Private editor pages. The game declares the layout, values and allowed operations at the revision shown."""
+from __future__ import annotations
+
+from functools import partial
+
+import discord
+
+from engine import launch
+from engine.discord import announcer, confirm, controls, interactions, replies, screen_tags, sheet_page, sheets
+from engine.discord.channels import at_channel
+from engine.discord.sheet_fields import add_field, capture, operation, submitted
+from engine.errors import CharacterError, StaleScreen
+from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
+from engine.table import actions, authority, contracts as C, receipts
+from engine.table.records import Expect, Outcome
+from engine.text import limits
+from engine.text.i18n import localize, render
+
+
+def _tag(view, viewer, key, index):
+    return screen_tags.tag(view, key, viewer.character, f"{viewer.user}.{index}", ctx=view)
+
+
+def draw(tx, path, viewer, index):
+    if not sheets._owned(tx, viewer):
+        return render("action_gone", viewer.lang), None
+    model = C.sheet_editor(tx, viewer, index)
+    return "", EditorView(path, viewer, index, model)
+
+
+def panel(path, viewer, index=0):
+    """Enter from an adjacent screen, including creation."""
+    with get_conn(path) as tx:
+        _, view = draw(tx, path, viewer, index)
+    if view is None:
+        raise CharacterError(render("action_gone", viewer.lang))
+    return view.card, view
+
+
+async def stale(it, lang, redraw, fallback=None):
+    """Return to the current page, or the editor if that step no longer exists."""
+    for attempt in (redraw, fallback):
+        if attempt:
+            try:
+                embed, view = attempt()
+                return await replies.edit_private(it, render("screen_stale", lang), view, embed=embed, fallback=True)
+            except CharacterError:
+                continue
+    return await replies.private(it, render("action_gone", lang))
+
+
+async def _link(it, key, viewer, revision, *, path, **kwargs):
+    game = launch.current()
+    callback = game.resolve_target("commands.editor_link", game.commands.editor_link)
+    return await callback(it, key, viewer, revision, path=path, **kwargs)
+
+
+class EditorView(sheets.Controls):
+    def __init__(self, path, viewer, index, model):
+        super().__init__(viewer)
+        self.path, self.viewer, self.index = path, viewer, index
+        self.channel_id = viewer.channel
+        self.rev = model.revision
+        self.card = sheet_page.card(model.page, model.page.lines)
+        for item in model.buttons:
+            button = self.add(item.title, partial(self.press, item=item, model=model), row=item.row,
+                              emoji=item.emoji, style=discord.ButtonStyle[item.style], disabled=item.disabled)
+            setattr(self, item.key + "_button", button)
+        if model.options:
+            selected = next((k for k, _, _, chosen in model.options if chosen), None)
+            menu = self.choose_keys([(k, title, "") for k, title, *_ in model.options], selected, model.placeholder,
+                                    partial(self.choose_one, key=model.menu), row=2,
+                                    icons={k: icon or None for k, _, icon, _ in model.options})
+            setattr(self, model.menu + "_select", menu)
+        _tag(self, viewer, "jedit", index)
+
+    def redraw(self):
+        return panel(self.path, self.viewer, self.index)
+
+    async def choose_one(self, it, value, *, key):
+        form = C.Form(key, "menu", (), revision=self.rev)
+        await save(it, self.path, self.viewer, form, (C.Edit(key, "set", value),), self.redraw)
+
+    async def press(self, it, *, item, model):
+        character = self.viewer.character
+        try:
+            if item.route == "page":
+                embed, view = panel(self.path, self.viewer, item.index)
+                return await replies.edit_private(it, "", view, embed=embed, fallback=True)
+            if item.route == "section":
+                return await sheets.show(it, character, key="rows",
+                                         place=sheets.Place(item.page, item.key, editor=self.index))
+            if item.route == "link":
+                return await _link(it, item.key, self.viewer, self.rev, path=self.path)
+            if item.route == "write":
+                return await write(it, character=character, key=item.key, revision=self.rev, token=model.token,
+                                   index=self.index,
+                                   refresh_terms=item.refresh_terms)
+            with get_conn(self.path) as conn, one_tx(conn) as tx:
+                form = C.editor_form(tx, self.viewer, item.key)
+            if form is None:
+                return await stale(it, self.viewer.lang, self.redraw)
+            return await it.response.send_modal(EditorForm(self.path, self.viewer, form, self.index))
+        except StaleScreen:
+            return await stale(it, self.viewer.lang, self.redraw)
+        except CharacterError as exc:
+            return await replies.reply_error(it, exc, self.path)
+
+
+class EditorForm(announcer.Modal):
+    """A game may return to a creation step by supplying its redraw at the hand-off."""
+    def __init__(self, path, viewer, form, index=0, *, back=None):
+        super().__init__(title=limits.fit(form.title, limits.FORM_TITLE, separators=()), timeout=900)
+        self.path, self.viewer, self.form = path, viewer, form
+        self.channel_id = viewer.channel
+        self.rev = form.revision
+        self.redraw = back or partial(panel, path, viewer, index)
+        self.inputs = {}
+        for field in form.fields:
+            self.inputs[field.key] = control = add_field(self, field, viewer.lang)
+            setattr(self, field.key + "_input", control)
+        _tag(self, viewer, "jform", index)
+
+    async def interaction_check(self, interaction):
+        capture(self, interaction)
+        return await sheets._allowed(interaction, int(self.viewer.user), self.viewer.channel)
+
+    @at_channel(1, autocomplete=False)
+    async def on_error(self, interaction, error):
+        if isinstance(error, StaleScreen):
+            return await stale(interaction, self.viewer.lang, self.redraw, partial(panel, self.path, self.viewer))
+        await replies.reply_error(interaction, error, self.path)
+
+    async def on_submit(self, interaction):
+        edits = tuple(operation(f, f.style, submitted(interaction, self.inputs[f.key])) for f in self.form.fields)
+        await save(interaction, self.path, self.viewer, self.form, edits, self.redraw,
+                   form_id=controls.bare(self.custom_id))
+
+
+def _value(field):
+    return "" if field.initial is None else str(field.initial)
+
+
+async def _refused(it, path, viewer, form, redraw, error):
+    lang = viewer.lang
+    old = {f.key: _value(f) for f in form.fields}
+    stale_form = isinstance(error, StaleScreen)
+    body = render("screen_stale", lang) if stale_form else replies.error_text(error, lang, path)
+    with get_conn(path) as tx:
+        if not sheets._owned(tx, viewer):
+            return await replies.private(it, render("action_gone", lang))
+        current = C.editor_form(tx, viewer, form.key, preview=True) if old else None
+    if current:
+        changed = [localize(f.caption, lang) for f in current.fields if _value(f) != old.get(f.key)]
+        if changed:
+            body += "\n" + render("editor_fields_changed", lang, fields=", ".join(changed))
+    if current and not stale_form:
+        return await replies.private(it, body)
+    try:
+        embed, view = redraw()
+    except CharacterError:
+        embed, view = panel(path, viewer)
+    return await replies.edit_private(it, body, view, embed=embed, fallback=True)
+
+
+async def save(it, path, viewer, form, edits, redraw, *, form_id=None):
+    try:
+        if form.before:
+            with get_conn(path) as tx:
+                saved = receipts.editor_saved(tx, it.id, form_id)
+            if not saved:
+                handled = await _link(it, form.before, viewer, form.revision, path=path, edits=edits, back=redraw)
+                if handled:
+                    return
+        with get_conn(path) as conn, one_tx(conn) as tx:
+            if not sheets._owned(tx, viewer):
+                raise CharacterError(render("action_gone", viewer.lang))
+            saved = receipts.editor_saved(tx, it.id, form_id)
+            if not saved:
+                result = C.editor_save(tx, viewer, form, edits)
+                receipts.remember_editor(tx, it.id, viewer.character, form=form_id, changed=result.changed)
+    except (StaleScreen, CharacterError) as exc:
+        return await _refused(it, path, viewer, form, redraw, exc)
+    if saved:
+        def again(interaction, outcome):
+            try:
+                card, view = redraw()
+                view.card = card  # creation steps can return the card separately
+                return "", view
+            except CharacterError:
+                return sheets.redraw(interaction, outcome)
+
+        return await interactions.present(it, saved, viewer.character, redraw=again)
+
+    async def display():
+        embed, view = redraw()
+        text = "\n".join(localize(line, viewer.lang) for line in result.notices)
+        return await replies.edit_private(it, text, view, embed=embed, fallback=True)
+
+    return await replies.committed(it, display(), path=path, stage="private")
+
+
+def _back(it, terms):
+    game = launch.current()
+    if terms.get("origin") and game.commands.editor_return:
+        step = game.resolve_target("commands.editor_return", game.commands.editor_return)
+        try:
+            embed, view = step(it, terms["character"], terms["origin"])
+            return "", view, {"embed": embed}
+        except CharacterError:
+            pass  # no longer at that step
+    if terms.get("listing"):
+        return sheets._draw(it, key="list", listing=terms["listing"])
+    return sheets._draw(it, terms["character"], "edit", terms["index"])
+
+
+async def _again(it, button, asked):
+    return await write(it, **{k: v for k, v in asked.terms.items() if k not in ("do", "shown")}, button=button, asked=asked)
+
+
+async def write(it, *, character, key, revision, token, index=0, listing=None,
+                origin=None, refresh_terms=False, button=None, asked=None):
+    """Both entry points use the same revision and question, including recovered confirmations."""
+    terms = dict(do="editor", character=character, key=key, revision=revision, token=token, index=index)
+    if refresh_terms:
+        terms["refresh_terms"] = True
+    if origin:
+        terms["origin"] = origin
+    if listing:
+        terms["listing"] = listing
+    lang = replies.language(it.client.db_path, it)
+    data = dict(key=key, lang=lang, revision=revision)
+    reopen = asked is not None and refresh_terms
+    if reopen:
+        # Only the new live view can confirm this review. A recovered press always has
+        # a new interaction ID, so the runner replaces the question under the same lock.
+        data["review"] = str(it.id)
+    change = C.Change("editor", character, (), "", data)
+    writer = partial(C.make_change, change=change)
+    expect = Expect.sheet(character, revision, token)
+
+    def preview(context):
+        current = C.screen_revision(context.sheet, token)
+        if current != revision and not refresh_terms:
+            raise authority.Cancel(Outcome("refused", why="editor_changed"))
+        terms_now = actions.preview_input(context, writer, Expect.sheet(character, current, token))
+        if terms_now is None:
+            raise authority.Cancel(Outcome("refused", why="editor_changed"))
+        return terms_now
+
+    def redraw(interaction, result):
+        return _back(interaction, {**terms, "origin": None})
+
+    async def after(interaction, result):
+        for tag in result.redraw:
+            if tag.startswith("link:"):
+                with get_conn(interaction.client.db_path) as tx:
+                    viewer = sheets._viewing(tx, interaction, character)
+                if viewer:
+                    await _link(interaction, tag[5:], viewer, revision, path=interaction.client.db_path)
+
+    ask = confirm.Ask("editor", terms, danger=True, what=key, stale_key="screen_stale",
+                      in_place=asked.in_place if asked else replies.on_private_screen(it))
+    return await interactions.perform(it, change.action(), writer, expect=expect, preview=preview,
+                                      confirm=button, ask=ask, redraw=redraw, after=after, reopened=reopen)
+
+
+confirm.asks("editor", "sheet_edit", _again, _back)

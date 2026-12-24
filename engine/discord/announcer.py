@@ -181,6 +181,18 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
 
 
 async def deliver(path, rows, *, it=None, channel=None, late=False):
+    if it is not None:
+        rec = delivery.record(it)
+        if rec.reserved or (late and rec.original and not rec.shown):
+            # The first followup could fill a private reservation, even for the
+            # writer's own pending change. Keep the interaction for its answer.
+            channel = getattr(it, "channel", None)
+            if (str(getattr(channel, "id", None)) != rows[0]["channel_id"]
+                    or not callable(getattr(channel, "send", None))):
+                return
+    if getattr(channel, "type", None) in FORUMS:
+        log.warning("Cannot deliver a sheet change to forum %s", rows[0]["channel_id"])
+        return
     with get_conn(path) as conn:
         rendered = list(_lines(conn, rows, it=it, late=late))
     # Keep a delivery boundary at each message so a later failure doesn't replay earlier heroes.
@@ -201,8 +213,8 @@ async def deliver(path, rows, *, it=None, channel=None, late=False):
                 send = channel.send if channel else _sender(it)
                 await send(part, allowed_mentions=discord.AllowedMentions.none())
             except Exception:
-                if late:
-                    raise  # never send another actor's backlog privately to this user
+                if late or channel is not None:
+                    raise  # Leave it pending. A private reply is not its destination.
                 destination = "private"
                 text = render("change_private", rows[0]["language"]) + "\n" + part
                 sent = await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
@@ -241,11 +253,9 @@ async def sweep(path, *, it=None, bot=None):
         _active.add(key)
         try:
             cid = int(batch[0]["channel_id"])
-            target = None if it else bot.get_channel(cid) or await bot.fetch_channel(cid)
-            if getattr(target, "type", None) in FORUMS:
-                # Late receipts belong only to their original destination. Leave them pending.
-                log.warning("Cannot deliver a delayed sheet change to forum %s", cid)
-                continue
+            target = None
+            if it is None:
+                target = bot.get_channel(cid) or await bot.fetch_channel(cid)
             await deliver(path, batch, it=it, channel=target, late=True)
         except Exception:
             log.warning("Could not deliver delayed sheet changes", exc_info=True)
@@ -253,13 +263,22 @@ async def sweep(path, *, it=None, bot=None):
             _active.discard(key)
 
 
-async def run(it, callback, *args, announce=True, source_view=None, control=False, **kwargs):
+async def run(it, callback, *args, announce=True, source_view=None, control=False, defer_private=False, **kwargs):
     """Run one command, button, menu or form with its sheet delivery. For a control or form (`control`), what the
     press showed is recorded (engine/discord/delivery.py); when it is over and showed nothing, replies.settle
-    logs it and sends the one private note. A slash command is recorded but never settled here."""
+    logs it and sends the one private note. Only commands reserving a private answer need that check."""
     if current.get() is not None:
         return await callback(*args, **kwargs)
     watch_response(it)
+    rec = delivery.watch(it, control=control)
+    # Channel resolution can itself need Discord. A list press or a submitted editor form
+    # can acknowledge now, unlike a button whose first answer may have to open a form.
+    if defer_private:
+        await replies.defer_private(it)
+    elif control and not it.response.is_done():
+        custom = (getattr(it, "data", None) or {}).get("custom_id")
+        if isinstance(custom, str) and controls.bare(custom).startswith(("screen:jlist:", "screen:jform:")):
+            await it.response.defer()
     path = getattr(getattr(it, "client", None), "db_path", None)
     here = getattr(it, "channel_id", None)
     scope = await channel_scope(it)
@@ -276,7 +295,6 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
             # Only the first delivery owns the write, pending receipts and cleanup.
             return await replies.private(it, render("action_gone", replies.language(path, it)))
         _active.add(req.key)
-        delivery.watch(it, control=control)
         settle = False
         try:
             result = await callback(*args, **kwargs)
@@ -284,8 +302,8 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
             return result
         except (discord.HTTPException, PermissionError) as exc:
             if not in_thread():
-                # Settled below, after this press's own sheet delivery; on_error then adds no second note.
-                settle = isinstance(exc, discord.HTTPException)
+                # A command error handler still needs to fill its own private reservation.
+                settle = isinstance(exc, discord.HTTPException) and not rec.reserved
                 raise
             # A locked thread can refuse a public response but still accept a private one.
             await replies.reply_error(it, exc, req.path)
@@ -301,7 +319,7 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
             except Exception:
                 log.exception("Sheet delivery failed. Keeping pending rows for retry")
             try:
-                if settle and control:
+                if settle and (control or rec.reserved):
                     # This press's own sheet delivery counts; other requests' late lines (sweep) do not.
                     await replies.settle(it, callback, req.path)
                 if outbox:
@@ -312,20 +330,21 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
                 _active.discard(req.key)
 
 
-def _entry(callback, index, *, announce=True, view=None, control=False):
+def _entry(callback, index, *, announce=True, view=None, control=False, defer_private=False):
     @wraps(callback)
     async def wrapped(*args, **kwargs):
         it = args[index] if len(args) > index else kwargs["interaction"]
-        return await run(it, callback, *args, announce=announce, source_view=view, control=control, **kwargs)
+        return await run(it, callback, *args, announce=announce, source_view=view, control=control,
+                         defer_private=defer_private, **kwargs)
     wrapped.sheet_entry = True
     if inspect.isfunction(callback):
         wrapped.__signature__ = inspect.signature(callback, eval_str=True)
     return wrapped
 
 
-def command(**options):
+def command(*, defer_private=False, **options):
     """GroupCog equivalent of Tree.command."""
-    return lambda fn: app_commands.command(**options)(_entry(fn, 1))
+    return lambda fn: app_commands.command(**options)(_entry(fn, 1, defer_private=defer_private))
 
 
 class Tree(app_commands.CommandTree):

@@ -1,0 +1,289 @@
+"""Eligibility, original values and atomic saves for the investigator editor."""
+from dataclasses import replace
+
+from cocbot.campaigns import questions
+from cocbot.campaigns.creation import choosable_campaigns, creation_rules, hp_in_force, talents_in_force
+from cocbot.campaigns.service import CampaignService
+from cocbot.characters import experience, sheet_edit, sheet_values
+from cocbot.export.sheet_import import finish_warnings, kind_label, warning_lines
+from cocbot.pulp import data
+from cocbot.characters.collection import archive_reason, playing_campaign, refuse_if_playing, restore_reason
+from cocbot.characters.models import STATUS_DRAFT
+from cocbot.characters.service import InvestigatorService, starting_sanity
+from cocbot.mechanics import arrangement, generation
+from cocbot.sheet.sections import key_loss_reminded, TOKEN
+from cocbot.ui.editor import creation_finished_text, finish_copy_line, follow_lines, rolled_text
+from engine.errors import StaleScreen
+from engine.table.contracts import EditorSave
+from engine.table.records import Need, Outcome, Say
+from engine.text import limits
+from engine.text.post_text import escape_markdown
+from engine.text.i18n import Msg, localize, render
+
+
+def unavailable(tx, inv):
+    return restore_reason(tx, inv) if inv.is_archived else archive_reason(tx, inv)
+
+
+def campaign_control_shown(conn, inv, user_id, guild_id):
+    return inv.status == STATUS_DRAFT and (creation_rules(conn, inv).campaign is not None
+                                          or bool(choosable_campaigns(conn, user_id, guild_id)))
+
+
+def controls(tx, inv, viewer):
+    """Button key to whether it is available now. Unlisted steps do not belong to this sheet."""
+    if inv.is_archived:
+        return {}
+    draft = inv.status == STATUS_DRAFT
+    playing = unavailable(tx, inv)
+    context = CampaignService(tx).context(inv.owner_user_id, viewer.channel)
+    here = context is not None and context.investigator.id == inv.id
+    result = dict(bio=True, chars1=True, chars2=True, skill=not (draft and inv.occupation_id),
+                  resources=not playing, select=True, archive=not playing, story=True)
+    if draft:
+        result.update(roll=True, creation=True, finish=bool(inv.is_complete), quick_fire=True)
+        if arrangement.live_rolls(inv) is not None:
+            result["arrange"] = True
+        if campaign_control_shown(tx, inv, viewer.user, viewer.guild):
+            result["campaign"] = True
+        if inv.is_pulp:
+            result.update(archetype=True, talents=True)
+        else:
+            result.update(point_buy=True, rules=True)
+    elif not inv.believer:
+        result["belief"] = True
+    if inv.is_pulp:
+        result["pulp_options"] = draft or not here
+    return result
+
+
+def stats(tx, inv, key):
+    if key == "chars1":
+        return ("STR", "CON", "SIZ", "DEX", "APP")
+    return ("INT", "POW", "EDU") + (() if playing_campaign(tx, inv.id) else ("LUCK",))
+
+
+def roll_warning(inv):
+    return (any(v is not None for v in inv.characteristics.values()) or inv.luck is not None,
+            inv.is_pulp and not inv.core_characteristic)
+
+
+def snapshot(inv, key, fields=()):
+    """Play can change balances without touching the revision used by ordinary sheet edits."""
+    if key == "resources":
+        return dict(hp=inv.hp, mp=inv.mp, san=inv.san, luck=inv.luck)
+    if key == "chars2" and "LUCK" in fields:
+        return dict(luck=inv.luck)
+    return {}
+
+
+def opened(tx, viewer, form):
+    """Retain the replaceable form decisions made by the original editor."""
+    if form.key not in ("chars1", "chars2", "resources", "skill"):
+        return form
+    data = dict(rev=form.revision, guild=viewer.guild)
+    if form.key in ("chars1", "chars2"):
+        data["keys"] = [field.key for field in form.fields]
+    snapshot = dict(data=data, prompt=None, premises=None, sets=form.shown or None, amounts=None)
+    q = questions.ask(tx, "sheet.skill" if form.key == "skill" else
+                      "sheet.resources" if form.key == "resources" else "sheet.characteristics",
+                      snapshot, "opener", user=viewer.user, investigator=viewer.character, channel=viewer.channel)
+    return replace(form, question=q)
+
+
+def save(tx, viewer, form, edits):
+    owner, iid, rev, key = viewer.user, viewer.character, form.revision, form.key
+    svc = InvestigatorService(tx)
+    inv = svc.get(owner, iid, include_archived=False)
+    if key == "resources":
+        refuse_if_playing(tx, inv)
+    svc.check_current(owner, iid, rev)
+    values = {e.key: e.value for e in edits}
+    if (form.shown != snapshot(inv, key, values)
+            or key == "chars2" and ("LUCK" in values) != ("LUCK" in stats(tx, inv, key))):
+        raise StaleScreen(iid, rev, inv.rev)
+    if form.question:
+        with questions.answering(tx, form.question, viewer.user, viewer.channel, "save") as locked:
+            return _apply(locked, viewer, inv, values, key, rev)
+    return _apply(tx, viewer, inv, values, key, rev)
+
+
+def _apply(tx, viewer, inv, values, key, rev):
+    svc = InvestigatorService(tx)
+    owner, iid = viewer.user, viewer.character
+    if key == "bio":
+        inv = svc.update_bio(owner, iid, expect_rev=rev, **values)
+    elif key in ("chars1", "chars2"):
+        inv = svc.set_characteristics(owner, iid, values, expect_rev=rev)
+    elif key == "resources":
+        inv = svc.set_resources(owner, iid, expect_rev=rev, **values)
+    elif key == "skill":
+        inv = svc.set_skill(owner, iid, values["skill"], values["value"], base=values["base"] or None, expect_rev=rev)
+    else:
+        return EditorSave(_story(tx, viewer, inv, key, values, rev))
+    if not svc.sheet_changed:
+        if key in ("chars1", "chars2", "resources", "skill"):
+            tx.receipt = "unchanged"
+        return EditorSave((Msg("sheet_unchanged"),), changed=False)
+    if inv.status == "ready":
+        return EditorSave((Msg("kp_applied"), *follow_lines(tx, svc.sheet_follow, inv.name, viewer.lang)))
+    return EditorSave()
+
+
+def _story(tx, viewer, inv, key, values, rev):
+    svc = sheet_edit.SheetRestService(tx)
+    owner, iid = viewer.user, inv.id
+    if key == "key":
+        box = None if values["key"] == "none" else values["key"]
+        had = sheet_values.load(tx, iid).key_connection
+        svc.set_key_connection(owner, iid, box, expect_rev=rev)
+        notices = [Msg("kp_applied")]
+        if key_loss_reminded(tx, iid):
+            if box is None and had is not None:
+                notices.append(Msg("cs_p_key_lost_play"))
+            elif box is not None and had is None and not inv.is_pulp:
+                notices.append(Msg("b14d_key_new_7e"))
+        return tuple(notices)
+    if key.startswith("backstory"):
+        svc.set_backstory(owner, iid, values, expect_rev=rev)
+        if svc.key_emptied:
+            notices = [Msg("cs_p_key_emptied", box=Msg("b1_box_" + svc.key_emptied))]
+            if key_loss_reminded(tx, iid):
+                notices.append(Msg("cs_p_key_lost_play"))
+            return tuple(notices)
+    elif key in ("story", "gear"):
+        writer = svc.set_story if key == "story" else svc.set_gear
+        writer(owner, iid, values["text"], expect_rev=rev)
+    elif key == "look":
+        extra = {"luck_starting": values["luck"]} if "luck" in values else {}
+        svc.set_look(owner, iid, values["portrait"], values["pronouns"], expect_rev=rev, **extra)
+    elif key == "money":
+        svc.set_money(owner, iid, values["cash"], values["assets"], expect_rev=rev)
+    else:
+        raise ValueError(key)
+    return ()
+
+
+def totals(tx, inv, check=None):
+    """Finish reads campaign settings even when no draft revision has changed."""
+    effective = hp_in_force(tx, inv)
+    d = effective.derived()
+    rules = creation_rules(tx, inv)
+    camp = rules.campaign
+    values = dict(hp=effective.hp, hp_max=d.hp_max, mp=effective.mp, mp_max=d.mp_max,
+                  san=effective.san, san_max=d.san_max, luck=inv.luck, ruleset=inv.ruleset,
+                  campaign=camp.name if camp else "", profile=camp.ruleset if camp else "",
+                  cap=rules.cap, low=int(effective.low_pulp_hp), core=inv.core_characteristic,
+                  talents=talents_in_force(tx, inv) if inv.is_pulp else None,
+                  start=starting_sanity(effective), belief=int(experience.belief_at_finish(tx, effective)))
+    if camp:
+        values.update(packages=int(camp.packages), age=int(camp.age_modifiers), mixed=int(camp.allow_other_ruleset))
+    if check:
+        values.update(points="/".join(map(str, (*check.unspent, check.archetype_unspent, check.package_unspent))))
+    if inv.imported_sheet:
+        values["warnings"] = len(finish_warnings(tx, inv))
+    return values
+
+
+def summary(values, lang):
+    def item(key):
+        now = values.get(key)
+        shown = str(now) if now is not None and now != "" else "—"
+        return escape_markdown(shown)
+
+    lines = [render("editor_totals", lang, **{key: item(key) for key in values})]
+    if values["campaign"]:
+        lines.append(render("editor_profile", lang, **{key: item(key) for key in
+                            ("campaign", "profile", "cap", "packages", "age", "mixed")}))
+    if values["talents"] is not None:
+        lines.append(render("editor_pulp", lang, **{key: item(key) for key in ("core", "low", "talents")}))
+    if "points" in values:
+        lines.append(render("editor_points", lang, points=item("points")))
+    return "\n".join(lines)
+
+
+def _finish_warning(tx, inv, lang):
+    if inv.is_pulp:
+        requirements = ", ".join(f"{arch.name} → {data.talent(key).name}"
+                                 for arch in data.archetypes().values() for key in arch.required_talents)
+        content = render("pc_basic_finish_warning", lang, requirements=requirements)
+    else:
+        content = render("basic_finish_warning", lang)
+    if inv.imported_sheet:
+        n = len(finish_warnings(tx, inv))
+        lines = warning_lines(tx, inv, "en" if lang == "both" else lang, 1200)
+        kind = {c: localize(kind_label(inv), c) for c in ("en", "zh")}
+        content = "\n".join([render("b16i_editor_finish", lang, n=n, kind=kind), *lines, content])
+    if inv.experience_package:
+        package = experience.package(inv.experience_package)
+        age = experience.age_problem(inv, package) if package is not None else None
+        if age is not None:
+            content += "\n❌ " + localize(age, lang)
+    return limits.fit(content, limits.MESSAGE)
+
+
+def _finished(inv, saved, lang):
+    if inv.creation_validated:
+        message = creation_finished_text(inv.name, lang, inv.is_pulp)
+    else:
+        message = render("b16p1_finished_basic", lang, name=inv.name,
+                         age_note=Msg("basic_age_pulp" if inv.is_pulp else "basic_age_7e"))
+        if inv.is_pulp:
+            message += "\n" + render("pc_basic_finished_unchecked", lang)
+    return message + finish_copy_line(inv, saved, lang)
+
+
+def decide(call, change):
+    """Every answer checks the revision and the displayed balances again inside the runner."""
+    key, lang = change.data["key"], change.data["lang"]
+    svc = InvestigatorService(call.tx)
+    inv = svc.get(call.actor, call.character)
+    rev = call.expect.values[TOKEN]
+    if inv.rev != rev:
+        return Outcome("refused", why="editor_changed")
+    if (inv.is_archived != (key == "restore") or key in ("archive", "restore") and unavailable(call.tx, inv)
+            or key in ("roll", "finish") and inv.status != STATUS_DRAFT
+            or key == "finish" and (inv.occupation_id or not inv.is_complete)):
+        return Outcome("refused", why="editor_changed")
+    prompt = None
+    if key == "finish":
+        prompt = _finish_warning(call.tx, inv, lang)
+    elif key == "archive":
+        prompt = Msg("editor_archive_ask")
+    elif key == "roll":
+        values, no_core = roll_warning(inv)
+        if no_core:
+            prompt = render("pc_roll_no_arch", lang, formula=generation.CORE_FORMULA)
+            if values:
+                prompt += "\n" + render("pc_roll_overwrite", lang)
+        elif values or rev != change.data["revision"]:
+            prompt = Msg("b16p1_roll_replaces")
+    if prompt and call.confirmed is None:
+        shown = dict(revision=rev, name=inv.name)
+        lines = [render("list_number", lang, id=inv.id) + " · **" + escape_markdown(inv.name) + "**"]
+        if key in ("roll", "finish"):
+            current = totals(call.tx, inv)
+            shown.update(current)
+            lines.append(summary(current, lang))
+        if key == "roll":
+            shown.update(inv.characteristics)
+            lines.append(" · ".join(f"{stat} {v if v is not None else '—'}" for stat, v in inv.characteristics.items()))
+        lines.append(localize(prompt, lang))
+        # The runner recomputes this Need inside Confirm before it allows the writer to run.
+        return Outcome("needs", need=Need((key,), limits.fit("\n".join(lines), limits.MESSAGE - 160), shown))
+    tags = ("editor", f"edit:{inv.id}")
+    if key == "roll":
+        inv = svc.roll_characteristics(call.actor, inv.id, expect_rev=rev)
+        message = (rolled_text(inv, lang) if inv.is_pulp else
+                   render("b16p1_rolled_standard", lang) + "\n" + render("arr_hint", lang))
+    elif key == "finish":
+        inv = svc.finalize(call.actor, inv.id, confirm_unspent=bool(inv.imported_sheet), expect_rev=rev)
+        message = _finished(inv, svc.finish_copy, lang)
+        tags += ("link:join",)
+    elif key in ("archive", "restore"):
+        writer = svc.archive if key == "archive" else svc.restore
+        writer(call.actor, inv.id, expect_rev=rev)
+        message = Msg("editor_archived" if key == "archive" else "editor_restored", name=inv.name)
+    else:
+        raise ValueError(key)
+    return Outcome("done", redraw=tags, say=(Say(message, "private"),))

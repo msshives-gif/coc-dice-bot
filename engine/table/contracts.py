@@ -10,6 +10,7 @@ from typing import Literal
 from engine.launch import current
 from engine.storage.one_tx import Shared
 from engine.table import audience
+from engine.table.editor import Editor, EditorButton, Form, FormField
 from engine.table.records import (
     About, Action, Answer, Call, Comparison, Contest, Display, Made, Need, Offer, Option,
     Options, Outcome, Place, Position, Request, Result, Rules, Scalar, Subject, Test, Viewer,
@@ -36,30 +37,6 @@ class Storage:
     watched: tuple[str, ...]
     copied: bool
     new_ids: bool
-
-
-@dataclass(frozen=True)
-class FormField:
-    key: str
-    what_blank_does: str
-    row: int | None = None
-    required: bool = False
-    maximum: int | None = None
-    placeholder: str = ""
-    paragraph: bool = False
-    original: bool = False  # carry the shown parts of a compound input to its writer
-
-
-@dataclass(frozen=True)
-class Form:
-    key: str
-    when: str  # "always", "draft", "ready", a creation step, or "section" (opened only from a section)
-    fields: tuple[FormField, ...]
-    token: str = ""
-
-    def __post_init__(self):
-        if len(self.fields) > 5:
-            raise ValueError("Too many fields in form " + self.key)
 
 
 @dataclass(frozen=True)
@@ -163,6 +140,9 @@ class Section:
     positional: bool = False  # a row number is valid only at the revision that supplied it
     links: tuple[tuple[str, str, bool], ...] = ()  # other owner screens (key, title, needs selection)
     editable: tuple[int, ...] | None = None  # only these rows have the bound form
+    # Alternate picker hosts by opening screen ("editor" or a registered four-digit return marker).
+    # Each host returns the picker to the same Place including its origin.
+    hosts: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -216,6 +196,10 @@ class Card:
 class SheetEntry(Entry):
     """A sheet on the viewer's list. Its key is its decimal number. Without a card it opens directly."""
     card: Card | None = None
+    toggle: str = ""
+    toggle_disabled: bool = False
+    revision: int | None = None
+    token: str = ""
 
 
 @dataclass(frozen=True)
@@ -246,7 +230,6 @@ class Page:
     tone: str = ""
     image: str = ""  # a picture's link, shown beside the card's text
     more: tuple[str, ...] = ()
-    collection_actions: bool = True  # offer Delete and the list here as well as on the list itself
 
 
 # What a viewer may do with a sheet (engine/table/audience.py::sheet_access): its owner edits it; a GM of the
@@ -513,6 +496,26 @@ def forget_sheet(call: Call | SheetWrite) -> Outcome:
 def sheet_view(tx: Reader, character: int, page: str, viewer: Viewer, place: Place) -> Page:
     """Render one page with its navigation choices."""
     return _read("sheet_view", tx, character, page, viewer, place)
+
+
+def sheet_editor(tx: Reader, viewer: Viewing, index: int) -> Editor:
+    return _read("sheet_editor", tx, viewer, index)
+
+
+def editor_form(tx: Reader, viewer: Viewing, key: str, *, preview=False) -> Form | None:
+    """Preview returns current fields without opening or replacing a pending question."""
+    return _read("editor_form", tx, viewer, key, preview)
+
+
+@dataclass(frozen=True)
+class EditorSave:
+    notices: tuple[str, ...] = ()
+    changed: bool = True
+
+
+def editor_save(tx: Shared, viewer: Viewing, form: Form, edits: tuple[Edit, ...]) -> EditorSave:
+    """Save the fields together and distinguish a successful no-op from a change."""
+    return _function("editor_save")(tx, viewer, form, edits)
 
 
 def sheet_entries(tx: Reader, viewer: Viewing) -> Picks:

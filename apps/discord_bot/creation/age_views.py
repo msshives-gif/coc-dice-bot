@@ -291,7 +291,7 @@ async def asks_first(interaction: discord.Interaction, ctx: Ctx, investigator_id
     if ask is None:
         return False
     view = AgeChangeView(ctx, investigator_id, rev, dict(bio), back)
-    await interaction.response.edit_message(content=localize(ask, ctx.lang)[:2000], view=view)
+    await replies.edit_private(interaction, localize(ask, ctx.lang), view, fallback=True)
     return True
 
 

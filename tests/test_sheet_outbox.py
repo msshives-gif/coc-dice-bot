@@ -4,7 +4,7 @@ import re
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -60,20 +60,25 @@ def test_sheet_writes_have_triggers():
 def test_finished_editor_saves_and_refreshes_inside_and_outside_a_campaign():
     pytest.importorskip("discord")
     from apps.discord_bot.posts.panels import Ctx
-    from apps.discord_bot.sheet.editor_views import SkillModal, render_panel
+    from apps.discord_bot.sheet.editor import render_panel
+    from cocbot.characters.service import InvestigatorService
     from tests.fakes import set_input
     from tests.test_pulp_discord_play import GUILD, masks
 
     async def edit(path, iid, channel, value):
         ctx = Ctx(path, ALICE, GUILD, channel_id=channel)
         _, panel = render_panel(ctx, iid)
-        form = SkillModal(ctx, panel.inv)
+        opening = it(ALICE, channel)
+        await panel.skill_button.callback(opening)
+        form = opening.response.calls[0][1][0]
         set_input(form.skill_input, "Cthulhu Mythos")
         set_input(form.value_input, str(value))
         submit = it(ALICE, channel)
         await form.on_submit(submit)
         (kind, _, updated), = submit.response.calls
-        assert kind == "edit_message" and updated["view"].inv.skills["cthulhu_mythos"] == value
+        assert kind == "edit_message" and updated["embed"] is not None
+        with get_conn(path) as conn:
+            assert InvestigatorService(conn).get(ALICE, iid).skills["cthulhu_mythos"] == value
         ((line,), options), = submit.followup.calls
         assert "Cthulhu Mythos" in line and not options.get("ephemeral")
         if channel == TABLE:
@@ -86,8 +91,48 @@ def test_finished_editor_saves_and_refreshes_inside_and_outside_a_campaign():
         asyncio.run(edit(path, ids[0], TABLE, 92))
 
 
+@pytest.mark.parametrize("drawing_error", [False, True])
+def test_pending_public_line_never_fills_another_players_private_list(drawing_error):
+    discord = pytest.importorskip("discord")
+    from apps.discord_bot.sheet.characters_cog import CharacterCog
+    from engine.discord import delivery, replies, sheets
+    from tests.fakes import fake_interaction
+    from tests.test_pulp_discord_play import BOB
+
+    async def exercise(path, iid):
+        with request(ALICE, TABLE, None), get_conn(path) as db, db:
+            db.execute("UPDATE coc_sheets SET luck=luck-1 WHERE investigator_id=?", (iid,))
+        bob = fake_interaction(BOB, name="Bob")
+        bob.client = SimpleNamespace(db_path=path)
+        bob.channel_id = TABLE
+        bob.channel = SimpleNamespace(id=TABLE, send=AsyncMock())
+        cog = CharacterCog(bob.client, path)
+        error = discord.HTTPException(SimpleNamespace(status=503, reason="busy"), "unavailable")
+        bob.edit_original_response = AsyncMock(side_effect=error)
+        with patch.object(sheets, "_draw", side_effect=ValueError("private detail") if drawing_error else sheets._draw):
+            try:
+                await cog.app_command.get_command("list").callback(cog, bob)
+            except ValueError as exc:
+                await replies.reply_error(bob, exc, path)
+        assert bob.response.calls == [("defer", (), {"ephemeral": True, "thinking": True})]
+        bob.edit_original_response.assert_awaited_once()
+        ((answer,), options), = bob.followup.calls
+        assert options["ephemeral"] and delivery.seen(bob)
+        assert "Ada" not in answer and "private detail" not in answer
+        assert ("Bob" in answer) != drawing_error
+        await announcer.sweep(path, it=bob)
+        bob.channel.send.assert_awaited_once()
+        assert "Late · **Ada** · Luck 50 → 49" in bob.channel.send.await_args.args[0]
+        with get_conn(path) as db:
+            assert tuple(db.execute("SELECT delivery, late FROM sheet_outbox").fetchone()) == ("public", 1)
+
+    with prepared_db(heroes) as (path, ids):
+        asyncio.run(exercise(path, ids[0]))
+
+
 def test_all_interactions_and_recovery():
     discord = pytest.importorskip("discord")
+    from engine.discord import replies
     from apps.discord_bot.campaigns.campaign_cog import CampaignCog
     from apps.discord_bot.keeper.keeper_cog import KeeperCog
     from apps.discord_bot.sheet.characters_cog import CharacterCog
@@ -215,6 +260,18 @@ def test_all_interactions_and_recovery():
         assert not options.get("ephemeral")
         assert "Luck 39 → 38" in body and "POW" in body
         assert "secret check" not in body and "keeper only" not in body
+
+        # A command can fail after a commit, before its error handler fills the private reservation.
+        reserved = it(ALICE, TABLE)
+        reserved.channel = SimpleNamespace(id=TABLE, send=AsyncMock())
+        reserved.edit_original_response = AsyncMock()
+        with pytest.raises(ValueError) as error:
+            await announcer.run(reserved, fail, reserved, defer_private=True)
+        await replies.reply_error(reserved, error.value, path)
+        reserved.edit_original_response.assert_awaited_once()
+        assert not reserved.followup.calls
+        reserved.channel.send.assert_awaited_once()
+        assert "Luck 38 → 37" in reserved.channel.send.await_args.args[0]
         await bot.close()
 
     with prepared_db(heroes) as (path, ids):

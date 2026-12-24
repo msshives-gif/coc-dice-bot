@@ -249,7 +249,7 @@ class WhoTests(KeeperAdjustBase):
 
         # The public-edit notice alone pushes this page over 6,000.
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.sheet.editor_views import render_panel
+        from apps.discord_bot.sheet.editor import render_panel
         async def editor():
             return render_panel(Ctx(self.db, ALICE, GUILD, "en", TABLE), self.ada_id)
 

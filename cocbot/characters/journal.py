@@ -31,6 +31,10 @@ def tell(tx, result, viewer, place):
         return (Msg(result.why),)
     if place != "private" or result.status not in ("done", "replayed"):
         return ()  # the game's existing sheet outbox announces changes
+    if "editor" in result.redraw:
+        if "unchanged" in result.redraw:
+            return (Msg("sheet_unchanged"),)
+        return tuple(line.text for line in result.say if line.audience == "private") or (Msg("action_saved"),)
     if not any(tag.startswith("section:") for tag in result.redraw):
         return tuple(line.text for line in result.say if line.audience == place
                      and isinstance(line.text, Msg) and line.text.code == "delete_done")

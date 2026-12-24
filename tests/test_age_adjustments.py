@@ -66,7 +66,7 @@ class AgeStepTests(unittest.TestCase):
         self.assertIn("Age 52: −10 from STR/CON/DEX, APP −10, 3 EDU checks: applied", embed.description)
 
     def test_applied_once_and_an_age_change_to_another_band_asks_then_undoes(self):
-        from apps.discord_bot.sheet.editor_views import BioModal
+        from apps.discord_bot.sheet.editor import modal as editor_form
         from cocbot.characters.service import InvestigatorService
         from engine.errors import InvalidState
         inv_id = self.draft(35)
@@ -76,7 +76,7 @@ class AgeStepTests(unittest.TestCase):
             with self.assertRaises(InvalidState):
                 s.apply_age(ALICE, inv_id, {}, rng=SeqRandom([80, 6]))
             s.update_bio(ALICE, inv_id, age=39)                              # the same band: nothing asked
-        modal = self.build(lambda: BioModal(self.ctx(), self.inv(inv_id)))
+        modal = self.build(lambda: editor_form(self.ctx(), self.inv(inv_id), "bio"))
         set_input(modal.age_input, "61")
         _, _, kw = self.click(modal.on_submit)
         self.assertIn("EDU 81 → 75", kw["content"])                          # what is undone ...

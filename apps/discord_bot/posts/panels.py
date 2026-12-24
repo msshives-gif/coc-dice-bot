@@ -1,7 +1,6 @@
 """Context, timeouts, and database access for private panels."""
 from __future__ import annotations
 
-import logging
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Awaitable, Callable, Iterator, Optional, Tuple
@@ -11,17 +10,14 @@ import discord
 from engine.discord import announcer, confirm, replies
 from apps.discord_bot.posts.questions import Question
 from engine.discord.screen_tags import tag
-from cocbot.campaigns.keeper_sheet import follow_lines
-from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import check_current
 from engine.errors import CharacterError, StaleScreen
-from engine.storage.connection import get_conn, using_connection
+from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
 from engine.storage.one_tx import one_tx
 from engine.table import audience
 
-log = logging.getLogger(__name__)
 
 PANEL_TIMEOUT = 15 * 60  # ephemeral interaction tokens live 15 minutes
 
@@ -47,12 +43,11 @@ def service(ctx: Ctx, *, atomic: bool = False) -> Iterator[InvestigatorService]:
 
 
 class OwnedModal(announcer.Modal):
-    def __init__(self, ctx: Ctx, title: str, investigator_id: Optional[int] = None, from_panel: bool = True,
+    def __init__(self, ctx: Ctx, title: str, investigator_id: Optional[int] = None,
                  rev: Optional[int] = None):
         super().__init__(title=title, timeout=PANEL_TIMEOUT)
         self.ctx = ctx
         self.investigator_id = investigator_id
-        self.from_panel = from_panel
         tag(self, getattr(self, "page", "edit") if investigator_id else "create", investigator_id)
         self.rev = rev            # the revision of the values the form was filled with when it opened
 
@@ -60,72 +55,22 @@ class OwnedModal(announcer.Modal):
         return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.ctx.owner_id, private=True),
                                    self.ctx.db_path)      # a form is always a private control
 
-    def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
-        from apps.discord_bot.sheet.editor_views import render_panel
-        return render_panel(self.ctx, self.investigator_id)    # type: ignore[arg-type]
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
-        from apps.discord_bot.sheet.editor_views import show_stale
-        if isinstance(error, StaleScreen):
-            await show_stale(interaction, self.ctx, error.character_id, self.redraw)
-            return
-        await replies.reply_error(interaction, error, self.ctx.db_path)
-
-    async def apply(self, svc: InvestigatorService) -> Investigator:  # pragma: no cover - overridden
-        raise NotImplementedError
-
-    def compare_first(self) -> None:
-        """StaleScreen when the screen this form was opened from is out of date (check_current): before what was
-        typed is judged, so that is what the player hears first. A form with no revision compares nothing."""
+    def compare_first(self):
+        """Check the revision before a creation form judges what was typed."""
         if self.investigator_id is not None:
             with service(self.ctx) as svc:
                 check_current(svc.conn, self.investigator_id, self.rev)
 
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.editor_views import render_panel
-        self.compare_first()
-        question = hasattr(self, "question_id")
-        try:
-            with (self.answering(interaction, "save") if question else nullcontext()), \
-                    service(self.ctx, atomic=self.from_panel and not question) as svc:
-                inv = await self.apply(svc)
-                if self.from_panel:
-                    # Render against the same transaction, including a Bio edit without a question.
-                    with using_connection(self.ctx.db_path, svc.conn):
-                        embed, view = render_panel(self.ctx, inv.id)
-                    notice = None
-                    if not svc.sheet_changed:
-                        notice = render("sheet_unchanged", self.ctx.lang)
-                        if question:
-                            svc.conn.receipt = "unchanged"
-                    elif inv.status == "ready":
-                        follow = follow_lines(svc.conn, svc.sheet_follow, inv.name, self.ctx.lang)
-                        notice = "\n".join([render("kp_applied", self.ctx.lang), *follow])
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.ctx.db_path)
+    def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
+        from apps.discord_bot.sheet.editor import render_panel
+        return render_panel(self.ctx, self.investigator_id)    # type: ignore[arg-type]
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
+        from apps.discord_bot.sheet.editor import show_stale
+        if isinstance(error, StaleScreen):
+            await show_stale(interaction, self.ctx, error.character_id, self.redraw)
             return
-        if self.from_panel:
-            try:
-                await interaction.response.edit_message(content=notice, embed=embed, view=view)
-            except discord.HTTPException:
-                # The save is committed even if Discord has dropped the original panel.
-                send = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
-                try:
-                    await send(content=notice, embed=embed, view=view, ephemeral=True)
-                except discord.HTTPException:
-                    log.warning("Saved investigator %s but could not refresh the editor", inv.id, exc_info=True)
-        else:
-            embed, view = self.created_screen(inv)
-            await interaction.response.send_message(
-                content=self.created_message(inv), embed=embed, view=view, ephemeral=True
-            )
-
-    def created_message(self, inv: Investigator) -> Optional[str]:
-        return None
-
-    def created_screen(self, inv: Investigator) -> Tuple[discord.Embed, discord.ui.View]:
-        from apps.discord_bot.sheet.editor_views import render_panel
-        return render_panel(self.ctx, inv.id)
+        await replies.reply_error(interaction, error, self.ctx.db_path)
 
 
 class OwnedView(announcer.View):
@@ -145,7 +90,7 @@ class OwnedView(announcer.View):
         raise CharacterError("no screen of its own to redraw")
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:  # type: ignore[override]
-        from apps.discord_bot.sheet.editor_views import show_stale
+        from apps.discord_bot.sheet.editor import show_stale
         if isinstance(error, StaleScreen):
             await show_stale(interaction, self.ctx, error.character_id, self.redraw)
             return

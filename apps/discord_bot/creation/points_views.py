@@ -17,7 +17,8 @@ from apps.discord_bot.creation.points_box import (
     BOTH, BOX_MAX, Change, Outcome, Reading, _apply_totals, _proposals, box_language, box_text, evaluate,
     interest_rows, occupation_rows, pool_code, pool_left, pool_points, pools_for, read_box, resolve_name, save,
 )
-from engine.discord import announcer, replies
+from engine.discord import announcer, replies, sheet_fields
+from engine.table.contracts import FormField
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from engine.discord.screen_tags import tag, tag_form
 from engine.text import limits
@@ -156,8 +157,8 @@ class PointsPreviewView(StepView):
             self.remove_item(item)
         self.pool, self.text, self.outcome, self.reading, self.source = pool, text, outcome, reading, source
         lang = ctx.lang
-        self.save_button = discord.ui.Button(label=label("pts_btn_save", lang, 80), emoji="✅", row=0,
-                                             style=discord.ButtonStyle.success, disabled=not ready)
+        self.save_button = sheet_fields.save_button(label("pts_btn_save", lang, limits.BUTTON_LABEL), ready,
+                                                    emoji="✅", row=0)
         self.save_button.callback = self._save  # type: ignore[assignment]
         self.add_item(self.save_button)
         self.edit_button = None
@@ -266,8 +267,12 @@ class PointsBoxModal(announcer.Modal):
         field = "tr3_values" if pool == "quick" else "pts_box_label"
         example = (None if pool == "quick" or (pool == "interest" and check.quick)
                    else label("pts_box_ph", box_language(lang), 100))
-        self.box = self.add_text(label(field, lang, 45), text, max_length=BOX_MAX, placeholder=example,
-                                 style=discord.TextStyle.paragraph)
+        spec = FormField(pool, "", style="paragraph", initial=text, caption=label(field, lang, limits.FORM_LABEL),
+                         maximum=BOX_MAX, placeholder=example or "")
+        self.box = sheet_fields.add_field(self, spec, lang)
+
+    async def interaction_check(self, interaction):
+        return await self.parent.interaction_check(interaction)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()                       # out of date before what was typed is judged

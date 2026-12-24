@@ -20,7 +20,10 @@ from typing import NamedTuple
 import discord
 
 from engine.config import GAME
-from engine.discord import action_groups, announcer, confirm, controls, decisions, history, picker, replies, roll_posts, rolls, sheet_open, sheets, waiting
+from engine.discord import (
+    action_groups, announcer, confirm, controls, decisions, history, picker, replies, roll_posts, rolls,
+    sheet_editor, sheet_open, sheets, waiting,
+)
 from engine.game import SCREENS
 from engine.storage.connection import get_conn
 from engine.table import prompts
@@ -151,7 +154,7 @@ async def _decision(it, custom):
             saved = answered(tx, button)
         lang = replies.language(path, it)
         if saved is None and asked is not None:
-            return await confirm.closed(it, asked, lang)
+            return await confirm.ended(it, button, asked, lang)
         if saved is None:       # nothing to act on, and nothing to call cancelled: no receipt is written
             return await replies.private(it, render("action_gone" if cancelling else "action_again", lang))
         if cancelling or saved.status in ("cancelled", "refused"):

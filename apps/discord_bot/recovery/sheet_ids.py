@@ -16,6 +16,8 @@ old ID could address).
 """
 from __future__ import annotations
 
+import discord
+
 from engine.discord import replies, sheet_list, sheet_open, sheets
 from engine.table import audience
 from engine.discord.controls import stamped
@@ -23,7 +25,31 @@ from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
 from apps.discord_bot.sheet.sheet_view import LABEL_MAX, TABS
 
-OLD = ("view", "keeper_sheet", "list", "delete")
+EDIT = ("edit", "backstory", "story")
+OLD = ("view", "keeper_sheet", "list", "delete", "create", *EDIT)
+
+
+async def old_question(client, it, question):
+    """A pre-editor decision or typed form never authorizes a new write."""
+    if not question or question["kind"] not in ("sheet.roll", "sheet.finish", "sheet.skill",
+                                                  "sheet.resources", "sheet.characteristics"):
+        return False
+    about = audience.About(actor=question["user_id"], channel=question["channel_id"], private=True)
+    if await replies.admit(it, audience.ACTOR, about, client.db_path, channel=bool(about.channel)):
+        if question["status"] == "open":
+            await _editor(it, question["investigator_id"], 0)
+        else:
+            await _say(it, client.db_path, "action_gone")
+    return True
+
+
+async def _editor(it, iid, index):
+    text, view = sheets._draw(it, iid, "edit", index)
+    if view:
+        key = "sheets_unsaved" if it.type is discord.InteractionType.modal_submit else "action_again"
+        text = render(key, replies.language(it.client.db_path, it))
+    await replies.private(it, text, view)
+
 
 
 def _pressed(interaction, raw: str):
@@ -68,6 +94,12 @@ async def answer(client, interaction, custom) -> bool:
         return True
     if here != "0" and here != str(getattr(interaction, "channel_id", None)):
         await replies.refuse(interaction, "wrong_channel", client.db_path)
+        return True
+    if screen == "create":
+        await _say(interaction, client.db_path, "screen_create")
+        return True
+    if screen in EDIT:
+        await _editor(interaction, iid, EDIT.index(screen))
         return True
     if screen == "delete":
         # Cancel and Delete had the same address and neither carried a saved question.

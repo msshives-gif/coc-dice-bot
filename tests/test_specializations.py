@@ -452,7 +452,7 @@ class ScreenTests(unittest.TestCase):
     # panel, sheet and the /check autocomplete
     def test_held_specialization_on_panel_sheet_and_check_autocomplete(self):
         from apps.discord_bot.creation import point_forms
-        from apps.discord_bot.sheet.editor_views import render_panel
+        from apps.discord_bot.sheet.editor import render_panel
         from cocbot.occupations.service import CreationService
         from cocbot.specializations import ensure
         a = self.hero()

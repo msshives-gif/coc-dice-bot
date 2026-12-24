@@ -9,7 +9,7 @@ from typing import List
 import discord
 
 from engine.discord import replies
-from apps.discord_bot.sheet.editor_views import render_panel
+from apps.discord_bot.sheet.editor import render_panel
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from cocbot.export import sheet_import as si

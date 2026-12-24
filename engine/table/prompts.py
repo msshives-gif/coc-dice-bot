@@ -66,7 +66,7 @@ def _stale(tx, button: Button):
 
 def _close(tx, button, status, actor, answer):
     if row := _open(tx, button):
-        if not questions.finish(tx, row[0], status, str(actor), answer):
+        if not questions.finish(tx, row[0], status, None if actor is None else str(actor), answer):
             raise RuntimeError("Expected one open confirmation")
         return row[0]
     return None
@@ -158,6 +158,14 @@ def replace(path: PathLike, button: Button, request: str, actor: str, *, clock=N
             replace_in(tx, button, request, actor, int((clock or time.time)()))
 
 
+def acknowledge_sweep(path: PathLike, button: Button) -> bool:
+    """Claim the one redraw of a swept question. Never reopen it or change its end or receipt."""
+    with get_conn(path) as conn, one_tx(conn) as tx:
+        row = _stale(tx, button)
+        return bool(row and _read(row, button).ended == "expired"
+                    and questions.acknowledge_expiry(tx, row[0], button.actor))
+
+
 def retire(path: PathLike, button: Button, actor: str, *, reason="withdrawn") -> bool:
     """Only the press that closes an open question may replace it with the refusal."""
     with get_conn(path) as conn, one_tx(conn) as tx:
@@ -175,7 +183,7 @@ def cancel(path: PathLike, request: str, button: Button, *, clock=None) -> Outco
         now = int((clock or time.time)())
         # The sweep may not have reached this open question. Preserve any earlier settlement.
         expired = not in_time(now, button.until)
-        question = _close(tx, button, "stale" if expired else "withdrawn", button.actor,
+        question = _close(tx, button, "stale" if expired else "withdrawn", None if expired else button.actor,
                           "expired" if expired else "cancel")
         if question is None:
             row = _stale(tx, button)

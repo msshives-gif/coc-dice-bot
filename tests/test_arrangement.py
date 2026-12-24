@@ -265,7 +265,7 @@ class DiscordTests(unittest.TestCase):
             return dict(InvestigatorService(conn).get(ALICE, inv_id or self.inv_id).characteristics)
 
     def panel(self, lang="en", inv_id=None):
-        from apps.discord_bot.sheet.editor_views import render_panel
+        from apps.discord_bot.sheet.editor import render_panel
 
         async def make():
             return render_panel(self.ctx(lang), inv_id or self.inv_id)
@@ -298,11 +298,11 @@ class DiscordTests(unittest.TestCase):
             empty = svc.create(ALICE, "Cy", "coc7e")
         for inv_id in (typed.id, empty.id):
             panel = self.panel(inv_id=inv_id)
-            self.assertNotIn(panel.arrange_button, panel.children)
+            self.assertFalse(hasattr(panel, "arrange_button"))
         with self.service() as conn:
             InvestigatorService(conn).finalize(ALICE, self.inv_id)
         panel = self.panel()
-        self.assertNotIn(panel.arrange_button, panel.children)                 # finished: the Keeper's call
+        self.assertFalse(hasattr(panel, "arrange_button"))                 # finished: the Keeper's call
 
 
     def test_screen_shows_the_dice_and_saves_nothing_until_save(self):

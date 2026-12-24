@@ -2,7 +2,7 @@
 Backstory, Story & gear), the sheet's colour by its status and the portrait beside it. Its owner reads the
 investigator as they play it where they look (in a campaign channel, that campaign's values and note); a Keeper or
 assistant of the campaign it plays in reads it with what the Keeper Console shows (today's Sanity, the conditions),
-read-only. The sheet editor (editor_views, sheet_pages.StoryView) draws its pages from here too.
+read-only. The sheet editor (editor) draws its pages from here too.
 
 Nothing here touches Discord: the engine fits the fields to Discord's sizes and adds the More note when some had to
 be left out.
@@ -35,7 +35,7 @@ from cocbot.ui.experience_text import sheet_fields
 from cocbot.ui.keeper_text import campaign_sheet_note, sheet_conditions, skill_cap_msg
 from cocbot.ui.sheet_text import build_sheet_text, selection_summary, status_badge
 from engine.table import contracts
-from engine.text.i18n import DEFAULT_LANG, Msg, decode_msgs, label, localized_names, render
+from engine.text.i18n import DEFAULT_LANG, Msg, decode_msgs, label, localize, localized_names, render
 
 # (page key, label key, emoji), in tab order. The keys are stored in posted controls: never rename them.
 TABS = (("sheet", "b1_btn_sheet", "📄"), ("backstory", "b1_btn_backstory", "📖"), ("story", "b1_btn_story", "🎒"))
@@ -138,8 +138,7 @@ def _first(inv: Investigator, names: Dict[str, str], active_here: bool, lang: st
 def _page(conn, inv: Investigator, title, lines, fields, footer, lang, *, tone, more) -> contracts.Page:
     rest = sheet_values.load(conn, inv.id)
     return contracts.Page(title, tuple((name, value or EMPTY) for name, value in fields), tuple(lines), footer,
-                          PAGES, tabs=tabs(lang), tone=tone, image=rest.portrait_url or "", more=_more(lang, more),
-                          collection_actions=False)
+                          PAGES, tabs=tabs(lang), tone=tone, image=rest.portrait_url or "", more=_more(lang, more))
 
 
 def _with_main_parts(conn, inv: Investigator, fields: List, lang: str) -> List:
@@ -266,17 +265,23 @@ def sheet_entries(tx, viewer):
     entries = []
     actions = (("view", render("sheets_view", lang)), ("edit", render("sheets_edit", lang)),
                ("delete", render("sheets_delete", lang)))
+    from cocbot.sheet.editor import unavailable
     for inv in svc.list(owner, include_archived=True):
         line = [render("list_number", lang, id=inv.id), status_badge(inv, lang)]
         if inv.occupation_id or inv.occupation:
             line.append(occupation_title(tx, inv, lang) if inv.occupation_id else inv.occupation)
         archived = inv.is_archived
         hint = render("screen_restore", lang, id=inv.id) if archived else render("delete_live", lang)
+        reason = unavailable(tx, inv)
+        if reason:
+            hint = localize(reason, lang)
         card = contracts.Card((hint,), actions, greyed=("edit",) if archived else ("delete",),
                               danger=("delete",) if archived else ())
         entries.append(contracts.SheetEntry(str(inv.id), inv.name, " · ".join(line),
                                             "archived" if archived else "live",
-                                            mark="⭐" if active and inv.id == active.id else "", card=card))
+                                            mark="⭐" if active and inv.id == active.id else "", card=card,
+                                            toggle="restore" if archived else "archive",
+                                            toggle_disabled=bool(reason), revision=inv.rev, token="editor_revision"))
     live = sum(e.category == "live" for e in entries)
     categories = (("live", render("list_live", lang, n=live)),
                   ("archived", render("list_archived", lang, n=len(entries) - live)))
@@ -288,6 +293,6 @@ def restore_screen(tx, key, hint, viewer, place):
     """A page's control after a restart opens the page it names; the sheet's other screens are the game's own."""
     if key == "list":
         return contracts.Screen(key, {})
-    if key in ("page", "rows") and hint.isdecimal() and int(hint) < len(PAGES):
+    if key in ("page", "rows", "edit", "form") and hint.isdecimal() and int(hint) < len(PAGES):
         return contracts.Screen(key, {"index": int(hint)})
     return None

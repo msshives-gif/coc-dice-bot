@@ -465,13 +465,8 @@ class BackstoryReminderModal:
 
     @staticmethod
     def make(ctx: Ctx, inv, form: int):
-        from apps.discord_bot.sheet.sheet_pages import BackstoryModal
-
-        class _Modal(BackstoryModal):
-            def redraw(self):
-                return render_step(self.ctx, self.investigator_id, "review")
-
-        return _Modal(ctx, inv, form)
+        from apps.discord_bot.sheet.editor import modal
+        return modal(ctx, inv, f"backstory{form}", review=True)
 
 
 __all__ = ["BackstoryReminderModal", "PackageView", "naming_screen", "package_screen", "summary_field",

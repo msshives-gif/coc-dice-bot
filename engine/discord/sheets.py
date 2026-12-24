@@ -17,14 +17,15 @@ from zlib import crc32
 import discord
 
 from engine import launch
-from engine.discord import announcer, replies, screen_tags, sheet_page
+from engine.discord import announcer, controls, replies, screen_tags, sheet_page
 from engine.discord.confirm import Ask
+from engine.discord.sheet_fields import add_field, capture, operation, submitted
 from engine.discord.post_views import drop_buttons
 from engine.text import limits
-from engine.discord.interactions import perform
+from engine.discord.interactions import perform, present
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import actions, audience, authority, contracts
+from engine.table import actions, audience, authority, contracts, receipts
 from engine.table.records import Action, Expect, Need, Outcome, Viewer
 from engine.text.i18n import Msg, localize, render
 from engine.text.post_text import escape_markdown
@@ -39,6 +40,7 @@ _TAG = re.compile(r"screen:j(list|page|tab|edit|form|rows|open|sec):([1-9][0-9]{
                   r"([1-9][0-9]{0,19})\.(0|[1-9][0-9]{0,7})(?:\.(0|[1-9][0-9]{0,18})\.(0|[1-9][0-9]{0,18})"
                   r"(?:\.([1-9][0-9]{0,18}))?|\.([1-9][0-9]{0,18}))?(?:\.r([0-9]{1,19}))?:[0-9a-f]{1,32}")
 TAB = "screen:jtab:"
+EDITOR_ORIGIN = "ed15"
 
 
 class Place(NamedTuple):
@@ -47,6 +49,8 @@ class Place(NamedTuple):
     section: str
     window: int = 0
     row: int = 0
+    editor: int = 0
+    origin: str = ""
 
     @property
     def code(self):
@@ -73,7 +77,8 @@ def _tag(view, it, key, character, index, place=None, campaign=None, *, opened=N
                  ((place.window, place.row), (place.window, 0), (0, 0)))
         # Never lose a read-only scope. A hint too long even without the row expires privately.
         detail = next((text for text in hints if screen_tags.fits("j" + key, it.channel_id, character, text)), "")
-    return screen_tags.tag(view, "j" + key, character, detail, ctx=it)
+    return screen_tags.tag(view, "j" + key, character, detail, ctx=it,
+                           marker=(EDITOR_ORIGIN if place.editor else place.origin) if place else "")
 
 
 def _access(tx, user, character, campaign=None):
@@ -136,8 +141,11 @@ class Controls(announcer.View):
 
     def __init__(self, it, *, public=False):
         super().__init__(timeout=900)
-        self.user = it.user.id
-        self.channel = getattr(it, "channel_id", None)
+        if isinstance(it, contracts.Viewing):
+            self.user, self.channel = int(it.user), it.channel
+        else:
+            self.user = it.user.id
+            self.channel = getattr(it, "channel_id", None)
         self.public = public
         self.selection_changed = False
         self.message = None
@@ -162,8 +170,8 @@ class Controls(announcer.View):
             del self._holders[self.message.id]
             await drop_buttons(self)
 
-    def add(self, title, callback, *, disabled=False, emoji=None, style=discord.ButtonStyle.secondary):
-        button = discord.ui.Button(label=title, disabled=disabled, emoji=emoji or None, style=style)
+    def add(self, title, callback, *, row=None, disabled=False, emoji=None, style=discord.ButtonStyle.secondary):
+        button = discord.ui.Button(label=title, row=row, disabled=disabled, emoji=emoji or None, style=style)
         button.callback = callback
         button.full_title = title
         self.add_item(button)
@@ -172,6 +180,7 @@ class Controls(announcer.View):
         for item, text in zip(titled, limits.distinct([item.full_title for item in titled], limits.BUTTON_LABEL,
                                                       separators=())):
             item.label = text
+        return button
 
     def choose(self, rows, selected, placeholder, callback):
         """One option per row. The callback receives the chosen row number."""
@@ -181,11 +190,12 @@ class Controls(announcer.View):
                          str(selected), placeholder, lambda interaction, value: callback(interaction, int(value)),
                          separators=(*limits.SEPARATORS, "; "))
 
-    def choose_keys(self, options, selected, placeholder, callback, *, separators=limits.SEPARATORS):
+    def choose_keys(self, options, selected, placeholder, callback, *, separators=limits.SEPARATORS, row=None,
+                    icons=None):
         """One option per (value, label, description). The callback receives the chosen value."""
         labels = limits.distinct([label or value for value, label, _ in options], limits.OPTION_TEXT, separators=())
-        select = discord.ui.Select(placeholder=limits.fit(placeholder, limits.PLACEHOLDER, separators=()), options=[
-            discord.SelectOption(label=text, value=value, default=value == selected,
+        select = discord.ui.Select(row=row, placeholder=limits.fit(placeholder, limits.PLACEHOLDER, separators=()), options=[
+            discord.SelectOption(label=text, value=value, default=value == selected, emoji=(icons or {}).get(value),
                                  description=limits.fit(line, limits.OPTION_TEXT, separators=separators) or None)
             for (value, _, line), text in zip(options, labels)])
 
@@ -196,6 +206,7 @@ class Controls(announcer.View):
 
         select.callback = picked
         self.add_item(select)
+        return select
 
 
 async def _allowed(it, user, channel, *, public=False):
@@ -308,9 +319,9 @@ def _page(tx, it, viewer, index, lang, public=False):
         view.add(render("sheets_edit", lang), partial(show, character=character, key="edit"))
     if edits and state is not None and state.next is not None and _uses("confirm") and game.finish_sheet:
         view.add(render("sheets_finish", lang), partial(finish, character=character, index=index))
-    if edits and page.collection_actions and _uses("confirm") and (game.delete_sheet or game.forget_sheet):
+    if edits and not game.sheet_entries and _uses("confirm") and (game.delete_sheet or game.forget_sheet):
         view.add(render("sheets_delete", lang), partial(delete, character=character, index=index))
-    if edits and page.collection_actions and _uses("sheet_list"):
+    if edits and not game.sheet_entries and _uses("sheet_list"):
         view.add(render("sheets_list", lang), collection)
     if sheet_page.is_card(page):
         lines = [localize(line, lang) for line in (*page.lines, *listed, *after)]
@@ -326,14 +337,14 @@ def _pages(tx, viewer):
     return sheet_page.checked(contracts.sheet_view(tx, viewer.character, "", viewer, _place(viewer)))[0].pages or ("",)
 
 
-def _find(tx, viewer, code, window, row):
+def _find(tx, viewer, code, window, row, editor=False, origin=""):
     """The place a restored ID names, wherever its page is now. An ambiguous code finds nothing."""
     found = []
     for index, key in enumerate(_pages(tx, viewer)):
         for section in _view_page(tx, viewer, index)[0].sections:
-            place = Place(key, section.key, window, row)
+            place = Place(key, section.key, window, row, origin=origin if origin in dict(section.hosts) else "")
             if place.code == code:
-                found.append(place)
+                found.append(place._replace(editor=index) if editor else place)
     return found[0] if len(found) == 1 else None
 
 
@@ -374,6 +385,9 @@ def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, 
         if character is None:
             return gone
         if key in ("edit", "form"):
+            if launch.current().sheet_editor:
+                from engine.discord import sheet_editor
+                return sheet_editor.draw(tx, it.client.db_path, viewer, index)
             if not launch.current().creation_state:
                 return gone
             state = contracts.creation_state(tx, character)
@@ -394,6 +408,7 @@ async def show(it, character, *, key="page", index=0, place=None, campaign=None,
 
 async def collection(it, *, category=""):
     """List the presser's sheets, optionally starting on one category."""
+    await replies.defer_private(it)
     return await replies.screen(it, *_draw(it, key="list", listing={"category": category}))
 
 
@@ -410,11 +425,11 @@ def _redraw_rows(it, result, *, character, screen=None, restore=None, opened=Non
         # A new positional target belongs to the committed revision, including on receipt replay.
         opened = next((int(t[9:]) for t in result.redraw if t.startswith("revision:")), -1 if row else None)
     if restore:
-        return _draw(it, character, "rows", restore=(*restore[:2], restore[2] if row is None else row), opened=opened)
+        return _draw(it, character, "rows", restore=(*restore[:2], restore[2] if row is None else row, *restore[3:]), opened=opened)
     return _draw(it, character, "rows", place=screen if row is None else screen._replace(row=row), opened=opened)
 
 
-def redraw(it, result, *, character=None, removed=False):
+def redraw(it, result, *, character=None, removed=False, editor_index=0):
     """Prefer explicit sheet destinations. The receipt also identifies a new sheet."""
     targets = result.redraw or (("list",) if removed else ())
     if not targets:
@@ -429,7 +444,8 @@ def redraw(it, result, *, character=None, removed=False):
         if key == "list":
             text, view = _draw(it, key="list")
         elif number.isdecimal():
-            text, view = _draw(it, int(number), "page" if key == "sheet" else key)
+            text, view = _draw(it, int(number), "page" if key == "sheet" else key,
+                               editor_index if key == "edit" else 0)
         else:
             continue
         lines.append(text)
@@ -523,7 +539,8 @@ def register_change(bot, kind):
     bot.sheet_changes.add(kind)
 
 
-async def change(it, change, *, revision=None, token="", confirm=None, screen=None, command=False, asked=None):
+async def change(it, change, *, revision=None, token="", confirm=None, screen=None, command=False, asked=None,
+                 form_id=None):
     """Submit all typed fields together. A blank remains a blank for the game.
 
     A change made from a section names its place and returns to it. With a revision, nothing is
@@ -558,11 +575,10 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
     del saved["target"]
     ask = _ask(it, {"do": "change", "character": character, "change": saved, "revision": revision,
                     **({"token": token} if token else {}),
-                    "screen": screen._asdict() if screen else None, "command": command},
+                    "screen": {k: v for k, v in screen._asdict().items() if k not in ("editor", "origin") or v} if screen else None, "command": command},
                danger=change.kind == "remove", asked=asked)
     return await perform(it, change.action(), write, expect=expect, preview=terms, confirm=confirm, redraw=again,
-                         announce=True, ask=ask)
-
+                         announce=True, ask=ask, form_id=form_id)
 
 
 class _RowGone(LookupError):
@@ -594,28 +610,19 @@ class SheetForm(announcer.Modal):
             value = by_row[field.key, field.row]
             title = _name(tx, viewer, "value", field.key, lang)
             entry = definitions[field.key].entry
+            entry = "signed" if entry == "signed" else field.style
             notice = localize(values.edit_notice, lang) if not self.inputs else ""
-            if entry == "signed":
-                current = value.now if value.now is not None else "—"
-                hint = render("sheets_signed", lang, value=current)
-                control = self.add_text(limits.fit(title, limits.FORM_LABEL, separators=()), max_length=limits.TEXT_INPUT,
-                                        placeholder=limits.fit(hint, limits.FORM_HINT, separators=()),
-                                        description=limits.fit(notice, limits.FORM_HINT, separators=()) or None)
-            else:
-                hint = field.what_blank_does or (value.blank.text if value.blank else "")
-                description = "\n".join(filter(None, (notice, localize(hint, lang))))
-                control = self.add_text(limits.fit(title, limits.FORM_LABEL, separators=()), value.stored,
-                                        max_length=min(field.maximum or limits.TEXT_INPUT, limits.TEXT_INPUT),
-                                        required=field.required,
-                                        style=discord.TextStyle.paragraph if field.paragraph else discord.TextStyle.short,
-                                        placeholder=limits.fit(localize(field.placeholder, lang), limits.FORM_HINT,
-                                                               separators=()) or None,
-                                        description=limits.fit(description, limits.FORM_HINT, separators=()) or None)
+            hint = field.what_blank_does or (value.blank.text if value.blank else "")
+            description = "\n".join(filter(None, (notice, localize(hint, lang))))
+            control = add_field(self, replace(field, caption=title, style=entry,
+                                initial=value.now if entry == "signed" else value.stored,
+                                what_blank_does=description), lang)
             self.inputs.append((field, entry, control))
         screen = "sec" if place and form.token else "rows" if place else "form"
         _tag(self, it, screen, self.character, index, place, opened=self.revision if screen == "sec" else None)
 
     async def interaction_check(self, interaction):
+        capture(self, interaction)
         return await _allowed(interaction, self.owner_id, self.channel)
 
     async def on_submit(self, interaction):
@@ -623,26 +630,27 @@ class SheetForm(announcer.Modal):
             return
         fields = []
         for field, entry, control in self.inputs:
-            raw = control.value
+            raw = submitted(interaction, control)
             if raw == (control.default or ""):
                 continue
-            op = "set" if raw else "clear"
-            if entry == "signed" and len(raw) > 1:
-                if raw.startswith("="):
-                    raw = raw[1:]
-                elif raw.startswith(("+", "-")):
-                    op, raw = ("add" if raw[0] == "+" else "subtract"), raw[1:]
-            fields.append(contracts.Edit(field.key, op, raw, field.row))
+            fields.append(operation(field, entry, raw))
+        form_id = None if self.screen else controls.bare(self.custom_id)
         if not fields:
             if self.screen:
                 return await show(interaction, self.character, key="rows", place=self.screen, opened=self.revision)
+            # Even a retry with all defaults restored can be a consumed form.
+            with get_conn(interaction.client.db_path) as tx:
+                saved = receipts.editor_saved(tx, interaction.id, form_id)
+            if saved:
+                return await present(interaction, saved, self.character, redraw=partial(redraw, character=self.character))
             return await show(interaction, self.character)
         data = {"form": self.form_key}
         for field, _, control in self.inputs:
             if field.original:
                 data[field.key] = control.default or ""
         edits = contracts.Change("edit", self.character, tuple(fields), "", data)
-        return await change(interaction, edits, revision=self.revision, token=self.token, screen=self.screen)
+        return await change(interaction, edits, revision=self.revision, token=self.token, screen=self.screen,
+                            form_id=form_id)
 
     async def on_error(self, interaction, error):
         await replies.reply_error(interaction, error, interaction.client.db_path)

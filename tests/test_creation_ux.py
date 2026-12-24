@@ -319,6 +319,9 @@ class CreationUXDiscordTests(unittest.TestCase):
         view.edit_select._values = ["acting"]
         kind, (modal,), _ = self.press(lambda it: view.edit_select.callback(it))
         self.assertIsInstance(modal, SkillEditModal)
+        other = fake_interaction(int(ALICE) + 1)
+        self.assertFalse(self.arun(modal.interaction_check(other)))
+        self.assertTrue(other.response.calls[-1][2]["ephemeral"])
         self.assertIsNotNone(modal.occ_input)
         set_input(modal.occ_input, "40")
         set_input(modal.int_input, "5")

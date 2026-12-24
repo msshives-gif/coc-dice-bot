@@ -8,7 +8,7 @@ from functools import partial
 
 import discord
 
-from engine.discord import replies, sheet_list, sheets
+from engine.discord import replies, screen_tags, sheet_list, sheets
 from engine.discord.confirm import asks
 from engine.discord.controls import on_message
 from engine.discord.interactions import perform, present
@@ -16,7 +16,7 @@ from engine.discord.post_views import hold
 from engine.storage.connection import get_conn
 from engine.storage.generation import BARE_LIMIT
 from engine.storage.one_tx import one_tx
-from engine.table import actions, audience, contracts, prompts
+from engine.table import audience, contracts, prompts, receipts
 from engine.table.records import Action
 from engine.text.i18n import render
 
@@ -119,6 +119,8 @@ async def restore(it, custom):
     values = it.data.get("values") if kind == 3 else None
     picked = (isinstance(values, list) and len(values) == 1 and isinstance(values[0], str)
               and values[0].isdecimal() and values[0].isascii() and len(values[0]) <= 19)
+    if screen == "edit" and kind == 3:  # a menu, never repeat a selection from an old page
+        kind = 2
     if (match[10] and match[1] not in ("sec", "rows") or entrance and (modal or kind != 2 or window or row)
             or not modal and (it.type is not discord.InteractionType.component
                        or kind not in ((2, 3) if screen == "rows" else (2,)) or (kind == 3 and not picked))
@@ -129,13 +131,17 @@ async def restore(it, custom):
             or max(window, row, int(values[0]) if picked else 0) >= 2**63):
         return await replies.private(it, render("action_gone", lang))
     hint = (index, window, int(values[0]) if picked else row) if screen == "rows" else True
+    if screen == "rows" and not campaign and screen_tags.marked(custom, sheets.EDITOR_ORIGIN):
+        hint = (*hint, True)
+    elif screen == "rows" and not campaign and screen_tags.marked(custom, ""):
+        hint = (*hint, False, custom.rsplit(":", 1)[1][:4])
     if await sheets._allowed(it, user, channel, public=_where(it) == "public"):   # unknown: worded as private
         if modal:
             with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
-                saved = actions.recorded(tx, str(it.id))
+                saved = receipts.editor_saved(tx, it.id, custom if screen == "form" else None)
             if saved:
                 again = (partial(sheets._redraw_rows, character=character, restore=hint, opened=opened) if screen == "rows"
-                         else partial(sheets.redraw, character=character))
+                         else partial(sheets.redraw, character=character, editor_index=index))
                 return await present(it, saved, character, redraw=again)
         if character and not await sheets._may_see(it, character, campaign):
             return None
@@ -146,6 +152,8 @@ async def restore(it, custom):
             text = render("sheets_unsaved", lang) + "\n" + text
         elif view and screen == "rows" and not picked and not entrance and not view.selection_changed:
             text = render("action_again", lang) + "\n" + text
+        elif screen == "edit" and view and not text:
+            text = "\n".join(filter(None, (render("action_again", lang), text)))
         return await replies.private(it, text, view)
 
 

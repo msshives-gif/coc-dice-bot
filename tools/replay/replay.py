@@ -106,7 +106,6 @@ OLD_STEMS = {
     "channels": ("announcer",),
     "characteristic_methods": ("char_methods",),
     "creation_display": ("creation_standing",),
-    "editor_views": ("views",),
     "game_day_views": ("sanity_day_views",),
     "hit_resistance": ("insane_talent_effects", "pulp_failures"),
     "insane_talent_draw": ("insane_talent_views",),
@@ -125,7 +124,6 @@ OLD_STEMS = {
     "sanity_news": ("sanity_day_views",),
     "sanity_reduce_views": ("sanity_loss_views",),
     "sheet_and_check": ("keeper_sheet_and_check", "keeper_check"),
-    "sheet_pages": ("sheet_rest_views",),
     "table_views": ("pulp_table_next",),
     "talent_recovery": ("sanity_day_views", "insane_talent_draw"),
     "talent_run_controls": ("fight_controls", "pulp_run_views"),
@@ -410,6 +408,8 @@ class Response(FakeResponse):
             self.game.record(dict(kind=kind, title=form.title, controls=[control(x) for x in form.children]),
                              form, self.i.message)
         elif kind == "defer":
+            if kw.get("thinking"):
+                self.i.reserved_private = kw.get("ephemeral", False)
             self.game.record(dict(kind=kind, private=kw.get("ephemeral", False)))
         else:
             msg = self.i.message if kind == "edit_message" else Message(self.game, kw.get("ephemeral", False))
@@ -540,6 +540,11 @@ class Game:
         i.original = msg
         i.response, i.followup = Response(self, i), Followup(self)
         async def edit(**kw):
+            # The acknowledgement alone allocates no visible post. A first
+            # followup already creates its own Message in Followup.send.
+            if hasattr(i, "reserved_private"):
+                i.original = Message(self, i.reserved_private)
+                del i.reserved_private
             return i.original.record("edit_original", (), kw)
         async def original():
             return i.original
@@ -1798,7 +1803,7 @@ async def wizard(g, where, method, finish):
     page = await numbers(g, page, method)
     if finish == "basic":
         page = await g.form(page, "skill_button", skill_input="Listen", value_input="65")
-        await g.press(await g.press(page, "finish_button"), "finish_button")
+        await g.press(await g.press(page, "finish_button"), 0)
         await g.pages(HERO)
         return
     page = await accountant(g, page)
@@ -1986,7 +1991,7 @@ async def extras(g, route):
         await g.leave()
         page = await g.submit(await g.cmd("character create"), **BIO)
         page = await numbers(g, page, "manual")
-        offer = await g.press(await g.press(page, "finish_button"), "finish_button")
+        offer = await g.press(await g.press(page, "finish_button"), 0)
         await g.press(offer, 0)
         await decide_join(g)
         return
@@ -2000,7 +2005,7 @@ async def extras(g, route):
     page = await numbers(g, page, "manual")
     if route == "reroll":
         page = await g.press(page, "roll_button")
-        await g.press(page, "roll_button", feed=ROLLS)
+        await g.press(page, 0, feed=ROLLS)
     elif route == "new-core":
         arch = await g.press(await g.press(page, "archetype_button"), "arch_select", value="egghead")
         chosen = await g.press(arch, "core_buttons.0")
@@ -2202,7 +2207,7 @@ async def side_path(g, route):
     elif route == "archive":
         await place(g, "free")
         page = await g.press(await g.edit(), "select_button")
-        await g.press(await g.press(page, "archive_button"), "archive_button")
+        await g.press(await g.press(page, "archive_button"), 0)
         await g.cmd("character list", True)
         await g.cmd("character restore", g.name[P])
     elif route == "options":
@@ -2366,7 +2371,7 @@ async def exchange(g, route):
         confirmed = await g.press(review, "finish_btn")
         await g.press(confirmed, "finish_btn")
     else:
-        await g.press(await g.press(post, "finish_button"), "finish_button")
+        await g.press(await g.press(post, "finish_button"), 0)
     name = "Rita (imported)" if route=="duplicate" else "Rita"
     await g.pages(name)
     if route in ("marks", "unconscious", "dying", "warning"):
@@ -3074,11 +3079,15 @@ async def pause_sheet(g, path, args, key, occurrence=1, modal=False):
     last_fields = None
     async def click(page, button, who=P, value=None, feed=()):
         nonlocal seen, pending
-        if button == key:
+        if button == 0 and key in ("roll_button", "finish_button") and hasattr(screen(page), "asks"):
+            button_key = key
+        else:
+            button_key = button
+        if button_key == key:
             seen += 1
             if seen == occurrence:
                 if not modal:
-                    raise CutHere(page, key, value, feed, last_fields if key=="save_button" else None)
+                    raise CutHere(page, button, value, feed, last_fields if key=="save_button" else None)
                 pending = await press(page, button, who, value, feed)
                 return pending
         return await press(page, button, who, value, feed)
@@ -3215,6 +3224,8 @@ async def r_draft(g, method, stage, target):
     old, key, value, feed, fields = await pause_sheet(g, wizard, ("cap",method,finish), *target)
     live = await g.restart(old, key)
     button = target[0]
+    if stage == "unchecked":
+        return await g.edit(HERO)
     if stage == "new":
         form = await g.cmd("character create", play.choice("pulp" if g.standard else "coc7e"))
         await g.submit(form, **fields)

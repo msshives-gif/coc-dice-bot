@@ -17,6 +17,7 @@ from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot.campaigns.creation import (CreationCampaign, choosable_campaigns, creation_rules,
                                        low_hp_in_force)
 from cocbot.campaigns.service import CampaignService
+from cocbot.sheet.editor import campaign_control_shown
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
@@ -73,14 +74,6 @@ def created_override_line(lang: str, inv: Investigator, asked: str, campaign: st
         control = Msg("hr_control_switch" if inv.is_pulp else "hr_control_rules")
         return render("hr_created_override_gone", lang, control=control, **params)
     return render("hr_created_override", lang, **params)
-
-
-def campaign_control_shown(conn, inv: Investigator, user_id: object, guild_id: Optional[object]) -> bool:
-    """Whether a screen offers the Campaign control: on a draft made for a campaign, or for a player who
-    has a campaign to choose here. Otherwise the screens are as they were before campaigns reached creation."""
-    if inv.status != STATUS_DRAFT:
-        return False
-    return creation_rules(conn, inv).campaign is not None or bool(choosable_campaigns(conn, user_id, guild_id))
 
 
 def shown_campaigns(listed: Sequence[CreationCampaign], current: Optional[int]) -> List[CreationCampaign]:
@@ -170,7 +163,7 @@ class CampaignChoiceView(OwnedView):
         await interaction.response.edit_message(content=content, embed=embed, view=view)
 
     async def _back(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.editor_views import refresh_panel
+        from apps.discord_bot.sheet.editor import refresh_panel
         if self.origin == "options":
             from apps.discord_bot.creation.pulp_options import render_options
             try:

@@ -74,6 +74,13 @@ def finish(tx, key, status, actor, answer):
         "WHERE question_id=? AND status='open'", (status, actor, answer, key)).rowcount == 1
 
 
+def acknowledge_expiry(tx, key, actor):
+    """A channel sweep closed this question with no presser. Only its first acknowledgement wins."""
+    return tx.execute(
+        "UPDATE question_records SET answered_by=? WHERE question_id=? AND kind='confirm' "
+        "AND status='stale' AND answer='expired' AND answered_by IS NULL", (actor, key)).rowcount == 1
+
+
 def close_matching(tx, status, select_ids, bindings, *, answer=None, actor=None):
     """End a set together. Supply a fixed SELECT with named parameters, binding all input."""
     if status == "open":

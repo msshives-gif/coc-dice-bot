@@ -396,10 +396,15 @@ confirmations before normal routing ([restart](code/restart.md#the-decision-post
 
 The private sheet list (`engine/discord/sheet_list.py`) reads only the viewer's sheets. The picker
 pages them as direct buttons by default. A game's `sheet_entries` can return a `Picks` of
-`SheetEntry` with marks, categories and cards for View, Edit and Delete. The engine checks the owner
-of every entry. A game can open its own editor through `Commands.edit_from_list` and supply
-`delete_sheet` for a deletion with conditions. The shared confirmation checks the terms again
-before calling the service. Set `Page.collection_actions` false to leave these controls on the list.
+`SheetEntry` with marks, categories and cards. A card can also offer Archive or Restore. The engine
+checks the owner of each entry and opens the same editor from a card and a command. A game can
+supply `delete_sheet` for a deletion with conditions.
+
+`engine/discord/sheet_editor.py` draws the pages, forms and questions of a game that declares
+`sheet_editor`. The game supplies buttons, fields, eligibility and revision checks. The simple
+list of forms and the page editor both use `engine/discord/sheet_fields.py`. A signed field displays
+the old value as a hint and leaves room for the player to enter a change. An editor link can open
+a game's creation step. A shared confirmation checks the original terms again under the write lock.
 
 The investigator’s four private sections use the shared controls in `engine/discord/sections.py`.
 A game can supply section forms without a creation editor. A GM's copy carries the campaign and offers

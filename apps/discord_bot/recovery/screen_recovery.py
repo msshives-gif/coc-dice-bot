@@ -4,7 +4,7 @@ from __future__ import annotations
 from apps.discord_bot.keeper.history_posts import render_history
 from apps.discord_bot.keeper.roster_views import console
 from apps.discord_bot.posts.panels import Ctx, service
-from apps.discord_bot.sheet import editor_views, sheet_pages
+from apps.discord_bot.sheet import editor
 from engine.errors import CharacterError
 from engine.table import audience
 from engine.text import refusals
@@ -20,8 +20,6 @@ def _sheet(ctx, screen, iid, detail):
         inv = svc.get(ctx.owner_id, iid)
     if inv.is_archived:
         return None, None
-    if screen in ("backstory", "story"):
-        return sheet_pages.render_story(ctx, iid, screen)
     if screen == "options":
         from apps.discord_bot.creation.pulp_options import render_options
         return render_options(ctx, iid)
@@ -50,7 +48,7 @@ def _sheet(ctx, screen, iid, detail):
             elif screen == "allocation" and detail in ("interest", "archetype", "package"):
                 state["screen"] = detail
             return render_step(ctx, iid, screen, **state)
-    return editor_views.render_panel(ctx, iid)
+    return editor.render_panel(ctx, iid)
 
 
 def recover(db, interaction, parts, lang):
@@ -113,7 +111,7 @@ def recover(db, interaction, parts, lang):
         # A stale step can be gone even while the sheet still exists.
         if screen in STEPS or screen in ("arrange", "campaign", "options"):
             try:
-                embed, view = editor_views.render_panel(ctx, iid)
+                embed, view = editor.render_panel(ctx, iid)
                 return render("screen_edit", lang, id=iid), {"view": view, "embed": embed}
             except CharacterError:
                 pass

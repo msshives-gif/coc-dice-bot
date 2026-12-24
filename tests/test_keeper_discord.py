@@ -863,8 +863,18 @@ class KeeperDiscordTests(unittest.TestCase):
             InvestigatorService(conn).copy(ALICE, self.ada_id, "Zoe")
         why = ("`/check` here uses **Ada**: in **Masks**'s channels you roll the investigator you joined with, and "
                "`/character select` or `unselect` does not change that.")
+        def listing(channel=TABLE):
+            from tests.fakes import checked_edit
+            command = it(ALICE, channel)
+            edited = []
+            command.edit_original_response = checked_edit(edited)
+            kind, _, options = self.call(self.characters, "list", command, False)
+            self.assertEqual(kind, "defer")
+            self.assertTrue(options["ephemeral"])
+            return edited[0]["content"]
+
         self.call(self.characters, "select", it(ALICE, LOUNGE), "Zoe")
-        listed = self.text_of(self.call(self.characters, "list", it(ALICE), False))
+        listed = listing()
         self.assertIn(why, listed)
         self.assertIn("Outside campaign channels in this server, your rolls use **Zoe**, your choice for this server: "
                       "change it with `/character select`.", listed)
@@ -875,12 +885,12 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn(why, chosen)
         self.assertIn(why, self.text_of(self.call(self.characters, "unselect", it(ALICE))))
         # unselect cleared the server choice; the default names Ada, the campaign hero: still shown, with its scope
-        listed = self.text_of(self.call(self.characters, "list", it(ALICE), False))
+        listed = listing()
         self.assertIn("Outside campaign channels, your rolls use **Ada**, your default", listed)
         with self.conn() as conn:
             set_language(conn, ALICE, "zh")
             conn.commit()
-        listed = self.text_of(self.call(self.characters, "list", it(ALICE, LOUNGE), False))
+        listed = listing(LOUNGE)
         self.assertIn("**此处使用：** Ada — 你的默认调查员", listed)
         self.assertNotIn("Active here", listed)
 
@@ -1345,7 +1355,7 @@ class KeeperDiscordTests(unittest.TestCase):
 
     def test_sheet_in_campaign_channel_shows_campaign_values(self):
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.sheet.editor_views import render_panel
+        from apps.discord_bot.sheet.editor import render_panel
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()
         with self.conn() as conn:

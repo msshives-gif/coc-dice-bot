@@ -310,29 +310,6 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     return SheetFollow(int(campaign_id), tuple(raised), lowered, permanent, con_zero, dead_set, hard)
 
 
-def follow_lines(conn: sqlite3.Connection, fol: Optional[SheetFollow], name: str, lang: str) -> List[str]:
-    """The lines a player's own sheet edit adds to its reply (nothing when nothing followed)."""
-    if fol is None or fol.empty:
-        return []
-    from cocbot.ui.keeper_text import resource_name
-    out = [render("cs_p_follow_head", lang, name=name)]
-    for skill, a, b in fol.raised:
-        out.append("• " + render("sw_k_kc_follow", lang, what=render(f"fx13k_f_{skill}", lang), old=a, new=b))
-    for f, a, b, ev in fol.lowered:
-        out.append("• " + render("cs_p_follow_lowered", lang, what=resource_name(f, lang), old=a, new=b, ev=ev))
-    if fol.permanent:
-        out.append(render("fx13k_kc_permanent", lang, name=name))
-        if CampaignService(conn).channel_rules(fol.campaign_id)[1].ruleset == "pulp":
-            out.append(render("fx18z_blaze", lang))
-    if fol.con_zero:
-        out.append(render("cs_p_dead_said" if fol.dead_set else "cs_p_dead_held_said", lang, name=name))
-    if fol.hardened:
-        out.append(render("b16n_hardened_set", lang, name=name))
-    if fol.lowered:
-        out.append(render("cs_p_follow_hint", lang))
-    return out
-
-
 _BASE_OF = {"DEX": "dodge", "EDU": "language_own"}
 
 
@@ -376,5 +353,5 @@ def _write_follows(svc: CampaignService, actor_id: object, campaign_id: int, bef
     return tuple(out), permanent
 
 
-__all__ = ["KeeperChange", "SheetFollow", "follow_change", "follow_lines", "keeper_change",
+__all__ = ["KeeperChange", "SheetFollow", "follow_change", "keeper_change",
            "parse_value"]

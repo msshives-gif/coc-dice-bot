@@ -304,7 +304,7 @@ class Actions(screens.Screens):
         return await self.perform(who, self.reader.ids.text(action), feed)
 
     async def dead(self, posts, key, who, restart, *, fresh=False, value=None, fields=None, legacy=None,
-                   components=False, feed=()):
+                   components=False, feed=(), elapsed=0):
         """Press a control after a restart or expiry. `legacy` selects an older ID shape from the game's LEGACY.
         Set `components` to include the message's control IDs and styles for readers of older posts."""
         if key == "form":
@@ -327,6 +327,8 @@ class Actions(screens.Screens):
                 if isinstance(given, Stored):
                     entry["handle"] = self.reader.ids.get(given.group, entry.pop("value"))
             action["fields"] = entries
+        if elapsed:
+            action["elapsed"] = elapsed
         return await self.perform(who, self.reader.ids.text(action), feed)
 
     async def act(self, who, label, callback, *args, **kwargs):

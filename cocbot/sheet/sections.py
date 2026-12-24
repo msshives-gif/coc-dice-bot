@@ -122,7 +122,7 @@ def sections(tx, inv, viewer, lang, weapons):
     """The private Story page. Its existing summary and the section share the same weapon lines."""
     rest = sheet_values.load(tx, inv.id)
     add, remove = render("section_add", lang), render("b1_btn_remove", lang)
-    back = ("story", render("b1_btn_back", lang), False)
+    back = ("back", render("b1_btn_back", lang), False)
     owner = getattr(viewer, "access", C.EDIT) == C.EDIT
     notice = localize(edit_notice(inv), lang) if owner else ""
     armour = render("cb_sheet_armour_line", lang, armour="—" if rest.armour is None else rest.armour)
@@ -130,6 +130,7 @@ def sections(tx, inv, viewer, lang, weapons):
     full = (render("b1_weapons_full", lang, max=sheet_edit.WEAPONS_MAX)
             if len(rest.weapons) >= sheet_edit.WEAPONS_MAX else "")
     result = [C.Section("weapons", render("b1_btn_weapons", lang), weapons, "weapons", add=add, remove=remove,
+                        hosts=(("editor", "weapons_editor"), ("ce15", "weapons_review")),
                         host="weapons", pick_label=render("sw_d_btn_list", lang), full=full,
                         heading=render("b1_weapons_page_title", lang, name=inv.name),
                         intro="\n".join(filter(None, (notice, armour))),
@@ -208,6 +209,9 @@ def _remove_question(inv, key, row, items):
 
 
 def make_change(call, change):
+    if change.kind == "editor":
+        from cocbot.sheet.editor import decide
+        return decide(call, change)
     actor, iid, tx = call.actor, call.character, call.tx
     rev = call.expect.values[TOKEN]
     svc = sheet_edit.SheetRestService(tx)

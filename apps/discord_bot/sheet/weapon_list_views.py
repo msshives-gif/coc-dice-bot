@@ -10,6 +10,7 @@ from engine.discord import picker, replies, sections, sheets
 from engine.text.i18n import render
 
 from apps.discord_bot.posts.panels import Ctx
+from apps.discord_bot.sheet.sheet_view import PAGES
 from cocbot import weapon_list as WL
 from cocbot.campaigns.modern import modern_on
 from cocbot.characters import sheet_edit
@@ -42,21 +43,21 @@ def _take(tx, viewer, entry, kind, revision):
                                                       **WL.sheet_fields(found, inv.ruleset, viewer.lang))
 
 
-async def _taken(interaction, character, weapon):
+async def _taken(interaction, character, weapon, *, place=PLACE):
     ctx = context(interaction)
-    _, view = sheets._draw(interaction, character, "rows", place=PLACE._replace(row=weapon.id))
+    _, view = sheets._draw(interaction, character, "rows", place=place._replace(row=weapon.id))
     text = render("sw_d_list_added", ctx.lang, name=weapon.name)
     if weapon.skill_key == "throw" and (weapon.ammo_capacity or 0) > 1:
         text += "\n" + render("fx18p_carried", ctx.lang)
     await replies.screen(interaction, text, view)
 
 
-async def _back(interaction, character):
-    await sheets.show(interaction, character, key="rows", place=PLACE)
+async def _back(interaction, character, *, place=PLACE):
+    await sheets.show(interaction, character, key="rows", place=place)
 
 
-async def _type_it(interaction, character):
-    await sheets.edit(interaction, character, HOST, place=PLACE)
+async def _type_it(interaction, character, *, place=PLACE):
+    await sheets.edit(interaction, character, HOST, place=place)
 
 
 async def _reload(interaction, *, character, place, revision, row):
@@ -71,6 +72,54 @@ async def _reload(interaction, *, character, place, revision, row):
 sections.link("reload", _reload)
 picker.host(picker.Host(HOST, SHEET_LIST, _revision, _take, _taken, _back, _type_it, "sw_d_btn_back_page",
                         full=add_blocked))
+
+
+EDITOR = PLACE._replace(editor=PAGES.index("story"))
+REVIEW = PLACE._replace(origin="ce15")
+
+
+# The picker recognizes module functions across reloads. No closure may replace an existing host.
+async def _editor_taken(interaction, character, weapon):
+    await _taken(interaction, character, weapon, place=EDITOR)
+
+
+async def _editor_back(interaction, character):
+    await _back(interaction, character, place=EDITOR)
+
+
+async def _editor_type(interaction, character):
+    await _type_it(interaction, character, place=EDITOR)
+
+
+picker.host(picker.Host(HOST + "_editor", SHEET_LIST, _revision, _take, _editor_taken,
+                        _editor_back, _editor_type, "sw_d_btn_back_page", full=add_blocked))
+
+
+async def _review_taken(interaction, character, weapon):
+    await _taken(interaction, character, weapon, place=REVIEW)
+
+
+async def _review_back(interaction, character):
+    await _back(interaction, character, place=REVIEW)
+
+
+async def _review_type(interaction, character):
+    await _type_it(interaction, character, place=REVIEW)
+
+
+async def _review(interaction, *, character, **kwargs):
+    from apps.discord_bot.creation.creation_views import render_step
+    from engine.errors import CharacterError
+    try:
+        embed, view = render_step(context(interaction), character, "review")
+    except CharacterError:
+        return await sheets.show(interaction, character, key="edit")
+    await replies.edit_private(interaction, "", view, embed=embed, fallback=True)
+
+
+sections.link(REVIEW.origin, _review)
+picker.host(picker.Host(HOST + "_review", SHEET_LIST, _revision, _take, _review_taken,
+                        _review_back, _review_type, "sw_d_btn_back_page", full=add_blocked))
 
 
 def legacy(interaction, character: int):

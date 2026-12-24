@@ -69,6 +69,13 @@ from functools import partial
 from engine.discord import announcer, delivery
 
 
+@announcer.command(defer_private=True)
+async def reserved(it):
+    if it.user.bot:
+        return
+    await it.edit_original_response(content="ok")
+
+
 class Outside(ui.View):
     pass
 
@@ -190,7 +197,8 @@ class Scan(unittest.TestCase):
             (folder / "silent.py").write_text(BROKEN, "utf8")
             problems, _ = unanswered.check(tmp)
         found = "\n".join(problems)
-        for what in ("Outside bypasses", "Aliased bypasses", "Dotted bypasses", "Layout bypasses", "Dyn bypasses",
+        for what in ("reserved returns after only a defer", "Outside bypasses", "Aliased bypasses", "Dotted bypasses",
+                     "Layout bypasses", "Dyn bypasses",
                      "Dyn.callback returns without", "bound returns without", "Card.early returns without",
                      "Card.by_keyword returns without", "cb returns without", "Card.swallow swallows the error",
                      "Card.only falls off the end after only a defer", "Card.no_await falls off the end without",

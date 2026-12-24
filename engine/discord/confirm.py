@@ -58,6 +58,7 @@ class Ask:
     terms: dict = field(default_factory=dict)   # what the asker needs to ask again, as plain JSON
     danger: bool = False         # a destructive action (a deletion, a removal): its Confirm is red
     in_place: bool = False       # asked from a private screen the asker can put back: the question replaces it
+    stale_key: str = ""         # redraw the original private screen on stale input
     what: str = ""               # what it is about, in the asker's words (a section, a place): for the proof only
 
     def stored(self):
@@ -128,7 +129,9 @@ async def prompt_answers(it, button) -> bool:
 
 def settled(status, reason, lang):
     """Both storage models report the same settlements."""
-    if reason == "remove_changed" and status in ("stale", "refused"):
+    if reason == "editor_changed":
+        key = "screen_stale"
+    elif reason == "remove_changed" and status in ("stale", "refused"):
         key = "sheets_remove_changed"
     elif reason == "replaced" and status in ("stale", "cancelled", "refused"):
         key = "action_replaced"
@@ -148,9 +151,20 @@ async def closed(it, outcome, lang):
 
 def already_dismissed(it, button, result):
     """A refusal can race a sweep or another press. Only the winner can put the screen back."""
-    if result.why not in ("expired", "unavailable", "remove_changed"):
+    if result.why not in ("expired", "unavailable", "remove_changed", "editor_changed"):
         return False
     return not prompts.retire(it.client.db_path, button, str(it.user.id), reason=result.why)
+
+
+async def ended(it, button, asked, lang):
+    """Only the exact question still on its post may get its screen back after a sweep."""
+    if (asked.status == "stale" and asked.ended == "expired" and asked.in_place
+            and (on_message(it, button.encode()) or on_message(it, "x" + button.encode()[1:]))
+            and prompts.acknowledge_sweep(it.client.db_path, button)):
+        if screen := back(it, asked):
+            body = "\n".join(filter(None, (settled(asked.status, asked.ended, lang), screen[0])))
+            return await deliver(it, body, screen[1], **screen[2])
+    return await closed(it, asked, lang)
 
 
 async def report_end(it, button, *, fallback=None):
@@ -163,7 +177,7 @@ async def report_end(it, button, *, fallback=None):
         await replies.private(it, render("control_newer", lang))
     else:
         if asked and asked.status != "open":
-            await closed(it, asked, lang)
+            await ended(it, button, asked, lang)
         elif fallback is not None:
             await closed(it, fallback, lang)
         else:
@@ -264,6 +278,8 @@ async def cancel(it, button, ask: Ask | None = None):
     lang = replies.language(path, it)
     done = prompts.cancel(path, str(it.id), button)
     if done is not None:
+        if done.why == "expired":
+            return await report_end(it, button, fallback=done)
         return await closed(it, done, lang)
     text, view, fields = render("action_cancelled", lang), None, {}
     if screen := back(it, ask):

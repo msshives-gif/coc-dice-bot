@@ -65,6 +65,22 @@ def playing_campaign(conn: sqlite3.Connection, investigator_id: Optional[int]) -
     return None if r is None else str(r[0])
 
 
+def restore_reason(conn, inv):
+    if repo.count_live(conn, inv.owner_user_id) >= MAX_LIVE_INVESTIGATORS:
+        return Msg("restore_limit", n=MAX_LIVE_INVESTIGATORS)
+    if repo.name_taken(conn, inv.owner_user_id, inv.name, exclude_id=inv.id):
+        return Msg("restore_namesake", name=inv.name)
+
+
+def archive_reason(conn, inv):
+    rows = conn.execute(
+        "SELECT c.name FROM campaign_investigators ci JOIN campaigns c ON c.campaign_id = ci.campaign_id "
+        "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' ORDER BY c.name, c.campaign_id",
+        (inv.id,)).fetchall()
+    if rows:
+        return Msg("in_campaign", name=inv.name, campaigns=", ".join(r[0] for r in rows))
+
+
 def refuse_if_playing(conn: sqlite3.Connection, inv: Investigator) -> None:
     """InvalidState (use the campaign's channel) when ``inv`` plays in an active campaign: for the writers of its
     HP, MP, Sanity and Luck that are not the campaign's own."""
@@ -245,12 +261,8 @@ class Collection:
     # --- lifecycle ---------------------------------------------------------------
     def _ensure_not_in_campaign(self, inv: Investigator) -> None:
         """Investigators playing in a campaign cannot be archived or deleted until they leave."""
-        rows = self.conn.execute(
-            "SELECT c.name FROM campaign_investigators ci JOIN campaigns c ON c.campaign_id = ci.campaign_id "
-            "WHERE ci.investigator_id=? AND ci.status='active' AND c.status='active' ORDER BY c.name, c.campaign_id",
-            (inv.id,)).fetchall()
-        if rows:
-            raise InvalidState(Msg("in_campaign", name=inv.name, campaigns=", ".join(r[0] for r in rows)))
+        if reason := archive_reason(self.conn, inv):
+            raise InvalidState(reason)
 
     def archive(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
         with self.write_attempt(actor_id, investigator_id, expect_rev, include_archived=True) as (inv, tx):
@@ -270,10 +282,8 @@ class Collection:
             if not inv.is_archived:
                 tx.discard()
                 return inv
-            if repo.count_live(self.conn, inv.owner_user_id) >= MAX_LIVE_INVESTIGATORS:
-                raise Conflict(f"You already have {MAX_LIVE_INVESTIGATORS} live investigators.")
-            if repo.name_taken(self.conn, inv.owner_user_id, inv.name, exclude_id=inv.id):
-                raise Conflict(f"Rename your other {inv.name!r} before restoring this one.")
+            if reason := restore_reason(self.conn, inv):
+                raise Conflict(reason)
             # Restore exactly the status it had; never infer "ready" from completeness.
             status = inv.status_before_archive if inv.status_before_archive in (STATUS_DRAFT, STATUS_READY) \
                 else STATUS_DRAFT

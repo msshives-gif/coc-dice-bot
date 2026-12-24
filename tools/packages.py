@@ -135,6 +135,7 @@ INTENDED = {
     "cocbot/skill_names.py": "play/rolls",
     "cocbot/specializations.py": "mechanics",
     "cocbot/ui/__init__.py": "posts",
+    "cocbot/ui/editor.py": "sheet",
     "cocbot/ui/creation_text.py": "creation",
     "cocbot/ui/experience_text.py": "creation",
     "cocbot/ui/keeper_text.py": "campaigns",

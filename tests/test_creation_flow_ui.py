@@ -72,6 +72,8 @@ class CreationFlowUITests(unittest.TestCase):
 
     def click(self, callback, *args):
         it = fake_interaction(ALICE)
+        from tests.fakes import editor_press
+        editor_press(it, callback, self.db)
         self.arun(as_discord(callback, it, *args))
         return it.response.calls[0]
 
@@ -92,7 +94,7 @@ class CreationFlowUITests(unittest.TestCase):
         return kw
 
     def panel(self, inv_id, lang="en", **kw):
-        from apps.discord_bot.sheet.editor_views import render_panel
+        from apps.discord_bot.sheet.editor import render_panel
         return self.build(lambda: render_panel(self.ctx(lang, **kw), inv_id))
 
     def step(self, inv_id, step=None, lang="en", **state):
@@ -138,7 +140,7 @@ class CreationFlowUITests(unittest.TestCase):
     # --- /character create goes into the guided flow ---------------------------------------
     def test_create_pulp_hero_opens_the_archetype_step(self):
         from apps.discord_bot.creation.pulp_creation_views import ArchetypeStepView
-        from apps.discord_bot.sheet.editor_views import EditorView
+        from engine.discord.sheet_editor import EditorView
         kw = self.create("Ada", "pulp")
         view, embed = kw["view"], kw["embed"]
         self.assertIsInstance(view, ArchetypeStepView)                   # not the sheet editor
@@ -154,17 +156,17 @@ class CreationFlowUITests(unittest.TestCase):
         view.pulp_nav._values = ["sheet"]
         _, _, kw = self.click(view.pulp_nav.callback)
         self.assertIsInstance(kw["view"], EditorView)
-        self.assertEqual(kw["view"].inv.name, "Ada")
+        self.assertEqual(self.inv(kw["view"].viewer.character).name, "Ada")
 
 
     def test_standard_7e_investigator_still_lands_on_the_sheet_editor(self):
-        from apps.discord_bot.sheet.editor_views import EditorView
+        from engine.discord.sheet_editor import EditorView
         kw = self.create("Bram", "coc7e")
         self.assertIsInstance(kw["view"], EditorView)
         self.assertIn("Rules: **Call of Cthulhu 7e**", kw["content"])
 
     def test_taking_an_occupation_early_shows_the_save_and_the_missing_step(self):
-        from apps.discord_bot.sheet.editor_views import EditorView
+        from engine.discord.sheet_editor import EditorView
         from cocbot.characters.service import InvestigatorService
 
         iid = self.seven(chars=False)
@@ -202,7 +204,7 @@ class CreationFlowUITests(unittest.TestCase):
 
     def test_resume_commands_reopen_the_named_drafts_first_unfinished_step(self):
         from apps.discord_bot.creation.points_views import preview_screen
-        from apps.discord_bot.sheet.editor_views import EditorView
+        from engine.discord.sheet_editor import EditorView
         from cocbot.characters.service import InvestigatorService
         from cocbot.occupations.service import CreationService
         from engine.text.preferences import set_language
@@ -216,7 +218,7 @@ class CreationFlowUITests(unittest.TestCase):
             view = it.response.calls[0][2]["view"]
             if step == "characteristics":
                 self.assertIsInstance(view, EditorView)
-                self.assertEqual(view.inv.id, iid)
+                self.assertEqual(view.viewer.character, iid)
                 self.assertIn(view.chars2_button, view.children)  # includes Luck
             else:
                 self.assertEqual((view.investigator_id, view.drawn[0]), (iid, step))
@@ -259,7 +261,7 @@ class CreationFlowUITests(unittest.TestCase):
             _, _, reply = self.click(view.roll_button.callback)
             after = self.inv(iid)
             self.assertEqual((after.characteristics, after.luck), (before.characteristics, before.luck))
-            self.assertEqual(reply["view"].confirm, "roll")
+            self.assertEqual(reply["view"].asks["what"], "roll")
             return reply["view"]
 
         seven = self.seven(chars=False, occupation="accountant")
@@ -280,7 +282,7 @@ class CreationFlowUITests(unittest.TestCase):
         ask(hero, self.click(review.fix_buttons[0].callback)[2]["view"])
         points.pulp_nav._values = ["archetype"]
         confirm = ask(hero, self.click(points.pulp_nav.callback)[2]["view"])
-        self.click(confirm.roll_button.callback)
+        self.click(confirm.children[0].callback)
         self.assertIsNotNone(self.inv(hero).luck)
 
     # --- occupation choices save themselves --------------------------------------------------

@@ -3,9 +3,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from tests import test_weapon_selection_ammunition as weapons
-from tests.fakes import check_controls, set_input, source_message
+from tests.fakes import check_controls, checked_edit, set_input, source_message
 from tests.test_keeper_adjust import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE
 
+from cocbot.campaigns.service import CampaignService
 from cocbot.characters import sheet_values
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.sheet_edit import SheetRestService
@@ -80,6 +81,331 @@ class SectionTests(weapons.SheetControlsBase):
         self.assertIn("Remove", text)
         self.assertEqual(question.children[0].style.name, "danger")
         return question
+
+    def test_expired_cancel_claims_the_redraw_before_late_confirm(self):
+        iid = self.inv.create(ALICE, "Fern").id
+        for restart in (False, True):
+            panel = sheets._draw(self.it(), iid, "edit")[1]
+            text, question, _ = self.said(self.press(panel, "Archive"))
+            with patch("engine.table.prompts.time.time", return_value=question.button.until + 1):
+                expired, fresh, kind = self.said(self.answer(question, restart=restart, cancel=True))
+            self.assertEqual(kind, "edit_message")
+            self.assertIn("expired", expired)
+            self.assertIn("Fern", text)
+            self.assertFalse(fresh.archive_button.disabled)
+            self.assertEqual(self.said(self.answer(question, restart=not restart))[1:], (None, "send_message"))
+
+    def moon_draft(self, low):
+        from tests.test_campaign_creation_limits import PULP_FULL, THREE
+        cs = CampaignService(self.reader)
+        cid = cs.create(KEEPER, "Moon").id
+        cs.set_rules(KEEPER, cid, ruleset="pulp", pulp_low_hp=low, pulp_talents=2)
+        iid = self.inv.create(ALICE, "Fern", "pulp", creation_campaign_id=cid).id
+        self.pulp.set_archetype(ALICE, iid, "adventurer", core="DEX")
+        self.pulp.set_creation_talents(ALICE, iid, THREE[:2])
+        self.inv.set_characteristics(ALICE, iid, PULP_FULL)
+        return cs, cid, iid
+
+    def test_finish_rechecks_the_campaign_totals_on_restart(self):
+        cs, cid, iid = self.moon_draft(False)
+        panel = sheets._draw(self.it(), iid, "edit")[1]
+        text, question, _ = self.said(self.press(panel, "Finish"))
+        cs.set_rules(KEEPER, cid, ruleset="pulp", pulp_low_hp=True, pulp_talents=2)
+        message, fresh, _ = self.said(self.answer(question, restart=True))
+        self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
+        self.assertIn("Fern", text)
+        self.assertIn("24", text)
+        self.assertIn("HP 12/12", message)
+        self.assertIn("Moon", message)
+        cs.set_rules(KEEPER, cid, ruleset="pulp", pulp_low_hp=False, pulp_talents=2)
+        again, updated, _ = self.said(self.answer(fresh))
+        self.assertIn("HP 24/24", again)
+        self.assertIn("Starting SAN", again)
+        self.assertNotIn("HP 12 →", again)
+        self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
+        message, current, _ = self.said(self.answer(updated, restart=True))
+        self.assertIn("Screen reopened", message)
+        self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
+        self.answer(current)
+        finished = self.inv.get(ALICE, iid)
+        self.assertEqual((finished.status, finished.hp), ("ready", 24))
+
+    def test_recovered_checked_finish_shows_the_review_that_will_be_saved(self):
+        from datetime import datetime, timezone
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.posts.panels import Ctx
+        from apps.discord_bot.recovery import dead_buttons
+        from cocbot.occupations.service import CreationService
+        from cocbot.specializations import ensure
+        from tests.fakes import on_private_button
+
+        cs, cid, iid = self.moon_draft(True)
+        svc = CreationService(self.reader)
+        svc.set_occupation(ALICE, iid, "pulp_archaeologist")
+        svc.set_pick(ALICE, iid, 7, 0, "astronomy")
+        with self.reader:
+            latin = ensure(self.reader, "language_foreign", "Latin")
+        svc.set_pick(ALICE, iid, 3, 0, latin)
+        svc.allocate(ALICE, iid, "credit_rating", occupation_points=20)
+        ctx = Ctx(self.db, ALICE, GUILD, "en", TABLE)
+        embed, review = render_step(ctx, iid, "review")
+        self.assertIn("12", embed.description)
+        self.assertFalse(review.finish_btn.disabled)
+        first = self.it()
+        self.arun(review.finish_btn.callback(first))
+        confirm = self.said(first)[1]
+        self.assertIn("580", confirm.finish_btn.label)
+        cs.set_rules(KEEPER, cid, ruleset="pulp", pulp_low_hp=False, pulp_talents=2)
+        it = self.it()
+        on_private_button(it, confirm.finish_btn)
+        it.data["custom_id"] = controls.bare(confirm.finish_btn.custom_id)
+        it.message.created_at = datetime.now(timezone.utc)
+        self.arun(dead_buttons.reply(it.client, it))
+        text, fresh, _ = self.said(it)
+        self.assertIn("Review", it.response.calls[-1][2]["embed"].title)
+        self.assertIn("HP 24/24", text)
+        self.assertIn("Moon", text)
+        self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
+        self.arun(fresh.finish_btn.callback(self.it()))
+        finished = self.inv.get(ALICE, iid)
+        self.assertEqual((finished.status, finished.hp), ("ready", 24))
+
+    def test_checked_finish_refreshes_the_campaign_rule(self):
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.posts.panels import Ctx
+        from cocbot.occupations.service import CreationService
+        from tests.test_campaign_creation_limits import FULL
+        cs = CampaignService(self.reader)
+        cid = cs.create(KEEPER, "Moon").id
+        cs.set_rules(KEEPER, cid, skill_cap=80)
+        iid = self.inv.create(ALICE, "Fern", "coc7e", creation_campaign_id=cid).id
+        self.inv.set_characteristics(ALICE, iid, FULL)
+        service = CreationService(self.reader)
+        service.set_occupation(ALICE, iid, "accountant")
+        for i, key in enumerate(("psychology", "charm")):
+            service.set_pick(ALICE, iid, 6, i, key)
+        service.allocate(ALICE, iid, "credit_rating", occupation_points=35)
+        ctx = Ctx(self.db, ALICE, GUILD, "en", TABLE)
+        self.svc.set_money(ALICE, iid, "$64", "Boat")
+        money = "Spending level $10 · cash $64 · assets Boat"
+        embed, initial = render_step(ctx, iid, "review")
+        self.assertIn(money, embed.description)
+        self.assertFalse(initial.finish_btn.disabled)
+        first = self.it()
+        self.arun(initial.finish_btn.callback(first))
+        self.assertIn(money, first.response.calls[-1][2]["embed"].description)
+        review = self.said(first)[1]
+        cs.set_rules(KEEPER, cid, skill_cap=70)
+        it = self.it()
+        self.arun(review.finish_btn.callback(it))
+        self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
+        text, refreshed, _ = self.said(it)
+        self.assertIn("Skill cap 70", text)
+        self.assertIn(money, it.response.calls[-1][2]["embed"].description)
+        self.assertTrue(refreshed.confirm)
+        del refreshed.totals  # a button with no comparable display
+        missing = self.it()
+        self.arun(refreshed.finish_btn.callback(missing))
+        text, current, _ = self.said(missing)
+        self.assertIn("Skill cap 70", text)
+        self.assertNotIn("Values changed", text)
+        self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
+        self.arun(current.finish_btn.callback(self.it()))
+        self.assertEqual(self.inv.get(ALICE, iid).status, "ready")
+        self.assertEqual(sheet_values.load(self.reader, iid).cash, "$64")
+
+    def test_archetype_cancel_restores_its_step(self):
+        from tests.test_campaign_creation_limits import PULP_FULL
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.posts.panels import Ctx
+        iid = self.inv.create(ALICE, "Fern", "pulp").id
+        self.pulp.set_archetype(ALICE, iid, "adventurer", core="DEX")
+        self.inv.set_characteristics(ALICE, iid, dict(PULP_FULL, LUCK=None))
+        ctx = Ctx(self.db, ALICE, GUILD, "en", TABLE)
+        _, arch = render_step(ctx, iid, "archetype")
+        i = self.it()
+        self.arun(arch.roll_button.callback(i))
+        text, question, _ = self.said(i)
+        before = self.inv.get(ALICE, iid)
+        prompt, question, _ = self.said(self.answer(question, restart=True))
+        self.assertIn("DEX 80", prompt)
+        self.assertEqual(self.inv.get(ALICE, iid).rev, before.rev)
+        returned = self.said(self.answer(question, cancel=True, restart=True))[1]
+        self.assertEqual(returned.drawn, arch.drawn)
+        self.assertIn("Fern", text)
+        self.assertFalse(returned.roll_button.disabled)
+
+    def test_hidden_luck_is_independent_of_int_and_portrait(self):
+        cs = CampaignService(self.reader)
+        panel = sheets._draw(self.it(), self.ada_id, "edit")[1]
+        story = sheets._draw(self.it(), self.ada_id, "edit", 2)[1]
+        look = self.opened(story, "Portrait")
+        cs.adjust(KEEPER, self.cid, self.ada_id, {"luck": 49}, confirmed=True)
+        self.send(look, "they", 1)
+        with self.subTest(form="Look"):
+            self.assertEqual(self.inv.get(ALICE, self.ada_id).pronouns, "they")
+        mind = self.opened(panel, "INT-EDU")
+        cs.adjust(KEEPER, self.cid, self.ada_id, {"luck": 48}, confirmed=True)
+        self.send(mind, "71")
+        inv = self.inv.get(ALICE, self.ada_id)
+        self.assertEqual((inv.characteristics["INT"], inv.luck), (71, 48))
+
+    def test_card_explains_unavailable_actions(self):
+        text, card = sheets._draw(self.it(), key="list", listing={"entry": str(self.ada_id)})
+        self.assertIn("Masks", text)
+        self.assertNotIn("Archive it first", text)
+        editor = sheets._draw(self.it(), self.ada_id, "edit")[1]
+        self.assertIn("Leave the campaign", str(editor.card.to_dict()))
+        iid = self.inv.create(ALICE, "Fern").id
+        self.inv.archive(ALICE, iid)
+        available = sheets._draw(self.it(), key="list", listing={"entry": str(iid)})[1]
+        with patch("cocbot.characters.collection.MAX_LIVE_INVESTIGATORS", len(self.inv.list(ALICE))):
+            text, full, _ = self.said(self.press(available, "Restore"))
+            self.assertIn("live investigators", text)
+            self.assertTrue(self.labelled(full, "Restore").disabled)
+        self.inv.create(ALICE, "Fern")
+        text, card = sheets._draw(self.it(), key="list", listing={"entry": str(iid)})
+        self.assertIn("Rename", text)
+        self.assertTrue(self.labelled(card, "Restore").disabled)
+
+    def test_form_replay_is_saved_after_a_restart_or_another_edit(self):
+        other = self.inv.create(ALICE, "Fern")
+        bio = self.opened(sheets._draw(self.it(), other.id, "edit")[1], "Bio")
+        first = self.send(bio, "Juniper")
+        self.assertEqual(self.inv.get(ALICE, other.id).name, "Juniper")
+        replay = self.restore(bio, modal=True, request=first.id)
+        self.assertIn("Saved", self.said(replay)[0])
+        self.assertNotIn("nothing", self.said(replay)[0].lower())
+        self.inv.update_bio(ALICE, other.id, residence="Leeds")
+        duplicate = self.it(modal=True)
+        duplicate.id = first.id
+        self.arun(bio.on_submit(duplicate))
+        self.assertIn("Saved", self.said(duplicate)[0])
+        self.assertEqual(self.inv.get(ALICE, other.id).residence, "Leeds")
+
+        # Submit again after losing the first answer. Discord gives the retry a fresh ID.
+        now = self.inv.update_bio(ALICE, other.id, name="Ash")
+        for retry in (self.restore(bio, modal=True), self.send(bio, "Birch")):
+            self.assertNotEqual(retry.id, first.id)
+            text, current, _ = self.said(retry)
+            self.assertIn("Saved", text)
+            self.assertIn("Ash", current.card.title)
+        self.assertEqual(self.inv.get(ALICE, other.id).rev, now.rev)
+        other_form = self.opened(current, "Bio")
+        self.assertIn("expired", self.said(self.restore(other_form, modal=True))[0])
+
+    def test_unchanged_editor_form_stays_consumed_without_claiming_a_save(self):
+        iid = self.inv.create(ALICE, "Fern").id
+        bio = self.opened(sheets._draw(self.it(), iid, "edit")[1], "Bio")
+        for press in (self.send(bio), self.send(bio, "Ash"), self.restore(bio, modal=True)):
+            self.assertEqual(self.said(press)[0], "Nothing changed on this sheet.")
+        self.assertEqual(self.inv.get(ALICE, iid).name, "Fern")
+
+    def test_retry_reopens_the_current_story_page(self):
+        iid = self.inv.create(ALICE, "Fern").id
+        for index, label in ((1, "Who they are"), (2, "My story")):
+            with self.subTest(label=label):
+                form = self.opened(sheets._draw(self.it(), iid, "edit", index)[1], label)
+                first = self.said(self.send(form, "Green jacket"))[1]
+                self.send(self.opened(first, label), "Blue jacket")
+                for press in (self.send(form), self.restore(form, modal=True)):
+                    text, page, _ = self.said(press)
+                    self.assertIn("Saved.", text)
+                    self.assertEqual(page.index, index)
+                    self.assertIn("Blue jacket", str(page.card.to_dict()))
+
+    def test_sweep_restores_only_the_first_press_on_the_original_question(self):
+        self.svc.set_gear(ALICE, self.ada_id, "Compass")
+        first = self.removal(self.page("gear", 1))
+        with patch("engine.table.prompts.time.time", return_value=first.button.until + 1):
+            other = self.removal(self.page("gear", 1))
+        self.assertEqual(prompts.recall(self.db, first.button).ended, "expired")
+        wrong = self.answer(first, host=other, restart=True)
+        self.assertIsNone(self.said(wrong)[1])
+        expired, page, kind = self.said(self.answer(first, cancel=True))
+        self.assertEqual(kind, "edit_message")
+        self.assertIn("expired", expired)
+        self.assertIn("Compass", page.card.description)
+        late = self.answer(first, restart=True)
+        self.assertEqual(self.said(late)[1:], (None, "send_message"))
+        self.assertTrue(late.response.calls[-1][2]["ephemeral"])
+        self.assertEqual(prompts.recall(self.db, other.button).status, "open")
+
+    def test_archiving_and_restoring_the_list_entry_check_the_displayed_revision(self):
+        iid = self.inv.create(ALICE, "Hazel").id
+
+        def card():
+            return sheets._draw(self.it(), key="list", listing={"entry": str(iid)})[1]
+
+        self.assertTrue(self.labelled(sheets._draw(self.it(), key="list",
+                        listing={"entry": str(self.ada_id)})[1], "Archive").disabled)
+        question = self.said(self.press(card(), "Archive"))[1]
+        self.inv.update_bio(ALICE, iid, birthplace="York")
+        text, fresh, _ = self.said(self.answer(question, restart=True))
+        self.assertIn("out of date", text)
+        self.assertFalse(self.inv.get(ALICE, iid).is_archived)
+        question = self.said(self.press(fresh, "Archive"))[1]
+        archived = self.said(self.answer(question, restart=True))[1]
+        self.assertTrue(self.inv.get(ALICE, iid).is_archived)
+        self.assertFalse(self.labelled(archived, "Delete").disabled)
+        self.inv.restore(ALICE, iid)
+        self.inv.archive(ALICE, iid)
+        text, current, _ = self.said(self.press(archived, "Restore"))
+        self.assertIn("out of date", text)
+        self.assertTrue(self.inv.get(ALICE, iid).is_archived)
+        restored = self.said(self.press(current, "Restore"))[1]
+        self.assertTrue(self.labelled(restored, "Delete").disabled)
+        self.assertFalse(self.inv.get(ALICE, iid).is_archived)
+
+    def test_story_origin_survives_section_restart_and_a_stale_story_form(self):
+        iid = self.inv.create(ALICE, "Hazel").id
+        story = sheets._draw(self.it(), iid, "edit", 2)[1]
+        self.assertIsNone(self.labelled(story, "Talents"))
+        pulp = sheets._draw(self.it(), self.ada_id, "edit", 2)[1]
+        for key in ("Talents", "Treasured possessions"):
+            with self.subTest(entrance=key):
+                rows = self.said(self.press(pulp, key))[1]
+                self.assertIsNotNone(self.labelled(rows, "Back"))
+        gear = self.said(self.press(story, "Gear list"))[1]
+        restored = self.said(self.restore(self.labelled(gear, "Back")))[1]
+        editor = self.said(self.press(restored, "Back"))[1]
+        self.assertIsNotNone(self.labelled(editor, "Gear list"))
+        form = self.opened(editor, "My story")
+        self.svc.set_story(ALICE, iid, "Sailor")
+        text, current, _ = self.said(self.send(form, "Doctor"))
+        self.assertIn("out of date", text)
+        self.assertIn("Sailor", str(current.card.to_dict()))
+        self.assertEqual(sheet_values.load(self.reader, iid).my_story, "Sailor")
+        self.assertIn("My story", text)
+        self.assertIsNone(self.labelled(current, "Review my input"))
+        latest = "I was a sailor. " * 10 + "The killer was Joe."
+        self.svc.set_story(ALICE, iid, latest)
+        fresh = self.opened(current, "My story")
+        self.assertEqual(fresh.text_input.default, latest)
+        saved = self.send(fresh, latest)
+        self.assertEqual(sheet_values.load(self.reader, iid).my_story, latest)
+        self.assertIn("Saved", self.said(self.restore(fresh, modal=True, request=saved.id))[0])
+        unrelated = self.opened(current, "My story")
+        self.inv.update_bio(ALICE, iid, birthplace="Bath")
+        text, _, _ = self.said(self.send(unrelated, "Doctor"))
+        self.assertIn("Nothing was saved", text)
+        self.assertNotIn("Changed fields", text)
+        self.assertEqual(sheet_values.load(self.reader, iid).my_story, latest)
+
+    def test_refused_skill_reopens_blank_after_a_second_change(self):
+        iid = self.inv.create(ALICE, "Fern").id
+        form = self.opened(sheets._draw(self.it(), iid, "edit")[1], "Skill")
+        set_input(form.skill_input, "Listen")
+        set_input(form.value_input, "45")
+        self.inv.set_skill(ALICE, iid, "Listen", 60)
+        text, current, _ = self.said(self.send(form))
+        self.assertIn("Nothing was saved", text)
+        self.assertIsNone(self.labelled(current, "Review my input"))
+        self.inv.set_skill(ALICE, iid, "Listen", 75)
+        fresh = self.opened(current, "Skill")
+        self.assertFalse(fresh.skill_input.default)
+        self.assertFalse(fresh.value_input.default)
+        self.assertEqual(self.inv.get(ALICE, iid).skills["listen"], 75)
 
     def test_duplicate_weapons_use_card_numbers(self):
         for pick in (1, 0):
@@ -367,15 +693,18 @@ class SectionTests(weapons.SheetControlsBase):
         def follow(view, index):
             i = self.it()
             source_message(i, view, index)
+            edits = []
+            i.edit_original_response = checked_edit(edits)
             self.arun(view.children[index].callback(i))
-            return self.said(i)[1]
+            return edits[0]["view"] if edits else self.said(i)[1]
 
         main = follow(card, 0)
         story = follow(main, 2)
         weapons = self.said(self.restore(self.labelled(story, "Weapons")))[1]
         self.assertIsNotNone(self.labelled(weapons, "Armour"))
         back = self.said(self.press(weapons, "Back"))[1]
-        self.assertIsNotNone(self.labelled(back, "Gear list"))
+        self.assertEqual(back.card.title, story.card.title)
+        self.assertIsNotNone(self.labelled(back, "Treasured"))
         editor = follow(card, 1)
         self.assertIsNotNone(editor.story_button)
 
@@ -442,9 +771,9 @@ class SectionTests(weapons.SheetControlsBase):
     def test_shortcuts_keep_the_opening_channel(self):
         from apps.discord_bot.creation.review_views import ReviewFixView
         from apps.discord_bot.posts.panels import Ctx
-        from apps.discord_bot.sheet import sheet_pages
+        from apps.discord_bot.sheet import editor
         ctx = Ctx(self.db, ALICE, GUILD, "en", TABLE)
-        story = sheet_pages.render_story(ctx, self.ada_id, "story")[1]
+        story = editor.render_story(ctx, self.ada_id, "story")[1]
         draft = self.inv.create(ALICE, "New", "pulp")
         review = ReviewFixView(ctx, draft.id, False)
         review.add_fixes([SimpleNamespace(button="Weapons", line="", go=("weapons",))])

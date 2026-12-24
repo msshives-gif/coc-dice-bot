@@ -100,7 +100,8 @@ PICKERS = FAMILIES["pick_screens"]
 # The runner consults event_scope and touches only when a game supplies them; answer_with answers a contest with a
 # kind of answer the game offered (an "answer:<kind>" offer).
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope", "touches",
-              "answer_with", "sheet_entries", "delete_sheet", "offer_channel")
+              "answer_with", "sheet_entries", "sheet_editor", "editor_form", "editor_save", "delete_sheet",
+              "offer_channel")
 
 
 def is_engine_schema(folder: str) -> bool:
@@ -142,7 +143,8 @@ class Commands:
     after_ready: tuple[str, ...] = ()  # async callbacks taking the bot
     posted: str | None = None  # (view, message) after sending controls
     has_open_question: str | None = None  # (view) -> preserve its buttons
-    edit_from_list: str | None = None  # async (interaction, character) for a separate editor
+    editor_return: str | None = None  # redraw an adjacent step after cancelling its question
+    editor_link: str | None = None  # hand-off from an editor to another screen
     quick_answer: bool = False  # Subject and optional value only, using default options.
     # () -> engine/discord/decisions.py::Kind for each kind of stored decision the game moved onto the shared
     # decision post (its screen opt-in is "decisions")
@@ -230,6 +232,9 @@ class Game:
     history_browser: str | None = None  # () -> campaign History feed, host and undo decision
     waiting_host: str | None = None  # (interaction, campaign, character or None, start) -> private card and controls
     sheet_entries: str | None = None
+    sheet_editor: str | None = None
+    editor_form: str | None = None
+    editor_save: str | None = None
     delete_sheet: str | None = None
     sheet_view: str | None = None
     restore_screen: str | None = None
@@ -283,7 +288,8 @@ class Game:
             ("load_content", self.load_content),
             ("help", self.help), *(("reports." + name, getattr(self.reports, name, None))
                                    for name in ("last", "save", "snapshot")),
-            ("commands.edit_from_list", commands.edit_from_list),
+            ("commands.editor_return", commands.editor_return),
+            ("commands.editor_link", commands.editor_link),
             ("commands.groups", commands.groups),
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),
             ("commands.after_ready", commands.after_ready), ("commands.decisions", commands.decisions),
