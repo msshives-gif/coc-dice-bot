@@ -268,9 +268,13 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
             viewer = _viewer(path, request.actor, action.character)
             body = _lines(it, result, viewer, "refusal", lang) or reason(result.why, lang)
         view, fields = None, {}
-        if result.why == "out_of_date" and redraw:
+        if result.why in ("out_of_date", "remove_changed") and redraw:
             screen, view = redraw(it, result)
-            body = "\n".join(filter(None, (body, screen)))
+            if (view is None and screen == render("action_gone", lang)
+                    or getattr(view, "selection_changed", False)):
+                body = screen  # the redraw already explains what changed and how to proceed
+            else:
+                body = "\n".join(filter(None, (body, screen)))
         elif confirm is not None and (screen := confirmation.back(it, ask)):
             # It replaced a screen: that screen comes back with the reason, so no one is left without one.
             body, view, fields = body + "\n" + screen[0], screen[1], screen[2]

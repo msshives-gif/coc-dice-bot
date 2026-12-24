@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import shutil
+import sqlite3
 import tempfile
 import unittest
 
@@ -15,6 +16,27 @@ except ImportError:
 
 
 class ProofTests(unittest.TestCase):
+    def test_answered_removal_requires_its_receipt(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE characters(character_id, revision);
+            CREATE TABLE receipts(request, outcome, created_at, confirmation);
+            CREATE TABLE questions(question_id, kind, status, answer, snapshot, user_id, answered_by);
+            INSERT INTO characters VALUES (1, 2);
+        """)
+        snapshot = dict(asker="section_remove", button="c:remove", terms=dict(
+            do="change", character=1, token="editor_revision", screen=dict(section="gear", row=2),
+            change=dict(kind="remove", character=1, data=dict(section="gear", row=2))))
+        db.execute("INSERT INTO questions VALUES (7,'confirm','answered','123',?,'8','8')", (json.dumps(snapshot),))
+        reader = facts_coc.Reader(db, None, None, {})
+        with self.assertRaisesRegex(ValueError, "removal.*receipt"):
+            reader.check_journal()
+        saved = dict(status="done", confirm_question=7, redraw=["section:gear", "row:0"], tests=[], contests=[],
+                     events=[], made=dict(character=None, rows={}))
+        db.execute("INSERT INTO receipts VALUES ('123',?,42,'c:remove')", (json.dumps(saved),))
+        reader.check_journal()
+
     def test_retired_facts_must_be_unused_even_in_intermediate_rows(self):
         for path, value in (("skill/1", {"improvementMark": 1}),
                             ("participation/1", {"luck": 22}),

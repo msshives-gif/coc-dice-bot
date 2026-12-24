@@ -419,13 +419,13 @@ def _http(status):
     return discord.HTTPException(SimpleNamespace(status=status, reason="refused"), "refused")
 
 
-def _pressing(bot, question=None):
+def _pressing(bot, question=None, index=0):
     """A press on a private message, typed as Discord delivers it."""
     it = kit.message(bot)
     it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
     it.type = discord.InteractionType.component
     if question:
-        source_message(it, question["view"])
+        source_message(it, question["view"], index)
     return it
 
 
@@ -505,7 +505,7 @@ async def ends_with_a_screen(bot):
     (kind, args, data), = again.response.calls
     assert kind == "send_message" and data["ephemeral"] and not data.get("view")
     assert args[0] == "This has expired. Please start again." and _wounds(n)
-    cancel = _pressing(bot)
+    cancel = _pressing(bot, prompt, 1)
     await kit.button(prompt["view"], "Cancel").callback(cancel)
     assert cancel.response.calls[0][0] == "edit_message" and cancel.response.calls[0][2]["view"]
     for label in ("Confirm", "Cancel"):
@@ -513,7 +513,7 @@ async def ends_with_a_screen(bot):
         await kit.button(prompt["view"], label).callback(again)
         assert [c[0] for c in again.response.calls] == ["send_message"], again.response.calls
     prompt = await _remove_prompt(bot, n, "third")
-    refused = _pressing(bot)
+    refused = _pressing(bot, prompt, 1)
     refused.response.edit_message = refused.followup.send = _refused(_http(503))
     await kit.button(prompt["view"], "Cancel").callback(refused)
     kind, args, data = refused.response.calls[-1]
@@ -651,7 +651,7 @@ async def roll_copy(bot):
         await modal.on_submit(it)
         kind, _, data = it.response.calls[0]
         assert kind == "edit_message" and data["content"].startswith("Burn one Fate to use 7?") and data["embed"] is None
-        answer = _pressing(bot)
+        answer = _pressing(bot, data, int(label == "Cancel"))
         await kit.button(data["view"], label).callback(answer)
         kind, _, data = answer.response.calls[0]
         assert kind == "edit_message" and data.get("embed") is not None and not answer.followup.calls, data

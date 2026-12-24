@@ -610,7 +610,9 @@ class Game:
         form, msg = posts.form()
         async def invoke(i):
             for key, val in fields.items():
-                if key.isdecimal():
+                if key.startswith("#") and key[1:].isdecimal():
+                    item = form.children[int(key[1:])].component
+                elif key.isdecimal():
                     item = form.inputs[int(key)]
                     if isinstance(val, tuple):
                         item._values = list(val)
@@ -1652,15 +1654,18 @@ async def story(g, editor):
     page = await g.press(page, "key_select", value="people")
     page = await g.press(page, 2)
     page = await g.form(page, 3, text_input="Once a sailor.")
-    page = await g.form(page, 4, text_input="Rope, lamp and chalk")
+    gear = await g.press(page, 4)
+    gear = await g.form(gear, 0, **{"#0": "Rope, lamp and chalk"})
+    page = await g.press(gear, 4)  # selected or not, the list now has a menu, Add, Edit, Remove, Back
     page = await g.form(page, 5, pronouns_input="they", portrait_input="https://example.org/portrait.png")
     page = await g.form(page, 6, cash_input="$17", assets_input="Boat")
     return await g.press(page, 7)
 
 
 async def weapon(g, page):
-    return await g.form(page, "add_button", name_input="Pocket pistol", skill_input="Handgun",
-                        damage_input="1D8", range_input="10", tail_input="1;2;96;yes;6")
+    add = int(hasattr(screen(page).children[0], "options"))
+    return await g.form(page, add, **{"#0": "Pocket pistol", "#1": "Handgun",
+                                     "#2": "1D8", "#3": "10", "#4": "1;2;96;yes;6"})
 
 
 def variants(family, suffix, desc, fn, *args, langs=(False, True), rules=(False, True)):
@@ -2091,28 +2096,29 @@ async def equipment(g, where, action):
         page = await g.press(await g.press(await g.press(editor, "story_button"), 2), 7)
         if action == "list":
             # the shared picker: Search after its two menus (entries, kinds); the first match's card; Take
-            matches = await g.form(await g.press(page, "list_button"), PICKER_SEARCH, words="knife")
+            matches = await g.form(await g.press(page, 2), PICKER_SEARCH, words="knife")
             card = await g.option(matches, 0)
             await g.press(card, PICKER_TAKE)
         elif action == "reload":
-            page = await g.option(page, "pick", 2)
-            result = await g.press(page, "reload_button")
+            page = await g.option(page, 0, 2)
+            result = await g.press(page, 6)
             if isinstance(screen(result), discord.ui.Modal):
                 result = await g.submit(result, size="18")
-            if not result.has("pick"):
+            if not result.has(6):
                 await g.press(result, 0)
         elif action == "armour":
             for value in ("4", "0", ""):
-                page = await g.form(page, "armour_button", armour_input=value)
+                page = await g.form(page, 3, **{"#0": value})
         elif action == "weapon":
             page = await weapon(g, page)
-            page = await g.option(page, "pick", 4)
-            page = await g.form(page, "edit_button", name_input="Sidearm", tail_input="1;1;98;yes;7")
-            page = await g.option(page, "pick", 4)
-            page = await g.press(page, "reload_button")
-            if not page.has("pick"):
+            page = await g.option(page, 0, 4)
+            page = await g.form(page, 4, **{"#0": "Sidearm", "#4": "1;1;98;yes;7"})
+            page = await g.option(page, 0, 4)
+            page = await g.press(page, 6)
+            if not page.has(6):
                 page = await g.press(page, 0)
-            await g.press(await g.option(page, "pick", 4), "remove_button")
+            remove = await g.press(await g.option(page, 0, 4), 5)
+            await g.press(remove, 0)  # confirm the selected weapon
     await g.pages(public=where=="table")
 
 
@@ -3086,13 +3092,15 @@ async def rest_page(g, editor, stage):
     if stage in ("people","places","scars","tomes","connection","more"):
         return page
     page = await g.press(page, 2)
+    if stage == "gear":
+        return await g.press(page, 4)
     if stage in story_forms or stage == "weapons":
         return page
     page = await g.press(page, 7)
     if stage == "list":
-        return await g.press(page, "list_button")
+        return await g.press(page, 2)
     if stage in ("edit","reload"):
-        return await g.option(page, "pick", 4 if stage=="edit" else 2)
+        return await g.option(page, 0, 4 if stage=="edit" else 2)
     return page
 
 
@@ -3108,8 +3116,9 @@ async def r_editor(g, stage, route):
             key, count, action = story_forms[stage], 1 if stage in ("people","places","scars","tomes") else 2, "story"
         else:
             action = "weapon" if stage in ("edit","add") else stage
-            # The picker's Search is the second press at position 2 (the first opens Story, gear, weapons).
-            key, count = (PICKER_SEARCH, 2) if stage=="list" else (stage+"_button", 1)
+            key, count = (PICKER_SEARCH, 3) if stage == "list" else ({"add": 1, "edit": 4, "armour": 3, "reload": 6}[stage], 1)
+        if stage == "gear":
+            key, count = 0, 1
         post, _, _, _, fields = await pause_sheet(g, equipment, ("table",action), key, count, True)
     live = await g.restart(post)
     if live.has("~Reopen"):
@@ -3173,11 +3182,14 @@ def draft_cuts(method, std):
         yield pool+"-save", "save_button", j
     yield "backstory", "story_button"
     for stage, button in story_forms.items():
-        yield stage, button, 1 if stage in ("people","places","scars","tomes") else 2, True
+        if stage == "gear":
+            yield stage, 0, 1 if std else 2, True
+        else:
+            yield stage, button, 1 if stage in ("people","places","scars","tomes") else 2, True
     yield "connection", "key_select"
     yield "more", 2
     yield "weapons", 7
-    yield "add", "add_button", 1, True
+    yield "add", 0, 2 if std else 3, True
     yield "review", "finish_btn"
     if method in ("roll","point_buy"):
         yield "unspent", "finish_btn", 2

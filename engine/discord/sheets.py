@@ -20,13 +20,12 @@ from engine import launch
 from engine.discord import announcer, replies, screen_tags, sheet_page
 from engine.discord.confirm import Ask
 from engine.discord.post_views import drop_buttons
-from engine.game import PICKERS
 from engine.text import limits
 from engine.discord.interactions import perform
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import actions, audience, contracts
-from engine.table.records import Action, Expect, Need, Outcome, Version, Viewer
+from engine.table import actions, audience, authority, contracts
+from engine.table.records import Action, Expect, Need, Outcome, Viewer
 from engine.text.i18n import Msg, localize, render
 from engine.text.post_text import escape_markdown
 from engine.text.preferences import get_language
@@ -35,10 +34,10 @@ _BATCH = 18  # buttons a page of the list or the editor, with room for the arrow
 # The same opt-in gates the incoming ID and the destination returned by restore_screen.
 SCREENS = {"list": "sheet_list", "page": "sheet_view", "edit": "sheet_edit", "form": "sheet_edit", "rows": "sheet_view"}
 # A tab's own ID names the page it opens, so a press after a restart opens that page ("tab" draws a "page"). A
-# GM's read-only page and its tabs also name the campaign it was opened for (the last group).
-_TAG = re.compile(r"screen:j(list|page|tab|edit|form|rows):([1-9][0-9]{0,19}):(0|[1-9][0-9]{0,18}):"
+# GM's read-only page and its tabs also name the campaign it was opened for. A positional choice ends in .r<revision>.
+_TAG = re.compile(r"screen:j(list|page|tab|edit|form|rows|open|sec):([1-9][0-9]{0,19}):(0|[1-9][0-9]{0,18}):"
                   r"([1-9][0-9]{0,19})\.(0|[1-9][0-9]{0,7})(?:\.(0|[1-9][0-9]{0,18})\.(0|[1-9][0-9]{0,18})"
-                  r"|\.([1-9][0-9]{0,18}))?:[0-9a-f]{1,32}")
+                  r"(?:\.([1-9][0-9]{0,18}))?|\.([1-9][0-9]{0,18}))?(?:\.r([0-9]{1,19}))?:[0-9a-f]{1,32}")
 TAB = "screen:jtab:"
 
 
@@ -55,7 +54,7 @@ class Place(NamedTuple):
         return crc32(f"{self.page}\n{self.section}".encode()) % 10**4
 
 
-def _tag(view, it, key, character, index, place=None, campaign=None):
+def _tag(view, it, key, character, index, place=None, campaign=None, *, opened=None):
     """A section screen carries its place's code instead of an index, its window and the selected row; a GM's page
     the campaign it was opened for, when it fits."""
     if not 0 <= index < 10**8:
@@ -67,9 +66,13 @@ def _tag(view, it, key, character, index, place=None, campaign=None):
         if not (0 <= place.window < 2**63 and 0 <= place.row < 2**63):
             raise ValueError("Section position exceeds the screen hint")
         # The longest IDs give up the selection first, then the window. The section always fits.
-        detail = next(text for text in (f"{it.user.id}.{place.code}.{window}.{row}" for window, row in
-                                        ((place.window, place.row), (place.window, 0), (0, 0)))
-                      if screen_tags.fits("j" + key, it.channel_id, character, text))
+        suffix = f".{campaign}" if campaign is not None else ""
+        if opened is not None:
+            suffix += f".r{opened}"
+        hints = (f"{it.user.id}.{place.code}.{window}.{row}{suffix}" for window, row in
+                 ((place.window, place.row), (place.window, 0), (0, 0)))
+        # Never lose a read-only scope. A hint too long even without the row expires privately.
+        detail = next((text for text in hints if screen_tags.fits("j" + key, it.channel_id, character, text)), "")
     return screen_tags.tag(view, "j" + key, character, detail, ctx=it)
 
 
@@ -136,6 +139,7 @@ class Controls(announcer.View):
         self.user = it.user.id
         self.channel = getattr(it, "channel_id", None)
         self.public = public
+        self.selection_changed = False
         self.message = None
         self.card = None   # a page drawn as a card goes with its controls
 
@@ -211,6 +215,8 @@ def _arrows(view, count, index, key, character, lang, campaign=None):
 
 
 def _forms(state, *, section=False):
+    if state is None:
+        return [f for f in contracts.sheet_forms() if section and f.fields and f.when == "section"]
     phase = "draft" if state.next is not None else "ready"
     allowed = ("always", phase, state.next) + (("section",) if section else ())
     return [form for form in contracts.sheet_forms() if form.fields and form.when in allowed
@@ -275,6 +281,8 @@ def _page(tx, it, viewer, index, lang, public=False):
     state = contracts.creation_state(tx, character) if game.creation_state else None
     listed = []
     for section in page.sections:
+        if section.heading:
+            continue
         listed += [f"**{section.title}**", *(map(_row_line, section.rows) if section.rows else (section.empty,))]
     # What creation still needs is the owner's, on their private page only.
     after = [*state.errors, *state.notes] if state and edits and not public else []
@@ -290,6 +298,12 @@ def _page(tx, it, viewer, index, lang, public=False):
         view.add(localize(section.title, lang),
                  partial(show, character=character, key="rows", place=Place(key, section.key), campaign=campaign,
                          opener=view.user))
+        if section.heading:
+            scope = f".{campaign}" if campaign is not None else ""
+            detail = f"{view.user}.{Place(key, section.key).code}.0.0{scope}"
+            if not screen_tags.fits("jopen", it.channel_id, character, detail):
+                detail = ""  # cannot restore safely without the campaign
+            screen_tags.tag_item(view.children[-1], "jopen", character, detail, ctx=it)
     if edits and state is not None and _uses("sheet_edit") and _forms(state):
         view.add(render("sheets_edit", lang), partial(show, character=character, key="edit"))
     if edits and state is not None and state.next is not None and _uses("confirm") and game.finish_sheet:
@@ -323,81 +337,8 @@ def _find(tx, viewer, code, window, row):
     return found[0] if len(found) == 1 else None
 
 
-def _rows(tx, it, viewer, place, lang):
-    """One section of a page: its rows, a select, Add, and Edit, Remove and actions for the selection. Only the
-    owner gets the forms, the picker and the changes, and only where the game uses their screens."""
-    character = viewer.character
-    game = launch.current()
-    forms = viewer.access == audience.EDIT and _uses("sheet_edit")
-    writes = viewer.access == audience.EDIT and bool(game.make_change) and _uses("confirm")
-    # Read before the rows: a write in between makes the screen stale, never current.
-    revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (character,)).fetchone()
-    pages = _pages(tx, viewer)
-    page = _view_page(tx, viewer, pages.index(place.page))[0] if place.page in pages else None
-    section = next((s for s in page.sections if s.key == place.section), None) if page else None
-    if section is None:
-        return render("action_gone", lang), None
-    rows = section.rows
-    selected = next((row for row in rows if row.id == place.row), None)
-    windows = limits.pages(rows, limits.OPTIONS)
-    count = len(windows)
-    window = limits.page_of(windows, selected) if selected else min(place.window, count - 1)
-    shown = windows[window]
-    here = place._replace(window=window, row=selected.id if selected else 0)
-    move = partial(show, character=character, key="rows", campaign=viewer.campaign, opener=it.user.id)
-    lines = [page.title, f"**{section.title}**"]
-    for row in shown:
-        lines += (_row_line(row, "▸ "), *row.detail) if row is selected else (_row_line(row),)
-    lines += [] if shown else [section.empty]
-    lines.append(f"{window+1}/{count}" if count > 1 else "")
-    lines.append(section.full)
-    lines.insert(0, "" if viewer.access == audience.EDIT else render("sheets_read_only", lang))
-    view = Controls(it)
-    if shown:
-        view.choose(shown, here.row, localize(section.title, lang),
-                    lambda interaction, row: move(interaction, place=here._replace(row=row)))
-    if forms and section.form and section.add:
-        view.add(localize(section.add, lang), partial(edit, character=character, form_key=section.form,
-                                                      place=here._replace(row=0)), disabled=bool(section.full))
-    if viewer.access == audience.EDIT and section.pick and any(map(_uses, PICKERS)):
-        from engine.discord import picker  # the picker is drawn on top of this module
-        view.add(localize(section.pick_label, lang) or render("sheets_pick", lang),
-                 partial(picker.show, character=character, spot=picker.Spot(here._replace(window=0, row=0))),
-                 disabled=bool(section.full))
-    for target, title in section.buttons:
-        greyed = target in section.greyed   # shown, not pressable now; a press that still arrives reaches the game
-        if target.startswith("form:"):
-            if forms:
-                view.add(localize(title, lang), partial(edit, character=character, form_key=target[5:],
-                                                        place=here._replace(row=0)), disabled=greyed)
-        elif writes:
-            act = contracts.Change(target, character, (), "", {"section": section.key})
-            view.add(localize(title, lang), partial(change, change=act, revision=revision, screen=here),
-                     disabled=greyed)
-    if selected and forms:
-        if section.form:
-            view.add(render("sheets_edit", lang), partial(edit, character=character, form_key=section.form,
-                                                          row=selected.id, place=here))
-        for form_key, title in section.edits:
-            view.add(localize(title, lang), partial(edit, character=character, form_key=form_key,
-                                                    row=selected.id, place=here))
-    if selected and writes:
-        for kind, title in (("remove", section.remove),) * bool(section.remove) + selected.actions:
-            act = contracts.Change(kind, character, (), "", {"section": section.key, "row": selected.id})
-            # The number may name something else by now, so the write holds only for what was shown.
-            view.add(localize(title, lang), partial(change, change=act, revision=revision, screen=here),
-                     disabled=kind in selected.greyed)
-    if window:
-        view.add(render("sheets_previous", lang), partial(move, place=here._replace(window=window-1, row=0)))
-    if window + 1 < count:
-        view.add(render("sheets_next", lang), partial(move, place=here._replace(window=window+1, row=0)))
-    view.add(render("sheets_view", lang), partial(show, character=character, place=here, campaign=viewer.campaign,
-                                                  opener=view.user))
-    text = "\n".join(localize(line, lang) for line in lines if line)
-    return text, _tag(view, it, "rows", character, 0, here)
-
-
-def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, public=False, campaign=None, listing=None):
+def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, public=False, campaign=None,
+          opened=None, listing=None):
     """A place names its page by key. To restore a section, pass its (code, window, row). ``public``: the page is
     (or goes) on a post in the channel, which only its owner's page may be; ``campaign``: the one a GM's page was
     opened for. What the presser may do with the sheet is read again here."""
@@ -433,19 +374,22 @@ def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, 
         if character is None:
             return gone
         if key in ("edit", "form"):
+            if not launch.current().creation_state:
+                return gone
             state = contracts.creation_state(tx, character)
             return render("sheets_edit", lang), _editor(tx, it, viewer, index, state, lang)
         if key == "rows":
-            return _rows(tx, it, viewer, place, lang) if place else gone
+            from engine.discord import sections
+            return sections.draw(tx, it, viewer, place, lang, opened) if place else gone
         return _page(tx, it, viewer, index, lang, public)
 
 
-async def show(it, character, *, key="page", index=0, place=None, campaign=None, opener=None):
+async def show(it, character, *, key="page", index=0, place=None, campaign=None, opener=None, opened=None):
     """Show the selected sheet page, section or editor, to someone who may see the sheet (a GM: for ``campaign``)."""
     if character is not None and not await _may_see(it, character, campaign, held=opener == it.user.id,
                                                     answer=lambda it, text: replies.screen(it, text)):
         return None
-    return await replies.screen(it, *_draw(it, character, key, index, place=place, campaign=campaign))
+    return await replies.screen(it, *_draw(it, character, key, index, place=place, campaign=campaign, opened=opened))
 
 
 async def collection(it, *, category=""):
@@ -453,15 +397,21 @@ async def collection(it, *, category=""):
     return await replies.screen(it, *_draw(it, key="list", listing={"category": category}))
 
 
-def _redraw_rows(it, result, *, character, screen=None, restore=None):
+def _redraw_rows(it, result, *, character, screen=None, restore=None, opened=None):
     """After a section write, return to the section. A game's "row:<n>" target selects that row."""
     if "list" in result.redraw:
         return redraw(it, result, character=character, removed=True)
+    if result.why == "remove_changed":
+        # The refusal explains the changed sheet. Require a fresh choice even if the old ID still exists.
+        return _draw(it, character, "rows", place=screen._replace(row=0))
     row = next((int(t[4:]) for t in result.redraw
                 if t.startswith("row:") and t[4:].isdecimal() and t[4:].isascii() and int(t[4:]) < 2**63), None)
+    if result.status in ("done", "replayed") and row is not None:
+        # A new positional target belongs to the committed revision, including on receipt replay.
+        opened = next((int(t[9:]) for t in result.redraw if t.startswith("revision:")), -1 if row else None)
     if restore:
-        return _draw(it, character, "rows", restore=(*restore[:2], restore[2] if row is None else row))
-    return _draw(it, character, "rows", place=screen if row is None else screen._replace(row=row))
+        return _draw(it, character, "rows", restore=(*restore[:2], restore[2] if row is None else row), opened=opened)
+    return _draw(it, character, "rows", place=screen if row is None else screen._replace(row=row), opened=opened)
 
 
 def redraw(it, result, *, character=None, removed=False):
@@ -521,7 +471,8 @@ def _ask(it, terms, *, danger=False, asked=None):
         in_place = any(terms.get(k) is not None for k in ("page", "screen", "listing")) and replies.on_private_screen(it)
     data = (terms.get("change") or {}).get("data")
     section = data.get("section") if isinstance(data, dict) else None
-    return Ask("sheet", terms, danger=danger, in_place=in_place, what=f"{terms['do']}:{section or ''}")
+    name = "section_remove" if terms.get("token") and (terms.get("change") or {}).get("kind") == "remove" else "sheet"
+    return Ask(name, terms, danger=danger, in_place=in_place, what=f"{terms['do']}:{section or ''}")
 
 
 async def finish(it, character, *, confirm=None, index=None, asked=None):
@@ -565,10 +516,6 @@ async def delete(it, character, *, confirm=None, index=None, asked=None, listing
                          ask=_ask(it, data, danger=True, asked=asked))
 
 
-def _expect(character, revision):
-    return Expect((Version("sheet", character, revision),))
-
-
 def register_change(bot, kind):
     """Register a command's input-free sheet change for restart recovery."""
     if kind in ("edit", "start", "copy", "delete", "finish", "start_test", "answer", "answer_p"):
@@ -576,7 +523,7 @@ def register_change(bot, kind):
     bot.sheet_changes.add(kind)
 
 
-async def change(it, change, *, revision=None, confirm=None, screen=None, command=False, asked=None):
+async def change(it, change, *, revision=None, token="", confirm=None, screen=None, command=False, asked=None):
     """Submit all typed fields together. A blank remains a blank for the game.
 
     A change made from a section names its place and returns to it. With a revision, nothing is
@@ -585,23 +532,32 @@ async def change(it, change, *, revision=None, confirm=None, screen=None, comman
     there, the same for a command and for a button on a screen. A command's post is its whole answer;
     a screen's presser also gets the screen back.
     """
+    if token and screen and asked is None:
+        change = replace(change, data=dict(change.data, guild=getattr(it, "guild_id", None)))
     write = partial(contracts.make_change, change=change)
     character = change.target
     if change.kind in ("finish", "delete", "start", "copy"):
         raise ValueError("Reserved sheet action")
-    if change.kind in it.client.sheet_changes and (change.fields or change.data or change.reason or revision is not None):
+    if change.kind in getattr(it.client, "sheet_changes", ()) and (change.fields or change.data or change.reason or revision is not None):
         raise ValueError("A registered change takes only a character")
-    expect = Expect() if revision is None else _expect(character, revision)
+    expect = Expect() if revision is None else Expect.sheet(character, revision, token)
 
     def terms(context):
-        current = Expect() if revision is None else _expect(character, context.sheet.revision)
+        current = Expect() if revision is None else Expect.sheet(
+            character, contracts.screen_revision(context.sheet, token), token)
+        # A section row may now identify a different item. Do not offer new terms for that position.
+        if token and current != expect:
+            if change.kind == "remove" and screen:
+                raise authority.Cancel(Outcome("refused", why="remove_changed"))
+            return None
         return actions.preview_input(context, write, current)
 
-    again = (None if command else partial(_redraw_rows, character=character, screen=screen) if screen
+    again = (None if command else partial(_redraw_rows, character=character, screen=screen, opened=revision) if screen
              else partial(redraw, character=character))
     saved = dict(asdict(change), character=change.target)
     del saved["target"]
     ask = _ask(it, {"do": "change", "character": character, "change": saved, "revision": revision,
+                    **({"token": token} if token else {}),
                     "screen": screen._asdict() if screen else None, "command": command},
                danger=change.kind == "remove", asked=asked)
     return await perform(it, change.action(), write, expect=expect, preview=terms, confirm=confirm, redraw=again,
@@ -624,7 +580,8 @@ class SheetForm(announcer.Modal):
         self.form_key = form.key
         self.screen = place
         keys = tuple(field.key for field in form.fields)
-        values = contracts.read_values(tx, self.character, keys, viewer, "private", "edit")
+        values = contracts.read_values(tx, self.character, keys, viewer, "private", "edit", token=form.token)
+        self.token = form.token
         self.revision = values.revision
         by_row = {(v.key, v.row): v for v in values.items}
         definitions = {item.key: item for item in contracts.value_list()}
@@ -632,8 +589,8 @@ class SheetForm(announcer.Modal):
         for field in form.fields:
             if row is not None and field.row is None:
                 field = replace(field, row=row)  # a section's Edit binds every field to the selected row
-                if (field.key, row) not in by_row:
-                    raise _RowGone(row)
+            if (field.key, field.row) not in by_row:
+                raise _RowGone(row)
             value = by_row[field.key, field.row]
             title = _name(tx, viewer, "value", field.key, lang)
             entry = definitions[field.key].entry
@@ -645,10 +602,18 @@ class SheetForm(announcer.Modal):
             else:
                 hint = field.what_blank_does or (value.blank.text if value.blank else "")
                 control = self.add_text(limits.fit(title, limits.FORM_LABEL, separators=()), value.stored,
-                                        max_length=limits.TEXT_INPUT,
+                                        max_length=min(field.maximum or limits.TEXT_INPUT, limits.TEXT_INPUT),
+                                        required=field.required,
+                                        style=discord.TextStyle.paragraph if field.paragraph else discord.TextStyle.short,
+                                        placeholder=limits.fit(localize(field.placeholder, lang), limits.FORM_HINT,
+                                                               separators=()) or None,
                                         description=limits.fit(localize(hint, lang), limits.FORM_HINT, separators=()) or None)
             self.inputs.append((field, entry, control))
-        _tag(self, it, "rows" if place else "form", self.character, index, place)
+        screen = "sec" if place and form.token else "rows" if place else "form"
+        _tag(self, it, screen, self.character, index, place, opened=self.revision if screen == "sec" else None)
+
+    async def interaction_check(self, interaction):
+        return await _allowed(interaction, self.owner_id, self.channel)
 
     async def on_submit(self, interaction):
         if not await _allowed(interaction, self.owner_id, self.channel):
@@ -667,32 +632,42 @@ class SheetForm(announcer.Modal):
             fields.append(contracts.Edit(field.key, op, raw, field.row))
         if not fields:
             if self.screen:
-                return await show(interaction, self.character, key="rows", place=self.screen)
+                return await show(interaction, self.character, key="rows", place=self.screen, opened=self.revision)
             return await show(interaction, self.character)
-        edits = contracts.Change("edit", self.character, tuple(fields), "", {"form": self.form_key})
-        return await change(interaction, edits, revision=self.revision, screen=self.screen)
+        data = {"form": self.form_key}
+        for field, _, control in self.inputs:
+            if field.original:
+                data[field.key] = control.default or ""
+        edits = contracts.Change("edit", self.character, tuple(fields), "", data)
+        return await change(interaction, edits, revision=self.revision, token=self.token, screen=self.screen)
 
     async def on_error(self, interaction, error):
         await replies.reply_error(interaction, error, interaction.client.db_path)
 
 
-async def edit(it, character, form_key, *, index=0, row=None, place=None):
+async def edit(it, character, form_key, *, index=0, row=None, place=None, expected=None):
     """Open an available form with the stored values of its exact rows, or of the chosen section row."""
     viewer = Viewer(str(it.user.id), character)
     modal = gone = None
     with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
         lang = replies.language(conn, it)
         if _owned(tx, viewer):
-            for form in _forms(contracts.creation_state(tx, character), section=place is not None):
+            viewer = replace(viewer, lang=lang)
+            state = contracts.creation_state(tx, character) if launch.current().creation_state else None
+            for form in _forms(state, section=place is not None):
                 if form.key == form_key:
                     try:
                         modal = SheetForm(tx, it, viewer, form, index, lang, row=row, place=place)
+                        if expected is not None and modal.revision != expected:
+                            gone = render("action_changed", lang)
                     except _RowGone:
                         gone = render("action_gone", lang)
                     break
-    if gone:
-        text, view = _draw(it, character, "rows", place=place._replace(row=0))
-        return await replies.private(it, gone + "\n" + text, view)
+    if gone and place and row:
+        text, view = _draw(it, character, "rows", place=place._replace(row=0), opened=expected)
+        if view is not None and not view.selection_changed:
+            text = "\n".join(filter(None, (gone, text)))
+        return await replies.private(it, text, view)
     if modal is None:
         return await replies.private(it, render("action_gone", lang))
     return await it.response.send_modal(modal)

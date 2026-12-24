@@ -22,8 +22,6 @@ def _sheet(ctx, screen, iid, detail):
         return None, None
     if screen in ("backstory", "story"):
         return sheet_pages.render_story(ctx, iid, screen)
-    if screen == "weapons":
-        return sheet_pages.render_weapons(ctx, iid, int(detail) if detail.isdecimal() else None)
     if screen == "options":
         from apps.discord_bot.creation.pulp_options import render_options
         return render_options(ctx, iid)
@@ -83,12 +81,22 @@ def recover(db, interaction, parts, lang):
                 # Older range buttons have the host's random suffix, with no range. Reopen its first page.
                 embed, view = console(ctx, cid, iid)
             code = "screen_console"
-        elif screen == "catalogue":
+        elif screen in ("catalogue", "weapons"):
             # The weapons list drawn before the shared picker (plan 2.2, exception 1): the picker at its start.
             from apps.discord_bot.sheet.weapon_list_views import legacy
             with service(ctx) as svc:
                 if svc.get(ctx.owner_id, iid).is_archived:
                     return render("screen_restore", lang, id=iid), {}
+            if screen == "weapons":
+                # Old buttons, menu and forms reopen the saved selection. Never repeat a write.
+                from engine.discord import sheets
+                if detail and (not detail.isdecimal() or len(detail) > 19 or int(detail) >= 2**63):
+                    return render("screen_gone", lang), {}
+                place = sheets.Place("story", "weapons", row=int(detail or 0))
+                text, view = sheets._draw(interaction, iid, "rows", place=place)
+                if not view:
+                    return text, {}
+                return render("screen_edit", lang, id=iid), {"view": view, "embed": view.card}
             text, view = legacy(interaction, iid)
             return (render("screen_edit", lang, id=iid) + "\n" + text, {"view": view}) if view else (text, {})
         else:

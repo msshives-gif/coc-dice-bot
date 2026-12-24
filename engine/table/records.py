@@ -66,6 +66,13 @@ class Offer:
 
 @dataclass(frozen=True)
 class Expect:
+    @classmethod
+    def sheet(cls, character, revision, token=""):
+        """A screen may watch a named value instead of the whole character revision."""
+        if type(revision) is not int:
+            raise ValueError("Missing sheet revision")
+        return cls(values={token: revision}) if token else cls((Version("sheet", character, revision),))
+
     versions: tuple[Version, ...] = ()
     values: dict[str, Scalar] = field(default_factory=dict)
     until: int | None = None

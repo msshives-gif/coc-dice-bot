@@ -588,9 +588,10 @@ class ReviewFixView(ReviewStepView):
             from apps.discord_bot.sheet.sheet_pages import open_story
             await open_story(interaction, self.ctx, self.investigator_id, where[1])
         elif kind == "weapons":
-            from apps.discord_bot.sheet.sheet_pages import render_weapons
-            embed, view = render_weapons(self.ctx, self.investigator_id)
-            await interaction.response.edit_message(content=None, embed=embed, view=view)
+            from engine.discord import sheets
+            if not await sheets._allowed(interaction, self.ctx.owner_id, self.ctx.channel_id):
+                return
+            await sheets.show(interaction, self.investigator_id, key="rows", place=sheets.Place("story", "weapons"))
         elif kind == "choice":
             from apps.discord_bot.creation.pulp_talent_choice import TalentChoiceView, prompt_text
             await interaction.response.defer()            # this message stays the one the answer redraws

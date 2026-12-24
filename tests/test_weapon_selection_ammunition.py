@@ -146,10 +146,7 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.38 revolver'"), [("0",)])
 
 
-class WeaponListRepairTests(rs.KeeperAdjustBase):
-    """The fix run of update 12 (the reviews' findings): each weapon list's page fits Discord, its help, its search,
-    its ways back, where and when the weapon question is pressed, and the weapons page's Add to sheet."""
-
+class SheetControlsBase(rs.KeeperAdjustBase):
     def setUp(self):
         super().setUp()
         from apps.discord_bot.sheet import weapon_list_views  # noqa: F401  (registers the weapons page's host)
@@ -183,6 +180,11 @@ class WeaponListRepairTests(rs.KeeperAdjustBase):
     @staticmethod
     def labelled(view, *words):
         return next((b for b in view.children if any(w in (getattr(b, "label", None) or "") for w in words)), None)
+
+
+class WeaponListRepairTests(SheetControlsBase):
+    """The fix run of update 12 (the reviews' findings): each weapon list's page fits Discord, its help, its search,
+    its ways back, where and when the weapon question is pressed, and the weapons page's Add to sheet."""
 
     def question(self):
         play.feed(1, 4)
@@ -359,14 +361,69 @@ class WeaponListRepairTests(rs.KeeperAdjustBase):
         self.assertIn("Nothing matches “...”", text)
         self.assertFalse(any(o.value.startswith("e:") for b in view.children for o in getattr(b, "options", ())))
 
+    def test_section_forms_refuse_an_intervening_editor_write(self):
+        from engine.discord import sheets
+        from tests.fakes import set_input
+        from cocbot.characters.sheet_edit import SheetRestService
+        from cocbot.pulp.service import PulpService
+        with self.conn() as tx:
+            svc = SheetRestService(tx)
+            gun = svc.add_weapon(ALICE, self.ada_id, name="Oak", skill="Brawl")
+            svc.set_gear(ALICE, self.ada_id, "Rope\nMap")
+            svc.set_backstory(ALICE, self.ada_id, {"possessions": "Letter"})
+            PulpService(tx).add_talent(ALICE, self.ada_id, "gadget", "pulp", "award")
+        opened = []
+        for key, row in (("weapons", gun.id), ("gear", 2), ("possessions", 1), ("talents", 1)):
+            with self.subTest(key):
+                place = sheets.Place("story", key, row=row)
+                _, view = sheets._draw(self.it(), self.ada_id, "rows", place=place)
+                i = self.it()
+                edit = self.labelled(view, "Edit")
+                self.assertFalse(edit.disabled)
+                self.arun(edit.callback(i))
+                form = i.response.calls[0][1][0]
+                set_input(form.children[0].component, "Changed")
+                opened.append((key, form))
+        with self.conn() as tx:
+            svc = SheetRestService(tx)
+            svc.set_gear(ALICE, self.ada_id, "Map\nRope")
+        for key, form in opened:
+            with self.subTest(key):
+                submit = self.it(modal=True)
+                self.arun(form.on_submit(submit))
+                self.assertIn("changed", self.said(submit)[0].lower())
+                self.assertFalse(self.q("SELECT request FROM receipts WHERE request=?", str(submit.id)))
+
+    def test_keeper_sections_stay_read_only_after_restart(self):
+        from engine.discord import controls, sheet_open, sheets
+        from cocbot.characters.sheet_edit import SheetRestService
+        from cocbot.pulp.service import PulpService
+        with self.conn() as tx:
+            svc = SheetRestService(tx)
+            svc.add_weapon(ALICE, self.ada_id, name="Oak", skill="Brawl")
+            svc.set_gear(ALICE, self.ada_id, "Rope")
+            svc.set_backstory(ALICE, self.ada_id, {"possessions": "Letter"})
+            PulpService(tx).add_talent(ALICE, self.ada_id, "gadget", "pulp", "award")
+        for key in ("weapons", "gear", "possessions", "talents"):
+            with self.subTest(key):
+                i = self.it(KEEPER)
+                _, view = sheets._draw(i, self.ada_id, "rows", place=sheets.Place("story", key), campaign=self.cid)
+                menu = view.children[0]
+                i.data = {"component_type": 3, "values": [menu.options[0].value]}
+                self.arun(sheet_open.restore(i, controls.bare(menu.custom_id)))
+                _, recovered, _ = self.said(i)
+                for page in (view, recovered):
+                    self.assertEqual([b.label for b in page.children if hasattr(b, "label")], ["View sheet"])
+                self.assertTrue(recovered.children[0].options[0].default)
+
     def test_type_it_keeps_the_channel_of_the_list(self):
         from tests.fakes import set_input
         _, listing = self.sheet()
         i = self.it()
         self.arun(self.labelled(listing, "Type it").callback(i))
         form = i.response.calls[0][1][0]
-        for field, value in ((form.name_input, "Oak"), (form.skill_input, "Brawl"), (form.damage_input, "1D6")):
-            set_input(field, value)
+        for label, value in zip(form.children, ("Oak", "Brawl", "1D6")):
+            set_input(label.component, value)
         wrong = self.it(channel=play.LOUNGE, modal=True)
         self.assertFalse(self.arun(form.interaction_check(wrong)))
         self.assertIn("original channel", self.said(wrong)[0])

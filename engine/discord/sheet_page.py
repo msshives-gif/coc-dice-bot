@@ -56,7 +56,7 @@ def checked(page):
     pairs = [pair for s in page.sections for pair in (*s.edits, *s.buttons)]
     texts = (*content, *page.pages,
              *(t for s in page.sections for t in (s.key, s.title, s.empty, s.add, s.remove, s.pick, s.pick_label,
-                                                  s.full)),
+                                                  s.full, s.heading, s.intro, s.footer, s.blocked, s.host, s.token)),
              *(t for row in rows for t in (row.label, row.line, row.brief, *row.detail)),
              *(t for row in rows for pair in row.actions for t in pair), *(t for pair in pairs for t in pair))
     if (not _text(texts)
@@ -68,6 +68,11 @@ def checked(page):
                        and all(len(pair) == 2 for pair in row.actions)
                        for row in rows)):
         raise TypeError("sheet_view must return a Page of text")
+    for section in page.sections:
+        if (section.pick and section.host or section.token and type(section.revision) is not int
+                or len({row.id for row in section.rows}) != len(section.rows)
+                or any(not _text((key, title)) or type(selected) is not bool for key, title, selected in section.links)):
+            raise TypeError("Invalid section destination, revision or row identity")
     # Tabs name the pages, every one once, in order, with room left on the message for the page's other buttons;
     # a card takes one of the tones.
     if (not all(isinstance(tab, contracts.Tab) and _text((tab.key, tab.label, tab.emoji)) for tab in page.tabs)
@@ -107,22 +112,28 @@ def _fitted(text, limit):
     return shown, shown != text
 
 
-def card(page, lines, *, public=False) -> discord.Embed:
-    """The page as a card, with ``lines`` as its text. What does not fit (the title, footer or text past Discord's
-    sizes, or together past the card's total; a field too long; fields past the card's room) is left out, and then
-    the page's ``more`` note takes the last place, its room kept from the start."""
+def layout(page):
+    """Reserve the same space for pagination and rendering, including a possible overflow note."""
     title, cut_title = _fitted(page.title, limits.TITLE)
     footer, cut_footer = _fitted(page.footer, limits.FOOTER)
     note = ()
     if page.more:
         note = tuple(_fitted(text if text.strip() else EMPTY, limit)[0]
                      for text, limit in zip(page.more, (limits.FIELD_NAME, limits.FIELD_VALUE)))
-    embed = discord.Embed(title=title or None, description="\n".join(lines), color=COLOURS.get(page.tone, PLAIN))
-    embed.set_footer(text=footer)
     omitted = cut_title or cut_footer
     room = min(limits.DESCRIPTION, limits.EMBED_TOTAL - len(title) - len(footer) - sum(map(len, note)))
+    return title, footer, note, omitted, max(room, 0)
+
+
+def card(page, lines, *, public=False) -> discord.Embed:
+    """The page as a card, with ``lines`` as its text. What does not fit (the title, footer or text past Discord's
+    sizes, or together past the card's total; a field too long; fields past the card's room) is left out, and then
+    the page's ``more`` note takes the last place, its room kept from the start."""
+    title, footer, note, omitted, room = layout(page)
+    embed = discord.Embed(title=title or None, description="\n".join(lines), color=COLOURS.get(page.tone, PLAIN))
+    embed.set_footer(text=footer)
     if len(embed.description) > room:
-        embed.description = limits.fit(embed.description, max(room, 0), mark="")   # the note says the rest
+        embed.description = limits.fit(embed.description, room, mark="")   # the note says the rest
         omitted = True
     for name, value in page.fields:
         name, value = (name if name.strip() else EMPTY), (value if value.strip() else EMPTY)   # never blank

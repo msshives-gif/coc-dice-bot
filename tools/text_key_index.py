@@ -49,6 +49,7 @@ WHAT: dict[str, str] = {
     "alloc": "creation: the skill-point allocation screen",
     "am": "Pulp Amnesia: talents suspended, their return",
     "arr": "creation: rearranging rolled characteristics",
+    "section": "investigator sections, gear list and talent choices",
     "b1": "sheet editor: backstory boxes (`b1_box_*`), gear, buttons",
     "b14d": "weapons list: price lines by era and book",
     "b14l": "Luck on CON and recovery rolls; undoing a psychic cost's failed CON",

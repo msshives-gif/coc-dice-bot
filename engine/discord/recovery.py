@@ -261,6 +261,8 @@ register(rolls.FORM, "roll_form", _roll_form, (discord.InteractionType.modal_sub
 register("screen:jpick:", "picker", picker.restore)
 for _key, _screen in sheets.SCREENS.items():
     register(f"screen:j{_key}:", _screen, sheet_open.restore)
+register("screen:jsec:", "sheet_view", sheet_open.restore)
+register("screen:jopen:", "sheet_view", sheet_open.restore, (discord.InteractionType.component,))
 register(sheets.TAB, "sheet_view", sheet_open.restore, (discord.InteractionType.component,))  # a page's tab
 register("c:", "confirm", _decision, (discord.InteractionType.component,))
 register("x:", "confirm", _decision, (discord.InteractionType.component,))

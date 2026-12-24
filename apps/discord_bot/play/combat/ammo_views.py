@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import dataclasses
 from functools import partial
-from typing import Optional
+from typing import NamedTuple, Optional
 
-from engine.discord import announcer, replies
+from engine.discord import announcer, replies, sheets
 import discord
 
 from engine.errors import CharacterError, InvalidState, StaleScreen
@@ -20,7 +20,7 @@ from cocbot.combat_ammo import EmptyGun, ShortGun
 from cocbot import combat as C, combat_ammo as A
 from cocbot.characters import sheet_edit, sheet_values
 from engine.storage.one_tx import one_tx
-from engine.discord.screen_tags import tag, tag_form
+from engine.discord.screen_tags import tag_form
 from engine.table import audience
 
 WINDOW = 10 * 60                # the refusal's and the question's buttons stay this long
@@ -44,6 +44,12 @@ async def empty_reply(db_path: str, interaction, e: Exception, lang: str, *, pla
     return True
 
 
+class SheetReload(NamedTuple):
+    place: sheets.Place
+    revision: int
+    channel: int
+
+
 class ReloadView(announcer.View):
     """Reload one sheet weapon, rechecking the presser and weapon at each step."""
 
@@ -53,6 +59,7 @@ class ReloadView(announcer.View):
         self.uses = uses
         self.sheet = sheet
         self.offered = None
+        self.ammunition = None
         self.db_path, self.owner, self.investigator_id, self.weapon_id, self.name, self.lang = \
             db_path, str(owner), int(investigator_id), int(weapon_id), name, lang
         self.player, self.campaign_id = player, campaign_id       # a Keeper's Reload
@@ -62,12 +69,14 @@ class ReloadView(announcer.View):
         self.add_item(self.reload_button)
 
     async def interaction_check(self, interaction) -> bool:
+        if self.sheet:
+            return await sheets._allowed(interaction, int(self.owner), self.sheet.channel)
         return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.owner), self.db_path)
 
     def _step(self, presser, capacity, count):
         """Return (message, next view), or None to ask for size. No writes until the last step."""
         from apps.discord_bot.play.combat.weapon_pick_views import acting_for
-        rev = self.sheet.rev if self.sheet else None
+        rev = self.sheet.revision if self.sheet else None
         with get_conn(self.db_path) as conn, one_tx(conn) as tx:
             actor = acting_for(tx, presser, self.investigator_id)
             svc = sheet_edit.SheetRestService(tx)
@@ -77,7 +86,23 @@ class ReloadView(announcer.View):
             if live is None:
                 raise InvalidState(Msg("b1_weapon_gone"))
             size = A.reload_size(live)
-            if live.name != self.name or (capacity is not None and size is not None):
+            if live.name != self.name:
+                raise InvalidState(Msg("fx17b3_changed"))
+            if self.sheet:
+                current = (live.ammo, size)
+                if self.ammunition is not None and current != self.ammunition:
+                    # Never rebind a live button to new numbers. A missing size or a one-step
+                    # refill goes back to the sheet, where the player can start again.
+                    if A.reload_mode(tx, live) == "refill" or size is None and capacity is None:
+                        return render("action_changed", self.lang), None
+                    fresh = ReloadView(self.db_path, self.owner, self.investigator_id, live.id, live.name,
+                                       self.lang, sheet=self.sheet)
+                    fresh.ammunition = current
+                    proposed = None if size is not None else capacity
+                    text, view = fresh._offer(tx, live, proposed, size or sheet_edit.clean_capacity(proposed))
+                    return render("action_changed", self.lang) + "\n" + text, view
+                self.ammunition = current
+            if capacity is not None and size is not None:
                 raise InvalidState(Msg("fx17b3_changed"))
             if size is None:
                 self.uses = C.family(tx, live.skill_key) not in (C.FIREARM, C.BOW)
@@ -89,16 +114,22 @@ class ReloadView(announcer.View):
                 if not size:
                     raise InvalidState(Msg("b15a_size_needed"))
             mode = A.reload_mode(tx, live)
-            before = C.plain_ammo(live.ammo)
             identity = (live.skill_key, size, mode)
             if count is None and mode != "refill":
-                self.offered = identity
-                self._choices(capacity, mode == "loose" and before is not None, before is not None and before >= size)
-                return render("fx17b3_ask", self.lang, weapon=live.name, n=live.ammo or "—", size=size), self
+                return self._offer(tx, live, capacity, size)
             if count is not None and identity != self.offered:
                 raise InvalidState(Msg("fx17b3_changed"))
             svc.reload_weapon(actor, self.investigator_id, live.id, capacity, expect_rev=rev, add=count or None)
             return render("con1d_penalty" if count == 1 else "kp_applied", self.lang), None
+
+    def _offer(self, tx, live, capacity, size):
+        if not size:
+            raise InvalidState(Msg("b15a_size_needed"))
+        before = C.plain_ammo(live.ammo)
+        mode = A.reload_mode(tx, live)
+        self.offered = (live.skill_key, size, mode)
+        self._choices(capacity, mode == "loose" and before is not None, before is not None and before >= size)
+        return render("fx17b3_ask", self.lang, weapon=live.name, n=live.ammo or "—", size=size), self
 
     def _choices(self, capacity, loose: bool, full: bool) -> None:
         self.clear_items()
@@ -113,12 +144,12 @@ class ReloadView(announcer.View):
             back = discord.ui.Button(label=label("b1_btn_back", self.lang, 80))
             back.callback = self._back
             self.add_item(back)
-            tag(self, "weapons", self.investigator_id, ctx=self.sheet.ctx)
 
     async def _back(self, interaction):
+        if not await self.interaction_check(interaction):
+            return
         self.stop()
-        embed, view = self.sheet.redraw()
-        await interaction.response.edit_message(content=None, embed=embed, view=view)
+        await sheets.show(interaction, self.investigator_id, key="rows", place=self.sheet.place)
 
     async def ask(self, interaction, *, capacity=None, count=None) -> None:
         if not await self.interaction_check(interaction):
@@ -128,9 +159,10 @@ class ReloadView(announcer.View):
             return
         try:
             result = self._step(interaction.user.id, capacity, count)
-        except StaleScreen as error:
+        except StaleScreen:
             self.stop()
-            await self.sheet.on_error(interaction, error, None)
+            _, view = sheets._draw(interaction, self.investigator_id, "rows", place=self.sheet.place)
+            await replies.screen(interaction, render("action_changed", self.lang), view)
             return
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
@@ -139,12 +171,15 @@ class ReloadView(announcer.View):
             await interaction.response.send_modal(SizeModal(self))
             return
         text, view = result
+        if view and self.sheet:
+            if view is not self:
+                self.stop()
+            sheets._tag(view, interaction, "sec", self.investigator_id, 0, self.sheet.place)
         if view is None:
             self.stop()
             if self.sheet:
-                embed, view = self.sheet.redraw()
-                embed.set_author(name=text)
-                await interaction.response.edit_message(content=None, embed=embed, view=view)
+                _, view = sheets._draw(interaction, self.investigator_id, "rows", place=self.sheet.place)
+                await replies.screen(interaction, text, view)
                 return
         if getattr(interaction, "message", None) is not None or self.sheet:
             await interaction.response.edit_message(content=text, view=view)
@@ -160,7 +195,7 @@ class SizeModal(announcer.Modal):
                                      45, weapon=parent.name[:30]))
         self.parent = parent
         if parent.sheet:
-            tag_form(self, parent.sheet)
+            tag_form(self, parent)
         field = "fx18p_size" if parent.uses else "b15a_size_field"
         self.size = self.add_text(label(field, parent.lang, 45), required=True, max_length=3,
                                   placeholder=label("b15a_size_ph", parent.lang, 100))

@@ -1,4 +1,4 @@
-"""Explicit hero selection locks the chosen and displaced sheets together."""
+"""Selection, deletion and the private replies to journal changes on an investigator."""
 from cocbot.characters.collection import GLOBAL_SCOPE, guild_scope
 from cocbot.characters.service import InvestigatorService
 from cocbot.db import repo_investigators as repo
@@ -24,11 +24,22 @@ def delete_sheet(call):
 
 
 def tell(tx, result, viewer, place):
-    """Only the private deletion result uses the shared sheet writer."""
-    if not isinstance(result, Outcome) or result.status != "done" or place != "private":
+    """Private results from the list and the sheet's sections."""
+    if not isinstance(result, Outcome):
         return ()
-    return tuple(line.text for line in result.say if line.audience == place
-                 and isinstance(line.text, Msg) and line.text.code == "delete_done")
+    if place == "refusal" and result.why in ("section_blank", "section_skill"):
+        return (Msg(result.why),)
+    if place != "private" or result.status not in ("done", "replayed"):
+        return ()  # the game's existing sheet outbox announces changes
+    if not any(tag.startswith("section:") for tag in result.redraw):
+        return tuple(line.text for line in result.say if line.audience == place
+                     and isinstance(line.text, Msg) and line.text.code == "delete_done")
+    lines = [Msg("action_saved")]
+    if "cleared" in result.redraw or "lost" in result.redraw:
+        lines.append(Msg("cs_p_key_emptied", box=Msg("b1_box_possessions")))
+    if "lost" in result.redraw:
+        lines.append(Msg("cs_p_key_lost_play"))
+    return tuple(lines)
 
 
 def event_scope(tx, request):

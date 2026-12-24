@@ -15,7 +15,7 @@ async def weapons_page(g):
 
 
 async def catalogue(g):
-    return await g.press(await weapons_page(g), "list_button")
+    return await g.press(await weapons_page(g), 2)
 
 
 async def second_page(g):
@@ -72,7 +72,7 @@ async def five(g, reach, key, value=None, owner="hero"):
     result = await g.press(posts, key, who=owner, value=chosen)
     await g.click(saved, key, owner, chosen)
     if key == "~Type it":
-        await g.submit(result, owner, name_input="Oak", skill_input="Brawl", damage_input="1D6")
+        await g.submit(result, owner, **{"#0": "Oak", "#1": "Brawl", "#2": "1D6"})
     expiring = await reach(g)
     await g.dead(expiring, key, owner, False, value=value(expiring) if value else None)
     fresh = await reach(g)
@@ -156,7 +156,7 @@ async def changed(g):
     nothing and draws the card again; pressed again, it adds the weapon."""
     shown = await card(g)
     other = await weapons_page(g)
-    await g.form(other, "add_button", name_input="Cane", skill_input="Brawl", damage_input="1D6+DB")
+    await g.form(other, 1, **{"#0": "Cane", "#1": "Brawl", "#2": "1D6+DB"})
     again = await g.press(shown, "~Add to sheet")
     await g.press(again, "~Add to sheet")
 
@@ -222,3 +222,187 @@ def register(add):
     add("modern-miss", modern_miss)
     add("modern-miss.zh", modern_miss, zh=True)
     add("bilingual.pages", bilingual, zh=True)
+
+    add("sections.deadline", removal_deadline)
+    for section in ROWS:
+        add("sections." + section + ".open", five, story, "~" + section)
+        add("sections." + section + ".keeper", gm_section, section)
+        for button in ("Confirm", "Cancel"):
+            add("sections." + section + "." + button, row_control, section, "~" + button)
+        add("sections." + section + ".stale", stale, section)
+        for action in ("Add", "Edit", "Remove", "select", "View sheet", "Back"):
+            key = 0 if action == "select" else "~" + action
+            add("sections." + section + "." + action.replace(" ", "-"), row_control, section, key)
+        for action in ("Add", "Edit"):
+            add("sections." + section + "." + action + "-form", row_form, section, action)
+    for action in ("Armour", "Reload", "Pick from list"):
+        add("sections.weapons." + action.split()[0], row_control, "Weapons", "~" + action)
+    add("sections.weapons.armour-form", row_form, "Weapons", "Armour")
+    add("sections.gear.pages", many_rows)
+    for key in ("Full", "+1", "+2", "Back"):
+        add("sections.reload." + key.replace("+", "plus"), reload_offer, "~" + key)
+    add("sections.reload.size", reload_size)
+    for shape in ("blank", "selected", "menu", "form"):
+        add("sections.legacy." + shape, old_weapon, shape)
+
+
+ROWS = {"Weapons": "Club", "Gear": "Rope", "Treasured": "Letter", "Talents": "Gadget"}
+
+
+async def story(g):
+    return await g.press(await g.cmd("character view", g.name["hero"], False), 2)
+
+
+async def seed_rows(g, section):
+    if section == "Talents":
+        g.talent("gadget")
+    elif section in ("Gear", "Treasured"):
+        await g.form(await g.press(await story(g), "~" + section), "~Add", **{"#0": ROWS[section]})
+
+
+async def selected(g, section):
+    page = await g.press(await story(g), "~" + section)
+    which = next((i for i, o in enumerate(page.get(0)[2].options) if ROWS[section] in o.label), 0)
+    return await g.option(page, 0, which)
+
+
+async def removal_deadline(g):
+    """Leave each question unswept past its stored deadline. Try each button first, then the other."""
+    await seed_rows(g, "Gear")
+    for first, second in (("~Confirm", "~Cancel"), ("~Cancel", "~Confirm")):
+        question = await g.press(await selected(g, "Gear"), "~Remove")
+        other = question.get(second)
+        await g.click(question.get(first), first, "hero", elapsed=1801)
+        await g.click(other, second, "hero")
+
+
+async def row_control(g, section, key):
+    """The section control on live, wrong-user, wrong-channel, spent, expired and restarted copies."""
+    await seed_rows(g, section)
+
+    async def reach(g):
+        if key == "~Confirm":
+            # Draw the next copy with a row even after the first removal.
+            page = await g.press(await story(g), "~" + section)
+            if not any(ROWS[section] in o.label for o in getattr(page.get(0)[2], "options", ())):
+                if section == "Weapons":
+                    await g.form(page, "~Add", **{"#0": "Club", "#1": "Brawl"})
+                else:
+                    await seed_rows(g, section)
+        page = await selected(g, section)
+        return await g.press(page, "~Remove") if key in ("~Confirm", "~Cancel") else page
+
+    await five(g, reach, key, (lambda posts: posts.get(0)[2].options[0].value) if key == 0 else None)
+
+
+def inputs(section, action):
+    if action == "Armour":
+        return {"#0": "3"}
+    if section == "Weapons":
+        return {"#0": "Cane", "#1": "Brawl"}
+    if section == "Talents" and action == "Add":
+        return {"#0": "keen_vision"}
+    return {"#0": "Compass"}
+
+
+async def row_form(g, section, action):
+    """Submit the same bound or unbound form from every context, including two submissions."""
+    await seed_rows(g, section)
+
+    async def opened():
+        return await g.press(await selected(g, section), "~" + action)
+
+    fields = inputs(section, action)
+    form = await opened()
+    await g.submit(form, "peer", **fields)
+    await elsewhere(g, lambda: g.submit(form, **fields))
+    await g.submit(form, **fields)
+    await g.submit(form, **fields)
+    await g.dead(await opened(), "form", "hero", False, fields=fields)
+    fresh = await opened()
+    await g.restart()
+    await g.dead(fresh, "form", "hero", True, fields=fields)
+
+
+async def stale(g, section):
+    """A second form saves a different field after Edit opens. The late submission must not overwrite it."""
+    await seed_rows(g, section)
+    form = await g.press(await selected(g, section), "~Edit")
+    await g.form(await weapons_page(g), "~Armour", **{"#0": "2"})
+    await g.submit(form, **inputs(section, "Edit"))
+
+
+async def gm_section(g, section):
+    """Select on the Keeper's copy before and after restart. It has no writers."""
+    await seed_rows(g, section)
+    who = g.r.K
+    page = await g.press(await g.keep("sheet", g.name["hero"]), 2, who)
+    section_page = await g.press(page, "~" + section, who)
+    picked = await g.option(section_page, 0, 0, who)
+    await g.restart(picked, "~View sheet", who=who)
+
+
+async def reload_offer(g, key):
+    """Exercise the question after Reload, including a stale question on the original sheet."""
+    await g.form(await weapons_page(g), "~Add", **{"#0": "Ruby", "#1": "Handgun", "#4": "1;2;99;;6"})
+
+    async def reach(g):
+        page = await weapons_page(g)
+        ruby = next(i for i, o in enumerate(page.get(0)[2].options) if o.label == "Ruby")
+        return await g.press(await g.option(page, 0, ruby), "~Reload")
+
+    if key != "~Back":
+        stale = await reach(g)
+        await seed_rows(g, "Gear")
+        await g.press(stale, key)
+    await five(g, reach, key)
+
+
+async def reload_size(g):
+    async def reach():
+        return await g.press(await selected(g, "Weapons"), "~Reload")
+
+    size = {"#0": "3"}
+    stale = await reach()
+    await seed_rows(g, "Gear")
+    await g.submit(stale, **size)
+    await g.dead(await reach(), "form", "hero", False, fields=size)
+    expired = await reach()
+    await g.restart()
+    await g.dead(expired, "form", "hero", True, fields=size)
+    form = await reach()
+    await g.submit(form, "peer", **size)
+    await elsewhere(g, lambda: g.submit(form, **size))
+    await g.submit(form, **size)
+    await g.submit(form, **size)
+
+
+async def many_rows(g):
+    """A full window with a second page. Try both arrows on new copies."""
+    await g.form(await g.press(await story(g), "~Gear"), "~Add",
+                 **{"#0": "\n".join(f"Item {i}" for i in range(27))})
+
+    async def first(g):
+        return await g.press(await story(g), "~Gear")
+
+    async def second(g):
+        return await g.press(await first(g), "~Next")
+
+    await five(g, first, "~Next")
+    await five(g, second, "~Previous")
+
+
+async def old_weapon(g, shape):
+    """A pre-section weapon ID after restart, with and without a selection. A form cannot repeat a write."""
+    page = await weapons_page(g)
+    key, kw = "~Add", {}
+    if shape == "selected":
+        page = await g.option(page, 0, 1)
+        key = "~Remove"
+    elif shape == "form":
+        page = await g.press(page, "~Add")
+        key, kw = "form", dict(fields={"#0": "Cane", "#1": "Brawl"})
+    elif shape == "menu":
+        key, kw = 0, dict(value=page.get(0)[2].options[1].value)
+    await g.restart()
+    await g.dead(page, key, "hero", True, legacy="weapons", **kw)

@@ -37,11 +37,11 @@ async def weapons(g, route):
         await g.check("Handgun", 31, weapon=r.GUN, range=r.play.choice("long"))
     elif route == "sheet":
         page = await g.press(await g.press(await g.press(await g.edit(), "story_button"), 2), 7)
-        listing = await g.press(page, "list_button")
+        listing = await g.press(page, 2)
         listing = await g.option(listing, 1, 2)               # the shared picker's categories: Handguns
         page = await g.press(listing, "~Back to the weapons page")
-        gun = await g.option(page, "pick", 2)
-        choice = await g.submit(await g.press(gun, "reload_button"), size="12")
+        gun = await g.option(page, 0, 2)
+        choice = await g.submit(await g.press(gun, 6), size="12")
         page = await g.press(choice, "~Back")
         await g.press(page, "~Back")
     elif route == "fumble":
@@ -168,7 +168,7 @@ async def second(g, route):
         await g.press(remove, "confirm_button", k)
     elif route == "weapon":
         page = await g.press(await g.press(await g.press(await g.edit(), "story_button"), 2), 7)
-        matches = await g.form(await g.press(page, "list_button"), "~Search", words="knife")
+        matches = await g.form(await g.press(page, 2), "~Search", words="knife")
         card = await g.option(matches, 0, 1)                  # the shared picker's entries
         await g.press(card, "~Add to sheet")
 

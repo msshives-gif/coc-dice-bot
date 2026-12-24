@@ -18,6 +18,7 @@ from cocbot.campaigns.sanity_day import day_line
 from cocbot.campaigns.sanity_used import tally_line
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters import sheet_values
+from cocbot.sheet import sections
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.repo_skill_defs import skill_display_names, skill_names
@@ -235,11 +236,18 @@ def sheet_view(tx, character, page, viewer, place) -> contracts.Page:
         if page == "sheet":
             return keeper_sheet(tx, viewer.user, viewer.campaign, character, lang)
         inv = CampaignService(tx).entry(viewer.user, viewer.campaign, character).investigator
-        return story_page(tx, inv, page, lang)
-    inv = InvestigatorService(tx).get(viewer.user, character)
-    if page == "sheet":
-        return owner_sheet(tx, inv, getattr(viewer, "guild", None), getattr(viewer, "channel", None), lang)
-    return story_page(tx, inv, page, lang)
+    else:
+        inv = InvestigatorService(tx).get(viewer.user, character)
+        if page == "sheet":
+            return owner_sheet(tx, inv, getattr(viewer, "guild", None), getattr(viewer, "channel", None), lang)
+    shown = story_page(tx, inv, page, lang)
+    if page != "story" or place != "private" or inv.is_archived:
+        return shown
+    rest = sheet_values.load(tx, inv.id)
+    names = skill_labels(tx, [w.skill_key for w in rest.weapons], lang)
+    rows = tuple(contracts.Row(w.id, w.name, line, brief=names.get(w.skill_key, w.skill_key))
+                 for w, line in zip(rest.weapons, weapon_texts(tx, inv, rest, lang), strict=True))
+    return dataclasses.replace(shown, sections=sections.sections(tx, inv, viewer, lang, rows))
 
 
 def sheet_entries(tx, viewer):
@@ -279,6 +287,6 @@ def restore_screen(tx, key, hint, viewer, place):
     """A page's control after a restart opens the page it names; the sheet's other screens are the game's own."""
     if key == "list":
         return contracts.Screen(key, {})
-    if key == "page" and hint.isdecimal() and int(hint) < len(PAGES):
+    if key in ("page", "rows") and hint.isdecimal() and int(hint) < len(PAGES):
         return contracts.Screen(key, {"index": int(hint)})
     return None

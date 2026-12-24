@@ -190,16 +190,18 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   confirmed receipt also holds `confirm_question`, the stored question it answered (not the campaign's `question`).
 - A shared screen's pending confirmation is a `question_records` row of kind `confirm`, audience `actor`, with
   `user_id` and `channel_id` (`engine/table/prompts.py::remember`). Its snapshot holds `button` (the Confirm's
-  code), `until` (its deadline), `asker` (`sheet` or `roll`, the names given to `engine/discord/confirm.py::asks`),
+  code), `until` (its deadline), `asker` (`sheet`, `section_remove` or `roll`, the names given to `engine/discord/confirm.py::asks`),
   `in_place` and `terms`. The sheet's terms are `do` (`finish`, `delete`, `change`, `start` or `copy`) and
   `character`; `page` for finish and delete; for a change `change` (its `kind`, `character`, `fields`, `reason` and
   `data`), `revision`, `screen` (the `Place`'s `page`, `section`, `window` and `row`, or null) and `command`; `name`,
-  `variant` and `limit` for start, `name` and `limit` for copy. The roll's are `start` (`subject`, `options`,
+  `variant` and `limit` for start, `name` and `limit` for copy. A change with a game-named revision stores its
+  `token`. Removing a row with that token uses `section_remove` so an older reader that only knows `sheet`
+  can refuse it before trying the change. The roll's are `start` (`subject`, `options`,
   `character`, `number`, `contest`, `expect`, `button`, `place`) or `answer` (`button`, `place`, `number`), and
   `copy` (the roll whose private copy the question replaced, or null). A stored question this version cannot read
   (a field renamed or missing: a newer version asked it) gets the newer-version answer (`control_newer`) and never
-  acts. Status: `open` until answered (with the receipt), `withdrawn` (Cancel), `stale` (`replaced`, or `expired`
-  past its deadline).
+  acts. Status: `open` until answered (with the receipt), `withdrawn` (Cancel), `stale` (`replaced`, `unavailable`,
+  `remove_changed` for a changed sheet, or `expired` past its deadline).
 
 The shared decision post (`engine/discord/decisions.py`) gives each choice the id `jd:<question id>:<choice>`, a
 button or the form it opens. The choice keys are stored for good: the first game's campaign confirmations use
@@ -214,8 +216,15 @@ numbers are hexadecimal. A zero character means the roster and the range starts 
 Console's `screen:console:` tag and reopen the same host at the beginning.
 
 Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
-for sheet controls (`jlist`, `jpage`, `jtab`, `jedit`, `jform`, `jrows`, and `jpick` for the list picker). A `jrows`
-ID's position is `user.code.window.row`, a `jlist` menu or card uses `user.category.page.character` (zero for none,
+for sheet controls (`jlist`, `jpage`, `jtab`, `jedit`, `jform`, `jrows`, `jopen`, `jsec`, and `jpick` for the list picker). A `jopen` names a card section to enter.
+`jsec` restores the card or its form with the same place as `jrows`. A positional choice also
+carries `.r<revision>`. A missing or superseded revision clears the choice. A `jrows`
+ID's position is `user.code.window.row` with a final `.campaign` on a GM's copy. The first game's
+`story` page uses `weapons`, `gear`, `possessions` and `talents`. Its change receipts use `section:<key>`
+(including `armour`, `talent` and `choice` for separate forms), `row:<number>` and an optional `cleared` or `lost`
+for the key connection. Row removal uses a shared `change` question of kind `remove`. Its terms
+keep the section, row, revision and token for Confirm and the return screen. A new positional target ends with `revision:<number>` so replay checks it against
+the saved revision. A `jlist` menu or card uses `user.category.page.character` (zero for none,
 category by `engine/discord/picker.py::code` modulo 9999 plus one). Direct list buttons and other pages use `user.index`; on a GM's read-only page a `jpage` or `jtab` ID
 adds the campaign it was opened for, `user.index.campaign` (left out only when the ID would not fit, and then a
 restart answers "no longer available"); a `jtab` ID's index is the page its tab opens, so
@@ -618,7 +627,7 @@ engine's prefixes by `tests/test_control_generation.py`.
 
 In a `screen:` id the screen names (`list`, `view`, `edit`, `create`, `delete`, the creation steps, `console`,
 `history`, `keeper_sheet`, `party`, `prompt` and the others passed to `tag`) and the form of `<detail>` are
-stored too: `recover` dispatches on them. `catalogue` (the weapons list before update 12) is no longer drawn and is still read
+stored too: `recover` dispatches on them. `catalogue` (the old list) and `weapons` (the old page) are still read
 ([older controls](restart.md#screens)). Every other component has the random id discord.py gives it.
 `questions.message_id` identifies a post for updates. For a waiting link, the optional `delivery` in
 `questions.snapshot` must record public `visibility` and match both `channel` and `message`.

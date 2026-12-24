@@ -49,7 +49,8 @@ OPERATIONS = {
     "announced_changes": ("announced_changes",),
     "sheet_list": _SHEET_READ,
     "sheet_view": _SHEET_READ,
-    "sheet_edit": _SHEET_PRESS,
+    # A section-only editor needs neither creation nor deletion. The full family still requires both.
+    "sheet_edit": tuple(k for k in _SHEET_PRESS if k not in ("creation_state", "finish_sheet", "forget_sheet")),
     "roll_post": _ROLL_PRESS,
     "roll_form": _ROLL_PRESS,
     "confirm": (*_CHARACTER, "tell"),

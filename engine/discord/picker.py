@@ -15,7 +15,6 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from types import FunctionType
 from typing import NamedTuple
 from zlib import crc32
 
@@ -23,7 +22,7 @@ import discord
 
 from engine.config import GAME
 from engine.errors import CharacterError
-from engine.discord import announcer, replies, screen_tags, sheets
+from engine.discord import announcer, controls, replies, screen_tags, sheets
 from engine.text import limits, refusals
 from engine.storage.connection import get_conn
 from engine.storage.generation import BARE_LIMIT
@@ -80,14 +79,8 @@ HOSTS: dict[str, Host] = {}
 
 def _same(one, other):
     """Only plain module functions can be equivalent after re-import. Other callbacks carry instance state."""
-    def same(a, b):
-        return a is b or (isinstance(a, FunctionType) and isinstance(b, FunctionType)
-                          and a.__closure__ is b.__closure__ is None
-                          and a.__qualname__ == a.__name__ == b.__qualname__ == b.__name__
-                          and a.__module__ == b.__module__ and a.__code__ == b.__code__
-                          and a.__defaults__ == b.__defaults__ and a.__kwdefaults__ == b.__kwdefaults__)
     return (one.key, one.list, one.back_label) == (other.key, other.list, other.back_label) and all(
-        same(getattr(one, part), getattr(other, part)) for part in ("revision", "take", "taken", "back", "type_it", "full"))
+        controls.same_callback(getattr(one, part), getattr(other, part)) for part in ("revision", "take", "taken", "back", "type_it", "full"))
 
 
 def host(found: Host) -> Host:
@@ -194,7 +187,7 @@ def _frame(tx, viewer, place):
         if found is None:
             return None
         return _Frame(found.list, found.revision(tx, character),
-                      type_it=partial(_type_it, character=character, key=place) if found.type_it else None,
+                      type_it=partial(_type_it, character=character, key=place) if found.type_it and sheets._uses("sheet_edit") else None,
                       cancel=partial(_back, character=character, key=place),
                       back_label=found.back_label or "action_cancel")
     section = _section(tx, viewer, place)

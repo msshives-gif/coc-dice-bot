@@ -87,7 +87,7 @@ class Inventory(inventory.Inventory):
     def question(self, stem, owner, call, parents, loc):
         fn = name(call.func)
         index, prefix = HELPERS.get(fn, (1, ""))
-        if fn == "ask" and len(call.args) == 1 and stem in ("ammo_views", "sheet_pages"):
+        if fn == "ask" and len(call.args) == 1 and stem in ("ammo_views", "weapon_list_views"):
             return  # ammunition prompt, in memory
         if fn == "ask" and isinstance(call.func, ast.Name) and any(
                 isinstance(d, FUNCTION) and d.name == "ask" for scope in parents if isinstance(scope, FUNCTION)

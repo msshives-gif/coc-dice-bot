@@ -23,7 +23,7 @@ from engine.storage.connection import PathLike, get_conn
 from engine.storage.one_tx import one_tx
 from engine.table.confirmation import Button
 from engine.table.receipts import answered
-from engine.table.records import Outcome
+from engine.table.records import Outcome, in_time
 
 
 class Asked(NamedTuple):
@@ -172,12 +172,17 @@ def cancel(path: PathLike, request: str, button: Button, *, clock=None) -> Outco
     with get_conn(path) as conn, one_tx(conn) as tx:
         if saved := answered(tx, button):
             return saved
-        question = _close(tx, button, "withdrawn", button.actor, "cancel")
+        now = int((clock or time.time)())
+        # The sweep may not have reached this open question. Preserve any earlier settlement.
+        expired = not in_time(now, button.until)
+        question = _close(tx, button, "stale" if expired else "withdrawn", button.actor,
+                          "expired" if expired else "cancel")
         if question is None:
             row = _stale(tx, button)
             return Outcome("refused", why=row[3] if row else "unavailable")
+        if expired:
+            return Outcome("refused", why="expired")
         tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES (?, ?, ?, ?)",
                    (request, json.dumps(dict(status="cancelled", by=button.actor, confirm_question=question)),
-                    int((clock or time.time)()),
-                    button.encode()))
+                    now, button.encode()))
     return None

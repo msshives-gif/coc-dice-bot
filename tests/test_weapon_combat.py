@@ -457,8 +457,8 @@ class CombatTests(rs.KeeperAdjustBase):
     def test_a_weapon_from_the_list_fills_every_field(self):
         """Weapons were typed by hand; the list writes the book's values (Pulp Cthulhu p. 258: .38 automatic
         1D10, 15 yards, 1 (3), 6, 99, impales; p. 256: a crossbow adds no damage bonus, kept when renamed)."""
-        from apps.discord_bot.sheet.sheet_pages import render_weapons
-        from apps.discord_bot.posts.panels import Ctx
+        from engine.discord import sheets
+        from types import SimpleNamespace
         from cocbot import weapon_list as WL
         from cocbot.characters.service import InvestigatorService
         from cocbot.characters.sheet_edit import SheetRestService, WEAPON_NAME_MAX
@@ -468,9 +468,11 @@ class CombatTests(rs.KeeperAdjustBase):
                 self.assertLessEqual(len(entry[lang]), WEAPON_NAME_MAX, entry["id"])
         self.assertTrue(WL.named(WL.get("g12_sawed_slug"), "12-gauge sawed-off with slugs (2 barrels)"))
         self.assertEqual((WL.get("flare_gun")["range"], WL.get("m79")["range"]), ("10 yards", "20 yards"))
-        _, view = render_weapons(Ctx(self.db, ALICE, None, "en"), self.ada_id)
+        it = play.it(ALICE, TABLE)
+        it.client = SimpleNamespace(db_path=self.db)
+        _, view = sheets._draw(it, self.ada_id, "rows", place=sheets.Place("story", "weapons"))
         # the weapons page opens the shared picker: a kind, a weapon, its card, Add to sheet
-        text, lv = self.picked(view.list_button.callback)
+        text, lv = self.picked(next(b for b in view.children if getattr(b, "label", "") == "Pick from list").callback)
         text, lv = self.picked(self.choosing(lv, "c:handgun"))
         text, card = self.picked(self.choosing(lv, "e:auto_38"))
         # the card gives the viewer's book's price (a .45 revolver: $35 in Pulp Cthulhu p. 258, $30 in
@@ -807,8 +809,8 @@ class CombatTests(rs.KeeperAdjustBase):
         """A gun edited while the weapon question was open fired with its old values and took
         a round from the edited row; a weapon form opened before a shot put the count back; a talent replacing a
         malfunction (no round) with a hit fired a free shot."""
-        from apps.discord_bot.sheet.sheet_pages import WeaponModal
-        from apps.discord_bot.posts.panels import Ctx
+        from engine.discord import sheets
+        from types import SimpleNamespace
         from cocbot.characters.sheet_values import load_weapons
         with self.conn() as c:
             c.execute("UPDATE investigator_weapons SET malfunction=96, ammo='6' WHERE name='.38 revolver'")
@@ -822,20 +824,23 @@ class CombatTests(rs.KeeperAdjustBase):
         self.arun(pick.select.callback(asked))
         self.assertIn("was edited or removed from the sheet", play.text_of(asked.response.calls[0]))
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(0,)])
-        from cocbot.db import repo_investigators
         with self.conn() as c:
             gun = next(w for w in load_weapons(c, self.ada_id) if w.name == ".38 revolver")
         play.PulpDiscordTests.give(self, "beady_eye")
-        with self.conn() as c:
-            inv = repo_investigators.get(c, self.ada_id)
-        form = WeaponModal(Ctx(self.db, ALICE, rs.GUILD), inv, gun)        # opened at 6 rounds
+        opened = play.it(ALICE, TABLE)
+        opened.client = SimpleNamespace(db_path=self.db)
+        self.arun(sheets.edit(opened, self.ada_id, "weapons", row=gun.id,
+                              place=sheets.Place("story", "weapons", row=gun.id)))
+        form = opened.response.calls[0][1][0]
         jam = self.check("Handgun", 7, 2, 9, weapon=".38 revolver", bonus_penalty=-1)   # 27 / 97: the jam, no round
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.38 revolver'"), [("6",)])
         press = play.it(ALICE, TABLE, message=Message())
         self.arun(jam.response.calls[0][2]["view"].apply_buttons[0].callback(press))   # one penalty die fewer: 27
         self.assertIn(".38 revolver Ammo 6 → 5", play.text_of(press.response.calls[0]))
-        set_input(form.range_input, "15 yd")
-        self.arun(form.on_submit(play.it(ALICE, TABLE)))
+        set_input(form.children[3].component, "15 yd")
+        submit = play.it(ALICE, TABLE)
+        submit.client = opened.client
+        self.arun(form.on_submit(submit))
         self.assertEqual(self.q("SELECT ammo, weapon_range FROM investigator_weapons WHERE name='.38 revolver'"),
                          [("5", "15 yd")])
         # the jammed .38 is edited into a rifle before the talent: the replacement is refused

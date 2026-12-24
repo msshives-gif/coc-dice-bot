@@ -384,8 +384,8 @@ the game uses reaches that screen. An ID in the engine's namespace
 (`engine/discord/recovery.py::ENGINE_SHAPE`) that the game does not route may come from a newer
 version, after a roll-back, and is answered with `control_newer`. A route's ID on an interaction
 the route does not take, and every other ID, goes to the game's `Commands.dead_press`, last, or
-gets `action_gone`. Call of Cthulhu enables `sheet_view` for pages,
-`sheet_list` and `confirm` for lists and deletion, `picker` for the weapon list
+gets `action_gone`. Call of Cthulhu enables `sheet_view` for pages, `sheet_edit` for its section forms,
+`sheet_list` for lists, `confirm` for deletion and row removal, `picker` for the weapon list
 and `decisions` for campaign confirmations. The decision post also claims older buttons for those
 confirmations before normal routing ([restart](code/restart.md#the-decision-post)).
 
@@ -395,6 +395,15 @@ pages them as direct buttons by default. A game's `sheet_entries` can return a `
 of every entry. A game can open its own editor through `Commands.edit_from_list` and supply
 `delete_sheet` for a deletion with conditions. The shared confirmation checks the terms again
 before calling the service. Set `Page.collection_actions` false to leave these controls on the list.
+
+The investigator’s four private sections use the shared controls in `engine/discord/sections.py`.
+A game can supply section forms without a creation editor. A GM's copy carries the campaign and offers
+only reading and navigation.
+
+A form or section can name a revision value. `engine/table/contracts.py::read_values` still checks the
+character revision and returns the requested integer token to that screen. `engine/table/records.py::Expect.sheet`
+checks it against the value read under the journal lock. The investigator's sections use `editor_revision`
+from `investigators.rev`. Sheets with no token use `characters.revision`.
 
 For shared sheets after a restart, `restore_screen` receives `list`, `page` (also for a tab, whose index is the page
 it opens), `edit`, `form` or `rows` and a decimal
@@ -521,7 +530,7 @@ writers. A row copies its list entry's numbers when taken, so the table can chan
 for its notes and its type. The shared list picker
 (`engine/discord/picker.py`) searches, filters and pages a list the game returns whole; the game only orders it,
 draws a card and applies Take. It opens from a sheet section, or from a screen of the game's own that registers a
-`Host` (the first game's weapons page, `apps/discord_bot/sheet/weapon_list_views.py`): the host names the list, its
+`Host` (the first game's weapons section, `apps/discord_bot/sheet/weapon_list_views.py`): the host names the list, its
 own revision, its writer (told the revision the card was drawn at), the screens to return to, its own typed form and
 the label of its way back, and the picker reads the card and that revision again under the write before the host's
 Take. A list may name characters that also separate words when searching (`Picks.split`) and entries it does not

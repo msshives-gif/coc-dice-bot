@@ -251,9 +251,16 @@ def _old_delete(custom, view):
     return controls.stamped(f"screen:delete:{button.channel}:{button.target}::abcd1234")
 
 
+def _old_weapons(custom, view):
+    controls = importlib.import_module("engine.discord.controls")
+    _, _, channel, hero, detail, suffix = controls.bare(custom).split(":")
+    row = detail.split(".")[3]
+    return controls.stamped(f"screen:weapons:{channel}:{hero}:{row if row != '0' else ''}:{suffix}")
+
+
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
 LEGACY = {"roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
-          "collection.live": _old_collection,
+          "weapons": _old_weapons, "collection.live": _old_collection,
           "collection.all": lambda custom, view: _old_collection(custom, view, "archived"),
           "collection.delete": _old_delete}
 

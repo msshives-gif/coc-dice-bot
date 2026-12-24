@@ -461,7 +461,7 @@ def button(view, label):
 
 async def press(bot, view, label, **kwargs):
     it = interaction(bot, **kwargs)
-    if label == "Confirm":
+    if label in ("Confirm", "Cancel"):
         on_private_button(it, button(view, label))
     if await view.interaction_check(it):
         await button(view, label).callback(it)
@@ -747,7 +747,7 @@ async def decision_orders(bot, log):
 
     refused_edit = discord.Forbidden(SimpleNamespace(status=403, reason="gone"), "gone")
     cancel = interaction(bot)
-    cancel.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    on_private_button(cancel, button(lost, "Cancel"))
     cancel.response.edit_message = AsyncMock(side_effect=refused_edit)
     await button(lost, "Cancel").callback(cancel)
     assert cancel.response.edit_message.await_count == 2
@@ -862,7 +862,7 @@ async def sections(bot, number):
     await asyncio.gather(*recovery._TASKS)
     assert f"▸ #{first} teal" in answer(it)[0]
     again, view = await stale(restart, old_form.custom_id, modal=True)
-    assert again.startswith("This action is no longer available.") and "**Tucks**" in again and view
+    assert again.startswith("This form expired. Nothing was saved. Enter it again.") and "**Tucks**" in again and view
     text, ask = await press(restart, view, "Unpick")
     assert text == f"Unpick tuck {first}?"
     text, rows = await press(restart, ask, "Confirm")
@@ -1039,7 +1039,7 @@ async def check():
     _, edited = await submit(bot, form, "flax", "tuft", submit_id)
     after = saved()
     replay, reopened = await stale(bot, form.custom_id, modal=True, request=submit_id)
-    assert "Stitched" in replay and "flax" in replay and reopened and "start again" not in replay
+    assert "Stitched" in replay and "flax" in replay and reopened and "Nothing was saved." not in replay
     assert saved() == after
     assert after[0] == [(1, "flax", "tuft", 0, 1)] and len(after[1]) == len(before[1]) + 1
     assert (await submit(bot, form, "flax", "tuft", submit_id))[0].startswith("Stitched")
@@ -1048,7 +1048,7 @@ async def check():
     assert text == "Kink and curl over 8 loops?" and [b.label for b in decision.children] == ["Confirm", "Cancel"]
     assert saved() == after
     cancel = interaction(bot)
-    cancel.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    on_private_button(cancel, button(decision, "Cancel"))
     await button(decision, "Cancel").callback(cancel)
     assert cancel.response.calls == [("edit_message", (), {"content": "Cancelled.", "view": None})]
     assert saved() == (after[0], sorted([*after[1], (str(cancel.id),)]))    # the Cancel is kept, as a receipt
@@ -1091,7 +1091,7 @@ async def check():
                                     (editor, "Edit", ("edit", 1, "0"))):
         text, restored_view = await stale(bot, control.children[0].custom_id)
         assert word in text and restored_view and restored[-1] == expected
-    assert "start again" in (await stale(bot, form.custom_id, modal=True))[0]
+    assert "Nothing was saved." in (await stale(bot, form.custom_id, modal=True))[0]
     assert restored[-1] == ("form", 1, "0")
     # A Cancel is kept across the restart: its Confirm still says so, and writes nothing.
     assert (await stale(bot, button(cancelled_finish, "Confirm").custom_id))[0] == "This was already cancelled."
@@ -1158,7 +1158,9 @@ async def check():
     cancel = interaction(bot)
     cancel.type, cancel.data = discord.InteractionType.component, {"custom_id": stamped("x" + mine[1:]),
                                                                    "component_type": 2}
-    cancel.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    control = SimpleNamespace(custom_id=cancel.data["custom_id"])
+    cancel.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True),
+                                     components=[SimpleNamespace(children=[control])])
     bot.dispatch("interaction", cancel)
     await asyncio.gather(*recovery._TASKS)
     assert cancel.response.calls == [("edit_message", (), {"content": "Cancelled.", "view": None})]

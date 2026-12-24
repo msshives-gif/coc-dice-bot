@@ -69,7 +69,7 @@ EXCEPTIONS = {
     "question_recovery": "Offers ReopenForm Pages",
     "review_views": "ReviewFixView _Modal",
     "sanity_reduce_views": "ResilientModal",
-    "sheet_pages": "StoryView WeaponsView RestModal BackstoryModal TextModal LookModal MoneyModal WeaponModal ArmourSheetModal",
+    "sheet_pages": "StoryView RestModal BackstoryModal TextModal LookModal MoneyModal",
     "skill_picker_views": "SkillSearchModal",
     "specialization_views": "SpecNameView SpecNameModal",
     "weapon_pick_views": "PickView AddView",

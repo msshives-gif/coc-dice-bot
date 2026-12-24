@@ -136,13 +136,23 @@ class Handles:
             from engine.table.confirmation import Button
             button = Button.decode(obj["button"])
             terms = obj["terms"]
-            if (obj["asker"] != "sheet" or terms["do"] != "delete" or button.kind != "delete"
+            if ((obj["asker"], terms["do"], button.kind) not in (
+                    ("sheet", "delete", "delete"), ("sheet", "change", "remove"), ("section_remove", "change", "remove"))
                     or button.offer or button.number is not None or button.target != terms["character"]
                     or button.actor != row["user_id"] or button.channel != row["channel_id"]
                     or button.until != obj["until"] or button.encode() != obj["button"]):
                 raise ValueError("unexpected sheet confirmation")
             obj["button"] = button.kind
             terms["character"] = self.get("hero", button.target)
+            if terms["do"] == "change":
+                change, screen = terms["change"], terms["screen"]
+                data = change["data"]
+                if (change["kind"] != "remove" or change["character"] != button.target
+                        or data["section"] != screen["section"] or data["row"] != screen["row"]):
+                    raise ValueError("confirmation for a different section row")
+                change["character"] = terms["character"]
+                if screen["section"] == "weapons":
+                    screen["row"] = data["row"] = self.get("weapon", data["row"])
             if "listing" in terms:
                 if terms["listing"]["entry"] != str(button.target):
                     raise ValueError("confirmation for a different card")

@@ -37,6 +37,16 @@ def main():
         for mode, tree in (("make", args.old), ("restart", args.old), ("press", args.new)):
             subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), "--worker", mode, tmp],
                            cwd=tree, check=True)
+        # Only the release with sections can originate this question. Carry that same database and
+        # message through the rollback and back, whichever direction the other sequences are running.
+        trees = [args.old, args.new]
+        sections = [tree for tree in trees if (tree / "engine/discord/sections.py").is_file()]
+        if len(sections) == 1:
+            current, = sections
+            previous, = [tree for tree in trees if tree != current]
+            for mode, tree in (("pending-make", current), ("pending-rollback", previous), ("pending-press", current)):
+                subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), "--worker", mode, tmp],
+                               cwd=tree, check=True)
         results = json.loads((folder / "results.json").read_text(encoding="utf8"))
         if all((tree / "tests/im_screens.py").is_file() for tree in (args.old, args.new)):
             fixture = Path(__file__).resolve().parents[1] / "tests/im_screens.py"
@@ -94,6 +104,8 @@ def sequences():
     for kind in SHEET_PAGES:
         yield kind, False, False
     yield "keeper sheet", True, True
+    yield "weapon section", False, False
+    yield "weapon entrance", False, False
     yield "waiting", False, False
     yield "damage", False, False
     yield "psychic cost", False, False
@@ -373,6 +385,19 @@ async def prepare(g, kind):
         return g.mark(await g.press(page, "chars1_button"), "form")
     if kind == "editor":
         return g.mark(await g.press(await g.edit(), "bio_button"), "form")
+    if kind == "weapon entrance":
+        page = await g.cmd("character view", g.name[P], False)
+        if not Path("engine/discord/sections.py").is_file():
+            # An older build can supply the Story tab but cannot draw the entrance itself.
+            return g.mark(page, STORY)
+        return g.mark(await g.press(page, STORY), "~Weapons")
+    if kind in ("weapon section", "pending removal"):
+        story = await g.press(await g.press(await g.edit(), "story_button"), 2)
+        weapons = await g.press(story, 7)
+        selected = await g.option(weapons, 0, 0)
+        if kind == "pending removal":
+            return g.mark(await g.press(selected, "~Remove"), "~Confirm")
+        return g.mark(selected, "~Edit")
     if kind in ("sheet view", "public sheet"):
         return g.mark(await g.cmd("character view", g.name[P], kind == "public sheet"), BACKSTORY)
     if kind == "keeper sheet":
@@ -449,7 +474,8 @@ class Recovery:
         # On a sheet page, a tab turned in place with its controls answers too (the sheet sequences check which).
         if not any(m["kind"] in ("send_message", "followup", "send_modal") and
                    (m.get("content") or m.get("embeds") or m.get("controls"))
-                   or self.kind in (*SHEET_PAGES, "waiting") and m["kind"] == "edit_message" and m.get("controls")
+                   or self.kind in (*SHEET_PAGES, "weapon entrance", "pending removal", "waiting")
+                   and m["kind"] == "edit_message" and m.get("controls")
                    for m in g.line["messages"]):
             self.problems.append(f"{label} on {mid} got no answer")
         return result
@@ -636,6 +662,55 @@ async def finish(g, kind, live=None, recovery=None):
             await g.submit(form, STR="60" if g.standard else "85", CON="55", SIZ="65", DEX="70", APP="50")
         else:
             await g.submit(form, **D.edits["bio"][1])
+    elif kind == "weapon entrance":
+        if not recovery:
+            await g.press(live, "~Weapons" if live.has("~Weapons") else STORY)
+            return
+        targets = recovery.saved["targets"]
+        mid, cid, who = targets.get("~Weapons") or targets[STORY]
+        page = await recovery.press(mid, cid, who)
+        if STORY in targets:
+            if not Path("engine/discord/sections.py").is_file():
+                return  # the old release's own restart
+            # The upgraded bot draws the entrance on the old message. Discard its callback too.
+            cid = page.get("~Weapons")[2].custom_id
+            page = await g.dead(page, "~Weapons", who, True)
+        if not D.bare_id(cid).startswith("screen:jopen:"):
+            recovery.problems.append("no section entrance ID")
+        if Path("engine/discord/sections.py").is_file():
+            titles = [e.get("title") for m in g.line["messages"] for e in m.get("embeds", [])]
+            if titles != [f"{g.name[P]} — Weapons"] or not page.has("~Armour") or not page.has("~Add"):
+                recovery.problems.append("entrance did not open Weapons: " + answer(g.line))
+        elif not any(word in answer(g.line) for word in NEWER):
+            recovery.problems.append("no newer-version notice for the entrance: " + answer(g.line))
+    elif kind == "weapon section":
+        if not recovery:
+            await g.press(live, "~Edit")
+            return
+        mid, cid, who = recovery.saved["targets"]["~Edit"]
+        page = await recovery.press(mid, cid, who)
+        if not D.bare_id(cid).startswith("screen:weapons:") and not Path("engine/discord/sections.py").is_file():
+            if not any(word in answer(g.line) for word in NEWER):
+                recovery.problems.append("expected a newer-version notice for the section: " + answer(g.line))
+        else:
+            if not page.has("~Edit") or page.get("~Edit")[2].disabled:
+                recovery.problems.append("lost the selected weapon: " + answer(g.line))
+            else:
+                edited = await g.press(page, "~Edit")
+                form, _ = edited.form()
+                field = form.children[0]
+                if getattr(field, "component", field).default != "Club":
+                    recovery.problems.append("the selected weapon form did not open on Club")
+    elif kind == "pending removal":
+        view, msg, item = live.get("~Confirm")
+
+        async def confirm(it):
+            it.type = D.discord.InteractionType.component
+            it.data = {"custom_id": item.custom_id, "component_type": 2}
+            if await view.interaction_check(it):
+                await D.as_discord(item.callback, it)
+
+        await g.act(P, "press Confirm", confirm, msg=msg)
     elif kind == "announcement":
         if recovery:
             await g.restart()
@@ -667,7 +742,7 @@ async def finish(g, kind, live=None, recovery=None):
             await g.press(page, BACKSTORY, who)
 
 
-SHEET, BACKSTORY = "children.0", "children.1"   # a sheet page's first two tabs, by position (either language)
+SHEET, BACKSTORY, STORY = "children.0", "children.1", "children.2"  # tabs by position in either language
 OLD_SHEET_IDS = ("screen:view:", "screen:keeper_sheet:")    # the previous release's sheet pages
 NEWER = ("newer version", "较新版本")     # control_newer, the previous release's answer to a newer ID
 
@@ -802,6 +877,9 @@ def verify(g, kind, state, failures):
                == [60 if g.standard else 85], "draft characteristics were not saved")
     elif kind == "editor":
         expect(hero["name"] == "Robin" and hero["age"] == 34, "biography was not saved")
+    elif kind in ("weapon section", "weapon entrance"):
+        expect(not public, "a private weapon section was posted in the channel")
+        expect(effects(state) == g.weapon_start, "restoring the selected weapon changed the sheet")
     elif kind in SHEET_PAGES:
         expect(any(shows(line, g.lang == "zh") for line in g.log), "the Backstory page was never shown")
         posted = [m for step in g.log for m in step["messages"] if m.get("embeds") and not m.get("private")]
@@ -891,7 +969,33 @@ async def make(file, kind, std, zh, result):
             await g.bot.close()
 
 
-async def press(file, kind, std, zh, result):
+async def pending_removal(g, recovery, rollback):
+    """Confirm the very same question on the previous release, then on the upgraded one."""
+    mid, cid, who = recovery.saved["targets"]["~Confirm"]
+    await recovery.press(mid, cid, who)
+    messages = [m for m in g.line["messages"] if m["kind"] != "defer"]
+    if rollback:
+        if len(messages) != 1 or not messages[0].get("private") or not any(word in answer(g.line) for word in NEWER):
+            recovery.problems.append("missing private rollback advice for pending removal: " + answer(g.line))
+    else:
+        if not any(m.get("private") and m.get("message") == mid and m.get("content") == "Saved." for m in messages):
+            recovery.problems.append("upgraded Confirm did not replace its original question")
+        await recovery.press(mid, cid, who)
+        if "already saved" not in answer(g.line):
+            recovery.problems.append("upgraded Confirm did not report its saved answer on repeat")
+    status = g.db.execute(
+        "SELECT q.status, count(r.request) FROM question_records q LEFT JOIN receipts r "
+        "ON r.confirmation=json_extract(q.snapshot,'$.button') WHERE q.kind='confirm' "
+        "AND json_extract(q.snapshot,'$.button')=? GROUP BY q.question_id", (D.bare_id(cid),)).fetchall()
+    if list(map(tuple, status)) != [("open", 0) if rollback else ("answered", 1)]:
+        recovery.problems.append(f"unexpected removal question and receipts: {status}")
+    clubs = g.db.execute("SELECT count(*) FROM investigator_weapons WHERE investigator_id=? AND name='Club'",
+                         (g.iid[P],)).fetchone()[0]
+    if clubs != int(rollback):
+        recovery.problems.append("unexpected Club count after pending removal")
+
+
+async def press(file, kind, std, zh, result, *, rollback=False):
     saved, failures = result["saved"], result["failures"]
     with closing(D.connect(str(file))) as db:
         result["migrations"] = bootstrap(db)
@@ -902,9 +1006,17 @@ async def press(file, kind, std, zh, result):
         g.ids = itertools.count(saved["next_id"])
         recovery = Recovery(g, kind, saved, failures)
         start = g.state()
+        if kind in ("weapon section", "weapon entrance"):
+            g.weapon_start = effects(start)
         try:
             with patch.object(D.play, "it", g.interaction):
                 await g.restart()
+                if kind == "pending removal":
+                    await pending_removal(g, recovery, rollback)
+                    expected = result["initial" if rollback else "expected"]
+                    if effects(g.state()) != expected:
+                        failures.append("pending removal changed the wrong records")
+                    return
                 if kind in RANDOM_POSTS:
                     await check_random_posts(g, kind, recovery)
                     return
@@ -948,8 +1060,10 @@ async def press(file, kind, std, zh, result):
 async def worker(mode, folder):
     index = folder / "results.json"
     results = {} if mode == "make" else json.loads(index.read_text(encoding="utf8"))
+    pending = mode.startswith("pending-")
+    mode = mode.removeprefix("pending-")
     with patch.object(sqlite3, "connect", D.timed_db), patch.object(D, "Message", Message):
-        for kind, std, zh in sequences():
+        for kind, std, zh in ([("pending removal", False, False)] if pending else sequences()):
             if mode == "restart" and kind not in RANDOM_POSTS:
                 continue
             name = kind + (" 7e" if std else " pulp") + (" zh" if zh else "")
@@ -968,13 +1082,14 @@ async def worker(mode, folder):
                     shutil.copyfile(file, copy)
                     await press(copy, kind, std, zh, dict(result, upgrade=result["restart"]))
                 else:
-                    await press(file, kind, std, zh, result)
+                    await press(file, kind, std, zh, result, rollback=mode == "rollback")
                     if kind in RANDOM_POSTS and result["restart"] != result["upgrade"]:
                         result["failures"].append("reply or post differs from restarting the old bot")
             except Exception as exc:
                 result["failures"].append(f"{mode}: {exc!r}")
                 result[mode + "_traceback"] = traceback.format_exc()
-            stages = {"make": ("setup", "uninterrupted"), "restart": ("restart",), "press": ("upgrade",)}
+            stages = {"make": ("setup", "uninterrupted"), "restart": ("restart",), "press": ("upgrade",),
+                      "rollback": ("upgrade",)}
             for stage in stages[mode]:
                 check_log(result[stage], result["failures"])
     index.write_text(json.dumps(results, ensure_ascii=False), encoding="utf8")

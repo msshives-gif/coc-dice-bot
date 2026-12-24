@@ -23,7 +23,7 @@ import discord
 
 from engine.config import GAME
 from engine.discord import announcer, delivery, replies
-from engine.discord.controls import bare
+from engine.discord.controls import bare, on_message
 from engine.game import SCREENS
 from engine.table import audience, prompts
 from engine.table.confirmation import Button
@@ -128,7 +128,9 @@ async def prompt_answers(it, button) -> bool:
 
 def settled(status, reason, lang):
     """Both storage models report the same settlements."""
-    if reason == "replaced" and status in ("stale", "cancelled"):
+    if reason == "remove_changed" and status in ("stale", "refused"):
+        key = "sheets_remove_changed"
+    elif reason == "replaced" and status in ("stale", "cancelled", "refused"):
         key = "action_replaced"
     elif status in ("withdrawn", "cancelled"):
         key = "action_already_cancelled"
@@ -146,7 +148,7 @@ async def closed(it, outcome, lang):
 
 def already_dismissed(it, button, result):
     """A refusal can race a sweep or another press. Only the winner can put the screen back."""
-    if result.why not in ("expired", "unavailable"):
+    if result.why not in ("expired", "unavailable", "remove_changed"):
         return False
     return not prompts.retire(it.client.db_path, button, str(it.user.id), reason=result.why)
 
@@ -255,6 +257,9 @@ async def cancel(it, button, ask: Ask | None = None):
     """Cancel for good: the prompt can no longer be confirmed, from any copy, before or after a restart."""
     if not await prompt_answers(it, button):
         return None
+    if not on_message(it, "x" + button.encode()[1:]):
+        # A later screen can already have replaced the question. Report its end without withdrawing anything.
+        return await report_end(it, button)
     path = it.client.db_path
     lang = replies.language(path, it)
     done = prompts.cancel(path, str(it.id), button)

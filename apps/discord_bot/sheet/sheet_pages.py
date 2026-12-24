@@ -1,4 +1,4 @@
-"""The sheet editor's other pages in Discord: Backstory and Story & gear with their forms, and the weapon list. What
+"""The sheet editor's other pages in Discord: Backstory and Story & gear with their forms. What
 the pages show is apps/discord_bot/sheet/sheet_view.py's, drawn as the shared sheet draws it; reading them
 (/character view, the Keeper's sheet) is the shared sheet's (engine/discord/sheets.py).
 
@@ -9,34 +9,21 @@ from __future__ import annotations
 from engine.discord.screen_tags import tag
 from engine.discord.sheet_page import card
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
-from engine.discord import replies, sheets
+from engine.discord import replies, sections, sheets
 import discord
 
 from apps.discord_bot.posts.panels import Ctx, service, OwnedModal, OwnedView
 from apps.discord_bot.sheet.editor_views import render_panel
-from apps.discord_bot.sheet import weapon_list_views  # registers the weapons list's picker host at start-up
-from apps.discord_bot.sheet.sheet_view import LABEL_MAX, TABS as PAGES, skill_labels, story_page, weapon_texts
+from apps.discord_bot.sheet import weapon_list_views
+from apps.discord_bot.sheet.sheet_view import LABEL_MAX, TABS as PAGES, story_page
 from cocbot.characters import sheet_edit, sheet_values
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render, Msg
-from cocbot.characters.sheet_log import playing_campaign_id
-
-
-# --- what the pages show ---------------------------------------------------------------------------------------
-
-def weapons_embed(conn, inv: Investigator, lang: str) -> discord.Embed:
-    rest = sheet_values.load(conn, inv.id)
-    lines = weapon_texts(conn, inv, rest, lang)
-    desc = "\n".join(f"{i}. {line}" for i, line in enumerate(lines, 1)) or render("b1_weapons_none", lang)
-    desc = render("cb_sheet_armour_line", lang, armour="—" if rest.armour is None else rest.armour) + "\n" + desc
-    e = discord.Embed(title=label("b1_weapons_page_title", lang, 256, name=inv.name), description=desc[:4096],
-                      color=discord.Color.dark_teal())
-    e.set_footer(text=render("b1_weapons_hint", lang))
-    return e
+from cocbot.sheet.sections import key_loss_reminded
 
 
 # --- editing (the sheet editor's Story & gear button) ---------------------------------------------------------------
@@ -46,15 +33,6 @@ def render_story(ctx: Ctx, investigator_id: int, page: str = "backstory") -> Tup
         inv = svc.get(ctx.owner_id, investigator_id)
         shown = story_page(svc.conn, inv, page, ctx.lang)
     return card(shown, shown.lines), tag(StoryView(ctx, inv, page), page, inv.id)
-
-
-def render_weapons(ctx: Ctx, investigator_id: int, selected: Optional[int] = None) -> Tuple[discord.Embed, "WeaponsView"]:
-    with service(ctx) as svc:
-        inv = svc.get(ctx.owner_id, investigator_id)
-        embed = weapons_embed(svc.conn, inv, ctx.lang)
-        weapons = sheet_values.load_weapons(svc.conn, inv.id)
-        names = skill_labels(svc.conn, [w.skill_key for w in weapons], ctx.lang)
-    return embed, tag(WeaponsView(ctx, inv, weapons, names, selected), "weapons", inv.id, selected or "")
 
 
 async def open_story(interaction: discord.Interaction, ctx: Ctx, investigator_id: int, page: str = "backstory") -> None:
@@ -92,11 +70,11 @@ class StoryView(OwnedView):
         else:
             for code, emoji, row, make in (
                     ("b1_btn_my_story", "📝", 1, lambda fresh: TextModal(ctx, fresh, "story")),
-                    ("b1_btn_gear", "🎒", 1, lambda fresh: TextModal(ctx, fresh, "gear")),
+                    ("section_gear", "🎒", 1, None),
                     ("b1_btn_look", "🖼️", 2, lambda fresh: LookModal(ctx, fresh)),
                     ("b1_btn_money", "💰", 2, lambda fresh: MoneyModal(ctx, fresh))):
                 b = _button(ctx, code, row, emoji, style=discord.ButtonStyle.primary)
-                b.callback = self._form(make)  # type: ignore[assignment]
+                b.callback = self._form(make) if make else self._gear  # type: ignore[assignment]
                 self.add_item(b)
             weapons = _button(ctx, "b1_btn_weapons", 1, "🔫", style=discord.ButtonStyle.primary)
             weapons.callback = self._weapons  # type: ignore[assignment]
@@ -161,114 +139,22 @@ class StoryView(OwnedView):
             await interaction.response.send_modal(make(self._fresh()))
         return open_form
 
-    async def _weapons(self, interaction: discord.Interaction) -> None:
-        embed, view = render_weapons(self.ctx, self.inv.id)
-        await interaction.response.edit_message(content=None, embed=embed, view=view)
-
-
-class WeaponsView(OwnedView):
-    """Every weapon; pick one to edit or remove, or add one."""
-
-    def __init__(self, ctx: Ctx, inv: Investigator, weapons: List[sheet_values.Weapon], names: Dict[str, str],
-                 selected: Optional[int] = None):
-        super().__init__(ctx)
-        self.inv, self.rev = inv, inv.rev
-        self.weapons = {w.id: w for w in weapons}
-        self.selected = selected if selected in self.weapons else None
-        if weapons:
-            self.pick = discord.ui.Select(
-                placeholder=label("b1_pick_weapon", ctx.lang, 150), row=0,
-                options=[discord.SelectOption(label=w.name[:100], value=str(w.id),
-                                              description=names.get(w.skill_key, w.skill_key)[:100],
-                                              default=w.id == self.selected) for w in weapons[:25]])
-            self.pick.callback = self._pick  # type: ignore[assignment]
-            self.add_item(self.pick)
-        add = _button(ctx, "b1_btn_add_weapon", 1, "➕", disabled=len(weapons) >= sheet_edit.WEAPONS_MAX,
-                      style=discord.ButtonStyle.success)
-        add.callback = self._add  # type: ignore[assignment]
-        edit = _button(ctx, "b1_btn_edit", 1, "✏️", disabled=self.selected is None, style=discord.ButtonStyle.primary)
-        edit.callback = self._edit  # type: ignore[assignment]
-        remove = _button(ctx, "b1_btn_remove", 1, "🗑️", disabled=self.selected is None,
-                         style=discord.ButtonStyle.danger)
-        remove.callback = self._remove  # type: ignore[assignment]
-        back = _button(ctx, "b1_btn_back", 1, "⬅️")
-        back.callback = self._back  # type: ignore[assignment]
-        armour = _button(ctx, "cb_btn_sheet_armour", 1, "🛡️", style=discord.ButtonStyle.primary)
-        armour.callback = self._armour  # type: ignore[assignment]
-        for b in (add, edit, remove, armour, back):
-            self.add_item(b)
-        # the weapons tables on the shared picker (apps/discord_bot/sheet/weapon_list_views.py)
-        self.list_button = _button(ctx, "sw_d_btn_list", 2, "📋", disabled=len(weapons) >= sheet_edit.WEAPONS_MAX,
-                                   style=discord.ButtonStyle.success)
-        self.list_button.callback = self._list  # type: ignore[assignment]
-        self.add_item(self.list_button)
-        # Reload the selected weapon through the same question as an empty-gun refusal.
-        self.reload_button = _button(ctx, "b15a_btn_sheet_reload", 2, "🔄", disabled=self.selected is None,
-                                     style=discord.ButtonStyle.primary)
-        self.reload_button.callback = self._reload  # type: ignore[assignment]
-        self.add_item(self.reload_button)
-        self.armour_button = armour
-        self.add_button, self.edit_button, self.remove_button, self.back_button = add, edit, remove, back
-
-    def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
-        return render_weapons(self.ctx, self.inv.id, self.selected)
-
-    def _fresh(self) -> Investigator:
-        with service(self.ctx) as svc:
-            return svc.get(self.ctx.owner_id, self.inv.id)
-
-    async def _pick(self, interaction: discord.Interaction) -> None:
-        embed, view = render_weapons(self.ctx, self.inv.id, int(self.pick.values[0]))
-        await interaction.response.edit_message(embed=embed, view=view)
-
-    async def _add(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_modal(WeaponModal(self.ctx, self._fresh()))
-
-    async def _list(self, interaction: discord.Interaction) -> None:
-        await weapon_list_views.open_list(interaction, self.inv.id)
-
-    async def _edit(self, interaction: discord.Interaction) -> None:
-        with get_conn(self.ctx.db_path) as conn:
-            current = {w.id: w for w in sheet_values.load_weapons(conn, self.inv.id)}
-        weapon = current.get(self.selected)       # type: ignore[arg-type]
-        if weapon is None:
-            await replies.reply_error(interaction, CharacterError(Msg("b1_weapon_gone")), self.ctx.db_path)
+    async def _weapons(self, interaction):
+        if not await sheets._allowed(interaction, self.ctx.owner_id, self.ctx.channel_id):
             return
-        await interaction.response.send_modal(WeaponModal(self.ctx, self._fresh(), weapon))
+        await sheets.show(interaction, self.inv.id, key="rows", place=weapon_list_views.PLACE)
 
-    async def _remove(self, interaction: discord.Interaction) -> None:
-        try:
-            with get_conn(self.ctx.db_path) as conn:
-                sheet_edit.SheetRestService(conn).remove_weapon(self.ctx.owner_id, self.inv.id, self.selected,  # type: ignore[arg-type]
-                                                        expect_rev=self.rev)
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.ctx.db_path)
+    async def _gear(self, interaction):
+        if not await sheets._allowed(interaction, self.ctx.owner_id, self.ctx.channel_id):
             return
-        embed, view = render_weapons(self.ctx, self.inv.id)
-        await interaction.response.edit_message(embed=embed, view=view)
-
-    async def _armour(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_modal(ArmourSheetModal(self.ctx, self._fresh()))
-
-    async def _reload(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.combat.ammo_views import ReloadView
-        weapon = self.weapons[self.selected]
-        view = ReloadView(self.ctx.db_path, self.ctx.owner_id, self.inv.id, weapon.id, weapon.name, self.ctx.lang,
-                          sheet=self)
-        await view.ask(interaction)
-
-    async def _back(self, interaction: discord.Interaction) -> None:
-        embed, view = render_story(self.ctx, self.inv.id, "story")
-        await interaction.response.edit_message(embed=embed, view=view)
+        await sheets.show(interaction, self.inv.id, key="rows", place=sheets.Place("story", "gear"))
 
 
-# --- forms -------------------------------------------------------------------------------------------------------
+async def _story(interaction, *, character, **_):
+    await open_story(interaction, weapon_list_views.context(interaction), character, "story")
 
-def key_loss_reminded(conn, investigator_id: int) -> bool:
-    """A cleared key connection gets the reminder of a loss in play (Keeper Rulebook p. 45) on a
-    finished investigator playing in a campaign; a draft's or a personal hero's mark is only an edit."""
-    r = conn.execute("SELECT status FROM investigators WHERE investigator_id=?", (int(investigator_id),)).fetchone()
-    return r is not None and r[0] == "ready" and playing_campaign_id(conn, investigator_id) is not None
+
+sections.link("story", _story)
 
 
 class RestModal(OwnedModal):
@@ -383,85 +269,4 @@ class MoneyModal(RestModal):
                       expect_rev=self.rev)
 
 
-class WeaponModal(RestModal):
-    """Add a weapon (weapon None) or edit one. Attacks, ammo and malfunction share the last box (five boxes at most)."""
-
-    page = "weapons"
-
-    def __init__(self, ctx: Ctx, inv: Investigator, weapon: Optional[sheet_values.Weapon] = None, *,
-                 from_list: bool = False):
-        super().__init__(ctx, render("b1_form_weapon", ctx.lang, name=inv.name), inv)
-        self.from_list = from_list
-        self.weapon = weapon
-        w = weapon
-        skill_shown = None
-        if w is not None:
-            with get_conn(ctx.db_path) as conn:
-                skill_shown = skill_labels(conn, [w.skill_key], "en").get(w.skill_key, w.skill_key)
-        tail = None
-        imp = None if w is None or w.impales is None else render("cb_yes" if w.impales else "cb_no", "en")
-        if w is not None and (w.attacks or w.ammo or w.malfunction is not None or imp or w.ammo_capacity):
-            # impales; the magazine's size last
-            tail = sheet_edit.tail_text(w.attacks, w.ammo, w.malfunction, imp, w.ammo_capacity)  # as it was saved
-        self.name_input = self.add_text(label("b1_w_name", ctx.lang, 45), w.name if w else None, required=True,
-                                        max_length=sheet_edit.WEAPON_NAME_MAX)
-        self.skill_input = self.add_text(label("b1_w_skill_label", ctx.lang, 45), skill_shown, required=True,
-                                         max_length=60, placeholder=label("b1_w_skill_ph", ctx.lang, 100))
-        self.damage_input = self.add_text(label("b1_w_damage_what", ctx.lang, 45), w.damage if w else None,
-                                          max_length=sheet_edit.WEAPON_TEXT_MAX,
-                                          placeholder=label("b1_w_damage_ph", ctx.lang, 100))
-        self.range_input = self.add_text(label("b1_w_range_what", ctx.lang, 45), w.range if w else None,
-                                         max_length=sheet_edit.WEAPON_TEXT_MAX)
-        self.tail_input = self.add_text(label("b15a_w_tail_label", ctx.lang, 45), tail, max_length=70,
-                                        placeholder=label("b15a_w_tail_ph", ctx.lang, 100),
-                                        description=label("hint_weapon_slots", ctx.lang, 100))
-
-    async def interaction_check(self, interaction):
-        if self.from_list:
-            return await sheets._allowed(interaction, self.ctx.owner_id, self.ctx.channel_id)
-        return await super().interaction_check(interaction)
-
-    def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
-        return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]
-
-    def save(self, svc: sheet_edit.SheetRestService) -> None:
-        attacks, ammo, malf, impales, size = sheet_edit.split_weapon_tail5(self.tail_input.value)  # the magazine last
-        fields = dict(name=self.name_input.value, skill=self.skill_input.value, damage=self.damage_input.value,
-                      weapon_range=self.range_input.value, attacks=attacks, ammo=ammo, malfunction=malf,
-                      impales=impales, ammo_capacity=size)
-        if self.weapon is None:
-            svc.add_weapon(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev, **fields)
-        else:
-            # the count and the magazine the player left as the form showed them are not written
-            # back over what play wrote since (a shot, a reload)
-            def same(a, b) -> bool:
-                return str(a if a is not None else "").strip() == str(b if b is not None else "").strip()
-            if same(ammo, self.weapon.ammo):
-                fields["ammo"] = sheet_edit.KEEP
-            if same(size, self.weapon.ammo_capacity):
-                fields["ammo_capacity"] = sheet_edit.KEEP
-            svc.update_weapon(self.ctx.owner_id, self.investigator_id, self.weapon.id, expect_rev=self.rev, **fields)
-
-
-class ArmourSheetModal(RestModal):
-    """The investigator's own armour points (blank: none), saved with the weapons."""
-
-    page = "weapons"
-
-    def __init__(self, ctx: Ctx, inv: Investigator):
-        super().__init__(ctx, render("cb_form_armour", ctx.lang, name=inv.name), inv)
-        with get_conn(ctx.db_path) as conn:
-            current = sheet_values.load(conn, inv.id).armour
-        self.armour_input = self.add_text(label("cb_armour_sheet_label", ctx.lang, 45),
-                                          None if current is None else str(current), max_length=2,
-                                          placeholder=label("cb_armour_sheet_ph", ctx.lang, 100))
-
-    def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
-        return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]
-
-    def save(self, svc: sheet_edit.SheetRestService) -> None:
-        svc.set_armour(self.ctx.owner_id, self.investigator_id, self.armour_input.value, expect_rev=self.rev)
-
-
-__all__ = ["StoryView", "WeaponsView", "open_story", "render_story", "render_weapons", "BackstoryModal", "PAGES",
-           "TextModal", "WeaponModal"]
+__all__ = ["StoryView", "open_story", "render_story", "BackstoryModal", "PAGES", "TextModal"]

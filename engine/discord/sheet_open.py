@@ -105,22 +105,26 @@ async def restore(it, custom):
     match = sheets._TAG.fullmatch(custom) if len(custom) <= BARE_LIMIT else None
     if not match:
         return await replies.private(it, render("action_gone", lang))
-    screen = match[1]
+    entrance = match[1] == "open"
+    screen = "rows" if entrance or match[1] == "sec" else match[1]
+    # Old section IDs have no revision. A positional row from one is never safe to select.
+    opened = None if entrance else int(match[10]) if match[10] else -1
     channel, character, user, index = map(int, match.groups()[1:5])
     window, row = (int(match[6]), int(match[7])) if match[6] else (0, 0)
-    campaign = int(match[8]) if match[8] else None    # a GM's page or tab: the campaign it was opened for
-    if screen == "list" and not character and match[6]:
+    campaign = int(match[8] or match[9]) if match[8] or match[9] else None    # a GM's page or tab: the campaign it was opened for
+    if screen == "list" and not character and match[6] and campaign is None and not match[10]:
         return await sheet_list.restore(it, channel, user, index, window, row)
     modal = it.type is discord.InteractionType.modal_submit
     kind = None if modal else it.data.get("component_type")
     values = it.data.get("values") if kind == 3 else None
     picked = (isinstance(values, list) and len(values) == 1 and isinstance(values[0], str)
               and values[0].isdecimal() and values[0].isascii() and len(values[0]) <= 19)
-    if (not modal and (it.type is not discord.InteractionType.component
+    if (match[10] and match[1] not in ("sec", "rows") or entrance and (modal or kind != 2 or window or row)
+            or not modal and (it.type is not discord.InteractionType.component
                        or kind not in ((2, 3) if screen == "rows" else (2,)) or (kind == 3 and not picked))
             or max(channel, user) >= 2**64 or character >= 2**63 or (screen == "list") != (character == 0)
             or (screen == "rows") != bool(match[6]) or (screen == "rows" and index >= 10**4)
-            or (screen not in ("tab", "page") and campaign is not None) or (campaign or 0) >= 2**63
+            or (screen not in ("tab", "page", "rows") and campaign is not None) or (campaign or 0) >= 2**63
             or (modal and screen not in ("form", "rows")) or (not modal and screen == "form")
             or max(window, row, int(values[0]) if picked else 0) >= 2**63):
         return await replies.private(it, render("action_gone", lang))
@@ -130,16 +134,17 @@ async def restore(it, custom):
             with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
                 saved = actions.recorded(tx, str(it.id))
             if saved:
-                again = (partial(sheets._redraw_rows, character=character, restore=hint) if screen == "rows"
+                again = (partial(sheets._redraw_rows, character=character, restore=hint, opened=opened) if screen == "rows"
                          else partial(sheets.redraw, character=character))
                 return await present(it, saved, character, redraw=again)
         if character and not await sheets._may_see(it, character, campaign):
             return None
         if screen == "tab":     # it names its page: opened as the live tab opens it
             return await turn(it, character, index=index, campaign=campaign, restored=True)
-        text, view = sheets._draw(it, character or None, screen, index, restore=hint, campaign=campaign)
-        # The ID cannot say which button of a section was pressed, so say that nothing was done.
-        if view and (modal or (screen == "rows" and not picked)):
+        text, view = sheets._draw(it, character or None, screen, index, restore=hint, campaign=campaign, opened=opened)
+        if modal and view is not None:
+            text = render("sheets_unsaved", lang) + "\n" + text
+        elif view and screen == "rows" and not picked and not entrance and not view.selection_changed:
             text = render("action_again", lang) + "\n" + text
         return await replies.private(it, text, view)
 
@@ -187,7 +192,8 @@ async def _again(it, button, asked):
         return await sheets.start(it, name, variant, limit=limit, data=data, confirm=button, asked=asked)
     if do == "copy":
         return await sheets.copy(it, character, name, limit=limit, confirm=button, asked=asked)
-    return await sheets.change(it, change_, revision=revision, confirm=button, screen=screen, command=command, asked=asked)
+    return await sheets.change(it, change_, revision=revision, token=terms.get("token", ""), confirm=button,
+                               screen=screen, command=command, asked=asked)
 
 
 def _back(it, terms):
@@ -195,8 +201,10 @@ def _back(it, terms):
     if terms.get("listing"):
         return sheets._draw(it, key="list", listing=terms["listing"])
     if terms.get("screen"):
-        return sheets._draw(it, terms["character"], "rows", place=sheets.Place(**terms["screen"]))
+        return sheets._draw(it, terms["character"], "rows", place=sheets.Place(**terms["screen"]),
+                            opened=terms.get("revision"))
     return sheets._draw(it, terms["character"], "page", terms["page"])
 
 
 asks("sheet", "sheet_view", _again, _back)
+asks("section_remove", "sheet_view", _again, _back)

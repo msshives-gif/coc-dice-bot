@@ -333,11 +333,13 @@ run. A dead `sheet.*` question whose screen is gone gets the command that resume
 For archived investigators the owner gets `/character restore` with the investigator number.
 
 Shared screens go through `engine/discord/recovery.py::catch`. It routes `screen:jlist`, `jpage`, `jtab`, `jedit`,
-`jform` and `jrows` to `engine/discord/sheet_open.py::restore`, and `screen:jpick` (the
-list picker, both games) to `engine/discord/picker.py::restore`. Both draw the same screen again from the database
-and never repeat a write: a pressed button or a submitted form is answered "This action is no longer available.
-Please start again." above the redrawn screen, a select is followed. The picker comes back on what opened it (a
-section, or a screen of the game's own: the first game's weapons page), its category, page and chosen entry; a
+`jform`, `jrows`, `jopen` and `jsec` to `engine/discord/sheet_open.py::restore`, and `screen:jpick` (the
+list picker, both games) to `engine/discord/picker.py::restore`. Both redraw from the database without repeating
+a write. A section entrance opens its named section. A positional selection clears if the opening revision
+is missing or has changed. A sheet form with a receipt replays the saved answer. Without a receipt it says
+"This form expired. Nothing was saved. Enter it again." above the redrawn screen, or gives just the refusal
+if the screen is unavailable. The picker comes back on what opened it (a
+section or a registered host, including the first game's weapons section), its category, page and chosen entry; a
 typed search is not in the ID, so a picker that had one reopens unfiltered and says so, on a card too; a search
 form says once that its words were not applied and asks for a new search. It names a restart only if the post
 predates the bot's start. A category the list no longer offers reopens on every category. Take, Remove and every
@@ -356,6 +358,7 @@ address:
 
 | Older ID | Drawn before | Read by | Answer |
 |---|---|---|---|
+| `screen:weapons:<channel>:<investigator>:<selection>:<suffix>` on a button, a menu or a form | update 13 | `apps/discord_bot/recovery/screen_recovery.py::recover` | The shared weapons section with the saved row selected if it still exists. An empty selection opens the list of held weapons. A form saves nothing. |
 | `screen:console:<channel>:<investigator or 0>:<campaign>:<suffix>` on an older waiting button | update 25 | `apps/discord_bot/recovery/screen_recovery.py::recover` | reopens the roster or investigator at the first range privately. The suffix never identified a range. Other Console controls still use this shape. |
 | `screen:catalogue:<channel>:<investigator>::<suffix>`, on a button, a menu or the search form of the weapons list | update 12 | `apps/discord_bot/recovery/screen_recovery.py::recover`, which calls `apps/discord_bot/sheet/weapon_list_views.py::legacy` | "Recovered the saved sheet…" above the picker at the start of the list (a form adds that it saved nothing); an archived investigator gets `/character restore` |
 
@@ -368,7 +371,8 @@ address:
 | `jrf:` | `roll_form` | a form (`rolls.recover`) | a press goes on to the game's handler |
 | `screen:jwait:` | `waiting` | a button press through `engine/discord/waiting.py::press` | — |
 | `screen:jpick:` | `picker` (part of `pick_screens`) | a press or a form; `picker.restore` checks which | — |
-| `screen:jlist:`, `jpage:`, `jrows:`, `jedit:`, `jform:` | `sheet_list`, `sheet_view`, `sheet_edit` | a press or a form; `sheet_open.restore` checks which | — |
+| `screen:jopen:` | `sheet_view` | button opening a section on the named page | — |
+| `screen:jlist:`, `jpage:`, `jrows:`, `jsec:`, `jedit:`, `jform:` | `sheet_list`, `sheet_view`, `sheet_edit` | a press or a form; `sheet_open.restore` checks which | — |
 | `screen:jtab:` | `sheet_view` | a button press: `sheet_open.restore` opens the page the tab names, in place, as the live tab does | a menu or a form goes on to the game's handler |
 | `c:`, `x:` | `confirm` | a button press (`_decision`); a menu gets `action_gone` | a form goes on to the game's handler |
 | `jd:` | `decisions` | a press or a form (`decisions.restore`); a menu gets `action_gone` | — |
@@ -586,8 +590,9 @@ its own terms and audience goes on [the decision post](#the-decision-post). Both
 `engine/discord/confirm.py::pair` for the controls, `settled` for late replies and `deliver` for private delivery.
 An edit timeout or refusal after a commit falls back to a private message. The public announcement still runs.
 The two paths keep their own settlement and receipts. A screen that asks registers itself
-(`engine/discord/confirm.py::asks`: the sheet as `sheet`, the roll post as `roll`) and gives each question its
-terms as plain data. Before the question is shown, its terms are stored with the Confirm's code
+with `engine/discord/confirm.py::asks` and gives each question its terms as plain data. The roll post uses
+`roll`. The sheet uses `section_remove` for row removals with a named revision token and `sheet` otherwise.
+Before the question is shown, its terms are stored with the Confirm's code
 (`engine/table/prompts.py::remember`, a `question_records` row of kind `confirm`). A callback without a
 restart presenter stores an empty asker. Its live button still needs the row. After restart a fresh Confirm
 asks the person to start again, and Cancel still works.
@@ -638,8 +643,9 @@ sends its answer and the screen anew, saying to ignore the old buttons.
 
 **How a stored question ends.** In the runner's transaction with the receipt: answered when its Confirm is saved
 (`engine/table/prompts.py::settle_in`; the receipt names the question, so a second press finds it), stale when asked
-again (`replace_in`). A Cancel withdraws it with its receipt. A question past its deadline is stale when its Confirm
-is refused, or when a new question is asked in its channel. Only an open question can still act.
+again (`replace_in`). A Cancel on its own message withdraws it with its receipt through the final second.
+After that, either button or a new question in its channel marks it stale as expired, without a receipt.
+Only an open question can still act.
 A late or second press of a settled question is answered privately and never draws over the message that
 answered it first. The separate reply carries the saved result or the reason the question ended, without controls.
 This includes questions closed without a write, whether expired or no longer available.
@@ -649,8 +655,11 @@ that screen (if Discord refuses that edit, once more, then as a new message; a s
 refuse). Cancel puts the screen back as it is now, under "Cancelled."; Confirm replaces the question with the outcome
 above the screen as it is now (a roll's: its private copy), and a change the table is told about is posted exactly
 once, whatever becomes of the private answer. A question asked by a command, or beside a public post (a roll's), is
-a new private message. A destructive question (Delete, Remove, End) has a red Confirm. Both live and recovered
-presses must match a stamped button on the source message. When the sheet has gone
+a new private message. A destructive question (Delete, Remove, Leave, End) has a red Confirm. Both live and recovered
+presses must match a stamped button on the source message. Removing an investigator's section row
+also requires the stored opening revision. The question shows the section and the row number on the card.
+When the sheet has changed, the question closes and the owner must select a row again.
+When the sheet has gone
 or can no longer be deleted, dismissing its question marks it stale with the answer `unavailable`.
 
 The first game's `apps/discord_bot/posts/panels.py::ConfirmView` draws its two buttons through the shared one

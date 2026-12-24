@@ -23,6 +23,7 @@ Explicit selection from the command or editor uses `cocbot/characters/journal.py
 It includes the displaced hero in the same request. Other writes keep their service transaction.
 Triggers advance `characters.revision` on identity, sheet, selection and child writes.
 Only `cocbot/characters/collection.py::touch` advances `coc_sheets.rev` for open screens.
+A Keeper’s HP adjustment leaves that editor revision alone, so an open gear edit can still save.
 Campaign balance changes alone leave those screens usable.
 
 The collection's 25-hero limit is checked before taking the write lock. Two simultaneous

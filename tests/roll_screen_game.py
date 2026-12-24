@@ -14,7 +14,7 @@ from engine.discord import attacks, interactions, recovery, roll_posts, rolls
 from engine.discord.controls import bare, stamped
 from engine.storage.generation import BARE_LIMIT
 from engine.storage.connection import get_conn
-from engine.table import actions, contracts as c, journal as j, records as r
+from engine.table import actions, contracts as c, journal as j, prompts, records as r
 from engine.table.confirmation import Button, OfferButton
 from engine.text import refusals as wording
 from engine.text.i18n import Msg, render
@@ -442,7 +442,7 @@ async def check():
     log = kit.Log()
     logging.getLogger("engine").addHandler(log)
     clock = SimpleNamespace(time=lambda: now)
-    with patch.object(rolls, "time", clock), patch.object(roll_posts, "time", clock):
+    with patch.object(rolls, "time", clock), patch.object(roll_posts, "time", clock), patch.object(prompts, "time", clock):
         bot = await kit.boot()
         assert not kit.game.facilities.questions and not kit.game.facilities.outbox
         assert not kit.query("SELECT name FROM sqlite_master WHERE name IN ('questions','sheet_outbox')")
@@ -510,7 +510,7 @@ async def check():
         await kit.reject_old(bot, (A, B, C), HERE,
                              [key(first.data, "Respin"), key(await history(bot, 1), "Pick"),
                               key(prompt, "Confirm"), key(prompt, "Cancel")], form)
-        cancel = await click(bot, key(prompt, "Cancel"))
+        cancel = await click(bot, key(prompt, "Cancel"), source=prompt["view"])
         assert cancel.response.calls[0][2]["content"] == "Cancelled."
         cancelled = await click(bot, key(prompt, "Confirm"))   # a Cancel is kept: Confirm after it says so, privately
         assert reply(cancelled)["body"] == "This was already cancelled."

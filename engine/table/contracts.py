@@ -43,6 +43,11 @@ class FormField:
     key: str
     what_blank_does: str
     row: int | None = None
+    required: bool = False
+    maximum: int | None = None
+    placeholder: str = ""
+    paragraph: bool = False
+    original: bool = False  # carry the shown parts of a compound input to its writer
 
 
 @dataclass(frozen=True)
@@ -50,6 +55,7 @@ class Form:
     key: str
     when: str  # "always", "draft", "ready", a creation step, or "section" (opened only from a section)
     fields: tuple[FormField, ...]
+    token: str = ""
 
     def __post_init__(self):
         if len(self.fields) > 5:
@@ -145,6 +151,17 @@ class Section:
     buttons: tuple[tuple[str, str], ...] = ()  # ("form:<key>" or a change kind, button label)
     full: str = ""
     greyed: tuple[str, ...] = ()  # targets among buttons shown but not pressable right now
+    # A card already summarized on the parent page. Number entries in display order, keeping IDs private.
+    heading: str = ""
+    blocked: str = ""  # why this owner cannot change the section here
+    intro: str = ""
+    footer: str = ""
+    host: str = ""  # alternative to pick: a registered host handles the list and its return
+    token: str = ""
+    revision: int | None = None  # read with the rows, when token is set
+    positional: bool = False  # a row number is valid only at the revision that supplied it
+    links: tuple[tuple[str, str, bool], ...] = ()  # other owner screens (key, title, needs selection)
+    editable: tuple[int, ...] | None = None  # only these rows have the bound form
 
 
 @dataclass(frozen=True)
@@ -368,14 +385,26 @@ def sheet_forms() -> tuple[Form, ...]:
 
 
 def read_values(tx: Reader, character: int, keys: tuple[str, ...] | None, viewer: Viewer,
-                place: Place, purpose: Literal["show", "edit", "rule"]) -> Values:
+                place: Place, purpose: Literal["show", "edit", "rule"], *, token: str = "") -> Values:
     """Read selected keys (None selects all), retaining blanks, row numbers and revision."""
     revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (character,)).fetchone()
+    if token and keys is not None and token not in keys:
+        keys = (*keys, token)
     values = _function("read_values")(tx, character, keys, viewer, place, purpose)
     if (not isinstance(values, Values) or type(values.revision) is not int or values.revision != revision
             or not isinstance(values.items, tuple) or not all(isinstance(item, Value) for item in values.items)):
         raise ValueError("read_values must return Values with the current character revision")
-    return replace(values, revision=revision)
+    return replace(values, revision=screen_revision(values, token))
+
+
+def screen_revision(values: Values, token: str) -> int:
+    """Exactly one integer dependency, also present when the journal reads all rule inputs."""
+    if not token:
+        return values.revision
+    found = [v.now for v in values.items if v.key == token and v.row is None]
+    if len(found) != 1 or type(found[0]) is not int:
+        raise ValueError("Missing or ambiguous screen revision")
+    return found[0]
 
 
 def creation_state(tx: Reader, character: int) -> Creation:

@@ -361,6 +361,19 @@ class Reader:
         old = self.rows.get("receipts", [])
         if receipts[:len(old)] != old:
             raise ValueError("journal receipt changed")
+        # The receipt is validated below but omitted from the fact delta. Start at the answered
+        # question too, so losing the entire receipt cannot look like an ordinary removal.
+        if self.db.execute("""
+                SELECT 1 FROM questions q
+                WHERE q.kind='confirm' AND q.status='answered'
+                  AND json_extract(q.snapshot, '$.terms.change.kind')='remove'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM receipts r WHERE r.request=q.answer
+                        AND r.confirmation=json_extract(q.snapshot, '$.button')
+                        AND json_extract(r.outcome, '$.confirm_question')=q.question_id
+                        AND json_extract(r.outcome, '$.status')='done')
+                LIMIT 1""").fetchone():
+            raise ValueError("answered removal without matching receipt")
         for request, outcome, created, confirmation in receipts[len(old):]:
             saved = json.loads(outcome)
             if "tests" not in self.layout and request.startswith("tests:"):
@@ -379,13 +392,29 @@ class Reader:
                     "SELECT user_id, snapshot FROM questions WHERE question_id=? AND kind='confirm' "
                     "AND status=? AND answer=? AND user_id=answered_by", (qid, state, answer)).fetchone()
                 if not row or not request or type(created) is not int:
-                    raise ValueError("unmatched deletion receipt")
+                    raise ValueError("unmatched sheet confirmation receipt")
                 actor, raw = row
                 snapshot = json.loads(raw)
                 target = snapshot["terms"]["character"]
-                if snapshot["button"] != confirmation or snapshot["terms"]["do"] != "delete":
+                terms = snapshot["terms"]
+                if snapshot["button"] != confirmation or terms["do"] not in ("delete", "change"):
                     raise ValueError("different confirmation settled")
-                if status == "done":
+                if terms["do"] == "change":
+                    change = terms["change"]
+                    key = change["data"]["section"]
+                    if (change["kind"] != "remove" or change["character"] != target
+                            or key not in ("gear", "possessions", "weapons", "talents")
+                            or key != terms["screen"]["section"] or change["data"]["row"] != terms["screen"]["row"]
+                            or terms["token"] != "editor_revision"):
+                        raise ValueError("unexpected section question")
+                if status == "done" and terms["do"] == "change":
+                    tags = saved["redraw"]
+                    if (target not in ids or tags[:2] != [f"section:{key}", "row:0"]
+                            or tags[2:] and (key != "possessions" or tags[2:] not in (["lost"], ["cleared"]))):
+                        raise ValueError("unexpected removal result")
+                    expected = dict(status=status, tests=[], contests=[], events=[], confirm_question=qid,
+                                    made=dict(character=None, rows={}), redraw=tags)
+                elif status == "done":
                     if target in ids or ("receipts" in self.rows and target not in previous):
                         raise ValueError("deletion receipt without deletion")
                     expected = dict(status=status, tests=[], contests=[], events=[], confirm_question=qid,
@@ -393,9 +422,26 @@ class Reader:
                 else:
                     expected = dict(status=status, by=actor, confirm_question=qid)
                 if saved != expected:
-                    raise ValueError("unexpected deletion receipt")
+                    raise ValueError("unexpected sheet confirmation receipt")
                 continue
             tags = saved.get("redraw")
+            if tags and tags[0].startswith("section:"):
+                # Only a positional target carries the committed revision for its redraw.
+                positional = tags[0] in ("section:gear", "section:possessions", "section:talent", "section:choice")
+                extra = tags[2:]
+                if positional and len(tags) >= 2 and tags[1] != "row:0":
+                    if not extra or not re.fullmatch(r"revision:(0|[1-9]\d*)", extra[-1]):
+                        raise ValueError("unbound section target")
+                    extra = extra[:-1]
+                if (not request.isdecimal() or type(created) is not int or confirmation is not None
+                        or not isinstance(tags, list) or len(tags) < 2
+                        or tags[0][8:] not in ("weapons", "armour", "gear", "possessions", "talents", "talent", "choice")
+                        or not re.fullmatch(r"row:(0|[1-9]\d*)", tags[1])
+                        or extra and (tags[0] != "section:possessions" or extra not in (["lost"], ["cleared"]))
+                        or saved != dict(status="done", tests=[], contests=[], events=[],
+                                         made=dict(character=None, rows={}), redraw=tags)):
+                    raise ValueError("unexpected section receipt")
+                continue
             if (not request or type(created) is not int or confirmation is not None
                     or not isinstance(tags, list) or len(tags) != 1 or not re.fullmatch(r"sheet:[1-9]\d*", tags[0])
                     or saved != dict(status="done", tests=[], contests=[], events=[],

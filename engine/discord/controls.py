@@ -1,6 +1,8 @@
 """Wire IDs for the one database served by this process."""
 from __future__ import annotations
 
+from types import FunctionType
+
 from engine.storage.generation import BARE_LIMIT, MARKER, STAMP_WIDTH, Generation
 
 # Installed before the gateway opens, also available to timeout edits without an interaction.
@@ -46,3 +48,12 @@ def prepare(view, *, form=False):
         custom = getattr(item, "custom_id", None)
         if custom is not None:
             item.custom_id = stamped(custom)
+
+
+def same_callback(a, b):
+    """Allow a module function to register again on re-import, never a new receiver or closure."""
+    return a is b or (isinstance(a, FunctionType) and isinstance(b, FunctionType)
+                      and a.__closure__ is b.__closure__ is None
+                      and a.__qualname__ == a.__name__ == b.__qualname__ == b.__name__
+                      and a.__module__ == b.__module__ and a.__code__ == b.__code__
+                      and a.__defaults__ == b.__defaults__ and a.__kwdefaults__ == b.__kwdefaults__)

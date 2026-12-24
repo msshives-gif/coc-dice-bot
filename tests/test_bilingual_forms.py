@@ -64,8 +64,12 @@ class BilingualForms(KeeperAdjustBase):
             yield sheet_pages.TextModal(ctx, inv, page)
         yield sheet_pages.LookModal(ctx, inv)
         yield sheet_pages.MoneyModal(ctx, inv)
-        yield sheet_pages.WeaponModal(ctx, inv)
-        yield sheet_pages.ArmourSheetModal(ctx, inv)
+        from engine.discord import sheets
+        from engine.table import contracts
+        viewer = contracts.Viewer(str(ALICE), inv.id, "both")
+        for form in contracts.sheet_forms():
+            yield sheets.SheetForm(self.reader, play.it(ALICE, TABLE), viewer, form, 0, "both",
+                                   place=sheets.Place("story", form.key))
         yield picker.SearchForm(play.it(ALICE, TABLE), picker.Spot(), "both", None)   # both weapon lists' search
 
         entry = CampaignService(self.reader).entry(KEEPER, self.cid, self.ada_id)
