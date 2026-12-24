@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation.creation_display import each, joined, page_buttons
-from apps.discord_bot.creation.creation_views import StepView, needs_archetype
+from apps.discord_bot.creation.creation_views import StepView, needs_archetype, render_step
 from apps.discord_bot.creation.pulp_options import (
     cleared_text, render_options, render_ruleset, rules_name, show_ruleset,
 )
@@ -164,6 +164,12 @@ class ArchetypeStepView(Question, StepView):
 
     async def _on_pick(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "archetype", preview=self.arch_select.values[0])
+
+    def redraw(self):
+        # A stale Take can show the same card against today's draft. The player still chooses the core.
+        if self.preview:
+            return render_step(self.ctx, self.investigator_id, "archetype", preview=self.preview.key)
+        return super().redraw()
 
     def _to_page(self, page: int):
         """Another page of the menu, and nothing else: the choice, the re-roll it offers and its revision stay."""

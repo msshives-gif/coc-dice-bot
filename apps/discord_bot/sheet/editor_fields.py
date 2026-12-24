@@ -85,5 +85,7 @@ def fields(tx, inv, key, lang, *, keys=None):
                 m.assets or render("b1_money_none", lang))
         else:
             raise ValueError(key)
+    draft_numbers = key in ("chars1", "chars2") and inv.status == STATUS_DRAFT
     return C.Form(key, "editor", tuple(boxes), TOKEN, heading, inv.rev if inv else None,
-                  editor.snapshot(inv, key, [f.key for f in boxes]), "age" if inv and key == "bio" else "")
+                  editor.snapshot(inv, key, [f.key for f in boxes]), "age" if inv and key == "bio" else "",
+                  unsaved_label=render("creation_unsaved_values", lang) if draft_numbers else "")

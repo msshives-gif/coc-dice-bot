@@ -400,8 +400,10 @@ CATALOG: Dict[str, tuple] = {
                             "在 `/character view` 中选择此调查员查看角色卡，或用 `/character edit` 继续编辑。"),
     "screen_creation": ("Recovered the saved draft. Use `/character creation investigator:{id}` to resume creation. Repeat any unsaved choices or entries.",
                         "已恢复保存的草稿。用 `/character creation investigator:{id}` 继续创建。未保存的选择或输入请重做。"),
-    "screen_arrange": ("Check the arrangement below before saving. To reopen it, use `/character edit investigator:{id}` and choose Rearrange. Keep the original rolls.",
-                       "保存前请核对下方的排列。用 `/character edit investigator:{id}` 选择调整掷骰分配即可再打开。保留原掷骰结果。"),
+    "screen_arrange": ("This press saved nothing. Check the arrangement below before saving. To reopen it, use `/character edit investigator:{id}` and choose Rearrange. Keep the original rolls.",
+                       "这次点击未保存任何内容。保存前请核对下方的排列。用 `/character edit investigator:{id}` 选择调整掷骰分配即可再打开。保留原掷骰结果。"),
+    "screen_picks_expired": ("This screen expired. This press saved nothing. Enter any missing choices again.",
+                             "此页面已过期。此次点击未保存任何内容。请重新输入缺少的选择。"),
     "screen_create": ("Use `/character create` again with the same campaign and rules.",
                       "用相同的战役和规则重新运行 `/character create`。"),
     "screen_unsaved": ("The expired form saved nothing. Enter the values again.",
@@ -1518,6 +1520,8 @@ CATALOG: Dict[str, tuple] = {
     "pc_sheet_hero": ("🦸 **Pulp hero** · archetype **{arch}** (core characteristic {core})",
                       "🦸 **低俗英雄** · 原型 **{arch}**（核心属性 {core}）"),
     "pc_sheet_hero_no_arch": ("🦸 **Pulp hero** · no archetype yet", "🦸 **低俗英雄** · 尚未选择原型"),
+    "pc_draft_core": ("Core characteristic: {core} · Dice: {dice}", "核心属性：{core} · 骰式：{dice}"),
+    "pc_draft_core_unset": ("Core characteristic: not chosen · Dice: {dice}", "核心属性：尚未选择 · 骰式：{dice}"),
     "pc_sheet_hp_rule": ("HP rule: {rule}", "生命值规则：{rule}"),
     "pc_sheet_talents": ("Talents ({n})", "天赋（{n}）"),
     "pc_sheet_talents_none": ("None yet.", "暂无。"),
@@ -2149,21 +2153,41 @@ CATALOG: Dict[str, tuple] = {
     # --- rearranging rolled characteristics (cocbot.mechanics.arrangement) ----------------------
     "arr_btn": ("Rearrange", "调整掷骰分配"),
     "arr_title": ("{name} — Rearrange rolls", "{name} — 调整掷骰分配"),
-    "arr_intro": ("Trade the rolled numbers between characteristics: pick two in the menu and they change "
-                  "places. Nothing is saved until you press **Save**.\n\n"
+    "arr_intro": ("Pick two characteristics to swap. Confirm the menu selection if prompted. "
+                  "Check that the numbers below have swapped before pressing **Save**.\n\n"
                   "**The limit:** characteristics on the same dice trade freely. Across dice, the characteristic "
                   "on the weaker dice has to give up a number at least as high as the one it gets. Any "
                   "arrangement such trades can reach is allowed, whatever order you make yours in. "
                   "Dice, weakest first: {dice}. Luck stays where it is.",
-                  "在属性之间交换掷出的数值：在菜单中选两项，它们就会互换位置。按下**保存**之前不会保存任何内容。\n\n"
+                  "选择两个属性来交换数值。如菜单提示确认，请点击确认。看到下方数值已互换后，再按**保存**。\n\n"
                   "**限制：** 使用相同骰子的属性可以自由互换。不同骰子之间互换时，使用较弱骰子的属性换出的数值"
                   "不能低于它换入的数值。凡是通过这样的互换能够得到的分配都允许，与你实际操作的顺序无关。"
                   "骰子由弱到强：{dice}。幸运不参与调整。"),
     "arr_moved": (" (rolled {rolled})", "（掷出 {rolled}）"),
     "arr_state_rolled": ("These are the numbers as they were rolled.", "这是掷出时的原始分配。"),
     "arr_state_sheet": ("This is the arrangement on the sheet now.", "这是角色卡上当前的分配。"),
-    "arr_state_ok": ("✅ Allowed. Press **Save** to put this arrangement on the sheet.",
-                     "✅ 允许。按**保存**将此分配写入角色卡。"),
+    "arr_state_ok": ("✅ Allowed. **Not saved yet.** Press **Save** to update the sheet.",
+                     "✅ 允许。**尚未保存。** 按**保存**更新角色卡。"),
+    "arr_incomplete": ("**{key}** selected. **Not saved yet.** Pick a second characteristic or cancel this pick.",
+                       "已选 **{key}**。**尚未保存。** 请选择第二个属性或取消本次选择。"),
+    "arr_second": ("Pick a characteristic to swap with {key}", "选择与 {key} 交换的属性"),
+    "arr_cancel_pick": ("Cancel pick", "取消本次选择"),
+    "arr_reset": ("Preview reset to the original rolls. Nothing was saved.", "已将预览重置为最初掷出的数值。未保存任何内容。"),
+    "arr_undo_reset": ("Undo reset", "撤销重置"),
+    "arr_invalid": ("**Not saved.** Change the swaps below.", "**尚未保存。** 请调整下方的交换。"),
+    "creation_leave_values": ("**Not saved yet.** Save or discard these choices?\n{values}",
+                              "**尚未保存。** 要保存还是放弃以下选择？\n{values}"),
+    "creation_discard_values": ("Discard changes", "放弃修改"),
+    "creation_keep_editing": ("Keep editing", "继续编辑"),
+    "creation_discarded": ("Changes discarded. Nothing was saved.", "已放弃修改。未保存任何内容。"),
+    "creation_unsaved_values": ("Your unsaved entries", "你尚未保存的输入"),
+    "creation_review_values": ("Review my changes", "核对我的修改"),
+    "creation_review_warning": ("Compare your choices with the current sheet before saving.\n{values}",
+                                "保存前请核对角色卡上的当前数值。\n{values}"),
+    "creation_press_no_save": ("This press saved nothing.", "本次点击未保存任何内容。"),
+    "creation_recovered_values": ("This press saved nothing. Review these values before saving.",
+                                  "此次点击未保存任何内容。请先核对以下数值再保存。"),
+    "creation_save_values": ("Press **Save these** to update the sheet.", "按**保存**更新角色卡。"),
     "arr_bad_low": ("❌ Not allowed: {keys} are rolled on {formula} and rolled {rolled}; here they would hold "
                     "{now}. Lined up highest first, one of these is above the roll beside it. A number can come "
                     "to them from stronger dice only in exchange for one at least as high.",
@@ -2181,6 +2205,8 @@ CATALOG: Dict[str, tuple] = {
     "arr_btn_reset": ("As rolled", "恢复掷出时的分配"),
     "arr_btn_back": ("Back to sheet", "返回角色卡"),
     "arr_done": ("🔀 Characteristics rearranged: {list}.", "🔀 已调整属性分配：{list}。"),
+    "arr_already_saved": ("The sheet already has these values. This press changed nothing.",
+                          "角色卡上已有这些数值。本次点击未更改任何内容。"),
     "arr_hint": ("To move these rolls between characteristics, press **Rearrange** on the sheet.",
                  "如需在属性之间调整这些数值，请在角色卡上按**调整掷骰分配**。"),
     "arr_draft_only": ("Rolls can be rearranged only while the investigator is a draft.",
@@ -5279,6 +5305,8 @@ CATALOG: Dict[str, tuple] = {
                    "已用 {spent}/{total} 点：已全部分配。"),
     "sw_p_m_qf_ok": ("The book's array, each number once.",
                     "规则书的数组，每个数字各用一次。"),
+    "sw_p_m_unavailable": ("This ruleset does not offer that creation method. Nothing was saved.",
+                           "当前规则不支持这种创建方式。未保存任何内容。"),
     "sw_p_m_refused": ("❌ Not saved:",
                       "❌ 未保存："),
     "sw_p_m_luck": ("For Luck alone, roll {dice} and enter it under **INT-Luck**.",

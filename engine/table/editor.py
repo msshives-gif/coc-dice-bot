@@ -61,6 +61,7 @@ class Form:
     shown: dict = field(default_factory=dict)
     before: str = ""
     question: int | None = None
+    unsaved_label: str = ""  # opt in to echoing changed short inputs on a private refusal
 
     def __post_init__(self):
         if len(self.fields) > 5:

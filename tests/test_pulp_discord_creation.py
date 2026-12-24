@@ -288,7 +288,8 @@ class PulpDiscordTests(unittest.TestCase):
         _, _, opened = self.click(button.callback)
         embed, review = opened["embed"], opened["view"]
         self.assertIsInstance(review, ReviewStepView)
-        self.assertIn("Archetype: Adventurer (DEX) · Talents: ", embed.description)       # the summary
+        self.assertIn("Archetype: Adventurer", embed.description)
+        self.assertIn("Core characteristic: DEX", embed.description)
         self.assertIn("Keen Vision", embed.description.split("\n")[1])
         self.assertIn("🟠 **Nothing stops Finish.**", embed.description)                 # notes: amber
         _, _, kw = self.click(review._finish)

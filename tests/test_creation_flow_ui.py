@@ -275,7 +275,11 @@ class CreationFlowUITests(unittest.TestCase):
         # Standard Review opens the editor. Pulp Review and the step menu both offer a roll.
         _, review = self.step(seven, "review")
         ask(seven, self.click(review.fix_buttons[0].callback)[2]["view"])
-        ask(hero, self.panel(hero)[1])
+        original = self.inv(hero)
+        cancel = ask(hero, self.panel(hero)[1])
+        self.assertIn("Cancelled", self.click(cancel.children[1].callback)[2]["content"])
+        self.assertEqual(self.inv(hero).characteristics, original.characteristics)
+        self.assertIsNone(self.inv(hero).luck)
         _, points = self.step(hero, "allocation")
         review_button = next(b for b in points.children if getattr(b, "label", "") == "Review")
         review = self.click(review_button.callback)[2]["view"]
@@ -284,6 +288,146 @@ class CreationFlowUITests(unittest.TestCase):
         confirm = ask(hero, self.click(points.pulp_nav.callback)[2]["view"])
         self.click(confirm.children[0].callback)
         self.assertIsNotNone(self.inv(hero).luck)
+
+    def test_core_preview_survives_stale_take_without_overwriting_the_new_core(self):
+        iid = self.pulp()
+        _, first = self.step(iid, "archetype", preview="adventurer")
+        _, other = self.step(iid, "archetype", preview="adventurer")
+        self.click(other.core_buttons[0].callback)
+        stale = self.click(first.core_buttons[1].callback)[2]
+        self.assertIn("Nothing was saved", stale["content"])
+        self.assertEqual(self.inv(iid).core_characteristic, "DEX")
+        self.assertIn("Adventurer with core APP", [b.label for b in stale["view"].core_buttons])
+
+    def test_quick_fire_back_keeps_bad_core_for_correction_and_saves_only_on_request(self):
+        hero = self.pulp(archetype="adventurer", core="DEX")
+        form = self.click(self.panel(hero)[1].quick_fire_button.callback)[1][0]
+        set_input(form.box, "90 70 60 80 60 50 50 40")
+        invalid = self.click(form.on_submit)[2]
+        self.assertIn("DEX takes 90", invalid["embed"].description)
+        ask = self.click(invalid["view"].children[2].callback)[2]["view"]
+        self.assertTrue(ask.save_button.disabled)
+        self.assertIsNone(self.inv(hero).characteristics["DEX"])
+        again = self.click(ask.keep_button.callback)[2]["view"]
+        form = self.click(again.children[1].callback)[1][0]
+        self.assertIn("90 70 60 80", form.box.default)
+        set_input(form.box, "80 70 60 90 60 50 50 40")
+        valid = self.click(form.on_submit)[2]["view"]
+        ask = self.click(valid.children[2].callback)[2]
+        self.assertIn("DEX 90", ask["content"])
+        self.click(ask["view"].save_button.callback)
+        self.assertEqual(self.inv(hero).characteristics["DEX"], 90)
+
+    def test_old_editor_and_recovered_method_cannot_bypass_finish_or_rules_switch(self):
+        from apps.discord_bot.creation.characteristic_methods import MethodModal
+        from apps.discord_bot.recovery.question_recovery import recover
+        from engine.discord.controls import bare
+
+        def check(iid, method, numbers, old_button):
+            with self.subTest(button=method):
+                kind, _, reply = self.click(old_button.callback)
+                self.assertEqual(kind, "edit_message")
+                self.assertIn("out of date", reply["content"])
+            # A question made by an older bot could have the new revision already.
+            with self.subTest(recovered=method):
+                before = self.inv(iid)
+                form = self.build(lambda: MethodModal(self.ctx(channel_id=900), before, method))
+                set_input(form.box, numbers)
+                preview = self.click(form.on_submit)[2]["view"]
+                custom = bare(preview.save_button.custom_id)
+                restored, _ = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=custom))
+                leave = self.click(restored.children[2].callback)[2]["view"]
+                kind, _, reply = self.click(leave.save_button.callback)
+                self.assertEqual(kind, "send_message")
+                self.assertTrue(reply["ephemeral"])
+                self.assertEqual(self.inv(iid).rev, before.rev)
+                self.assertEqual(self.inv(iid).characteristics, before.characteristics)
+
+        iid = self.seven(chars=False)
+        old = self.panel(iid, channel_id=900)[1]
+        ask = self.click(self.panel(iid, channel_id=900)[1].rules_button.callback)[2]["view"]
+        self.click(ask.confirm_button.callback)
+        self.assertTrue(self.inv(iid).is_pulp)
+        check(iid, "point_buy", "60 60 60 60 50 50 50 70", old.point_buy_button)
+
+        iid = self.seven("Sue", occupation="accountant", picks=((6, 0, "psychology"), (6, 1, "charm")), credit=40)
+        old = self.panel(iid, channel_id=900)[1]
+        self.finish_from_review(iid)
+        self.assertEqual(self.inv(iid).status, "ready")
+        check(iid, "quick_fire", "80 70 60 60 50 50 50 40", old.quick_fire_button)
+
+    def test_pulp_draft_sheet_and_review_name_core_and_dice(self):
+        from cocbot.occupations.service import CreationService
+        iid = self.pulp(archetype="adventurer", core="DEX", rolled=True)
+        with self.conn() as conn:
+            CreationService(conn).set_occupation(ALICE, iid, "pulp_archaeologist")
+        for lang, label in (("en", "Core characteristic: DEX"), ("zh", "核心属性：DEX")):
+            sheet = self.panel(iid, lang)[0]
+            review = self.step(iid, "review", lang)[0]
+            for text in (next(f.value for f in sheet.fields if f.name == "Characteristics"), review.description):
+                with self.subTest(lang=lang, screen=text[:20]):
+                    self.assertTrue(any(label in line and "(1D6+13)×5" in line for line in text.splitlines()), text)
+
+    def test_expired_characteristic_forms_report_no_save(self):
+        import discord
+        from apps.discord_bot.recovery import dead_buttons
+        from engine.discord import sheet_open
+        from engine.discord.controls import bare
+        iid = self.seven(chars=False)
+        panel = self.panel(iid, channel_id=900)[1]
+        for button in (panel.chars2_button, panel.quick_fire_button):
+            modal = self.click(button.callback)[1][0]
+            it = fake_interaction(ALICE)
+            it.client, it.channel_id, it.message = self.bot, 900, None
+            it.type = discord.InteractionType.modal_submit
+            raw = bare(modal.custom_id)
+            it.data = {"custom_id": raw}
+            self.arun(sheet_open.restore(it, raw) if raw.startswith("screen:jform:") else dead_buttons.reply(self.bot, it))
+            self.assertIn("Nothing was saved", it.response.calls[0][1][0])
+        self.assertIsNone(self.inv(iid).characteristics["EDU"])
+
+    def test_point_buy_discard_closes_recovered_copies_and_stale_save_keeps_the_numbers(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        from engine.discord.controls import bare
+        iid = self.seven(chars=False)
+
+        def preview(numbers="60 60 60 60 50 50 50 70"):
+            form = self.click(self.panel(iid, channel_id=900)[1].point_buy_button.callback)[1][0]
+            set_input(form.box, numbers)
+            return self.click(form.on_submit)[2]["view"]
+
+        view = preview()
+        custom = bare(view.save_button.custom_id)
+        restored, text = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=custom))
+        self.assertIn("saved nothing", text)
+        self.assertIn("EDU 70", text)
+        leave = self.click(restored.children[2].callback)[2]["view"]
+        self.click(leave.discard_button.callback)
+        closed, text = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=custom))
+        self.assertIsNone(closed)
+        with self.subTest("closed"):
+            self.assertIn("saved nothing", text)
+            self.assertLess(text.index("saved nothing"), text.index("/character edit"))
+        self.assertIsNone(self.inv(iid).characteristics["EDU"])
+
+        custom = bare(preview("60 60 60 60 50 50 50 90").children[2].custom_id)
+        restored, text = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=custom))
+        self.assertTrue(restored.save_button.disabled)
+        with self.subTest("invalid"):
+            self.assertIn("20 over", text)
+            self.assertNotIn("before saving", text)
+
+        view = preview()
+        old = self.click(self.panel(iid)[1].chars2_button.callback)[1][0]
+        entry = self.click(self.panel(iid)[1].chars2_button.callback)[1][0]
+        set_input(entry.EDU_input, "65")
+        self.click(entry.on_submit)
+        set_input(old.EDU_input, "80")
+        for cb, value in ((old.on_submit, "EDU 80"), (view.save_button.callback, "EDU 70")):
+            reply = self.click(cb)[2]
+            self.assertIn("Nothing was saved", reply["content"])
+            self.assertIn(value, reply["content"])
+            self.assertEqual(self.inv(iid).characteristics["EDU"], 65)
 
     # --- occupation choices save themselves --------------------------------------------------
     def choices(self, inv_id, category):

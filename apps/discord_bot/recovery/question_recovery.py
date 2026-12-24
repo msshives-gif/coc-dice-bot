@@ -104,7 +104,11 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 code = "screen_resume_creation" if creation else "screen_resume_edit"
                 sheet_hint = Receipt(render(code, lang, id=iid))
                 if linked["status"] != "open":
+                    if linked["kind"] == "sheet.method":
+                        return None, Receipt(render("creation_press_no_save", lang) + "\n" + sheet_hint)
                     return None, sheet_hint
+                if linked["kind"] == "sheet.method" and inv and inv.rev != linked["snapshot"]["data"]["rev"]:
+                    return None, render("screen_picks_expired", lang) + "\n" + sheet_hint
             if linked and linked["kind"] == "keeper.adjust" and linked["status"] == "answered":
                 if not store.allowed(conn, linked, user, channel):
                     return None, None
@@ -207,6 +211,10 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 prompt = q["snapshot"]["prompt"]
                 if sheet_hint:
                     prompt = (prompt or render("con1c_recovered", lang)) + "\n" + sheet_hint
+                    if q["kind"] == "sheet.method":
+                        notice = (render("creation_press_no_save", lang) + "\n" + view.refusal()
+                                  if view.save_button.disabled else render("creation_recovered_values", lang))
+                        prompt = notice + "\n" + view.choices() + "\n" + prompt
                 if q["kind"] == "sheet.step" and hasattr(view, "current_totals"):
                     prompt = (prompt or render("con1c_recovered", lang)) + "\n" + view.current_totals()
                 found.append((view, prompt))

@@ -14,13 +14,14 @@ import discord
 from engine.discord import replies, sheet_fields
 from engine.table.contracts import FormField
 from engine.text import limits
+from apps.discord_bot.creation.arrange_views import ask_to_leave, named_values
 from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.posts.panels import Ctx, service, OwnedModal, OwnedView
-from cocbot.characters.models import Investigator
+from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.collection import check_current
-from engine.errors import CharacterError
-from engine.text.i18n import label, localize, render
+from engine.errors import CharacterError, InvalidState, StaleScreen
+from engine.text.i18n import Msg, label, localize, render
 from cocbot.mechanics import methods as M
 from cocbot.mechanics.derived import CHARACTERISTICS
 from cocbot.mechanics.generation import formulas
@@ -68,8 +69,18 @@ class MethodModal(OwnedModal):
         self.box = sheet_fields.add_field(self, field, lang)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        self.compare_first()
-        await show_preview(interaction, self.ctx, self.investigator_id, self.method, self.box.value or "", self.rev)
+        text = self.box.value or ""
+        try:
+            self.compare_first()
+        except StaleScreen:
+            return await stale_entries(interaction, self.ctx, self.inv.id, text)
+        await show_preview(interaction, self.ctx, self.investigator_id, self.method, text, self.rev)
+
+
+async def stale_entries(interaction, ctx, iid, text):
+    from apps.discord_bot.sheet.editor import refresh_panel
+    content = render("screen_stale", ctx.lang) + "\n" + render("creation_unsaved_values", ctx.lang)
+    await refresh_panel(interaction, ctx, iid, content=content + "\n" + discord.utils.escape_markdown(text))
 
 
 def preview_embed(inv: Investigator, method: str, values: Dict[str, int], errors, notes, left, lang: str):
@@ -87,6 +98,8 @@ def preview_embed(inv: Investigator, method: str, values: Dict[str, int], errors
         lines += [f"• {localize(e, lang)}" for e in errors]
     lines += [f"• {localize(n, lang)}" for n in notes]
     lines.append(render("sw_p_m_luck", lang, dice=formulas(inv.ruleset)["LUCK"]))
+    if not errors:
+        lines.append(render("creation_save_values", lang))
     return discord.Embed(title=render("sw_p_m_preview_title", lang, name=inv.name, method=method_name(method, lang))[:256],
                          description="\n".join(lines)[:4096], color=discord.Color.dark_teal())
 
@@ -120,17 +133,29 @@ class MethodPreview(Question, OwnedView):
                  channel=ctx.channel_id, data=dict(guild=ctx.guild_id, method=method, text=text, values=values,
                  ok=ok, left=left, rev=rev))
 
-    def redraw(self):
-        from apps.discord_bot.sheet.editor import render_panel
-        return render_panel(self.ctx, self.inv.id)
+    def choices(self):
+        return named_values(self.values) if not self.save_button.disabled else discord.utils.escape_markdown(self.text)
+
+    def refusal(self):
+        errors = judge(self.inv, self.method, self.text)[1]
+        return "\n".join([render("sw_p_m_refused", self.ctx.lang), *(localize(e, self.ctx.lang) for e in errors)])
 
     async def _save(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor import refresh_panel
+        if self.save_button.disabled:
+            return await replies.private(interaction, self.refusal())
         try:
             with self.answering(interaction, "save"), service(self.ctx) as svc:
                 check_current(svc.conn, self.inv.id, self.rev)
+                inv = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
+                if inv.status != STATUS_DRAFT:
+                    raise InvalidState(Msg("not_draft"))
+                if self.method not in M.methods_for(inv.ruleset):
+                    raise InvalidState(Msg("sw_p_m_unavailable"))
                 svc.set_characteristics(self.ctx.owner_id, self.inv.id, {k: str(v) for k, v in self.values.items()},
                                         expect_rev=self.rev)
+        except StaleScreen:
+            return await stale_entries(interaction, self.ctx, self.inv.id, self.choices())
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
@@ -149,8 +174,13 @@ class MethodPreview(Question, OwnedView):
         await interaction.response.send_modal(modal)
 
     async def _back(self, interaction: discord.Interaction) -> None:
+        await ask_to_leave(interaction, self, self.choices(), self._discard)
+
+    async def _discard(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor import refresh_panel
-        await refresh_panel(interaction, self.ctx, self.inv.id)
+        with self.answering(interaction, "discard", withdrawn=True):
+            pass
+        await refresh_panel(interaction, self.ctx, self.inv.id, content=render("creation_discarded", self.ctx.lang))
 
 
 __all__ = ["MethodModal", "MethodPreview", "judge", "show_preview"]

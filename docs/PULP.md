@@ -212,10 +212,11 @@ number. Comparing the number comes first in every writer a screen reaches, befor
 investigator's present state, and in every form, before what was typed is judged, so an out-of-date
 screen is told so and never gets another refusal first. Play and the Keeper's actions send no number
 and may check their own input first. When the number has moved on, nothing is
-saved, the player is told the screen was out of date, and the whole screen is drawn again as it is now,
-read again from storage, with nothing kept from the old one (no ticks, names, arrangement or
-confirmation), or the sheet when that screen no longer applies (a draft finished or switched ruleset
-elsewhere). Whether the investigator plays in a campaign in this channel (its HP, MP, SAN and Luck then
+saved and the player sees the current screen or, when that screen no longer applies, the sheet.
+The new screen starts from storage. Characteristic refusals also show the unsaved entries for comparison.
+With the same rolls, **Review my changes** lets the player compare the attempted arrangement with
+the current sheet before deciding whether to save. A stale archetype choice reopens its preview when
+available and still needs a core button press. Whether the investigator plays in a campaign in this channel (its HP, MP, SAN and Luck then
 changed with `/adjust`, not the editor) is read from storage whenever the sheet editor, or a screen opened from it, is drawn,
 never carried from an older editor. This covers every button and form that saves, on the creation steps, the sheet editor and
 its panels, including the confirmations, and forms whose fields are filled in: an old form never
@@ -362,7 +363,10 @@ standard 7e user typing a Pulp-only skill gets the usual unknown-skill answer.
 Both rulesets. The Keeper Rulebook (p. 48) has an optional creation method in which the eight
 results, five on 3D6 and three on 2D6+6, are placed on the characteristics as the player likes. The bot
 offers this for its own rolls: after **Roll** on a draft, **Rearrange** on the sheet opens a
-screen where two characteristics at a time trade numbers; nothing is saved until **Save**.
+screen where two characteristics at a time trade numbers. Pick both together or submit one selection
+at a time. Check that the numbers have swapped on the card, then press **Save**. **Back to sheet**
+asks what to do with unsaved changes. **As rolled** resets the preview and **Undo reset** brings
+the swaps back while that screen is open.
 
 One limit applies. It is the owner's house rule, not from a book: **a number can come to the
 characteristics rolled on weaker dice from stronger dice only in exchange for a number at least as
@@ -393,7 +397,7 @@ number from the core dice, but the 3D6 group holds 40 for its 90 and the seven c
 the core dice hold 70 for that 90, so neither group is better off than it rolled.
 
 The screen judges the finished arrangement, not the trades the player made, and shows a refused one
-with the reason and no Save. Judging each trade by the dice a number came from and whatever sits in the
+with the reason and Save disabled. Judging each trade by the dice a number came from and whatever sits in the
 slot at that moment would let three trades put a 2D6+6 roll among the 3D6 characteristics for a lower
 roll (pinned in `tests/test_arrangement.py`).
 

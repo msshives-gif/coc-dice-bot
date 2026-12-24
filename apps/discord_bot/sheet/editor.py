@@ -291,6 +291,7 @@ async def link(it, key, who, revision, *, path, edits=(), back=None):
         from apps.discord_bot.creation.characteristic_methods import MethodModal
         with service(ctx) as svc:
             inv = svc.get(who.user, iid, include_archived=False)
+            svc.check_current(who.user, iid, revision)
         return await it.response.send_modal(MethodModal(ctx, inv, key))
     if key == "belief":
         from apps.discord_bot.play.sanity.belief_views import choose

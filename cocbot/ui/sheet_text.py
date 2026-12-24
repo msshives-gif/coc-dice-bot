@@ -10,6 +10,7 @@ from typing import List, Mapping, Optional, Sequence, Tuple
 
 from cocbot.characters.models import STATUS_ARCHIVED, STATUS_DRAFT, Investigator
 from cocbot.mechanics.derived import CHARACTERISTICS
+from cocbot.mechanics.generation import CORE_FORMULA
 from engine.text.i18n import render
 
 # "Ready" means the basic sheet is filled in (characteristics + Luck), not that
@@ -41,6 +42,12 @@ def characteristic_line(inv: Investigator) -> str:
         v = inv.characteristics.get(k)
         parts.append(f"**{k}** {_v(v)}" + (f" ({v // 2}/{v // 5})" if v is not None else ""))
     return "\n".join(" · ".join(parts[i:i + 4]) for i in range(0, len(parts), 4))
+
+
+def draft_core_line(inv: Investigator, lang: str) -> str:
+    if not inv.core_characteristic:
+        return render("pc_draft_core_unset", lang, dice=CORE_FORMULA)
+    return render("pc_draft_core", lang, core=inv.core_characteristic, dice=CORE_FORMULA)
 
 
 def hp_rule_text(inv: Investigator, lang: str = "en") -> str:
@@ -128,8 +135,11 @@ def build_sheet_text(
     if pulp:
         desc.append(pulp[0])
 
+    characteristics = characteristic_line(inv)
+    if pulp and inv.status == STATUS_DRAFT:
+        characteristics = draft_core_line(inv, lang) + "\n" + characteristics
     fields: List[Tuple[str, str, bool]] = [
-        ("Characteristics", characteristic_line(inv), False),
+        ("Characteristics", characteristics, False),
         (
             "Status",
             f"**HP** {_v(inv.hp)}/{_v(d.hp_max)} · **MP** {_v(inv.mp)}/{_v(d.mp_max)} · "

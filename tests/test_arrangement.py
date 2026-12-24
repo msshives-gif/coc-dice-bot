@@ -299,9 +299,161 @@ class DiscordTests(unittest.TestCase):
         self.assertEqual(kind, "edit_message")
         return kw
 
-    def pick(self, view, a, b):
-        view.pick._values = [a, b]
+    def pick(self, view, *keys):
+        view.pick._values = list(keys)
         return self.click(view.pick.callback)[2]
+
+    def expired(self, button, lang="en"):
+        from apps.discord_bot.recovery.screen_recovery import recover
+        from engine.discord.controls import bare
+
+        async def press():
+            return recover(self.db, fake_interaction(ALICE), bare(button.custom_id).split(":"), lang)
+        return self.arun(press())
+
+    def test_pulp_edu_on_back_can_be_saved_or_discarded(self):
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.pulp.service import PulpService
+        with self.service() as conn:
+            svc = InvestigatorService(conn)
+            hero = svc.create(ALICE, "Hero", "pulp").id
+            PulpService(conn).set_archetype(ALICE, hero, "adventurer", "DEX")
+            dice = DICE_PULP[:12] + [3, 4] + DICE_PULP[14:17] + [6, 6, 3, 3]
+            svc.roll_characteristics(ALICE, hero, SeqRandom(dice))
+
+        for action in ("discard", "save"):
+            preview = self.pick(self.open(inv_id=hero)["view"], "EDU", "INT")
+            self.assertIn("Not saved yet", preview["embed"].description)
+            ask = self.click(preview["view"].back_button.callback)[2]
+            self.assertIn("EDU 65", ask["content"])
+            self.assertIn("INT 90", ask["content"])
+            self.assertEqual(self.chars(hero)["EDU"], 90)
+            if action == "discard":
+                result = self.click(ask["view"].discard_button.callback)[2]
+                self.assertIn("Nothing was saved", result["content"])
+                self.assertEqual(self.chars(hero)["EDU"], 90)
+            else:
+                result = self.click(ask["view"].save_button.callback)[2]
+                self.assertIn("EDU 90 → 65", result["content"])
+                self.assertEqual(self.chars(hero)["EDU"], 65)
+
+    def test_one_pick_blocks_even_an_earlier_swap_until_completed_or_cancelled(self):
+        swap = self.pick(self.open()["view"], "DEX", "SIZ")["view"]
+        half = self.pick(swap, "EDU")
+        self.assertIn("Pick a second", half["embed"].description)
+        view = half["view"]
+        self.assertTrue(view.save_button.disabled)
+        self.assertIn("Not saved", self.click(view.save_button.callback)[1][0])
+        ask = self.click(view.back_button.callback)[2]["view"]
+        self.assertTrue(ask.save_button.disabled)
+        kept = self.click(ask.keep_button.callback)[2]["view"]
+        complete = self.pick(kept, "INT")["view"]
+        reset = self.click(complete.reset_button.callback)[2]
+        self.assertIn("Nothing was saved", reset["content"])
+        again = self.click(reset["view"].undo_button.callback)[2]["view"]
+        self.assertEqual(self.chars(), ROLLS)
+        cancelled = self.click(self.pick(again, "APP")["view"].cancel_button.callback)[2]["view"]
+        self.click(cancelled.save_button.callback)
+        self.assertEqual(self.chars(), dict(ROLLS, INT=65, EDU=70, DEX=55, SIZ=80))
+
+    def test_expiry_reopens_only_a_matching_preview_and_never_writes(self):
+        pending = self.pick(self.open()["view"], "EDU", "INT")["view"]
+        text, restored = self.expired(pending.save_button)
+        self.assertIn("saved nothing", text)
+        self.assertIn("**EDU** 70", restored["embed"].description)
+        half = self.pick(pending, "STR")["view"]
+        ask = self.click(half.back_button.callback)[2]["view"]
+        self.assertIn("saved nothing", self.expired(half.pick)[0])
+        # A restart dispatches the exit prompt through the older sheet routes first.
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+        from apps.discord_bot.recovery import dead_buttons
+        from engine.discord.controls import bare
+        from tests.fakes import on_private_button
+        it = on_private_button(fake_interaction(ALICE), ask.discard_button)
+        it.data["custom_id"] = bare(ask.discard_button.custom_id)
+        it.message.created_at = datetime.now(timezone.utc)
+        it.channel_id = 900
+        it.client = SimpleNamespace(db_path=self.db, started_at=datetime.now(timezone.utc))
+        self.arun(dead_buttons.reply(it.client, it))
+        self.assertIn("saved nothing", it.followup.calls[0][0][0])
+        self.assertEqual(self.chars(), ROLLS)
+        other = self.pick(self.open()["view"], "STR", "CON")["view"]
+        self.click(other.save_button.callback)
+        text, current = self.expired(pending.save_button)
+        self.assertIn("saved nothing", text)
+        self.assertTrue(current["view"].save_button.disabled)
+        stale = self.click(pending.save_button.callback)[2]
+        self.assertIn("EDU 70", stale["content"])
+        retry = self.click(stale["view"].review_button.callback)[2]
+        self.assertIn("STR 60", retry["content"])
+        self.assertIn("**EDU** 70", retry["embed"].description)
+        self.assertEqual(self.chars(), dict(ROLLS, STR=60, CON=45))
+
+    def test_expired_undo_shows_saved_trade_instead_of_a_saveable_reset(self):
+        trade = self.pick(self.open()["view"], "STR", "CON")["view"]
+        self.click(trade.save_button.callback)
+        preview = self.pick(self.open()["view"], "INT", "EDU")["view"]
+        reset = self.click(preview.reset_button.callback)[2]["view"]
+        self.assertEqual(self.click(reset.undo_button.callback)[2]["view"].pending, preview.pending)
+        text, reply = self.expired(reset.undo_button)
+        self.assertIn("saved nothing", text)
+        self.assertEqual(type(reply["view"]).__name__, "EditorView")
+        self.assertIn("**STR** 60", reply["embed"].fields[0].value)
+        self.assertEqual(self.chars(), dict(ROLLS, STR=60, CON=45))
+        self.assertEqual(self.expired(reset.save_button)[1]["view"].pending, ROLLS)
+
+    def test_stale_reset_reports_the_trade_before_reset(self):
+        from cocbot.characters.service import InvestigatorService
+        old = self.pick(self.open()["view"], "INT", "EDU")["view"]
+        with self.service() as conn:
+            InvestigatorService(conn).roll_characteristics(ALICE, self.inv_id, SeqRandom([1] * len(DICE_7E)))
+        text = self.click(old.reset_button.callback)[2]["content"]
+        self.assertIn("INT 65", text)
+        self.assertIn("EDU 70", text)
+        self.assertEqual(self.chars()["EDU"], 40)
+
+    def test_second_save_of_same_trade_reports_no_change(self):
+        def leave():
+            trade = self.pick(self.open()["view"], "INT", "EDU")["view"]
+            return self.click(trade.back_button.callback)[2]["view"]
+
+        a, b = leave(), leave()
+        self.click(a.save_button.callback)
+        rev = self.open()["view"].rev
+        text = self.click(b.save_button.callback)[2]["content"]
+        self.assertIn("already", text)
+        self.assertIn("changed nothing", text)
+        self.assertNotIn("unsaved", text)
+        self.assertNotIn("again", text)
+        self.assertEqual(self.open()["view"].rev, rev)
+        self.assertEqual(self.chars(), dict(ROLLS, INT=65, EDU=70))
+
+    def test_cancel_and_undo_stay_visible_and_undo_restores_a_saved_trade(self):
+        start = self.open()["view"]
+        self.assertTrue(start.cancel_button.disabled)
+        self.assertTrue(start.undo_button.disabled)
+        first = self.pick(start, "EDU")["view"]
+        self.assertFalse(first.cancel_button.disabled)
+        self.assertTrue(first.undo_button.disabled)
+        trade = self.pick(first, "INT")["view"]
+        self.click(trade.save_button.callback)
+        reset = self.click(self.open()["view"].reset_button.callback)[2]["view"]
+        self.assertTrue(reset.cancel_button.disabled)
+        self.assertFalse(reset.undo_button.disabled)
+        restored = self.click(reset.undo_button.callback)[2]["view"]
+        self.assertEqual(restored.pending, dict(ROLLS, INT=65, EDU=70))
+        self.assertTrue(restored.undo_button.disabled)
+
+    def test_new_roll_cannot_silently_replace_a_preview_on_the_next_pick(self):
+        from cocbot.characters.service import InvestigatorService
+        old = self.pick(self.open()["view"], "EDU", "INT")["view"]
+        with self.service() as conn:
+            InvestigatorService(conn).roll_characteristics(ALICE, self.inv_id, SeqRandom([1] * len(DICE_7E)))
+        reply = self.pick(old, "APP", "DEX")
+        self.assertIn("Nothing was saved", reply["content"])
+        self.assertIn("EDU 70", reply["content"])
+        self.assertEqual(self.chars()["EDU"], 40)
 
     def test_button_is_offered_only_when_there_are_rolls_to_rearrange(self):
         from cocbot.characters.service import InvestigatorService
@@ -334,7 +486,7 @@ class DiscordTests(unittest.TestCase):
         self.assertIn("as they were rolled", text)
         self.assertNotIn("Luck** ", text)
         self.assertEqual([o.label for o in view.pick.options][:3], ["STR — 45", "CON — 60", "SIZ — 55"])
-        self.assertEqual((view.pick.min_values, view.pick.max_values), (2, 2))
+        self.assertEqual((view.pick.min_values, view.pick.max_values), (1, 2))
         self.assertTrue(view.save_button.disabled)
         self.assertTrue(view.reset_button.disabled)
         check_view_limits(self, view)
@@ -396,12 +548,14 @@ class DiscordTests(unittest.TestCase):
         self.assertEqual(kind, "edit_message")
         self.assertIn("out of date", kw["content"])
         self.assertIn("Nothing was saved", kw["content"])
+        self.assertIn("DEX 55", kw["content"])
         self.assertEqual(type(kw["view"]).__name__, "EditorView")
         self.assertEqual(self.chars(), dict(ROLLS, STR=90))
         it = fake_interaction(ALICE)
         self.arun(view.reset_button.callback(it))
         self.assertEqual(it.response.calls[0][0], "send_message")
         self.assertIn("nothing to rearrange", it.response.calls[0][1][0])
+        self.assertIn("DEX 55", it.response.calls[0][1][0])
 
     def test_pulp_screen_names_the_core_and_explains_a_core_refusal(self):
         from cocbot.characters.service import InvestigatorService
@@ -419,6 +573,9 @@ class DiscordTests(unittest.TestCase):
         self.assertIn("❌ Not allowed: DEX, the core characteristic, rolled 75 and would hold 70.",
                       kw["embed"].description)
         self.assertTrue(kw["view"].save_button.disabled)
+        ask = self.click(kw["view"].back_button.callback)[2]["view"]
+        self.assertTrue(ask.save_button.disabled)
+        kw = self.click(ask.keep_button.callback)[2]
         kw = self.pick(kw["view"], "DEX", "INT")
         kw = self.pick(kw["view"], "DEX", "APP")                               # APP's 85 becomes the core
         self.assertIn("✅ Allowed", kw["embed"].description)

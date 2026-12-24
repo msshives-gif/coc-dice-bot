@@ -20,6 +20,7 @@ from engine.text import limits
 from engine.text.i18n import label, render
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.ui.creation_text import budget_line, occupation_title, skill_total_labels
+from cocbot.ui.sheet_text import draft_core_line
 from cocbot.ui.talent_text import talent_display
 from cocbot.characters import experience as xp, sheet_values as sr
 from engine.text.post_text import data_lang
@@ -87,11 +88,10 @@ def summary_lines(r, check) -> List[str]:
     if r.inv.is_pulp:
         from apps.discord_bot.creation.pulp_steps import creation_talents
         arch = pulp_data.archetype(r.inv.archetype_key) if r.inv.archetype_key else None
-        arch_text = (f"{arch.name} ({r.inv.core_characteristic})" if arch and r.inv.core_characteristic
-                     else arch.name if arch else "—")
         held = {str(k): k for k in r.inv.talents}
         talents = ", ".join(talent_display(held.get(k, k)) for k in creation_talents(r.svc.conn, r.inv.id)) or "—"
-        lines.append(r.t("u5_sum_hero", arch=arch_text, talents=talents))
+        lines.append(r.t("u5_sum_hero", arch=arch.name if arch else "—", talents=talents))
+        lines.append(draft_core_line(r.inv, r.lang))
     t = xp.taken(r.svc.conn, r.inv)
     if t is not None:
         lines.append(r.t("u5_sum_package", package=t.label))

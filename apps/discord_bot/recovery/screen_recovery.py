@@ -27,7 +27,7 @@ def _sheet(ctx, screen, iid, detail):
         if screen == "campaign":
             from apps.discord_bot.creation.campaign_choice_views import render_campaign_choice
             return render_campaign_choice(ctx, iid)
-        if screen == "arrange":
+        if screen == "arrange" and detail not in ("leave", "undo"):
             from apps.discord_bot.creation.arrange_views import render_arrange
             rev, _, values = detail.partition(".")
             if rev == str(inv.rev) and len(values) == 2 * len(CHARACTERISTICS) and values.isdecimal():
@@ -104,15 +104,20 @@ def recover(db, interaction, parts, lang):
             code = "screen_edit"
             if screen in STEPS and getattr(view, "drawn", None):
                 code = "screen_edit" if view.resume_in_editor else "screen_creation"
-            if screen == "arrange" and hasattr(view, "pending"):
-                code = "screen_arrange"
-        return render(code, lang, id=iid), {"view": view, "embed": embed}
+            if screen == "arrange":
+                restored = detail and detail == getattr(view, "detail", None)
+                code = "screen_arrange" if restored else "screen_picks_expired"
+        line = render(code, lang, id=iid)
+        if screen == "archetype":
+            line = render("screen_picks_expired", lang) + "\n" + line
+        return line, {"view": view, "embed": embed}
     except (CharacterError, KeyError, ValueError, OverflowError):
         # A stale step can be gone even while the sheet still exists.
         if screen in STEPS or screen in ("arrange", "campaign", "options"):
             try:
                 embed, view = editor.render_panel(ctx, iid)
-                return render("screen_edit", lang, id=iid), {"view": view, "embed": embed}
+                code = "screen_picks_expired" if screen == "arrange" else "screen_edit"
+                return render(code, lang, id=iid), {"view": view, "embed": embed}
             except CharacterError:
                 pass
         return render("screen_gone", lang), {}

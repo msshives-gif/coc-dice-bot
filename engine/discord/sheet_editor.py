@@ -142,7 +142,7 @@ def _value(field):
     return "" if field.initial is None else str(field.initial)
 
 
-async def _refused(it, path, viewer, form, redraw, error):
+async def _refused(it, path, viewer, form, redraw, error, edits):
     lang = viewer.lang
     old = {f.key: _value(f) for f in form.fields}
     stale_form = isinstance(error, StaleScreen)
@@ -155,6 +155,11 @@ async def _refused(it, path, viewer, form, redraw, error):
         changed = [localize(f.caption, lang) for f in current.fields if _value(f) != old.get(f.key)]
         if changed:
             body += "\n" + render("editor_fields_changed", lang, fields=", ".join(changed))
+    if form.unsaved_label:
+        entries = [f"{e.key} {discord.utils.escape_markdown(str(e.value)) if e.value else '—'}"
+                   for e in edits if e.value != old.get(e.key)]
+        if entries:
+            body += "\n" + form.unsaved_label + "\n" + ", ".join(entries)
     if current and not stale_form:
         return await replies.private(it, body)
     try:
@@ -181,7 +186,7 @@ async def save(it, path, viewer, form, edits, redraw, *, form_id=None):
                 result = C.editor_save(tx, viewer, form, edits)
                 receipts.remember_editor(tx, it.id, viewer.character, form=form_id, changed=result.changed)
     except (StaleScreen, CharacterError) as exc:
-        return await _refused(it, path, viewer, form, redraw, exc)
+        return await _refused(it, path, viewer, form, redraw, exc, edits)
     if saved:
         def again(interaction, outcome):
             try:
