@@ -65,6 +65,31 @@ def reload_size(weapon) -> Optional[int]:
     return weapon.ammo_capacity
 
 
+def reload_seat(tx, owner, channel, character):
+    """Pin an empty weapon to its player's current seat, including a personal sheet."""
+    from cocbot.campaigns.service import CampaignService  # service imports the combat writers
+    ctx = CampaignService(tx).context(owner, channel)
+    if ctx and ctx.participant.investigator_id == character:
+        return ctx.campaign.id
+    return None
+
+
+def reload_terms(tx, character, weapon):
+    from cocbot.characters.sheet_values import load_weapons
+    live = next((w for w in load_weapons(tx, character) if w.id == weapon), None)
+    if live is None:
+        raise InvalidState(Msg("b1_weapon_gone"))
+    return dict(skill=live.skill_key, ammo=live.ammo, size=reload_size(live), mode=reload_mode(tx, live))
+
+
+def check_load(weapon, size):
+    """A reload may never take rounds away, including when specifying a missing capacity."""
+    from cocbot import combat as C
+    loaded = C.plain_ammo(weapon.ammo)
+    if loaded is not None and loaded >= size:
+        raise InvalidState(Msg("b15a_too_small", n=loaded) if loaded > size else Msg("section_already_full"))
+
+
 def reload_blocked(conn, weapon) -> Optional[Msg]:
     """Why this sheet row cannot be reloaded, both when drawn and under the lock at a press."""
     from cocbot import combat as C

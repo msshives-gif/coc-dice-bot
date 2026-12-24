@@ -25,6 +25,7 @@ from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.ui.roll_text import difficulty_name
 from cocbot.pulp.roll_talents import Choice
 from engine.storage.one_tx import one_tx
+from engine.storage import requests, questions
 from engine.table import audience
 from cocbot.ui.talent_text import part_name
 
@@ -93,8 +94,10 @@ class KeeperPickView(QuestionView):
                                  campaign_id=campaign_id, investigator_id=investigator_id, args=asdict(args),
                                  talent_key=talent_key, part_id=part_id, effects=effects, skill=skill, typed=typed)
         self._draw(None)
-        self.ask(db_path, "talent", "either", user=roller, campaign=campaign_id, channel=channel_id,
-                 investigator=investigator_id, data=self.request_data)
+        with get_conn(db_path) as db, one_tx(db) as tx:
+            self.ask(db_path, "talent", "either", user=roller, campaign=campaign_id, channel=channel_id,
+                     investigator=investigator_id, data=self.request_data, tx=tx)
+            questions.handoff(tx, self.question_id)
 
     # --- what the message shows ---
     def _draw(self, pick: Optional[str]) -> None:
@@ -325,8 +328,11 @@ class KeeperPickView(QuestionView):
             lang = replies.language(self.db_path, interaction)
             try:
                 with self.answering(interaction, declare or "without") as tx:
+                    snapshot = get(tx, self.question_id)["snapshot"]
+                    if req := requests.current.get():
+                        req.option_parent = snapshot.get("parent")
                     if with_talent:
-                        selection = get(tx, self.question_id)["snapshot"]["data"].get("selection", [None, "", None])
+                        selection = snapshot["data"].get("selection", [None, "", None])
                         if selection != [shown, self.picked_by, self.picked_by_id] or shown != self.pick:
                             raise PickChanged()
                     if self.resume is not None:

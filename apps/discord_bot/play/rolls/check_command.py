@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+from functools import partial
 from typing import List, Optional
 
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, replies
+from engine.discord import announcer, contests, replies
 from engine.discord.channels import at_channel
 from apps.discord_bot.play.rolls.after_roll import (after_read,
                                                     after_augment)
@@ -72,6 +73,20 @@ def _asked(ns) -> tuple:
     if difficulty not in ("regular", "hard", "extreme"):
         difficulty = "regular"
     return net, difficulty
+
+
+async def proceed(db_path, plain_check, interaction, args, *, opposed=False):
+    lang = replies.language(db_path, interaction)
+    if args.weapon or args.pick or args.shots > 1 or args.bullets:
+        with get_conn(db_path) as tx:
+            announcer.guard_link(tx, interaction.channel_id)
+    if args.shots > 1:
+        return await several_shots(db_path, interaction, args, lang)
+    if args.bullets:
+        return await auto_fire(db_path, interaction, args, lang)
+    if opposed:
+        return await start_opposed(db_path, interaction, args)
+    await plain_check(interaction, args)
 
 
 def register_check(bot) -> app_commands.Command:
@@ -157,19 +172,9 @@ def register_check(bot) -> app_commands.Command:
                 else "cb_not_opposed"
             await replies.private(interaction, f"❌ {render(why, lang)}")
             return
-        async def go(interaction, args) -> None:
-            if shots and shots > 1:             # several shots in a round, one post as automatic fire
-                await several_shots(bot.db_path, interaction, args, lang)
-                return
-            if bullets:                         # automatic fire, its volleys and one summary
-                await auto_fire(bot.db_path, interaction, args, lang)
-                return
-            if opposed:                         # the first side of an opposed roll
-                await start_opposed(bot.db_path, interaction, args)
-                return
-            await plain_check(interaction, args)
-        # Pick the weapon before rolling.
-        await picking(bot.db_path, interaction, args, lang, go)
+        # The same continuation is available to a pre-roll question after restart.
+        await picking(bot.db_path, interaction, args, lang, partial(proceed, bot.db_path, plain_check),
+                      opposed=opposed)
 
     async def plain_check(interaction, args, stored=None, question=None) -> None:
         """stored: called with the roll once it is written, before any Discord call (a party prompt counts
@@ -194,7 +199,7 @@ def register_check(bot) -> app_commands.Command:
         except CharacterError as e:
             from apps.discord_bot.play.combat.ammo_views import empty_reply
             # Offer Reload for an empty gun.
-            if await empty_reply(bot.db_path, interaction, e, lang):
+            if await empty_reply(bot.db_path, interaction, e, lang, hidden=args.hidden):
                 return
             # every refusal of the declare option follows the viewer's language, as the apply refusals do
             await replies.reply_error(interaction, e, bot.db_path)
@@ -211,6 +216,8 @@ def register_check(bot) -> app_commands.Command:
                                            display_name=interaction.user.display_name, lang=lang,
                                            guild_id=interaction.guild_id, channel_id=channel_id,
                                            request_id=getattr(interaction, "id", None))
+            if args.weapon or args.pick:
+                contests.check_destination(bot.db_path, channel_id)
             await interaction.response.send_message(text, view=request)
             request.sent()                      # its window counts from the posting
             return
@@ -231,6 +238,8 @@ def register_check(bot) -> app_commands.Command:
             changes = announcer.Receipt()
             if not roll.private:
                 changes.attach(embed)
+                if args.weapon or args.pick:
+                    contests.check_destination(bot.db_path, channel_id)
             sent = await interaction.response.send_message(**kwargs)
             await sent_roll(interaction, bot.db_path, roll, view, sent)
             if not roll.private:

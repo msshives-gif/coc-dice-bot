@@ -1,4 +1,4 @@
-"""The four numbered addresses from a public contest and its in-memory weapon picker."""
+"""Old contest controls and private menus. An unbound menu never authorizes a choice."""
 import re
 
 import discord
@@ -10,11 +10,20 @@ from cocbot.campaigns.standing import may_roll_damage, opposed_number
 from cocbot.rolls.opposed import can_answer, invitation_refusal, open_numbers
 from cocbot.rolls.service import RollService
 from engine.storage.connection import get_conn
-from engine.text.i18n import localize, render
+from engine.text.i18n import label, localize, render
 from engine.table import audience
-from engine.text import refusals
+from engine.text import limits, refusals
 
 FAMILY = ("against", "opposed_luck", "opposed_damage", "fight_back")
+
+
+def unbound_menu(pressed):
+    return any(getattr(pressed, "placeholder", None) == label(code, loc, limits.PLACEHOLDER)
+               for loc in ("en", "zh", "both") for code in ("b15w_pick_ph", "b15w_list_ph"))
+
+
+def search_retry(prefix):
+    return prefix in ("weapon_search", "fight_back")
 
 
 def open_contests(conn, channel, user, lang):

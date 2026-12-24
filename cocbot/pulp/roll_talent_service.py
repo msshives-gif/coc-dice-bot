@@ -21,7 +21,8 @@ import dataclasses
 from dataclasses import dataclass, field, replace
 from typing import Dict, FrozenSet, Optional, Sequence, Tuple
 
-from engine.storage.one_tx import one_tx
+from engine.storage.one_tx import Shared, one_tx
+from engine.storage.requests import current
 from engine.table.test_sets import run_set
 from cocbot.specializations import save_planned
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as M
@@ -50,12 +51,17 @@ class RollStored(Exception):
     request stays open on one), which is false once the commit is made. Callers answer it with the /rolls warning."""
 
 
-def _after_commit(roll_id: int, read):
-    """The read after a commit: every Exception raised there leaves as RollStored, whatever its class
-    (no list of classes). A cancellation (a BaseException that is not an Exception) passes as it is."""
+def _read_back(conn, roll_id: int, read, *, menu=False):
+    """A released savepoint is still inside the caller's transaction."""
     try:
         return read()
     except Exception as e:
+        if isinstance(conn, Shared) or conn.in_transaction:
+            if req := current.get():
+                req.roll_id = None
+            if menu:
+                raise InvalidState(Msg("b15w_retry_pick")) from e
+            raise
         raise RollStored(f"roll #{roll_id} is stored; reading it back failed") from e
 
 
@@ -293,6 +299,8 @@ class RollTalentService:
         from cocbot.pulp import runs as RUNS            # a talent whose die lasts across rolls
         run_open = declared[0].talent if declared is not None and RUNS.run_key(declared[0].talent) else None
         save_planned(self.conn, pending)
+        req = current.get()
+        menu = bool(req and req.option_question)
         with one_tx(self.conn):
             if declared is not None:
                 # held and usable, decided again on the talents as they stand inside the transaction
@@ -332,7 +340,7 @@ class RollTalentService:
                 from cocbot.pulp.insane_failures import record
                 record(self.conn, roll, declared[0].talent, declared[0].part)
             self._psychic_line(roll, user_id)
-        return _after_commit(roll.id, lambda: CheckOutcome(self.rolls._get(roll.id)))
+        return _read_back(self.conn, roll.id, lambda: CheckOutcome(self.rolls._get(roll.id)), menu=menu)
 
     def roll_auto(self, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
                   channel_id: Optional[object] = None, bonus_penalty: int = 0, difficulty: str = "regular",
@@ -523,7 +531,7 @@ class RollTalentService:
             self._insert(new_id, talent_key, part_id, "applied", effect, 0, old.id, user_id, request_id)
             from cocbot.rolls.improvement import withdraw_unearned      # the replaced roll's tick
             withdrawn = withdraw_unearned(self.conn, old.id)
-        return _after_commit(new_id, lambda: ApplyOutcome(self.rolls._get(new_id), old.id,
+        return _read_back(self.conn, new_id, lambda: ApplyOutcome(self.rolls._get(new_id), old.id,
                                                           tick_withdrawn=withdrawn))
 
     # --- what the message shows --------------------------------------------------------------------

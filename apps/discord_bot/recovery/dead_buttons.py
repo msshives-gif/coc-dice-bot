@@ -15,7 +15,7 @@ from typing import Set
 import discord
 
 from engine.discord import delivery, replies
-from engine.discord.controls import bare
+from engine.discord.controls import bare, on_message
 from engine.discord.channels import at_channel
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
@@ -98,6 +98,21 @@ async def reply(client, interaction) -> None:
     items = [child for row in getattr(message, "components", ()) for child in getattr(row, "children", ())]
     pressed = next((item for item in items if bare(getattr(item, "custom_id", None) or "") == raw), None)
     custom = raw.split(":")
+    if component and private and custom[0] == "weapon" and len(custom) == 4 and on_message(interaction, raw):
+        # These buttons died with their view. Only point to work that was actually saved.
+        from cocbot.combat import damage_by_key
+        _, action, number, opener = custom
+        if not await replies.admit(interaction, audience.ACTOR, audience.About(actor=opener, private=True),
+                                   client.db_path):
+            return
+        if action in ("same", "two"):
+            with get_conn(client.db_path) as tx:
+                saved = damage_by_key(tx, f"shots:{number}")
+            if not saved:
+                return await replies.private(interaction, render("b15a_targets_closed", lang))
+            return await replies.private(interaction, render("tr3_dead_roll", lang, id=saved.roll_id))
+        if action in ("add", "skip") and number.isdecimal():
+            return await replies.private(interaction, render("b15a_add_closed", lang, id=number))
     question = None
     if len(custom) == 3 and custom[0] == "question" and custom[1].isdecimal() and len(custom[1]) <= 18:
         with get_conn(client.db_path) as conn:
@@ -159,10 +174,8 @@ async def reply(client, interaction) -> None:
                     else:
                         line = loss_notice(conn, client.db_path, interaction.user.id, roll.id, lang)
                         loss_answer = bool(line)
-        if not number and private and any(
-                getattr(pressed, "placeholder", None) == label(code, loc, 150)
-                for loc in ("en", "zh", "both") for code in ("b15w_pick_ph", "b15w_list_ph")):
-            # Ordinary weapon menus still have random IDs. Offer the existing list of possible contests.
+        if not number and private and contest_ids.unbound_menu(pressed):
+            # No old menu's caption is evidence of which weapon was chosen.
             with get_conn(client.db_path) as conn:
                 line = contest_ids.open_contests(conn, interaction.channel_id, interaction.user.id, lang)
         number = custom[1] if len(custom) == 2 and custom[0] == "concealed" else None
@@ -195,7 +208,7 @@ async def reply(client, interaction) -> None:
         if opposed and isinstance(line, Receipt):
             return line
         if why == "b16b_dead_form":
-            key = "browse_retry" if custom[0] in ("weapon_search", "fight_back") else why
+            key = "browse_retry" if contest_ids.search_retry(custom[0]) else why
             return "\n".join(filter(None, (render(key, lang), line)))
         if view or line:
             return line or render("con1c_recovered", lang)

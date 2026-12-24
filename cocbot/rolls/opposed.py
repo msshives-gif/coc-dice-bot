@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from typing import Callable, Optional, Tuple
 
 from engine.table.journal import JournalError
+from engine.table.records import Offer
 from engine.table.test_sets import run_set
 from cocbot import combat_attacks
 from engine.storage.one_tx import one_tx
@@ -340,6 +341,17 @@ def judge_terms(out, kind, offer=None):
               (audience.SIDES, audience.About(people=users)))
     return ("keeper" if cid else "rollers"), judges, dict(
         roll=rid, campaign=cid, data=dict(users=sorted(users) if kind == "defence" else users))
+
+
+def defence_offers(out, caption):
+    """Only a typed reply whose meaning is still unknown needs a ruling after the second test."""
+    if out.by != "ask":
+        return ()
+    _, (may, _), _ = judge_terms(out, "defence")
+    return tuple(Offer((), None, (), key="answer_" + key, label=caption(text), may=may,
+                       style="primary", emoji=icon)
+                 for key, text, icon in (("dodge", "sw_c_btn_dodged", "🌀"),
+                                         ("fight_back", "sw_c_btn_fought", "⚔️")))
 
 
 def adjudicate(tx, rid, actor, key, request):

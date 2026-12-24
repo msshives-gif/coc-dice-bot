@@ -292,7 +292,7 @@ def _listed(entry):
 
 
 def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=(), above=(), after=(),
-            choose_line=True, page_size=PAGE, buttons=None):
+            choose_line=True, page_size=PAGE, buttons=None, address=None, raw_pick=None):
     """Draw one page of a list on `view` (a sheets.Controls): the entries' select, the categories, Search, Clear
     search, and Previous and Next when it has pages. Returns the screen's lines and the spot as drawn.
 
@@ -354,13 +354,19 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
     lines = [before, *rows, choose, f"{page+1}/{count}" if count > 1 else "", tail]
 
     async def chosen(interaction, value):
+        if raw_pick is not None:
+            return await raw_pick(interaction, value)
         if pick is not None:
             return await pick(interaction, value[2:])
         return await move(interaction, spot._replace(entry=value[2:]))
 
+    def tag(key, item):
+        if address:
+            item.custom_id = address(key)
+
     if shown:
-        view.choose_keys([(f"e:{e.key}", _marked(e), " · ".join(p for p in (e.disabled, e.line) if p)) for e in shown],
-                         "", title, chosen)
+        tag("entry", view.choose_keys([(f"e:{e.key}", _marked(e), " · ".join(p for p in (e.disabled, e.line) if p)) for e in shown],
+                         "", title, chosen))
     if picks.categories:
         # One select holds 25 options: with a full set of categories, "every category" becomes a button.
         every = [("c:", render("browse_all", lang), "")] if len(picks.categories) < PAGE else []
@@ -370,14 +376,14 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
         if not every and spot.category:
             view.add(render("browse_all", lang), partial(move, there=spot._replace(category="", page=0, entry="", room=0)))
     if search:
-        view.add(render("browse_search", lang), partial(search, there=spot))
+        tag("search", view.add(render("browse_search", lang), partial(search, there=spot)))
     if spot.words:
-        view.add(render("browse_clear", lang), partial(move, there=spot._replace(words="", page=0, room=0)))
+        tag("clear", view.add(render("browse_clear", lang), partial(move, there=spot._replace(words="", page=0, room=0))))
     if count > 1:       # a list of pages shows both, each greyed at its end
-        view.add(render("sheets_previous", lang), partial(move, there=spot._replace(page=max(page - 1, 0))),
-                 disabled=not page)
-        view.add(render("sheets_next", lang), partial(move, there=spot._replace(page=min(page + 1, count - 1))),
-                 disabled=page + 1 >= count)
+        tag("previous", view.add(render("sheets_previous", lang), partial(move, there=spot._replace(page=max(page - 1, 0))),
+                 disabled=not page))
+        tag("next", view.add(render("sheets_next", lang), partial(move, there=spot._replace(page=min(page + 1, count - 1))),
+                 disabled=page + 1 >= count))
     return lines, spot
 
 

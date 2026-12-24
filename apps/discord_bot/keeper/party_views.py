@@ -476,6 +476,7 @@ class ReadoutView(OwnedView):
 
         async def publish(part, **kw):
             nonlocal sending_button
+            view.guard_destination()
             sending_button = "view" in kw
             attempts.count = 0
             token = async_context.set(attempts)

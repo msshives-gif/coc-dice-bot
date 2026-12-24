@@ -5,7 +5,7 @@ answer, several shots, automatic fire; a Keeper's request rolls with the pick ma
 when the roll's options name no weapon, the roller is first asked privately which weapon (the sheet's weapons for
 the skill, unarmed for Brawl, "From the full list…" (the shared picker's search and pages over the list's weapons
 for the skill, engine/discord/picker.py::listing), "No weapon" behind a warning), and the roll is made
-and posted only once it is answered. An unanswered question rolls nothing and writes nothing. After a roll made with
+and posted only once it is answered. Until answered, only the question is stored. After a roll made with
 a list weapon that is not on the roller's sheet, the roller is asked once, privately, whether to add it.
 """
 from __future__ import annotations
@@ -13,26 +13,30 @@ from __future__ import annotations
 import dataclasses
 import logging
 from dataclasses import replace
+from functools import partial
+from types import SimpleNamespace
 from typing import Awaitable, Callable, Optional
 
-from engine.discord import announcer, picker, replies, sheets
+from engine.discord import announcer, attacks, contests, delivery, replies
 import discord
 
 from cocbot import combat_pick as P
 from cocbot import weapon_list as WL, combat as C, combat_ammo as A
 from cocbot.campaigns.modern import weapons_on
 from engine.errors import CharacterError, InvalidState
-from cocbot.rolls.check_run import PickNeeded
+from cocbot.rolls.check_run import CheckArgs, PickNeeded
 from engine.storage.connection import get_conn
-from engine.text import refusals
+from engine.text import limits, refusals
 from engine.text.i18n import label, render, Msg
 from cocbot.campaigns.checks import plan_check
+from cocbot.characters.check_target import CheckTargetError
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators
 from cocbot.db.repo_skill_defs import skill_names_by_lang
 from cocbot.rolls.service import RollService
 from cocbot.characters.sheet_edit import SheetRestService
 from engine.storage.one_tx import one_tx
+from engine.storage import questions, requests
 from engine.table import audience, contracts
 from cocbot.ui import weapon_card
 
@@ -47,16 +51,27 @@ class _PickedResponse:
     """The pick's answer standing in for the command's own first response: its first message closes the private
     question and goes out as a follow-up (public unless it is sent private), as press_damage's chooser did."""
 
-    def __init__(self, inner, lang: str):
+    def __init__(self, inner, lang: str, edit, path):
+        self.edit, self.path = edit or inner.response.edit_message, path
         self._inner, self._lang, self._done = inner, lang, False
+        req = requests.current.get()
+        self.question = req.option_question if req and path else None
 
     def is_done(self) -> bool:
         return self._done
 
     async def send_message(self, content=None, **kw):
         self._done = True
-        await self._inner.response.edit_message(content=render("b15w_rolled", self._lang), embed=None, view=None)
+        if self.question and kw.get("ephemeral"):
+            # Only committed state tells us if even the last part of the writer succeeded.
+            with get_conn(self.path) as tx:
+                open_choice = questions.is_open(tx, self.question)
+            if open_choice:
+                return await replies.private(self._inner, content, **{k: v for k, v in kw.items() if k != "ephemeral"})
+        await self.edit(content=render("b15w_rolled", self._lang), embed=None, view=None)
         kw = {k: v for k, v in kw.items() if not (k in ("view", "embed") and v is None)}
+        if self.path and not kw.get("ephemeral"):
+            contests.check_destination(self.path, self._inner.channel_id)
         return await self._inner.followup.send(content, wait=True, **kw)
 
     async def send_modal(self, modal):          # pragma: no cover - no roll path opens a form at its first answer
@@ -64,16 +79,16 @@ class _PickedResponse:
 
     async def defer(self, *a, **k) -> None:
         self._done = True
-        await self._inner.response.edit_message(content=render("b15w_rolled", self._lang), view=None)
+        await self.edit(content=render("b15w_rolled", self._lang), view=None)
 
 
 class PickedInteraction:
     """The command's interaction as the roll path sees it after the pick: the presser's user and the original
     command's id (the roll's request id), place and options; its first answer as _PickedResponse."""
 
-    def __init__(self, inner, original, lang: str):
+    def __init__(self, inner, original, lang: str, *, edit=None, path=None):
         self._inner = inner
-        self.response = _PickedResponse(inner, lang)
+        self.response = _PickedResponse(inner, lang, edit, path)
         self.followup = inner.followup
         self.user = inner.user
         self.id = getattr(original, "id", None)
@@ -111,61 +126,119 @@ def latest_roll_id(db_path: str, user_id: object) -> int:
     return int(r[0] or 0)
 
 
-async def picking(db_path: str, interaction, args, lang: str, go: Go, *, contest=None) -> Optional["PickView"]:
-    """go(interaction, args) makes and posts the roll; a weapon-skill roll with no weapon picked or named raises
-    PickNeeded there (nothing rolled), and the question is asked first, go running again with the pick.
-    Returns the question when one was asked (a party prompt holds it), else None."""
+async def picking(db_path: str, interaction, args, lang: str, go: Go, *, contest=None, opposed=None, party=None):
+    """A prompt resumes the same command or contest answer. Party prompts retain their own question."""
     before = latest_roll_id(db_path, interaction.user.id)
+    if opposed is not None:
+        go = partial(go, opposed=opposed)
     try:
         await go(interaction, args)
     except PickNeeded as need:
-        view = PickView(db_path, interaction, need.plan, args, lang, go, before, contest=contest)
-        sent = await replies.private(interaction, view.text(), view=view)
+        target = need.plan.target
+        inv = target.investigator
+        cid, iid = _pin_of(need.plan)
+        data = dict(skill=target.key, title=target.label, hero=inv.name, variant=inv.ruleset,
+                    roller=str(inv.owner_user_id), args=dataclasses.asdict(args), lang=lang, roll=contest,
+                    opposed=opposed, request=getattr(interaction, "id", None))
+        if party:
+            parent, uid, post = party
+            data["party_post"] = str(getattr(post, "id", None) or parent.post_key)
+        host = Weapons(db_path, data, cid, iid, go)
+        with get_conn(db_path) as tx:
+            stage = host.stage(tx)
+        prompt = attacks.Prompt.open(db_path, interaction, iid, cid, "option", data, stage, PICK_WINDOW)
+        view = attacks.OptionView(interaction, prompt, host, lang, PICK_WINDOW)
+        if party:
+            parent.asking[uid] = view
+        sent = None
+        try:
+            sent = await replies.private(interaction, view.text(), view=view)
+        finally:
+            if sent is None:
+                view.stop()
+                if party and parent.asking.get(uid) is view:
+                    del parent.asking[uid]
+                with get_conn(db_path) as db, one_tx(db) as tx:
+                    questions.finish(tx, prompt.ask.key, "stale", str(interaction.user.id), "withdrawn")
         return view if sent is not None else None
     await offer_add(db_path, interaction, before, lang)
     return None
 
 
-class PickView(sheets.Controls):
-    """The private question: one select (the sheet's weapons, Unarmed, From the full list…, No weapon); the
-    list (the shared picker's list of the weapons for the skill: Search, pages, Cancel back to the question,
-    kept in memory with the rest of the question); No weapon's warning (Roll without a weapon, Back). Each answer is
-    taken once."""
+def restore(it, prompt):
+    """Return the same option screen, with the continuation named by the stored terms."""
+    from apps.discord_bot.play.rolls.contest import Contest, Response  # contest answers can themselves ask
+    from apps.discord_bot.play.combat.ammo_views import ReloadView  # Reload shares acting_for
+    q, data, path = prompt.ask, prompt.data, prompt.path
+    if q.kind == "attack.action":
+        return ReloadView.restored(prompt)
+    if q.kind != "attack.option":
+        return None
+    if data["args"]["prompted"] and data["roller"] != q.user:
+        from apps.discord_bot.play.rolls.followup_checks import roll_for  # party prompts can ask this question
+        go = partial(roll_for, path=path, campaign=q.campaign, character=q.character, lang=data["lang"])
+    elif number := data["roll"]:
+        with get_conn(path) as tx:
+            first = RollService(tx)._get(number)
+            if not first or first.private or first.channel_id != str(it.channel_id):
+                return None
+        parent = Contest(path, first, first.investigator_name or "?", data["lang"], recovery=True)
+        go = Response(parent, data["lang"])._answer
+    else:
+        from apps.discord_bot.play.rolls.check_command import proceed  # /check opens this option
+        plain = it.client.tree.get_command("check").extras["plain_check"]
+        go = partial(proceed, path, plain, opposed=data["opposed"])
+    host = Weapons(path, data, q.campaign, q.character, go)
+    return attacks.OptionView(it, prompt, host, data["lang"], PICK_WINDOW)
 
-    def __init__(self, db_path: str, interaction, plan, args, lang: str, go: Go, before: int, *, contest=None):
-        super().__init__(interaction)
-        self.timeout = PICK_WINDOW
-        self.contest = contest
-        inv = plan.target.investigator
-        self.db_path, self.original, self.args, self.lang, self.go, self.before = \
-            db_path, interaction, args, lang, go, before
-        self.owner = str(interaction.user.id)
-        self.skill, self.skill_label, self.hero = plan.target.key, plan.target.label, inv.name
-        self.investigator_id, self.ruleset = inv.id, getattr(inv, "ruleset", None)
-        # the roll this question was opened for (that investigator, in that campaign or none)
-        self.roller = inv.owner_user_id
-        self.pin = _pin_of(plan)
-        self.used = False
-        self.mode, self.spot, self.listed = "main", picker.Spot(), ""
-        with get_conn(db_path) as conn:
-            self.sheet = P.sheet_weapons(conn, self.investigator_id, self.skill)
-        self.select = self.list_select = self.back_button = self.none_button = None
-        self._draw()
 
-    def add_item(self, item):
-        if self.contest:
-            item.custom_id = f"fight_back:{self.contest}:{item.custom_id}"
-        return super().add_item(item)
+class Weapons:
+    """The game's labels, row identity and continuation for a character option."""
 
-    # --- drawing ---------------------------------------------------------------------------------------------
-    def text(self) -> str:
-        if self.mode == "none":
-            return render("b15w_none_warn", self.lang, hero=self.hero)
-        if self.mode == "list":
-            return self.listed
-        return render("b15w_ask", self.lang, hero=self.hero, skill=self.skill_label)
+    def __init__(self, path, data, campaign, character, go):
+        self.db_path, self.data, self.go = path, data, go
+        self.investigator_id, self.pin = character, (campaign, character)
+        self.args = CheckArgs(**data["args"])
+        self.lang, self.skill, self.ruleset = data["lang"], data["skill"], data["variant"]
 
-    def _picks(self) -> contracts.Picks:
+    def stage(self, tx):
+        choices = contracts.check_options(tx, self.investigator_id)
+        picks = P.menu_picks(tx, self.investigator_id, self.skill, choices)
+        return dict(mode="main", rows=[dataclasses.asdict(p) for p in picks])
+
+    def validate(self, tx, it):
+        from cocbot.rolls.opposed import invitation_refusal  # opposed checks also consume a weapon
+        try:
+            plan = plan_check(tx, self.data["roller"], it.guild_id, it.channel_id, self.args.target_or_skill,
+                              hidden=self.args.hidden, pending=[])
+        except (CharacterError, CheckTargetError):
+            plan = None
+        if not plan or _pin_of(plan) != self.pin:
+            raise attacks.Withdrawn(Msg("b16c1_pick_gone", hero=self.data["hero"]))
+        self.hero = plan.target.investigator.name
+        if str(it.user.id) != self.data["roller"] and not audience.is_gm(tx, self.pin[0], it.user.id):
+            raise InvalidState(refusals.message("gm_only"))
+        if self.data["roll"]:
+            first = RollService(tx)._get(self.data["roll"])
+            if not first or first.private or first.channel_id != str(it.channel_id):
+                raise InvalidState(Msg("po_not_found"))
+            if why := invitation_refusal(tx, first, it.user.id):
+                raise InvalidState(why)
+
+    def menu(self, stage):
+        lang, hero = self.lang, getattr(self, "hero", self.data["hero"])
+        rows = [contracts.Entry(f"{P.SHEET_PREFIX}{w['weapon_id']}", w["name"], w["damage"] or "—")
+                for w in stage["rows"]]
+        if P.unarmed_allowed(self.skill):
+            rows.append(contracts.Entry(P.UNARMED, render("b15w_opt_unarmed", lang), "1D3 + DB"))
+        rows.extend((contracts.Entry(P.LIST, render("b15w_opt_list", lang), mark="📜"),
+                     contracts.Entry(P.NONE, render("b15w_opt_none", lang), mark="🚫")))
+        return attacks.Menu(render("b15w_ask", lang, hero=hero, skill=self.data["title"]),
+                            render("b15w_pick_ph", lang), tuple(rows), P.LIST, P.NONE,
+                            render("b15w_none_warn", lang, hero=hero), render("b15w_btn_none", lang),
+                            render("b1_btn_back", lang))
+
+    def listing(self, spot) -> contracts.Picks:
         """The list's weapons for the skill that this game offers (the modern-game switch), as picker entries. A
         search looks through the whole list: a weapon for another skill is listed with the skill it needs, and
         choosing it is refused in words naming that skill. The skill's own weapons come first."""
@@ -174,7 +247,7 @@ class PickView(sheets.Controls):
             names = skill_names_by_lang(conn)
         own = P.list_for_skill(self.skill, self.ruleset)
         # The skill's own weapons first, then (searching) the others, each in the list's order.
-        others = [w for w in WL.weapons() if w not in own] if self.spot.words else []
+        others = [w for w in WL.weapons() if w not in own] if spot.words else []
         found = WL.available(own + others, modern, self.ruleset)
         entries = tuple(e if P.list_skill(w, self.ruleset) == self.skill else replace(
                             e, disabled=render("b15w_needs_skill", self.lang, names, skill=P.list_skill(w, self.ruleset)))
@@ -186,153 +259,34 @@ class PickView(sheets.Controls):
                                **({"split": weapon_card.SPLIT}
                                   | weapon_card.unoffered(own + others, modern, self.ruleset, self.lang)))
 
-    def _draw(self, above=()) -> None:
-        self.clear_items()
-        lang = self.lang
-        if self.mode == "main":
-            opts = [discord.SelectOption(label=w.name[:100], value=f"{P.SHEET_PREFIX}{w.id}",
-                                         description=(w.damage or "—")[:100]) for w in self.sheet[:21]]
-            if P.unarmed_allowed(self.skill):
-                opts.append(discord.SelectOption(label=label("b15w_opt_unarmed", lang, 100), value=P.UNARMED,
-                                                 description="1D3 + DB"))
-            opts.append(discord.SelectOption(label=label("b15w_opt_list", lang, 100), value="list", emoji="📜"))
-            opts.append(discord.SelectOption(label=label("b15w_opt_none", lang, 100), value=P.NONE, emoji="🚫"))
-            self.select = discord.ui.Select(placeholder=label("b15w_pick_ph", lang, 150), options=opts, row=0)
-            self.select.callback = self._main  # type: ignore[assignment]
-            self.add_item(self.select)
-            return
-        if self.mode == "list":
-            # The list's placeholder stays b15w_list_ph: recovery/dead_buttons.py reads it to suggest open contests.
-            picks = self._picks()
-            lines, self.spot = picker.listing(self, picks, self.spot, lang, title=picks.title, move=self._move,
-                                              search=self._search, pick=self._listed, above=above, choose_line=False)
-            self.listed = "\n".join(line for line in lines if line)
-            self.list_select = next((item for item in self.children if isinstance(item, discord.ui.Select)), None)
-            # Back to "Which weapon …": the roll is still waiting for its answer, so never "Cancel".
-            self.add(render("b1_btn_back", lang), self._back)
-            return
-        self.none_button = discord.ui.Button(label=label("b15w_btn_none", lang, 80), emoji="🚫", row=1,
-                                             style=discord.ButtonStyle.danger)
-        self.none_button.callback = self._none  # type: ignore[assignment]
-        self.add_item(self.none_button)
-        self.back_button = discord.ui.Button(label=label("b1_btn_back", lang, 80), emoji="⬅️", row=1,
-                                             style=discord.ButtonStyle.secondary)
-        self.back_button.callback = self._back  # type: ignore[assignment]
-        self.add_item(self.back_button)
-
-    async def _show(self, interaction, mode: str) -> None:
-        self.mode, self.spot = mode, picker.Spot()
-        self._draw()
-        await interaction.response.edit_message(content=self.text(), view=self)
-
-    async def _ended(self, interaction) -> bool:
-        """Refuse every callback privately once answered or past its time, leaving the result on screen."""
-        if self.used:
-            await replies.refuse(interaction, "used", self.db_path)
-        elif self.is_finished():
-            await replies.refuse(interaction, "expired", self.db_path)
-        else:
-            return False
-        return True
-
-    async def _move(self, interaction, there: picker.Spot) -> None:
-        """A page, a search or Clear search on the list: the same question, drawn again."""
-        if await self._ended(interaction):
-            return
-        if self.mode != "list":
-            return await replies.refuse(interaction, "search_closed", self.db_path)
-        self.spot = there
-        self._draw()
-        await interaction.response.edit_message(content=self.text(), view=self)
-
-    # --- answers ---------------------------------------------------------------------------------------------
-    # Who may press is sheets.Controls' check: the person asked, in the channel the question was asked in.
-
-    async def _main(self, interaction) -> None:
-        if await self._ended(interaction):
-            return
-        values = getattr(self.select, "values", None) or []
-        if not values:
-            return await replies.refuse(interaction, "gone", self.db_path)
-        v = values[0]
-        if v == "list":
-            await self._show(interaction, "list")
-        elif v == P.NONE:
-            await self._show(interaction, "none")
-        elif v == P.UNARMED:
-            await self._picked(interaction, P.Pick(P.UNARMED, "", skill=self.skill, damage="1D3+DB"))
-        else:
-            w = next((w for w in self.sheet if f"{P.SHEET_PREFIX}{w.id}" == v), None)
-            if w is None:
-                return await replies.reply_error(interaction, CharacterError(Msg("b1_weapon_gone")), self.db_path)
-            await self._picked(interaction, P.from_sheet(w))
-
-    async def _listed(self, interaction, key: str) -> None:
-        if await self._ended(interaction):
-            return
-        # Read the list again: a weapon it no longer offers (gone, or the modern-game switch turned off since the
-        # list was drawn) answers "changed" with the list as it is now. Nothing is rolled.
-        entry = WL.get(key)
-        if entry is None or key not in {e.key for e in self._picks().entries}:
-            self.spot = self.spot._replace(room=0)  # new availability filter: budget for its warning too
-            self._draw(above=(render(refusals.key("changed"), self.lang),))
-            return await interaction.response.edit_message(content=self.text(), view=self)
-        try:
-            with get_conn(self.db_path) as conn:
-                WL.require(entry, weapons_on(conn, self.pin[0], self.investigator_id), self.ruleset)
+    def select(self, tx, stage, key, listed):
+        if listed:
+            entry = WL.get(key)
+            if not entry or not WL.offered(entry, weapons_on(tx, self.pin[0], self.investigator_id), self.ruleset):
+                return None, render(refusals.key("changed"), self.lang)
             P.check_list_skill(entry, self.ruleset, self.skill)
-        except CharacterError as e:                     # refused in words naming the skill to roll
-            await replies.reply_error(interaction, e, self.db_path)
-            return
-        with get_conn(self.db_path) as conn:            # a list weapon the sheet holds is the sheet's
-            pick = P.from_list_or_sheet(conn, self.investigator_id, entry, self.ruleset, self.lang)
-        await self._picked(interaction, pick)
+            return P.from_list_or_sheet(tx, self.investigator_id, entry, self.ruleset, self.lang), None
+        if key == P.NONE and stage["mode"] == "none":
+            return P.Pick(P.NONE), None
+        if key == P.UNARMED and P.unarmed_allowed(self.skill):
+            return P.Pick(P.UNARMED, "", skill=self.skill, damage="1D3+DB"), None
+        row = next((w for w in stage["rows"] if f"{P.SHEET_PREFIX}{w['weapon_id']}" == key), None)
+        if not row:
+            raise InvalidState(Msg("b1_weapon_gone"))
+        pick = P.Pick(**row)
+        if not P.same_weapon(pick, P.live_weapon(tx, self.investigator_id, pick)):
+            return None, "⚠️ " + render("fx15w_weapon_changed", self.lang, weapon=pick.name)
+        return pick, None
 
-    async def _search(self, interaction, there: picker.Spot) -> None:
-        if await self._ended(interaction):
-            return
-        await picker.ask_words(interaction, there, self._move, tag=self._tag_form)
-
-    def _tag_form(self, form) -> None:
-        if self.contest:        # a fight-back question's form names its contest, as its buttons do
-            form.custom_id = f"fight_back:{self.contest}:{form.custom_id}"
-        else:
-            form.custom_id = f"weapon_search:{form.custom_id}"
-
-    async def _none(self, interaction) -> None:
-        await self._picked(interaction, P.Pick(P.NONE))
-
-    async def _back(self, interaction) -> None:
-        if await self._ended(interaction):
-            return
-        await self._show(interaction, "main")
-
-    async def _picked(self, interaction, pick: P.Pick) -> None:
-        if await self._ended(interaction):
-            return
-        if pinned(self.db_path, self.roller, self.original, self.args.target_or_skill) != self.pin:
-            # the investigator or the campaign changed since the question was asked: nothing rolled
-            self.used = True
-            self.stop()
-            await interaction.response.edit_message(
-                content=f"⚠️ {render('b16c1_pick_gone', self.lang, hero=self.hero)}", view=None)
-            return
-        if pick.source == P.SHEET:                      # the row as it is now, before anything
-            with get_conn(self.db_path) as conn:
-                self.sheet = P.sheet_weapons(conn, self.investigator_id, self.skill)
-            live = next((w for w in self.sheet if w.id == pick.weapon_id), None)
-            if not P.same_weapon(pick, live):           # edited or gone since the question was drawn: asked again
-                self.mode, self.spot = "main", picker.Spot()
-                self._draw()
-                await interaction.response.edit_message(
-                    content=f"⚠️ {render('fx15w_weapon_changed', self.lang, weapon=pick.name)}\n{self.text()}", view=self)
-                return
-        self.used = True
-        self.stop()
-        proxy = PickedInteraction(interaction, self.original, self.lang)
-        before = latest_roll_id(self.db_path, interaction.user.id)    # the roll this answer makes
-        await self.go(proxy, dataclasses.replace(self.args, pick=pick))
-        await offer_add(self.db_path, proxy, before, self.lang)
+    async def selected(self, it, choice, edit, question):
+        original = SimpleNamespace(id=self.data["request"], guild_id=it.guild_id, channel_id=it.channel_id)
+        proxy = PickedInteraction(it, original, self.lang, edit=edit, path=self.db_path)
+        await self.go(proxy, dataclasses.replace(self.args, pick=choice))
+        if str(it.user.id) == self.data["roller"]:
+            with get_conn(self.db_path) as tx:
+                row = tx.execute("SELECT test_id FROM question_records WHERE question_id=?", (question,)).fetchone()
+                roll = RollService(tx)._get(row[0]) if row and row[0] else None
+            await offer_add_for(self.db_path, proxy, roll, self.lang)
 
 
 def acting_for(conn, presser: object, investigator_id: int) -> object:
@@ -392,8 +346,17 @@ async def offer_add_for(db_path: str, interaction, roll, lang: str, *, player: o
     except Exception:                                   # noqa: BLE001 - the roll stands whatever happens here
         log.warning("Could not read a roll for the add-to-sheet question", exc_info=True)
         return
-    view = AddView(db_path, interaction.user.id, inv.id, inv.name, pick, lang, player=player, campaign_id=campaign_id,
-                   roll_id=int(roll.id), channel=getattr(interaction, "channel_id", None))
+    campaign = campaign_id or roll.campaign_id
+    try:
+        with get_conn(db_path) as tx:
+            announcer.guard_link(tx, interaction.channel_id, campaign=campaign, require_link=campaign is not None)
+    except announcer.DestinationChanged:
+        return  # The committed roll has its own delivery notice.
+    # A personal investigator can roll in a campaign channel without occupying a seat.
+    seat = campaign if roll.luck_scope == "campaign" else None
+    view = AddView(db_path, interaction.user.id, inv.id, inv.name, pick, lang, player=player,
+                   campaign_id=seat, roll_id=roll.id, channel=interaction.channel_id,
+                   link=requests.current.get().guarded_link, hidden=roll.private)
     await replies.private(interaction, render("b15w_add_ask", lang, weapon=pick.name, hero=inv.name), view=view)
 
 
@@ -403,20 +366,23 @@ class AddView(announcer.View):
 
     def __init__(self, db_path: str, user_id: object, investigator_id: int, hero: str, pick: P.Pick, lang: str, *,
                  player: object = None, campaign_id: Optional[int] = None, roll_id: Optional[int] = None,
-                 channel: object = None):
+                 channel: object = None, link=None, hidden=False):
         super().__init__(timeout=PICK_WINDOW)
         self.channel = channel                  # where the offer was made: pressed only there
         self.roll_id = roll_id                  # the attack the offer follows (its rounds fired)
         self.db_path, self.owner, self.investigator_id, self.hero, self.pick, self.lang = \
             db_path, str(user_id), investigator_id, hero, pick, lang
-        self.player, self.campaign_id = player, campaign_id       # a Keeper's Add
+        self.player, self.campaign_id = player, campaign_id
+        self.link, self.hidden = link, hidden
         self.used = False
-        self.yes_button = discord.ui.Button(label=label("b15w_btn_add", lang, 80), emoji="✅",
+        self.yes_button = discord.ui.Button(label=label("b15w_btn_add", lang, limits.BUTTON_LABEL), emoji="✅",
                                             style=discord.ButtonStyle.success)
         self.yes_button.callback = self._yes  # type: ignore[assignment]
-        self.no_button = discord.ui.Button(label=label("b15w_btn_no_add", lang, 80),
+        self.no_button = discord.ui.Button(label=label("b15w_btn_no_add", lang, limits.BUTTON_LABEL),
                                            style=discord.ButtonStyle.secondary)
         self.no_button.callback = self._no  # type: ignore[assignment]
+        self.yes_button.custom_id = f"weapon:add:{roll_id}:{self.owner}"
+        self.no_button.custom_id = f"weapon:skip:{roll_id}:{self.owner}"
         self.add_item(self.yes_button)
         self.add_item(self.no_button)
 
@@ -432,6 +398,15 @@ class AddView(announcer.View):
         entry = WL.get(self.pick.list_id or "")
         try:
             with get_conn(self.db_path) as conn, one_tx(conn) as tx:     # read and write as one
+                announcer.guard_link(tx, interaction.channel_id)
+                if (requests.current.get().guarded_link != self.link
+                        or A.reload_seat(tx, self.player or self.owner, interaction.channel_id,
+                                         self.investigator_id) != self.campaign_id
+                        or self.player and not audience.is_gm(tx, self.campaign_id, interaction.user.id)):
+                    raise InvalidState(Msg("b16c1_not_now", hero=self.hero))
+                if self.hidden:
+                    requests.typed(None, quiet=True)
+                    announcer.private_only()
                 actor = acting_for(tx, interaction.user.id, self.investigator_id)   # who may act, read at the press
                 inv = repo_investigators.get(tx, self.investigator_id)
                 roll = RollService(tx)._get(self.roll_id) if self.roll_id is not None else None
@@ -487,7 +462,12 @@ class AddView(announcer.View):
             await replies.reply_error(interaction, e, self.db_path)
             return
         self.stop()
-        await interaction.response.edit_message(content=text, view=None)
+        if self.hidden:
+            text = announcer.Receipt().with_text(text)
+        async with delivery.card_edit(interaction, self.db_path, self.channel):
+            await replies.edit_private(interaction, text, fallback=True)
+        if not self.hidden:
+            await announcer.deliver(self.db_path, it=interaction)
 
     async def _no(self, interaction) -> None:
         if self.used:
@@ -495,9 +475,10 @@ class AddView(announcer.View):
             return
         self.used = True
         self.stop()
-        await interaction.response.edit_message(content=render("b15w_not_added", self.lang, weapon=self.pick.name),
-                                                view=None)
+        async with delivery.card_edit(interaction, self.db_path, self.channel):
+            await replies.edit_private(interaction, render("b15w_not_added", self.lang, weapon=self.pick.name),
+                                       fallback=True)
 
 
-__all__ = ["AddView", "PickView", "PickedInteraction", "acting_for", "offer_add", "offer_add_for", "picking",
+__all__ = ["AddView", "PickedInteraction", "acting_for", "offer_add", "offer_add_for", "picking",
            "pinned", "latest_roll_id"]

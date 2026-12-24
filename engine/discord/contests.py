@@ -15,7 +15,7 @@ from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.table import audience, results
 from engine.table.confirmation import OfferButton
-from engine.table.records import About, Menu, Viewer
+from engine.table.records import About, Menu, Offer, Viewer
 from engine.text import limits
 from engine.text.post_text import split_message
 
@@ -181,7 +181,12 @@ def ruling(path, timeout, choices, question, judge, publish, *, number, lang, ad
         await publish(it, group, outcome)
 
     for choice in choices:
-        item = decisions.choice_button(choice, choice.key, lang, admit[0], partial(press, key=choice.key))
+        if isinstance(choice, Offer):
+            if choice.may != admit[0]:
+                raise ValueError("Answer audience differs from the decision")
+            item = action_groups.answer_control(choice, lang, press)
+        else:
+            item = decisions.choice_button(choice, choice.key, lang, admit[0], partial(press, key=choice.key))
         group.add_item(item)
     stored = question(*group.children)
     group.question_id = stored.question_id

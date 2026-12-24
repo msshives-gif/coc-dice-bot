@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from typing import Callable
 from uuid import uuid4
 
 from engine.launch import current as game
@@ -20,6 +21,9 @@ class Request:
     private_only: bool = False
     reason: str | None = None
     roll_id: int | None = None
+    option_question: int | None = None
+    option_check: Callable | None = None
+    option_parent: int | None = None
     # None uses normal delivery. An empty tuple means the action began without a link.
     guarded_link: tuple | None = None
 

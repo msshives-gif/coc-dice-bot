@@ -35,7 +35,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
     def test_no_route_shadows_another_or_this_games_ids(self):
         # Each is stored on posts already made (docs/code/stored-names.md): renaming one strands them.
         self.assertCountEqual([(route.prefix, route.screen) for route in recovery.ROUTES], [
-            ("jg:", "action_groups"), ("jr:", "roll_post"), ("jrf:", "roll_form"), ("screen:jpick:", "picker"),
+            ("ja:", "attack_options"), ("jg:", "action_groups"), ("jr:", "roll_post"), ("jrf:", "roll_form"), ("screen:jpick:", "picker"),
             ("screen:jsec:", "sheet_view"), ("screen:jopen:", "sheet_view"),
             ("screen:jlist:", "sheet_list"), ("screen:jpage:", "sheet_view"), ("screen:jrows:", "sheet_view"),
             ("screen:jedit:", "sheet_edit"), ("screen:jform:", "sheet_edit"), ("c:", "confirm"), ("x:", "confirm"),

@@ -42,6 +42,20 @@ def offered(offer, lang, custom, press):
     return item
 
 
+def answer_control(offer, lang, press, *, about=None, address=None):
+    """One kind of attack answer. A journal invitation carries a test version.
+    A ruling after both rolls binds the same kind to the stored decision instead.
+    """
+    kind = offer.key.removeprefix(results.KIND)
+    if kind == offer.key or not kind:
+        raise ValueError("Expected an answer kind")
+    if about is not None:
+        return control(offer, about, lang, address, press)
+    item = offered(offer, lang, kind, partial(press, key=kind))
+    item.disabled = bool(offer.unavailable)
+    return item
+
+
 def primary(offers):
     """The sub-menu's priced choices appear only after its opener is pressed."""
     nested = {key for item in offers if isinstance(item.opens, Menu) for key in item.opens.keys}

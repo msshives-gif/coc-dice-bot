@@ -74,6 +74,60 @@ def finish(tx, key, status, actor, answer):
         "WHERE question_id=? AND status='open'", (status, actor, answer, key)).rowcount == 1
 
 
+def is_open(tx, key):
+    return tx.execute("SELECT 1 FROM question_records WHERE question_id=? AND status='open'",
+                      (key,)).fetchone() is not None
+
+
+def _claim(tx, req, answer):
+    from engine.errors import InvalidState
+    from engine.text import refusals
+    if req.option_check:
+        req.option_check(tx)
+    if not finish(tx, req.option_question, "answered", req.actor, answer):
+        raise InvalidState(refusals.message("used"))
+
+
+def handoff(tx, successor):
+    """Pass this choice to a stored successor or return its key to the live continuation."""
+    from engine.storage.requests import current
+    req = current.get()
+    if req and req.option_question:
+        _claim(tx, req, "forward")
+        parent = req.option_question
+        if successor is not None and not tx.execute("UPDATE question_records SET snapshot=json_set(snapshot,'$.parent',?) "
+                          "WHERE question_id=? AND status='open'", (req.option_question, successor)).rowcount:
+            raise RuntimeError("Missing successor")
+        req.option_question = req.option_check = None
+        return parent
+
+
+def record_choice_test(tx, number):
+    """Claim once in the first test's write transaction. Later tests in a set share that choice."""
+    from engine.errors import InvalidState
+    from engine.storage.requests import current
+    from engine.text import refusals
+    req = current.get()
+    if not req or not (req.option_question or req.option_parent):
+        return
+    if req.option_question:
+        _claim(tx, req, "selected")
+    key = req.option_question or req.option_parent
+    while key:
+        if not tx.execute("UPDATE question_records SET test_id=? WHERE question_id=? AND status='answered' "
+                          "AND answered_by=? AND test_id IS NULL", (number, key, req.actor)).rowcount:
+            raise InvalidState(refusals.message("used"))
+        key, slot = tx.execute("SELECT json_extract(snapshot,'$.parent'), json_extract(snapshot,'$.group') "
+                               "FROM question_records WHERE question_id=?", (key,)).fetchone()
+        if slot:
+            if not finish(tx, slot, "answered", req.actor, "selected"):
+                raise InvalidState(refusals.message("used"))
+            if not tx.execute("UPDATE question_records SET test_id=? WHERE question_id=? AND test_id IS NULL",
+                              (number, slot)).rowcount:
+                raise InvalidState(refusals.message("used"))
+    req.option_question = req.option_check = req.option_parent = None
+
+
 def acknowledge_expiry(tx, key, actor):
     """A channel sweep closed this question with no presser. Only its first acknowledgement wins."""
     return tx.execute(

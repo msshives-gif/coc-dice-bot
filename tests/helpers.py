@@ -283,10 +283,10 @@ def posted(run, i, it, value: str = "none"):
     is that private question): it is answered with ``value`` (a select value: "none" is No weapon, confirmed past its
     warning) through interactions made by ``it()``, and the post is that answer's first follow-up. A roll that asks
     nothing: i's own response."""
-    from apps.discord_bot.play.combat.weapon_pick_views import PickView
+    from engine.discord.attacks import OptionView
     call = i.response.calls[0]
     view = call[2].get("view")
-    if not isinstance(view, PickView):
+    if not isinstance(view, OptionView):
         return call
     answer = it()
     view.select._values = [value]
@@ -303,8 +303,8 @@ def as_posted(run, i, it, value: str = "none"):
     """posted(), as an interaction that answered the command itself: its response.calls hold the post, its
     followup.calls what came after it (i itself when nothing was asked)."""
     from types import SimpleNamespace
-    from apps.discord_bot.play.combat.weapon_pick_views import PickView
-    if not i.response.calls or not isinstance(i.response.calls[0][2].get("view"), PickView):
+    from engine.discord.attacks import OptionView
+    if not i.response.calls or not isinstance(i.response.calls[0][2].get("view"), OptionView):
         return i
     call = posted(run, i, it, value)
     return SimpleNamespace(id=i.id, user=i.user, response=SimpleNamespace(calls=[call]),

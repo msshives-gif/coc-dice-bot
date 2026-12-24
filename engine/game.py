@@ -40,6 +40,7 @@ OPERATIONS = {
     "answer": _ANSWER,
     "show_result": ("read_result", "show_result"),
     "check_options": ("check_options",),
+    "attack_options": ("check_options", "attack_prompt"),
     "sheet_screens": _SHEET_SCREENS,
     "roll_screens": _ROLL_SCREENS,
     "pick_screens": (*_CHARACTER, "start_sheet", "copy_sheet", "forget_sheet", "make_change",
@@ -61,7 +62,7 @@ OPERATIONS = {
 }
 # The screens a game switches on one by one. engine/discord/recovery.py routes each one's controls.
 SCREENS = {name: OPERATIONS[name] for name in
-           ("action_groups", "sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm",
+           ("attack_options", "action_groups", "sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm",
             "decisions", "waiting", "history")}
 # Names for a family's screens together with the commands that open them.
 FAMILIES = {
@@ -79,6 +80,7 @@ for _family, _members in FAMILIES.items():  # a family needs every callback its 
 # opens (its list, its editor, a confirmation, the picker), so a page needs none of them.
 # A hosted picker returns to the game's own screen, which the game recovers.
 LEADS = {
+    "attack_options": (),
     "sheet_list": ("sheet_view",),
     "sheet_view": (),
     "sheet_edit": ("sheet_view", "confirm"),
@@ -246,6 +248,7 @@ class Game:
     tell: str | None = None
     announced_changes: str | None = None
     check_options: str | None = None
+    attack_prompt: str | None = None
     start_test: str | None = None
     may_change: str | None = None
     read_result: str | None = None

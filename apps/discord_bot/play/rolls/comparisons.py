@@ -117,8 +117,9 @@ def ruling(p, out, kind, offer=None, *, existing=None):
     elif kind == "swap":
         choices = [Choice(kind, judge_button("fx12b_btn_swap", lang, cid), emoji="🔁")]
     else:
-        choices = [Choice("dodge", judge_button("sw_c_btn_dodged", lang, cid), "primary", "🌀"),
-                   Choice("fight_back", judge_button("sw_c_btn_fought", lang, cid), "primary", "⚔️")]
+        choices = opposed.defence_offers(out, lambda key: judge_button(key, lang, cid))
+        if not choices:
+            return None
 
     def store(*buttons):
         decision = Decision(*buttons)

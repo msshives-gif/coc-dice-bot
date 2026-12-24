@@ -34,6 +34,7 @@ JOURNAL_CONTROLS = {
     ("engine/discord/picker.py", "SearchForm"),
     ("engine/discord/history.py", "View"),  # navigation and selection only, the decision owns the write
     # the shared decision post: every control answers its stored question row by id, live or after a restart
+    ("engine/discord/attacks.py", "OptionView"),  # the stored question names the option and stage
     ("engine/discord/decisions.py", "View"),
     ("engine/discord/decisions.py", "_Form"),
 }
@@ -76,7 +77,7 @@ EXCEPTIONS = {
     "sanity_reduce_views": "ResilientModal",
     "skill_picker_views": "SkillSearchModal",
     "specialization_views": "SpecNameView SpecNameModal",
-    "weapon_pick_views": "PickView AddView",
+    "weapon_pick_views": "AddView",
 }
 
 

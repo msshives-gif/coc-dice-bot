@@ -545,8 +545,11 @@ own revision, its writer (told the revision the card was drawn at), the screens 
 the label of its way back, and the picker reads the card and that revision again under the write before the host's
 Take. A list may name characters that also separate words when searching (`Picks.split`) and entries it does not
 offer now, with the reason a search that would have found only those shows (`Picks.hidden`, `hidden_note`). A page
-of the list holds what one message has room for once every other line is drawn. A screen holding its own state in memory (the first game's weapon question
-before a roll) draws its list with `listing` and gets the same search and pages.
+of the list holds what one message has room for once every other line is drawn. A private attack option
+(`engine/discord/attacks.py::OptionView`) draws its list with `listing`. The engine stores the current
+stage and reads the character's options through `check_options`. The game supplies labels, validation
+and the continuation. A defender can answer a named invitation directly, or a game can offer a
+ruling about an answer already rolled. Both use `engine/discord/action_groups.py::answer_control`.
 
 ## Rules and storage
 

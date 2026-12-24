@@ -12,7 +12,7 @@ from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, localize, render
-from cocbot.rolls.check_run import CheckArgs, RequestGone, run_check
+from cocbot.rolls.check_run import CheckArgs, PickWithdrawn, RequestGone, run_check
 from cocbot.rolls.outcome import outcome
 from engine.table.console_text import mention
 
@@ -107,6 +107,7 @@ async def keeper_roll_for_player(interaction: discord.Interaction, db_path: str,
         with (question.answering(interaction, "roll") if question else nullcontext()) as tx:
             _, out = run_check(db_path, r[0], interaction.guild_id, getattr(interaction, "channel_id", None),
                                args or CheckArgs("CON"), lang, None, pin=(int(campaign_id), int(investigator_id)),
+                               picker=interaction.user.id if args and args.prompted and args.pick else None,
                                question_subject=getattr(question, "roll_subject", None),
                                judge_dying=dying_roll, standard_actor=interaction.user.id if args and args.prompted else None,
                                tx=tx, judge_hit=judge if args is None else None)
@@ -115,6 +116,9 @@ async def keeper_roll_for_player(interaction: discord.Interaction, db_path: str,
                     judge(out.roll, out.wound)
                 else:
                     judge(out.roll)
+    except PickWithdrawn:
+        await replies.refuse(interaction, "gm_only", db_path)
+        return None
     except RequestGone:                 # pressed outside the campaign's channels: the player's roll is made only there
         await replies.private(interaction, f"⚠️ {render('b14l_rec_channel', lang)}")
         return None
@@ -145,6 +149,26 @@ async def keeper_roll_for_player(interaction: discord.Interaction, db_path: str,
             from apps.discord_bot.play.combat.weapon_pick_views import offer_add_for
             await offer_add_for(db_path, interaction, roll, lang, player=roll.user_id, campaign_id=int(campaign_id))
     await replies.committed(interaction, show(), number=roll.id, path=db_path, stage="player")
+    return roll
+
+
+async def roll_for(it, args, *, path, campaign, character, lang, question=None, stored=None):
+    """The same delegated roll before and after a weapon question outlives its party post."""
+    from apps.discord_bot.play.wounds.wound_views import after_check
+    from apps.discord_bot.play.rolls.after_roll import after_read
+    wound = None
+
+    def judged(roll, result):
+        nonlocal wound
+        wound = result
+        if stored:
+            stored(roll)
+
+    roll = await keeper_roll_for_player(it, path, int(campaign), int(character), lang, judge=judged,
+                                        dying_roll=True, args=args, question=question)
+    if roll is not None:
+        await after_check(path, it, roll, lang, wound)
+        await after_read(path, it, roll, lang)
     return roll
 
 

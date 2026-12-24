@@ -1996,8 +1996,8 @@ Other limits:
   hit-point lines are reverted come free again only together; a Pulp jam ignored with Luck still shows the clearing
   line on the roll's own post (the payment's post says the trouble was ignored);
 - combat, batch 15 (the weapon picked before the roll, docs/ROLLS.md section 13): a Keeper's concealed `/keeper check`
-  asks no weapon, so nothing is judged from one there (no malfunction, no chainsaw fumble, no damage); the question
-  is held in memory only (after a restart it no longer answers, and nothing was rolled); a weapon cannot be changed
+  asks no weapon, so nothing is judged from one there (no malfunction, no chainsaw fumble, no damage). The private
+  weapon question on a player's check survives a restart for its original window. A weapon cannot be changed
   after the roll. A plain number roll takes a list weapon. For an opposed NPC hit the Keeper enters the
   dice on the comparison. Fighting back deals ordinary damage even on an Extreme (Keeper Rulebook p. 103).
   The sheet matches a list weapon by name and skill, including English and Chinese aliases for blasts. A copy
@@ -2014,8 +2014,9 @@ Other limits:
   A Keeper's concealed `/keeper check` takes no round (it asks no weapon). Reload offers **Full** and, for guns
   loaded round by round, **+1** and **+2**. The Keeper tracks rounds and applies the load-and-fire penalty
   when appropriate (Keeper Rulebook pp. 113, 405). **+1** reminds the table immediately and on that gun's next shot.
-  The refusal's and the shotgun question's buttons are held in memory only (after a restart they no longer answer,
-  and nothing was rolled);
+  The weapon menu and Reload survive a restart for their original windows. If the bot restarts while asking
+  about shotgun targets, use `/check` again for unrolled shots. If Add expires after a roll, add the weapon
+  on the sheet and account for shots already fired. A hidden check keeps the resulting sheet changes private.
 - Tough Guy, batch 15 lane T (the bot's own readings): only the hero's newest payment in the campaign is drawn on (an
   older one is not reopened); a payment of another round's leftover comes off a later hit only when its player presses
   **Apply Tough Guy** (on the post, before or after the Apply), while a payment made with `/pulp talent_luck` at or
@@ -2482,7 +2483,8 @@ Other limits:
   A push is the same use (no second Sanity point). Outside a
   campaign the bot holds no insanity marks, so it writes no Sanity and the post says what a sane hero loses; the further
   loss of a failed pushed augmented roll is entered by the Keeper. A Keeper's press on a party prompt rolls for one
-  waiting player per press, in memory as the prompt is.
+  waiting player per press. A saved weapon question identifies the player and the party post so that two
+  people cannot roll for that player twice on the same prompt.
 - fix run FX15W (the weapon pick and ammunition; docs/ROLLS.md section 13): a firearm or bow is refused as either side
   of an opposed roll, so shooting at someone who dodges is a `/check` and the target's own Dodge, judged by the
   table. A sheet weapon edited while its question is open is refused at the answer whatever value changed (its round

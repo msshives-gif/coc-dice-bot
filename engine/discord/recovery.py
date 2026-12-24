@@ -21,7 +21,7 @@ import discord
 
 from engine.config import GAME
 from engine.discord import (
-    action_groups, announcer, confirm, controls, decisions, history, picker, replies, roll_posts, rolls,
+    action_groups, announcer, attacks, confirm, controls, decisions, history, picker, replies, roll_posts, rolls,
     sheet_editor, sheet_open, sheets, waiting,
 )
 from engine.game import SCREENS
@@ -261,6 +261,7 @@ async def _roll_form(it, custom):
     return await rolls.recover(it)
 
 
+register(attacks.PREFIX, "attack_options", attacks.restore)
 register(action_groups.PREFIX, "action_groups", action_groups.restore)
 register(roll_posts.PREFIX, "roll_post", _roll_press)
 register(rolls.FORM, "roll_form", _roll_form, (discord.InteractionType.modal_submit,))

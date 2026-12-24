@@ -85,9 +85,9 @@ class OpposedRollsTests(unittest.TestCase):
         submit = it(uid, channel)
         self.arun(modal.on_submit(submit))
         self.submitted = submit
-        from apps.discord_bot.play.combat.weapon_pick_views import PickView
+        from engine.discord.attacks import OptionView
         pick = submit.response.calls[0][2].get("view")
-        if isinstance(pick, PickView):
+        if isinstance(pick, OptionView):
             pick.select._values = [weapon]
             answer = it(uid, channel)
             self.arun(pick.select.callback(answer))

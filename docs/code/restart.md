@@ -55,9 +55,7 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   recovery tasks (`dead_buttons._TASKS`) and timing counters (`response_watch._late_count` and `_next_late`) reset.
   Per-request context also ends, including `questions.restoring_question` and `_parent`, `engine/storage/requests.py::current`
   and `_copy`, and the connection borrowed through `connection.using_connection`.
-- **Controls the project accepts as memory-only.** They are listed in `docs/PULP.md` section 7: for example
-  the weapon-pick question on a concealed check and the ammunition Reload and shotgun questions. A fight-back
-  weapon picker is not rebuilt either: its `fight_back:` id only lets the reply name the roll to reopen.
+- **Older fight-back menus** carry only a roll number. Their reply names the roll to reopen.
 
 ## The time windows
 
@@ -73,7 +71,7 @@ limits are ages read from the database.
 | The damage post's view (Armour, Apply) | 30 minutes | `apps/discord_bot/play/combat/combat_views.py::DAMAGE_WINDOW` |
 | Damage in the Console's waiting list | From the original question, 2 hours if untouched or 24 hours if partly applied | `cocbot/campaigns/waiting.py::_damage_waiting` |
 | Opposed rolls, failed pushes, failed Sanity rolls and successful Sanity rolls awaiting loss | 30 minutes from the roll | `cocbot/campaigns/waiting.py::_roll_reminders` |
-| Weapon pick, Reload and shotgun questions (memory only) | 10 minutes | `apps/discord_bot/play/combat/weapon_pick_views.py::PICK_WINDOW`, `apps/discord_bot/play/combat/ammo_views.py::WINDOW` |
+| Weapon pick, empty-weapon Reload, shotgun targets and Add | 10 minutes | `apps/discord_bot/play/combat/weapon_pick_views.py::PICK_WINDOW`, `apps/discord_bot/play/combat/ammo_views.py::WINDOW` |
 | Private panels and their forms | 15 minutes (a Discord interaction token's life) | `apps/discord_bot/posts/panels.py::PANEL_TIMEOUT` |
 | A development phase's post | 12 hours | `apps/discord_bot/play/rolls/improvement_views.py::DEVELOPMENT_WINDOW_SECONDS` |
 | A stored question left open | 60 days, then marked `stale` with answer `expired` | `cocbot/db/question_records.py::expire`, run in `on_ready` |
@@ -309,7 +307,7 @@ roll itself.
      roll: `apps/discord_bot/play/rolls/contest.py::recover_control` gives the presser a private copy of only the
      action pressed: the answer button, their own side's Luck, or the winner's **Roll damage**. A
      `fight_back:<contest>:<suffix>` weapon picker is not rebuilt; the reply names the roll to reopen.
-     An ordinary private weapon menu has no contest id. It can suggest open contests in that channel.
+     An older private weapon menu has no contest id. It can suggest open contests in that channel.
    - `screen:<screen>:<channel>:<investigator>:<detail>:<suffix>`: navigation on a creation step, the sheet
      editor and its pages, the investigator list, the Console, History or a party prompt (see "Screens" below).
 5. When offering a replacement control the answer is private. For a stored question, a `san.*` id or an opposed id, the post's buttons are
@@ -349,10 +347,20 @@ row action carry the sheet revision the screen showed, so a stale screen writes 
 from a game's own screen also reads the card again under the write, and a card that changed writes nothing and is
 shown as it is now.
 
-The first game's weapon question before a roll (`apps/discord_bot/play/combat/weapon_pick_views.py::PickView`) draws
-its list with the picker's `listing` but stays in memory (docs/PULP.md section 7): its list's controls keep random
-IDs (with `fight_back:<contest>:` on a fight-back question). Its search form carries `weapon_search:` or the
-fight-back prefix so a late submission can ask for another search without recreating the question.
+A private pre-roll choice (`engine/discord/attacks.py::OptionView`) uses the same list and search, with
+`ja:<question>:<version>.<action>` on its controls and forms. An `attack.option` saves the character, the
+original check, any invitation number and the displayed options. An `attack.action` saves the terms of a
+Reload. Shotgun targets and Add last only in the live view. After restart,
+`apps/discord_bot/recovery/dead_buttons.py::reply` gives private directions without taking the action.
+A party weapon pick
+also names an `attack.slot` shared by all openers rolling for that player on that post. A stage change
+advances the version. An older press only refreshes the current stage. The reader (`engine/discord/attacks.py::restore`) checks the
+opener, channel, link and deadline, then calls `apps/discord_bot/play/combat/weapon_pick_views.py::restore`.
+The first test claims the choice and any party slot in its own transaction. A handoff closes the
+choice when the next question is created. A repeated selection points to its saved test. A Reload
+stores its receipt in the transaction that changes the count. Changing the count on the sheet retires
+the earlier Reload on its next press. An old search form without a stored
+question can only ask the person to search again.
 
 **Older controls of a moved screen** (plan 2.2, exception 1). Each is read by one adapter in its family's file and
 stays until 60 days after its update and a read-only check on a copy of the live database finds nothing it could

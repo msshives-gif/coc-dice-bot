@@ -635,8 +635,8 @@ engine's prefixes by `tests/test_control_generation.py`.
 | `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/luck_offers.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/contest.py::Contest`, `apps/discord_bot/play/rolls/contest.py::Response.form`, `apps/discord_bot/play/rolls/comparisons.py::side_luck` | `apps/discord_bot/recovery/contest_ids.py::restore` |
 | `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/damage_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/contest_ids.py::restore` |
-| `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickView._tag_form` | `apps/discord_bot/recovery/contest_ids.py::restore` (a hint only) |
-| `weapon_search:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView._tag_form` | `apps/discord_bot/recovery/dead_buttons.py::reply` (ask to search again) |
+| `fight_back:<contest>:<suffix>` | old private menu or search | `apps/discord_bot/recovery/contest_ids.py::restore` (a hint only) |
+| `weapon_search:<suffix>` | old private search | `apps/discord_bot/recovery/contest_ids.py::search_retry` (ask to search again) |
 | `concealed:<roll id>` | `apps/discord_bot/keeper/sheet_and_check.py::PostConcealedView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `set.luck:<roll id>` | `apps/discord_bot/play/combat/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/recovery/play_control_recovery.py::recover_table_control` |
 | `san.reduce:<roll id>:<event id>` | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ReduceView.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
@@ -668,7 +668,13 @@ characters. Rewording one makes those old tabs open the page that was shown inst
 
 A current Sanity roll can still carry a plain loss button. Recovery matches its id on
 the post and checks the label (`rs3_btn_loss` or `tr2_loss_receipt`) and roll footer.
-An ordinary private weapon menu also uses a random id. Its placeholder
+Private weapon and Reload choices use `ja:<question>:<version>.<action>` in the engine. The action names
+a control on the saved stage of `attack.option` or `attack.action`.
+The live shotgun buttons use `weapon:<same|two>:<request>:<opener>` and the live Add offer uses
+`weapon:<add|skip>:<roll>:<opener>`. After restart those IDs give private guidance only.
+The shared `attack.slot` has no button of its own. The choice sent with a menu is a row
+key. A submitted form carries one named field, `words` or `size`. An older ordinary weapon menu uses a
+random id. Its placeholder
 (`b15w_pick_ph` or `b15w_list_ph`) can prompt a list of contests the player could answer.
 For a free insane-talent draw, recovery matches the clicked public ✨ button by its random id
 and requires a label. It reads the result from `pp_table_head` and the participant from `nt_about`.

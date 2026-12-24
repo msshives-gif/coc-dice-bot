@@ -29,6 +29,457 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
         self.arun(self.bot.tree.get_command("check").callback(i, skill))
         return i.response.calls[0][2]["view"]
 
+    def menu(self, skill="Handgun", channel=TABLE, **options):
+        it = play.it(ALICE, channel)
+        it.client = self.bot
+        self.arun(self.bot.tree.get_command("check").callback(it, skill, **options))
+        return it.response.calls[0][2]["view"]
+
+    def hit(self, item, value=None, *, actor=ALICE, channel=TABLE, restart=True, edit=None, dice=(2, 3)):
+        from types import SimpleNamespace as Box
+        import discord
+        from engine.discord import attacks, controls, recovery
+        if item.view:
+            controls.prepare(item.view)
+        card = Box(id=123, flags=Box(ephemeral=True), components=[Box(children=[item])])
+        it = play.it(actor, channel, message=card)
+        it.client, it.type = self.bot, discord.InteractionType.component
+        it.data = dict(custom_id=item.custom_id, component_type=item.type.value)
+        if hasattr(item, "options"):
+            item._values = it.data["values"] = [value or item.options[0].value]
+        if edit:
+            it.response.edit_message = edit
+        play.feed(*dice)
+        custom = controls.bare(item.custom_id)
+        if not restart:
+            self.arun(item.callback(it))
+        elif route := recovery.route(custom):
+            self.arun(recovery._recover(it, route.answer, custom))
+        else:
+            from apps.discord_bot.recovery import dead_buttons
+            from datetime import datetime, timezone
+            card.created_at = datetime(2020, 1, 1, tzinfo=timezone.utc)
+            it.data["custom_id"] = custom
+            self.arun(dead_buttons.answer(self.bot, it))
+        return it
+
+    def party(self):
+        cog = self.keeper_cog
+        it = play.it(KEEPER, TABLE)
+        self.arun(cog.app_command.get_command("party").callback(cog, it, "Handgun"))
+        readout = it.response.calls[0][2]["view"]
+        readout.picked = [self.ada_id]
+        return self.press(readout.picked_button, KEEPER).response.calls[0][2]["view"]
+
+    def load_gun(self):
+        self.reader.execute("UPDATE investigator_weapons SET ammo='4'")
+        self.reader.commit()
+
+    def test_interruption_before_and_after_pick_commit(self):
+        from unittest.mock import patch
+        from cocbot import combat_ammo
+        self.load_gun()
+        item = self.menu().select
+        self.assertTrue(self.hit(item, actor=KEEPER).response.calls[0][2]["ephemeral"])
+        self.assertFalse(self.q("SELECT roll_id FROM rolls"))
+        with patch.object(combat_ammo, "take_round", side_effect=RuntimeError("interrupted")):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                self.hit(item, restart=False)
+        self.assertEqual(self.q("SELECT status FROM question_records WHERE kind='attack.option'"), [("open",)])
+        self.assertFalse(self.q("SELECT roll_id FROM rolls"))
+
+        from engine.errors import InvalidState
+        with patch.object(combat_ammo, "take_round", side_effect=InvalidState("changed")):
+            refused = self.hit(item, restart=False)
+        self.assertTrue(refused.response.calls[0][2]["ephemeral"])
+        self.assertFalse(self.q("SELECT roll_id FROM rolls"))
+
+        async def interrupted(**kw):
+            raise OSError("lost after commit")
+
+        self.hit(item, edit=interrupted)
+        self.assertIn("/rolls roll:1", play.text_of(self.hit(item).response.calls[0]))
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons"), [("3",)])
+        self.assertEqual(self.q("SELECT roll_id, ammo_before, ammo_after FROM combat_picks"), [(1, 4, 3)])
+
+    def test_read_failure_before_outer_commit_keeps_pick_open(self):
+        from unittest.mock import patch
+        from cocbot.pulp.roll_talent_service import RollTalentService
+        from engine.storage.requests import current
+        self.load_gun()
+        item = self.menu().select
+        attempts = []
+
+        def fail_read(number):
+            attempts.append(current.get())
+            raise OSError("read failed")
+
+        def last_write(service, roll, user):
+            service.rolls._get = fail_read  # the next read follows the roll block
+
+        with patch.object(RollTalentService, "_psychic_line", last_write):
+            failed = self.hit(item)
+        self.assertIn("Nothing was saved", str(failed.response.calls))
+        self.assertTrue(failed.response.calls[0][2]["ephemeral"])
+        self.assertNotIn("/rolls", str(failed.followup.calls))
+        self.assertIsNone(attempts[-1].roll_id)
+        self.assertFalse(self.q("SELECT roll_id FROM rolls"))
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons"), [("4",)])
+        self.hit(item)
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons"), [("3",)])
+
+    def test_party_send_race_and_stored_slot(self):
+        from copy import copy
+        from unittest.mock import patch
+        self.load_gun()
+        prompt = self.party()
+        with patch("engine.discord.replies.private", return_value=None):
+            self.press(prompt.roll_button)
+        player, keeper = play.it(ALICE, TABLE), play.it(KEEPER, TABLE)
+        send = player.response.send_message
+
+        async def overlap(*args, **kw):
+            await prompt.roll_button.callback(keeper)
+            return await send(*args, **kw)
+
+        player.response.send_message = overlap
+        self.arun(prompt.roll_button.callback(player))
+        self.assertIsNone(keeper.response.calls[0][2].get("view"))
+        first = player.response.calls[0][2]["view"]
+        # A second live copy of the party post has no local reservation.
+        other = copy(prompt)
+        other.asking, other.rolled = {}, {}
+        second_it = play.it(KEEPER, TABLE)
+        self.arun(other._roll(second_it))
+        second = second_it.response.calls[0][2]["view"]
+        self.hit(first.select)
+        lost = self.hit(second.select, actor=KEEPER)
+        self.assertIn("/rolls roll:1", play.text_of(lost.response.calls[0]))
+        self.assertTrue(lost.response.calls[0][2]["ephemeral"])
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons"), [("3",)])
+        self.assertEqual(self.q("SELECT user_id FROM rolls"), [(str(ALICE),)])
+
+    def test_party_deadline_and_revoked_delegate(self):
+        from unittest.mock import patch
+        from tests.test_keeper_adjust import CAROL
+        from cocbot.campaigns.service import CampaignService
+        from apps.discord_bot.play.combat.weapon_pick_views import Weapons
+        self.load_gun()
+        prompt = self.party()
+        first = self.press(prompt.roll_button).response.calls[0][2]["view"]
+        with patch("engine.discord.attacks.time.time", return_value=first.prompt.ask.snapshot["until"] + 1):
+            self.assertIn("expired", play.text_of(self.hit(first.select).response.calls[0]))
+            with self.subTest("expired reservation"):
+                self.assertIn("view", self.press(prompt.roll_button, KEEPER).response.calls[0][2])
+        next_pick = self.press(self.party().roll_button, CAROL).response.calls[0][2]["view"]
+        selected = Weapons.selected
+
+        async def revoke(host, *args):
+            CampaignService(self.reader).set_assistant(KEEPER, self.cid, CAROL, False)
+            await selected(host, *args)
+
+        with patch.object(Weapons, "selected", revoke):
+            refused = self.hit(next_pick.select, actor=CAROL)
+        self.assertIn("assistant", str(refused.response.calls + refused.followup.calls))
+        self.assertFalse(self.q("SELECT roll_id FROM rolls"))
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons"), [("4",)])
+
+    def test_player_can_replace_a_revoked_assistants_menu(self):
+        from cocbot.campaigns.service import CampaignService
+        self.load_gun()
+        party = self.party()
+        first = self.press(party.roll_button, rs.CAROL).response.calls[0][2]["view"]
+        CampaignService(self.reader).set_assistant(KEEPER, self.cid, rs.CAROL, False)
+        replacement = self.press(party.roll_button).response.calls[0][2]["view"]
+        self.assertEqual(self.q("SELECT status FROM question_records WHERE question_id=?",
+                                first.prompt.ask.key), [("stale",)])
+        self.hit(replacement.select)
+        self.assertEqual(self.q("SELECT user_id FROM rolls"), [(str(ALICE),)])
+
+    def test_party_redraw_after_unlink(self):
+        from types import SimpleNamespace
+        from cocbot.campaigns.service import CampaignService
+        self.load_gun()
+        prompt = self.party()
+        edits = []
+
+        async def update(**kw):
+            edits.append(kw)
+
+        prompt.message = SimpleNamespace(id=500, edit=update)
+        view = self.press(prompt.roll_button, KEEPER).response.calls[0][2]["view"]
+
+        async def unlink(**kw):
+            CampaignService(self.reader).unlink_channel(KEEPER, self.cid, TABLE)
+
+        it = self.hit(view.select, actor=KEEPER, restart=False, edit=unlink)
+        self.assertIn("/rolls roll:1", str(it.followup.calls))
+        self.assertEqual(edits, [])
+        self.assertEqual(self.q("SELECT roll_id FROM rolls"), [(1,)])
+
+    def revolver_offer(self):
+        listing = self.hit(self.menu().select, "list").response.calls[0][2]["view"]
+        return self.hit(listing.list_select, "e:revolver_45").followup.calls[-1][1]["view"]
+
+    def shotgun_target(self, channel=TABLE, hidden=False):
+        from cocbot import weapon_list as weapons
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_edit import SheetRestService
+        with self.conn() as tx:
+            InvestigatorService(tx).set_skill(ALICE, self.ada_id, "Rifle/Shotgun", 60)
+            SheetRestService(tx).add_weapon(ALICE, self.ada_id,
+                                           **weapons.sheet_fields(weapons.get("g12_semi"), "pulp", "en"))
+        pick = self.menu("Rifle/Shotgun", channel, shots=2, hidden=hidden)
+        target = self.hit(pick.select, channel=channel).followup.calls[-1][1]["view"]
+        return pick, target
+
+    SHOTS = (3, 2, 1, 1, 1, 1, 5, 1, 2, 2, 2, 2)
+
+    def test_after_restart_add_and_targets_only_give_directions(self):
+        offer = self.revolver_offer()
+        _, targets = self.shotgun_target()
+        for item, advice in ((offer.yes_button, "sheet"), (targets.same_button, "/check")):
+            with self.subTest(advice):
+                it = self.hit(item, dice=self.SHOTS)
+                self.assertEqual(len(it.response.calls), 1)
+                self.assertTrue(it.response.calls[0][2]["ephemeral"])
+                self.assertFalse(it.followup.calls)
+                text = play.text_of(it.response.calls[0])
+                self.assertIn(advice, text)
+                if item is offer.yes_button:
+                    self.assertIn("/rolls roll:1", text)
+        self.assertEqual(self.q("SELECT roll_id FROM rolls"), [(1,)])
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons ORDER BY weapon_id"), [("0",), ("5",)])
+
+    def test_live_add_refuses_a_departed_player(self):
+        from cocbot.campaigns.service import CampaignService
+        add = self.revolver_offer()
+        CampaignService(self.reader).leave(ALICE, self.cid)
+        it = self.hit(add.yes_button, restart=False)
+        self.assertTrue(it.response.calls[0][2]["ephemeral"])
+        self.assertIn("changes nothing", play.text_of(it.response.calls[0]))
+        self.assertFalse(self.q("SELECT weapon_id FROM investigator_weapons WHERE name='.45 revolver'"))
+
+    def test_live_add_rechecks_link_after_private_edit(self):
+        from cocbot.campaigns.service import CampaignService
+        add = self.revolver_offer()
+
+        async def relink(**kw):
+            svc = CampaignService(self.reader)
+            svc.unlink_channel(KEEPER, self.cid, TABLE)
+            svc.link_channel(KEEPER, self.lamp, TABLE, GUILD)
+            return True
+
+        it = self.hit(add.yes_button, restart=False, edit=relink)
+        self.assertTrue(all(kw.get("ephemeral") for _, kw in it.followup.calls))
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.45 revolver'"), [("5",)])
+        self.assertEqual(self.q("SELECT delivery FROM sheet_outbox WHERE interaction_id=?", str(it.id)),
+                         [("private",)])
+
+    def test_lost_hidden_shots_point_to_first_roll(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import discord
+        from tests.fakes import FakeFollowup
+        _, targets = self.shotgun_target(play.LOUNGE, True)
+        send = FakeFollowup.send
+        attempts = []
+
+        async def refuse_once(sender, *args, **kw):
+            attempts.append(args)
+            if len(attempts) == 1:
+                raise discord.HTTPException(SimpleNamespace(status=503, reason="offline"), "failed")
+            return await send(sender, *args, **kw)
+
+        with patch.object(FakeFollowup, "send", refuse_once):
+            it = self.hit(targets.same_button, channel=play.LOUNGE, restart=False, dice=self.SHOTS)
+        self.assertEqual(len(it.followup.calls), 1)
+        self.assertTrue(it.followup.calls[0][1]["ephemeral"])
+        self.assertIn("/rolls roll:1", str(it.followup.calls))
+        self.assertEqual(self.q("SELECT roll_id FROM rolls ORDER BY roll_id"), [(1,), (2,)])
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name LIKE '12-gauge%'"), [("3",)])
+
+    def test_hidden_handoffs_and_saved_reload(self):
+        channel = play.LOUNGE
+
+        def press(item, value=None, **kw):
+            it = self.hit(item, value, channel=channel, **kw)
+            self.assertTrue(all(opts.get("ephemeral") for _, opts in it.followup.calls), it.followup.calls)
+            self.assertTrue(all(kind == "edit_message" or opts.get("ephemeral")
+                                for kind, _, opts in it.response.calls))
+            return it
+
+        def private_rows():
+            rows = self.q("SELECT delivery FROM sheet_outbox WHERE interaction_id IS NOT NULL")
+            self.assertTrue(rows)
+            self.assertTrue(all(row[0] in ("private", "quiet") for row in rows), rows)
+            return len(rows)
+
+        pick = self.menu(channel=channel, hidden=True)
+        reload = press(pick.select).followup.calls[-1][1]["view"].reload_button
+        load = press(reload).response.calls[0][2]["view"].children[0]
+        wrong = self.hit(load)
+        self.assertIn("original channel", play.text_of(wrong.response.calls[0]))
+        with self.subTest("older Reload"):
+            again = press(reload)
+            self.assertIn("Full", again.response.calls[0][2]["view"].children[0].label)
+        with self.subTest("load privately"):
+            press(load)
+            private_rows()
+        count = len(self.q("SELECT delivery FROM sheet_outbox WHERE interaction_id IS NOT NULL"))
+        with self.subTest("repeat"):
+            self.assertIn("0 → 6", play.text_of(press(load).response.calls[0]))
+            self.assertEqual(private_rows(), count)
+        pick = self.menu(channel=channel, hidden=True)
+        listing = press(pick.select, "list").response.calls[0][2]["view"]
+        add = press(listing.list_select, "e:revolver_45").followup.calls[-1][1]["view"]
+        with self.subTest("add privately"):
+            press(add.yes_button, restart=False)
+            self.assertGreater(private_rows(), count)
+        count = len(self.q("SELECT delivery FROM sheet_outbox WHERE interaction_id IS NOT NULL"))
+        pick, target = self.shotgun_target(channel, True)
+        press(target.same_button, restart=False, dice=self.SHOTS)
+        self.assertGreater(private_rows(), count)
+        self.assertEqual(self.q("SELECT test_id FROM question_records WHERE question_id=?", pick.prompt.ask.key),
+                         [(2,)])
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name LIKE '12-gauge%'"), [("3",)])
+
+    def test_stale_press_restores_current_page_after_lost_edit(self):
+        self.load_gun()
+        original = self.menu().select
+        listing = self.hit(original, "list").response.calls[0][2]["view"]
+
+        async def lost(**kw):
+            raise OSError("lost edit")
+
+        with self.subTest("fallback"):
+            current = self.hit(original, edit=lost)
+            self.assertFalse(self.q("SELECT roll_id FROM rolls"))
+            self.assertTrue(current.response.calls[0][2]["ephemeral"])
+            self.assertEqual(current.response.calls[0][2]["view"].mode, "list")
+        # Returning to the first stage must not authorize its older copy.
+        self.hit(listing.back_button)
+        redrawn = self.hit(original)
+        self.assertFalse(self.q("SELECT roll_id FROM rolls"))
+        self.assertIn("Which weapon", play.text_of(redrawn.response.calls[0]))
+
+    def test_list_value_must_match_before_removing_prefix(self):
+        listing = self.hit(self.menu().select, "list").response.calls[0][2]["view"]
+        rejected = self.hit(listing.list_select, "XXrevolver_45")
+        self.assertFalse(self.q("SELECT roll_id FROM rolls"))
+        self.assertTrue(rejected.response.calls[0][2]["ephemeral"])
+        self.hit(listing.list_select, "e:revolver_45")
+        self.assertEqual(self.q("SELECT roll_id FROM rolls"), [(1,)])
+
+    def test_rename_does_not_change_the_roller(self):
+        listing = self.hit(self.menu().select, "list").response.calls[0][2]["view"]
+        self.reader.execute("UPDATE characters SET name='Aria' WHERE character_id=?", (self.ada_id,))
+        self.reader.commit()
+        self.hit(listing.list_select, "e:revolver_45", restart=False)
+        self.assertEqual(self.q("SELECT investigator_name FROM rolls"), [("Aria",)])
+
+    def test_full_and_undersized_reload(self):
+        from cocbot.characters.sheet_edit import SheetRestService
+        from engine.errors import CharacterError
+        self.reader.execute("UPDATE investigator_weapons SET ammo='2', ammo_capacity=NULL, attacks='1 (3)'")
+        self.reader.commit()
+        view = self.menu(shots=3)
+        offer = self.hit(view.select).followup.calls[-1][1]["view"]
+        it = play.it(ALICE, TABLE)
+        it.client = self.bot
+        form = self.hit(offer.reload_button).response.calls[0][1][0]
+        form.size._value = "1"
+        self.arun(form.on_submit(it))
+        with self.subTest("size"):
+            self.assertIn("already 2 rounds", play.text_of(it.response.calls[0]))
+            self.assertTrue(it.response.calls[0][2]["ephemeral"])
+        wid, = self.q("SELECT weapon_id FROM investigator_weapons")[0]
+        with self.subTest("writer"), self.assertRaises(CharacterError):
+            SheetRestService(self.reader).reload_weapon(ALICE, self.ada_id, wid, 1)
+        self.reader.execute("UPDATE investigator_weapons SET ammo_capacity=2, ammo='2'")
+        self.reader.commit()
+        refusal = self.hit(self.menu(shots=3).select).followup.calls[-1]
+        self.assertTrue(refusal[1]["view"].reload_button.disabled)
+        self.assertNotIn("Press **Reload**", str(refusal))
+        self.assertIn("fewer", str(refusal))
+
+    def test_prior_list_page_cannot_select_after_a_turn(self):
+        pick = self.menu()
+        listing = self.hit(pick.select, "list").response.calls[0][2]["view"]
+        search = next(b for b in listing.children if getattr(b, "label", "") == "Search")
+        form = self.hit(search).response.calls[0][1][0]
+        form.words._value = "a"
+        it = play.it(ALICE, TABLE)
+        it.client = self.bot
+        self.arun(form.on_submit(it))
+        page = it.response.calls[0][2]["view"]
+        next_page = next(b for b in page.children if getattr(b, "label", "") == "Next")
+        self.hit(next_page)
+        stale = self.hit(page.list_select)
+        self.assertEqual(stale.response.calls[0][0], "edit_message")
+        self.assertEqual(stale.response.calls[0][2]["view"].spot.page, 1)
+        self.assertFalse(self.q("SELECT roll_id FROM rolls"))
+
+    def test_queued_pick_loses_the_link_during_the_private_edit(self):
+        import asyncio
+        from types import SimpleNamespace
+        from cocbot.campaigns.service import CampaignService
+        from engine.discord import delivery
+        view = self.ask("Handgun")
+        self.press(view.select, value="none")
+        press = play.it(ALICE, TABLE, message=SimpleNamespace(id=819, flags=SimpleNamespace(ephemeral=True)))
+        press.client = self.bot
+        edits = []
+
+        async def moved(**fields):
+            edits.append(fields)
+            with self.conn() as tx:
+                CampaignService(tx).unlink_channel(KEEPER, self.cid, TABLE)
+
+        async def run():
+            press.edit_original_response = moved
+            async with delivery.edit_lock(self.db, TABLE, 819):
+                task = asyncio.create_task(view.none_button.callback(press))
+                await asyncio.sleep(0)
+                self.assertEqual(press.response.calls[0][0], "defer")
+            await task
+
+        play.feed(1, 4)
+        self.arun(run())
+        self.assertIsNone(edits[0]["view"])
+        self.assertEqual(self.q("SELECT roll_id FROM rolls"), [(1,)])
+        self.assertEqual(len(press.followup.calls), 1)
+        words, kwargs = press.followup.calls[0]
+        self.assertTrue(kwargs.get("ephemeral"))
+        self.assertIn("/rolls roll:1", str(words))
+
+    def test_reload_rejects_an_intervening_ammo_edit(self):
+        pick = self.ask("Handgun")
+        offer = self.press(pick.select, ALICE, pick.select.options[0].value).followup.calls[-1][1]["view"]
+        menu = self.press(offer.reload_button).response.calls[-1][2]["view"]
+        with self.conn() as tx:
+            tx.execute("UPDATE investigator_weapons SET ammo='2' WHERE name='.38 revolver'")
+            tx.commit()
+        refused = self.hit(menu.children[0]).response.calls[-1]
+        self.assertIn("2", play.text_of(refused))
+        self.assertIn("/check", play.text_of(refused))
+        self.assertIsNone(refused[2].get("view"))
+        self.assertEqual(self.q("SELECT status FROM question_records WHERE kind='attack.action'"), [("stale",)])
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.38 revolver'"), [("2",)])
+
+    def test_reload_rolls_back_if_receipt_cannot_be_saved(self):
+        offer = self.hit(self.menu().select).followup.calls[-1][1]["view"]
+        load = self.hit(offer.reload_button).response.calls[0][2]["view"].children[0]
+        with self.reader:
+            self.reader.execute("CREATE TRIGGER miss BEFORE UPDATE OF snapshot ON question_records "
+                                "BEGIN SELECT RAISE(IGNORE); END")
+        self.hit(load)
+        self.assertEqual(self.q("SELECT ammo FROM investigator_weapons"), [("0",)])
+        self.assertEqual(self.q("SELECT status FROM question_records WHERE kind='attack.action'"), [("open",)])
+        self.reader.execute("DROP TRIGGER miss")
+        self.hit(load)
+        self.assertIn("0 → 6", play.text_of(self.hit(load).response.calls[0]))
+
     def test_the_question_finishes_its_own_roll_and_its_offer(self):
         """Answered after the player left the campaign, the question rolled a personal roll (a round spent). A
         roll made while it was open lost the add-to-sheet offer. Add after a shot stored a full magazine. Two
@@ -40,6 +491,8 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
             CampaignService(c).leave(ALICE, self.cid)
         gone = self.press(pick.list_select, ALICE, "e:revolver_45", 4, 2)
         self.assertIn("nothing was rolled", play.text_of(gone.response.calls[0]))
+        self.assertEqual(gone.response.calls[0][0], "edit_message")
+        self.assertIsNone(gone.response.calls[0][2]["view"])
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(0,)])
         pick = self.ask("Handgun")
         play.feed(2, 3)
@@ -92,6 +545,14 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
         self.press(pick.select, value="list")
         self.assertIn("e:modern_g12_pump", [o.value for o in pick.list_select.options])
         CampaignService(self.reader).set_rules(KEEPER, self.cid, modern_game=False)
+        resumed = self.hit(pick.list_select, "e:modern_g12_pump")
+        self.assertEqual(resumed.response.calls[0][0], "edit_message")
+        self.assertIn("Something changed", play.text_of(resumed.response.calls[0]))
+        self.assertNotIn("e:modern_g12_pump", [o.value for o in resumed.response.calls[0][2]["view"].list_select.options])
+        CampaignService(self.reader).set_rules(KEEPER, self.cid, modern_game=True)
+        pick = self.ask("Rifle/Shotgun")
+        self.press(pick.select, value="list")
+        CampaignService(self.reader).set_rules(KEEPER, self.cid, modern_game=False)
         changed = self.press(pick.list_select, ALICE, "e:modern_g12_pump")
         kind, _, kw = changed.response.calls[0]
         self.assertEqual(kind, "edit_message")
@@ -143,6 +604,7 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
             svc.join(ALICE, south.id, self.ada_id)
         refused = self.press(reload_view.reload_button, KEEPER)
         self.assertIn("changes nothing", play.text_of(refused.response.calls[0]))
+        self.assertIn("Ada", play.text_of(refused.response.calls[0]))
         self.assertEqual(self.q("SELECT ammo FROM investigator_weapons WHERE name='.38 revolver'"), [("0",)])
 
 

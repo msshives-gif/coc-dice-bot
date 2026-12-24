@@ -180,7 +180,11 @@ class Posts:
         for offer in action_groups.primary(offers):
             if named_only and offer.may != "named":
                 continue
-            item = action_groups.control(offer, about, self.lang, partial(code, place=place), self.press)
+            address = partial(code, place=place)
+            if about.kind == "contest" and offer.key.startswith(results.KIND):
+                item = action_groups.answer_control(offer, self.lang, self.press, about=about, address=address)
+            else:
+                item = action_groups.control(offer, about, self.lang, address, self.press)
             # Another person's controls (a contest's answers, a named follow-up) keep rows apart from the roller's.
             item.group = "answer" if offer.may == "named" else group
             item.record = offer.sheet if offer.may == "named" else viewer.character

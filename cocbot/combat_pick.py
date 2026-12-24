@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass, replace
 from typing import List, Optional
 
 from engine.errors import InvalidState
+from engine.table.records import Option
 from engine.text.i18n import Msg
 from cocbot.characters.sheet_values import Weapon, load_weapons
 
@@ -83,6 +84,28 @@ def needs(conn: sqlite3.Connection, plan) -> bool:
 def _ruleset(plan) -> Optional[str]:
     inv = plan.target.investigator
     return getattr(inv, "ruleset", None) if inv is not None else plan.rules.ruleset
+
+
+def check_options(tx=None, character=None):
+    """The available sheet rows by skill, and the actions each counted row supports."""
+    from cocbot import combat_ammo as ammo  # ammunition uses the saved Pick
+    if character is None:
+        return ()
+    skills = {}
+    options = []
+    for row in load_weapons(tx, character):
+        skills.setdefault(row.skill_key, []).append(row.id)
+        if not ammo.reload_blocked(tx, row):
+            mode = ammo.reload_mode(tx, row)
+            options.append(Option(f"reload_{row.id}", row.name, "choice", None,
+                                  (0, 1, 2) if mode == "loose" else (0,)))
+    return tuple(Option(key, key, "choice", None, tuple(ids)) for key, ids in skills.items()) + tuple(options)
+
+
+def menu_picks(tx, character, skill, options):
+    """Use the declared order and keep the displayed values for the later same-weapon check."""
+    rows = {w.id: w for w in sheet_weapons(tx, character, skill)}
+    return [from_sheet(rows[key]) for opt in options if opt.key == skill for key in opt.choices]
 
 
 def sheet_weapons(conn: sqlite3.Connection, investigator_id: int, skill_key: str) -> list:
@@ -211,6 +234,8 @@ def store(conn: sqlite3.Connection, roll_id: int, pick: Optional[Pick]) -> None:
     """Inside the roll's transaction: the pick of a new roll (the first of its chain)."""
     if pick is None:
         return
+    from engine.storage.questions import record_choice_test
+    record_choice_test(conn, roll_id)
     snap = {k: v for k, v in asdict(pick).items() if k not in ("source", "name", "weapon_id", "list_id", "listed")}
     conn.execute("INSERT OR IGNORE INTO combat_picks (roll_id, source, weapon_id, list_id, name, snapshot_json) "
                  "VALUES (?,?,?,?,?,?)", (int(roll_id), pick.source, pick.weapon_id, pick.list_id, pick.name or "",

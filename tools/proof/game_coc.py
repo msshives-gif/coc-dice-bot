@@ -199,7 +199,8 @@ class Setup:
         elif sql.startswith("INSERT INTO investigator_talents(") and "'psychic_power'" in sql:
             self.game.setup.append(["power", sql.split("'")[-2]])
         elif sql.startswith("INSERT INTO investigator_weapons "):
-            self.game.setup.append(["weapon", "Heavy pistol", "Handgun", "3D10"])
+            if "Empty" not in args:  # empty_gun records its own owner and capacity
+                self.game.setup.append(["weapon", "Heavy pistol", "Handgun", "3D10"])
         return self.db.execute(sql, args)
 
 
@@ -213,6 +214,9 @@ def prepare(g, instructions):
             g.db.execute("INSERT INTO investigator_talents(investigator_id,talent_key,kind,source,note) "
                          "VALUES (?, 'psychic_power','pulp','award',?)", (g.iid[r.P], args[0]))
             g.db.commit()
+        elif op == "empty_gun":
+            r.SheetRestService(g.db).add_weapon(g.uid(r.P), g.iid[r.P], name="Empty", skill="Handgun",
+                                                damage="1D10", ammo="0", ammo_capacity=args[0])
         elif op == "weapon":
             r.SheetRestService(g.db).add_weapon(g.uid(r.E), g.iid[r.E], name=args[0], skill=args[1], damage=args[2])
         elif op in ("talent", "skill"):
@@ -314,6 +318,9 @@ def _old_weapons(custom, view):
 def _old_contest(custom, view):
     controls = importlib.import_module("engine.discord.controls")
     kind, number, _ = controls.bare(custom).split(":")
+    if kind == "ja":
+        owner = view.found.__self__ if hasattr(view, "found") else view
+        kind, number = "fight_back", owner.prompt.data["roll"]
     return controls.stamped(f"{kind}:{number}:" + "a5" * 16)
 
 
@@ -327,7 +334,10 @@ def _old_table(custom, view):
 
 
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
-LEGACY = {"contest": _old_contest, **{"check." + kind: (lambda custom, view, k=kind: _old_check(custom, view, kind=k))
+LEGACY = {"attack.menu": lambda custom, view: importlib.import_module("engine.discord.controls").stamped("a5" * 16),
+          "attack.search": lambda custom, view: importlib.import_module("engine.discord.controls").stamped(
+              "weapon_search:" + "a5" * 16),
+          "contest": _old_contest, **{"check." + kind: (lambda custom, view, k=kind: _old_check(custom, view, kind=k))
              for kind in ("plain", "numbered", *OLD_ROLL_QUESTIONS, "luck")},
           "editor": _old_editor, "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
           "table": _old_table, "history": _old_history,
@@ -379,6 +389,10 @@ class Mixin:
     def skill(self, name, value):
         self.setup.append(["skill", name, value])
         super().skill(name, value)
+
+    def empty_gun(self, capacity):
+        self.setup.append(["empty_gun", capacity])
+        prepare(self, self.setup[-1:])
 
     def relink(self, channel):
         self.setup.append(["relink", channel])

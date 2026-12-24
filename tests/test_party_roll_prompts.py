@@ -159,6 +159,32 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         self.press(first.followup.calls[0][1]["view"], ALICE)
         self.assertEqual(self.values()[3], 52)
 
+    def test_award_is_private_if_the_channel_moves_after_commit(self):
+        from unittest.mock import patch
+        from cocbot.campaigns.service import CampaignService
+        from engine.discord import announcer
+        panel = self.readout("Luck")
+        panel.award = "3"
+        prompt = play.it(KEEPER, TABLE)
+        self.arun(panel.all_button.callback(prompt))
+        view = prompt.response.calls[0][2]["view"]
+        it = play.it(ALICE, TABLE, message=Message())
+        it.client, it.message.id = self.bot, 876
+        compose = announcer.Receipt.with_text
+
+        def move(*args, **kw):
+            svc = CampaignService(self.reader)
+            svc.unlink_channel(KEEPER, self.cid, TABLE)
+            svc.link_channel(KEEPER, self.lamp, TABLE, rs.GUILD)
+            return compose(*args, **kw)
+
+        with patch.object(announcer.Receipt, "with_text", move):
+            self.arun(view.roll_button.callback(it))
+        self.assertTrue(it.response.calls[0][2]["ephemeral"])
+        self.assertIn("53", play.text_of(it.response.calls[0]))
+        self.assertFalse(it.followup.calls)
+        self.assertFalse(it.message.edits)
+
     def test_delivered_award_survives_a_refused_retry(self):
         import discord
         import json

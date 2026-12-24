@@ -223,6 +223,19 @@ class KeeperPickTests(_Helpers):
         self.assertEqual(self.last()[1:4], (1, "regular", 87))
         self.assertIn("social", self.shown(result)[2]["embed"].description)
 
+    def test_talent_request_keeps_the_weapon_choice(self):
+        self.table()
+        self.give("insane_appearance", "insane", "insanity")
+        first = self.check(subject="Handgun", declare="insane_appearance", difficulty=None)
+        menu = first.response.calls[0][2]["view"]
+        menu.select._values = ["none"]
+        self.press(menu.select, ALICE)
+        pressed = self.press(menu.none_button, ALICE)
+        request = pressed.followup.calls[-1][1]["view"]
+        self.press(request.roll_without_button, ALICE, dice=(2, 3))
+        self.assertEqual(self.q("SELECT test_id FROM question_records WHERE question_id=?", menu.prompt.ask.key),
+                         [(1,)])
+
     def test_repeated_private_pick(self):
         self.table()
         _, _, request = self.request()

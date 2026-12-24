@@ -552,7 +552,9 @@ class Actions(screens.Screens):
             if "overlap" in action:
                 # Dispatch the other interaction while Discord has not accepted the first public response.
                 other = action["overlap"]
-                pending, sent = i.response.send_message, False
+                # A private option edits its question first, then publishes via follow-up.
+                followup = action.get("overlap_followup")
+                pending, sent = i.followup.send if followup else i.response.send_message, False
 
                 async def overlapping(*args, **kw):
                     nonlocal sent
@@ -566,6 +568,9 @@ class Actions(screens.Screens):
                     click.client, click.channel = self.bot, i.channel
                     click.response, click.followup = r.Response(self, click), r.Followup(self)
                     click.data = {"custom_id": item.custom_id, "component_type": 2}
+                    if "choose" in other:
+                        item._values = screens.select(item, other["choose"], normalize)
+                        click.data.update(component_type=item.type.value, values=item.values)
                     self.typed(click, "submit" if form else "press")
                     if form:
                         screens.fill(view, other["fields"], normalize)
@@ -575,7 +580,10 @@ class Actions(screens.Screens):
                             await r.as_discord(view.on_submit if form else item.callback, click)
                     return await pending(*args, **kw)
 
-                i.response.send_message = overlapping
+                if followup:
+                    i.followup.send = overlapping
+                else:
+                    i.response.send_message = overlapping
                 await invoke(i)
                 if not sent:
                     raise ValueError("no public response to overlap")

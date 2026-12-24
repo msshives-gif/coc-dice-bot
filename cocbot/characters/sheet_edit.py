@@ -392,6 +392,7 @@ class SheetRestService:
             size = clean_capacity(capacity) or A.reload_size(live)
             if size is None:
                 raise ValidationError(Msg("b15a_size_needed"))
+            A.check_load(live, size)
             after = size
             if add is not None:
                 before = C.plain_ammo(live.ammo)

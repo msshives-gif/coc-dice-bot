@@ -158,7 +158,7 @@ def run_check(db_path: str, user_id: object, guild_id: Optional[object], channel
         pending = []
         plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden,
                           question_subject=question_subject, pending=pending)
-        if tx is None and (judge_hit or (judge_dying and plan.target.key in ("CON", "INT") and plan.context is not None)):
+        if tx is None and (args.pick or judge_hit or (judge_dying and plan.target.key in ("CON", "INT") and plan.context is not None)):
             conn = stack.enter_context(one_tx(conn))
             pending = []
             plan = plan_check(conn, user_id, guild_id, channel_id, args.target_or_skill, hidden=args.hidden,

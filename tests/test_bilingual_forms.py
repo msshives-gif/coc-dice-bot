@@ -83,7 +83,7 @@ class BilingualForms(KeeperAdjustBase):
         panel.ro.luck = True
         yield party_views.AwardModal(panel)
 
-        parent = SimpleNamespace(ctx=ctx, db_path=self.db, lang="both", roll_id=roll, uses=False, sheet=None,
+        parent = SimpleNamespace(ctx=ctx, db_path=self.db, lang="both", roll_id=roll, uses=False, sheet=None, prompt=None,
                                  name=inv.name, contest=None, allowance=10, allow_declare=True, _damage=lambda: None)
         yield ammo_views.SizeModal(parent)
         yield combat_views.ArmourModal(parent, "both", 1)

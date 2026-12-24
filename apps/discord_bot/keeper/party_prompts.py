@@ -6,13 +6,16 @@ Prompts with a loss or award store one question per player for restart recovery.
 from __future__ import annotations
 
 import logging
+import time
+from contextlib import nullcontext
 from dataclasses import asdict
 from types import SimpleNamespace
 from typing import Dict, List, Optional
+from uuid import uuid4
 
 import discord
 
-from engine.discord.post_views import drop_buttons
+from engine.discord.post_views import drop_current
 from engine.discord import announcer, delivery, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from apps.discord_bot.posts.questions import QuestionView
@@ -24,6 +27,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
+from engine.storage import requests
 from engine.text.i18n import label, localize, render
 from engine.text.preferences import get_language
 from engine.storage.one_tx import one_tx
@@ -92,7 +96,8 @@ class PromptView(QuestionView):
         self.message = None
         self.earlier_messages: list = []                # the post's parts before the one with Roll
         self.later_messages: list = []                  # and the parts sent after it when the post grew
-        self._channel = None
+        self._channel = channel
+        self.post_key = uuid4().hex
         self._regrouped = False
         self.roll_button = discord.ui.Button(label=label("b15r_btn_roll", lang, 80), emoji="🎲",
                                              style=discord.ButtonStyle.primary)
@@ -150,7 +155,13 @@ class PromptView(QuestionView):
                 del self.rolled[uid]
 
     async def on_timeout(self) -> None:
-        await drop_buttons(self)
+        if self.message is not None:
+            async with delivery.edit_lock(self.db_path, self._channel, getattr(self.message, "id", None)):
+                try:
+                    self.guard_destination()
+                except announcer.DestinationChanged:
+                    return
+                await drop_current(self, self.message)
 
     def text(self) -> str:
         lang, ro = self.lang, self.ro
@@ -205,10 +216,36 @@ class PromptView(QuestionView):
                 return render("b15r_not_playing", lang, name=row.name)
         return None
 
+    def _sync_slots(self):
+        """A private answer may have been handled by recovery or another copy of the post."""
+        if self.asking:
+            with get_conn(self.db_path) as tx:
+                for uid, view in self.asking.items():
+                    row = tx.execute("SELECT test_id FROM question_records WHERE question_id=?",
+                                     (view.prompt.ask.snapshot["group"],)).fetchone()
+                    if row and row[0]:
+                        self.rolled[uid] = row[0]
+
     def _asking(self, uid: str) -> bool:
         """A weapon question for uid's roll on this prompt is open (asked at their press or a Keeper's)."""
         q = self.asking.get(uid)
-        return q is not None and not q.is_finished()
+        if not q:
+            return False
+        with get_conn(self.db_path) as db, one_tx(db) as tx:
+            from engine.discord.decisions import read_in
+            from engine.storage import questions
+            ask = read_in(tx, q.prompt.ask.key)
+            if ask and ask.status == "open":
+                expired = time.time() >= ask.snapshot["until"]
+                seat = CampaignService(tx).context(uid, self._channel)
+                if (not expired and seat and seat.campaign.id == ask.campaign
+                        and seat.participant.investigator_id == ask.character
+                        and (ask.user == uid or audience.is_gm(tx, ask.campaign, ask.user))):
+                    return True
+                questions.finish(tx, ask.key, "stale", None, "expired" if expired else "withdrawn")
+        q.stop()
+        self.asking.pop(uid, None)
+        return False
 
     def _is_keeper(self, uid: str) -> bool:
         return audience.is_gm(self.db_path, self.ro.campaign_id, uid)
@@ -271,17 +308,22 @@ class PromptView(QuestionView):
 
     async def _roll(self, interaction: discord.Interaction) -> None:
         uid = str(interaction.user.id)
-        self._channel = getattr(interaction, "channel_id", None)
         self._regrouped = False
         lang = replies.language(self.db_path, interaction)
         if not await _still_here(self.db_path, interaction, self.ro, lang):
             return
+        if self._channel is None:
+            self._channel = interaction.channel_id
+        if str(self._channel) != str(interaction.channel_id):
+            return await replies.refuse(interaction, "wrong_channel", self.db_path)
+        self._sync_slots()
         why = self._regroup(interaction, lang)
         if why is not None:
             await replies.private(interaction, f"⚠️ {why}")
             return
         if self._regrouped:                             # the post names who rolls now
-            await self._redraw(SimpleNamespace(message=getattr(interaction, "message", None) or self.message))
+            if not await self._redraw(interaction, interaction):
+                return
             if uid not in self.prompted and not self._is_keeper(uid):
                 now = next(iter(self.prompted.values()))
                 await replies.private(interaction, "⚠️ " + render("b16p1_group_instead", lang, old=self.instead_of.name,
@@ -302,7 +344,7 @@ class PromptView(QuestionView):
 
         async def go(it, a) -> None:
             """The player's own /check (plain_check in check_command.py), at the press or at the weapon question's answer."""
-            again = self._refusal(uid, replies.language(self.db_path, it))
+            again = None if a.pick else self._refusal(uid, replies.language(self.db_path, it))
             if again is not None:
                 await replies.reply_error(it, InvalidState(again), self.db_path)
                 return
@@ -315,12 +357,11 @@ class PromptView(QuestionView):
                     del self.rolled[uid]
             if self.rolled.get(uid) is None:
                 return
-            await self._redraw(SimpleNamespace(message=getattr(interaction, "message", None) or self.message),
-                               it.followup.send)
-            await self._say_loss(it, notes)
-        asked = await picking(self.db_path, interaction, CheckArgs(self.ro.what, self.bp, self.difficulty, prompted=True), lang, go)
-        if asked is not None:
-            self.asking[uid] = asked
+            if await self._redraw(it, interaction, it.followup.send):
+                await self._say_loss(it, notes)
+        args = CheckArgs(self.ro.what, self.bp, self.difficulty, prompted=True)
+        await picking(self.db_path, interaction, args, lang, go,
+                      party=(self, uid, getattr(interaction, "message", None) or self.message))
 
     # --- a Keeper's press rolls for an absent player ---
     async def _keeper_press(self, interaction: discord.Interaction) -> None:
@@ -363,9 +404,8 @@ class PromptView(QuestionView):
     async def _keeper_roll(self, interaction, uid: str, prompt, lang: str) -> None:
         """The roll for prompted player uid, at a Keeper's press (a weapon skill: the weapon question goes to that
         Keeper, weapon_pick_views.picking)."""
-        from apps.discord_bot.play.rolls.followup_checks import keeper_roll_for_player
+        from apps.discord_bot.play.rolls.followup_checks import roll_for
         from apps.discord_bot.play.combat.weapon_pick_views import picking
-        from apps.discord_bot.play.wounds.wound_views import after_check
         row = self.prompted[uid]
         why = self._keeper_refusal(interaction.user.id, uid, replies.language(self.db_path, interaction))
         if why is not None:
@@ -375,41 +415,52 @@ class PromptView(QuestionView):
         notes: list = []
 
         async def go(it, a) -> None:
-            again = self._keeper_refusal(it.user.id, uid, replies.language(self.db_path, it))
+            again = None if a.pick else self._keeper_refusal(it.user.id, uid, replies.language(self.db_path, it))
             if again is not None:
                 await replies.reply_error(it, InvalidState(again), self.db_path)
                 return
             self.rolled[uid] = None
-            box: dict = {}
-
-            def judged(rl, wound) -> None:
-                box.update(j=wound)
-                self._stored(uid, row, rl, it, notes)
-            roll = None
             try:
-                roll = await keeper_roll_for_player(
-                    it, self.db_path, int(self.ro.campaign_id), int(row.investigator_id), lang,
-                    judge=judged, dying_roll=True, args=a, question=self.questions.get(uid))
+                roll = await roll_for(it, a, path=self.db_path, campaign=self.ro.campaign_id,
+                                      character=row.investigator_id, lang=lang, question=self.questions.get(uid),
+                                      stored=lambda rl: self._stored(uid, row, rl, it, notes))
             finally:
                 if self.rolled.get(uid, 0) is None:
                     del self.rolled[uid]
             if roll is None:
                 return
-            await after_check(self.db_path, it, roll, lang, box.get("j"))
-            from apps.discord_bot.play.rolls.after_roll import after_read
-            # Give the same follow-up as a press by the player.
-            await after_read(self.db_path, it, roll, lang)
-            await self._redraw(prompt, it.followup.send)
-            await self._say_loss(it, notes)
-        asked = await picking(self.db_path, interaction, args, lang, go)
-        if asked is not None:
-            self.asking[uid] = asked
+            if await self._redraw(it, prompt, it.followup.send):
+                await self._say_loss(it, notes)
+        await picking(self.db_path, interaction, args, lang, go, party=(self, uid, prompt.message))
 
-    async def _redraw(self, interaction, send=None) -> None:
+    def guard_destination(self):
+        with get_conn(self.db_path) as tx:
+            announcer.guard_link(tx, self._channel, campaign=self.ro.campaign_id, require_link=True)
+
+    async def _redraw(self, interaction, post, send=None) -> bool:
+        target = getattr(post, "message", None) or self.message
+        lock = delivery.edit_lock(self.db_path, self._channel, getattr(target, "id", None))
+        if lock.locked() and not interaction.response.is_done():
+            await interaction.response.defer()
+        async with lock:
+            try:
+                self.guard_destination()
+                await self._parts(post, send)
+                return True
+            except announcer.DestinationChanged:
+                req = requests.current.get()
+                if req and req.roll_id:
+                    await replies.delivery_problem(interaction, req.roll_id, path=self.db_path)
+                else:
+                    await replies.refuse(interaction, "changed", self.db_path)
+                return False
+
+    async def _parts(self, interaction, send):
         """The post redrawn. Its text split at line ends over the post's messages in order (the parts
         before the Roll button's message, that message, the parts sent after it); a part more than the post has is sent
         with send (the pressing interaction's follow-up), so no line is dropped."""
         self._sync_answers()
+        self._sync_slots()
         everyone = all(self.rolled.get(u) is not None for u in self.prompted)
         if everyone:
             self.stop()
@@ -429,7 +480,11 @@ class PromptView(QuestionView):
                 kw = {"content": parts[n] if n < len(parts) else "—", "allowed_mentions": none}
                 if everyone and n == len(earlier):
                     kw["view"] = None
-                await msg.edit(**kw)
+                lock = (nullcontext() if msg is target else
+                        delivery.edit_lock(self.db_path, self._channel, msg.id))
+                async with lock:
+                    self.guard_destination()
+                    await msg.edit(**kw)
                 if hasattr(interaction, "response"):   # a press, not a prompt: its post shows the result
                     delivery.shown(interaction)
             except discord.HTTPException:
@@ -439,6 +494,7 @@ class PromptView(QuestionView):
                 log.warning("campaign %s: a part of the roll prompt had nowhere to go", self.ro.campaign_id)
                 break
             try:
+                self.guard_destination()
                 self.later_messages.append(replies.editable(await send(part, allowed_mentions=none, wait=True)))
             except discord.HTTPException:
                 log.warning("campaign %s: could not post a part of the roll prompt", self.ro.campaign_id)
@@ -466,7 +522,7 @@ class PromptView(QuestionView):
             if note is None:
                 continue
             text, view = note
-            await announcer.post(interaction, text, view)
+            await announcer.post(interaction, text, view, check=self.guard_destination)
 
 
 class AwardPromptView(PromptView):
@@ -477,7 +533,8 @@ class AwardPromptView(PromptView):
 
     def __init__(self, bot, db_path: str, ro: Readout, keeper_id: object, rows: List[Row], award_text: str,
                  down: List[Row], cannot: List[Row], lang: str, *, channel=None, saved=None):
-        super().__init__(bot, db_path, ro, keeper_id, rows, "regular", 0, None, False, down, cannot, lang)
+        super().__init__(bot, db_path, ro, keeper_id, rows, "regular", 0, None, False, down, cannot, lang,
+                         channel=channel)
         self.award = award_text
         self.results: Dict[str, str] = {}               # user id -> the hero's line on the post (in the post's language)
         self.prepare(channel, saved, award_text)
@@ -522,10 +579,14 @@ class AwardPromptView(PromptView):
 
     async def _roll(self, interaction: discord.Interaction) -> None:
         uid = str(interaction.user.id)
-        self._channel = getattr(interaction, "channel_id", None)
         lang = replies.language(self.db_path, interaction)
         if not await _still_here(self.db_path, interaction, self.ro, lang):
             return
+        if self._channel is None:
+            self._channel = interaction.channel_id
+        if str(self._channel) != str(interaction.channel_id):
+            return await replies.refuse(interaction, "wrong_channel", self.db_path)
+        self._sync_slots()
         if uid not in self.prompted and self._is_keeper(uid):      # a Keeper's press: for a player not here
             await self._keeper_press(interaction)
             return
@@ -549,6 +610,7 @@ class AwardPromptView(PromptView):
         self.rolled[uid] = None                         # a second press while this one runs is refused
         try:
             with self.questions[uid].answering(interaction, "award") as conn:
+                announcer.guard_link(conn, self._channel, campaign=self.ro.campaign_id, require_link=True)
                 got = award(conn, actor, int(self.ro.campaign_id), int(row.investigator_id), uid, self.award,
                             luck=self.ro.luck)
                 store.revise(conn, self.questions[uid].question_id, result=got.event_id or 0, given=asdict(got))
@@ -561,8 +623,10 @@ class AwardPromptView(PromptView):
         by = None if str(actor) == uid else mention(actor)
         self.results[uid] = award_line(got, self.lang, by)
         text = award_line(got, lang, by)
-        await announcer.post(interaction, text)
-        await self._redraw(prompt, interaction.followup.send)     # a part past the post is sent too
+        status = await announcer.post(interaction, text, check=self.guard_destination)
+        if status is not delivery.Status.DELIVERED:
+            return
+        await self._redraw(interaction, prompt, interaction.followup.send)     # a part past the post is sent too
 
 
 def award_line(got, lang: str, by: Optional[str] = None) -> str:
