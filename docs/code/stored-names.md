@@ -193,9 +193,13 @@ adds the campaign it was opened for, `user.index.campaign` (left out only when t
 restart answers "no longer available"); a `jtab` ID's index is the page its tab opens, so
 reordering a game's pages (`Page.pages`) moves its old tabs to other pages. The code comes from the game's page and
 section keys (`engine/discord/sheets.py::Place`), so renaming either loses open screens. A `jpick` ID's position
-is `user.code.category.page.entry`, with 10000 added to the section code while a search is held
-(`engine/discord/picker.py::code`: the category and entry keys as short numbers), so renaming a list's category or entry keys loses open pickers. A section's Take is the change
-kind `take` with `section`, `list` and `entry` in its data. The confirmation format
+is `user.code.category.page.entry`, with 10000 added to the code while a search is held
+(`engine/discord/picker.py::code`: the category and entry keys as short numbers), so renaming a list's category or entry keys loses open pickers. The code names what opened
+the picker: a section's code below 20000, a host's (`engine/discord/picker.py::Host.code` from its key, plus 20000) from
+20000 to 39999 (`engine/discord/picker.py::HOST_CODES`; a code from 40000 is refused, never read by its remainder), so
+renaming a host's key (the first game's `weapons`,
+`apps/discord_bot/sheet/weapon_list_views.py::HOST`) loses its open pickers. A section's Take is the change
+kind `take` with `section`, `list` and `entry` in its data; a card's other buttons send their own kinds the same way. The confirmation format
 in `engine/table/confirmation.py` carries the kind, offer and encoded fields.
 The kind and offer together can use 28 characters. The payload and separators
 take 69 even for a small row number.
@@ -548,7 +552,8 @@ engine's prefixes by `tests/test_control_generation.py`.
 | `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/luck_views.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/recovery/opposed_recovery.py::recover_control`, `apps/discord_bot/play/combat/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/damage_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
-| `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickSearchModal.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |
+| `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickView._tag_form` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |
+| `weapon_search:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView._tag_form` | `apps/discord_bot/recovery/dead_buttons.py::reply` (ask to search again) |
 | `concealed:<roll id>` | `apps/discord_bot/keeper/sheet_and_check.py::PostConcealedView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `set.luck:<roll id>` | `apps/discord_bot/play/combat/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/recovery/play_control_recovery.py::recover_table_control` |
 | `san.reduce:<roll id>:<event id>` | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ReduceView.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
@@ -560,7 +565,8 @@ engine's prefixes by `tests/test_control_generation.py`.
 
 In a `screen:` id the screen names (`list`, `view`, `edit`, `create`, `delete`, the creation steps, `console`,
 `history`, `keeper_sheet`, `party`, `prompt` and the others passed to `tag`) and the form of `<detail>` are
-stored too: `recover` dispatches on them. Every other component has the random id discord.py gives it.
+stored too: `recover` dispatches on them. `catalogue` (the weapons list before update 12) is no longer drawn and is still read
+([older controls](restart.md#screens)). Every other component has the random id discord.py gives it.
 `questions.message_id` identifies the post for jump links and updates.
 
 ### Posted text read back

@@ -44,6 +44,7 @@ OPERATIONS = {
     "roll_screens": _ROLL_SCREENS,
     "pick_screens": (*_CHARACTER, "start_sheet", "copy_sheet", "forget_sheet", "make_change",
                      "sheet_view", "restore_screen", "tell", "pick_list", "pick_card"),
+    "picker": ("pick_list", "pick_card"),
     "sheet_storage": ("sheet_storage",),
     "announced_changes": ("announced_changes",),
     "sheet_list": _SHEET_PRESS,
@@ -55,11 +56,13 @@ OPERATIONS = {
 }
 # The screens a game switches on one by one. engine/discord/recovery.py routes each one's controls.
 SCREENS = {name: OPERATIONS[name] for name in
-           ("sheet_list", "sheet_view", "sheet_edit", "pick_screens", "roll_post", "roll_form", "confirm")}
+           ("sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm")}
 # Names for a family's screens together with the commands that open them.
 FAMILIES = {
     "sheet_screens": ("sheet_list", "sheet_view", "sheet_edit", "confirm"),
     "roll_screens": ("roll_post", "roll_form", "confirm"),
+    # The picker on a sheet's sections is the picker too: its controls are the picker's.
+    "pick_screens": ("pick_screens", "picker"),
 }
 for _family, _members in FAMILIES.items():  # a family needs every callback its screens need
     if {name for screen in _members for name in OPERATIONS[screen]} - set(OPERATIONS[_family]):
@@ -68,11 +71,13 @@ for _family, _members in FAMILIES.items():  # a family needs every callback its 
 # start-up stops, so every control a screen draws is routed after a restart: a form's edit can ask for a
 # confirmation; the picker returns to its section. A page draws a control only when the game uses the screen it
 # opens (its list, its editor, a confirmation, the picker), so a page needs none of them.
+# A hosted picker returns to the game's own screen, which the game recovers.
 LEADS = {
     "sheet_list": ("sheet_view",),
     "sheet_view": (),
     "sheet_edit": ("sheet_view", "confirm"),
     "pick_screens": ("sheet_view", "confirm"),
+    "picker": (),
     "roll_post": ("roll_form", "confirm"),
     "roll_form": ("roll_post", "confirm"),
     "confirm": (),
@@ -80,8 +85,8 @@ LEADS = {
 # A confirmation is answered by the screen that asked for it (engine/discord/confirm.py::asks): these screens
 # ask. A game that switches confirm on needs one of them.
 ASKERS = ("sheet_view", "roll_post")
-# The screens that draw a section's list to pick from (one name now, another when the picker is its own family).
-PICKERS = ("pick_screens", "picker")
+# A picker can be declared on its own or as part of the sheet picker family.
+PICKERS = FAMILIES["pick_screens"]
 # The runner consults event_scope only when a game supplies it.
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope")
 
@@ -317,9 +322,8 @@ class Game:
         # A section names a list to pick from only for a game that reads lists (pick_list); its button is drawn
         # only where a screen that draws the picker is on, so a game that reads lists without one would show a
         # section with its button missing. Either spelling of that screen counts.
-        pickers = [name for name in PICKERS if name in SCREENS]
-        if self.pick_list and not screens.intersection(pickers):
-            raise SystemExit(f"{self.title} needs screen {' or '.join(pickers)} in operations: pick_list is set, "
+        if self.pick_list and not screens.intersection(PICKERS):
+            raise SystemExit(f"{self.title} needs screen {' or '.join(PICKERS)} in operations: pick_list is set, "
                              "so a section can name a list, and only that screen draws it.")
         root = paths.dirname(paths.dirname(__file__))
         for folder, engine in zip(self.schema.folders, shared):

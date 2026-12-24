@@ -145,20 +145,48 @@ class Section:
 
 @dataclass(frozen=True)
 class Entry:
-    """One entry the picker offers. The key comes back to the game on the card and on Take."""
+    """One entry the picker offers. The key comes back to the game on the card and on Take.
+
+    `words`: more text a search finds it by and never shows (its names in other languages, other names).
+    `disabled`: why it cannot be taken right now. The list shows the reason beside it and its card greys Take; a
+    press that still arrives reaches the game, whose own check answers it."""
     key: str
     label: str
     line: str = ""
     category: str = ""
+    words: str = ""
+    disabled: str = ""
 
 
 @dataclass(frozen=True)
 class Picks:
-    """A whole list. The picker searches it, filters it by category and pages it; the game orders it."""
+    """A whole list. The picker searches it, filters it by category and pages it; the game orders it.
+
+    `split`: characters that also separate words when searching, in what is typed and in what is searched (a
+    game's names may join words with them). `hidden`: entries the list does not offer now, never shown; when a
+    search finds nothing on the list but would find one of these, or a card's entry went to them, `hidden_note`
+    says why."""
     entries: tuple[Entry, ...]
     categories: tuple[tuple[str, str], ...] = ()  # (key, label), in the order to offer them
     title: str = ""
     note: str = ""
+    split: str = ""
+    hidden: tuple[Entry, ...] = ()
+    hidden_note: str = ""
+
+
+@dataclass(frozen=True)
+class Card:
+    """One entry's card, when it offers more than the shared Take (pick_card may return its lines alone).
+
+    `actions` are its buttons in order, (kind, label); "take" is Take. An empty label takes the shared word. Each
+    is sent like Take: from a section, Change(kind, character, (), "", {"section", "list", "entry"}) against the
+    sheet revision the card showed; from a game's own screen, to that screen's take. `greyed` names kinds shown but
+    not pressable right now (the game still answers a press that arrives), `danger` kinds drawn red."""
+    lines: tuple[str, ...]
+    actions: tuple[tuple[str, str], ...] = (("take", ""),)
+    greyed: tuple[str, ...] = ()
+    danger: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -202,7 +230,6 @@ class Viewing(Viewer):
     screen, what they may do (EDIT or VIEW: read-only unless said), for VIEW the campaign whose GM they are, and
     the place they read it in ("channel" for a post everyone sees, else "private"). The game draws the page that
     viewer may see there (a GM's page may show what the owner's does not, and the reverse)."""
-    lang: str = ""
     channel: object = None
     guild: object = None
     access: str = VIEW
@@ -425,8 +452,8 @@ def pick_list(tx: Reader, key: str, character: int, viewer: Viewer) -> Picks:
     return _read("pick_list", tx, key, character, viewer)
 
 
-def pick_card(tx: Reader, key: str, entry: str, character: int, viewer: Viewer) -> tuple[str, ...] | None:
-    """The lines of one entry's card, or None when the list no longer holds it."""
+def pick_card(tx: Reader, key: str, entry: str, character: int, viewer: Viewer) -> tuple[str, ...] | Card | None:
+    """The lines of one entry's card (or a Card with its own buttons), or None when the list no longer holds it."""
     return _read("pick_card", tx, key, entry, character, viewer)
 
 

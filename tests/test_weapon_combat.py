@@ -7,6 +7,8 @@ Expected values are worked out by hand from the dice fed in and the Keeper Ruleb
 import unittest
 
 from tests import test_keeper_adjust as rs
+from types import SimpleNamespace
+
 from tests import test_pulp_discord_play as play
 from tests.fakes import set_input
 from tests.test_roll_followups import Message
@@ -415,7 +417,7 @@ class CombatTests(rs.KeeperAdjustBase):
             self.assertIn(f"{dice}D10", play.text_of(hit.response.calls[0]))
 
     def test_minigun_build_reminder_on_card_and_automatic_fire(self):
-        from apps.discord_bot.sheet.weapon_list_views import card_text
+        from cocbot.ui.weapon_card import card_text
         from cocbot import weapon_list as WL
         self.keeper_cmd("rules", play.it(KEEPER, TABLE), modern=True)
         self.assertIn("Build 2", card_text(self.reader, WL.get("minigun"), "pulp", "en"))
@@ -437,6 +439,21 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertEqual(from_list(grenade, "pulp", "en").impales, 0)
         self.assertEqual(from_list(WL.get("law"), "coc7e", "en").impales, 1)
 
+    def picked(self, callback):
+        """Press a picker control as Alice: the screen it answers with, as (text, view)."""
+        from types import SimpleNamespace
+        press = play.it(ALICE, TABLE)
+        press.client = SimpleNamespace(db_path=self.db)
+        self.arun(callback(press))
+        kind, args, kw = press.response.calls[-1]
+        return (args[0] if args else kw.get("content")) or play.text_of((kind, args, kw)), kw["view"]
+
+    @staticmethod
+    def choosing(view, value):
+        select = next(item for item in view.children if value in [o.value for o in getattr(item, "options", ())])
+        select._values = [value]
+        return select.callback
+
     def test_a_weapon_from_the_list_fills_every_field(self):
         """Weapons were typed by hand; the list writes the book's values (Pulp Cthulhu p. 258: .38 automatic
         1D10, 15 yards, 1 (3), 6, 99, impales; p. 256: a crossbow adds no damage bonus, kept when renamed)."""
@@ -452,28 +469,23 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertTrue(WL.named(WL.get("g12_sawed_slug"), "12-gauge sawed-off with slugs (2 barrels)"))
         self.assertEqual((WL.get("flare_gun")["range"], WL.get("m79")["range"]), ("10 yards", "20 yards"))
         _, view = render_weapons(Ctx(self.db, ALICE, None, "en"), self.ada_id)
-        press = play.it(ALICE, TABLE)
-        self.arun(view.list_button.callback(press))
-        lv = press.response.calls[0][2]["view"]
-        lv.kind_select._values = ["handgun"]
-        press = play.it(ALICE, TABLE)
-        self.arun(lv.kind_select.callback(press))
-        lv = press.response.calls[0][2]["view"]
-        lv.weapon_select._values = ["auto_38"]
-        press = play.it(ALICE, TABLE)
-        self.arun(lv.weapon_select.callback(press))
+        # the weapons page opens the shared picker: a kind, a weapon, its card, Add to sheet
+        text, lv = self.picked(view.list_button.callback)
+        text, lv = self.picked(self.choosing(lv, "c:handgun"))
+        text, card = self.picked(self.choosing(lv, "e:auto_38"))
         # the card gives the viewer's book's price (a .45 revolver: $35 in Pulp Cthulhu p. 258, $30 in
         # the Keeper Rulebook p. 402; a chainsaw has no 1920s price, K p. 401)
-        from apps.discord_bot.sheet.weapon_list_views import card_text
+        from cocbot.ui.weapon_card import card_text
         # K p. 404 and P p. 260 give the same alternative but different starting magazines.
         self.assertIn("47/97", card_text(self.reader, WL.get("lewis_1"), "coc7e", "en"))
         self.assertIn("27/97", card_text(self.reader, WL.get("lewis_1"), "pulp", "en"))
-        self.assertIn("**$30** (1930s price, Pulp Cthulhu p. 258", press.response.calls[0][2]["embed"].description)
+        self.assertIn("**$30** (1930s price, Pulp Cthulhu p. 258", text)
         with self.conn() as c:
             self.assertIn("**$35** (1930s price", card_text(c, WL.get("revolver_45"), "pulp", "en"))
             self.assertIn("**$30** (1920s price, Keeper Rulebook p. 402", card_text(c, WL.get("revolver_45"), "coc7e", "en"))
             self.assertIn("Price: — (Keeper Rulebook p. 401 gives no 1920s price", card_text(c, WL.get("chainsaw"), "coc7e", "en"))
-        self.arun(press.response.calls[0][2]["view"].add_button.callback(play.it(ALICE, TABLE)))
+        text, page = self.picked(next(b for b in card.children if b.label == "Add to sheet").callback)
+        self.assertIn("is on the sheet with every field from the list", text)
         with self.conn() as c:
             w = load_weapons(c, self.ada_id)[-1]
             self.assertEqual((w.name, w.skill_key, w.damage, w.range, w.attacks, w.ammo, w.malfunction, w.impales),
@@ -755,18 +767,20 @@ class CombatTests(rs.KeeperAdjustBase):
 
         def search(text):
             press = play.it(ALICE, TABLE)
-            self.arun(pick.search_button.callback(press))
+            press.client = SimpleNamespace(db_path=self.db)
+            self.arun(next(b for b in pick.children if getattr(b, "label", None) == "Search").callback(press))
             modal = press.response.calls[0][1][0]
-            set_input(modal.text_input, text)
+            set_input(modal.words, text)
             self.arun(modal.on_submit(play.it(ALICE, TABLE)))
-        search("tommy")
-        pick.list_select._values = ["thompson"]
+        search("tommy")                                             # the whole list: the skill each one needs
+        self.assertIn("Thompson · needs Submachine Gun", pick.text())
+        pick.list_select._values = ["e:thompson"]
         refused = play.it(ALICE, TABLE)
         self.arun(pick.list_select.callback(refused))
         self.assertIn("is used with Submachine Gun: make a Submachine Gun roll", play.text_of(refused.response.calls[0]))
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(0,)])
         search(".45")
-        pick.list_select._values = ["revolver_45"]
+        pick.list_select._values = ["e:revolver_45"]
         rolled = play.it(ALICE, TABLE)
         self.arun(pick.list_select.callback(rolled))
         (_, post), (offer, offer_kw) = rolled.followup.calls

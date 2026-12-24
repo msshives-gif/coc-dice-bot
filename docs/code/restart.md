@@ -327,16 +327,31 @@ there. The `create`, `delete`, `party` and `prompt` screens are not drawn again;
 run. A dead `sheet.*` question whose screen is gone gets the command that resumes the draft or the editor.
 For archived investigators the owner gets `/character restore` with the investigator number.
 
-A game on the shared screens (Imperium Maledictum; Call of Cthulhu's sheet pages) is routed by
-`engine/discord/recovery.py::catch` instead: `screen:jlist`, `jpage`, `jtab`, `jedit`, `jform` and `jrows` to
-`engine/discord/sheet_open.py::restore`, and `screen:jpick`
-(the list picker) to `engine/discord/picker.py::restore`. Both draw the same screen again from the database and
-never repeat a write: a pressed button or a submitted form is answered "This action is no longer available.
-Please start again." above the redrawn screen, a select is followed. The picker comes back on its section,
-category, page and chosen entry; a typed search is not in the ID, so a picker that had one reopens unfiltered
-and says so (unless an entry was open, which comes back as it was). A category the list no longer offers reopens
-on every category. Take, Remove and every row action carry the sheet revision the screen showed, so a stale screen
-writes nothing.
+Shared screens go through `engine/discord/recovery.py::catch`. It routes `screen:jlist`, `jpage`, `jtab`, `jedit`,
+`jform` and `jrows` to `engine/discord/sheet_open.py::restore`, and `screen:jpick` (the
+list picker, both games) to `engine/discord/picker.py::restore`. Both draw the same screen again from the database
+and never repeat a write: a pressed button or a submitted form is answered "This action is no longer available.
+Please start again." above the redrawn screen, a select is followed. The picker comes back on what opened it (a
+section, or a screen of the game's own: the first game's weapons page), its category, page and chosen entry; a
+typed search is not in the ID, so a picker that had one reopens unfiltered and says so, on a card too; a search
+form says once that its words were not applied and asks for a new search. It names a restart only if the post
+predates the bot's start. A category the list no longer offers reopens on every category. Take, Remove and every
+row action carry the sheet revision the screen showed, so a stale screen writes nothing; a Take on a picker opened
+from a game's own screen also reads the card again under the write, and a card that changed writes nothing and is
+shown as it is now.
+
+The first game's weapon question before a roll (`apps/discord_bot/play/combat/weapon_pick_views.py::PickView`) draws
+its list with the picker's `listing` but stays in memory (docs/PULP.md section 7): its list's controls keep random
+IDs (with `fight_back:<contest>:` on a fight-back question). Its search form carries `weapon_search:` or the
+fight-back prefix so a late submission can ask for another search without recreating the question.
+
+**Older controls of a moved screen** (plan 2.2, exception 1). Each is read by one adapter in its family's file and
+stays until 60 days after its update and a read-only check on a copy of the live database finds nothing it could
+address:
+
+| Older ID | Drawn before | Read by | Answer |
+|---|---|---|---|
+| `screen:catalogue:<channel>:<investigator>::<suffix>`, on a button, a menu or the search form of the weapons list | update 12 | `apps/discord_bot/recovery/screen_recovery.py::recover`, which calls `apps/discord_bot/sheet/weapon_list_views.py::legacy` | "Recovered the saved sheet…" above the picker at the start of the list (a form adds that it saved nothing); an archived investigator gets `/character restore` |
 
 `engine/discord/recovery.py` registers each shared screen's prefix with its opt-in and the interactions it takes
 (`engine/discord/recovery.py::register`):
@@ -345,7 +360,7 @@ writes nothing.
 |---|---|---|---|
 | `jr:` | `roll_post` | a button press (`rolls.press`) | a menu or a form gets `action_gone` |
 | `jrf:` | `roll_form` | a form (`rolls.recover`) | a press goes on to the game's handler |
-| `screen:jpick:` | `pick_screens` | a press or a form; `picker.restore` checks which | — |
+| `screen:jpick:` | `picker` (part of `pick_screens`) | a press or a form; `picker.restore` checks which | — |
 | `screen:jlist:`, `jpage:`, `jrows:`, `jedit:`, `jform:` | `sheet_list`, `sheet_view`, `sheet_edit` | a press or a form; `sheet_open.restore` checks which | — |
 | `screen:jtab:` | `sheet_view` | a button press: `sheet_open.restore` opens the page the tab names, in place, as the live tab does | a menu or a form goes on to the game's handler |
 | `c:`, `x:` | `confirm` | a button press (`_decision`); a menu gets `action_gone` | a form goes on to the game's handler |

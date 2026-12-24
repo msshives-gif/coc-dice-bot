@@ -98,7 +98,10 @@ builder's tape separate. Coverage rejects any scenario appearing twice.
   `await g.keep("channel", True, target=g.channel(forum_id, "forum"))`.
   Channel IDs here are synthetic Discord IDs. `await g.restart()` replaces
   the client. `await g.restart(posts, "confirm_button", who="hero")`
-  also dispatches an old control.
+  also dispatches an old control. After `g.restart()`,
+  `await g.dead(posts, key, "hero", True, legacy="catalogue")` presses a control
+  in an ID shape an older version drew (the adapter's `LEGACY`), as a post made
+  before an update carries it.
 
 Never hardcode storage row numbers, custom IDs or hidden option values.
 Never share mutable state across cases, read or write SQL in a case, or

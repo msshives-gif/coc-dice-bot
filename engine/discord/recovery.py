@@ -226,7 +226,7 @@ async def _roll_form(it, custom):
 
 register(roll_posts.PREFIX, "roll_post", _roll_press)
 register(rolls.FORM, "roll_form", _roll_form, (discord.InteractionType.modal_submit,))
-register("screen:jpick:", "pick_screens", picker.restore)
+register("screen:jpick:", "picker", picker.restore)
 for _key, _screen in sheets.SCREENS.items():
     register(f"screen:j{_key}:", _screen, sheet_open.restore)
 register(sheets.TAB, "sheet_view", sheet_open.restore, (discord.InteractionType.component,))  # a page's tab

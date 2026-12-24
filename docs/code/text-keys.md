@@ -81,7 +81,7 @@ family missing from `WHAT` prints `(not described)`.
 | `am_` | 39 | `apps/discord_bot/play/sanity/psychoanalysis_views.py`, `apps/discord_bot/play/sanity/pulp_amnesia.py`, `cocbot/pulp/psychoanalysis.py` and 7 more | Pulp Amnesia: talents suspended, their return |
 | `arr_` | 20 | `apps/discord_bot/creation/arrange_views.py`, `cocbot/characters/characteristics.py`, `apps/discord_bot/sheet/editor_views.py` and 1 more | creation: rearranging rolled characteristics |
 | `b1_` | 86 | `apps/discord_bot/sheet/sheet_pages.py`, `cocbot/ui/sheet_rest_text.py`, `cocbot/characters/sheet_edit.py` and 10 more | sheet editor: backstory boxes (`b1_box_*`), gear, buttons |
-| `b14d_` | 6 | `apps/discord_bot/sheet/weapon_list_views.py`, `apps/discord_bot/sheet/sheet_pages.py`, `cocbot/ui/creation_text.py` | weapons list: price lines by era and book |
+| `b14d_` | 6 | `cocbot/ui/weapon_card.py`, `apps/discord_bot/sheet/sheet_pages.py`, `cocbot/ui/creation_text.py` | weapons list: price lines by era and book |
 | `b14l_` | 11 | `cocbot/pulp/spend_warnings.py`, `apps/discord_bot/play/rolls/followup_checks.py`, `apps/discord_bot/play/wounds/rest_recovery_views.py` and 5 more | Luck on CON and recovery rolls; undoing a psychic cost's failed CON |
 | `b14m_` | 10 | `cocbot/campaigns/carried.py`, `cocbot/export/sheet_import.py`, `apps/discord_bot/campaigns/campaign_cog.py` and 2 more | marks carried between campaigns (Dying, insanity...) on join and sheet |
 | `b14s_` | 3 | `apps/discord_bot/play/rolls/improvement_views.py`, `apps/discord_bot/play/wounds/heal_views.py`, `cocbot/campaigns/sanity_day.py` and 1 more | permanent insanity holding Sanity gains; bout questions left unanswered |
@@ -94,7 +94,7 @@ family missing from `WHAT` prints `(not described)`.
 | `b15w_` | 32 | `apps/discord_bot/play/combat/weapon_pick_views.py`, `apps/discord_bot/play/combat/damage_views.py`, `apps/discord_bot/play/combat/combat_result.py` and 7 more | picking the weapon at a combat roll |
 | `b16b_` | 5 | `apps/discord_bot/recovery/dead_buttons.py`, `apps/discord_bot/recovery/play_control_recovery.py` | the reply to a button that died with a restart or timed out |
 | `b16c1_` | 6 | `apps/discord_bot/play/combat/weapon_pick_views.py`, `apps/discord_bot/play/combat/ammo_views.py`, `cocbot/combat_ammo.py` | weapon and shots questions that went stale |
-| `b16c2_` | 12 | `cocbot/combat_sets.py`, `apps/discord_bot/play/combat/damage_text.py`, `apps/discord_bot/sheet/weapon_list_views.py` and 1 more | weapon range bands, chainsaw and automatic-fire notes |
+| `b16c2_` | 12 | `cocbot/combat_sets.py`, `apps/discord_bot/play/combat/damage_text.py`, `cocbot/ui/opposed_text.py` and 1 more | weapon range bands, chainsaw and automatic-fire notes |
 | `b16d_` | 18 | `cocbot/combat_dual.py`, `apps/discord_bot/play/combat/damage_text.py`, `cocbot/ui/pulp_text.py` and 2 more | dual wielding and thrown attacks |
 | `b16h_` | 8 | `cocbot/pulp/psychic_points.py`, `cocbot/ui/keeper_text.py`, `apps/discord_bot/creation/review_views.py` and 1 more | psychic skills and the modern-game switch at creation |
 | `b16i_` | 71 | `cocbot/export/import_draft.py`, `cocbot/export/sheet_import.py`, `apps/discord_bot/creation/review_views.py` and 6 more | importing a filled-in sheet PDF: notes and warnings |
@@ -150,7 +150,7 @@ family missing from `WHAT` prints `(not described)`.
 | `fx17a2_` | 6 | `cocbot/pulp/psychic_points.py`, `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/play/rolls/improvement_views.py` and 3 more | psychic skill refusals (talent, power, modern game) |
 | `fx17a3_` | 8 | `cocbot/pulp/psychic_points.py`, `apps/discord_bot/creation/points_views.py`, `cocbot/export/import_draft.py` and 4 more | psychic points and occupation entries at creation |
 | `fx17b_` | 8 | `cocbot/pulp/runs.py`, `apps/discord_bot/play/combat/weapon_pick_views.py`, `apps/discord_bot/play/combat/ammo_views.py` and 3 more | weapon uses left; escape and empty-gun endings |
-| `fx17b2_` | 21 | `cocbot/pulp/runs.py`, `apps/discord_bot/play/combat/talent_run_controls.py`, `apps/discord_bot/sheet/weapon_list_views.py` and 11 more | modern weapons, weapon list buttons, hit and dodge words |
+| `fx17b2_` | 20 | `cocbot/pulp/runs.py`, `apps/discord_bot/play/combat/talent_run_controls.py`, `cocbot/ui/weapon_card.py` and 10 more | modern weapons, weapon list buttons, hit and dodge words |
 | `fx17b3_` | 9 | `apps/discord_bot/play/combat/ammo_views.py`, `cocbot/ui/roll_text.py`, `apps/discord_bot/play/combat/damage_text.py` and 2 more | reloading by steps |
 | `fx17c_` | 9 | `apps/discord_bot/play/sanity/bout_roll.py`, `apps/discord_bot/play/sanity/table_targets.py`, `cocbot/pulp/roll_talent_service.py` and 12 more | rules or channel changed under an offer |
 | `fx17c2_` | 14 | `apps/discord_bot/play/wounds/fatal_first_aid.py`, `apps/discord_bot/play/sanity/table_changes.py`, `cocbot/campaigns/service.py` and 7 more | medical push and fatal first aid |
@@ -236,14 +236,14 @@ family missing from `WHAT` prints `(not described)`.
 | `s2_` | 44 | `apps/discord_bot/play/sanity/sanity_news.py`, `apps/discord_bot/play/sanity/sanity_day_views.py`, `cocbot/campaigns/sanity_int.py` and 15 more | Sanity by game day; insanity conditions (`s2_cond_*`) |
 | `s3_` | 85 | `apps/discord_bot/play/wounds/rest_recovery_views.py`, `cocbot/pulp/states_std.py`, `apps/discord_bot/play/wounds/wound_views.py` and 11 more | standard 7e wounds: Major Wound, stabilised, rest, recovery |
 | `sanity_` | 10 | `apps/discord_bot/play/sanity/sanity_news.py`, `apps/discord_bot/play/sanity/sanity_reduce_views.py`, `apps/discord_bot/play/sanity/insane_talent_draw.py` and 1 more | Sanity posts: corrections, a reopened Resilient choice, a drawn talent, a revert from before a return |
-| `screen_` | 22 | `apps/discord_bot/recovery/screen_recovery.py`, `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/recovery/sheet_ids.py` and 8 more | dead creation, editor and Console controls: how to reopen the screen |
+| `screen_` | 22 | `apps/discord_bot/recovery/screen_recovery.py`, `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/recovery/sheet_ids.py` and 9 more | dead creation, editor and Console controls: how to reopen the screen |
 | `sfb_` | 12 | `apps/discord_bot/keeper/adjust_commands.py`, `apps/discord_bot/keeper/keeper_cog.py`, `apps/discord_bot/play/combat/damage_text.py` and 5 more | short button and footer text: quiet changes, Tough Guy targets |
 | `sheet_` | 36 | `apps/discord_bot/sheet/editor_views.py`, `cocbot/ui/sheet_text.py`, `apps/discord_bot/sheet/characters_cog.py` and 8 more | character sheet embed, backstory and key connection in History |
 | `skill_` | 5 | `cocbot/export/sheet_pdf.py`, `cocbot/characters/service.py`, `apps/discord_bot/creation/points_box.py` and 7 more | skill value refusals |
 | `sp_` | 15 | `apps/discord_bot/sheet/sheet_pdf_command.py`, `apps/discord_bot/creation/points_views.py`, `apps/discord_bot/creation/review_views.py` | skill picker and sheet PDF notes |
 | `spec_` | 35 | `cocbot/specializations.py`, `apps/discord_bot/creation/specialization_views.py`, `apps/discord_bot/creation/archetype_points_views.py` and 7 more | specializations (Language, Art/Craft...) |
 | `step_` | 5 | `cocbot/ui/creation_text.py` | creation: step names |
-| `sw_` | 352 | `apps/discord_bot/play/combat/damage_text.py`, `apps/discord_bot/sheet/weapon_list_views.py`, `apps/discord_bot/creation/characteristic_methods.py` and 77 more | lanes `sw_c` combat, `sw_d` damage, `sw_k` Keeper, `sw_o` occupation, `sw_p` player sheet, `sw_s` Sanity, `sw_w` wounds and judged rolls |
+| `sw_` | 342 | `apps/discord_bot/play/combat/damage_text.py`, `apps/discord_bot/creation/characteristic_methods.py`, `apps/discord_bot/play/rolls/improvement_views.py` and 77 more | lanes `sw_c` combat, `sw_d` damage, `sw_k` Keeper, `sw_o` occupation, `sw_p` player sheet, `sw_s` Sanity, `sw_w` wounds and judged rolls |
 | `tag_` | 6 | `apps/discord_bot/creation/point_forms.py`, `cocbot/ui/creation_text.py` | occupation tags (classic, modern, homebrew) |
 | `talent_` | 7 | `cocbot/pulp/talents.py`, `apps/discord_bot/play/sanity/insane_talent_draw.py`, `cocbot/pulp/hero_creation.py` and 8 more | talent refusals |
 | `tg_` | 6 | `apps/discord_bot/play/combat/soak_views.py` | Tough Guy damage form |
@@ -260,7 +260,7 @@ family missing from `WHAT` prints `(not described)`.
 | `xp_` | 66 | `apps/discord_bot/creation/experience_views.py`, `cocbot/characters/experience.py`, `apps/discord_bot/creation/review_views.py` and 8 more | experience packages |
 | other | 176 | `cocbot/campaigns/roster.py`, `cocbot/occupations/rules.py`, `cocbot/ui/creation_text.py` and 78 more | plain-word families of fewer than 5 keys: `adjust`, `already`, `arch`, `archetype`, `assistant`, `base`, `basic`, `below`, `bio`, `budget`, `budgets`, `campaign`, `cannot`, `change`, `changed`, `channel`, `check`, `choices`, `choose`, `con`, `condition`, `confirm`, `control`, `convert`, `core`, `credit`, `ct`, `dead`, `delete`, `development`, `diff`, `difficulty`, `enter`, `event`, `f`, `field`, `finish`, `first`, `footer`, `hr`, `int`, `join`, `keeper`, `keepers`, `kv`, `lang`, `low`, `manual`, `modal`, `mythos`, `no`, `note`, `occupation`, `over`, `own`, `panel`, `party`, `pick`, `picks`, `points`, `primary`, `psychoanalysis`, `reason`, `reconciled`, `remaining`, `remove`, `reply`, `request`, `res`, `resource`, `result`, `revert`, `review`, `ruleset`, `set`, `sfa`, `sfc`, `shot`, `slot`, `stat`, `table`, `talents`, `understanding`, `unknown`, `unspent`, `user` |
 
-4411 keys in 268 families; 182 rows of their own, 86 merged into other.
+4400 keys in 268 families; 182 rows of their own, 86 merged into other.
 
 `engine/text/variant_text.py::readable_variants` expands the fields named in `cocbot/coc.py::RULESET_PARAMS` using the selected game’s variants, both in campaign notes and in `engine/discord/replies.py::error_text`.
 

@@ -637,11 +637,12 @@ async def finish(g, kind, live=None, recovery=None):
         before = recovery.saved["messages"][str(mid)]
         page = await recovery.press(mid, cid, who)          # the first press on the untouched post
         problems, zh = recovery.problems, g.lang == "zh"
-        if D.bare_id(cid).startswith(OLD_SHEET_IDS):        # the candidate answers the previous release's post
+        # Both releases can now use shared tabs. Only a receiver predating the shared sheet needs the retry.
+        if D.bare_id(cid).startswith(OLD_SHEET_IDS) or Path("engine/discord/sheet_open.py").is_file():
             turned(g.line, mid, before, 1, zh, problems)
             await g.press(page, SHEET, who)                  # a control it returned works, on the same post
             turned(g.line, mid, before, 0, zh, problems)
-        else:                                               # the previous release answers the candidate's post
+        else:
             if not any(word in (m.get("content") or "") for m in g.line["messages"] for word in NEWER):
                 problems.append("a newer tab on the previous release was not told it is newer: " + answer(g.line))
                 return

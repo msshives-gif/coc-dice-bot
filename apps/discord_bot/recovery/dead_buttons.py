@@ -254,7 +254,8 @@ async def reply(client, interaction) -> None:
 
     def specific(keeper) -> str:
         if why == "b16b_dead_form":
-            return "\n".join(filter(None, (render(why, lang), line)))
+            key = "browse_retry" if custom[0] in ("weapon_search", "fight_back") else why
+            return "\n".join(filter(None, (render(key, lang), line)))
         if view or line:
             return line or render("con1c_recovered", lang)
         if custom[0] == ADJUST_CONFIRM_PREFIX:

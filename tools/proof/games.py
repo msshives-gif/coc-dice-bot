@@ -32,6 +32,8 @@ A game is added by its own files alone: this registry finds every game_*.py besi
   question the game asks (driver.question's identity); with FOUR_WAYS, coverage fails on a kind declared and not
   attempted every way, or shown and not declared.
 * actor(r, label), restart(g) (async) and tolerate(r, name, g, exc, emit) for playback.
+* LEGACY (optional): ID shapes an older version drew, by name: each takes the candidate's control ID and returns it
+  in that shape, so a case can press a control as a post made before an update carries it (driver.Actions.dead).
 """
 import argparse
 import importlib

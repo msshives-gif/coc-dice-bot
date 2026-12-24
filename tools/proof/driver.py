@@ -295,7 +295,9 @@ class Actions(screens.Screens):
         action = dict(submit=self.address(form, msg, form), fields=entries)
         return await self.perform(who, self.reader.ids.text(action), feed)
 
-    async def dead(self, posts, key, who, restart, *, fresh=False, value=None, fields=None):
+    async def dead(self, posts, key, who, restart, *, fresh=False, value=None, fields=None, legacy=None):
+        """A press after a restart or an expiry. `legacy` names an ID shape an older version drew (the game adapter's
+        LEGACY): the control is pressed as a post made before an update would carry it."""
         if key == "form":
             item, msg = posts.form()
             view = item
@@ -303,6 +305,8 @@ class Actions(screens.Screens):
             view, msg, item = posts.get(key)
         action = dict(dead=self.address(view, msg, item), old=restart, ready=fresh and self.r.restart_case,
                       replace=self.bot is not self.previous)
+        if legacy is not None:
+            action["legacy"] = legacy
         if value is not None:                 # a menu pressed after a restart carries its choice
             action["choose"] = screens.choices(item, value)
         if fields is not None:                # a form submitted after a restart carries what was typed
@@ -414,6 +418,8 @@ class Actions(screens.Screens):
                     i.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
                     i.data = {"custom_id": custom if r.wire else item.custom_id,
                               "component_type": item.type.value if r.restart_case and not modal else 2}
+                    if "legacy" in action:
+                        i.data["custom_id"] = self.game.LEGACY[action["legacy"]](i.data["custom_id"])
                     if "choose" in action:
                         i.data["values"] = screens.select(item, action["choose"], normalize)
                     if modal and "fields" in action:     # the answers typed into the old form travel with it

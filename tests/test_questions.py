@@ -70,8 +70,7 @@ EXCEPTIONS = {
     "sheet_pages": "StoryView WeaponsView RestModal BackstoryModal TextModal LookModal MoneyModal WeaponModal ArmourSheetModal",
     "skill_picker_views": "SkillSearchModal",
     "specialization_views": "SpecNameView SpecNameModal",
-    "weapon_list_views": "WeaponListView SearchModal",
-    "weapon_pick_views": "PickView PickSearchModal AddView",
+    "weapon_pick_views": "PickView AddView",
 }
 
 

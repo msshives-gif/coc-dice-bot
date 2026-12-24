@@ -352,10 +352,11 @@ can name `sheet:<id>`, `edit:<id>` or `list`. A retry reads the current page.
 `engine/discord/recovery.py` lets live views handle their own controls and routes every
 other press after the generation check. It registers each shared screen's ID prefix with the
 opt-in that switches the screen on (`engine/game.py::SCREENS`: `sheet_list`, `sheet_view`,
-`sheet_edit`, `pick_screens`, `roll_post`, `roll_form`, `confirm`) and the interactions the route
+`sheet_edit`, `pick_screens`, `picker`, `roll_post`, `roll_form`, `confirm`) and the interactions the route
 takes. A game declares the screens it uses in `Game.operations`, one by one or by family:
 `sheet_screens` and `roll_screens` name a family's screens together with the commands that open
-them. A screen's controls open other screens (`engine/game.py::LEADS`), and start-up stops, naming the
+them. A game supplying `pick_list` must declare `picker` for a hosted list or `pick_screens` for the
+sheet picker family, which includes `picker`. A screen's controls open other screens (`engine/game.py::LEADS`), and start-up stops, naming the
 screen, when a game switches one on without them. A sheet page needs none: it draws a control only when the
 game uses the screen the control opens and supplies its writer, so `sheet_view` alone reads sheets with
 `sheet_view` and `restore_screen` and nothing else. A confirmation is answered by the screen that asked for it, named in its
@@ -480,7 +481,14 @@ picker offers, `imbot/gear_forms.py` the reading of each typed gear field, and `
 writers. A row copies its list entry's numbers when taken, so the table can change them; the entry's id stays
 for its notes and its type. The shared list picker
 (`engine/discord/picker.py`) searches, filters and pages a list the game returns whole; the game only orders it,
-draws a card and applies Take.
+draws a card and applies Take. It opens from a sheet section, or from a screen of the game's own that registers a
+`Host` (the first game's weapons page, `apps/discord_bot/sheet/weapon_list_views.py`): the host names the list, its
+own revision, its writer (told the revision the card was drawn at), the screens to return to, its own typed form and
+the label of its way back, and the picker reads the card and that revision again under the write before the host's
+Take. A list may name characters that also separate words when searching (`Picks.split`) and entries it does not
+offer now, with the reason a search that would have found only those shows (`Picks.hidden`, `hidden_note`). A page
+of the list holds what one message has room for once every other line is drawn. A screen holding its own state in memory (the first game's weapon question
+before a roll) draws its list with `listing` and gets the same search and pages.
 
 ## Rules and storage
 

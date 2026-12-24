@@ -14,9 +14,10 @@ async def weapons(g, route):
     elif route == "list":
         menu = await g.check("Handgun", 45)
         page = await g.option(menu, "select", -2)
-        found = await g.form(page, "search_button", text_input="a")
-        page = await g.press(found, "~More weapons")
-        page = await g.press(page, "back_button")
+        found = await g.form(page, "~Search", words="a")
+        page = await g.press(found, "~Next")
+        page = await g.press(page, "~Previous")
+        page = await g.press(page, "~Back")
         page = await g.option(page, "select", -2)
         await g.option(page, "list_select", 1)
     elif route == "none":
@@ -37,8 +38,8 @@ async def weapons(g, route):
     elif route == "sheet":
         page = await g.press(await g.press(await g.press(await g.edit(), "story_button"), 2), 7)
         listing = await g.press(page, "list_button")
-        listing = await g.option(listing, "kind_select", 1)
-        page = await g.press(listing, "back_button")
+        listing = await g.option(listing, 1, 2)               # the shared picker's categories: Handguns
+        page = await g.press(listing, "~Back to the weapons page")
         gun = await g.option(page, "pick", 2)
         choice = await g.submit(await g.press(gun, "reload_button"), size="12")
         page = await g.press(choice, "~Back")
@@ -167,9 +168,9 @@ async def second(g, route):
         await g.press(remove, "confirm_button", k)
     elif route == "weapon":
         page = await g.press(await g.press(await g.press(await g.edit(), "story_button"), 2), 7)
-        matches = await g.form(await g.press(page, "list_button"), "search_button", text_input="knife")
-        card = await g.option(matches, "weapon_select", 1)
-        await g.press(card, "add_button")
+        matches = await g.form(await g.press(page, "list_button"), "~Search", words="knife")
+        card = await g.option(matches, 0, 1)                  # the shared picker's entries
+        await g.press(card, "~Add to sheet")
 
 
 def register(add):

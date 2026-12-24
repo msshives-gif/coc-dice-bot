@@ -380,8 +380,11 @@ What decides what:
 - **The weapon, picked before the roll** (batch 15, lane W; `cocbot/combat_pick.py`,
   `apps/discord_bot/play/combat/weapon_pick_views.py`): a weapon-skill roll by an investigator (a Fighting or Firearms skill,
   Bow, Throw, Artillery or Demolitions) asks its roller first, privately, which weapon: the sheet's weapons for
-  that skill, **Unarmed** for Brawl, **From the full list…** (the weapons list, below in this section: its weapons
-  for that skill, or a search by name; a list weapon for another skill is refused in words naming the skill to roll),
+  that skill, **Unarmed** for Brawl, **From the full list…** (the weapons list, below in this section, on the shared
+  picker: its weapons for that skill in pages with **Previous** and **Next**, or a search by name through the whole
+  list, where a weapon for another skill shows the skill it needs and is refused in words naming the skill to roll,
+  and a search that finds only modern weapons in a game without them says so; **Back** goes back to the question,
+  which answers only in the channel it was asked in and, once answered or past its time, refuses a page or a search),
   or **No weapon**, which warns that the roll gets no damage button and nothing is judged from a weapon, and rolls after
   one more press. Nothing is rolled before the answer, and a question left unanswered (10 minutes) rolls nothing. It is
   asked every time, also with one weapon on the sheet (a weapon picked up in a fight need not be on the sheet). It
@@ -737,9 +740,15 @@ What decides what:
   History returns its points to the open payment, including a hit entered through **Enter the damage**
   that was partly or fully absorbed. The revert's post says how many points remain.
 - **The weapons list** (sweep D; Keeper Rulebook pp. 401-405, Pulp Cthulhu pp. 256-261): the weapon form's page has
-  **Pick from list**: browse by kind (melee and thrown, handguns, rifles, shotguns, submachine guns, machine guns,
-  explosives and other) or search by name (English or Chinese, any part), see a card of what will be filled in, and
-  **Add to sheet**. `data/combat_weapon_list.json` holds weapons from both tables and slug loads for every
+  **Pick from list**, the shared picker (`apps/discord_bot/sheet/weapon_list_views.py`, `cocbot/ui/weapon_card.py`):
+  every weapon the sheet's game offers in pages with **Previous** and **Next**, by kind (melee and thrown, handguns,
+  rifles, shotguns, submachine guns, machine guns, explosives and other) or searched by name (English or Chinese, any
+  part, every word; punctuation such as `-`, `,` and `.` separates words, as the old list's search did; a search
+  within a kind says so), a card of what will be filled in, and **Add to sheet**, which reads the card and the sheet
+  again first: either changed since the card, it adds nothing and shows the card as it is now; pressed twice on one
+  card it adds once. Add to sheet is greyed, with the reason, on a full weapons list or an archived investigator. A
+  search that finds only modern weapons in a game without them says the campaign is not a modern game. **Type it**
+  opens the weapons page's Add weapon form; **Back to the weapons page** goes back. `data/combat_weapon_list.json` holds weapons from both tables and slug loads for every
   listed shotgun. The pipe bomb and blasting cap are omitted. The Chinese names are ours.
   In a modern campaign the list, search, `/check weapon:`, Add and `/pulp reference` (Firearms) include the
   modern-only rows (Keeper Rulebook pp. 401–405, Investigator Handbook pp. 250–255). Both rulesets use the

@@ -19,7 +19,6 @@ from cocbot.characters.sheet_values import CAPACITY_MAX, one_use
 
 _FILE = private_path(settings.DATA_DIR / "combat_weapon_list.json")
 _data: Optional[dict] = None
-RESULTS_MAX = 25            # a Discord select's options
 
 
 def _load() -> dict:
@@ -205,5 +204,5 @@ def sheet_fields(entry: dict, ruleset: Optional[str], lang: str) -> Dict[str, ob
             "db_share": None if writes_db else v["db"]}
 
 
-__all__ = ["RESULTS_MAX", "conditions", "get", "kinds", "long_weapon", "matching", "of_kind", "price", "search",
+__all__ = ["conditions", "get", "kinds", "long_weapon", "matching", "of_kind", "price", "search",
            "sheet_fields", "values", "weapons"]

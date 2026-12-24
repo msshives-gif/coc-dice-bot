@@ -39,7 +39,7 @@ GAME = Game(
                     snapshot="cocbot.bug_reports:snapshot"),
     schema=Schema(folders=("data/sql", "engine/schema"), functions=("cocbot.db.sheet_outbox:install",),
                   before_open="cocbot.db.startup:check_destination", apply_with={13: 102, 14: 103, 15: 104, 16: 105}),
-    operations=("run", "character", "copy_sheet", "forget_sheet", "write_test", "change_test", "sheet_view"),
+    operations=("run", "character", "copy_sheet", "forget_sheet", "write_test", "change_test", "sheet_view", "picker"),
     # The shared sheet draws the investigator's pages (/character view, the Keeper's read-only view).
     sheet_view="apps.discord_bot.sheet.sheet_view:sheet_view",
     restore_screen="apps.discord_bot.sheet.sheet_view:restore_screen",
@@ -51,6 +51,7 @@ GAME = Game(
     copy_sheet="cocbot.db.repo_investigators:copy_sheet",
     forget_sheet="cocbot.db.repo_investigators:forget_sheet",
     load_content="cocbot.occupations.catalogue:load_content",
+    pick_list="cocbot.ui.weapon_card:pick_list", pick_card="cocbot.ui.weapon_card:pick_card",
     commands=Commands(
         groups=("apps.discord_bot.sheet.characters_cog:CharacterCog",
                 "apps.discord_bot.campaigns.campaign_cog:CampaignCog",

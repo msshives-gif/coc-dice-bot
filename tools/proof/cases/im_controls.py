@@ -213,6 +213,15 @@ async def picker(g, title="Weapons"):
     return await g.press(await section_of(g, title), "From the list")
 
 
+async def category_search(g):
+    """Miss and then find a weapon within a category, then recover the filtered selection."""
+    category = await g.pick(await picker(g), "c:Clockwork")
+    miss = await g.fill(await g.press(category, "Search"), "zzz")
+    found = await g.fill(await g.press(miss, "Search"), "Pinwheel")
+    await g.restart()
+    await g.dead(found, "Weapons", "hero", True, value="e:pinwheel")
+
+
 async def card(g, title="Weapons", entry="e:pinwheel"):
     return await g.pick(await picker(g, title), entry)
 
@@ -498,6 +507,7 @@ def register(add):
         add(f"{lower}.picker.search.submit", form(picker_reach, "Search", ("o",)))
     add("weapons.picker.entry", button(picker, "Weapons", value="e:pinwheel"))
     add("weapons.picker.category", button(picker, "Every category", value="c:Paper"))
+    add("weapons.picker.category-search", category_search)
     add("weapons.card.take", button(card, "Take"))
     add("gear.solars", button(lambda g: section_of(g, "Gear"), "Solars and sundries"))
     add("gear.solars.submit", form(lambda g: section_of(g, "Gear"), "Solars and sundries", ("40", "0")))

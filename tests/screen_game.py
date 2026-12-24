@@ -1,6 +1,7 @@
 """Pleatworks commands and their offline Discord exercise, in their own interpreter."""
 import asyncio
 from dataclasses import replace
+from datetime import timedelta
 from itertools import count
 import logging
 from pathlib import Path
@@ -81,6 +82,7 @@ from engine.table.journal import Line
 from engine.table.records import Action, Expect, Made, Need, Outcome, Result, Rules
 from engine.text import neutral
 from engine.text.i18n import Msg, render
+from engine.errors import CharacterError
 from engine.text.preferences import language_from_locale
 import roll_screen_game
 
@@ -206,10 +208,14 @@ def shelf(tx, key, character, viewer):
     """The picker's list: 60 reels in three fibres, as the game orders them."""
     assert key == "reels" and place_ok(tx, character, viewer)
     tail = " · wound on a wide spool" * 4 if faults.get("long") else ""
-    entries = tuple(c.Entry(k, label, f"{len(label)} turns{tail}", fibre) for k, (label, fibre) in SHELF.items())
+    entries = tuple(c.Entry(k, label, f"{len(label)} turns{tail}", fibre, words="spindle" if k == "reel-7" else "",
+                            disabled="tangled" if faults.get("tangled") and k == "reel-3" else "")
+                    for k, (label, fibre) in SHELF.items())
     fibres = (("silk", "Silk"), ("cotton", "Cotton"), ("linen", "Linen"))
     fibres += tuple((f"f{n}", f"Fibre {n}") for n in range(22)) if faults.get("fibres") else ()
-    return c.Picks(entries, fibres, "The shelf", "Dusty.")
+    hidden = dict(hidden=(c.Entry("reel-99", "Reel 99 wool", "", "cotton"),), hidden_note="Wool is put away.") \
+        if faults.get("hidden") else {}
+    return c.Picks(entries, fibres, "The shelf", "Dusty." + " Dusty." * (220 if faults.get("wordy") else 0), **hidden)
 
 
 def place_ok(tx, character, viewer):
@@ -218,7 +224,47 @@ def place_ok(tx, character, viewer):
 
 def label(tx, key, entry, character, viewer):
     found = SHELF.get(entry)
-    return None if found is None else (f"**{found[0]}**", f"Fibre: {found[1]}")
+    lines = None if found is None else (f"**{found[0]}**", f"Fibre: {found[1]}")
+    if lines and faults.get("actions"):     # a card with a button of its own, red, greyed while the reel is stiff
+        return c.Card(lines, (("take", ""), ("unwind", "Unwind")), ("unwind",) if faults.get("stiff") else (),
+                      ("unwind",))
+    return lines
+
+
+# A screen of the game's own (a bench) that opens the picker on the same list: its own revision, writer and screens.
+def bench_revision(tx, character):
+    return tx.execute("SELECT count(*) FROM tucks WHERE owner=?", (character,)).fetchone()[0]
+
+
+TAKEN = []      # the revisions the bench's take was told, in order
+
+
+def bench_revision_now(character):
+    with get_conn(DB) as tx:
+        return bench_revision(tx, character)
+
+
+def bench_take(tx, viewer, entry, kind, revision):
+    TAKEN.append(revision)
+    if faults.get("tangled") and entry == "reel-3":
+        raise CharacterError("Tangled.")
+    tx.execute("INSERT INTO tucks(owner, colour) VALUES (?, ?)", (viewer.character, f"{kind}:{SHELF[entry][0]}"))
+    return f"{kind} {SHELF[entry][0]}"
+
+
+async def bench_taken(it, character, result):
+    await replies.screen(it, f"On the bench: {result}")
+
+
+async def bench_back(it, character):
+    await replies.screen(it, "The bench.")
+
+
+async def bench_typed(it, character):
+    await replies.screen(it, "Typed on the bench.")
+
+
+picker.host(picker.Host("bench", "reels", bench_revision, bench_take, bench_taken, bench_back, bench_typed))
 
 
 def take(call, change):
@@ -1119,6 +1165,7 @@ async def check():
     await sections(bot, 2)
     await reels(bot, 2)
     await greyed(bot, 2)
+    await hosted(bot, 2)
     await carded(bot, 2)
     await declared(bot, 2)
     await read_only(bot, 2)
@@ -1144,6 +1191,7 @@ async def chosen(bot, view, value, **kwargs):
 
 async def restored_pick(bot, custom, value=None):
     it = interaction(bot)
+    it.message = SimpleNamespace(created_at=bot.started_at - timedelta(seconds=1))
     it.type = discord.InteractionType.component
     it.data = {"custom_id": stamped(custom), "component_type": 3 if value else 2, **({"values": [value]} if value else {})}
     bot.dispatch("interaction", it)
@@ -1178,19 +1226,19 @@ async def reels(bot, number):
     it = interaction(bot)
     await form.on_submit(it)
     text, found = answer(it)
-    assert "6 found for “REEL 5”." in text and "Reel 35 silk" in text and "Reel 2 silk" not in text, text
+    assert "6 found for “REEL 5” in Silk." in text and "Reel 35 silk" in text and "Reel 2 silk" not in text, text
     text, cleared = await press(bot, found, "Clear search")
     assert "found for" not in text and "Category: Silk" in text
     set_input(form.words, "wool")
     it = interaction(bot)
     await form.on_submit(it)
-    assert "Nothing matches “wool”." in answer(it)[0]
+    assert "Nothing in Silk matches “wool”." in answer(it)[0]
     # A form opened from a private screen replaces that screen when submitted, as a press on it does.
     it = interaction(bot)
     it.type, it.message = discord.InteractionType.modal_submit, SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
     await form.on_submit(it)
     (method, _, shown), = it.response.calls
-    assert method == "edit_message" and "Nothing matches “wool”." in shown["content"], it.response.calls
+    assert method == "edit_message" and "Nothing in Silk matches “wool”." in shown["content"], it.response.calls
     text, card = await chosen(bot, found, "e:reel-35")
     assert text == "**The shelf**\n**Reel 35 silk**\nFibre: silk", text
     before = query(f"SELECT count(*) FROM tucks WHERE owner={number}")
@@ -1247,11 +1295,12 @@ async def reels(bot, number):
     text, view = await restored_pick(restart, button(found, "Clear search").custom_id)
     assert text.startswith("A restart cleared the search.") and "Category: Silk" in text and "found for" not in text, text
     text, view = await restored_pick(restart, choice(found, "e:reel-50").custom_id, "e:reel-50")
-    assert text == "**The shelf**\n**Reel 50 silk**\nFibre: silk", text
+    # The held search is dropped on a card too, and the card says so (its Back goes to the unfiltered list).
+    assert text == "A restart cleared the search. Search again to filter the list.\n**The shelf**\n**Reel 50 silk**\nFibre: silk", text
     text, view = await restored_pick(restart, button(card, "Take").custom_id)
     assert "no longer available" in text and "**Reel 12 linen**" in text and (saved(), query("SELECT count(*) FROM tucks")) == snapshot
     # Take arriving as a form instead of a press writes nothing, as before the router.
-    assert "available" in (await stale(restart, button(card, "Take").custom_id, modal=True))[0]
+    assert "were not applied" in (await stale(restart, button(card, "Take").custom_id, modal=True))[0]
     assert (saved(), query("SELECT count(*) FROM tucks")) == snapshot
     text, _ = await press(restart, view, "Take")
     assert text.startswith("Stitched") and "Reel 12 linen" in text
@@ -1286,6 +1335,110 @@ async def greyed(bot, number):
     await restart.close()
 
 
+async def hosted(bot, number):
+    """The picker opened from a screen of the game's own (a Host). Take reads the card and the host's own revision
+    again under the write: either changed, nothing is written and the picker is drawn as it is now. A card's own
+    buttons, a red one and a greyed one; an entry disabled with its reason; its other names found by a search; after
+    a restart the ID finds the host; two hosts never share a code."""
+    count = f"SELECT count(*) FROM tucks WHERE owner={number}"
+    faults["tangled"] = True
+    it = interaction(bot)
+    await picker.open_host(it, number, "bench")
+    text, listing = answer(it)
+    assert text.startswith("**The shelf**\nDusty.\nReel 1 cotton · 13 turns") and "\nReel 3 linen · tangled · 12 turns" in text, text
+    assert choice(listing, "e:reel-3").options[2].description == "tangled · 12 turns"
+    text, card = await chosen(bot, listing, "e:reel-3")
+    assert text == "**The shelf**\n**Reel 3 linen**\nFibre: linen\n⚠️ tangled" and button(card, "Take").disabled, text
+    before = query(count)
+    assert (await press(bot, card, "Take"))[0] == "⚠️ Tangled."     # a press that still arrives: the game's answer
+    faults.clear()
+    form = await press(bot, listing, "Search")
+    set_input(form.words, "spindle")
+    it = interaction(bot)
+    await form.on_submit(it)
+    text, found = answer(it)
+    assert "1 found for “spindle”." in text and "Reel 7 cotton" in text and "spindle" not in text.split("\n", 3)[3]
+    # The card changed between the card and Take; then the host's own revision changed.
+    _, card = await chosen(bot, listing, "e:reel-20")
+    SHELF["reel-20"] = ("Reel 20 rayon", "silk")
+    text, card = await press(bot, card, "Take")
+    assert text == "Something changed. Check the new details.\n**The shelf**\n**Reel 20 rayon**\nFibre: silk", text
+    with get_conn(DB) as tx, tx:
+        tx.execute("INSERT INTO tucks(owner, colour) VALUES (?, 'plain')", (number,))
+    text, card = await press(bot, card, "Take")
+    assert text.startswith("Something changed.") and query(count) == [(before[0][0] + 1,)], text
+    text, _ = await press(bot, card, "Take")
+    assert text == "On the bench: take Reel 20 rayon" and query(count) == [(before[0][0] + 2,)], text
+    # The same copy pressed again (a double click): "used", privately, and no second write.
+    assert (await press(bot, card, "Take"))[0] == "⚠️ This was already saved." and query(count) == [(before[0][0] + 2,)]
+    assert TAKEN[-1] == bench_revision_now(number) - 1        # the host's take was told the card's revision
+    _, card = await chosen(bot, listing, "e:reel-20")
+    del SHELF["reel-20"]
+    text, _ = await press(bot, card, "Take")                         # gone meanwhile: the list, no write
+    assert text.startswith("Something changed. Check the new details.\n**The shelf**\nDusty.\n"
+                           "That entry is no longer on the list.\nReel 1 cotton"), text
+    SHELF["reel-20"] = ("Reel 20 silk", "silk")
+    faults.update(actions=True, stiff=True)
+    _, card = await chosen(bot, listing, "e:reel-14")
+    assert button(card, "Unwind").disabled and button(card, "Unwind").style is discord.ButtonStyle.danger
+    faults.pop("stiff")
+    _, card = await chosen(bot, listing, "e:reel-14")
+    assert (await press(bot, card, "Unwind"))[0] == "On the bench: unwind Reel 14 silk"
+    faults.clear()
+    assert (await press(bot, card, "Cancel"))[0] == "The bench."
+    # Previous and Next on a list of pages, each greyed at its end; neither on one page. Type it is the host's form.
+    assert button(listing, "Previous").disabled and not button(listing, "Next").disabled
+    assert (await press(bot, listing, "Type it"))[0] == "Typed on the bench."
+    _, middle = await press(bot, listing, "Next")
+    _, last = await press(bot, middle, "Next")
+    assert not button(last, "Previous").disabled and button(last, "Next").disabled
+    assert not [b for b in found.children if getattr(b, "label", None) in ("Previous", "Next")]
+    # A search that finds nothing on the list but would find what the list put away: the game says why.
+    faults["hidden"] = True
+    form = await press(bot, listing, "Search")
+    set_input(form.words, "wool")
+    it = interaction(bot)
+    await form.on_submit(it)
+    assert answer(it)[0].endswith("Nothing matches “wool”.\nWool is put away."), answer(it)[0]
+    # A long note: every page still fits one message, and the pages together list every reel.
+    faults["wordy"] = True
+    it = interaction(bot)
+    await picker.open_host(it, number, "bench")
+    page, seen = answer(it), set()
+    while True:
+        assert len(page[0]) <= 2000, len(page[0])
+        menu = next(i for i in page[1].children if isinstance(i, discord.ui.Select))
+        seen |= {o.value for o in menu.options}
+        if button(page[1], "Next").disabled:
+            break
+        page = await press(bot, page[1], "Next")
+    assert len(seen) == len(SHELF), len(seen)
+    faults.clear()
+    _, second = await press(bot, listing, "Next")
+    restart = await boot()
+    snapshot = query(count)
+    text, view = await restored_pick(restart, button(second, "Next").custom_id)
+    assert text.startswith("This action is no longer available.") and "2/3" in text and view, text
+    text, view = await restored_pick(restart, button(card, "Take").custom_id)
+    assert "no longer available" in text and "**Reel 14 silk**" in text and query(count) == snapshot, text
+    # A host code outside its band never aliases a host by its remainder.
+    custom = button(second, "Next").custom_id
+    code = str(picker.HOST_CODES + picker.HOSTS["bench"].code)
+    assert code in custom
+    text, view = await restored_pick(restart, custom.replace("." + code + ".", "." + str(int(code) + 20000) + "."))
+    assert text == "This is no longer available." and view is None, text
+    await restart.close()
+    twin = next(key for key in map(str, range(10**6)) if picker.Host(key, "", *[None] * 4).code
+                == picker.HOSTS["bench"].code)
+    for other in (picker.Host(twin, "reels", bench_revision, bench_take, bench_taken, bench_back),
+                  picker.Host("bench", "reels", bench_revision, bench_take, bench_taken, bench_typed)):
+        try:
+            picker.host(other)      # another code's twin, or another declaration under a key already taken
+            raise AssertionError("a host was replaced or shared a code")
+        except ValueError:
+            pass
+
+
 async def pressed_after_restart(bot, custom, **kwargs):
     """A dead press through the router, as Discord delivers it: the interaction, to read what was sent."""
     it = interaction(bot, **kwargs)
@@ -1311,6 +1464,19 @@ async def carded(bot, number):
         (_, _, sent), = it.response.calls
         assert sent["embed"].title == "Hem 2" and sent["ephemeral"], sent
         await restart.close()
+        # A picker card is text. It replaces the sheet card, and the sheet can replace it in turn.
+        pick = interaction(bot)
+        pick.type = discord.InteractionType.component
+        pick.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True), embeds=[sent["embed"]])
+        await picker.show(pick, number, spot=picker.Spot("bench", entry="reel-1"))
+        (kind, _, shown), = pick.response.calls
+        assert kind == "edit_message" and shown["embed"] is None and "Reel 1 cotton" in shown["content"], shown
+        back = interaction(bot)
+        back.type = discord.InteractionType.component
+        back.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True), embeds=[])
+        await sheets.show(back, number)
+        (kind, _, sent), = back.response.calls
+        assert kind == "edit_message" and sent["embed"].title == "Hem 2" and not sent["content"], sent
         # a text screen in place of the card clears it
         faults.pop("tone")
         replaced = interaction(bot)
@@ -1439,6 +1605,12 @@ def launch_game():
 
 def limits():
     it = interaction(None)
+    # A host's longest ID keeps the host and its search, as a section's does.
+    controls = sheets.Controls(it)
+    controls.add("Reel", sheets.collection)
+    picker._tag(controls, it, 2**63-1, picker.Spot("bench", "silk", 9999, "reel-11", "lost"))
+    custom = controls.children[0].custom_id
+    assert len(custom) <= BARE_LIMIT and f"{USER}.{picker.HOST_CODES + picker.HOSTS['bench'].code + 10**4}" in custom
     # The longest picker ID gives up the entry, then the page and category, and keeps the section and its search.
     controls = sheets.Controls(it)
     controls.add("Reel", sheets.collection)

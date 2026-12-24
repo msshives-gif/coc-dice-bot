@@ -14,7 +14,7 @@ from typing import Dict, List, Mapping, Optional, Tuple
 from cocbot import event_kinds as ek
 from cocbot.characters.sheet_log import log_sheet_change
 from cocbot.characters.models import Investigator
-from cocbot.characters.sheet_values import BACKSTORY_KEYS, CAPACITY_MAX, Weapon, load, load_weapons, one_use
+from cocbot.characters.sheet_values import BACKSTORY_KEYS, CAPACITY_MAX, WEAPONS_MAX, Weapon, load, load_weapons, one_use
 from cocbot.characters.service import InvestigatorService
 from engine.errors import ValidationError
 from cocbot.catalogue import CATALOG
@@ -30,7 +30,6 @@ GEAR_MAX = 800
 MONEY_MAX = 40
 URL_MAX = 500
 PRONOUNS_MAX = 40
-WEAPONS_MAX = 20       # a select menu lists 25; the Story & gear page shows them all within Discord's limits
 WEAPON_NAME_MAX = 40
 WEAPON_TEXT_MAX = 20
 

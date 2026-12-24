@@ -2077,6 +2077,9 @@ async def place(g, where):
         g.ch = rs.LOUNGE
 
 
+PICKER_SEARCH, PICKER_TAKE = 2, 0     # positions on the shared picker's list and card (any language)
+
+
 async def equipment(g, where, action):
     await place(g, where)
     editor = await g.edit()
@@ -2085,9 +2088,10 @@ async def equipment(g, where, action):
     else:
         page = await g.press(await g.press(await g.press(editor, "story_button"), 2), 7)
         if action == "list":
-            matches = await g.form(await g.press(page, "list_button"), "search_button", text_input="knife")
-            card = await g.option(matches, "weapon_select")
-            await g.press(card, "add_button")
+            # the shared picker: Search after its two menus (entries, kinds); the first match's card; Take
+            matches = await g.form(await g.press(page, "list_button"), PICKER_SEARCH, words="knife")
+            card = await g.option(matches, 0)
+            await g.press(card, PICKER_TAKE)
         elif action == "reload":
             page = await g.option(page, "pick", 2)
             result = await g.press(page, "reload_button")
@@ -3102,7 +3106,8 @@ async def r_editor(g, stage, route):
             key, count, action = story_forms[stage], 1 if stage in ("people","places","scars","tomes") else 2, "story"
         else:
             action = "weapon" if stage in ("edit","add") else stage
-            key, count = ("search" if stage=="list" else stage)+"_button", 1
+            # The picker's Search is the second press at position 2 (the first opens Story, gear, weapons).
+            key, count = (PICKER_SEARCH, 2) if stage=="list" else (stage+"_button", 1)
         post, _, _, _, fields = await pause_sheet(g, equipment, ("table",action), key, count, True)
     live = await g.restart(post)
     if live.has("~Reopen"):

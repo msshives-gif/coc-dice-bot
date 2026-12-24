@@ -27,6 +27,8 @@ def in_time(now: int, until: int | None) -> bool:
 class Viewer:
     user: str
     character: int | None = None
+    # The viewer's language for sheets and lists. Empty uses the game's default.
+    lang: str = ""
 
 
 @dataclass(frozen=True)

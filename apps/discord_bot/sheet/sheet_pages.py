@@ -11,11 +11,12 @@ from engine.discord.sheet_page import card
 
 from typing import Dict, List, Optional, Tuple
 
-from engine.discord import replies
+from engine.discord import replies, sheets
 import discord
 
 from apps.discord_bot.posts.panels import Ctx, service, OwnedModal, OwnedView
 from apps.discord_bot.sheet.editor_views import render_panel
+from apps.discord_bot.sheet import weapon_list_views  # registers the weapons list's picker host at start-up
 from apps.discord_bot.sheet.sheet_view import LABEL_MAX, TABS as PAGES, skill_labels, story_page, weapon_texts
 from cocbot.characters import sheet_edit, sheet_values
 from cocbot.characters.models import STATUS_DRAFT, Investigator
@@ -196,7 +197,7 @@ class WeaponsView(OwnedView):
         armour.callback = self._armour  # type: ignore[assignment]
         for b in (add, edit, remove, armour, back):
             self.add_item(b)
-        # the weapons tables as a list to pick from (apps/discord_bot/sheet/weapon_list_views.py)
+        # the weapons tables on the shared picker (apps/discord_bot/sheet/weapon_list_views.py)
         self.list_button = _button(ctx, "sw_d_btn_list", 2, "📋", disabled=len(weapons) >= sheet_edit.WEAPONS_MAX,
                                    style=discord.ButtonStyle.success)
         self.list_button.callback = self._list  # type: ignore[assignment]
@@ -224,9 +225,7 @@ class WeaponsView(OwnedView):
         await interaction.response.send_modal(WeaponModal(self.ctx, self._fresh()))
 
     async def _list(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.sheet.weapon_list_views import render_list
-        embed, view = render_list(self.ctx, self.inv.id)
-        await interaction.response.edit_message(content=None, embed=embed, view=view)
+        await weapon_list_views.open_list(interaction, self.inv.id)
 
     async def _edit(self, interaction: discord.Interaction) -> None:
         with get_conn(self.ctx.db_path) as conn:
@@ -389,8 +388,10 @@ class WeaponModal(RestModal):
 
     page = "weapons"
 
-    def __init__(self, ctx: Ctx, inv: Investigator, weapon: Optional[sheet_values.Weapon] = None):
+    def __init__(self, ctx: Ctx, inv: Investigator, weapon: Optional[sheet_values.Weapon] = None, *,
+                 from_list: bool = False):
         super().__init__(ctx, render("b1_form_weapon", ctx.lang, name=inv.name), inv)
+        self.from_list = from_list
         self.weapon = weapon
         w = weapon
         skill_shown = None
@@ -414,6 +415,11 @@ class WeaponModal(RestModal):
         self.tail_input = self.add_text(label("b15a_w_tail_label", ctx.lang, 45), tail, max_length=70,
                                         placeholder=label("b15a_w_tail_ph", ctx.lang, 100),
                                         description=label("hint_weapon_slots", ctx.lang, 100))
+
+    async def interaction_check(self, interaction):
+        if self.from_list:
+            return await sheets._allowed(interaction, self.ctx.owner_id, self.ctx.channel_id)
+        return await super().interaction_check(interaction)
 
     def redraw(self) -> Tuple[discord.Embed, discord.ui.View]:
         return render_weapons(self.ctx, self.investigator_id)    # type: ignore[arg-type]

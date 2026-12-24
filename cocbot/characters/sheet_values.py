@@ -130,6 +130,7 @@ def fellows(conn: sqlite3.Connection, investigator_id: int) -> List[Tuple[str, L
     return out
 
 
+WEAPONS_MAX = 20       # a select menu lists 25; the Story & gear page shows them all within Discord's limits
 CAPACITY_MAX = 999
 
 

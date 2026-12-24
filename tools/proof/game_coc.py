@@ -213,6 +213,18 @@ def prepare(g, instructions):
             raise ValueError(f"unknown fixture {op}")
 
 
+def _old_catalogue(custom):
+    """The weapons list before update 12 tagged every control and its search form screen:catalogue:<channel>:<hero>::
+    (docs/code/stored-names.md). The candidate's picker ID gives the channel, the hero and the random suffix."""
+    controls = importlib.import_module("engine.discord.controls")
+    _, _, channel, hero, _, suffix = controls.bare(custom).split(":")
+    return controls.stamped(f"screen:catalogue:{channel}:{hero}::{suffix}")
+
+
+# ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
+LEGACY = {"catalogue": _old_catalogue}
+
+
 class Mixin:
     """The CoC casebook's fixture helpers and the old adjustment flow's confirmation inside one interaction."""
     async def characters(self):
@@ -233,6 +245,12 @@ class Mixin:
     def skill(self, name, value):
         self.setup.append(["skill", name, value])
         super().skill(name, value)
+
+    def typed(self, i, mode):
+        """A press is a component interaction and a form a modal submission, as Discord delivers them: the shared
+        screens answer a press on a private screen in place of that screen only then (replies.on_private_screen)."""
+        import discord
+        i.type = discord.InteractionType.modal_submit if mode == "submit" else discord.InteractionType.component
 
     def compound(self, command_name, kw, action):
         if not self.added and command_name == "adjust" and kw.get("mp") == "2":

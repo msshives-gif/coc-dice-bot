@@ -22,6 +22,7 @@ PRESS = {
     "gone": "control_failed",
     "expired": "action_expired",
     "changed": "action_changed",
+    "search_closed": "browse_retry",
     "unseen": "reply_refused",
 }
 # "not_yours", worded by the audience the presser is not in: (the plain words, the words naming who can act).

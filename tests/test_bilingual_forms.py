@@ -7,12 +7,13 @@ from apps.discord_bot.creation import (age_views, allocation_views, archetype_po
                                        choices_form, creation_views, experience_views, occupation_views, point_forms,
                                        points_views, pulp_talent_choice, skill_picker_views, specialization_views)
 from apps.discord_bot.keeper import keeper_views, party_views
-from apps.discord_bot.play.combat import ammo_views, combat_views, damage_views, soak_views, weapon_pick_views
+from apps.discord_bot.play.combat import ammo_views, combat_views, damage_views, soak_views
 from apps.discord_bot.play.rolls import opposed_views, psychic_costs, roll_views
 from apps.discord_bot.play.sanity import sanity_loss_views, sanity_reduce_views, table_views
 from apps.discord_bot.posts.panels import Ctx
-from apps.discord_bot.sheet import editor_views, sheet_pages, weapon_list_views
+from apps.discord_bot.sheet import editor_views, sheet_pages
 from cocbot.campaigns.service import CampaignService
+from engine.discord import picker
 from cocbot.characters import age, sheet_edit
 from cocbot.characters.service import InvestigatorService
 from cocbot.occupations.service import CreationService
@@ -65,7 +66,7 @@ class BilingualForms(KeeperAdjustBase):
         yield sheet_pages.MoneyModal(ctx, inv)
         yield sheet_pages.WeaponModal(ctx, inv)
         yield sheet_pages.ArmourSheetModal(ctx, inv)
-        yield weapon_list_views.SearchModal(step)
+        yield picker.SearchForm(play.it(ALICE, TABLE), picker.Spot(), "both", None)   # both weapon lists' search
 
         entry = CampaignService(self.reader).entry(KEEPER, self.cid, self.ada_id)
         yield keeper_views.AdjustModal(keeper, self.cid, entry)
@@ -85,7 +86,6 @@ class BilingualForms(KeeperAdjustBase):
         yield damage_views.NpcDamageModal(parent, "both")
         yield damage_views.BonusModal(parent, "club", "both")
         yield soak_views.SoakModal(parent)
-        yield weapon_pick_views.PickSearchModal(parent)
         yield opposed_views.OpposedModal(parent, "both")
         yield psychic_costs.PsychicAmountModal(parent, "both")
         yield roll_views.PushModal(parent, "both")

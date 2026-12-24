@@ -148,6 +148,7 @@ INTENDED = {
     "cocbot/ui/table_text.py": "play/sanity",
     "cocbot/ui/talent_text.py": "posts",
     "cocbot/ui/wound_text.py": "play/wounds",
+    "cocbot/ui/weapon_card.py": "play/combat",
     "cocbot/weapon_list.py": "play/combat",
     "engine/__init__.py": "game",
     "engine/bootstrap.py": "bootstrap",

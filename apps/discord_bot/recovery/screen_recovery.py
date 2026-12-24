@@ -25,9 +25,6 @@ def _sheet(ctx, screen, iid, detail):
         return sheet_pages.render_story(ctx, iid, screen)
     if screen == "weapons":
         return sheet_pages.render_weapons(ctx, iid, int(detail) if detail.isdecimal() else None)
-    if screen == "catalogue":
-        from apps.discord_bot.sheet.weapon_list_views import render_list
-        return render_list(ctx, iid)
     if screen == "options":
         from apps.discord_bot.creation.pulp_options import render_options
         return render_options(ctx, iid)
@@ -82,6 +79,14 @@ def recover(db, interaction, parts, lang):
             else:
                 embed, view = render_roster(ctx, cid)
             code = "screen_console"
+        elif screen == "catalogue":
+            # The weapons list drawn before the shared picker (plan 2.2, exception 1): the picker at its start.
+            from apps.discord_bot.sheet.weapon_list_views import legacy
+            with service(ctx) as svc:
+                if svc.get(ctx.owner_id, iid).is_archived:
+                    return render("screen_restore", lang, id=iid), {}
+            text, view = legacy(interaction, iid)
+            return (render("screen_edit", lang, id=iid) + "\n" + text, {"view": view}) if view else (text, {})
         else:
             embed, view = _sheet(ctx, screen, iid, detail)
             if view is None:
