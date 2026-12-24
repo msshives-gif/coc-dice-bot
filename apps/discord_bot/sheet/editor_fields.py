@@ -46,7 +46,7 @@ def fields(tx, inv, key, lang, *, keys=None):
             add(stat, field, current, 3, placeholder, style="number")
     elif key == "skill":
         heading = title("sheet_skill_title", name=name)
-        add("skill", title("picker_search_label"), maximum=60, required=True, hint=hint("picker_search_example"))
+        add("skill", title("picker_search_label"), maximum=60, required=True, hint=label("picker_search_example", "zh" if lang == "zh" else "en", limits.FORM_HINT))
         example = "0-200" if inv.status == STATUS_DRAFT else hint("tr3_skill_public")
         add("value", title("sheet_skill_value"), maximum=3, hint=example, style="number")
         add("base", title("b2_base_label"), maximum=2, hint=hint("b2_base_form_ph"), note=hint("hint_skill_base"),

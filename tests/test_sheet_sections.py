@@ -740,13 +740,28 @@ class SectionTests(weapons.SheetControlsBase):
                 self.assertEqual(self.said(self.send(form, "2"))[0], "This is no longer available.")
                 self.assertEqual(self.said(self.restore(form, modal=True))[0], "This is no longer available.")
 
+    def test_each_talent_has_a_usable_choice_example(self):
+        for row, key in enumerate(("psychic_power", "lore", "gadget"), 1):
+            self.pulp.add_talent(ALICE, self.ada_id, key, "pulp", "award")
+            for lang in ("en", "zh", "both"):
+                self.language(lang)
+                form = self.opened(self.page("talents", row), "编辑" if lang == "zh" else "Edit")
+                example = form.children[0].component.placeholder
+                self.assertTrue(example)
+                self.assertNotIn("Handgun", example)
+                self.send(form, example)
+                note = next(t.note for t in self.inv.get(ALICE, self.ada_id).talents if t == key)
+                self.assertEqual(note, "clairvoyance" if key == "psychic_power" else example)
+            self.language("en")
+
     def test_talent_choice(self):
         self.pulp.add_talent(ALICE, self.ada_id, "fast_load", "pulp", "award")
-        for typed in ("Handgun", "手枪"):
+        for typed, expected in ((None, "bow"), ("手枪", "handgun")):
             form = self.opened(self.page("talents", 1))
-            self.assertIn("skill's name", form.children[0].component.placeholder)
+            if typed is None:
+                typed = form.children[0].component.placeholder
             self.assertIn("Saved", self.said(self.send(form, typed))[0])
-            self.assertEqual(self.inv.get(ALICE, self.ada_id).talents[0].note, "handgun")
+            self.assertEqual(self.inv.get(ALICE, self.ada_id).talents[0].note, expected)
         invalid = self.send(self.opened(self.page("talents", 1)), "Climb")
         self.assertIn("/pulp talents", self.said(invalid)[0])
 

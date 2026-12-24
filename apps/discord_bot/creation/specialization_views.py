@@ -32,6 +32,9 @@ def merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str, 
 # opened: an occupation choice (ChoiceSpecView), personal interest points (InterestSpecView) or archetype
 # points (ArchetypeSpecView).
 
+PLAIN = ":"  # cannot occur in a saved label
+
+
 def spec_options(r: StepContext, family: str) -> List[Tuple[str, str, str]]:
     """(name, description, label) for the naming menu, at most 25; the label is what the player would
     roll first and the base beside it ("French 41 (base 1)"), or the name when the base is not known."""
@@ -49,10 +52,15 @@ def spec_options(r: StepContext, family: str) -> List[Tuple[str, str, str]]:
         code = ("spec_opt_yours" if key in mine else "spec_opt_suggested" if key is None or key in suggested
                 else "spec_opt_named")
         out.append((text, r.lbl(code, 100), shown.get(n, text)))
+    if family == "survival":
+        out = out[:OPTIONS_PER_PAGE - 1]
+        out.append((PLAIN, r.lbl("survival_plain", 100), r.lbl("survival_label", 100)))
     return out
 
 
 def spec_lines(r: StepContext, family: str, intro: str) -> List[str]:
+    if family == "survival":
+        return [r.t("survival_menu")]
     lines = [f"**{r.t('spec_title', skill=family)}**", r.t(intro), r.t("spec_intro")]
     if not specs.children(r.svc.conn, family) and not specs.suggestions(family):
         lines.append(r.t("spec_none_yet"))
@@ -70,7 +78,7 @@ class SpecNameView(StepView):
         lang = ctx.lang
         if options:
             self.spec_select = discord.ui.Select(
-                placeholder=label("spec_select_ph", lang, 150), row=0,
+                placeholder=label("survival_select" if family == "survival" else "spec_select_ph", lang, 150), row=0,
                 options=[discord.SelectOption(label=(shown[0] if shown else text)[:100], value=text[:100],
                                               description=desc[:100])
                          for text, desc, *shown in list(options)[:OPTIONS_PER_PAGE]])
@@ -88,20 +96,26 @@ class SpecNameView(StepView):
         self.add_item(self.back_button)
 
     async def _on_select(self, interaction: discord.Interaction) -> None:
-        await self.named(interaction, self.spec_select.values[0])
+        value = self.spec_select.values[0]
+        if self.family == "survival" and value == PLAIN:
+            self.pending_name = self.t("survival_label")
+            await self.use(interaction, self.family, None, ())
+            return
+        await self.named(interaction, value, selected=True)
 
     async def _on_type(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(SpecNameModal(self))
 
     async def named(self, interaction: discord.Interaction, text: str, points: Optional[str] = None,
-                    base: Optional[str] = None) -> None:
+                    base: Optional[str] = None, *, selected: bool = False) -> None:
         """Check the name (nothing is written: the definition is made by the service call that saves the
         pick or the points using it) and hand on (key, family, stored label[, base]). A name that leads to a
         fixed skill (Photography in Art/Craft; any skill in Custom skill) hands on that skill, nothing to define.
         ``base``: typed with a new name in a TYPED_BASE family; an existing one keeps its own."""
         try:
             with creation(self.ctx) as (_, svc):
-                key, label_text, exists = specs.prepare(svc.conn, self.family, text)
+                prepare = specs.prepare if selected else specs.prepare_input
+                key, label_text, exists = prepare(svc.conn, self.family, text)
                 if specs.family_of(key) is None:
                     self.pending_name = skill_names(svc.conn, self.ctx.lang).get(key, label_text)
                     pend: Pending = ()
@@ -135,8 +149,8 @@ class SpecNameModal(announcer.Modal):
         self.parent = parent
         sug = specs.suggestions(parent.family)
         example = "spec_example_language" if parent.family == "language_foreign" else f"b2_example_{parent.family}"
-        ph = ", ".join(sug) if sug else label(example, "en" if lang == "both" else lang, 100)
-        self.name_input = self.add_text(label("spec_modal_label", lang, 45), required=True, max_length=specs.LABEL_MAX,
+        ph = sug[0] if sug else label(example, "en" if lang == "both" else lang, 100)
+        self.name_input = self.add_text(label("spec_modal_label", lang, 45), required=True, max_length=specs.NAME_INPUT_MAX,
                                         placeholder=ph[:100])
         self.base_input = None                            # a new Fighting, Firearms or custom skill: its base
         if parent.family in specs.TYPED_BASE:

@@ -203,7 +203,7 @@ class CreationService(SkillAllocation):
         bases = skill_bases(self.conn, inv)
         out = []
         for k in dict.fromkeys([*points, *arch_points, *manual]):
-            if not specs.is_family(k):
+            if not specs.needs_name(k):
                 continue
             if sum(points.get(k, (0, 0))) or arch_points.get(k, 0) or (k in manual and manual[k] != bases.get(k)):
                 out.append(Msg("warn_family_points", {**names, **skill_display_names(self.conn, [k])}, skill=k))
@@ -347,7 +347,7 @@ class CreationService(SkillAllocation):
             if v and key not in occ_keys:
                 errors.append(Msg("b15c_err_not_occ", names, skill=key))
                 continue
-            if v and specs.is_family(key):
+            if v and specs.needs_name(key):
                 errors.append(name_first(key, names))
                 continue
             if base is None:

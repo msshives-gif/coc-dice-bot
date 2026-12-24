@@ -183,7 +183,9 @@ def resolve_check_target(
     else:
         skill = resolve_skill(text, lang=lang, conn=conn) or _untrained_specialization(conn, text, lang, pending)
     offered = {k: family for k, family, _ in pending or ()}
-    if skill is None or not skill_offered(conn, in_force, offered.get(skill.key, skill.key)):
+    if skill is None:
+        raise CheckTargetError(Msg("check_unknown_skill", text=text))
+    if not skill_offered(conn, in_force, offered.get(skill.key, skill.key)):
         raise CheckTargetError(Msg("ct_unknown", text=text))
 
     # Base value: plain, or derived from the investigator's characteristics.

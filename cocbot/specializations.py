@@ -22,9 +22,9 @@ skill (``prepare`` returns its key), never a twin; for Custom skill the same hol
 Bases: a specialization copies its family's base, except that one of a TYPED_BASE family takes the base the
 person naming it gives (Custom skill: 01 when none is given). The first definition's base stands for everyone.
 
-The family's own skill (``language_foreign``, ``pilot``, ``survival``, ``lore``) stays in the catalogue
+The family's own skill (``language_foreign``, ``pilot``, ``lore``) stays in the catalogue
 as the "name one" entry: no writer raises it above its base, and a fixed occupation slot naming it is a
-choice the hero has to make.
+choice the hero has to make. Survival can also be trained directly.
 """
 from __future__ import annotations
 
@@ -67,6 +67,7 @@ CHILDREN_MAX = 200                     # per family, counting definitions in use
 SEP = "__"
 _REFUSED = set("*_~|`>#@:") | set("()[]{}<>（）【】「」『』〔〕《》〈〉")
 _OPEN, _CLOSE = "(（", ")）"
+NAME_INPUT_MAX = 100
 # Letters and symbols that show nothing (Hangul fillers, the blank braille pattern): refused wherever they
 # appear, like control and format characters (docs/PULP.md "Specializations").
 _BLANK = frozenset(chr(c) for c in (0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800))
@@ -81,8 +82,13 @@ _USED = ("SELECT skill_key FROM investigator_occupation_picks UNION SELECT skill
 
 
 def is_family(key: Optional[str]) -> bool:
-    """Whether ``key`` is a family's own (generic) skill, the one that has to be named."""
+    """Whether ``key`` is a family's own (generic) skill, including Survival."""
     return key in FAMILIES
+
+
+def needs_name(key: Optional[str]) -> bool:
+    """Survival is both a family and a skill that can take points on its own."""
+    return is_family(key) and key != "survival"
 
 
 def family_of(key: Optional[str]) -> Optional[str]:
@@ -498,6 +504,56 @@ def lookup(conn: sqlite3.Connection, text: object) -> Optional[str]:
     return None
 
 
+# --- creation boxes that ask for one known family's label -------------------------------------------
+
+def _headings(conn: sqlite3.Connection, family: str) -> List[str]:
+    names = {family_name(family)}
+    names.update(row[0] for row in conn.execute(
+        "SELECT i.name FROM skill_def_i18n i JOIN skill_defs d USING(skill_id) WHERE d.key = ?", (family,)))
+    return sorted(names, key=len, reverse=True)
+
+
+def editable_label(conn: sqlite3.Connection, family: str, label: str, lang: str) -> str:
+    """Show the entire name if the label itself starts with the family heading."""
+    if any(label.casefold().startswith(h.casefold()) for h in _headings(conn, family)):
+        return spec_name(conn, family, label, "en" if lang == "both" else lang)
+    return label
+
+
+def prepare_input(conn: sqlite3.Connection, family: str, text: object) -> Tuple[str, str, bool]:
+    """Only a creation box with a known family may remove its own heading."""
+    raw = str(text or "").strip(" \t")
+    for heading in _headings(conn, family):
+        if raw[:len(heading)].casefold() != heading.casefold():
+            continue
+        tail = raw[len(heading):]
+        rest = tail.lstrip(" \t")
+        if len(rest) >= 2 and rest[0] + rest[-1] in ("()", "（）", "[]", "［］", "【】"):
+            inner = rest[1:-1]
+        elif rest.startswith(":"):
+            inner = rest[1:]
+        elif tail.startswith(" - "):
+            inner = tail[3:]
+        else:
+            continue
+        # Punctuation folds out of keys. Check the stored spelling before
+        # treating a dash or full-width brackets as part of the heading.
+        row = conn.execute("SELECT spec_label FROM skill_defs WHERE key = ?",
+                           (key_for(family, raw),)).fetchone()
+        if row and row[0].casefold() == " ".join(raw.split()).casefold():
+            return prepare(conn, family, raw)
+        return prepare(conn, family, inner)
+    return prepare(conn, family, raw)
+
+
+def example(family: str) -> str:
+    """A complete name for a correction."""
+    samples = {"language_foreign": "French", "pilot": "Aircraft", "survival": "Desert",
+               "lore": "Dream", "art_craft": "Photography", "science": "Chemistry",
+               "fighting": "Brawl", "firearms": "Handgun", CUSTOM: "Etiquette"}
+    return f"{family_name(family)} ({samples[family]})"
+
+
 # --- lists --------------------------------------------------------------------------------------
 
 def parent_of(conn: sqlite3.Connection, key: str) -> Optional[str]:
@@ -551,5 +607,6 @@ __all__ = ["BARE", "BASE_MAX", "CUSTOM", "FIXED_CATEGORY", "OWN_LANGUAGE", "TYPE
            "slot_families",
            "CHILDREN_MAX", "FAMILIES", "KEY_MAX", "LABEL_MAX", "carried", "children", "clean_label", "display_names",
            "drop_unused", "ensure", "ensure_all", "family_name", "family_of", "held", "is_family", "key_for",
-           "lookup", "name_options", "names_for", "normal_form", "parent_of", "parse_name", "prepare", "short_name", "slug",
+           "lookup", "needs_name", "prepare_input", "NAME_INPUT_MAX", "name_options", "names_for", "normal_form",
+           "editable_label", "example", "parent_of", "parse_name", "prepare", "short_name", "slug",
            "spec_name", "split_name", "suggestions"]

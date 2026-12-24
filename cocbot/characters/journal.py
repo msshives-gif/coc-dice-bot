@@ -27,7 +27,7 @@ def tell(tx, result, viewer, place):
     """Private results from the list and the sheet's sections."""
     if not isinstance(result, Outcome):
         return ()
-    if place == "refusal" and result.why in ("section_blank", "section_skill"):
+    if place == "refusal" and result.why == "section_blank":
         return (Msg(result.why),)
     if place != "private" or result.status not in ("done", "replayed"):
         return ()  # the game's existing sheet outbox announces changes

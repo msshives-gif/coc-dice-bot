@@ -125,7 +125,7 @@ def package_screen(r: StepContext, check, ppage: int = 0, alloc_page: int = 0, m
             lines += [r.t("xp_group_line", n=g.pick, skills=_name(r, g.of)) for g in xp.groups(t)]
             listed = xp.allowed_keys(r.svc.conn, inv, named)
             families = [k for k in listed if specs.is_family(k)]
-            keys = [k for k in listed if not specs.is_family(k)]
+            keys = [k for k in listed if not specs.is_family(k)] + [k for k in families if not specs.needs_name(k)]
     e.description = limits.fit("\n".join(lines), limits.DESCRIPTION)
     if keys:
         chunks = [keys[i:i + ALLOC_PAGE] for i in range(0, len(keys), ALLOC_PAGE)]
@@ -152,7 +152,7 @@ def package_screen(r: StepContext, check, ppage: int = 0, alloc_page: int = 0, m
                     inline=False)
     if families:
         e.add_field(name=r.t("spec_btn_add")[:256],
-                    value=limits.fit("\n".join(r.t("spec_ap_entry", skill=f) for f in families), limits.FIELD_VALUE), inline=False)
+                    value=limits.fit("\n".join(r.t("spec_ap_entry" if specs.needs_name(f) else "survival_points", skill=f) for f in families), limits.FIELD_VALUE), inline=False)
     left = None if check.package_budget is None else check.package_budget - check.package_spent
     current = None
     if t is not None:

@@ -42,7 +42,7 @@ def sheet_forms():
                            paragraph=paragraph)
 
     return (form("weapons", box("weapon_name", sheet_edit.WEAPON_NAME_MAX, required=True),
-                 box("weapon_skill", 60, "b1_w_skill_ph", required=True),
+                 box("weapon_skill", 60, required=True),
                  box("weapon_damage", sheet_edit.WEAPON_TEXT_MAX, "b1_w_damage_ph"),
                  box("weapon_range", sheet_edit.WEAPON_TEXT_MAX),
                  C.FormField("weapon_tail", Msg("hint_weapon_slots"), maximum=70,
@@ -51,7 +51,7 @@ def sheet_forms():
             form("gear", box("gear", sheet_edit.GEAR_MAX, required=True, paragraph=True)),
             form("possessions", box("possessions", sheet_edit.BOX_MAX, required=True, paragraph=True)),
             form("talent", box("talent", 100, required=True)),
-            form("choice", box("choice", CHOICE_TEXT_MAX, "section_choice_hint", required=True)))
+            form("choice", box("choice", CHOICE_TEXT_MAX, required=True)))
 
 
 def value_list():
@@ -113,8 +113,12 @@ def read_values(tx, character, keys, viewer, place, purpose):
             elif key in WEAPON:
                 rows.update((number, fields[key]) for number, fields in weapons.items())
             elif key == "choice":
-                rows.update((i, t.shown) for i, t in _choices(inv).items())
-            items.extend(C.Value(key, value, value, inv.rev, row=i) for i, value in rows.items())
+                service = PulpService(tx)
+                for i, t in _choices(inv).items():
+                    items.append(C.Value(key, t.shown, t.shown, inv.rev, row=i,
+                                         placeholder=service.choice_example(t, inv.id, viewer.lang)))
+            hint = render("b1_w_skill_ph", "zh" if viewer.lang == "zh" else "en") if key == "weapon_skill" else ""
+            items.extend(C.Value(key, value, value, inv.rev, row=i, placeholder=hint) for i, value in rows.items())
     return replace(values, items=tuple(items))
 
 
@@ -270,7 +274,7 @@ def make_change(call, change):
                 skill = resolve_skill(choice, conn=tx)
                 choice = skill.key if skill else choice
                 if choice not in service.choice_options(held, iid):
-                    return Outcome("refused", why="section_skill")
+                    return Outcome("refused", why=Msg("section_skill", example=service.choice_example(held, iid)))
             service.set_talent_choice(actor, iid, held, choice, expect_rev=rev)
             target = row
         else:

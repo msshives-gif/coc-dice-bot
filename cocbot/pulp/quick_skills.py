@@ -255,7 +255,7 @@ def held_values(conn, inv, points: Mapping[str, Tuple[int, int]], bases: Mapping
     for k, v in conn.execute("SELECT skill_key, value FROM investigator_quick_values WHERE investigator_id=?",
                              (inv.id,)):
         base = bases.get(k)
-        if (k in keys and k != CREDIT_RATING and not specs.is_family(k) and base is not None
+        if (k in keys and k != CREDIT_RATING and not specs.needs_name(k) and base is not None
                 and not points.get(k, (0, 0))[0] and int(v) <= int(base)):
             out[k] = int(v)
     return out

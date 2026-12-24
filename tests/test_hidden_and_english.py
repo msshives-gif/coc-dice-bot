@@ -248,8 +248,14 @@ class HiddenAndEnglishTests(unittest.TestCase):
 
         for lang in ("en", "zh", "both"):
             panels = forms(lang)
-            if lang == "en":
-                self.assertEqual([f.children[0].placeholder for f in panels[:3]], ["Spot Hidden", "Spot Hidden", "doctor"])
+            from cocbot.characters.check_target import resolve_check_target
+            from cocbot.ui.skill_picker import build_search_index, search
+            with self.conn() as conn:
+                sample = panels[0].children[0].placeholder
+                target = resolve_check_target(conn, ALICE, GUILD, sample, pending=[])
+                self.assertEqual(target.value, 10)
+                query = panels[1].children[0].placeholder
+                self.assertIn("survival", search(build_search_index(conn), ["survival"], query))
             for form in panels:
                 with self.subTest(lang=lang, form=type(form).__name__):
                     for field in form.children:
@@ -257,6 +263,8 @@ class HiddenAndEnglishTests(unittest.TestCase):
                         self.assertLessEqual(len(title), 45)
                         if lang != "both":     # long bilingual labels fall back to English
                             self.assertEqual(bool(CJK.search(title)), lang == "zh", title)
+                        if lang == "both" and form in panels[:2] and field is form.children[0]:
+                            continue  # one copyable name, exercised above
                         if field.placeholder and any(c.isalpha() for c in field.placeholder):
                             self.assertEqual(bool(CJK.search(field.placeholder)), lang != "en", field.placeholder)
 

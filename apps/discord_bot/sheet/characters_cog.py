@@ -221,7 +221,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await replies.private(interaction, render(key, ctx.lang) + " " + check)
 
     @announcer.command(name="skill", description="Set a trained skill value on an investigator")
-    @app_commands.describe(skill="Skill name", value="Skill value (0-200); leave it out to clear the skill (back to base)",
+    @app_commands.describe(skill=render("skill_command_name", "en"), value="Skill value (0-200); leave it out to clear the skill (back to base)",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one",
                            base="Base (0-99) of a new Fighting, Firearms or custom skill named here")
     async def skill(self, interaction: discord.Interaction, skill: str,
@@ -264,7 +264,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await replies.private(interaction, text)
 
     @announcer.command(name="tick", description="Set or clear a skill's improvement tick by hand")
-    @app_commands.describe(skill="Skill name", ticked="True to tick it, False to clear the tick",
+    @app_commands.describe(skill=render("skill_tick_name", "en"), ticked="True to tick it, False to clear the tick",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")
     async def tick(self, interaction: discord.Interaction, skill: str, ticked: bool = True,
                    investigator: Optional[str] = None) -> None:
@@ -394,7 +394,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     @announcer.command(name="allocate", description="Spend creation skill points on one skill")
-    @app_commands.describe(skill="Skill",
+    @app_commands.describe(skill=render("skill_command_name", "en"),
                            occupation_points="Occupation points on this skill (omit to keep, 0 to clear)",
                            interest_points="Personal interest points on this skill (omit to keep, 0 to clear)",
                            investigator=INVESTIGATOR_DESC + " — defaults to your active one")

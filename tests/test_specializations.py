@@ -338,7 +338,7 @@ class ScreenTests(unittest.TestCase):
         self.assertFalse(hasattr(view, "spec_select"))                     # no language named by anyone yet
         self.assertEqual(view.type_button.label, "Type another…")
         _, (modal,), _ = self.click(view.type_button.callback)
-        self.assertEqual(modal.name_input.placeholder, "e.g. French, Arabic, Mandarin")
+        self.assertEqual(modal.name_input.placeholder, "French")
         self.assertIsNone(modal.points_input)
         set_input(modal.name_input, "french")
         kind, _, kw = self.click(modal.on_submit)
@@ -363,7 +363,7 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual([o.value for o in spec.spec_select.options], ["Aircraft", "Boat", "Dirigible", "Balloon"])
         self.assertEqual({o.description for o in spec.spec_select.options}, {"Suggested in the rules"})
         _, (modal,), _ = self.click(spec.type_button.callback)
-        self.assertEqual(modal.name_input.placeholder, "Aircraft, Boat, Dirigible, Balloon")
+        self.assertEqual(modal.name_input.placeholder, "Aircraft")
         self.assertTrue(hasattr(spec, "back_button"))
         spec.spec_select._values = ["Aircraft"]
         self.click(spec._on_select)
@@ -384,7 +384,36 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(self.picks(a)[(ANTIQUARIAN_ANY_SLOT, 0)], "pilot__boat")
         self.assertNotIn("pilot__aircraft", self.points(a)[0])
 
+    def test_ranger_finishes_and_rolls_plain_survival(self):
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        from cocbot.pulp.service import PulpService
+        h = self.hero("pulp", "pulp_ranger", "adventurer")
+        with self.conn() as conn:
+            PulpService(conn).set_creation_talents(ALICE, h, ["keen_vision", "endurance"])
+            svc = CreationService(conn)
+            svc.set_pick(ALICE, h, 0, 0, "handgun")
+            svc.allocate_batch(ALICE, h, {"survival": (25, 5), "credit_rating": (10, None)})
+            svc.allocate_archetype(ALICE, h, {"survival": 10})
+            hero = InvestigatorService(conn).finalize(ALICE, h, confirm_unspent=True)
+            self.assertEqual(hero.status, "ready")
+        for subject, expected in (("Survival", 50), ("Survival (Sea)", 10)):
+            it = fake_interaction(ALICE)
+            self.arun(self.bot.tree.get_command("check").callback(it, subject))
+            embed = it.response.calls[0][2]["embed"]
+            self.assertIn(f"**Target:** `{expected}`", embed.description)
+
     # the Interest picker
+    def test_interest_picker_offers_plain_survival(self):
+        a = self.hero()
+        _, view = self.step(a, "allocation", picking=True, query="Survival")
+        self.assertIn("survival", view.picker.keys)
+        _, _, kw = self.click(view.picker_selected, "survival")
+        spec = kw["view"]
+        spec.spec_select._values = [next(o.value for o in spec.spec_select.options if o.label == "Survival")]
+        _, (modal,), _ = self.click(spec.spec_select.callback)
+        self.assertEqual(modal.key, "survival")
+
     def test_interest_picker_names_survival_then_points(self):
         from apps.discord_bot.creation.allocation_views import InterestPointsModal, InterestSpecView
         a = self.hero()
@@ -402,7 +431,7 @@ class ScreenTests(unittest.TestCase):
         # a new one: name and interest points in one form
         _, (modal,), _ = self.click(spec.type_button.callback)
         self.assertIsNotNone(modal.points_input)
-        set_input(modal.name_input, "Jungle")
+        set_input(modal.name_input, "Survival - Jungle")
         set_input(modal.points_input, "15")
         _, _, kw = self.click(modal.on_submit)
         self.assertEqual(self.points(a)[0]["survival__jungle"], (0, 15))
@@ -427,7 +456,8 @@ class ScreenTests(unittest.TestCase):
         all_keys = []
         for p in range(5):
             all_keys += self.step(h, "allocation", screen="archetype", apage=p)[1].keys
-        self.assertFalse({"language_foreign", "pilot", "survival"} & set(all_keys))
+        self.assertFalse({"language_foreign", "pilot"} & set(all_keys))
+        self.assertIn("survival", all_keys)
         _, _, kw = self.click(ap.add_buttons[2].callback)                 # Language(Foreign)
         spec = kw["view"]
         self.assertIsInstance(spec, ArchetypeSpecView)

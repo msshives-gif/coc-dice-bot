@@ -51,14 +51,28 @@ def skill_offered(conn: sqlite3.Connection, ruleset: Optional[str], key: str) ->
                         (key, normalize(ruleset))).fetchone() is not None
 
 
-def load_picks(conn: sqlite3.Connection, investigator_id: int) -> Dict[Tuple[int, int], str]:
-    """The occupation picks made. A pick of a family's own skill (Language (Foreign) itself; stored before
-    specializations existed) counts as not made yet: the hero names it."""
+def _stored_picks(conn: sqlite3.Connection, investigator_id: int) -> Dict[Tuple[int, int], str]:
     rows = conn.execute(
         "SELECT slot_index, pick_index, skill_key FROM investigator_occupation_picks WHERE investigator_id=?",
         (investigator_id,),
     ).fetchall()
-    return {(int(r[0]), int(r[1])): r[2] for r in rows if not specs.is_family(r[2])}
+    return {(int(r[0]), int(r[1])): r[2] for r in rows if not specs.needs_name(r[2])}
+
+
+def load_picks(conn: sqlite3.Connection, investigator_id: int) -> Dict[Tuple[int, int], str]:
+    """Effective picks, including plain Survival by default. An old generic pick of a family
+    that requires a name still counts as missing."""
+    picks = _stored_picks(conn, investigator_id)
+    # Treat a fixed Survival slot as filled from the start, including on drafts already
+    # in progress. Explicit choices still win and use the ordinary replacement/refund path.
+    row = conn.execute("SELECT occupation_id FROM investigators WHERE investigator_id=?",
+                       (investigator_id,)).fetchone()
+    occ = catalogue.get(conn, row[0]) if row and row[0] else None
+    if occ:
+        for i, slot in enumerate(occ.slots):
+            if slot.kind == "fixed" and slot.options == ("survival",):
+                picks.setdefault((i, 0), "survival")
+    return picks
 
 
 def load_points(conn: sqlite3.Connection, investigator_id: int) -> Dict[str, Tuple[int, int]]:
@@ -129,7 +143,7 @@ def archetype_skill_keys(conn: sqlite3.Connection, inv: Investigator, named: Seq
     """Skills the hero's archetype points may go to (group tokens expanded); [] without an archetype.
 
     Where the archetype lists a family's own skill (Language, Pilot, Survival), that skill stays listed
-    as the entry to name one (it takes no points) and is followed by the specializations of it the hero
+    as the entry to name one (Survival can take points too) and is followed by the specializations of it the hero
     holds or has just named (``named``, e.g. the keys of a batch being saved, or of one named on a screen
     and not saved yet). This is the one definition of "skills this archetype allows": every writer of
     archetype points uses it (allocate_archetype, PulpService.set_archetype)."""
@@ -262,7 +276,7 @@ class OccupationChoices:
 
     # --- occupation ------------------------------------------------------------
     def has_occupation_progress(self, inv: Investigator) -> bool:
-        if load_picks(self.conn, inv.id):
+        if _stored_picks(self.conn, inv.id):
             return True
         return any(o for o, _ in load_points(self.conn, inv.id).values())
 
@@ -374,6 +388,8 @@ class OccupationChoices:
             raise ValidationError(Msg("pick_no_such"))
         slot = occ.slots[slot_index]
         count = choice_count(slot)
+        if not keys and slot.kind == "fixed" and slot.options == ("survival",):
+            keys = ("survival",)
         resolved: List[str] = []
         named = {p[0] for p in pending}
         for k in keys:

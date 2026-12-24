@@ -26,8 +26,8 @@ from engine.text.i18n import label, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.pulp import data
 from cocbot.pulp.service import PulpService
-from cocbot.pulp.talents import CHOICE_TEXT_MAX
-from cocbot.specializations import name_options, LABEL_MAX, suggestions
+from cocbot.pulp.talents import CHOICE_TEXT_MAX, text_choice_example
+from cocbot.specializations import name_options, LABEL_MAX
 from cocbot.ui.talent_text import talent_display
 from engine.discord.screen_tags import tag, tag_form
 from engine.table import audience
@@ -124,7 +124,7 @@ class TalentChoiceModal(announcer.Modal):
         tag_form(self, parent)
         self.parent = parent
         lore = choice_kind(parent.talent_key) == "lore"
-        ph = ", ".join(suggestions("lore")) if lore else label("hc_text_ph", _dl(parent.lang), 100)
+        ph = text_choice_example(parent.talent_key, parent.lang)
         self.value_input = self.add_text(label("hc_modal_label", parent.lang, 45), required=True,
                                          max_length=LABEL_MAX if lore else CHOICE_TEXT_MAX, placeholder=ph[:100])
 

@@ -63,6 +63,7 @@ class Value:
     limit: int | None = None
     floor: int | None = None
     ops: dict[Operation, Bounds] = field(default_factory=dict)
+    placeholder: str = ""  # an example specific to this row when editing
 
 
 @dataclass(frozen=True)

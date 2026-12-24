@@ -439,7 +439,7 @@ class InvestigatorService(Characteristics):
         """Set a trained skill value. ``value`` blank/None removes it (back to base).
 
         A specialization may be written "<family> (<label>)" in either language: one not defined yet is
-        defined for this hero in the same transaction. A family's own skill (Language, Pilot, Survival,
+        defined for this hero in the same transaction. A family that requires a name (Language, Pilot,
         Lore) is never raised above its base (or above a value it already holds from before specializations,
         which may be lowered or cleared): the player names the specialization (docs/PULP.md). ``base``: the base of a
         new Fighting, Firearms or custom skill ("Custom skill (Etiquette)") defined here.
@@ -484,7 +484,7 @@ class InvestigatorService(Characteristics):
             if parsed is None:
                 raise ValidationError(Msg("b2_unknown_skill", text=str(skill).strip()))
             if _skill_value(value, specs.display_names(self.conn, *parsed), {}) is None:
-                raise ValidationError(f"Unknown skill {skill!r}.")      # nothing to define it for
+                raise ValidationError(Msg("skill_clear_unknown", text=skill))      # nothing to define it for
             sd = resolve_skill(specs.ensure(self.conn, *parsed, base), conn=self.conn)
         if specs.own_language_twins(self.conn, inv, [sd.key]) and not (value is None or str(value).strip() == ""):
             raise ValidationError(specs.own_twin_msg(self.conn, inv, sd.key))      # one language, one score
@@ -498,7 +498,7 @@ class InvestigatorService(Characteristics):
                 raise ValidationError(Msg("skill_not_in_ruleset", names, skill=shown))
             # a value already there (from before specializations) may be lowered; only raising it is refused
             ceiling = max(skill_bases(self.conn, inv).get(sd.key) or 0, inv.skills.get(sd.key) or 0)
-            if specs.is_family(sd.key) and n > ceiling:
+            if specs.needs_name(sd.key) and n > ceiling:
                 from cocbot.occupations.rules import name_first
                 raise ValidationError(name_first(sd.key, names))
             # Drafts count points above base. Finished sheets compare with the actual stored value, even a zero.

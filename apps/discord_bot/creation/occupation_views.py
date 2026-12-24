@@ -216,7 +216,7 @@ def _choice_base(r: StepContext, slot: SlotDef) -> Dict[str, str]:
         return {lang: slot_text(slot, r.nbl[lang], lang) for lang in ("en", "zh")}
     if named_slot(slot):
         k = slot.options[0]
-        return each_lang("ou_choice_named", r, skill={lang: r.nbl.get(lang, {}).get(k) or r.names.get(k, k)
+        return each_lang("survival_slot" if k == "survival" else "ou_choice_named", r, skill={lang: r.nbl.get(lang, {}).get(k) or r.names.get(k, k)
                                                       for lang in ("en", "zh")})
     if slot.kind == "any":
         return each_lang("ou_choice_any_1", r) if slot.count == 1 else each_lang("ou_choice_any", r,

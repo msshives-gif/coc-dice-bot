@@ -397,7 +397,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         await sheet_command(self.db_path, interaction, investigator, campaign)
 
     @announcer.command(name="check", description="Roll a check for a participant that only you see")
-    @app_commands.describe(investigator="Investigator in the campaign", subject="Skill or characteristic",
+    @app_commands.describe(investigator="Investigator in the campaign", subject=render("keeper_check_skill", "en"),
                            difficulty="Required difficulty (default Regular)", bonus="Bonus dice",
                            penalty="Penalty dice", campaign=CAMPAIGN_DESC)
     @app_commands.choices(difficulty=CHECK_DIFFICULTIES)
@@ -411,7 +411,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
 
     # the party readout (party_views) and its roll prompts (party_prompts)
     @announcer.command(name="party", description="The party's numbers for one skill or characteristic, high to low (private), with roll prompts")
-    @app_commands.describe(what="Skill or characteristic, Luck or SAN (as /check names them)")
+    @app_commands.describe(what=render("keeper_party_skill", "en"))
     async def party(self, interaction: discord.Interaction, what: str) -> None:
         await party_command(self.bot, self.db_path, interaction, what)
 

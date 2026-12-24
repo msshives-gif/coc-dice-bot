@@ -86,7 +86,7 @@ def pool_points(conn, inv, pool: str) -> Dict[str, int]:
 
 
 def occupation_rows(check) -> list:
-    return [row for row in check.rows if row.is_occupation_skill and not specs.is_family(row.key)]
+    return [row for row in check.rows if row.is_occupation_skill and not specs.needs_name(row.key)]
 
 
 def interest_rows(r: StepContext, check) -> list:
@@ -128,7 +128,7 @@ def box_text(r: StepContext, check, pool: str) -> str:
     lines = []
     for k in sorted(keys, key=lambda key: (key not in have, key not in funded)):
         # Keep existing allocations editable even when a lost talent now prevents a raise.
-        if specs.is_family(k) or (k not in have and (k in manual or gate_refusal(r.svc.conn, r.inv, k))):
+        if specs.needs_name(k) or (k not in have and (k in manual or gate_refusal(r.svc.conn, r.inv, k))):
             continue
         total, _ = value(k)
         suffix = f"  # {word} {total}" if total is not None else ""
@@ -165,7 +165,7 @@ def _notes(r: StepContext, check, pool: str, keys: List[str], names: Dict[str, s
     if pool in ("archetype", "package"):
         represented = {specs.family_of(k) for k in keys}
         missing = [names[k] if lg == "zh" else specs.family_name(k) for k in keys
-                   if specs.is_family(k) and k not in specs.FIXED_CATEGORY and k not in represented]
+                   if specs.needs_name(k) and k not in specs.FIXED_CATEGORY and k not in represented]
         if missing:
             lines.append(render("pts_note_families", lg, families=("、" if lg == "zh" else ", ").join(missing)))
     if pool != "occupation":
@@ -211,7 +211,7 @@ def resolve_name(conn, inv, name: str) -> Tuple[Optional[str], Optional[tuple], 
         if family in specs.TYPED_BASE:
             given = typed_base if typed_base is not None else specs.TYPED_BASE[family]
             if given is None:
-                return None, None, Msg("spec_base_needed", skill=family)
+                return None, None, Msg("points_base_needed", name=name)
             pend += (specs.clean_base(given),)
         return key, pend, None
     except ValidationError as e:

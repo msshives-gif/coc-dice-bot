@@ -106,6 +106,9 @@ def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[S
     e.description = "\n".join(x for x in lines if x is not None)[:4096]
     view = ChoicesStepView(r.ctx, r.inv.id, slots, group, pp, draft, saved, r.names,
                            bases, count, named_specs=named_specs, refunds=refunds, follow=follow)
+    if options:
+        # Search is restricted to this slot. Offer a name in it, in just one language.
+        view.search_example = r.nbl.get("zh" if r.lang == "zh" else "en", {}).get(options[0], options[0])[:40]
     if getattr(view, "skill_select", None) is not None:          # "Listen 60 (base 20)"
         creation_display.relabel(view.skill_select, r.names, creation_display.skill_values(r, extra_bases=bases), r.lang)
     return e, view
@@ -170,9 +173,9 @@ class ChoicesStepView(PickerMixin, StepView):
         """Ticks on this page replace this page's part of the draft; the rest of the draft stays."""
         on_page = set(self.picker.keys)
         new = [k for k in self.draft if k not in on_page] + [k for k in self.picker.keys if k in keys]
-        families = [k for k in new if specs.is_family(k)]
+        families = [k for k in new if specs.is_family(k) and k in on_page]
         if families:                 # a family's own skill is not a pick: name each one ticked, in order
-            kept = tuple(k for k in new if not specs.is_family(k))
+            kept = tuple(k for k in new if k not in families)
             await self.show(interaction, "choices", **self._state(draft=kept, naming=families[0],
                                                                   queue=tuple(families[1:]), before=self.draft))
             return

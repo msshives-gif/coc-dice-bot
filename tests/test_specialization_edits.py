@@ -21,7 +21,7 @@ class FamilyValueTests(Base):
         b = self.inv.create(BOB, "Bo", "coc7e").id
         self.inv.set_characteristics(BOB, b, FULL)
         self.inv.finalize(BOB, b, confirm_unspent=True)
-        for family in ("language_foreign", "pilot", "survival", "lore"):
+        for family in ("language_foreign", "pilot", "lore"):
             with self.subTest(family=family):
                 self.conn.execute("INSERT INTO investigator_skills (investigator_id, skill_key, value) VALUES (?, ?, 40)",
                                   (b, family))                     # a value from before specializations

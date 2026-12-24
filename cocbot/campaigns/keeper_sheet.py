@@ -201,7 +201,8 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
         if TALENT not in inv.talents:
             raise InvalidState(Msg("talent_not_held", key=Msg("fx17w_psychic")))
         if power not in PulpService(conn).choice_options(TALENT, inv.id):
-            raise ValidationError(Msg("hc_choice_not_offered", talent=Msg("fx17w_psychic")))
+            raise ValidationError(Msg("hc_choice_not_offered", talent=Msg("fx17w_psychic"),
+                                      example=PulpService(conn).choice_example(TALENT, inv.id)))
         old = chosen(inv.talents)
         if old == power:
             raise InvalidState(Msg("sheet_unchanged"))

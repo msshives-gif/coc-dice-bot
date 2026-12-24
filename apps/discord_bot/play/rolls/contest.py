@@ -153,6 +153,7 @@ class Response:
         spec = Form(label("po_modal_title", lang, limits.FORM_TITLE, id=p.roll_id), tuple(fields))
         modal = contests.AnswerForm(p, user, lang, spec, lambda key: f"against:{p.roll_id}:{user}.{key}",
                                     self.submit, self.roll_message)
+        modal.subject.placeholder = label("picker_search_example", "zh" if lang == "zh" else "en", limits.FORM_HINT)
         if p.allow_declare:
             modal.declare.placeholder = label("b16t_po_field_ph", lang, limits.FORM_HINT)
         return modal

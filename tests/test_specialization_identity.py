@@ -148,7 +148,7 @@ class FamilyWriterTests(Base):
             done = self.finished(ALICE, ruleset, f"F {ruleset}")
             for inv_id in (draft.id, done):
                 for family, text in (("pilot", "Pilot"), ("language_foreign", "Language(Foreign)"),
-                                     ("survival", "survival"), ("lore", "Lore")):
+                                     ("lore", "Lore")):
                     with self.subTest(ruleset=ruleset, inv=inv_id, family=family):
                         with self.assertRaises(ValidationError) as e:
                             self.inv.set_skill(ALICE, inv_id, text, 50)
@@ -215,6 +215,18 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
             return spec_rows(conn)
 
 
+    def test_allocate_base_example_can_be_pasted_into_skill(self):
+        i = self.hero()
+
+        def allocate(name):
+            it = fake_interaction(ALICE)
+            self.arun(self.cog.allocate.callback(self.cog, it, name, None, 30, str(i)))
+            return it.response.calls[0]
+
+        reply = allocate("Firearms (NewGun)")[1][0]
+        example = reply[reply.index("Firearms (NewGun)"):].rstrip(".")
+        self.assertIn("view", allocate(example)[2])
+
     def test_interest_form_with_bad_points_writes_nothing(self):
         a = self.hero()
         _, view = self.step(a, "allocation", picking=True, query="survival")
@@ -279,8 +291,8 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
             it = fake_interaction(owner)
             it.namespace = SimpleNamespace(investigator=str(inv_id))
             self.arun(self.cog.skill.callback(self.cog, it, "Survival", 65, str(inv_id)))
-            self.assertIn("name the specialization", it.response.calls[0][2].get("content", "")
-                          or str(it.response.calls[0][1]))
+            with self.conn() as conn:
+                self.assertEqual(InvestigatorService(conn).get(owner, inv_id).skills["survival"], 65)
             it = fake_interaction(owner)
             self.arun(self.cog.skill.callback(self.cog, it, "Survival (Desert)", 65, str(inv_id)))
             with self.conn() as conn:

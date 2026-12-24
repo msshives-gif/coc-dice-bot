@@ -96,7 +96,7 @@ def register_check(bot) -> app_commands.Command:
         volley=render("fx18a_volley", "en"),
         shots="Several shots in one round with one weapon (a handgun's 1 (3), a shotgun's 1 or 2): how many",
         weapon="The weapon (asked otherwise): one of your sheet's weapons, or one from the full list",
-        also="Combined roll: a second skill or characteristic of yours the same one roll is compared with",
+        also=render("check_second_skill", "en"),
         need="Combined roll: both must succeed (default), or either is enough",
         dual="Pulp: one hand's attack with a weapon in each hand (a penalty die, wider fumbles; p. 71)",
     )

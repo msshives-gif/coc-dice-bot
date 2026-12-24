@@ -39,8 +39,8 @@ def archetype_points_screen(r: StepContext, check, apage: int = 0, alloc_page: i
     if arch is None:
         raise InvalidState(Msg("archetype_required"))
     listed = archetype_skill_keys(r.svc.conn, inv, named)
-    families = [k for k in listed if specs.is_family(k)]          # the "name one" entries: no points
-    keys = [k for k in listed if not specs.is_family(k)]
+    families = [k for k in listed if specs.is_family(k)]
+    keys = [k for k in listed if not specs.is_family(k)] + [k for k in families if not specs.needs_name(k)]
     pages = [keys[i:i + ALLOC_PAGE] for i in range(0, len(keys), ALLOC_PAGE)] or [[]]
     if focus in keys:
         apage = keys.index(focus) // ALLOC_PAGE
@@ -73,7 +73,7 @@ def archetype_points_screen(r: StepContext, check, apage: int = 0, alloc_page: i
                 value=limits.fit("\n".join(lines) or "—", limits.FIELD_VALUE), inline=False)
     if families:
         e.add_field(name=r.t("spec_btn_add")[:256],
-                    value=limits.fit("\n".join(r.t("spec_ap_entry", skill=f) for f in families), limits.FIELD_VALUE), inline=False)
+                    value=limits.fit("\n".join(r.t("spec_ap_entry" if specs.needs_name(f) else "survival_points", skill=f) for f in families), limits.FIELD_VALUE), inline=False)
     adds = [(f, r.lbl("spec_btn_add", 80) if len(families) == 1 else r.lbl("spec_btn_add_family", 80, skill=f))
             for f in families]
     return e, ArchetypePointsView(r.ctx, inv.id, pages[apage], apage, len(pages), r.names, values,

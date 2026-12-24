@@ -617,6 +617,7 @@ class SheetForm(announcer.Modal):
             description = "\n".join(filter(None, (notice, localize(hint, lang))))
             default = value.now if entry == "signed" else value.stored
             control = add_field(self, replace(field, caption=title, style=entry,
+                                placeholder=value.placeholder or field.placeholder,
                                 initial=initial if self.prefilled and not self.inputs else default,
                                 what_blank_does=description), lang)
             self.inputs.append((field, entry, control))

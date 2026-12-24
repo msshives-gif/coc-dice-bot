@@ -224,7 +224,9 @@ def read_fields(fields: Mapping[str, object]) -> SheetRead:
             if not name and v is None and not ticked:
                 continue
             parts_follow(fld, v)
-            r.lines.append(Line(part, group, name, v, ticked))
+            # A filled Survival row without a label is the fixed skill itself.
+            family = None if group == "survival" and not name else group
+            r.lines.append(Line(part, family, name, v, ticked))
 
     for i in range(1, sp.WEAPON_ROWS + 1):
         p = f"weapon_{i}"

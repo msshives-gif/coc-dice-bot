@@ -13,10 +13,16 @@ from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.characters.service import InvestigatorService
 from cocbot.db import repo_investigators as repo
 from engine.errors import InvalidState, NotFound, ValidationError
-from engine.text.i18n import Msg
+from engine.text.i18n import Msg, render
 from cocbot.pulp import data, rules as R
 from cocbot.pulp.hero_creation import HeroCreation
 from cocbot.specializations import prepare
+
+
+def text_choice_example(key: str, lang: str) -> str:
+    """One literal answer for a Lore or free-text input."""
+    code = {"lore": "section_choice_hint", "animal_companion": "animal_choice_example"}.get(key, "hc_text_ph")
+    return render(code, "zh" if lang == "zh" else "en")
 
 
 TALENT_KINDS = ("pulp", "insane")
@@ -168,13 +174,23 @@ class HeroTalents(HeroCreation):
             keys += [k for k in specs.held(self.conn, investigator_id) if specs.family_of(k) in families]
         return [k for k in dict.fromkeys(keys) if not specs.is_family(k)]
 
+    def choice_example(self, key: str, iid: int, lang: str = "en") -> str:
+        """One answer the player can paste, even on a bilingual sheet."""
+        from cocbot.db.repo_skill_defs import skill_names
+        lang = "zh" if lang == "zh" else "en"
+        options = self.choice_options(key, iid)
+        if options:
+            return skill_names(self.conn, lang)[options[0]]
+        return text_choice_example(key, lang)
+
     def validate_choice(self, inv, t, value):
         """Validate a catalogue choice for either a player edit or a Keeper award."""
         kind, text = t.choice["kind"], " ".join(str(value or "").split())
         if kind == "skill":
             options = self.choice_options(t.key, inv.id)
             if text not in options:
-                raise ValidationError(Msg("hc_choice_not_offered", talent=t.name))
+                raise ValidationError(Msg("hc_choice_not_offered", talent=t.name,
+                                          example=self.choice_example(t.key, inv.id)))
         elif kind == "lore":
             _, text, _ = prepare(self.conn, "lore", text)
         elif not text or len(text) > CHOICE_TEXT_MAX or "`" in text:

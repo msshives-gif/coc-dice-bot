@@ -18,7 +18,7 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from engine.text.i18n import Msg
 from cocbot.occupations.catalogue import NOT_SELECTABLE, Occupation, SlotDef
 from cocbot.pulp.rules import FAMILY_MEMBERS
-from cocbot.specializations import families_listed, family_of, is_family, suggestions
+from cocbot.specializations import example, families_listed, family_of, is_family, needs_name, suggestions
 
 SKILL_CREATION_MAX = 99
 CREDIT_RATING = "credit_rating"
@@ -150,7 +150,7 @@ def interest_budget(chars: Mapping[str, Optional[int]]) -> Budget:
 
 def named_slot(slot: SlotDef) -> bool:
     """A fixed slot whose skill is a family's own (Other Language, Pilot, Survival, Lore): the hero
-    names the specialization, so it is a choice with one pick (docs/PULP.md "Specializations")."""
+    can name a specialization, so it is a choice with one pick (docs/PULP.md "Specializations")."""
     return slot.kind == "fixed" and bool(slot.options) and is_family(slot.options[0])
 
 
@@ -185,8 +185,8 @@ def name_first(key: str, names: Optional[Mapping[str, str]] = None) -> Msg:
     suggestions where it has a list)."""
     sug = suggestions(key)
     if sug:
-        return Msg("spec_points_name", dict(names or {}), skill=key, examples=", ".join(sug))
-    return Msg("spec_points_name_free", dict(names or {}), skill=key)
+        return Msg("spec_points_name", dict(names or {}), skill=key, example=example(key), examples=", ".join(sug))
+    return Msg("spec_points_name_free", dict(names or {}), skill=key, example=example(key))
 
 
 def slot_options(slot: SlotDef, all_skills: Sequence[str],
@@ -221,7 +221,7 @@ def pick_positions(occ: Occupation) -> List[Tuple[int, int]]:
 
 def occupation_skills(occ: Occupation, picks: Mapping[Tuple[int, int], str]) -> List[str]:
     """Fixed skills, chosen skills (in slot order) and Credit Rating. A fixed slot naming a family's own
-    skill contributes the specialization picked for it, never the family's own skill."""
+    skill contributes the chosen skill, which may be plain Survival."""
     out: List[str] = []
     for i, s in enumerate(occ.slots):
         if not is_choice(s):
@@ -248,7 +248,7 @@ def validate_pick(occ: Occupation, picks: Mapping[Tuple[int, int], str], slot_in
     options = slot_options(slot, all_skills, families)
     if skill_key not in options and family_of(skill_key) not in options:    # a specialization of a listed family
         return Msg("pick_not_option")
-    if is_family(skill_key):                     # the pick stored is the specialization, never the family
+    if needs_name(skill_key):
         return Msg("spec_pick_name", skill=skill_key)
     taken = set(fixed_taken(occ)) | {k for pos, k in picks.items() if pos != (slot_index, pick_index)}
     if skill_key in taken:
@@ -442,7 +442,7 @@ def allocation_error(
     if skill_key == CTHULHU_MYTHOS and (new_occ or new_int) and not _mythos_points_ok(occ, picks, new_occ, new_int):
         most = mythos_allowance(occ, picks)
         return Msg("sw_o_mythos_over", n=new_occ, max=most) if most is not None and not new_int else Msg("mythos_no_raise")
-    if is_family(skill_key) and (new_occ or new_int):
+    if needs_name(skill_key) and (new_occ or new_int):
         return name_first(skill_key)
     if new_occ and skill_key not in occupation_skills(occ, picks):
         return Msg("occ_points_not_allowed")
@@ -556,7 +556,7 @@ def evaluate_batch(
                 continue
         if (new_o, new_i) == (old_o, old_i):
             continue
-        if is_family(key) and (new_o > old_o or new_i > old_i):   # lowering old points stays allowed
+        if needs_name(key) and (new_o > old_o or new_i > old_i):   # lowering old points stays allowed
             errors.append(name_first(key, names))
             continue
         base = bases.get(key)
@@ -672,7 +672,7 @@ def evaluate_archetype_batch(
                 continue
         if new == old:
             continue
-        if is_family(key) and new > old:
+        if needs_name(key) and new > old:
             errors.append(name_first(key, names))
             continue
         base = bases.get(key)

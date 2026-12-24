@@ -28,7 +28,7 @@ from cocbot.rolls.rules import LUCK_WINDOW_SECONDS, NO_IMPROVEMENT_SKILLS
 from cocbot.rolls.service import Roll, RollService, _utcnow
 from cocbot.characters.sheet_log import log_sheet_change
 from cocbot.characters.skill_bases import skill_bases
-from cocbot.specializations import (is_family, own_language_twins, own_twin_msg, drop_unused, OWN_LANGUAGE,
+from cocbot.specializations import (needs_name, own_language_twins, own_twin_msg, drop_unused, OWN_LANGUAGE,
                                     is_own_language_name)
 from engine.table import audience
 
@@ -80,7 +80,7 @@ def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str, *, ea
         return Msg("b3_tick_never", skill=key)
     if not skill_offered(conn, inv.ruleset, pending[0] if pending else key):
         return Msg("skill_not_in_ruleset", skill_display_names(conn, [key]), skill=key)
-    if is_family(key):
+    if needs_name(key):
         from cocbot.occupations.rules import name_first
         return name_first(key, skill_display_names(conn, [key]))
     if pending and pending[0] == "language_foreign" and specs.is_own_language_name(inv, pending[1]):

@@ -164,6 +164,104 @@ class ChoicesFormTests(unittest.TestCase):
         self.assertEqual(self.picks(inv.id), {(1, 0): "charm", (2, 0): "sword", (3, 0): "bow"})
         self.assertIn("All occupation skills chosen", kw["content"])
 
+    def test_edit_ambiguous_survival_presets(self):
+        from cocbot.occupations.service import CreationService
+        with self.svc() as conn:
+            svc = CreationService(conn)
+            i = svc.investigators.create(ALICE, "Sam").id
+            svc.investigators.set_characteristics(ALICE, i, FULL)
+            svc.set_occupation(ALICE, i, "cowboy")
+
+        def field():
+            _, view = self.step(i, "choices")
+            _, (modal,), _ = self.click(view.form_buttons[0].callback)
+            return modal, next(item for part, item in zip(modal.parts, modal.inputs) if part.family == "survival")
+
+        for name, key in (("Survival (Survival Desert)", "survival__survival_desert"),
+                          ("Survival (Desert)", "survival__desert"),
+                          ("Survival (Survival)", "survival__survival"), ("Survival", "survival__survival")):
+            modal, box = field()
+            set_input(box, name)
+            self.click(modal.on_submit)
+            self.assertEqual(self.picks(i)[5, 0], key)
+            modal, box = field()
+            if key.startswith("survival__survival"):
+                self.assertEqual(box.default, "Survival (Survival)" if name == "Survival" else name)
+            set_input(box, box.default)
+            self.click(modal.on_submit)
+            self.assertEqual(self.picks(i)[5, 0], key)
+
+    def test_hunter_plain_survival_is_optional_and_is_not_asked_twice(self):
+        from cocbot.occupations.service import CreationService
+        with self.svc() as conn:
+            svc = CreationService(conn)
+            i = svc.investigators.create(ALICE, "Pat").id
+            svc.investigators.set_characteristics(ALICE, i, FULL)
+            svc.set_occupation(ALICE, i, "hunter")
+
+        def send(again):
+            _, view = self.step(i, "choices")
+            _, (modal,), _ = self.click(view.form_buttons[0].callback)
+            for part, item in zip(modal.parts, modal.inputs):
+                if "survival" in part.options:
+                    item._value = "survival"
+                elif again and part.kind == "radio":
+                    item._value = part.options[0]
+            return self.click(modal.on_submit)[2]
+
+        first = send(False)
+        self.assertIn("optional", first["content"])
+        menu = first["view"].spec_select
+        menu._values = [next(o.value for o in menu.options if o.label == "Survival")]
+        self.click(menu.callback)
+        self.assertIn("survival", self.picks(i).values())
+        self.assertFalse(hasattr(send(True)["view"], "spec_select"))
+
+    def test_old_generic_pick_and_survival_default_do_not_count_as_progress(self):
+        from cocbot.occupations.service import CreationService
+        i = self.antiquarian()
+        with self.svc() as conn:
+            svc = CreationService(conn)
+            conn.execute("INSERT INTO investigator_occupation_picks VALUES (?,4,0,'language_foreign')", (i,))
+            conn.commit()
+            self.assertFalse(svc.has_occupation_progress(svc.investigators.get(ALICE, i)))
+            self.assertFalse(svc.has_occupation_progress(svc.set_occupation(ALICE, i, "cowboy")))
+
+    def test_fixed_survival_is_optional_and_changing_it_refunds_only_occupation_points(self):
+        from cocbot.occupations.service import CreationService
+        from cocbot.occupations.choices import load_points
+        with self.svc() as conn:
+            svc = CreationService(conn)
+            i = svc.investigators.create(ALICE, "Sam").id
+            svc.investigators.set_characteristics(ALICE, i, FULL)
+            svc.set_occupation(ALICE, i, "cowboy")
+            svc.allocate_batch(ALICE, i, {"survival": (20, 10)})
+
+        def choose(name):
+            _, view = self.step(i, "choices")
+            _, (modal,), _ = self.click(view.form_buttons[0].callback)
+            field = next(item for part, item in zip(modal.parts, modal.inputs) if part.family == "survival")
+            set_input(field, name)
+            return self.click(modal.on_submit)[2]["view"]
+
+        preview = choose("survival [Desert]")
+        self.assertEqual(self.picks(i)[5, 0], "survival")
+        self.click(preview.confirm_button.callback)
+        self.assertEqual(self.picks(i)[5, 0], "survival__desert")
+        with self.svc() as conn:
+            self.assertEqual(load_points(conn, i)["survival"], (0, 10))
+            CreationService(conn).allocate_batch(ALICE, i, {"survival__desert": (15, None)})
+        from apps.discord_bot.creation.choices_views import choice_slots
+        with self.svc() as conn:
+            svc = CreationService(conn)
+            group = choice_slots(svc.occupation_of(svc.investigators.get(ALICE, i))).index(5)
+        _, view = self.step(i, "choices", group=group)
+        menu = view.spec_select
+        menu._values = [next(o.value for o in menu.options if o.label == "Survival")]
+        preview = self.click(menu.callback)[2]["view"]
+        self.click(preview.save_button.callback)
+        self.assertEqual(self.picks(i)[5, 0], "survival")
+
     def test_soldier_weapon_specializations_share_a_group_but_take_points_separately(self):
         from cocbot.occupations.service import CreationService
         with self.svc() as conn:

@@ -123,9 +123,9 @@ def plan(r) -> Plan:
 def _saved_text(conn, key: str, lang: str) -> str:
     """What the text box of a name slot shows for the name saved: the stored label of a specialization, else the
     skill's name (a fixed skill the name led to)."""
-    row = conn.execute("SELECT spec_label FROM skill_defs WHERE key = ?", (key,)).fetchone()
+    row = conn.execute("SELECT spec_label, parent_key FROM skill_defs WHERE key = ?", (key,)).fetchone()
     if row is not None and row[0]:
-        return row[0]
+        return specs.editable_label(conn, row[1], row[0], lang)
     return skill_names(conn, "en" if lang == "both" else lang).get(key, key)
 
 
@@ -151,6 +151,8 @@ def _topics(r, part: Part) -> List[Dict[str, str]]:
 def part_label(r, part: Part) -> str:
     """The part's label: what the group is for and how many to choose, the first topic that fits."""
     if part.kind == "name":
+        if part.family == "survival":
+            return r.lbl("survival_slot", LABEL_MAX)
         return r.lbl("cf_label_name", LABEL_MAX, skill=part.family)
     code = "fx18u_weapon_label" if part.weapons else "cf_label_one" if part.count == 1 else "cf_label_n"
     for topic in _topics(r, part):
@@ -162,6 +164,8 @@ def part_label(r, part: Part) -> str:
 
 
 def part_description(r, part: Part) -> str:
+    if part.family == "survival":
+        return r.lbl("survival_choice_hint", DESC_MAX)
     if part.weapons:
         return r.lbl("fx18u_weapon_hint", DESC_MAX)
     code = {"radio": "cf_desc_one", "boxes": "cf_desc_n", "select": "cf_desc_select", "name": "cf_desc_name"}[part.kind]
@@ -171,13 +175,11 @@ def part_description(r, part: Part) -> str:
 
 
 def name_hint(r, family: str) -> str:
-    """Two or three of the names known for a family (the book's suggestions and the names given), as the text
-    box's placeholder."""
-    known = [text for text, _ in specs.name_options(r.svc.conn, family, r.inv.id)][:3]
-    if not known:
-        example = "spec_example_language" if family == "language_foreign" else f"b2_example_{family}"
-        return label(example, "en" if r.lang == "both" else r.lang, PLACEHOLDER_MAX)
-    return r.lbl("cf_ph_name", PLACEHOLDER_MAX, examples=", ".join(known))
+    """One usable name, including on a bilingual form."""
+    for text, _ in specs.name_options(r.svc.conn, family, r.inv.id):
+        return specs.editable_label(r.svc.conn, family, text, r.lang)
+    example = "spec_example_language" if family == "language_foreign" else f"b2_example_{family}"
+    return label(example, "en" if r.lang == "both" else r.lang, PLACEHOLDER_MAX)
 
 
 def _part_texts(r, p: Plan, saved: Dict[int, Tuple[str, ...]]) -> Dict[int, dict]:
@@ -189,8 +191,11 @@ def _part_texts(r, p: Plan, saved: Dict[int, Tuple[str, ...]]) -> Dict[int, dict
         skills = [k for k in part.options if not specs.is_family(k)]
         shown = dict(zip(skills, skill_total_labels([(r.names.get(k, k), *value(k)) for k in skills], r.lang,
                                                     OPTION_MAX)))      # two different skills never read the same
-        options = [(r.lbl("cf_opt_family", OPTION_MAX, skill=k), k) if specs.is_family(k) else (shown[k], k)
-                   for k in part.options]
+        for k in part.options:
+            if specs.is_family(k):
+                code = "survival_slot" if k == "survival" else "cf_opt_family"
+                shown[k] = r.lbl(code, OPTION_MAX, skill=k)
+        options = [(shown[k], k) for k in part.options]
         mine = saved.get(part.slot, ())
         out[part.slot] = {
             "label": part_label(r, part), "description": part_description(r, part), "options": options,
@@ -301,10 +306,10 @@ class ChoicesFormView(StepView):
         changed: Dict[int, Tuple[str, ...]] = {}
         naming: List[Tuple[Part, Tuple[str, ...], Tuple[str, ...]]] = []
         for slot, keys, _ in self.draft:
-            families = tuple(k for k in keys if specs.is_family(k))
+            families = tuple(k for k in keys if specs.is_family(k) and k not in self.saved_at_draw.get(slot, ()))
             part = next((p for p in self.plan.parts if p.slot == slot), None)
-            if families and part is not None:
-                naming.append((part, tuple(k for k in keys if not specs.is_family(k)), families))
+            if families and part is not None and part.kind != "name":
+                naming.append((part, tuple(k for k in keys if k not in families), families))
             elif keys != self.saved_at_draw.get(slot):
                 changed[slot] = keys
         await self.write(interaction, changed, self.named_specs, tuple(naming), self.refunds)
@@ -339,12 +344,11 @@ class ChoicesFormView(StepView):
                     text = (text or "").strip()
                     if not text:                 # blank: as it is (an app that sends no preset value clears nothing)
                         continue
-                    elif saved and specs.normal_form(text) == specs.normal_form(
-                            _saved_text(svc.conn, saved[0], self.ctx.lang)):
+                    elif saved and text == self.texts[part.slot]["saved_text"]:
                         resolved[part.slot] = saved
                     else:
                         try:
-                            key, label_text, _ = specs.prepare(svc.conn, part.family, text)
+                            key, label_text, _ = specs.prepare_input(svc.conn, part.family, text)
                         except CharacterError as e:
                             refused.append(self.r.t("cf_refused", text=text, skill=part.family,
                                                   why=replies.error_text(e, self.ctx.lang, self.ctx.db_path)))
@@ -355,9 +359,9 @@ class ChoicesFormView(StepView):
                     continue
                 if not keys:                     # nothing ticked: as it is (a group is cleared on its panel)
                     continue
-                families = tuple(k for k in keys if specs.is_family(k))
+                families = tuple(k for k in keys if specs.is_family(k) and k not in saved)
                 if families:                 # named on the naming screen after the rest is saved
-                    naming.append((part, tuple(k for k in keys if not specs.is_family(k)), families))
+                    naming.append((part, tuple(k for k in keys if k not in families), families))
                     continue
                 resolved[part.slot] = tuple(keys)
         if refused:
@@ -425,7 +429,7 @@ class ChoicesFormView(StepView):
                                                              for k in changed[slot]) or "—")] if changed else []
         if naming:                           # a family ticked in a list: its naming screen, the rest saved
             part, kept, families = naming[0]
-            said += [self.r.t("cf_needs_naming", skill=f) for _, _, fams in naming for f in fams]
+            said += [self.r.t("survival_slot" if f == "survival" else "cf_needs_naming", skill=f) for _, _, fams in naming for f in fams]
             saved = slot_picks(picks, part.slot)
             follow = tuple((p.group, k, f) for p, k, f in naming[1:])     # the other groups' families, named next
             await self.show(interaction, "choices", content="\n".join(said), rev=None, group=part.group,
@@ -457,7 +461,7 @@ class ChoicesModal(announcer.Modal):
             shown_part = parent.texts[part.slot]
             if part.kind == "name":
                 item = self.add_text(shown_part["label"], text or None, description=shown_part["description"],
-                                     max_length=specs.LABEL_MAX, placeholder=shown_part["placeholder"])
+                                     max_length=specs.NAME_INPUT_MAX, placeholder=shown_part["placeholder"])
             else:
                 opts = [(shown, k, k in keys) for shown, k in shown_part["options"]]
                 if part.kind == "radio":

@@ -33,6 +33,96 @@ def as_fields(conn, inv):
     return fields
 
 
+def legacy_readings():
+    """One shared database. Also runnable against a checkout from before flexible names."""
+    from contextlib import closing
+    from cocbot import specializations as specs
+    from cocbot.campaigns.keeper_sheet import _target
+    from cocbot.characters.check_target import resolve_check_target
+    from cocbot.db.repo_skill_defs import resolve_skill, search_skills
+    from cocbot.ui.skill_picker import build_search_index, search
+    from apps.discord_bot.creation.points_box import read_box
+    from tests.test_quick_fire_skills import QUICK
+
+    with closing(fresh_db()) as conn:
+        svc = InvestigatorService(conn)
+        hero = svc.create(ALICE, "Alma", "coc7e")
+        svc.set_characteristics(ALICE, hero.id, CHARS)
+        svc.set_skill(ALICE, hero.id, "Language (Own) (French)", 77)
+        for name in ("Language (Other French)", "Language (French)", "Custom skill (Language Own English)",
+                     "Science (Fiction)", "Science (Science Fiction)", "Art/Craft (Science Fiction)",
+                     "Survival (Desert)", "Survival (Survival Desert)", "Survival (Survival)"):
+            # French belongs to a second sheet, since it is Alma's own language.
+            if name == "Language (French)":
+                other = svc.create(ALICE, "Bea", "coc7e")
+                svc.set_skill(ALICE, other.id, name, 65)
+            elif name == "Science (Science Fiction)":
+                key = specs.ensure(conn, "science", "Science Fiction")
+                svc.set_skill(ALICE, hero.id, key, 32)
+            else:
+                svc.set_skill(ALICE, hero.id, name, 32)
+        hero = svc.finalize(ALICE, hero.id, confirm_unspent=True)
+        for n, (text, expected) in enumerate((
+                ("Language: Other French", "language_foreign__other_french"),
+                ("Language Own English", "custom_skill__language_own_english"),
+                ("Science Fiction", "science__fiction"),
+                ("Survival Desert", "survival__desert"),
+                ("Firearms (Firearms-Handgun)", "firearms__firearms_handgun"),
+                ("Language (Old ［Norse］)", "language_foreign__old_norse"),
+                ("Firearms (Handgun)", "handgun"))):
+            hero = svc.set_skill(ALICE, hero.id, text, 40 + n, base=12)
+            yield text, expected, {
+                "sheet": next(k for k, v in hero.skills.items() if v == 40 + n),
+                "lookup": resolve_skill(text, conn=conn).key,
+                "check": resolve_check_target(conn, ALICE, None, text, investigator=hero, pending=[]).key,
+                "points": next(iter(read_box(conn, hero, text + ": 15").entries)),
+                "keeper": _target(conn, text)[1],
+                "tick": set_tick(conn, ALICE, hero.id, text, True)[1],
+            }
+        for name, key in (("Science (Fiction)", "science__fiction"), ("Survival (Desert)", "survival__desert")):
+            index = build_search_index(conn)
+            yield name, key, {"search": search(index, list(index), name)[0],
+                              "autocomplete": search_skills(conn, name)[0][0]}
+        prepare = getattr(specs, "prepare_input", specs.prepare)
+        yield "Science Fiction", "science__science_fiction", {"family": prepare(conn, "science", "Science Fiction")[0]}
+        hero = svc.set_skill(ALICE, other.id, "Language (Own) (Old ［Norse］)", None)
+        yield "own", "Old ［Norse］", {"name": hero.own_language}
+
+        hero = svc.set_skill(ALICE, other.id, "Language (Own) (Danish)", None)
+        hero = svc.set_skill(ALICE, other.id, "Language (Own Danish)", 42)
+        target = resolve_check_target(conn, ALICE, None, "Language Own Danish", investigator=hero, pending=[])
+        yield "Language Own Danish", "language_foreign__own_danish", {"check": target.key}
+
+        # These are the literal labels on old exported lines, even if they resemble whole names.
+        for group, label, key in (("art_craft", "Science Fiction", "art_craft__science_fiction"),
+                                  ("survival", "Survival Desert", "survival__survival_desert"),
+                                  ("survival", "Survival", "survival__survival")):
+            fields = as_fields(conn, other)
+            part = "art_craft_1" if group == "art_craft" else group
+            fields["skill_" + part + "_name"] = label
+            fields["skill_" + part] = "53"
+            fields[sp.check_field(part)] = "/Yes"
+            copy = si.import_sheet(conn, ALICE, si.read_fields(fields)).investigator
+            yield label, key, {"import": next(k for k, v in copy.skills.items() if v == 53),
+                               "tick": si.record(copy)["ticks"][0]}
+
+        pulp = PulpService(conn)
+        iid = svc.create(ALICE, "Cam", "pulp", age=30).id
+        pulp.set_archetype(ALICE, iid, "adventurer", "DEX")
+        svc.set_characteristics(ALICE, iid, QUICK)
+        pulp.set_creation_talents(ALICE, iid, ["lore", "lucky"])
+        fields = as_fields(conn, svc.get(ALICE, iid))
+        fields["investigator_talents"] = "Lore: Lore Dream\nLucky"
+        copy = si.import_sheet(conn, ALICE, si.read_fields(fields)).investigator
+        yield "Lore", "Lore Dream", {"talent": next(t.note for t in copy.talents if t == "lore")}
+
+
+def test_legacy_readings():
+    for text, expected, readings in legacy_readings():
+        for reader, actual in readings.items():
+            assert actual == expected, (text, reader, actual, expected)
+
+
 class ImportTests(unittest.TestCase):
     def setUp(self):
         self.conn = fresh_db()
@@ -56,6 +146,19 @@ class ImportTests(unittest.TestCase):
         for key in ("library_use", "language_foreign__french"):
             set_tick(self.conn, ALICE, inv.id, key, True)
         return self.svc.get(ALICE, inv.id)
+
+    def test_survival_score_and_tick_without_a_label_belong_to_plain_survival(self):
+        inv = self.svc.create(ALICE, "Ada", "coc7e")
+        self.svc.set_characteristics(ALICE, inv.id, CHARS)
+        other = self.svc.create(ALICE, "Ben", "coc7e")
+        self.svc.set_skill(ALICE, other.id, "Survival (Survival)", 60)
+        inv = self.svc.set_skill(ALICE, inv.id, "Survival", 45)
+        fields = as_fields(self.conn, inv)
+        self.assertFalse(fields.get("skill_survival_name"))
+        fields[sp.check_field("survival")] = "/Yes"
+        copy = si.import_sheet(self.conn, ALICE, si.read_fields(fields)).investigator
+        self.assertEqual(copy.skills["survival"], 45)
+        self.assertIn("survival", si.record(copy)["ticks"])
 
     def test_a_filled_sheet_comes_back_as_the_same_investigator_and_what_matches_nothing_is_listed(self):
         inv = self.pulp_hero()

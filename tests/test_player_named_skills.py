@@ -1,5 +1,4 @@
-"""Skills the player names (docs/PULP.md "Specializations"). Two guards: a named Art/Craft is offered by an
-"any Art/Craft" occupation slot and rolls with /check; a custom skill named like an existing skill is that skill."""
+"""Skills named by the player in creation and play."""
 import unittest
 
 from tests.helpers import fresh_db
@@ -17,6 +16,30 @@ class NamedSkillTests(unittest.TestCase):
         self.addCleanup(self.conn.close)
         self.inv = InvestigatorService(self.conn)
         self.svc = CreationService(self.conn)
+
+    def test_family_box_keeps_saved_labels_before_removing_its_own_heading(self):
+        from cocbot import specializations as specs
+        for label in ("Science Radio ［X］", "Science ［Radio］", "Science - Ice", "Science Fiction"):
+            specs.ensure(self.conn, "science", label)
+        for typed, expected in (
+            ("science radio ［x］", "Science Radio ［X］"),
+            ("Science ［Radio］", "Science ［Radio］"),
+            ("Science - Ice", "Science - Ice"),
+            ("Science (Ice)", "Ice"),
+            ("Science (Science Fiction)", "Science Fiction"),
+            ("science: Radio", "Radio"),
+            ("SCIENCE - Radio", "Radio"),
+            ("Science [Radio]", "Radio"),
+            ("Science ［Ice］", "Ice"),
+            ("Science（Radio ［X］）", "Radio ［X］"),
+            ("Science 【Radio】", "Radio"),
+            ("Science Optics", "Science Optics"),
+            ("Science-Optics", "Science-Optics"),
+            ("Pilot - Radio", "Pilot - Radio"),
+            ("Radio ［X］", "Radio ［X］"),
+        ):
+            with self.subTest(typed=typed):
+                self.assertEqual(specs.prepare_input(self.conn, "science", typed)[1], expected)
 
     def test_named_art_craft_fills_an_any_art_craft_slot_and_rolls(self):
         from cocbot.characters.check_target import resolve_check_target

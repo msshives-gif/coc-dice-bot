@@ -48,6 +48,14 @@ and a ninth family, **Custom skill**, holds skills on no list (below). A special
 is a skill like any other once it is saved: occupation points, interest points, archetype points, the
 sheet, the creation panel and `/check` all treat it as one, and every player is offered the ones in use.
 
+- **Typing a name.** In a command or a sheet field, use the full name, such as
+  `Survival (Desert)`. A points line adds the amount, as in `Survival (Desert): 20`.
+  In Choices and the creation menus’ **Type another…** boxes, the heading already tells
+  you the family. Enter `Desert`, `Survival (Desert)`, `Survival: Desert` or `Survival - Desert`.
+  The heading ignores case and accepts round or square brackets, including full-width pairs.
+  A saved label wins first. Otherwise only the box’s own heading in those forms comes off.
+  For example, `Survival Desert` stays a two-word label. Leaving the preset alone keeps
+  the pick. The 24-character limit applies to the label alone.
 - **When one exists.** Choosing or typing a name on a naming screen saves nothing by itself. The
   specialization is created by the same save as the first thing that uses it: the occupation pick,
   the points, or a value set with `/character skill` or the sheet's **Skill** form. A form that is
@@ -135,7 +143,12 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   (Keeper Rulebook pp. 71-72); Survival: Desert, Sea, Arctic (p. 77); Lore: Dream, Necronomicon,
   UFO, Vampire, Werewolf, Yaddithian (pp. 68-69); Language: none, since the book names the
   language (pp. 66-67).
-- **The family's own skill never holds a trained value.** Language (Foreign), Pilot, Survival and
+- **Survival can be trained on its own.** This is a table choice for the bot. A fixed Survival
+  slot starts with plain Survival. Leave it alone or choose a specialization instead. In a
+  choice group or the interest picker, the menu offers both. Archetype and package points
+  can also go directly to Survival where it is listed. Plain Survival and each named skill
+  keep separate scores and improvement ticks. `/check Survival` uses the plain score.
+- **Other families require a name for training.** Language (Foreign), Pilot and
   Lore stay in the lists as the way to name one; occupation, interest and archetype points on them,
   and a value above the base set with `/character skill` or the sheet's **Skill** form (drafts and
   finished investigators alike), are refused with a message to name the specialization. Points or a
@@ -145,10 +158,9 @@ sheet, the creation panel and `/check` all treat it as one, and every player is 
   full ("Language (German)", "外语(German)"), so one learnt in play can be recorded, and its
   autocomplete offers the investigator's own. Left without a value it clears the skill back to its base
   (the receipt names it as it was stored).
-- **Occupations.** A fixed occupation skill that is a family (most often Language (Other)) is a
-  choice the hero makes on the Choices step: the specialization named is the occupation skill, and
-  the occupation cannot be finished until it is named. A family in a "choose" or "any" slot leads
-  to naming too; the pick stored is the specialization. One family may fill several slots with
+- **Occupations.** For a family that requires a name, a fixed occupation slot (most often
+  Language (Other)) requires a pick on the Choices step before Finish. The chosen specialization
+  takes the occupation points. A family in a "choose" or "any" slot also offers a menu. One family may fill several slots with
   different specializations. Changing the named one returns its occupation points, as any changed
   pick does: the screen shows the points to be returned before **Save choices** (see "Confirmations"
   below).

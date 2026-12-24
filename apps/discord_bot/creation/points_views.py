@@ -265,8 +265,7 @@ class PointsBoxModal(announcer.Modal):
         self.parent, self.pool = parent, pool
         tag_form(self, parent)
         field = "tr3_values" if pool == "quick" else "pts_box_label"
-        example = (None if pool == "quick" or (pool == "interest" and check.quick)
-                   else label("pts_box_ph", box_language(lang), 100))
+        example = label("points_quick_example" if pool == "quick" else "pts_box_ph", box_language(lang), 100)
         spec = FormField(pool, "", style="paragraph", initial=text, caption=label(field, lang, limits.FORM_LABEL),
                          maximum=BOX_MAX, placeholder=example or "")
         self.box = sheet_fields.add_field(self, spec, lang)
@@ -292,8 +291,11 @@ async def command_preview(interaction: discord.Interaction, ctx: Ctx, investigat
             inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
             key, pend, why = resolve_name(svc.conn, inv, unicodedata.normalize("NFKC", str(skill)).strip())
         if key is None:
-            unknown = why is None or getattr(why, "code", None) == "pts_r_unknown"
-            raise ValidationError(Msg("unknown_skill", text=repr(str(skill))) if unknown else why)
+            if getattr(why, "code", None) == "pts_r_unknown":
+                why = Msg("allocate_unknown_skill", text=repr(str(skill)))
+            elif getattr(why, "code", None) == "points_base_needed":
+                why = Msg("allocate_base_needed", name=why.params["name"])
+            raise ValidationError(why)
         reading = Reading({key: (occupation_points, interest_points)}, [pend] if pend else [])
         embed, view = preview_screen(ctx, investigator_id, BOTH, reading=reading, source="command")
     except CharacterError as e:
@@ -329,7 +331,7 @@ def overview_lines(r: StepContext, check, occ, full: bool) -> List[str]:
     occ_rows = occupation_rows(check)
     int_rows = [row for row in interest_rows(r, check) if not row.is_occupation_skill]
     shown = {row.key for row in occ_rows + int_rows}
-    others = sorted((row for row in check.rows if row.key not in shown and not specs.is_family(row.key)
+    others = sorted((row for row in check.rows if row.key not in shown and not specs.needs_name(row.key)
                      and (row.occupation_points or row.archetype_points or row.package_points)),
                     key=lambda row: r.names.get(row.key, row.key))
     lines = [r.t("pts_head_occ")] + [_row_line(r, row, bases, credit) for row in occ_rows]

@@ -311,7 +311,9 @@ def sheet_values(conn: sqlite3.Connection, inv: Investigator, ticked_keys: Seque
         parts = free.get(slot_group(key, rows[key][0]))
         if parts:
             part = parts.pop(0)
-            _put_skill(v, part, value_of(key), rows[key][1] or en.get(key, key))
+            # Only plain Survival leaves the label blank. "Survival" can itself be a saved label.
+            label = None if key == "survival" else rows[key][1] or en.get(key, key)
+            _put_skill(v, part, value_of(key), label)
             v.slots[key] = part
         else:
             leftover.append(key)

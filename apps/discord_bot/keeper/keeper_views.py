@@ -422,7 +422,7 @@ class ChangeModal(KeeperModal):
         super().__init__(ctx, render("sw_k_kc_modal", ctx.lang, name=name))
         self.campaign_id, self.investigator_id, self.name = campaign_id, investigator_id, name
         self.what = self.add_text(label("fx18z_modal", ctx.lang, 45), required=True, max_length=80,
-                                  placeholder=label("fx18z_example", ctx.lang, 100))
+                                  placeholder=label("fx18z_example", "zh" if ctx.lang == "zh" else "en", 100))
         self.value = self.add_text(label("fx18z_field", ctx.lang, 45), required=True, max_length=150,
                                    placeholder=label("keeper_change_value_example", ctx.lang, 100),
                                    description=label("hint_change_sheet_value", ctx.lang, 100))

@@ -120,7 +120,7 @@ def slot_extras(slot: SlotDef, lang: str) -> str:
 def _slot_text(slot: SlotDef, names: Mapping[str, str], lang: str) -> str:
     if named_slot(slot):                         # Other Language and the like: the hero names it
         name = _n(names, slot.options[0])
-        return render("spec_slot", lang, skill={"en": name, "zh": name})
+        return render("survival_slot" if slot.options[0] == "survival" else "spec_slot", lang, skill={"en": name, "zh": name})
     if slot.kind == "fixed":
         return _n(names, slot.options[0])
     if slot.kind == "any":
