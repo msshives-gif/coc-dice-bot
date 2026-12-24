@@ -190,6 +190,8 @@ class Card:
     actions: tuple[tuple[str, str], ...] = (("take", ""),)
     greyed: tuple[str, ...] = ()
     danger: tuple[str, ...] = ()
+    # Section Take may open a form instead. Its first field starts with this editable value.
+    form: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)

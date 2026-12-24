@@ -116,6 +116,12 @@
           "restricted": true,
           "requirement": "Ask the guild.",
           "subject": true
+        },
+        {
+          "name": "Cadence",
+          "restricted": true,
+          "requirement": "Match the reed.",
+          "subject": true
         }
       ]
     },
@@ -1309,5 +1315,1027 @@
       "condition": "Damp",
       "major_at": "Lantern"
     }
-  ]
+  ],
+  "talents": [
+    {
+      "name": "Knot Reader",
+      "summary": "In a gale.",
+      "hooks": [
+        {
+          "on": [
+            "Whistling"
+          ],
+          "text": "In a gale.",
+          "sl": "bonus:Sp",
+          "auto": false
+        }
+      ],
+      "effects": {
+        "reset": "session"
+      },
+      "id": "knot_reader",
+      "book": "core",
+      "page": 141,
+      "aliases": [
+        "Knotter"
+      ],
+      "requirements": [
+        "all",
+        [
+          "adv",
+          "Whistling",
+          3
+        ],
+        [
+          "any",
+          [
+            "adv",
+            "Kiting:Tails",
+            2
+          ],
+          [
+            "adv",
+            "Carving",
+            1
+          ]
+        ]
+      ],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "A",
+      "handling": "apply"
+    },
+    {
+      "name": "Bright Threads",
+      "summary": "Build a string of lights.",
+      "hooks": [],
+      "effects": {
+        "fate": 3
+      },
+      "id": "bright_threads",
+      "book": "core",
+      "page": 142,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "once",
+      "maximum": 1,
+      "source": "creation",
+      "excludes": "",
+      "category": "F",
+      "handling": "apply"
+    },
+    {
+      "name": "Deep Pockets",
+      "summary": "Store extra things.",
+      "hooks": [],
+      "effects": {
+        "carry": 4,
+        "augmetics": 3
+      },
+      "id": "deep_pockets",
+      "book": "core",
+      "page": 143,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "F",
+      "handling": "apply"
+    },
+    {
+      "name": "Canvas",
+      "summary": "Choose a weave.",
+      "hooks": [],
+      "effects": {},
+      "id": "canvas",
+      "book": "core",
+      "page": 144,
+      "aliases": [],
+      "requirements": [],
+      "option": "choice",
+      "repeat": "distinct",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "leave"
+    },
+    {
+      "name": "Harbour",
+      "summary": "Protect the wharf.",
+      "hooks": [],
+      "effects": {},
+      "id": "harbour",
+      "book": "core",
+      "page": 146,
+      "aliases": [],
+      "requirements": [
+        "has",
+        "canvas"
+      ],
+      "option": "",
+      "repeat": "ladder",
+      "maximum": 2,
+      "source": "",
+      "excludes": "",
+      "category": "D",
+      "handling": "leave"
+    },
+    {
+      "name": "Reed Gate",
+      "summary": "Choose a guild and its tune.",
+      "hooks": [],
+      "effects": {},
+      "id": "reed_gate",
+      "book": "core",
+      "page": 148,
+      "aliases": [],
+      "requirements": [],
+      "option": "choice_subject",
+      "repeat": "distinct",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "E",
+      "handling": "apply"
+    },
+    {
+      "name": "Pollen",
+      "summary": "Count a breeze.",
+      "hooks": [],
+      "effects": {
+        "reset": "round"
+      },
+      "id": "pollen",
+      "book": "core",
+      "page": 149,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "stack",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "C",
+      "handling": "apply"
+    },
+    {
+      "name": "Sun Sail",
+      "summary": "Block moonlight.",
+      "hooks": [],
+      "effects": {
+        "access": [
+            "Piping:Cadence"
+        ],
+        "threshold": 5,
+        "powers": 3
+      },
+      "id": "sun_sail",
+      "book": "core",
+      "page": 150,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "canvas",
+      "category": "E",
+      "handling": "apply"
+    },
+    {
+      "name": "Tide Chart",
+      "summary": "Draw one chart.",
+      "hooks": [],
+      "effects": {
+        "draw": 1
+      },
+      "id": "tide_chart",
+      "book": "core",
+      "page": 151,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "F",
+      "handling": "apply"
+    },
+    {
+      "name": "Pebble",
+      "summary": "Draw a pair.",
+      "hooks": [],
+      "effects": {
+        "mutate": true
+      },
+      "id": "pebble",
+      "book": "core",
+      "page": 152,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "F",
+      "handling": "apply"
+    },
+    {
+      "name": "Lantern Keeper",
+      "summary": "At night.",
+      "hooks": [
+        {
+          "on": [
+            "Kiting"
+          ],
+          "text": "At night.",
+          "sl": 6,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "lantern_keeper",
+      "book": "core",
+      "page": 153,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "permission",
+      "excludes": "",
+      "category": "A",
+      "handling": "remind"
+    },
+    {
+      "name": "Bell Choir",
+      "summary": "All chimes.",
+      "hooks": [
+        {
+          "on": [
+            "Chiming"
+          ],
+          "text": "All chimes.",
+          "sl": 3,
+          "auto": true
+        }
+      ],
+      "effects": {},
+      "id": "bell_choir",
+      "book": "core",
+      "page": 154,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "A",
+      "handling": "remind"
+    },
+    {
+      "name": "Lacquer",
+      "summary": "Smooth the edges.",
+      "hooks": [],
+      "effects": {
+        "melee_location": true,
+        "spread": [
+          "Hush",
+          "Splash"
+        ],
+        "rend": [
+          "Hush",
+          "Fizz",
+          3
+        ]
+      },
+      "id": "lacquer",
+      "book": "core",
+      "page": 155,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "D",
+      "handling": "apply"
+    },
+    {
+      "name": "Blue String",
+      "summary": "Choose a guild.",
+      "hooks": [],
+      "effects": {
+        "influence": 4,
+        "corruption": 5
+      },
+      "id": "blue_string",
+      "book": "core",
+      "page": 156,
+      "aliases": [],
+      "requirements": [],
+      "option": "lineage",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "F",
+      "handling": "apply"
+    },
+    {
+      "name": "Flying Colours",
+      "summary": "Use your training.",
+      "hooks": [
+        {
+          "on": [
+            "Kiting"
+          ],
+          "text": "Use your training.",
+          "sl": "adv:Whistling",
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "flying_colours",
+      "book": "core",
+      "page": 157,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "A",
+      "handling": "remind"
+    },
+    {
+      "name": "Woven Path",
+      "summary": "Choose a route.",
+      "hooks": [],
+      "effects": {
+        "cap": "Sp"
+      },
+      "id": "woven_path",
+      "book": "core",
+      "page": 158,
+      "aliases": [],
+      "requirements": [],
+      "option": "subject",
+      "repeat": "distinct",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "leave"
+    },
+    {
+      "name": "Sunrise",
+      "summary": "Upgrade a kite.",
+      "hooks": [],
+      "effects": {},
+      "id": "sunrise",
+      "book": "core",
+      "page": 159,
+      "aliases": [],
+      "requirements": [],
+      "option": "choice",
+      "repeat": "base",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "C",
+      "handling": "leave"
+    },
+    {
+      "name": "Hem 1",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_1",
+      "book": "core",
+      "page": 160,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 2",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_2",
+      "book": "core",
+      "page": 161,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 3",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_3",
+      "book": "core",
+      "page": 162,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 4",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_4",
+      "book": "core",
+      "page": 163,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 5",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_5",
+      "book": "core",
+      "page": 164,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 6",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_6",
+      "book": "core",
+      "page": 165,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 7",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_7",
+      "book": "core",
+      "page": 166,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 8",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_8",
+      "book": "core",
+      "page": 167,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 9",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_9",
+      "book": "core",
+      "page": 168,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 10",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_10",
+      "book": "core",
+      "page": 169,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 11",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_11",
+      "book": "core",
+      "page": 170,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 12",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_12",
+      "book": "core",
+      "page": 171,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 13",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_13",
+      "book": "core",
+      "page": 172,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 14",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_14",
+      "book": "core",
+      "page": 173,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 15",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_15",
+      "book": "core",
+      "page": 174,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 16",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_16",
+      "book": "core",
+      "page": 175,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 17",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_17",
+      "book": "core",
+      "page": 176,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    },
+    {
+      "name": "Hem 18",
+      "summary": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+      "hooks": [
+        {
+          "on": [
+            "Carving"
+          ],
+          "text": "Check the workshop light and the grain of the carving before fitting the inlay to your project.",
+          "sl": 0,
+          "auto": false
+        }
+      ],
+      "effects": {},
+      "id": "hem_18",
+      "book": "core",
+      "page": 177,
+      "aliases": [],
+      "requirements": [],
+      "option": "",
+      "repeat": "ask",
+      "maximum": 0,
+      "source": "",
+      "excludes": "",
+      "category": "B",
+      "handling": "remind"
+    }
+  ],
+  "talent_options": [
+    {
+      "talent": "canvas",
+      "name": "Blue Weft",
+      "summary": "In rain.",
+      "hooks": [
+        {
+          "on": [
+            "Kiting"
+          ],
+          "text": "In rain.",
+          "sl": 3,
+          "auto": false
+        }
+      ],
+      "effects": {}
+    },
+    {
+      "talent": "canvas",
+      "name": "Ochre Weft",
+      "summary": "At sunset.",
+      "hooks": [
+        {
+          "on": [
+            "Chiming"
+          ],
+          "text": "At sunset.",
+          "sl": 4,
+          "auto": false
+        }
+      ],
+      "effects": {}
+    },
+    {
+      "talent": "reed_gate",
+      "name": "Golden Reed",
+      "summary": "Use this tune.",
+      "hooks": [],
+      "effects": {
+        "access": [
+          "Piping:Cadence:$"
+        ]
+      }
+    },
+    {
+      "talent": "sunrise",
+      "name": "Dew",
+      "summary": "Dawn.",
+      "hooks": [
+        {
+          "on": [
+            "attack"
+          ],
+          "text": "Dawn.",
+          "sl": 3,
+          "auto": false
+        }
+      ],
+      "effects": {}
+    },
+    {
+      "talent": "sunrise",
+      "name": "Frost",
+      "summary": "Winter.",
+      "hooks": [
+        {
+          "on": [
+            "defence"
+          ],
+          "text": "Winter.",
+          "sl": 5,
+          "auto": false
+        }
+      ],
+      "effects": {}
+    }
+  ],
+  "talent_ladders": [
+    {
+      "talent": "harbour",
+      "step": 2,
+      "requirements": [],
+      "name": "2",
+      "summary": "Steady on the wharf.",
+      "hooks": [
+        {
+          "on": [
+            "aim"
+          ],
+          "text": "Steady on the wharf.",
+          "sl": 5,
+          "auto": true
+        }
+      ],
+      "effects": {}
+    }
+  ],
+  "random_talents": [
+    {
+      "max": 37,
+      "choices": [
+        "canvas"
+      ]
+    },
+    {
+      "max": 83,
+      "choices": [
+        "deep_pockets"
+      ]
+    },
+    {
+      "max": 100,
+      "choices": [
+        "bright_threads"
+      ]
+    }
+  ],
+  "talent_mutations": [
+    {
+      "max": 71,
+      "positive": "Grass",
+      "negative": "Fog"
+    },
+    {
+      "max": 100,
+      "positive": "Wave",
+      "negative": "Dust"
+    }
+  ],
+  "talent_aliases": {
+    "Chiming:Chimes": "Chiming:Lilt"
+  }
 }

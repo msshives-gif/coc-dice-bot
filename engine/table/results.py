@@ -398,7 +398,8 @@ def unavailable_named(declined, key):
 
 def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int, channel: str,
                *, expired: set[str] | None = None, declined: list[Offer] | None = None,
-               withheld: set[str] | None = None, resolving: bool = False) -> tuple[Offer, ...]:
+               withheld: set[str] | None = None, owner_only: set[str] | None = None,
+               resolving: bool = False) -> tuple[Offer, ...]:
     """Only the locked resolution of a press can skip the drawing gate. It still checks the audience."""
     with _snapshot(tx):
         state = position(tx, about, now)
@@ -440,6 +441,10 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
                                    and visible(state.histories, viewer.user, place)):
                     if withheld is not None and offer.may == audience.NAMED:
                         withheld.add(offer.key)
+                    if (owner_only is not None and place == "channel" and offer.may == audience.OWNER
+                            and subject.owner and subject.owner != viewer.user and subject.channel == channel
+                            and not subject.private):
+                        owner_only.add(offer.key)
                     continue
             elif ((offer.key != "answer" and not offer.key.startswith(KIND)) or offer.may != "anyone"
                   or (offer.key == UNANSWERED) != (match.state == "expired")

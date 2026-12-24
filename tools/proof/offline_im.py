@@ -170,11 +170,11 @@ def seed(db):
 
 
 FIRST = 1001     # the lowest stored number of an allocated table; below it a number names no row in any renumbering
-RANGE = 600      # each allocated table numbers its rows from its own four-digit start
+RANGE = 500      # each allocated table numbers its rows from its own four-digit start
 
 
 def number_ranges(db):
-    """Every allocated table starts at 1001 + 600 per table, so a shown number names one table's row only and
+    """Every allocated table starts at 1001 + 500 per table, so a shown number names one table's row only and
     no stored number is short enough to be mistaken for a count. renumber.py moves the starts, keeping the widths."""
     tables = [name for name, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name")
               if "AUTOINCREMENT" in (sql or "").upper()]

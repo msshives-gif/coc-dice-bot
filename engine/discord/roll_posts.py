@@ -131,6 +131,33 @@ def invitation(match, viewer, own, public, tx):
             or (match.state == "expired" and (public or match.starter == viewer.user)))
 
 
+def _windows(buttons, notes, room, lang):
+    """Pack a linked explanation and its button together. Repeat common controls when they fit."""
+    linked = {b.link: b for b in buttons if getattr(b, "link", None)}
+    common = tuple(b for b in buttons if not getattr(b, "link", None))
+    pairs = []
+    for note in notes:
+        item = linked.get(note[:2]) if isinstance(note, tuple) else None
+        text = localize(note[2] if isinstance(note, tuple) else note, lang)
+        if item and item.disabled:
+            text += " · " + item.reason
+        pairs.append((text, item))
+    size = limits.CONTROLS
+    if len(buttons) <= size and sum(len(line) + 1 for line, _ in pairs) <= room:
+        return [(buttons, [line for line, _ in pairs])]
+    size -= 2
+    pages = []
+    if len(common) >= size and pairs or len(common) > size:
+        pages.extend((group, ()) for group in limits.pages(common, size))
+        common = ()
+        if not pairs:
+            return pages
+    for group in limits.pages(pairs, max(1, size - len(common)), measure=lambda p: len(p[0]) + 1, limit=room):
+        items = common + tuple(item for _, item in group if item is not None)
+        pages.append((items, [line for line, _ in group]))
+    return pages
+
+
 class Posts:
     def __init__(self, it, press):
         self.it = it
@@ -140,10 +167,12 @@ class Posts:
         self.lang = replies.language(self.path, it)
         self.press = press
 
-    def _choices(self, tx, buttons, about, viewer, place, now, *, group="own", named_only=False):
+    def _choices(self, tx, buttons, about, viewer, place, now, *, group="own", named_only=False, links=()):
         warning = ""
         try:
-            offers = results.offers_for(tx, about, viewer, place, now, self.channel)
+            declined = []
+            offers = results.offers_for(tx, about, viewer, place, now, self.channel, declined=declined)
+            offers += tuple(o for o in declined if (about.id, o.key) in links)
         except results.DuplicateOfferKey as exc:
             log.exception("Invalid buttons for request %s", self.it.id)
             offers = exc.available
@@ -155,26 +184,33 @@ class Posts:
             # Another person's controls (a contest's answers, a named follow-up) keep rows apart from the roller's.
             item.group = "answer" if offer.may == "named" else group
             item.record = offer.sheet if offer.may == "named" else viewer.character
+            if (about.id, offer.key) in links:
+                item.link = (about.id, offer.key)
+                if offer.unavailable is not None:
+                    item.disabled = True
+                    item.reason = interactions.reason(offer.unavailable, self.lang, roll=True)
             buttons.append(item)
         return warning
 
-    def _paged(self, view, buttons, number, place, page):
+    def _paged(self, view, buttons, number, place, page, notes, room):
         """The buttons, a page at a time when one message cannot hold them all, with arrows between pages."""
         # A label is a name, not a list; two different choices never read the same once fitted.
         for item, text in zip(buttons, limits.distinct([b.label for b in buttons], limits.BUTTON_LABEL, separators=())):
             item.label = text
-        windows = (limits.pages(buttons, limits.CONTROLS) if len(buttons) <= limits.CONTROLS
-                   else limits.pages(buttons, limits.CONTROLS - 2))
-        page = min(page, len(windows) - 1)
-        free = _rows(windows[page], arrows=len(windows) > 1)
-        for item in windows[page]:
+        windows = _windows(buttons, notes, room, self.lang)
+        count = len(windows)
+        page = min(page, count - 1)
+        items, shown = windows[page]
+        free = _rows(items, arrows=count > 1)
+        for item in items:
             view.add_item(item)
         for key, to in (("sheets_previous", page - 1), ("sheets_next", page + 1)):
-            if 0 <= to < len(windows):
+            if 0 <= to < count:
                 custom = f"{TURN}{'p' if place == 'private' else 'c'}:{number}:{to}"
                 item = discord.ui.Button(label=render(key, self.lang), custom_id=custom, row=free)
                 item.callback = partial(self.press, custom=custom)
                 view.add_item(item)
+        return shown
 
     def draw(self, number, *, public=False, follow=False, page=0):
         """Both numbers resolve to the same comparison. Only the viewer's side gets full detail."""
@@ -214,7 +250,8 @@ class Posts:
             if replacement:
                 warnings.append(render("jr_replaced", self.lang, id=replacement[0]))
             elif side:
-                warnings.append(self._choices(tx, buttons, About("test", side.id), viewer, place, now))
+                links = {n[:2] for n in card.notes if isinstance(n, tuple)}
+                warnings.append(self._choices(tx, buttons, About("test", side.id), viewer, place, now, links=links))
             # An open contest's answers for those who are not a side; once a contest that names its answerer has
             # expired, its settling for the starter alone (and on the public post, where anyone sees what it offers).
             named = match is not None and match.may != audience.OTHERS
@@ -248,9 +285,11 @@ class Posts:
                                          (getattr(item, "record", None),)).fetchone()
                         if row:
                             item.label = f"{limits.fit(row[0], 16)} · {item.label}"
-            self._paged(view, buttons, number, place, page)
-            # The game's line and the first warning, as one message holds them.
-            content = limits.fit("\n".join(filter(None, (line, next(filter(None, warnings), None)))), limits.MESSAGE)
+            # Reserve space for a private notice. The card stays visible on every page.
+            fixed = "\n".join(filter(None, (line, next(filter(None, warnings), None))))
+            room = max(1, limits.MESSAGE - len(fixed) - 250)
+            shown = self._paged(view, buttons, number, place, page, card.notes, room)
+            content = limits.fit("\n".join(filter(None, (fixed, *shown))), limits.MESSAGE)
             return dict(content=content or None, embed=embed,
                         view=view if view.children else None, allowed_mentions=discord.AllowedMentions.none())
 

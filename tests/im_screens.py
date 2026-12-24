@@ -21,8 +21,8 @@ from imbot import game
 from tools.offline import isolate
 
 
-def populate(path):
-    raw = json.loads(Path(__file__).with_name("im_fixture.json").read_text(encoding="utf8"))
+def populate(path, fixture=Path(__file__).with_name("im_fixture.json")):
+    raw = json.loads(fixture.read_text(encoding="utf8"))
     for i in range(14):
         raw["skills"].append(dict(raw["skills"][0], name=f"Craft {i}", specialisations=[]))
     for i in range(75):
@@ -56,7 +56,8 @@ if mode != "missing":
 if mode in ("broken", "reserved"):
     data.write_text("{}", encoding="utf8")
 elif mode != "content":
-    populate(data)
+    # A mixed-version replay switches the content and the code together on restart.
+    populate(data, tree / "tests/im_fixture.json")
 if mode == "reserved":
     os.environ["COC_DB_PATH"] = str(data)
 if mode not in ("screens", "wounds", "treatment", "gear", "attacks"):
@@ -312,7 +313,7 @@ ANSWER = "Answer an opposed roll"
 async def offers(bot, msg):
     old = key(msg.data, ADD)
     bot = await restart(bot)
-    for kw, reason in ((dict(user=B), "available to you"), (dict(channel=923), "another channel")):
+    for kw, reason in ((dict(user=B), "character’s player"), (dict(channel=923), "another channel")):
         assert reason in reply(await click(bot, old, **kw))["body"]
     await click(bot, key(msg.data, "Keep original dice"))
     assert "kept original" in body(msg.data)

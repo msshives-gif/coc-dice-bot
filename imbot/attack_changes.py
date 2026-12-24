@@ -55,8 +55,7 @@ def _kind(row):
 
 
 def _group(row):
-    kind = _kind(row)
-    group = kind["group"] if kind else ("ranged" if row["magazine"] is not None or row["range"] else "melee")
+    group = gear.weapon_group(row, gear_sheet.armoury())
     return "melee" if group == "melee" else "ranged"  # an explosive is thrown or launched: ranged (p. 134)
 
 
@@ -194,7 +193,8 @@ def prepare(call, options):
         if not payload or not row["magazine"] or not gear.launches(launcher, payload, data):
             return _refuse("attack_payload")
     stats = gear_sheet.scores(tx, character)
-    profile = gear.profile(row, stats, data)
+    benefits = gear_sheet.benefits(tx, character)
+    profile = gear.profile(row, stats, data, benefits)
     if profile.blank:  # its Damage needs a score the sheet lacks: not a weapon that deals none
         return _refuse("attack_weapon_blank", which=escape_markdown(content().characteristics.get(
             profile.blank, profile.blank)))
@@ -238,11 +238,17 @@ def prepare(call, options):
     if uses and (loaded or 0) < uses:
         return _refuse("attack_rounds", have=loaded or 0, need=uses)  # p. 125, p. 209
     strength = stats.get(content().wound_scores["strength"])
+    # pp. 104–106. Change only the specified source, before cancelling or reversing dice.
+    def has(key):
+        return any(effect.get(key) for effect in benefits)
     lacking = attacks.disadvantages(
         group, beyond=attacks.beyond(data["ranges"], weapon["range"], distance, flags["aim"]),
-        immediate=distance == data["ranges"][0], close=_has(traits, "close"), target_location=bool(location),
+        immediate=distance == data["ranges"][0], close=_has(traits, "close") or has("ignore_immediate"),
+        target_location=bool(location) and not (group == "melee" and has("melee_location")),
         aimed=flags["aim"], heavy=_rating(traits, "heavy"), strength_bonus=bonus(strength))
     favour = (flags["charge"] and group == "melee") + (volley == "advantage") + flags["unaware"]
+    if group == "ranged" and flags["aim"] and location and has("aim_location"):
+        favour += 1
     situation = dict(distance=distance, cover=cover, location=location, volley=volley, **flags)
     automatic = weapon["sl"] + flags["burst"]  # kept apart from an SL typed by hand
     weapon.update(uses=uses, volley=rapid if volley == "advantage" else 0,
@@ -348,7 +354,7 @@ def _answer_inputs(call, attack, kind):
     found_row = weapon_rows(tx, target).get(row)
     if found_row is None or not found_row["quantity"]:
         return None, 0, 0, None, None
-    profile = gear.profile(found_row, stats, gear_sheet.armoury())
+    profile = gear.profile(found_row, stats, gear_sheet.armoury(), gear_sheet.benefits(tx, target))
     if profile.blank:
         why = _refuse("attack_weapon_blank", which=escape_markdown(content().characteristics.get(
             profile.blank, profile.blank)))
@@ -363,7 +369,7 @@ def _answer_inputs(call, attack, kind):
 
 def answer_with(call, contest, kind, write_test):
     """The target answers (or the attacker records "no answer" once time is up): the answering side alone; its
-    result is then pending (imbot/attack_apply.py). ``write_test(call, subject, advantage, disadvantage, sl, extra)``
+    result is then pending (imbot/attack_apply.py). ``write_test(call, subject, advantage, disadvantage, sl, extra, incoming)``
     writes a test as imbot/rolls.py does."""
     attack = attack_records.of_contest(call.tx, contest)
     if attack is None:
@@ -404,7 +410,8 @@ def answer_with(call, contest, kind, write_test):
             automatic = weapon["sl"] if weapon else 0
             answer.update(weapon=weapon, shield=dict(zip(("row", "name", "rating"), shield)) if shield else None,
                           auto_sl=automatic)
-            test = write_test(call, subject, favour, lacking, automatic, dict(answer=answer))
+            test = write_test(call, subject, favour, lacking, automatic, dict(answer=answer),
+                              attack.record["weapon"]["group"])
     call.journal.answer_contest(contest, test)
     return Outcome("done")
 

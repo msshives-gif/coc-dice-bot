@@ -10,7 +10,7 @@ from engine.text.i18n import render
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
-from imbot import attack_records, attack_text, combatants
+from imbot import attack_records, attack_text, combatants, talents
 from imbot.changes import payment_text
 from imbot.content import content
 from imbot.rules import ORIGINAL, VERSION, Inputs, adjustments, compare, evaluate, may_replace_choice, percentile
@@ -29,10 +29,12 @@ class State:
     automatic: int = 0  # SL an attack or answer gets by itself; a reroll keeps it (imbot/rolls.py::_automatic)
 
     location: str = ""
+    notes: tuple = ()
+    added: int = 0
 
     def reading(self):
         value = evaluate(self.inputs, self.thrown, chosen=self.choice, kept=self.kept,
-                        typed=self.typed, bought=self.bought, profile=self.profile)
+                        typed=self.typed + self.added, bought=self.bought, profile=self.profile)
         return replace(value, location=self.location) if self.location else value
 
     def apply(self, entry):
@@ -41,6 +43,8 @@ class State:
                 self.location = entry.record["location"]
             elif entry.record == {"buy": 1}:
                 self.bought += 1
+            elif set(entry.record) == {"talent"} and type(entry.record["talent"]) is int:
+                self.added += self.notes[entry.record["talent"]]["sl"]
             elif set(entry.record) == {"typed"} and type(entry.record["typed"]) is int:
                 self.typed = entry.record["typed"]
             else:
@@ -81,7 +85,7 @@ def reconstruct(test, history=None):
         first = test.history[0].record
         inputs = Inputs(**first["inputs"])
         if (test.rules_version != VERSION or type(first["typed"]) is not int
-                or set(first) - {"inputs", "typed", "profile", "character", "session_event", "attack", "answer"}
+                or set(first) - {"inputs", "typed", "profile", "character", "session_event", "attack", "answer", "talents"}
                 or set(first["inputs"]) != {f.name for f in fields(Inputs)}
                 or not isinstance(inputs.difficulty_name, str)
                 or any(type(v) is not int for v in (inputs.value, inputs.difficulty, inputs.modifier,
@@ -101,7 +105,8 @@ def reconstruct(test, history=None):
         automatic = side.get("auto_sl", 0) if isinstance(side, dict) else 0
         if type(automatic) is not int:
             raise Unreadable(test.id)
-        state = State(inputs, first["typed"], profile, automatic=automatic)
+        notes = tuple(first.get("talents", ()))
+        state = State(inputs, first["typed"], profile, automatic=automatic + talents.automatic(notes), notes=notes)
         for version, entry in enumerate(test.history, 1):
             if (entry.version != version or (version == 1 and entry.source not in ("thrown", "chosen"))
                     or (version > 1 and entry.source in ("thrown", "chosen")
@@ -174,13 +179,17 @@ def _side(tx, test, result, full, viewer, place):
             lines.append(attack_text.answer_line(test, visible=False))
         lines.extend((_reading(d), f"**{d.final} SL · {render('card_pass' if d.final.passed else 'card_fail')}**"))
         return lines
+    total = render("roll_result", base=str(d.base), typed=d.typed, bought=d.bought,
+                   final=str(d.final), word=result.word)
+    if test.history[0].record.get("talents"):
+        state = reconstruct(test)
+        total = render("talent_result", base=str(d.base), typed=state.typed - state.automatic,
+                       auto=state.automatic, applied=state.added, bought=d.bought, final=str(d.final), word=result.word)
     lines = [render("roll_title" if owner else "roll_title_bare", id=test.id, roller=test.roller, character=owner,
                     name=escape_markdown(test.label), value=i.value),
              render("roll_target", target=d.target, value=i.value, difficulty=i.difficulty_name,
                     mod=i.difficulty, other=i.modifier, a=i.advantage, b=i.disadvantage, spare=d.spare*10),
-             _reading(d),
-             render("roll_result", base=str(d.base), typed=d.typed, bought=d.bought,
-                    final=str(d.final), word=result.word)]
+             _reading(d), total]
     if d.band and (d.base.passed != (d.number <= d.target) or
                    d.final != adjustments(d.base, d.number, d.typed, d.bought, d.profile | {"R1": False})):
         prefix = "automatic_" if d.profile["R1"] else "initial_"
@@ -280,6 +289,7 @@ def show_result(tx, position, viewer, place, size):
     if not position.reads:
         return _unknown(tx, histories, viewer, place, size)
     sides = match.sides if match else (position.result,)
+    notes = []
     if size == "line":
         test = position.test or histories[0]
         side = next(s for s in sides if s and s.test == test.id)
@@ -290,11 +300,14 @@ def show_result(tx, position, viewer, place, size):
         for test, side in zip(histories, sides):
             full = size == "full" and place == "private" and viewer.user == test.roller
             lines.extend(_side(tx, test, side, full, viewer, place))
+            if combatants.may_see_numbers(tx, test.character, viewer, place):
+                notes.extend(talents.reminders(test))
         attack = attack_records.of_test(tx, histories[0].id)
         if attack is not None:
             reading, answer = attack_records.readings(position)
             return Display(render("im_title"), 0x936C32, tuple(lines), (), _footer(histories), attack_text.sections(
-                tx, attack, histories[0], reading, answer, match, viewer, post=position.post, place=place))
+                tx, attack, histories[0], reading, answer, match, viewer, post=position.post, place=place),
+                notes=tuple(notes))
         if match:
             if match.state == "open":
                 lines.append(render("contest_open", id=match.contest, until=match.until))
@@ -309,4 +322,4 @@ def show_result(tx, position, viewer, place, size):
             elif match.winner:
                 lines.append(render("contest_winner", id=histories[int(match.winner == "second")].id,
                                     why=render("contest_"+match.by), margin=match.margin))
-    return Display(render("im_title"), 0x936C32, tuple(lines), (), _footer(histories))
+    return Display(render("im_title"), 0x936C32, tuple(lines), (), _footer(histories), notes=tuple(notes))

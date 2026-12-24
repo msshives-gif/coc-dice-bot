@@ -1,0 +1,237 @@
+"""Talent writes under the journal lock, including the effects of taking and losing a row."""
+import re
+
+from engine.table.journal import Line
+from engine.table.records import Need, Outcome
+from engine.text.i18n import Msg, render
+from engine.text.post_text import escape_markdown
+from imbot import combatants, gear_changes, payments, talents
+from imbot.content import content
+from imbot.sheet import balance
+
+
+def refuse(key):
+    return Outcome("refused", Msg(key))
+
+
+def done(call, lines, row=None):
+    payments.revise(call.tx, call.character)
+    call.journal.event("talent", call.character, lines=tuple(lines))
+    return Outcome("done", redraw=(f"sheet:{call.character}", *((f"row:{row}",) if row else ())))
+
+
+def _pool(call, delta):
+    """pp. 48, 88, 108, 220. At zero a spend and a burn can look the same."""
+    old = balance(call.tx, call.character)
+    preserve = delta > 0 and (old.now == 0 or old.now != old.total)
+    now = old.now if preserve else max(0, old.now + delta)
+    new = old.correct(max(0, old.total + delta), now, old.extra)
+    payments.save(call.tx, call.character, new)
+    lines = list(payments.lines(old, new))
+    if preserve:
+        key = "talent_pool_empty" if old.now == 0 else "talent_pool_spent"
+        lines.append(Line("talent_warning", None, render(key)))
+    elif old.now + delta < 0:
+        warning = render("talent_pool_floor", total=max(0, -delta - old.total), available=-delta - old.now)
+        lines.append(Line("talent_warning", None, warning))
+    return lines
+
+
+def _changed(call, before, after, lines, *, conversion=False):
+    def total(held, key):
+        return sum(talents.effects(row).get(key, 0) for row in held)
+    delta = total(after, "fate") - total(before, "fate")
+    if delta and not conversion:
+        lines.extend(_pool(call, delta))
+    if total(after, "carry") != total(before, "carry"):
+        lines.extend(gear_changes.settle(call))
+
+
+def _insert(call, row, lines):
+    fields = ",".join(talents.FIELDS)
+    marks = ",".join("?" * (len(talents.FIELDS) + 1))
+    number = call.tx.execute(f"INSERT INTO im_talents(character_id,{fields}) VALUES({marks})",
+                             (call.character, *(row[k] for k in talents.FIELDS))).lastrowid
+    row["talent_id"] = number
+    lines.append(Line("talent_add", None, talents.label(row), row["source"], number))
+    return number
+
+
+def _draw(call, table):
+    roll, = call.dice(1, 100)
+    return roll, next(row for row in table if row["max"] >= roll)
+
+
+def _random(call, sheet, parent, count, lines):
+    """pp. 74, 112. Give clear grants immediately. The GM settles unavailable results."""
+    data = content().talents
+    pending = count
+    for _ in range(100):  # even an endless stream of double draws must give control back
+        if pending == 0:
+            return
+        roll, result = _draw(call, data.random)
+        pending -= 1
+        choices = result["choices"]
+        if not choices:
+            pending += 2
+            yield f"{roll} → ×2"
+            continue
+        names = " / ".join(data.entries[k]["name"] for k in choices)
+        key = choices[0]
+        row = talents.prepare(sheet, key, source="random")
+        if len(choices) > 1:
+            answer = render("talent_decide")
+        elif any(r["entry"] == key for r in sheet.held):
+            answer = render("talent_replace")
+        elif (isinstance(row, str) or (sheet.warnings(row) and not talents.effects(row).get("random_exception"))
+              or talents.effects(row).get("fate", 0) + balance(call.tx, call.character).total >= 2**63):
+            answer = render("talent_decide")
+        else:
+            row["parent_id"] = parent
+            _insert(call, row, lines)
+            sheet.held.append(row)
+            answer = " ".join([render("talent_granted"), *sheet.warnings(row)])
+        yield f"{roll} → {names} · {answer}"
+    if pending:
+        yield render("talent_remaining", count=pending)
+
+
+def _gain(call, sheet, row, lines):
+    number = _insert(call, row, lines)
+    effect = talents.effects(row)
+    drawn = []
+    if "draw" in effect:
+        drawn.extend(_random(call, sheet, number, effect["draw"], lines))
+    if effect.get("mutate"):  # guide p. 66
+        for sign in ("positive", "negative"):
+            die, result = _draw(call, content().talents.mutations)
+            note = result.get(sign + "_note", "")
+            drawn.append(f"{die} → {result[sign]}" + (" · " + note if note else ""))
+    if drawn:
+        row["rolled"] = "\n".join(drawn)
+        call.tx.execute("UPDATE im_talents SET rolled=? WHERE talent_id=?", (row["rolled"], number))
+        for text in drawn:
+            lines.append(Line("talent_draw", None, text, talents.label(row), number))
+    for note in talents.taking_notes(sheet, row, effect, receipt=True):
+        lines.append(Line("talent_warning", None, note, row=number))
+    for warning in sheet.warnings(row):
+        lines.append(Line("talent_warning", None, warning, row=number))
+
+
+def take(call, entry, *, option="", subject="", source="play", count=1, legacy=None, approved=False, manual=False):
+    """The Add and purchase seam. Stable catalogue id, one or more takings, inside the caller's
+    transaction. Refusals write nothing. On success the caller can charge in this same request.
+    Use source="xp" with approved=True for a GM-approved purchase. Only the form sets manual.
+    A legacy number selects an existing grant to record without its acquisition effects."""
+    if combatants.card(call.tx, call.character) or type(count) is not int or not 1 <= count <= talents.LIMIT:
+        return refuse("talent_count")
+    if legacy is not None and count != 1:
+        return refuse("talent_count")
+    sheet = talents.Sheet.read(call.tx, call.character)
+    before = list(sheet.held)
+    proposed = []
+    for _ in range(count):
+        row = talents.prepare(sheet, entry, option, subject, source, approved=approved)
+        if isinstance(row, str):
+            return refuse(row)
+        proposed.append(row)
+        sheet.held.append(row)
+    grant = sum(talents.effects(r).get("fate", 0) for r in proposed)
+    if legacy is None and grant and balance(call.tx, call.character).total + grant >= 2**63:
+        return refuse("talent_fate_limit")
+    lines = []
+    if legacy is not None:
+        original, = call.tx.execute("SELECT talents FROM im_sheets WHERE character_id=?", (call.character,)).fetchone()
+        spans = list(talents.legacy_spans(original))
+        if not 1 <= legacy <= len(spans):
+            return refuse("talent_legacy_missing")
+        start, end = spans[legacy - 1]
+        if end < len(original):
+            end += 1
+        elif start:
+            start -= 1
+        kept = original[:start] + original[end:]
+        call.tx.execute("UPDATE im_sheets SET talents=? WHERE character_id=?", (kept, call.character))
+        lines.append(Line("talents", original, kept))
+        number = _insert(call, proposed[0], lines)
+        lines.append(Line("talent_warning", None, render("talent_recorded"), row=number))
+    else:
+        for row in proposed:
+            _gain(call, sheet, row, lines)
+    if manual and source == "xp":
+        lines.append(Line("talent_warning", None, render("talent_no_xp")))
+    _changed(call, before, sheet.held, lines, conversion=legacy is not None)
+    return done(call, lines, proposed[-1]["talent_id"])
+
+
+def _form(call, change):
+    fields = {f.key: str(f.value or "").strip() for f in change.fields}
+    name = fields.get("talent_name", "")
+    match = re.fullmatch(r"#([0-9]{1,3})(?: +(.+))?", name)
+    legacy = None
+    if match:
+        legacy = int(match[1])
+        text, = call.tx.execute("SELECT talents FROM im_sheets WHERE character_id=?", (call.character,)).fetchone()
+        parts = talents.legacy_parts(text)
+        if not 1 <= legacy <= len(parts):
+            return refuse("talent_legacy_missing")
+        name = match[2] or parts[legacy-1]
+    key = content().talents.names.get(name.casefold())
+    count = fields.get("talent_count", "") or "1"
+    if not re.fullmatch("[0-9]{1,3}", count):
+        return refuse("talent_count")
+    source = fields.get("talent_source", "").lower() or "play"
+    return take(call, key, option=fields.get("talent_option", ""), subject=fields.get("talent_subject", ""),
+                source=source.removesuffix(" gm"), count=int(count), legacy=legacy,
+                approved=source.endswith(" gm"), manual=True)
+
+
+def use(call, row, *, restore=False):
+    available = talents.reset(row)
+    if not available or (not row["used"] if restore else row["used"]):
+        return None
+    new = int(not restore)
+    call.tx.execute("UPDATE im_talents SET used=? WHERE talent_id=? AND character_id=?",
+                    (new, row["talent_id"], call.character))
+    return Line("talent_used", row["used"], new, talents.label(row), row["talent_id"])
+
+
+def new_session(call):
+    return tuple(use(call, row, restore=True) for row in talents.rows(call.tx, call.character)
+                 if row["used"] and talents.reset(row) == "session")
+
+
+def make(call, change):
+    data = change.data
+    if change.kind == "edit" and data.get("form") == "take_talent":
+        return _form(call, change)
+    if data.get("section") != "talents":
+        return None
+    held = talents.rows(call.tx, call.character)
+    row = next((r for r in held if r["talent_id"] == data.get("row")), None)
+    if not row:
+        return refuse("talent_gone")
+    number = row["talent_id"]
+    if change.kind in ("talent_use", "talent_reset"):
+        line = use(call, row, restore=change.kind == "talent_reset")
+        return done(call, [line], number) if line else refuse("talent_unavailable")
+    if change.kind != "remove" or not talents.removable(held, row):
+        return refuse("talent_order")
+    removed = [r for r in held if r == row or r["parent_id"] == number]
+    if not call.confirmed:
+        names = ", ".join(escape_markdown(talents.label(r)) for r in removed)
+        return Outcome("needs", need=Need(("remove",), render("talent_remove", choices=names), {"row": number}))
+    call.tx.execute("DELETE FROM im_talents WHERE talent_id=? AND character_id=?", (number, call.character))
+    lines = [Line("talent_drop", talents.label(r), None, row=r["talent_id"]) for r in removed]
+    _changed(call, held, talents.rows(call.tx, call.character), lines)
+    return done(call, lines)
+
+
+def tell(changes, public):
+    output = []
+    for change in changes:
+        key = change["key"]
+        if key == "talent_draw" or not public and key.startswith("talent_"):
+            output.append(render(key + "_line", row=change["row"], old=escape_markdown(str(change["old"])),
+                                 new=escape_markdown(str(change["new"])), asked=escape_markdown(str(change["asked"]))))
+    return output

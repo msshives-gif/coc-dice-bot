@@ -39,7 +39,7 @@ def _context(values, found):
         elif k == "place" and isinstance(v, str):
             found.setdefault("place", v)
         elif k == "custom" and isinstance(v, str) and v.count(":") >= 2:
-            found.setdefault("custom", ":".join(v.split(":")[:2]))
+            found.setdefault("custom", ":".join(v.split(":")[:3 if v.startswith("jr:n:") else 2]))
         elif k in ("action", "confirm", "button") and isinstance(getattr(v, "kind", None), str):
             # a prompt's Confirm and Cancel: the kind of action they confirm, and for an action its section
             found.setdefault("kind", v.kind)

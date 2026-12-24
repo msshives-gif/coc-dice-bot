@@ -225,6 +225,8 @@ def place_ok(tx, character, viewer):
 def label(tx, key, entry, character, viewer):
     found = SHELF.get(entry)
     lines = None if found is None else (f"**{found[0]}**", f"Fibre: {found[1]}")
+    if lines and faults.get("prefill"):
+        return c.Card(lines, form=("tuck", found[1]))
     if lines and faults.get("actions"):     # a card with a button of its own, red, greyed while the reel is stiff
         return c.Card(lines, (("take", ""), ("unwind", "Unwind")), ("unwind",) if faults.get("stiff") else (),
                       ("unwind",))
@@ -1261,9 +1263,14 @@ async def reels(bot, number):
     assert method == "edit_message" and "Nothing in Silk matches “wool”." in shown["content"], it.response.calls
     text, card = await chosen(bot, found, "e:reel-35")
     assert text == "**The shelf**\n**Reel 35 silk**\nFibre: silk", text
+    with patch.dict(faults, prefill=True):
+        _, choice_card = await chosen(bot, found, "e:reel-35")
+        preset = await press(bot, choice_card, "Take")
+        assert preset.inputs[0][2].default == "silk"
     before = query(f"SELECT count(*) FROM tucks WHERE owner={number}")
     # Another write after the card was drawn: Take holds only for the sheet the card showed.
     await type_into(bot, await press(bot, rows, "Add"), "plain")
+    assert "changed" in (await type_into(bot, preset, "silk"))[0].lower()
     text, _ = await press(bot, card, "Take")
     assert text.startswith("Something changed.") and query(f"SELECT count(*) FROM tucks WHERE owner={number}") == [
         (before[0][0] + 1,)], text

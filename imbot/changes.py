@@ -15,7 +15,8 @@ from imbot.sheet import (
     read_values, skill_keys, special_label, stat_keys, wound_facts,
 )
 from imbot.subjects import find_name, specialisation
-from imbot import attack_text, combatants, gear_changes, wound_changes, wound_text
+from imbot.talent_content import valid_topic
+from imbot import attack_text, combatants, gear_changes, talent_changes, talents, wound_changes, wound_text
 
 
 WOUNDS_CAP = 10**6  # what a Wounds edit may hold while the maximum cannot be worked out
@@ -68,6 +69,7 @@ def copy_sheet(call, source, target):
         call.tx.execute("UPDATE im_sheets SET wounds=0 WHERE character_id=?", (target,))
     rows = {}
     for table, key, fields in (("im_specialisations", "specialisation_id", "skill,name,subject,advances"),
+                               ("im_talents", "talent_id", ",".join(talents.FIELDS)),
                                ("im_critical_wounds", "critical_id", "location,severity,entry,treated,event_id,note"),
                                ("im_conditions", "condition_id", "name,grade,source,until,load"),
                                ("im_weapons", "weapon_id", "entry,name,type,skill,specialisation,damage,bonus,range,"
@@ -82,6 +84,8 @@ def copy_sheet(call, source, target):
         marks = ",".join("?" * (fields.count(",") + 2))
         for old, *values in call.tx.execute(f"SELECT {key},{fields} FROM {table} WHERE character_id=? "
                                             f"ORDER BY {key}", (source,)).fetchall():
+            if table == "im_talents" and values[-1] is not None:
+                values[-1] = mapping[values[-1]]
             if table == "im_conditions":  # name the copy's own Critical Wounds
                 values[2] = wound_changes.renumber(values[2], rows["im_critical_wounds"])
             mapping[old] = call.tx.execute(f"INSERT INTO {table}(character_id,{fields}) VALUES ({marks})",
@@ -157,6 +161,8 @@ def _special(call, fields, remove=None):
         name, subject = values["specialisation"], values["subject"] or ""
         if subject == "-":
             subject = ""
+        if subject and not valid_topic(subject):
+            raise InvalidEdit("subject")
         if not parent or not name:
             raise InvalidEdit("skill" if not parent else "specialisation")
         spec = specialisation(content().skills[parent], name)
@@ -237,10 +243,13 @@ def _session(call):
     new = old.session()
     if not call.confirmed:
         shown = balances(old, new)
-        return Outcome("needs", need=Need(("session",), render("fate_session", **shown), shown))
+        question = render("fate_session", **shown)
+        if any(talents.reset(r) == "session" for r in talents.rows(call.tx, call.character)):
+            question += " " + render("talent_session")
+        return Outcome("needs", need=Need(("session",), question, shown))
     save(call.tx, call.character, new)
     revise(call.tx, call.character)
-    call.journal.event("session", call.character, lines=lines(old, new))
+    call.journal.event("session", call.character, lines=lines(old, new) + talent_changes.new_session(call))
     return _done(call.character)
 
 
@@ -271,6 +280,9 @@ def make_change(call, change):
         call.journal.event("correct", call.character, reason=change.reason, lines=tuple(changes))
         return _done(call.character)
     if change.kind == "edit" or not change.fields:
+        handled = talent_changes.make(call, change)
+        if handled is not None:
+            return handled
         handled = gear_changes.make(call, change)
         if handled is not None:
             return handled
@@ -359,6 +371,8 @@ def tell(tx, result, viewer, place):
         if kind in ("attack", "attack_back", "attack_declined", "attack_manual", "attack_fired", "attack_fumble", "card"):
             output.extend(attack_text.tell_event(tx, kind, owner, json.loads(raw)))
             continue
+        if kind in ("talent", "session"):
+            output.extend(talent_changes.tell(json.loads(raw), public))
         if public:
             # A score edit can move the load's conditions; the table sees those, not the edit.
             output.extend(gear_changes.tell_event(tx, owner, [line for line in json.loads(raw) if line["key"] in
@@ -369,7 +383,7 @@ def tell(tx, result, viewer, place):
             output.append(payment_text(pays))
             if pays["also"]:
                 output.append(pays["also"])
-        changes = json.loads(raw)
+        changes = [line for line in json.loads(raw) if not line["key"].startswith("talent_")]
         loaded = [line for line in changes if line["key"] in (*gear_changes.PUBLIC, "load")]
         if loaded:
             output.extend(gear_changes.tell_event(tx, owner, loaded))

@@ -4,10 +4,12 @@ from dataclasses import replace
 
 from engine.table.contracts import Suggestion
 from engine.table.records import Outcome, Rules, Subject, Viewer
-from engine.text.i18n import Msg
+from engine.text.i18n import Msg, render
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
+from imbot import talents
+from imbot.talent_content import valid_topic
 from imbot.content import content, find_name  # noqa: F401 (read from here too)
 from imbot.rules import PROFILE, VERSION
 from imbot.sheet import read_values, special_label
@@ -32,11 +34,22 @@ def _subjects(tx, character, viewer, place, purpose):
         key = "stat:"+short
         yield Subject("stat", key, name, items[key].now, dict(characteristic=short, kind="ordinary")), (short,)
     rows = [v for v in values if v.key == "rating"]
+    access = talents.grants(talents.rows(tx, character))
+    legacy, = tx.execute("SELECT talents FROM im_sheets WHERE character_id=?", (character,)).fetchone()
+    paths = talents.access_paths()
+    gated = {} if talents.legacy_parts(legacy) else paths
+
+    def requirement(path, words):
+        if words and (names := paths.get(path)) and not any(name in words for name in names):
+            return words + " " + render("talent_access", choices=", ".join(sorted(names)))
+        return words
+
     for parent, skill in content().skills.items():
         key = "skill:"+parent
         value = items[key]
         parts = dict(value.parts, kind=skill["kind"])
-        restriction = skill["requirement"] if not parts["advances"] else ""
+        restriction = requirement(parent, skill["requirement"]) if parent.casefold() not in access and (
+            not parts["advances"] or parent in gated) else ""
         parent_requirement = restriction
         yield Subject("skill", key, parent, value.now, parts,
                       "ask" if restriction else "yes", restriction or None), ()
@@ -53,10 +66,15 @@ def _subjects(tx, character, viewer, place, purpose):
                 selections.append((name, "", value.now, 0, f"spec:{parent}:{name}"))
         for name, subject, score, count, selection in selections:
             spec = specialisation(skill, name)
-            # pp. 92, 98. Training in this entry settles both prerequisites.
+            # pp. 92–98. Training settles ordinary prerequisites. Recheck talent gates.
             own = (spec or {}).get("requirement", "")
-            needs = dict.fromkeys(filter(None, (parent_requirement, own)))
-            restriction = "" if count else " ".join(needs)
+            path = parent + ":" + name
+            if (path.casefold() in access or (subject and (path + ":" + subject).casefold() in access)
+                    or parent.casefold() in access and own == skill["requirement"]):
+                own = ""
+            needs = dict.fromkeys(filter(None, (parent_requirement if not count or parent in gated else "",
+                                                requirement(path, own) if not count or path in gated else "")))
+            restriction = " ".join(needs)
             label = special_label(parent, name, subject)
             detail = dict(parts, parent=parent, specialisation=name, subject=subject, steps=count)
             aliases = (name,)
@@ -179,7 +197,7 @@ def _topic(item, text):
             if item.parts["subject"]:
                 return item if subject.casefold() == item.parts["subject"].casefold() else None
             spec = specialisation(content().skills[parent], name)
-            if spec and spec["subject"] and 0 < len(subject) <= 32 and subject != "-" and subject.isprintable():
+            if spec and spec["subject"] and valid_topic(subject):
                 return replace(item, label=special_label(parent, name, subject),
                                parts=dict(item.parts, subject=subject))
     return None
@@ -222,6 +240,12 @@ def resolve_subject(call, text, character, number, purpose):
     if number is not None:
         return Outcome("refused", Msg("roll_sheet_number"))
     query = text.casefold()
+    for alias, target in content().talents.aliases.items():
+        plain = alias.replace(":", " (") + (")" if ":" in alias else "")
+        if query in (alias.casefold(), plain.casefold()):
+            parent, _, name = target.partition(":")
+            query = (special_label(parent, name, "") if name else parent).casefold()
+            break
     found = []
     general = []
     for item, aliases in _subjects(call.tx, character, Viewer(call.actor, character), "private", purpose):
@@ -242,6 +266,10 @@ def resolve_subject(call, text, character, number, purpose):
         choices = ", ".join(escape_markdown(f.label) for f in found)
         return Outcome("refused", Msg("roll_ambiguous", choices=choices))
     item, = found
+    if item.kind == "specialisation" and item.parts["subject"] and item.restriction:
+        topic = ":".join(item.parts[k] for k in ("parent", "specialisation", "subject"))
+        if topic.casefold() in talents.grants(talents.rows(call.tx, character)):
+            item = replace(item, rollable="yes", restriction=None)
     if item.value is None:
         name = content().characteristics[item.parts["characteristic"]]
         return Outcome("refused", Msg("roll_blank", name=name))

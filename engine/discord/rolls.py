@@ -278,9 +278,9 @@ async def follower(it, button, place):
     button is no named follow-up (the runner decides)."""
     with get_conn(it.client.db_path) as tx:
         try:
-            declined, withheld = [], set()
+            declined, withheld, owner_only = [], set(), set()
             offers = results.offers_for(tx, button.about, Viewer(str(it.user.id)), place, int(time.time()),
-                                        str(it.channel_id), declined=declined, withheld=withheld)
+                                        str(it.channel_id), declined=declined, withheld=withheld, owner_only=owner_only)
         except Exception:
             return None  # the runner reads it again and says why
         if button.key in withheld:
@@ -301,6 +301,9 @@ async def follower(it, button, place):
             found = tx.execute("SELECT t.roller, t.character_id FROM tests t JOIN contests c ON c.contest_id="
                                "t.contest_id WHERE t.test_id=? AND c.may<>?", (button.about.id, audience.OTHERS)
                                ).fetchone()
+            if not found and button.key in owner_only:
+                await replies.refuse(it, "not_yours", it.client.db_path, audience=audience.OWNER)
+                return False
             if not found or found[0] == str(it.user.id):
                 return None
             name, words = _holder_words(tx, found[1], audience.ACTOR) if found[1] is not None else (None, None)

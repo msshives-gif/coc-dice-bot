@@ -49,6 +49,13 @@ class Attempts:
             if how in ("offered", "greyed"):
                 post, edition, index, action, text, person = json.loads(label[len("control:"):])
                 key = (action, caption(text))
+                # The starter's private "No answer" has no callback until the contest expires.
+                # Its waiting label is longer. Require all five attempts on the private live version.
+                if (how == "greyed" and action == "discord.ui.item.Item.callback"
+                        and text == "No answer (once time is up)" and index == 0
+                        and any(m.get("post") == post and m.get("edition") == edition and m.get("private")
+                                for m in row["messages"])):
+                    key = ("engine.discord.rolls.press,custom=jr:p", "No answer")
                 self.controls[post, edition, index] = key, person, how == "greyed"
                 (self.greyed if how == "greyed" else self.shown).setdefault(key, (scenario, row["step"]))
                 self.offers += 1

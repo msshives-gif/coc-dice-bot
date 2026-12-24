@@ -9,7 +9,7 @@ from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from imbot import combatants, gear_sheet
+from imbot import combatants, gear_sheet, talent_sheet, talents
 from imbot.content import content
 from imbot.rules import Fate, advanced
 from imbot.wounds import allowance, bonus, dying, initiative, maximum, untreated
@@ -42,6 +42,7 @@ def sheet_storage():
                                                 "outer", "powered", "collapsed"), True, True),
         c.Storage("im_gear", "character_id", ("entry", "name", "quantity", "encumbrance", "worn"), True, True),
         c.Storage("im_combatants", "character_id", combatants.FIELDS, True, False),
+        c.Storage("im_talents", "character_id", talents.FIELDS, True, True),
     )
 
 
@@ -193,6 +194,7 @@ def value_list():
         *(c.Definition(k, "counter" if k == "cw_severity" else "text", True) for k in CRITICAL),
         *(c.Definition(k, "text", True) for k in CONDITION),
         *gear_sheet.definitions(),
+        *(c.Definition(k, "text") for k in talent_sheet.FORM),
     )
 
 
@@ -213,6 +215,7 @@ def sheet_forms():
     add_form("critical", CRITICAL, when="section")
     add_form("condition", CONDITION, when="section")
     gear_sheet.forms(add_form)
+    add_form("take_talent", talent_sheet.FORM, when="section")
     return tuple(forms)
 
 
@@ -233,7 +236,7 @@ def name_of(tx, kind, key, owner, viewer, place):
         if key.startswith("skill:") and key[6:] in content().skills:
             return key[6:]
         if key in (*DETAILS, *POINTS, *SPECIAL, "rating", "finished", "wounds", *CRITICAL, *CONDITION,
-                   *gear_sheet.ROW_KEYS, *gear_sheet.MONEY):
+                   *gear_sheet.ROW_KEYS, *gear_sheet.MONEY, *talent_sheet.FORM):
             return render("field_"+key)
     return None
 
@@ -311,6 +314,9 @@ def read_values(tx, character, keys, viewer, place, purpose):
         for key, value in zip(CONDITION, (name, grade_label(name, grade) or str(grade), source, until)):
             put(key, value, number=rid)
     gear_sheet.value_items(tx, character, rev, put)
+    if purpose == "edit":
+        for key in talent_sheet.FORM:
+            put(key, None)
     return c.Values(rev, tuple(items))
 
 
@@ -360,11 +366,14 @@ def sheet_view(tx, character, page, viewer, place):
     sections[WOUNDS_PAGE] = []
     for key in gear_sheet.PAGES:  # after the earlier pages, so their positions stay as they were
         sections[key] = []
+    sections["talents"] = []
     pages = tuple(sections)
     title = render("sheet_title", name=escape_markdown(fields["name"]), id=character)
     footer = f"{pages.index(page)+1}/{len(pages)}"
     if page == WOUNDS_PAGE:
         return wounds_page(tx, character, title, footer, pages)
+    if page == "talents":
+        return talent_sheet.page(tx, character, title, footer, pages, fields["talents"])
     if page in gear_sheet.PAGES:
         return gear_sheet.page(tx, character, page, title, footer, pages)
     if page == SPECIAL_PAGE:

@@ -26,6 +26,6 @@ GAME = Game(
     tell="imbot.changes:tell", check_options="imbot.rolls:check_options",
     start_test="imbot.rolls:start_test", read_result="imbot.history:read_result",
     show_result="imbot.history:show_result", offers_for="imbot.rolls:offers_for",
-    answer="imbot.rolls:answer", pick_list="imbot.gear_sheet:pick_list", pick_card="imbot.gear_sheet:pick_card",
+    answer="imbot.rolls:answer", pick_list="imbot.talent_sheet:pick_list", pick_card="imbot.talent_sheet:pick_card",
     answer_with="imbot.rolls:answer_with",
 )

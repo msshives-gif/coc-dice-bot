@@ -36,7 +36,7 @@ QUESTIONS = (
     "sheet/fate_other//burn/False/change:", "sheet/heal//heal/False/change:", "sheet/session//session/False/change:",
     "sheet/power//repaired/False/change:armour",   # a collapsed force field switched on as repaired (W18)
     *(f"sheet/remove//remove/False/change:{section}"
-      for section in ("armour", "conditions", "critical", "gear", "special", "weapons")),
+      for section in ("armour", "conditions", "critical", "gear", "special", "weapons", "talents")),
 )
 TABLES = {"sheet": ("characters", "character_id"), "roll": ("tests", "test_id"), "contest": ("contests", "contest_id"),
           "critical": ("im_critical_wounds", "critical_id"), "weapon": ("im_weapons", "weapon_id")}
@@ -230,6 +230,27 @@ def _highest(g, name):
                  "VALUES (?,?,'Drum',1,'wood-1')", (2**63 - 1, _number(g, name)))
 
 
+def _talent_rows(g, name, count):
+    """Near the storage limit, or many different reminders on a single subject."""
+    g.db.executemany("INSERT INTO im_talents(character_id,entry,taking,source,waived) VALUES (?,?,?,'play',0)",
+                     [(_number(g, name), f"hem_{i}", 1) if count == 18 else (_number(g, name), "pollen", i)
+                      for i in range(1, count+1)])
+
+
+def _talent_state(g, name, state):
+    """Reach the writer's own guards on an old screen, without the usual intervening revision bump."""
+    character = _number(g, name)
+    if state == "used":
+        g.db.execute("UPDATE im_talents SET used=1 WHERE character_id=?", (character,))
+    elif state == "later":
+        g.db.execute("INSERT INTO im_talents(character_id,entry,taking,source,waived) VALUES(?,'pollen',2,'play',0)",
+                     (character,))
+    elif state == "gone":
+        g.db.execute("DELETE FROM im_talents WHERE character_id=?", (character,))
+    else:
+        raise ValueError(state)
+
+
 def _gear_rows(g, name, count):
     """A Gear section at its row limit (imbot/gear_sheet.py::ROW_LIMIT), each row a plain item."""
     g.db.executemany("INSERT INTO im_gear(character_id,name) VALUES (?,?)",
@@ -288,8 +309,8 @@ def _rules(g, version, *numbers):
 
 FIXTURES = {"sheet": _sheet, "rename": _rename, "score": _score, "finished": _finished, "fate": _fate,
             "wounds": _wounds, "specialisation": _specialisation, "later": _later, "rules": _rules,
-            "highest": _highest, "gear_rows": _gear_rows, "weapon": _weapon, "armed": _armed, "armoured": _armoured,
-            "revised": _revised, "collapsed": _collapsed}
+            "highest": _highest, "gear_rows": _gear_rows, "talent_rows": _talent_rows, "weapon": _weapon, "armed": _armed, "armoured": _armoured,
+            "revised": _revised, "collapsed": _collapsed, "talent_state": _talent_state}
 
 
 class Mixin:
@@ -338,6 +359,8 @@ class Mixin:
         custom = getattr(bound, "keywords", {}).get("custom") or ""
         posts = importlib.import_module("engine.discord.roll_posts")
         if msg is not None and not msg.flags.ephemeral and custom.startswith(posts.PREFIX):
+            if custom.startswith(posts.TURN):
+                return msg.poster
             button, _ = posts.decode(custom)
             if button.key == "answer":
                 return "!" + msg.poster
@@ -407,7 +430,8 @@ class Mixin:
         return await self.submit(posts, who=who, feed=feed, **{f"#{i}": v for i, v in enumerate(values)})
 
 
-SECTION_TABLES = ("im_armour", "im_conditions", "im_critical_wounds", "im_gear", "im_specialisations", "im_weapons")
+SECTION_TABLES = ("im_armour", "im_conditions", "im_critical_wounds", "im_gear", "im_specialisations", "im_weapons",
+                  "im_talents")
 
 
 def shift(seed, uniform_width, cross_digits=False):

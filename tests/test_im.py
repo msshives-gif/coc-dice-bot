@@ -94,6 +94,9 @@ def test_content():
             ("npc_roles.0.allowance", -1, "allowance"),
             ("attack_traits.blunted", "Fizz", "takes none"),
             ("defence.dodge_specialisation", "Tune", "specialisation of that skill"),
+            ("talents.0.summary", "{bonus:Missing}", "unknown calculation"),
+            ("talents.0.hooks.0.on.0", "Gone", "unknown trigger"),
+            ("random_talents.2.max", 99, "every percentile"),
         ):
             raw = json.loads(FIXTURE.read_text(encoding="utf8"))
             *parts, last = key.split(".")

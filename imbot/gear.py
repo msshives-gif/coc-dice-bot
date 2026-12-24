@@ -101,7 +101,14 @@ def step(ranges, band, steps):
     return ranges[min(len(ranges) - 1, ranges.index(band) + steps)]
 
 
-def profile(weapon, scores, data):
+def weapon_group(weapon, data):
+    kind = data["weapon_types"].get(weapon["type"])
+    if kind:
+        return kind["group"]
+    return "ranged" if weapon.get("magazine") is not None or weapon.get("range") else "melee"
+
+
+def profile(weapon, scores, data, effects=()):
     """The weapon as it is used now: qualities, modifications and the loaded ammunition applied.
 
     pp. 121–122 qualities; p. 126 powered types (W32); pp. 132–134 ammunition (W36, W37);
@@ -150,6 +157,25 @@ def profile(weapon, scores, data):
                                   if not item["weapons"] or weapon["entry"] in item["weapons"]])
     band = step(data["ranges"], band, steps)
     bonuses = (payload or weapon)["bonus"]
+    # Talent checks use the resulting traits, including losses (pp. 102, 107, 116).
+    if weapon_group(weapon, data) == "melee":
+        for effect in effects:
+            if "agile" in effect:
+                subtle, strength, agility = effect["agile"]
+                if has(traits, subtle) and strength in bonuses and agility not in bonuses:
+                    bonuses = [*bonuses, agility]
+            if "guard" in effect:
+                style, subtle, guard = effect["guard"]
+                if weapon["specialisation"] == style and not has(traits, subtle):
+                    traits = merge(traits, [guard])
+            if "spread" in effect:
+                required, spread = effect["spread"]
+                if has(traits, required):
+                    traits = merge(traits, [spread])
+            if "rend" in effect:
+                required, name, by = effect["rend"]
+                if has(traits, required):
+                    traits = raised(traits, name, by)
     written = damage_text(damage, bonuses)
     blank = ""
     if damage is not None and bonuses:
@@ -259,11 +285,11 @@ class Load(NamedTuple):
         return self.weapons + self.armour + self.gear + self.sundries
 
 
-def limit(strength, toughness, adds):
+def limit(strength, toughness, adds, scale=1):
     """StrB + TghB (p. 122), plus one worn backpack's +4 (p. 143, W44: one counts)."""
     if strength is None or toughness is None:
         return None
-    return bonus(strength) + bonus(toughness) + max(adds, default=0)
+    return scale * bonus(strength) + bonus(toughness) + max(adds, default=0)
 
 
 def state(total, highest):
@@ -273,10 +299,10 @@ def state(total, highest):
     return 2 if total > 2 * highest else 1 if total > highest else 0
 
 
-def load(weapons, armour, gear, sundries, strength, toughness):
+def load(weapons, armour, gear, sundries, strength, toughness, scale=1):
     """Encumbrance against the limit. Weapons are counted as profiled, each one carried."""
     worn_adds = [item["adds"] for item in gear if item["worn"] and item["quantity"]]
-    highest = limit(strength, toughness, worn_adds)
+    highest = limit(strength, toughness, worn_adds, scale)
     totals = (sum(w.encumbrance * row["quantity"] for row, w in weapons), sum(armour),
               sum(map(item_weight, gear)), sundries)
     return Load(*totals, highest, state(sum(totals), highest))
@@ -310,8 +336,7 @@ def spares_needed(weapon, data):
 def fitting_problem(weapon, traits, mod, data):
     """Why this modification does not fit this weapon, or "" (p. 137: each lists what it fits): "type", "kind" (its
     group) or "traits". The GM's discretion (p. 138) reaches the group and the traits, never the type."""
-    kind = data["weapon_types"].get(weapon["type"])
-    group = kind["group"] if kind else ("ranged" if weapon["magazine"] is not None or weapon["range"] else "melee")
+    group = weapon_group(weapon, data)
     if mod["types"] and weapon["type"] not in mod["types"]:
         return "type"
     if group not in mod["groups"]:

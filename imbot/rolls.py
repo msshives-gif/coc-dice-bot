@@ -6,7 +6,7 @@ from engine.table.results import position
 
 from engine.text.i18n import Msg, render
 
-from imbot import attack_apply, attack_changes, attack_records, combatants
+from imbot import attack_apply, attack_changes, attack_records, combatants, talent_changes, talents
 from imbot.content import content
 from imbot.gear_sheet import weapons
 from imbot.history import reconstruct
@@ -143,6 +143,8 @@ def start_test(call, subject, options, contest, replaces):
     if attack:
         data["attack"] = attack
     if call.character:
+        talents.snapshot(talents.Sheet.read(call.tx, call.character), subject, data,
+                         answering=isinstance(contest, int))
         data["session_event"] = _session_event(call.tx, call.character)
         data["character"], = call.tx.execute("SELECT name FROM characters WHERE character_id=?",
                                               (call.character,)).fetchone()
@@ -160,10 +162,10 @@ def _automatic(test):
     """SL an attack or its answer gets by itself (a weapon's quality, a burst): kept when SL is typed by hand."""
     first = test.history[0].record
     side = first.get("attack") or first.get("answer") or {}
-    return side.get("auto_sl", 0) if isinstance(side, dict) else 0
+    return side.get("auto_sl", 0) + talents.automatic(first.get("talents", ()))
 
 
-def write_side(call, subject, favour, lacking, sl, more):
+def write_side(call, subject, favour, lacking, sl, more, incoming):
     """An answering test written as the attack's target makes it (Challenging, p. 186): its record also says how it
     answered. Returns the test's number."""
     profile = call.rules.values
@@ -173,6 +175,7 @@ def write_side(call, subject, favour, lacking, sl, more):
     test = call.journal.reserve(subject.key, subject.label)
     data = {"inputs": asdict(inputs), "typed": sl, "profile": profile, **more}
     if call.character:
+        talents.snapshot(talents.Sheet.read(call.tx, call.character), subject, data, incoming)
         data["session_event"] = _session_event(call.tx, call.character)
         data["character"], = call.tx.execute("SELECT name FROM characters WHERE character_id=?",
                                               (call.character,)).fetchone()
@@ -195,6 +198,21 @@ def offers_for(tx, position, viewer, place, now):
     return _fate_offers(tx, position) if visible else ()
 
 
+def _talent_offers(tx, test, reads, until, new_session):
+    notes = test.history[0].record.get("talents", ())
+    if not notes:
+        return
+    held = {r["talent_id"]: r for r in talents.rows(tx, test.character)}
+    used = {e.record.get("talent") for e in test.history[1:]}
+    for i, note in enumerate(notes):
+        row = held.get(note["row"])
+        if not row or not note["sl"] or note["auto"] or (new_session and talents.reset(row) == "session"):
+            continue
+        label = render("talent_offer", value=note["sl"], name=note["name"])
+        why = Msg("talent_already") if i in used else Msg("talent_unavailable") if row["used"] else None
+        yield Offer((), until, reads, f"talent_{i}", label, unavailable=why)
+
+
 def _fate_offers(tx, position):
     test = position.test
     fate = balance(tx, test.character)
@@ -212,11 +230,12 @@ def _fate_offers(tx, position):
         offers.append(Offer((), until, reads, "keep", render("offer_keep"), "roller"))
     if not fate:
         return tuple(offers)
-    if not profile["R27"] and _session_event(tx, test.character) > test.history[0].record.get("session_event", 0):
-        return tuple(offers)
-
+    new_session = _session_event(tx, test.character) > test.history[0].record.get("session_event", 0)
     revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (test.character,)).fetchone()
     reads += (Version("sheet", test.character, revision),)
+    offers.extend(_talent_offers(tx, test, reads, until, new_session))
+    if not profile["R27"] and new_session:
+        return tuple(offers)
     replaceable = can_replace(result, profile)
     if not detail.inputs.no_spend:
         rerolls = sum(entry.source == "thrown" for entry in test.history[1:])
@@ -263,7 +282,16 @@ def answer(call, about, key, typed):
         call.journal.adjust(test.id, {"location": location}, (), ())
         return Outcome("done")
     automatic = _automatic(test)
-    if key == "correct":
+    if key.startswith("talent_"):
+        index = int(key[7:])
+        note = test.history[0].record["talents"][index]
+        row = next((r for r in talents.rows(call.tx, call.character) if r["talent_id"] == note["row"]), None)
+        if not row or row["used"]:
+            return talent_changes.refuse("talent_unavailable")
+        if line := talent_changes.use(call, row):
+            talent_changes.done(call, [line])
+        call.journal.adjust(test.id, {"talent": index}, (), ())
+    elif key == "correct":
         if type(number) is not int or abs(number) > SL_LIMIT:
             return Outcome("refused", Msg("option_range", name="added", low=-SL_LIMIT, high=SL_LIMIT))
         call.journal.adjust(test.id, {"typed": number + automatic}, (), ())  # the automatic SL stays

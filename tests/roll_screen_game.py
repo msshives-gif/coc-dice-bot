@@ -203,8 +203,11 @@ def show_result(tx, position, viewer, place, size):
     if place == "private" and size == "full":
         own, = [t for t in sides if t.roller == viewer.user]
         lines.append(f"inside {own.id}")
+    notes = faults.get("notes", ())
+    if faults.get("pairs"):
+        notes = tuple((sides[0].id, f"tint{i}", f"Shade {i} " + "y" * 600) for i in range(6))
     return r.Display("Loom", 730, tuple(lines), (("Stitch", size),), f"Swatch #{sides[0].id}",
-                     content=faults.get("content"))
+                     content=faults.get("content"), notes=notes)
 
 
 def offers_for(tx, position, viewer, place, now):
@@ -234,6 +237,9 @@ def offers_for(tx, position, viewer, place, now):
         count = r.Offer((), None, reads, "count", "Count", "named", sheet=named, choice=r.NUMBER)
         return (tally, nod, count) if place == "private" else (tally, nod)
     end = position.last_roll_or_choice_at + 83
+    if faults.get("pairs"):
+        return tuple(r.Offer((), end, refs, f"tint{i}", f"Tint {i}",
+                             unavailable=Msg("no_trim") if i == 1 else None) for i in range(6))
     if faults.get("many"):
         return tuple(r.Offer((), end, refs, f"tag{n}", f"Tag {n}", "roller") for n in range(30))
     if faults.get("duplicate"):
@@ -495,7 +501,7 @@ async def check():
             assert reply(await click(bot, old, **crossed))["body"] == render("action_gone", "en")
         for wrong in (dict(user=B), dict(channel=951)):
             refused = reply(await click(bot, old, **wrong))
-            assert ("another channel" if "channel" in wrong else "available to you") in refused["body"] and "embed" not in refused
+            assert ("another channel" if "channel" in wrong else "character’s player") in refused["body"] and "embed" not in refused
         assert count() == before
         paid = await click(bot, old)
         assert paid.attempts == [True] and not paid.sent
@@ -916,6 +922,38 @@ async def pages(bot):
             assert refused.response.calls[0][0] == "send_message" and refused.response.calls[0][2]["ephemeral"]
         again = await click(bot, key(data, "Previous"), message=post.id)
         assert names(again.response.calls[0][2])[:2] == ["Tag 0", "Tag 1"]
+        faults.clear()
+        faults["notes"] = tuple(f"{i} " + "y" * 600 for i in range(6))
+        post, = (await spool(bot, sheet=3, user=C)).sent
+        seen = post.data["content"].splitlines()
+        data = post.data
+        while "Next" in names(data):
+            turn = await click(bot, key(data, "Next"), message=post.id)
+            data = turn.response.calls[0][2]
+            seen.extend(data["content"].splitlines())
+        assert tuple(seen) == faults["notes"]
+        faults["pairs"] = True
+        post, = (await spool(bot, sheet=3, user=C)).sent
+        data = post.data
+        number = int(kit.query("SELECT max(test_id) FROM tests")[0][0])
+        for public in (True, False):
+            data = post.data if public else await history(bot, number, user=C)
+            seen = set()
+            while True:
+                text = data.get("body") or data["content"]
+                for i in range(6):
+                    assert (f"Shade {i}" in text) == (f"Tint {i}" in names(data))
+                    if f"Shade {i}" in text:
+                        seen.add(i)
+                        if i == 1:
+                            assert kit.button(data["view"], "Tint 1").disabled and "No trim." in text
+                if "Next" not in names(data):
+                    break
+                turn = await click(bot, key(data, "Next"), user=C, message=post.id, text=None if public else text)
+                data = turn.response.calls[0][2]
+            assert seen == set(range(6))
+        denied = reply(await click(bot, key(post.data, "Tint 0"), user=B, message=post.id))
+        assert denied["ephemeral"] and "character’s player" in denied["body"], denied
     finally:
         faults.clear()
     return bot

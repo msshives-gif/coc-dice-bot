@@ -1204,3 +1204,15 @@ Follow the steps in order: each leaves things as the next one expects.
    - [ ] Give Ada Insane strength for the second check. Both declarations work. A failed STR roll shows the injury and where K can apply it.
 5. B in Lamp: `/check Handgun shots:2 declare:Insane accuracy`.
    - [ ] Refused: talents are Pulp only. Steps 1 and 3 once more in 简体中文.
+
+### Imperium Maledictum talents (isolated test application)
+
+1. On a finished character, put two comma-separated names in Character details. On Talents,
+   open Add by name and convert #2. Check the first name survives a restart.
+2. Search Add from list for a talent with choices. Press Take and supply a choice. Try a
+   duplicate. Check the refusal is private. Have another player try your public SL button.
+3. Give the character enough matching reminders to fill two pages. Run a matching test,
+   turn Next and Previous, apply one modifier twice and open the result with /rolls.
+   Check one public message, the same dice and only one adjustment. Try an aimed attack too.
+4. Mark one session use and one round use. Confirm /fate session. Only the session use resets.
+   Remove a taking, add it again and try the old button. Check the new row is unchanged.

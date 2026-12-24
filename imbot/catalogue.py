@@ -1,5 +1,6 @@
 """English messages. List entries come from the installation's content file."""
 from imbot.catalogue_attacks import ATTACKS
+from imbot.catalogue_talents import TALENTS
 
 RECENT = "Use /rolls to spend newly available Fate on a roll made within 30 minutes."
 
@@ -24,7 +25,7 @@ ENGLISH = {
     "help_tests_text": (
         "/test uses your only sheet. With several, select one. For a roll without a sheet, give a name and "
         "value instead. Choose a kind for double reminders. The bot calculates scores, target, dice order and"
-        " SL. Enter effects from conditions, injuries and talents as modifiers, sources or added SL. Apply "
+        " SL. Enter any outstanding effects as modifiers, sources or added SL. Apply "
         "consequences yourselves. For a restricted test, ask if the GM waives the requirement before "
         "confirming."
     ),
@@ -71,21 +72,14 @@ ENGLISH = {
     ),
     "help_attacks": "Attacks and combatant cards",
     "help_attacks_text": (
-        "/attack names your weapon and a target: a sheet that has rolled in this channel or "
-        "a card made here. Tick the situation (distance, aim, cover, a chosen location and whether the GM rules it "
-        "exposed, a charge, a burst, a volley, an overcharge, an unaware target, a pulled blow). The attack's own "
-        "write takes the rounds, the charge or the grenade it uses; an empty weapon, or one short of a volley, is "
-        "refused. The target's player answers with the buttons on the post: dodge, oppose with a weapon or unarmed, "
-        "with or without a shield, brace a shield against fire from outside their Zone, or no defence. The answer "
-        "writes only their own test. The result is then pending on the newest post: who wins, where it strikes, the "
-        "Damage after the field and Armour, the Critical Wound and conditions that follow, the wear, the shield, a "
-        "blow struck back. Either side may still use Fate on their own test, and the result is worked out again. "
-        "Then the record’s player or maker presses Apply or Decline; a blow struck back is the "
-        "attacker's to apply on their own record. An Apply on a result that has changed since is redrawn, not "
-        "applied. An unaware target makes no answer: its result is pending at once, for its own player to apply. "
-        "Nobody answering in time: the attacker records no answer (/rolls number), and the target's player "
-        "applies it.\nOnce a sheet makes a test in a channel, people there can attack it and see its defence "
-        "choices and the pending result."
+        "Choose a weapon and a target with /attack. Anyone here can target a sheet once it has rolled here, "
+        "and see its defences and pending result. Cards must be made here. Enter the situation, including aim, "
+        "range, cover and any chosen location. The shot, charge or grenade comes off immediately. "
+        "The target’s player chooses a defence on the post, or none. Unaware targets skip that step. "
+        "After expiry the attacker can record no answer via /rolls number. "
+        "Check the result on the newest post. Either player can still use Fate or talents on their own roll. "
+        "Each player presses Apply or Decline for their own record, including a blow struck back. "
+        "A changed result is shown again before Apply."
     ),
     "help_byhand": "What the GM settles by hand",
     "help_byhand_text": (
@@ -183,7 +177,7 @@ ENGLISH = {
     "fate_price": "Fate (total / available / extra) {fate_total}/{fate_now}/{fate_extra} → "
                   "{after_fate_total}/{after_fate_now}/{after_fate_extra}",
     "fate_session": "Start another session? Available Fate goes from {fate_now} to {after_fate_now}. "
-                    "Extra Fate stays at {fate_extra}.",
+                  "Extra Fate stays at {fate_extra}.",
     "paid_now": "Spent 1 ordinary Fate · {effect}",
     "paid_extra": "Spent 1 extra Fate · {effect}",
     "paid_burn": "Burned 1 Fate · {effect}",
@@ -621,5 +615,6 @@ ENGLISH = {
 if ENGLISH.keys() & ATTACKS.keys():
     raise RuntimeError("Text keys in both catalogues: " + ", ".join(sorted(ENGLISH.keys() & ATTACKS.keys())))
 ENGLISH.update(ATTACKS)
+ENGLISH.update(TALENTS)
 
 ENTRIES = {key: (text,) for key, text in ENGLISH.items()}

@@ -409,6 +409,10 @@ def _card_screen(it, character, spot, frame, card, reason, title, lang, notes=()
         if _hosted(spot):
             return partial(_take, character=character, spot=spot, kind=kind, card=card, revision=frame.revision,
                            once=once)
+        if kind == "take" and card.form:
+            key, initial = card.form
+            return partial(sheets.edit, character=character, form_key=key, place=spot.place._replace(row=0),
+                           expected=frame.revision, initial=initial)
         change = contracts.Change(kind, character, (), "", {"section": spot.place.section, "list": frame.list,
                                                             "entry": spot.entry})
         return partial(sheets.change, change=change, revision=frame.revision, screen=spot.place._replace(row=0))

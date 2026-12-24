@@ -5,7 +5,7 @@ from engine.table import contracts as c
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from imbot import gear
+from imbot import gear, talents
 from imbot.content import content
 from imbot.gear_content import parse_trait
 
@@ -74,13 +74,18 @@ def _money(tx, character):
     return tx.execute("SELECT solars, sundries FROM im_sheets WHERE character_id=?", (character,)).fetchone()
 
 
+def benefits(tx, character):
+    return [talents.effects(row) for row in talents.rows(tx, character)]
+
+
 def load(tx, character):
     """Encumbrance against the limit, as the Gear page and the writes see it (pp. 122–123, 143)."""
     stats, roles = scores(tx, character), content().wound_scores
     profiled = [(row, gear.profile(row, stats, armoury())) for row in weapons(tx, character)]
     worn = [gear.weight(piece, armoury()) for piece in armour(tx, character)]
+    scale = max((e.get("carry", 1) for e in benefits(tx, character)), default=1)  # p. 114
     return gear.load(profiled, worn, items(tx, character), _money(tx, character)[1],
-                     stats.get(roles["strength"]), stats.get(roles["toughness"]))
+                     stats.get(roles["strength"]), stats.get(roles["toughness"]), scale)
 
 
 def _bonus_text(row):
@@ -206,9 +211,9 @@ def _mag_text(row, shown):
     return render("gear_magazine", loaded=loaded, size=shown.magazine, spares=row["spares"])
 
 
-def weapon_row(row, stats):
+def weapon_row(row, stats, effects=()):
     data = armoury()
-    shown = gear.profile(row, stats, data)
+    shown = gear.profile(row, stats, data, effects)
     entry = data["weapons"].get(row["entry"])
     damage = render("gear_damage", written=shown.written,
                     total="" if shown.damage is None or not row["bonus"] else render("gear_damage_total",
@@ -390,7 +395,8 @@ def page(tx, character, key, title, footer, pages):
     lines = []
     if key == "weapons":
         rows = weapons(tx, character)
-        sections = (_section("weapons", [weapon_row(row, stats) for row in rows], "weapon", render("gear_weapons_add"),
+        effects = benefits(tx, character)
+        sections = (_section("weapons", [weapon_row(row, stats, effects) for row in rows], "weapon", render("gear_weapons_add"),
                              (("weapon_more", render("gear_weapon_more")), ("weapon_load", render("gear_weapon_load")))),)
     elif key == "armour":
         pieces = armour(tx, character)

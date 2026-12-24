@@ -41,6 +41,7 @@ from engine.table.confirmation import Button, OfferButton
 from engine.text.i18n import render
 from engine.text.preferences import language_from_locale
 from imbot.catalogue import ENGLISH
+from imbot import talents
 from imbot.sheet import balance
 from imbot.rules import PROFILE
 from helpers import check_orphan_upgrade, fixed_database_path
@@ -160,6 +161,90 @@ class Table(unittest.TestCase):
     def show(self, about, who=None):
         display = c.show_result(self.tx, self.state(about), who or self.a, "private", "full")
         return "\n".join(display.lines)
+
+    def test_taking(self):
+        a = self.a
+
+        def take(name, **values):
+            return self.edit(a, data={"form": "take_talent"}, talent_name=name, **values)
+
+        def remove(number):
+            data = dict(section="talents", row=number)
+            ask = self.edit(a, "remove", data)
+            result = self.edit(a, "remove", data, seal(ask))
+            assert result.status == "done"
+            return " ".join(c.tell(self.tx, result, a, "private"))
+
+        # The old text already counted the grant. Keep bracketed names and separators intact.
+        self.edit(a, talents="Canvas (A, B);Bright Threads,One,Two", fate_total=6, fate_now=2)
+        assert take("#2").status == "refused"
+        assert take("#2", talent_source="creation").status == "done"
+        assert balance(self.tx, 1)[:2] == (6, 2)
+        assert self.tx.execute("SELECT talents FROM im_sheets").fetchone()[0] == "Canvas (A, B);One,Two"
+        remove(1)
+        # pp. 88, 108. Only a full, nonempty pool gains available points.
+        for left, after in ((0, 0), (2, 2), (3, 6)):
+            self.edit(a, fate_now=left)
+            assert take("Bright Threads", talent_source="creation").status == "done"
+            assert balance(self.tx, 1)[:2] == (6, after)
+            remove(talents.rows(self.tx, 1)[0]["talent_id"])
+            assert balance(self.tx, 1)[:2] == (3, max(0, after - 3))
+        # At the floor an untouched, spent or burned grant leaves the same empty balance.
+        assert take("Bright Threads", talent_source="creation").status == "done"
+        for total, available in ((3, 3), (3, 0), (0, 0)):
+            self.edit(a, fate_total=total, fate_now=available)
+            message = remove(talents.rows(self.tx, 1)[0]["talent_id"])
+            assert balance(self.tx, 1)[:2] == (0, 0)
+            if not available:
+                assert f"total short by {3-total}, available short by 3" in message and "Fate form" in message
+            added = take("Bright Threads", talent_source="creation")
+            assert balance(self.tx, 1)[:2] == (3, 0)
+            assert "Fate form" in " ".join(c.tell(self.tx, added, a, "private"))
+        remove(talents.rows(self.tx, 1)[0]["talent_id"])
+        self.edit(a, talents="")
+        assert take("Reed Gate", talent_option="Golden Reed", talent_subject="West").status == "done"
+        self.roll(a, 34, "Cadence (West)")
+        assert "Reed Gate" in self.start(a, None, "Cadence (East)").need.text
+        remove(talents.rows(self.tx, 1)[0]["talent_id"])
+        assert self.start(a, None, "Cadence (West)").need.reasons == ("restricted",)
+
+        # pp. 92, 102. Parent and specialist advances add on a test only.
+        self.edit(a, **{"steps:Whistling": 3, "steps:Kiting": 3})
+        assert take("Knotter", talent_source="role").status == "done"
+        sheet = talents.Sheet.read(self.tx, 1)
+        row, = sheet.held
+        assert row["waived"] and sheet.warnings(row)
+        for increase in (dict(skill="Kiting", specialisation="Tails", advances=2), {"steps:Carving": 1}):
+            self.edit(a, **increase)
+            assert not talents.Sheet.read(self.tx, 1).warnings(dict(row, waived=0))
+            self.edit(a, row=1, advances=0)
+        self.edit(a, **{"steps:Whistling": 0})
+        assert talents.Sheet.read(self.tx, 1).warnings(dict(row, waived=0))
+
+        # p. 108. A matching test offers the bonus once. A later score change cannot rewrite it.
+        other = self.roll(a, 21, "Kiting")
+        assert "talent_0" not in self.offers(a, other)
+        roll = self.roll(a, 21, "Whistling")
+        assert self.offers(a, roll)["talent_0"].label.startswith("+3 SL")
+        self.edit(a, **{"stat:Sp": 60})
+        waiting = self.roll(a, 33, "Whistling")
+        assert self.press(a, roll, "talent_0").status == "done"
+        declined = []
+        results.offers_for(self.tx, waiting, a, "channel", 105, CHANNEL, declined=declined)
+        assert any(o.key == "talent_0" and o.unavailable for o in declined)
+        assert self.state(roll).result.detail.final.n == 4
+        assert "talent_0" not in self.offers(a, roll)
+        assert self.press(a, roll, "correct", number=1).status == "done"
+        assert self.state(roll).result.detail.final.n == 5
+        assert talents.rows(self.tx, 1)[0]["used"]
+        assert take("Flying Colours").status == "done"
+        self.edit(a, **{"steps:Whistling": 2})
+        unlimited = self.roll(a, 21, "Kiting")
+        ask = self.edit(a, "session")
+        assert self.edit(a, "session", confirm=seal(ask)).status == "done"
+        assert not talents.rows(self.tx, 1)[0]["used"]
+        assert "talent_0" in self.offers(a, unlimited)
+        assert "talent_0" not in self.offers(a, waiting)
 
     def test_text(self):
         for locale in ("de", "zh-CN", None):
@@ -641,6 +726,14 @@ class Table(unittest.TestCase):
             post = self.show(self.roll(r.Viewer(A), 17, key, value=55))
             assert label in post and key not in post
         assert self.start(r.Viewer(B), None, "row:1", value=55).status == "refused"
+
+        # Converting the last old name keeps the separator but ends the training exception.
+        self.edit(a, skill="Piping", specialisation="Cadence", subject="West", advances=1)
+        self.edit(a, talents="Bright Threads,,")
+        self.roll(a, 41, "Cadence (West)")
+        assert self.edit(a, data={"form": "take_talent"}, talent_name="#1", talent_source="creation").status == "done"
+        assert self.tx.execute("SELECT talents FROM im_sheets").fetchone()[0] == ","
+        assert self.start(a, None, "Cadence (West)").need.reasons == ("restricted",)
 
     def test_automatic(self):
         for face, modifier, added, text in ((3, -70, 0, "01–05 always passes."), (97, 70, 0, "96–00 always fails."),

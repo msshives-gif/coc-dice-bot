@@ -7,7 +7,7 @@ from pathlib import Path
 
 from engine.config import checked_input_path, setting
 
-from imbot import attack_content, gear_content
+from imbot import attack_content, gear_content, talent_content
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,7 @@ class Content:
     wound_notes: dict = None
     armoury: dict = None           # the lists of imbot/gear_content.py, by key
     combat: dict = None            # the lists of imbot/attack_content.py, by key
+    talents: talent_content.Catalogue | None = None
 
     def band_name(self, level):
         return next(b["name"] for b in self.bands if b["passed"] == level.passed
@@ -260,7 +261,7 @@ def _access(row, field):
 def validate(data):
     _require(isinstance(data, dict), "root", "expected an object")
     _known(data, (_FIELDS.keys() - _PARTS) | set(gear_content.KEYS) | set(attack_content.KEYS)
-           | {"starting_fate", "reminders", "wound_scores", "wound_notes"}, "root")
+           | set(talent_content.KEYS) | {"starting_fate", "reminders", "wound_scores", "wound_notes"}, "root")
     stats, skills, difficulties, uses = {}, {}, {}, {}
     aliases = set()
     for row, field in _named(data, "characteristics"):
@@ -320,7 +321,7 @@ def validate(data):
     combat = attack_content.validate(data, CHECK, armoury, skills, wounds[3], wounds[1])
     armoury["adding"] = (combat["attack_traits"]["pierces"],)  # W36: ammunition's piercing adds to the weapon's
     return Content(stats, skills, difficulties, defaults[0], tuple(data["bands"]), fate, uses, reminders,
-                   *wounds, armoury, combat)
+                   *wounds, armoury, combat, talent_content.validate(data, CHECK, stats, skills, armoury))
 
 
 CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named)
@@ -382,5 +383,15 @@ def load_content(conn, settings, log):
     problem = gear_content.stored_problem(conn, data) or attack_content.stored_problem(conn, data)
     if problem:
         raise _load_error(path, problem)
+    for number, key, taking, option, subject in conn.execute(
+            "SELECT talent_id,entry,taking,option,subject FROM im_talents"):
+        item = data.talents.entries.get(key)
+        saved = f"im_talents #{number} ({key}, taking {taking})"
+        if not item:
+            raise _load_error(path, f"talents lacks saved id {key!r} for {saved}")
+        if item["maximum"] and taking > item["maximum"]:
+            raise _load_error(path, f"talents lacks saved step for {saved}")
+        if not data.talents.valid_choice(key, taking, option, subject):
+            raise _load_error(path, f"talent_options incompatible with {saved}, option {option!r}")
     _loaded = data
     return _loaded

@@ -587,7 +587,108 @@ async def sheet_gone(g):
     await g.cmd("sheet", sheet=cedar)          # the deleted sheet's number: still that sheet's handle on the tape
 
 
+async def talent_page(g):
+    return await g.page(g.number("Amber"), "Talents")
+
+
+async def talents(g):
+    return await g.press(await talent_page(g), "Talents")
+
+
+async def talent_list(g):
+    return await g.press(await talents(g), "Add from list")
+
+
+async def talent_card(g):
+    return await g.pick(await talent_list(g), "e:canvas")
+
+
+async def found_talent(g):
+    return await g.fill(await g.press(await talent_list(g), "Search"), "canvas")
+
+
+async def counter(g):
+    if not g.has("im_talents", entry="pollen") or g.has("im_talents", entry="pollen", used=1):
+        return await g.fill(await g.press(await talents(g), "Add by name"), "Pollen", "", "", "2", "")
+    return await g.section(g.number("Amber"), "Talents", g.last("im_talents", "talent_id"))
+
+
+async def spent_counter(g):
+    if g.has("im_talents", entry="pollen", used=1):
+        return await g.section(g.number("Amber"), "Talents", g.last("im_talents", "talent_id"))
+    return await g.press(await counter(g), "Mark used")
+
+
+async def talent_roll(g):
+    if not g.has("im_talents", entry="knot_reader"):
+        await g.fill(await g.press(await talents(g), "Add by name"), "Knotter", "", "", "", "role")
+    elif g.has("im_talents", entry="knot_reader", used=1):
+        await g.press(await session_prompt(g), "Confirm")
+    return await g.cmd("test", sheet=g.number("Amber"), subject="Whistling", feed=(4, 2))
+
+
+async def talent_copy(g):
+    await talent_roll(g)
+    return await g.cmd("rolls", number=g.last("tests", "test_id"))
+
+
+async def many_talents(g):
+    if not g.has("im_talents", entry="pollen"):
+        g.fixture("talent_rows", "Amber", 30)
+    return await talents(g)
+
+
+async def long_roll(g):
+    if not g.has("im_talents", entry="hem_1"):
+        g.fixture("talent_rows", "Amber", 18)
+    return await g.cmd("test", sheet=g.number("Amber"), subject="Carving", feed=(4, 2))
+
+
+async def long_copy(g):
+    await long_roll(g)
+    return await g.cmd("rolls", number=g.last("tests", "test_id"))
+
+
+async def aimed_copy(g):
+    await aimed(g)
+    return await g.cmd("rolls", number=g.last("tests", "test_id"))
+
+
+async def aimed(g):
+    striker, weapon = await _fighters(g, "peashooter")
+    if not g.has("im_talents", entry="harbour"):
+        for entry, option, count in (("Canvas", "Blue Weft", ""), ("Harbour", "", "2")):
+            rows = await g.section(striker, "Talents")
+            await g.fill(await g.press(rows, "Add by name"), entry, option, "", count, "")
+    return await g.cmd("attack", weapon=weapon, target=g.number("Guard"), sheet=striker, distance="Hill",
+                       aim=True, feed=(3, 5, 1, 1, 1, 1))
+
+
 def register(add):
+    for name, reach in (("notes", long_roll), ("copy", long_copy)):
+        add("talent." + name + "-next", button(reach, "Next"))
+        add("talent." + name + "-previous", button(press_then(reach, "Next"), "Previous"))
+    add("talent.rows-next", button(many_talents, "Next"))
+    add("talent.rows-previous", button(press_then(many_talents, "Next"), "Previous"))
+    add("talent.attack", button(aimed, "+3 SL · Canvas · Blue Weft"))
+    add("talent.attack-private", button(aimed_copy, "+3 SL · Canvas · Blue Weft"))
+    for name, reach, key in (("page", talent_page, "Talents"), ("list", talents, "Add from list"),
+                             ("type", talents, "Add by name"), ("view", talents, "View sheet"),
+                             ("next", talent_list, "Next"), ("previous", press_then(talent_list, "Next"), "Previous"),
+                             ("search", talent_list, "Search"), ("clear", found_talent, "Clear search"),
+                             ("cancel", talent_list, "Cancel"), ("take", talent_card, "Take"),
+                             ("back", talent_card, "Back to the list"), ("card-cancel", talent_card, "Cancel"),
+                             ("use", counter, "Mark used"), ("reset", spent_counter, "New round"),
+                             ("remove", counter, "Remove"), ("confirm", press_then(counter, "Remove"), "Confirm"),
+                             ("keep", press_then(counter, "Remove"), "Cancel"),
+                             ("apply", talent_roll, "+4 SL · Knot Reader"),
+                             ("private", talent_copy, "+4 SL · Knot Reader")):
+        add("talent." + name, button(reach, key))
+    add("talent.entry", button(talent_list, "Talents", value="e:canvas"))
+    add("talent.menu", menu(counter, lambda g: g.last("im_talents", "talent_id")))
+    add("talent.search-submit", form(talent_list, "Search", ("knotter",)))
+    add("talent.take-submit", form(talent_card, "Take", ("Canvas", "Blue Weft", "", "", "")))
+    add("talent.type-submit", form(talents, "Add by name", ("Pollen", "", "", "2", "")))
     for key, reach in (("Next", amber), ("Edit", amber), ("Delete", amber), ("Your sheets", amber),
                        ("Finish", draft)):
         add("sheet." + key.lower().replace(" ", "-"), button(reach, key))

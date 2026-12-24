@@ -17,6 +17,7 @@ KIND_ARGUMENT = {"event": 0, "_record": 1}
 
 
 class Inventory(inventory.Inventory):
+    TEXT_STEMS = (*inventory.Inventory.TEXT_STEMS, "catalogue_talents")
     FOLDERS = ("apps/im_bot", "imbot", "engine")
     UI_PATHS = ("apps/im_bot/", "engine/discord/")
     FORM_MODULES = ("apps.im_bot.", "engine.discord.")
@@ -66,7 +67,7 @@ def refusal_keys(root):
                     why = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "why"), None)
                     if isinstance(why, ast.Call) and getattr(why.func, "id", "") == "Msg" and why.args:
                         key = getattr(why.args[0], "value", None)
-                elif fn == "_refuse" and n.args:
+                elif fn in ("_refuse", "refuse") and n.args:
                     key = getattr(n.args[0], "value", None)
                 elif fn == "Msg" and n.args and isinstance(parents.get(parents.get(n)), ast.Raise):
                     key = getattr(n.args[0], "value", None)
@@ -75,6 +76,13 @@ def refusal_keys(root):
                     key = getattr(n.args[1].args[0], "value", None)
                 if isinstance(key, str):
                     found.setdefault(key, f"{path}:{n.lineno}")
+            if path == "imbot/talents.py":
+                # prepare and repeat_problem can return a refusal key for the writer.
+                for fn in tree.body:
+                    if isinstance(fn, ast.FunctionDef) and fn.name in ("prepare", "repeat_problem"):
+                        for n in ast.walk(fn):
+                            if isinstance(n, ast.Return) and isinstance(n.value, ast.Constant):
+                                found.setdefault(n.value.value, f"{path}:{n.lineno}")
     return found
 
 

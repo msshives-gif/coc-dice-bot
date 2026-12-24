@@ -297,8 +297,8 @@ ruleset and one language, so its cases take neither `std` nor `zh`. Only this
 populated installation is taped: `tests/im_table.py`'s plain installation is
 not (see the report's list of what the tape does not hold).
 
-Each allocated table numbers its rows from its own four-digit start (1001, 1601,
-2201, …, 600 rows each). A number shown anywhere, in a post, a label, a History
+Each allocated table numbers its rows from its own four-digit start (1001, 1501,
+2001, …, 500 rows each). A number shown anywhere, in a post, a label, a History
 line or a receipt, names one stored row, and the reader finds its handle by
 looking the number up. A number in two groups stops the reader. Numbers below
 1001 are never rows. A stored post id the scenario never posted stops the
@@ -364,7 +364,9 @@ attempted every way, and fails when no control was recorded at all. A
 disabled (greyed) control is recorded as greyed: it cannot be attempted on
 that copy (an attempt on it stops the check), and it is covered only by the
 same control attempted every way where it is pressable, so one that is only
-ever greyed fails. A full weapon's Reload and Mark recharged are proved
+ever greyed fails. The private No answer button has a waiting caption and no
+callback until expiry. Coverage pairs that greyed first button with the private
+No answer after expiry. The tape keeps both captions. A full weapon's Reload and Mark recharged are proved
 greyed where they are reached full, and tried every way on a spent weapon.
 
 What a control does is the function its callback ends in (or the form's class),

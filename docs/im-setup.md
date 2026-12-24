@@ -122,6 +122,58 @@ condition, a range for one that takes a range. Use `null` where the book prints 
   (`major_at`), or that their own entry's note governs (`manual`: the GM gives it). A file without cover,
   npc_roles, attack_traits and defence is for an earlier version and is refused at start-up.
 
+## Talent data and play
+
+The content file also needs these keys. Use the invented examples in `tests/im_fixture.json`
+for the format. Keep the real tables private. Back up data and content together before upgrading.
+
+- `talents` holds stable ids, names and aliases, book and page, category and handling,
+  ordinary requirements, source restrictions, exclusions, repeat policy, maximum, option
+  type, summary, effects and hooks. A requirement can combine named checks with
+  `all` or `any`. Use `manual` for a fact only the GM can establish.
+- `talent_options` and `talent_ladders` reference the id and supply their own effects and
+  hooks. Ladder steps start at two. Hooks name the triggering subjects, reminder, SL
+  calculation and whether it always applies. Each trigger is an alternative. Join conditions
+  with `&` to require all of them. Summaries and reminders accept `{bonus:Sp}`,
+  `{mul:3:adv:Whistling}` and `{add:2:bonus:Sp}` in the example installation.
+  Keep ids and choices stable. Startup reports the saved row if a taking or choice disappears.
+- `random_talents` and `talent_mutations` use increasing inclusive percentile upper bounds
+  ending at 100. The first has choices of ids, the second has positive and negative entries.
+  Use `positive_note` or `negative_note` for manual steps that belong on the row and receipt.
+  `talent_aliases` maps alternative test names to skill or skill:specialisation keys.
+
+On **Talents** in `/sheet`, open **Add from list**, search and pick a card.
+**Take** opens a form with the name filled in. Supply the option or subject on the card.
+Blank count means one. Record different options separately. To convert an old name,
+choose **Add by name** and enter its displayed number including the #. Add a space and
+a corrected name if needed. Conversion records an existing talent. It leaves Fate unchanged
+and makes no draws or child grants. Add earlier results by name. While older names remain,
+training still settles restrictions as before the upgrade. After conversion the bot checks
+restricted paths against recorded grants. Use the same topic on the grant and specialisation
+(up to 32 printable characters, without a colon or a lone dash).
+
+Enter the source of the grant. Append `gm` for an approved exception. For example,
+`xp gm` records an approved purchase. Manual entry never charges XP. Creation waives
+ordinary requirements at acquisition. The GM checks missing requirements now, separate
+permissions, disputed repeats and whether earlier grants count toward a purchase limit.
+Removing a Fate grant reduces both total and available points to a minimum of zero.
+Adding one increases available points only if the pool was full and above zero.
+If removal hit the floor or the pool was empty, check both values on the Fate form
+before the next session. Restore any unspent points and account for burns.
+
+Remove the newest taking first. Automatic grants disappear with their parent. A choice
+added by name is independent, so remove it by hand if its parent goes away. Draws are
+shown at the table. Follow the row for changes the player or GM must make by hand. See core pp. 55, 74, 90, 102–117
+and the player guide pp. 39, 62–67.
+
+The attack calculation accounts for talents that affect range penalties, targeted
+strikes and aimed shots before reading the dice (core pp. 104–106, 189, 207, 210–212).
+Tests and attacks show matching reminders on the roll. Use the arrows to read more.
+Press the signed SL button once if the situation applies. Check earlier results with
+`/rolls`. Pay separate costs with `/fate other` and make any separate test with `/test`.
+Mark uses on the row and reset them at the indicated interval. Confirm `/fate session`
+at the start of a session to reset session uses along with Fate (core pp. 48, 108).
+
 ## Gear at the table
 
 - What the table sees: a change from a command or a page button is posted to the channel when it is something

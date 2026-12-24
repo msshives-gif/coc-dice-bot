@@ -488,7 +488,7 @@ def combatant_commands(bot, db_path):
     return Combatant()
 
 
-HELP = ("sheets", "tests", "opposed", "fate", "wounds", "gear", "attacks", "byhand")
+HELP = ("sheets", "tests", "opposed", "fate", "wounds", "gear", "attacks", "byhand", "talents")
 
 
 def _reminders():

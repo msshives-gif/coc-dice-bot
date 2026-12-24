@@ -588,12 +588,13 @@ class _RowGone(LookupError):
 class SheetForm(announcer.Modal):
     LABELS = True
 
-    def __init__(self, tx, it, viewer, form, index, lang, *, row=None, place=None):
+    def __init__(self, tx, it, viewer, form, index, lang, *, row=None, place=None, initial=None):
         super().__init__(title=limits.fit(_name(tx, viewer, "form", form.key, lang), limits.FORM_TITLE, separators=()),
                          timeout=900)
         self.owner_id, self.channel = it.user.id, it.channel_id
         self.character = viewer.character
         self.form_key = form.key
+        self.prefilled = initial is not None
         self.screen = place
         keys = tuple(field.key for field in form.fields)
         values = contracts.read_values(tx, self.character, keys, viewer, "private", "edit", token=form.token)
@@ -614,8 +615,9 @@ class SheetForm(announcer.Modal):
             notice = localize(values.edit_notice, lang) if not self.inputs else ""
             hint = field.what_blank_does or (value.blank.text if value.blank else "")
             description = "\n".join(filter(None, (notice, localize(hint, lang))))
+            default = value.now if entry == "signed" else value.stored
             control = add_field(self, replace(field, caption=title, style=entry,
-                                initial=value.now if entry == "signed" else value.stored,
+                                initial=initial if self.prefilled and not self.inputs else default,
                                 what_blank_does=description), lang)
             self.inputs.append((field, entry, control))
         screen = "sec" if place and form.token else "rows" if place else "form"
@@ -631,7 +633,7 @@ class SheetForm(announcer.Modal):
         fields = []
         for field, entry, control in self.inputs:
             raw = submitted(interaction, control)
-            if raw == (control.default or ""):
+            if raw == (control.default or "") and not (self.prefilled and field is self.inputs[0][0]):
                 continue
             fields.append(operation(field, entry, raw))
         form_id = None if self.screen else controls.bare(self.custom_id)
@@ -656,7 +658,7 @@ class SheetForm(announcer.Modal):
         await replies.reply_error(interaction, error, interaction.client.db_path)
 
 
-async def edit(it, character, form_key, *, index=0, row=None, place=None, expected=None):
+async def edit(it, character, form_key, *, index=0, row=None, place=None, expected=None, initial=None):
     """Open an available form with the stored values of its exact rows, or of the chosen section row."""
     viewer = Viewer(str(it.user.id), character)
     modal = gone = None
@@ -668,13 +670,13 @@ async def edit(it, character, form_key, *, index=0, row=None, place=None, expect
             for form in _forms(state, section=place is not None):
                 if form.key == form_key:
                     try:
-                        modal = SheetForm(tx, it, viewer, form, index, lang, row=row, place=place)
+                        modal = SheetForm(tx, it, viewer, form, index, lang, row=row, place=place, initial=initial)
                         if expected is not None and modal.revision != expected:
                             gone = render("action_changed", lang)
                     except _RowGone:
                         gone = render("action_gone", lang)
                     break
-    if gone and place and row:
+    if gone and place and (row or initial is not None):
         text, view = _draw(it, character, "rows", place=place._replace(row=0), opened=expected)
         if view is not None and not view.selection_changed:
             text = "\n".join(filter(None, (gone, text)))

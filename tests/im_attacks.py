@@ -233,6 +233,11 @@ async def rules_by_hand(bot):
     hazel, birch = sheet("Hazel", A), await seated(bot, "Birch", B)
     brolly, gun = weapon(hazel, "brolly"), weapon(hazel, "peashooter")
     execute(f"UPDATE im_sheets SET wounds=17 WHERE character_id={birch}")
+    # pp. 106, 210. Without the location penalty the dice stay 25, not 52.
+    execute("INSERT INTO im_talents(character_id,entry,taking,source,waived) VALUES (?,'lacquer',1,'role',1)",
+            [(hazel,)])
+    aimed = kit.post(await attack(bot, hazel, brolly, birch, 2, 5, 1, 1, 1, 1, location="Banner"))
+    assert "Disadvantage 0" in text(aimed) and "Dice 25 →" not in text(aimed), text(aimed)
     # Pulled, 21 read with the Advantage of no defence (12: +3 SL): 2 + 5 + 3 = 10. Birch reaches 19 and the excess
     # makes no Critical Wound; the pain test is named.
     post = kit.post(await attack(bot, hazel, brolly, birch, 2, 1, 1, 1, 1, 1, pull=True))

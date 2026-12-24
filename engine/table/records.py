@@ -382,6 +382,8 @@ class Display:
     content: str | None = None
     receipt: str = ""
     receipt_at: int = 0
+    # A (test id, offer key, explanation) travels with its control on a paged post.
+    notes: tuple[str | tuple[int, str, str], ...] = ()
 
 
 @dataclass(frozen=True)
