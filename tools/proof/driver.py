@@ -295,9 +295,10 @@ class Actions(screens.Screens):
         action = dict(submit=self.address(form, msg, form), fields=entries)
         return await self.perform(who, self.reader.ids.text(action), feed)
 
-    async def dead(self, posts, key, who, restart, *, fresh=False, value=None, fields=None, legacy=None):
-        """A press after a restart or an expiry. `legacy` names an ID shape an older version drew (the game adapter's
-        LEGACY): the control is pressed as a post made before an update would carry it."""
+    async def dead(self, posts, key, who, restart, *, fresh=False, value=None, fields=None, legacy=None,
+                   components=False):
+        """Press a control after a restart or expiry. `legacy` selects an older ID shape from the game's LEGACY.
+        Set `components` to include the message's control IDs and styles for readers of older posts."""
         if key == "form":
             item, msg = posts.form()
             view = item
@@ -309,6 +310,8 @@ class Actions(screens.Screens):
             action["legacy"] = legacy
         if value is not None:                 # a menu pressed after a restart carries its choice
             action["choose"] = screens.choices(item, value)
+        if components:
+            action["components"] = True
         if fields is not None:                # a form submitted after a restart carries what was typed
             typed = {k: str(v.number) if isinstance(v, Stored) else v for k, v in fields.items()}
             entries = screens.form_inputs(item, typed)
@@ -339,7 +342,10 @@ class Actions(screens.Screens):
         msg = None
         normalize = self.reader.ids.text
 
-        if "autocomplete" in action:
+        if "legacy_prompt" in action:
+            async def invoke(i):
+                await self.legacy_prompt(i, **action["legacy_prompt"])
+        elif "autocomplete" in action:
             cmd = command(self, action["autocomplete"])
             option = action["option"]
             self.last_target = "autocomplete:" + action["autocomplete"] + "." + option
@@ -428,13 +434,23 @@ class Actions(screens.Screens):
                             for e in map(dict, action["fields"])], normalize)
                     if msg:
                         msg.created_at = self.bot.started_at + dt.timedelta(seconds=-1 if action["old"] else 1)
-                    if r.wire:
-                        self.bot.dispatch("interaction", i)
-                        await asyncio.gather(*r.dead_buttons._TASKS, *r.recovery._TASKS)
-                    elif r.dead_buttons.answered(self.bot, i) is False:
-                        await r.dead_buttons.reply(self.bot, i)
+                    if msg is not None and action.get("components"):
+                        msg.components = [discord.ActionRow(row) for row in msg.view.to_components()] if (
+                            msg.view is not None) else []
+                    try:
+                        if r.wire:
+                            self.bot.dispatch("interaction", i)
+                            await asyncio.gather(*r.dead_buttons._TASKS, *r.recovery._TASKS)
+                        elif r.dead_buttons.answered(self.bot, i) is False:
+                            await r.dead_buttons.reply(self.bot, i)
+                    finally:
+                        if msg is not None and action.get("components"):
+                            del msg.components
                     return
                 self.typed(i, mode)
+                if mode == "press" and isinstance(item, discord.ui.Button) and "jd:" in item.custom_id:
+                    i.type = discord.InteractionType.component
+                    i.data = {"custom_id": item.custom_id, "component_type": item.type.value}
                 if mode == "submit":
                     screens.fill(view, [dict(e, value=str(self.reader.ids.raw[e.pop("handle")])) if "handle" in e
                                         else e for e in map(dict, action["fields"])], normalize)

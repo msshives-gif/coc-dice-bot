@@ -191,6 +191,13 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   acts. Status: `open` until answered (with the receipt), `withdrawn` (Cancel), `stale` (`replaced`, or `expired`
   past its deadline).
 
+The shared decision post (`engine/discord/decisions.py`) gives each choice the id `jd:<question id>:<choice>`, a
+button or the form it opens. The choice keys are stored for good: the first game's campaign confirmations use
+`confirm` and `cancel`. Its decision kinds keep the stored names of the kinds that moved onto it (`campaign.leave`,
+`campaign.remove`, `campaign.end`, listed by `engine/game.py::Commands.decisions`), with their snapshot and
+audience as the game stored them; a choice's answer is written as the row's answer (`leave`, `remove`, `end`,
+`cancel`), and a question asked again because its terms changed ends `stale` with answer `replaced`.
+
 Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
 for sheet controls (`jlist`, `jpage`, `jtab`, `jedit`, `jform`, `jrows`, and `jpick` for the list picker). A `jrows`
 ID's position is `user.code.window.row`, the others' `user.index`; on a GM's read-only page a `jpage` or `jtab` ID
@@ -567,8 +574,9 @@ original question and its source event (a week's recovery post); a question answ
 ### Custom-id prefixes on posted buttons
 
 After a restart `engine/discord/recovery.py::catch` routes admitted dead controls, with the
-generation removed: the engine's own prefixes (`engine/discord/recovery.py::ROUTES`) first, then
-Call of Cthulhu's `apps/discord_bot/recovery/dead_buttons.py::reply`. Keep these bare formats readable
+generation removed: a claim first (`engine/discord/recovery.py::CLAIMS`: a `question:` button whose stored kind
+moved onto the shared decision post, `apps/discord_bot/campaigns/campaign_confirmations.py::_owns`), the engine's own prefixes
+(`engine/discord/recovery.py::ROUTES`) next, then Call of Cthulhu's `apps/discord_bot/recovery/dead_buttons.py::reply`. Keep these bare formats readable
 throughout the generation, and never give a new one the engine's shape
 (`engine/discord/recovery.py::ENGINE_SHAPE`: one lowercase ASCII letter, `j` and lowercase ASCII letters, or
 `screen:j` and lowercase ASCII letters, each followed by a colon). A new row here is checked against the
@@ -576,7 +584,7 @@ engine's prefixes by `tests/test_control_generation.py`.
 
 | Prefix | Made in | Parsed in |
 |---|---|---|
-| `question:<question id>:<suffix>` | `apps/discord_bot/posts/questions.py::Question.tag` | `apps/discord_bot/recovery/question_recovery.py::recover` |
+| `question:<question id>:<suffix>` | `apps/discord_bot/posts/questions.py::Question.tag` | `apps/discord_bot/recovery/question_recovery.py::recover`; for the kinds on the shared decision post, `engine/discord/decisions.py::restore_old` |
 | `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/luck_views.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/recovery/opposed_recovery.py::recover_control`, `apps/discord_bot/play/combat/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/damage_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |

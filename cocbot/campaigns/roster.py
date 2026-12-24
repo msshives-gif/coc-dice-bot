@@ -417,21 +417,29 @@ class CampaignRoster(Membership):
             self._set_member(campaign_id, user_id, ROLE_PLAYER, "removed")
             self._log(campaign_id, actor_id, ek.DENY, new=str(user_id))
 
-    def remove_player(self, actor_id: object, campaign_id: int, user_id: object,
-                      reason: Optional[str] = None, expect_rev: Optional[int] = None) -> None:
+    def check_remove(self, actor_id: object, campaign_id: int, user_id: object) -> None:
+        """Whether the actor may remove this player now (reads only): the refusal remove_player would give."""
         self._require(campaign_id, actor_id, KEEPER_ROLES)
         m = self._member(campaign_id, user_id)
         if m is None or m.status == "removed":
             raise NotFound(Msg("not_a_member"))
         if m.role in KEEPER_ROLES:
             raise InvalidState(Msg("remove_keeper_via_assistant"))
+
+    def remove_player(self, actor_id: object, campaign_id: int, user_id: object,
+                      reason: Optional[str] = None, expect_rev: Optional[int] = None) -> None:
+        self.check_remove(actor_id, campaign_id, user_id)
         with self._tx():
             self._leave(campaign_id, user_id, actor_id, ek.REMOVE, self._clean_reason(reason), expect_rev)
 
-    def leave(self, actor_id: object, campaign_id: int, expect_rev: Optional[int] = None) -> None:
+    def check_leave(self, actor_id: object, campaign_id: int) -> None:
+        """Whether the actor may leave now (reads only): the refusal leave would give."""
         camp, m = self._require(campaign_id, actor_id, (ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER))
         if m.role == ROLE_KEEPER:
             raise InvalidState(Msg("primary_cannot_leave"))
+
+    def leave(self, actor_id: object, campaign_id: int, expect_rev: Optional[int] = None) -> None:
+        self.check_leave(actor_id, campaign_id)
         with self._tx():
             self._leave(campaign_id, actor_id, actor_id, ek.LEAVE, None, expect_rev)
 

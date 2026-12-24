@@ -102,6 +102,11 @@ builder's tape separate. Coverage rejects any scenario appearing twice.
   `await g.dead(posts, key, "hero", True, legacy="catalogue")` presses a control
   in an ID shape an older version drew (the adapter's `LEGACY`), as a post made
   before an update carries it.
+  Use `await g.dead(posts, key, who, True, components=True)` to include the
+  message's control IDs and styles when recovering an old pair of buttons.
+* In `tools/proof/cases/decision_post.py` the first game's `legacy_prompt` action draws the original
+  Leave, Remove and End questions with their stored data, prompt and ConfirmView or Resume. Use
+  `g.age_questions()` before restart to exercise the 60-day sweep.
 
 Never hardcode storage row numbers, custom IDs or hidden option values.
 Never share mutable state across cases, read or write SQL in a case, or

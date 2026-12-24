@@ -209,6 +209,9 @@ def prepare(g, instructions):
             r.SheetRestService(g.db).add_weapon(g.uid(r.E), g.iid[r.E], name=args[0], skill=args[1], damage=args[2])
         elif op in ("talent", "skill"):
             getattr(r.Game, op)(g, *args)
+        elif op == "age_questions":
+            g.db.execute("UPDATE question_records SET asked_at='2025-01-01T00:00:00.000Z' WHERE status='open'")
+            g.db.commit()
         else:
             raise ValueError(f"unknown fixture {op}")
 
@@ -245,6 +248,40 @@ class Mixin:
     def skill(self, name, value):
         self.setup.append(["skill", name, value])
         super().skill(name, value)
+
+    def age_questions(self):
+        self.setup.append(["age_questions"])
+        prepare(self, self.setup[-1:])
+
+    async def legacy_prompt(self, it, kind, resume):
+        """The old campaign commands on the Masks fixture, including their real stored data.
+        Use the original presenters still used by unmoved kinds, with no live callbacks."""
+        panels = importlib.import_module("apps.discord_bot.posts.panels")
+        recovery = importlib.import_module("apps.discord_bot.recovery.question_recovery")
+        cid, = self.db.execute("SELECT campaign_id FROM campaigns WHERE name='Masks'").fetchone()
+        ctx = panels.Ctx(self.bot.db_path, it.user.id, it.guild_id, self.lang, self.ch)
+        data = dict(guild=it.guild_id)
+        render = self.r.i18n.render
+        if kind != "end":
+            data.update(target=self.uid("hero"), reason="Retired" if kind == "remove" else None)
+        if kind == "end":
+            text = render("sw_k_end_confirm", self.lang, campaign="Masks", id=cid, n=3,
+                          who="**Ada**, **Erin**, **Cy**")
+        elif kind == "remove":
+            text = render("kp_confirm_remove_player", self.lang, campaign="Masks", user=f"<@{data['target']}>")
+        else:
+            text = render("camp_leave_confirm", self.lang, campaign="Masks")
+        view = panels.ConfirmView(ctx, None, None)
+        view.ask(ctx.db_path, "campaign." + kind, "opener" if kind == "leave" else "opener_keeper",
+                 campaign=cid, user=it.user.id, channel=self.ch, prompt=text, data=data)
+        if resume:
+            q = self.r.questions_store.get(self.db, view.question_id)
+            token = recovery.restoring_question.set(q)
+            try:
+                view = recovery.resume(ctx.db_path, q, self.lang, None)
+            finally:
+                recovery.restoring_question.reset(token)
+        await it.response.send_message(text, ephemeral=True, view=view)
 
     def typed(self, i, mode):
         """A press is a component interaction and a form a modal submission, as Discord delivers them: the shared

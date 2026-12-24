@@ -13,6 +13,7 @@ what became of it.
 """
 from __future__ import annotations
 
+from dataclasses import replace as updated
 import json
 import time
 from typing import NamedTuple
@@ -41,7 +42,7 @@ def _open(tx, button: Button):
     # The partial index questions_channel (channel_id, asked_at) WHERE status='open' serves this.
     return tx.execute(
         "SELECT question_id, snapshot, status, answer FROM question_records WHERE status='open' AND channel_id=? "
-        "AND kind='confirm' AND user_id=? AND json_extract(snapshot, '$.button')=? ORDER BY question_id DESC LIMIT 1",
+        "AND kind='confirm' AND user_id=? AND json_extract(CASE WHEN json_valid(snapshot) THEN snapshot END, '$.button')=? ORDER BY question_id DESC LIMIT 1",
         (button.channel, button.actor, button.encode())).fetchone()
 
 
@@ -59,13 +60,14 @@ def _expired(tx, button: Button):
     # A question closed as past its deadline (by the sweep or a refused Confirm) has no receipt. Rare, so unindexed.
     return tx.execute(
         "SELECT question_id, snapshot, status, answer FROM question_records WHERE status='stale' AND answer='expired' "
-        "AND kind='confirm' AND channel_id=? AND user_id=? AND json_extract(snapshot, '$.button')=? "
+        "AND kind='confirm' AND channel_id=? AND user_id=? AND json_extract(CASE WHEN json_valid(snapshot) THEN snapshot END, '$.button')=? "
         "ORDER BY question_id DESC LIMIT 1", (button.channel, button.actor, button.encode())).fetchone()
 
 
 def _close(tx, button, status, actor, answer):
     if row := _open(tx, button):
-        questions.finish(tx, row[0], status, str(actor), answer)
+        if not questions.finish(tx, row[0], status, str(actor), answer):
+            raise RuntimeError("Expected one open confirmation")
         return row[0]
     return None
 
@@ -74,8 +76,32 @@ def _sweep(tx, channel, now):
     """Open questions of this channel past their button's deadline are stale: they can no longer be confirmed."""
     questions.close_matching(
         tx, "stale", "SELECT question_id FROM question_records WHERE status='open' AND channel_id=:channel "
-        "AND kind='confirm' AND json_extract(snapshot, '$.until') < :now", dict(channel=channel, now=now),
+        "AND kind='confirm' AND json_extract(CASE WHEN json_valid(snapshot) THEN snapshot END,"
+        " '$.until') < :now", dict(channel=channel, now=now),
         answer="expired")
+
+
+def for_screen(button: Button, asked: Asked | None) -> Button:
+    """Bind exactly the terms the screen passed to the callback, independently of the wire fingerprint."""
+    return updated(button, screen=json.dumps(asked, sort_keys=True, allow_nan=False))
+
+
+def matches(tx, button: Button) -> bool:
+    """After receipt lookup and before a fresh screen write, require one consistent open question."""
+    rows = tx.execute(
+        "SELECT question_id, snapshot, status, answer, audience, answered_by, ended_at FROM question_records "
+        "WHERE status='open' AND channel_id=? AND user_id=? AND kind='confirm' AND "
+        "json_extract(CASE WHEN json_valid(snapshot) THEN snapshot END, '$.button')=? LIMIT 2",
+        (button.channel, button.actor, button.encode())).fetchall()
+    if len(rows) != 1:
+        return False
+    row = rows[0]
+    try:
+        return (tuple(row[3:]) == (None, "actor", None, None)
+                and json.loads(row[1]).get("until") == button.until
+                and for_screen(button, _read(row, button)).screen == button.screen)
+    except (Unreadable, ValueError, TypeError):
+        return False
 
 
 def remember(path: PathLike, button: Button, asked: Asked, *, clock=None) -> None:

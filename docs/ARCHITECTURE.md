@@ -188,7 +188,7 @@ Listing `engine/schema/` enables journal storage. Each game lists the operations
 in `Game.operations`. Startup checks the corresponding callbacks in `engine/game.py`
 before login. A shared screen's opt-in lists the callbacks a press on it can reach.
 Call of Cthulhu declares `run`, `character`, `copy_sheet`, `forget_sheet`,
-`write_test` and `change_test`.
+`write_test`, `change_test`, `sheet_view`, `picker` and `decisions`.
 Explicit selection runs under the journal lock with both the chosen and displaced sheets.
 Campaign joins and departures run there too. Ending a campaign includes every
 participating character in one call. The shared records store role names and
@@ -367,7 +367,7 @@ can name `sheet:<id>`, `edit:<id>` or `list`. A retry reads the current page.
 `engine/discord/recovery.py` lets live views handle their own controls and routes every
 other press after the generation check. It registers each shared screen's ID prefix with the
 opt-in that switches the screen on (`engine/game.py::SCREENS`: `sheet_list`, `sheet_view`,
-`sheet_edit`, `pick_screens`, `picker`, `roll_post`, `roll_form`, `confirm`) and the interactions the route
+`sheet_edit`, `pick_screens`, `picker`, `roll_post`, `roll_form`, `confirm`, `decisions`) and the interactions the route
 takes. A game declares the screens it uses in `Game.operations`, one by one or by family:
 `sheet_screens` and `roll_screens` name a family's screens together with the commands that open
 them. A game supplying `pick_list` must declare `picker` for a hosted list or `pick_screens` for the
@@ -381,8 +381,9 @@ the game uses reaches that screen. An ID in the engine's namespace
 (`engine/discord/recovery.py::ENGINE_SHAPE`) that the game does not route may come from a newer
 version, after a roll-back, and is answered with `control_newer`. A route's ID on an interaction
 the route does not take, and every other ID, goes to the game's `Commands.dead_press`, last, or
-gets `action_gone`. Call of Cthulhu declares only `sheet_view` in `cocbot/coc.py::GAME` (its sheet's
-pages), so every other dead control of its own reaches its handler.
+gets `action_gone`. Call of Cthulhu enables `sheet_view` for sheet pages, `picker` for the weapon list
+and `decisions` for campaign confirmations. The decision post also claims older buttons for those
+confirmations before normal routing ([restart](code/restart.md#the-decision-post)).
 
 For shared sheets after a restart, `restore_screen` receives `list`, `page` (also for a tab, whose index is the page
 it opens), `edit`, `form` or `rows` and a decimal
@@ -875,6 +876,12 @@ button. A Console form that needs another decision uses `forwarding` to create
 that question and settle the form in one transaction before sending the prompt.
 Submitting a form withdraws older copies of the same kind for that user and hero.
 Applying the last hit or blast share closes the stored `damage.post` question.
+
+A kind that moved onto the shared decision post (`engine/discord/decisions.py`; Call of Cthulhu's campaign
+confirmations) keeps its stored row and its game checks but has no view of its own and no rebuild: the game
+declares the kind (`engine/game.py::Commands.decisions`), the engine draws it, answers each press under the lock,
+live or after a restart, and routes its older `question:` ids through a claim
+([restart](code/restart.md#the-decision-post)).
 The Apply button stays visible in case History reverts a hit.
 
 When fight controls share a post with shorter actions,

@@ -40,7 +40,6 @@ from cocbot.db import repo_investigators as repo
 from cocbot.campaigns.sanity_int import check_int
 from cocbot.campaigns.belief import PendingBout, PendingLuck, Price
 from cocbot.pulp.service import PulpService
-from cocbot.campaigns.lifecycle import check_end
 from cocbot.pulp.states import DYING, DEAD
 from cocbot.pulp.amnesia import Suspension
 from cocbot.combat_pick import Pick
@@ -490,18 +489,6 @@ def rebuild(conn, db_path, q, lang):
         if inv and last:
             return resume(db_path, q, lang, lambda it: confirm_recovery(it, ctx, inv, last, data["request"]))
         return None
-    if kind in ("campaign.leave", "campaign.remove", "campaign.end"):
-        from apps.discord_bot.campaigns import campaign_confirmations as camps
-        camp = CampaignService(conn)._campaign(cid)
-        if kind == "campaign.leave":
-            callback = lambda it: camps.confirm_leave(it, ctx, camp)
-        elif kind == "campaign.remove":
-            player = SimpleNamespace(id=data["target"])
-            callback = lambda it: camps.confirm_remove(it, ctx, camp, player, data["reason"])
-        else:
-            camp, names = check_end(conn, ctx.owner_id, cid)
-            callback = lambda it: camps.confirm_end(it, ctx, camp, names)
-        return resume(db_path, q, lang, callback)
     if kind == "campaign.luck":
         from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
         camp = CampaignService(conn)._campaign(cid)

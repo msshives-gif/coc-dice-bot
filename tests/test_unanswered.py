@@ -556,6 +556,7 @@ class GameSites(unittest.TestCase):
 
     def test_ending_a_campaign_whose_prompt_is_gone_still_confirms_privately_and_announces_once(self):
         from apps.discord_bot.campaigns.campaign_confirmations import confirm_end
+        from tests.fakes import on_private_button
         from apps.discord_bot.posts.panels import Ctx
         from tests.test_keeper_concealed_checks import GUILD, KEEPER, LOUNGE, TABLE
         t = self.concealed_fixture()
@@ -563,7 +564,7 @@ class GameSites(unittest.TestCase):
         t.arun(confirm_end(ask, Ctx(t.db, KEEPER, GUILD, channel_id=LOUNGE), t.camp, ["Ada"]))
         view = ask.response.calls[0][2]["view"]
         target = SimpleNamespace(id=TABLE, send=AsyncMock())
-        press = self.keeper_press(t, LOUNGE)
+        press = on_private_button(self.keeper_press(t, LOUNGE), view.confirm_button)
         press.client = SimpleNamespace(db_path=t.db, get_channel=lambda n: target)
         press.response.edit_message = AsyncMock(side_effect=refused())
         t.arun(view._scheduled_task(view.confirm_button, press))
@@ -647,7 +648,8 @@ class GameSites(unittest.TestCase):
                 await replies.private(it, "done")    # refused
                 await announce(it, t.db, t.camp.id, "the public line", "en")
         view = Card()
-        press = self.keeper_press(t, LOUNGE)
+        press = self.keeper_press(t, LOUNGE, type=discord.InteractionType.component, data={"component_type": 2},
+                                  message=SimpleNamespace(flags=SimpleNamespace(ephemeral=True)))
         press.client = SimpleNamespace(db_path=t.db, get_channel=lambda n: target)
         press.response.send_message = Once(press.response.send_message)   # the note would get through
         t.arun(view._scheduled_task(view.children[0], press))

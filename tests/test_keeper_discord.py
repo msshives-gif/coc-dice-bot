@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import discord
 
-from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, set_input
+from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, on_private_button, set_input
 from engine import launch
 from engine.discord.controls import bare, stamped
 from engine.table import contracts
@@ -887,7 +887,7 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("Remove", args[0])
         _, roster, _ = self.panel()
         self.assertIn("Ada", self.panel()[0].description)        # still there until confirmed
-        confirm = it(KEEPER)
+        confirm = on_private_button(it(KEEPER), kw["view"].confirm_button)
         self.arun(kw["view"].confirm_button.callback(confirm))
         self.assertIn("removed", confirm.response.calls[0][2]["content"])
         self.assertNotIn("Ada", self.panel()[0].description)
@@ -908,7 +908,7 @@ class KeeperDiscordTests(unittest.TestCase):
         _, _, kw = self.call(self.campaign_cog, "info", it(ALICE))
         self.assertIn("Ada", kw["embed"].description)
         _, args, kw = self.call(self.campaign_cog, "leave", it(ALICE))
-        confirm = it(ALICE)
+        confirm = on_private_button(it(ALICE), kw["view"].confirm_button)
         self.arun(kw["view"].confirm_button.callback(confirm))
         self.assertIn("left", confirm.response.calls[0][2]["content"])
         _, _, kw = self.check(ALICE, "luck")

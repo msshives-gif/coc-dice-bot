@@ -320,6 +320,7 @@ class Outcome:
     confirmation: Confirmation | None = None
     current: Result | Comparison | None = None
     close_question: int | None = None
+    successor: int | None = None
 
 
 @dataclass(frozen=True)

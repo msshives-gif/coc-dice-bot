@@ -6,7 +6,7 @@ import discord
 
 from cocbot.campaigns.service import CampaignService
 from tests import test_keeper_adjust as rs, test_pulp_discord_play as play
-from tests.fakes import set_input
+from tests.fakes import on_private_button, set_input
 from tests.helpers import in_thread
 from tests.test_keeper_adjust import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE
 from tests.test_roll_followups import Message
@@ -485,7 +485,7 @@ class ThreadTests(rs.KeeperAdjustBase):
         ending = self.keeper_cmd("end", play.it(KEEPER, rs.LAMP_CH), str(self.cid))[2]["view"]
         confirm = play.it(KEEPER, rs.LAMP_CH)
         confirm.client = client
-        self.press(ending.confirm_button, confirm)
+        self.press(ending.confirm_button, on_private_button(confirm, ending.confirm_button))
         table.send.assert_awaited_once()
         media.send.assert_not_awaited()
 

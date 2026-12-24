@@ -1,0 +1,535 @@
+"""The shared post for a decision someone is waiting on: a stored question (a `question_records` row) whose answer
+is chosen by pressing one of its choices, before or after a restart, from any copy.
+
+A game declares each kind of decision once (`Kind`, listed by `engine/game.py::Commands.decisions`): who may answer
+(an audience of engine/table/audience.py), how it is drawn for a viewer (`Drawn`: the text and the choices), whether
+it still stands when a choice is pressed (`still`: it stands, its terms changed and it is asked again, or it can no
+longer be answered and says why), what a choice does (`answer`, under the lock, in the transaction that settles the
+row), its line on a waiting list (`waiting_label`) and how the ids of its posts made before it moved here map to its
+choices (`old`). The engine stores nothing of the game's meaning: the row's snapshot is the game's, handed back.
+
+A post can carry several decisions, or attach one to a host post's own controls; a choice may open a form, whose
+answer carries what was typed. Every control's id names the row and the choice (`jd:<row>:<choice>`), so the press
+is answered by the same function live and after a restart (engine/discord/recovery.py routes `jd:`, and older
+controls through the game's legacy adapter).
+
+A choice that withdraws (a Cancel) closes the decision for good: a later press of any of its choices says so. A
+press of a decision already settled says how it was settled, privately, and never draws over the message.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from functools import partial
+from uuid import uuid4
+
+import discord
+
+from engine.config import GAME
+from engine.discord import announcer, confirm, post_views, replies
+from engine.errors import CharacterError
+from engine.game import resolve
+from engine.storage import questions
+from engine.storage.connection import get_conn, using_connection
+from engine.storage.one_tx import one_tx
+from engine.table import actions, audience
+from engine.table.records import Action, Outcome as Ran, Request
+from engine.text import limits
+from engine.text.i18n import decode_msgs, encode_msgs, localize, render
+
+log = logging.getLogger(GAME.logger_name(__name__))
+
+PREFIX = "jd:"          # jd:<row>:<choice>, a button or the form it opens
+TIMEOUT = 15 * 60       # a live view's life; after it, the same press is routed by its id
+_ID = re.compile(r"jd:(\d{1,18}):([a-z][a-z0-9_]{0,19})")
+STYLES = {"primary": discord.ButtonStyle.primary, "secondary": discord.ButtonStyle.secondary,
+          "success": discord.ButtonStyle.success, "danger": discord.ButtonStyle.danger}
+
+
+@dataclass(frozen=True)
+class Field:
+    """One field of a form a choice opens: its answer is `typed[key]`."""
+    key: str
+    label: str
+    required: bool = True
+    long: bool = False
+    max_length: int | None = None
+    default: str = ""
+
+
+@dataclass(frozen=True)
+class Form:
+    title: str
+    fields: tuple[Field, ...]
+
+
+@dataclass(frozen=True)
+class Choice:
+    """One answer to a decision, drawn as a button. Its key is stored for good (the id carries it)."""
+    key: str
+    label: str
+    style: str = "secondary"        # a key of STYLES
+    emoji: str | None = None
+    disabled: bool = False          # the decision has it, but not now: shown greyed, and refused if pressed
+    form: Form | None = None        # pressing it opens this form; the answer carries what was typed
+    withdraws: bool = False         # a Cancel: closes the decision for good and writes nothing else
+
+
+def confirmation(yes: str, no: str, *, danger: bool = False, emoji: str | None = None) -> tuple[Choice, Choice]:
+    """A decision that is a confirmation: Confirm (red for a destructive action) and Cancel, as the shared
+    confirmation draws them (engine/discord/confirm.py::buttons)."""
+    return tuple(Choice(item.key, item.label, item.style.name, item.emoji, withdraws=item.withdraws)
+                 for item in confirm.pair(yes, no, danger=danger, emoji=emoji))
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """A decision as a viewer sees it: the text (the question) and its choices."""
+    text: str
+    choices: tuple[Choice, ...]
+
+
+@dataclass(frozen=True)
+class Ask:
+    """A stored decision as the engine reads it. ``snapshot`` is the game's, as it stored it."""
+    key: int
+    kind: str
+    snapshot: dict | None   # None if unreadable. Never evidence that the terms stand.
+    status: str
+    answer: str | None
+    user: str | None
+    campaign: int | None
+    channel: str | None
+    message: str | None
+
+
+@dataclass(frozen=True)
+class Post:
+    """Publish once in the campaign, using the supplied destinations when links were captured
+    before the write. An empty list means no destination and a private delivery warning."""
+    text: str
+    campaign: int
+    targets: tuple[str, ...] | None = None
+    prior_links: frozenset[tuple[int, str]] = frozenset()
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What an answer did: the lines the presser sees in place of the decision, the posts that follow it, and the
+    word stored as the row's answer (the choice's key when None)."""
+    lines: str
+    follow_ups: tuple[Post, ...] = ()
+    stored: str | None = None
+
+
+@dataclass(frozen=True)
+class Changed:
+    terms: object
+
+
+@dataclass(frozen=True)
+class Legacy:
+    prefix: str
+    mine: Callable      # (bot, bare id) -> whether a moved kind owns this control
+    key: Callable       # bare id -> question id or None
+    choice: Callable    # (bare id, message) -> choice key or None
+
+
+@dataclass(frozen=True)
+class Call:
+    """One answer being written, under the lock: the transaction, the decision as stored, the choice pressed (its
+    key), who pressed it and where, what a form carried, and the presser's language."""
+    tx: object
+    ask: Ask
+    choice: str
+    presser: str
+    typed: dict
+    lang: str
+    path: object
+    channel: object
+
+
+@dataclass(frozen=True)
+class Kind:
+    name: str               # the stored kind (docs/code/stored-names.md)
+    audience: str           # who may answer: a name of engine/table/audience.py
+    draw: Callable          # (ask, viewer, lang) -> Drawn
+    # (tx, ask, presser) -> None when it stands, Changed when it is to be asked again; raises CharacterError (its
+    # reason, said in place) when it can no longer be answered. Read only: it writes nothing.
+    still: Callable
+    answer: Callable        # (Call) -> Outcome, under the lock; may raise CharacterError
+    waiting_label: Callable  # (ask, lang) -> str: its line on a waiting list
+    again: Callable | None = None   # (ask, current terms, lang) -> replacement snapshot
+    old: Legacy | None = None
+    action: Callable | None = None  # (ask) -> dict: the runner's action data; None answers outside the runner
+    about: Callable | None = None   # (ask) -> audience.About; by default its channel, campaign and asker
+    ended: Callable | None = None   # (ask, lang) -> why a closed one can no longer be answered, or None
+
+
+_KINDS: dict[str, Kind] | None = None
+
+
+def kinds() -> dict[str, Kind]:
+    """Every kind the game moved onto the decision post, by stored name (`Commands.decisions`)."""
+    global _KINDS
+    if _KINDS is None:
+        found: dict[str, Kind] = {}
+        for name in GAME.commands.decisions:
+            for kind in resolve(name)():
+                if kind.name in found:
+                    raise ValueError(f"Duplicate decision kind {kind.name!r}")
+                if kind.audience not in audience.AUDIENCES:
+                    raise ValueError(f"Unknown audience {kind.audience!r} for decision {kind.name!r}")
+                found[kind.name] = kind
+        _KINDS = found
+    return _KINDS
+
+
+def _row(tx, key) -> Ask | None:
+    row = tx.execute("SELECT question_id, kind, snapshot, status, answer, user_id, campaign_id, channel_id, message_id "
+                     "FROM question_records WHERE question_id=?", (key,)).fetchone()
+    if row is None:
+        return None
+    try:
+        snapshot = json.loads(row[2])
+    except (TypeError, ValueError):
+        snapshot = None
+    return Ask(row[0], row[1], snapshot if isinstance(snapshot, dict) else None, row[3], row[4], row[5], row[6],
+               row[7], row[8])
+
+
+def read(path, key) -> Ask | None:
+    with get_conn(path) as tx:
+        return _row(tx, key)
+
+
+def _about(kind: Kind, ask: Ask) -> audience.About:
+    if kind.about is not None:
+        return kind.about(ask)
+    return audience.About(channel=ask.channel, campaign=ask.campaign, actor=ask.user, in_play=ask.campaign is not None,
+                          private=True)
+
+
+# --- drawing ------------------------------------------------------------------------------------------------------
+
+def custom_id(key: int, choice: str) -> str:
+    return f"{PREFIX}{key}:{choice}"
+
+
+def attach(view: discord.ui.View, path, ask: Ask, lang: str, *, viewer=None, row: int | None = None):
+    """Add one decision's choices to a view: a post of its own, or a host post's view with its own controls. Each
+    button is named ``<choice>_button`` on the view."""
+    for choice in kinds()[ask.kind].draw(ask, viewer, lang).choices:
+        button = discord.ui.Button(label=limits.fit(choice.label, limits.BUTTON_LABEL), style=STYLES[choice.style],
+                                   emoji=choice.emoji, disabled=choice.disabled,
+                                   custom_id=custom_id(ask.key, choice.key), row=row)
+        button.callback = partial(_live, path=path, key=ask.key, choice=choice.key, view=view)
+        view.add_item(button)
+        setattr(view, f"{choice.key}_button", button)
+    return view
+
+
+class View(announcer.View):
+    """A post of one decision or several (each on its own row)."""
+
+    def __init__(self, path, asks, lang: str, *, viewer=None):
+        super().__init__(timeout=TIMEOUT)
+        for n, ask in enumerate(asks):
+            attach(self, path, ask, lang, viewer=viewer, row=n if len(asks) > 1 else None)
+
+    async def on_error(self, interaction, error, item):
+        await replies.reply_error(interaction, error, interaction.client.db_path)
+
+
+async def send(it, path, keys, lang: str):
+    """Draw stored decisions as a new private message to the presser: every one's text and choices. A private
+    message is never linked (no one else can open it), so it is not recorded on the decision."""
+    asks = [ask for ask in map(partial(read, path), keys) if ask is not None]
+    text = "\n".join(kinds()[ask.kind].draw(ask, it.user.id, lang).text for ask in asks)
+    return await replies.private(it, text, View(path, asks, lang, viewer=it.user.id))
+
+
+# --- answering ----------------------------------------------------------------------------------------------------
+
+async def _live(it, *, path, key, choice, view):
+    if not _button(it):
+        return await replies.private(it, render("action_gone", replies.language(path, it)))
+    return await press(it, path, key, choice, view=view)
+
+
+def _typed(data) -> dict[str, str]:
+    """What a submitted form carries, by field (a bare input, or one wrapped in a label)."""
+    found = {}
+
+    def walk(part):
+        if not isinstance(part, dict):
+            return
+        if "custom_id" in part and isinstance(part.get("value"), str) and part.get("type") == 4:
+            key = str(part["custom_id"])
+            found[key] = part["value"] if key not in found else None
+        if isinstance(part.get("component"), dict):
+            walk(part["component"])
+        for child in part.get("components") or ():
+            walk(child)
+    for part in (data or {}).get("components") or ():
+        walk(part)
+    return found
+
+
+class _Form(announcer.Modal):
+    def __init__(self, path, ask: Ask, choice: Choice, host):
+        self.host = host
+        super().__init__(title=limits.fit(choice.form.title, limits.FORM_TITLE),
+                         custom_id=custom_id(ask.key, choice.key), timeout=TIMEOUT)
+        self.path, self.key, self.choice = path, ask.key, choice.key
+        for item in choice.form.fields:
+            style = discord.TextStyle.paragraph if item.long else discord.TextStyle.short
+            self.add_item(discord.ui.TextInput(label=limits.fit(item.label, limits.FORM_LABEL), custom_id=item.key,
+                                               required=item.required, default=item.default or None,
+                                               max_length=item.max_length, style=style))
+
+    async def on_submit(self, interaction):
+        if interaction.type is not discord.InteractionType.modal_submit:
+            return await replies.private(interaction, render("action_gone", replies.language(self.path, interaction)))
+        await press(interaction, self.path, self.key, self.choice, typed=_typed(interaction.data), view=self.host)
+
+
+def _button(it):
+    return (getattr(it, "type", None) is discord.InteractionType.component
+            and (it.data or {}).get("component_type") == discord.ComponentType.button.value)
+
+
+async def restore(it, custom: str):
+    """A press, or a submitted form, of a decision no live view took: the same answer as live."""
+    found = _ID.fullmatch(custom)
+    path = it.client.db_path
+    if not found:
+        return await replies.private(it, render("action_gone", replies.language(path, it)))
+    modal = it.type is discord.InteractionType.modal_submit
+    if not modal and not _button(it):      # only a button presses a choice
+        return await replies.private(it, render("action_gone", replies.language(path, it)))
+    return await press(it, path, int(found[1]), found[2], typed=_typed(it.data) if modal else None)
+
+
+def legacy():
+    return tuple(dict.fromkeys((k.old.prefix, k.old.mine, k.old.key) for k in kinds().values() if k.old))
+
+
+SHOW = object()
+
+
+async def restore_old(it, custom: str, *, identify=None):
+    """A game supplies the address reader and the exact legacy controls it recognizes."""
+    path = it.client.db_path
+    key = None
+    if _button(it):
+        for prefix, _, reader in legacy():
+            if custom.startswith(prefix) and identify in (None, reader):
+                key = reader(custom)
+                break
+    ask = read(path, key) if key else None
+    kind = kinds().get(ask.kind) if ask else None
+    if kind and kind.old and kind.old.key(custom) == key:
+        choice = kind.old.choice(custom, getattr(it, "message", None))
+        # A settled copy can have lost its controls. It can report its settlement, never act.
+        if choice or ask.status != "open":
+            return await press(it, path, key, choice)
+    return await replies.private(it, render("action_gone", replies.language(path, it)))
+
+
+async def _closed(it, ask: Ask, lang: str):
+    """A late press never draws over the first answer."""
+    kind = kinds().get(ask.kind)
+    text = kind.ended(ask, lang) if kind and kind.ended else None
+    if ask.status == "stale" and ask.answer:
+        if ask.answer.startswith("refused:"):
+            return await replies.refuse(it, ask.answer[8:], audience=kind.audience, hidden=True)
+        if ask.answer.startswith("reason:"):
+            text = localize(decode_msgs(ask.answer[7:])[0], lang)
+    return await replies.private(it, text or confirm.settled(ask.status, ask.answer, lang))
+
+
+def _terminal(kind, why):
+    # Only a sole opener losing eligibility ends everyone's opportunity to answer.
+    return kind.audience in (audience.ACTOR, audience.ACTOR_IF_GM) and why in (
+        audience.LEFT, audience.NO_LONGER_GM)
+
+
+def _retire_if_ended(path, it, kind, ask):
+    if str(it.user.id) != ask.user or str(it.channel_id) != str(ask.channel):
+        return
+    with get_conn(path) as conn, one_tx(conn) as tx:
+        current = _row(tx, ask.key)
+        if current and current.status == "open":
+            why = audience.refusal(tx, kind.audience, _about(kind, current), it.user.id, channel=it.channel_id)
+            if _terminal(kind, why):
+                questions.finish(tx, current.key, "stale", str(it.user.id), "refused:" + why)
+
+
+async def press(it, path, key, choice, *, typed=None, view=None):
+    """Answer one choice of a stored decision: live, after a restart, or from an older id."""
+    lang = replies.language(path, it)
+    ask = read(path, key)
+    kind = kinds().get(ask.kind) if ask else None
+    if ask is None:
+        return await replies.private(it, render("action_gone", lang))
+    if kind is None:                         # a kind this version does not answer: a newer version drew it
+        return await replies.private(it, render("control_newer", lang))
+    about = _about(kind, ask)
+    if ask.status != "open":
+        # who it was asked of hears how it was settled, even after leaving the campaign it settled
+        rule = audience.ACTOR if kind.audience == audience.ACTOR_IF_GM else kind.audience
+        if not await replies.admit(it, rule, replace(about, in_play=False), path, channel=True):
+            return None
+        return await _closed(it, ask, lang)
+    if not await replies.admit(it, kind.audience, about, path, channel=True):
+        return _retire_if_ended(path, it, kind, ask)
+    chosen = next((c for c in kind.draw(ask, it.user.id, lang).choices if c.key == choice), None)
+    if choice is SHOW:
+        return await _settle(it, path, kind, ask, Choice(SHOW, ""), {}, lang, view)
+    if chosen is None or chosen.disabled:
+        return await replies.private(it, render("action_gone", lang))
+    if chosen.form is not None and typed is None:
+        return await it.response.send_modal(_Form(path, ask, chosen, view))
+    if typed is not None:
+        fields = {f.key: f for f in chosen.form.fields} if chosen.form else {}
+        if (not chosen.form or typed.keys() - fields.keys()
+                or any(f.required and not (typed.get(k) or "").strip() for k, f in fields.items())
+                or any(v is None or len(v) > (fields[k].max_length or 4000) for k, v in typed.items())):
+            return await replies.private(it, render("action_gone", lang))
+    return await _settle(it, path, kind, ask, chosen, typed or {}, lang, view)
+
+
+_SKIP = object()        # write(): nothing to write (settled meanwhile, or the presser may not answer it)
+
+
+def _run(path, it, kind: Kind, ask: Ask, write, replacement):
+    """The transaction an answer is written in: the shared runner when the kind names its action (so the game's
+    event scope and receipt are kept), else one locked transaction. ``write(tx)`` returns None (written), _SKIP or a
+    reason to persist (the decision closes as stale with it: it can no longer be answered)."""
+    if kind.action is None:
+        with get_conn(path) as conn, one_tx(conn) as tx:
+            refused = write(tx)
+            if refused is not None and refused is not _SKIP:
+                if not questions.finish(tx, ask.key, "stale", str(it.user.id), refused):
+                    raise RuntimeError("Expected one open decision")
+                if refused == "replaced":
+                    return questions.successor(tx, ask.key, json.dumps(replacement(tx), ensure_ascii=False))
+        return
+    data = dict(kind.action(ask), question=ask.key)
+    request = Request(str(getattr(it, "id", None) or uuid4()), str(it.user.id), str(getattr(it, "channel_id", "")),
+                      Action(ask.kind, data=data), campaign=ask.campaign)
+
+    def runner(call):
+        refused = write(call.tx)
+        if refused is _SKIP:
+            return Ran("refused", why="unavailable")       # undone, and no receipt
+        return Ran("refused", why=refused, close_question=ask.key) if refused else Ran("done")
+    return actions.run(path, request, runner, replacement=replacement).successor
+
+
+async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, view):
+    presser = str(it.user.id)
+    channel = getattr(it, "channel_id", None)
+    said = {}
+
+    def write(tx):
+        current = _row(tx, ask.key)
+        if current is None or current.status != "open" or current.kind != ask.kind:
+            return _SKIP
+        if why := audience.refusal(tx, kind.audience, _about(kind, current), presser, channel=channel):
+            said["refused"] = why
+            return "refused:" + why if _terminal(kind, why) else _SKIP
+        if chosen.withdraws:
+            if questions.finish(tx, current.key, "withdrawn", presser, "cancel"):
+                said["withdrawn"] = True
+            return None
+        tx.answering_id, tx.presser = current.key, presser     # the decision this transaction settles
+        with using_connection(path, tx):
+            try:
+                stands = kind.still(tx, current, presser)
+            except CharacterError as exc:
+                reason = exc.args[0] if exc.args else str(exc)
+                said["gone"] = localize(reason, lang)
+                return "reason:" + encode_msgs([reason])
+            if isinstance(stands, Changed):
+                said["again"] = current, stands.terms
+                return "replaced"
+            if chosen.key is SHOW:
+                said["show"] = current
+                return _SKIP
+            done = kind.answer(Call(tx, current, chosen.key, presser, typed, lang, path, channel))
+            if not questions.finish(tx, current.key, "answered", presser, done.stored or chosen.key):
+                raise RuntimeError("Expected one open decision")
+            said["done"] = done
+        return None
+
+    def replacement(tx):
+        current, terms = said["again"]
+        return kind.again(current, terms, lang)
+
+    if chosen.withdraws:
+        with get_conn(path) as conn, one_tx(conn) as tx:
+            reason = write(tx)
+            if reason and reason is not _SKIP:
+                questions.finish(tx, ask.key, "stale", presser, reason)
+    else:
+        successor = _run(path, it, kind, ask, write, replacement)
+    if "show" in said:
+        return await send(it, path, [ask.key], lang)
+    if "refused" in said:
+        return await replies.refuse(it, said["refused"], path, audience=kind.audience, hidden=True)
+    if "withdrawn" in said:
+        return await _show(it, ask, view, render("action_cancelled", lang), cancelled=lang)
+    if "gone" in said:
+        return await _show(it, ask, view, said["gone"])
+    if "again" in said:
+        fresh = read(path, successor)
+        drawn = kind.draw(fresh, it.user.id, lang)
+        return await _show(it, ask, view, render("action_changed", lang) + "\n" + drawn.text,
+                           View(path, [fresh], lang, viewer=it.user.id))
+    if "done" not in said:
+        # a second press, a competing copy, or the same press delivered again: what became of it
+        return await _closed(it, read(path, ask.key) or ask, lang)
+    done = said["done"]
+    try:
+        await _show(it, ask, view, done.lines)
+    except Exception:
+        log.exception("Private answer failed for committed request %s", it.id)
+        await confirm.deliver(it, done.lines, standalone=False)
+    for post in done.follow_ups:
+        if post.targets is None:
+            await post_views.announce(it, path, post.campaign, post.text, lang)
+        else:
+            await post_views.publish(it, path, post.campaign, post.targets, post.text, lang, post.prior_links)
+    return None
+
+
+async def _show(it, ask, view, text, fresh=None, *, cancelled=None):
+    kind = kinds()[ask.kind]
+    old = kind.old
+
+    def mine(code):
+        return code.startswith(f"{PREFIX}{ask.key}:") or bool(old and old.key(code) == ask.key)
+
+    standalone = ask.message is None and (view is None or isinstance(view, View))
+    content = getattr(getattr(it, "message", None), "content", None)
+    if standalone and content and view is None:
+        # On recovery there is no live view to distinguish a host with only this row.
+        prompt = kind.draw(ask, it.user.id, replies.language(it.client.db_path, it)).text
+        standalone = bool(prompt and (content == prompt or any(
+            content == render("action_changed", lang) + "\n" + prompt for lang in ("en", "zh", "both"))))
+    return await confirm.deliver(it, text, fresh, mine=mine, host=view, standalone=standalone,
+                                 cancelled=cancelled, embed=None)
+
+
+def waiting(path, keys, lang: str) -> list[str]:
+    """The waiting-list lines of stored decisions still open (a kind's waiting_label)."""
+    lines = []
+    for ask in map(partial(read, path), keys):
+        if ask is not None and ask.status == "open" and ask.kind in kinds():
+            lines.append(kinds()[ask.kind].waiting_label(ask, lang))
+    return lines

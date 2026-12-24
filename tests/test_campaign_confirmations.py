@@ -1,7 +1,11 @@
 """Questions must still describe the change they are about to make."""
+import json
 from types import SimpleNamespace
+from unittest import mock
 
-from apps.discord_bot.campaigns.campaign_confirmations import confirm_leave, confirm_remove
+import discord
+
+from apps.discord_bot.campaigns.campaign_confirmations import confirm_end, confirm_leave, confirm_remove
 from apps.discord_bot.keeper.roster_views import render_request
 from apps.discord_bot.play.wounds.wound_followups import dying_view
 from apps.discord_bot.posts.panels import Ctx
@@ -15,13 +19,27 @@ from cocbot.pulp import states
 from cocbot.pulp.service import PulpService
 from tests import test_pulp_discord_play as play
 from tests.helpers import SeqRandom
-from tests.test_keeper_adjust import ALICE, CAROL, DM, ERIN, GUILD, KEEPER, LAMP_CH, TABLE, KeeperAdjustBase
+from tests.test_keeper_adjust import ALICE, CAROL, DM, ERIN, GUILD, KEEPER, LAMP_CH, LOUNGE, TABLE, KeeperAdjustBase
 from tests.test_roll_followups import Message
+from cocbot.campaigns.questions import get as store_get
+from cocbot.campaigns.waiting import keeper_waiting
+from engine.discord import decisions
+from engine.storage import questions
+from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
 from engine.discord.controls import bare
+
+
+def private_message(view=None):
+    from discord.components import ActionRow
+    rows = [ActionRow(r) for r in view.to_components()] if view else []
+    return SimpleNamespace(id=1, flags=SimpleNamespace(ephemeral=True), components=rows)
 
 
 class CampaignConfirmations(KeeperAdjustBase):
     def setUp(self):
+        # Shared-cache SQLite locks readers out of the very uncommitted state this probe must see.
+        self.real_file = self._testMethodName == "test_end_posts_once_after_commit_even_if_private_edit_times_out"
         super().setUp()
         self.svc = CampaignService(self.reader)
         self.put(hp=24, san=45, luck=50)
@@ -141,14 +159,24 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.assertEqual([inv.name for _, inv in self.svc.pending(KEEPER, self.cid)], ["Alex"])
 
     def test_leave_does_not_follow_a_second_join(self):
-        ask = play.it(ALICE, TABLE)
+        ask = self.pressed(ALICE, "button")
         ctx = Ctx(self.db, ALICE, GUILD, "en", TABLE)
         self.arun(confirm_leave(ask, ctx, self.svc._campaign(self.cid)))
         self.svc.leave(ALICE, self.cid)
         self.svc.join(ALICE, self.cid, self.ada_id)
         self.svc.approve(KEEPER, self.cid, ALICE)
-        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(play.it(ALICE, TABLE)))
+        press = self.pressed(ALICE, "button")
+        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(press))
         self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
+        # asked again in place with the current terms; the old question is closed as replaced
+        changed = play.text_of(press.response.calls[0]).split("\n")[0]
+        self.assertEqual(changed, "Something changed. Check the new details.")
+        said = press.response.calls[0][2]
+        rows = "SELECT status, answer FROM questions WHERE kind='campaign.leave' ORDER BY question_id"
+        self.assertEqual(self.q(rows),
+                         [("stale", "replaced"), ("open", None)])
+        self.arun(said["view"].confirm_button.callback(self.pressed(ALICE, "button")))
+        self.assertIsNone(self.svc.role_of(self.cid, ALICE))
 
     def test_rest_offers_waking_after_failed_con(self):
         hit = self.kadjust(hp="-13")[2]["view"]
@@ -308,26 +336,30 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.arun(copy.children[0].callback(play.it(KEEPER, TABLE)))
         self.assertEqual(self.svc._member(self.cid, ALICE).status, "requested")
 
-    def test_stored_remove_still_works_on_first_request(self):
+    def test_an_old_remove_with_no_terms_must_name_the_request_first(self):
         self.request_again()
         ctx = Ctx(self.db, KEEPER, GUILD, "en", TABLE)
-        ask = play.it(KEEPER, TABLE)
+        ask = self.pressed(KEEPER, "button")
         self.arun(confirm_remove(ask, ctx, self.svc._campaign(self.cid), SimpleNamespace(id=ALICE), None))
         # A confirmation saved before revisions were recorded had no active participant.
-        self.reader.execute("UPDATE question_records SET snapshot=json_set(snapshot,'$.roster',json('[]')) "
+        self.reader.execute("UPDATE question_records SET snapshot=json_remove(snapshot,'$.terms','$.roster') "
                             "WHERE kind='campaign.remove'")
         self.reader.commit()
-        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(play.it(KEEPER, TABLE)))
+        press = self.pressed(KEEPER, "button")
+        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(press))
+        self.assertTrue(self.svc.pending(KEEPER, self.cid))
+        self.assertIn("with **Ada**?", play.text_of(press.response.calls[0]))
+        self.arun(press.response.calls[0][2]["view"].confirm_button.callback(self.pressed(KEEPER, "button")))
         self.assertFalse(self.svc.pending(KEEPER, self.cid))
 
     def test_remove_does_not_follow_a_replacement_request(self):
         alex = InvestigatorService(self.reader).copy(ALICE, self.ada_id, "Alex")
         self.request_again()
         ctx = Ctx(self.db, KEEPER, GUILD, "en", TABLE)
-        ask = play.it(KEEPER, TABLE)
+        ask = self.pressed(KEEPER, "button")
         self.arun(confirm_remove(ask, ctx, self.svc._campaign(self.cid), SimpleNamespace(id=ALICE), None))
         self.svc.join(ALICE, self.cid, alex.id)
-        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(play.it(KEEPER, TABLE)))
+        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(self.pressed(KEEPER, "button")))
         self.assertEqual([inv.name for _, inv in self.svc.pending(KEEPER, self.cid)], ["Alex"])
 
     def test_deny_does_not_follow_a_remade_request(self):
@@ -343,3 +375,466 @@ class CampaignConfirmations(KeeperAdjustBase):
         post = play.PulpDiscordTests.check(self, ALICE, "SAN", 0, 8)["embed"]
         self.assertIn("Masks", post.description)
         self.assertNotIn("Keeper, choose", post.description)
+
+    def pressed(self, who, custom, message=None):
+        """A press no live view takes (after a restart): its id, the message it is on, and the bot's database."""
+        return SimpleNamespace(**vars(play.it(who, TABLE, message=message or private_message())), client=SimpleNamespace(db_path=self.db),
+                               type=discord.InteractionType.component, data=dict(custom_id=custom, component_type=2))
+
+    def test_a_campaign_confirmation_answers_alike_live_and_after_a_restart(self):
+        ctx = Ctx(self.db, ALICE, GUILD, "en", TABLE)
+        camp = self.svc._campaign(self.cid)
+        ask = self.pressed(ALICE, "button")
+        self.arun(confirm_leave(ask, ctx, camp))
+        view = ask.response.calls[0][2]["view"]
+        confirm, cancel = (bare(b.custom_id) for b in (view.confirm_button, view.cancel_button))
+        stranger = self.pressed(KEEPER, "button")
+        self.arun(view.confirm_button.callback(stranger))           # someone else's private question
+        self.assertTrue(stranger.response.calls[0][2]["ephemeral"])
+        self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
+        live = self.pressed(ALICE, "button")
+        self.arun(view.cancel_button.callback(live))
+        self.assertEqual(play.text_of(live.response.calls[0]), "Cancelled.")
+        for custom in (confirm, cancel):                            # a restart, then either button: for good
+            press = self.pressed(ALICE, custom)
+            self.arun(decisions.restore(press, custom))
+            self.assertEqual(play.text_of(press.response.calls[0]), "This was already cancelled.")
+        self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
+        again = self.pressed(ALICE, "button")
+        self.arun(confirm_leave(again, ctx, camp))
+        confirm = bare(again.response.calls[0][2]["view"].confirm_button.custom_id)
+        press = self.pressed(ALICE, confirm)
+        self.arun(decisions.restore(press, confirm))                # first pressed after a restart: it acts
+        self.assertIn("You left **", play.text_of(press.response.calls[0]))
+        self.assertIsNone(self.svc.role_of(self.cid, ALICE))
+        second = self.pressed(ALICE, confirm)
+        self.arun(decisions.restore(second, confirm))
+        self.assertEqual([play.text_of(c) for c in second.response.calls], ["This was already saved."])
+
+    def test_old_restart_reply_with_two_pairs_only_cancels_the_pressed_question(self):
+        from apps.discord_bot.posts.panels import ConfirmView
+        ctx = Ctx(self.db, KEEPER, GUILD, "en", TABLE)
+        end, remove = ConfirmView(ctx, None, None), ConfirmView(ctx, None, None)
+        with request(KEEPER, TABLE, "en"):
+            end.ask(self.db, "campaign.end", "opener_keeper", campaign=self.cid, user=KEEPER, channel=TABLE,
+                    prompt="End **Masks**?", data=dict(guild=GUILD))
+            remove.ask(self.db, "campaign.remove", "opener_keeper", campaign=self.cid, user=KEEPER, channel=TABLE,
+                       prompt="Remove Ada?", data=dict(guild=GUILD, target=ALICE, reason=None))
+        host = private_message(end)
+        buttons = host.components[0].children
+        buttons.extend(private_message(remove).components[0].children)
+        cancel = bare(remove.cancel_button.custom_id)
+        it = self.pressed(KEEPER, cancel, host)
+        self.arun(decisions.restore_old(it, cancel))
+        self.assertEqual(self.q("SELECT kind,status FROM questions ORDER BY question_id"),
+                         [("campaign.end", "open"), ("campaign.remove", "withdrawn")])
+        self.assertEqual([b.disabled for b in it.response.calls[0][2]["view"].children], [False, False, True, True])
+        buttons.append(buttons[0])
+        confirm = bare(end.confirm_button.custom_id)
+        it = self.pressed(KEEPER, confirm, host)
+        self.arun(decisions.restore_old(it, confirm))
+        self.assertEqual(play.text_of(it.response.calls[0]), "This is no longer available.")
+        self.assertEqual(self.q("SELECT status FROM questions WHERE kind='campaign.end'"), [("open",)])
+
+    def test_a_confirmation_drawn_before_it_moved_answers_its_old_buttons(self):
+        from apps.discord_bot.posts.panels import ConfirmView
+        ctx = Ctx(self.db, ALICE, GUILD, "en", TABLE)
+
+        def old_post():
+            """As the first game drew it before update 23: random-suffix ids, the red button Confirm."""
+            async def nothing(it):
+                raise AssertionError("an old post's callbacks are gone after a restart")
+            view = ConfirmView(ctx, nothing, nothing)
+            with request(ALICE, TABLE, "en"):
+                view.ask(self.db, "campaign.leave", "opener", campaign=self.cid, user=ALICE, channel=TABLE,
+                         prompt="Leave **Masks**? Your investigator keeps its HP, MP, SAN and Luck.", data=dict(guild=GUILD, target=ALICE, reason=None))
+            message = private_message(view)
+            return message, bare(view.confirm_button.custom_id), bare(view.cancel_button.custom_id)
+
+        message, confirm, cancel = old_post()
+        self.assertRegex(confirm, r"^question:\d+:[0-9a-f]{32}$")
+        for bad in ("select", "disabled", "split", "two red", "suffix", "missing", "duplicate"):
+            import copy
+            host = copy.deepcopy(message)
+            row, = host.components
+            yes, no = row.children
+            press = self.pressed(ALICE, confirm, host)
+            if bad == "select":
+                press.data["component_type"] = 3
+            elif bad == "disabled":
+                no.disabled = True
+            elif bad == "split":
+                host.components.append(copy.deepcopy(row))
+                host.components[1].children = [row.children.pop()]
+            elif bad == "two red":
+                no.style = discord.ButtonStyle.danger
+            elif bad == "suffix":
+                no.custom_id += "!"
+            elif bad == "missing":
+                row.children.pop()
+            else:
+                no.custom_id = yes.custom_id
+            self.arun(decisions.restore_old(press, confirm))
+            self.assertEqual(play.text_of(press.response.calls[0]), "This is no longer available.", bad)
+            self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
+        press = self.pressed(ALICE, cancel, message)
+        self.arun(decisions.restore_old(press, cancel))
+        self.assertEqual(play.text_of(press.response.calls[0]), "Cancelled.")
+        press = self.pressed(ALICE, confirm, message)
+        self.arun(decisions.restore_old(press, confirm))
+        self.assertEqual(play.text_of(press.response.calls[0]), "This was already cancelled.")
+        message, confirm, _ = old_post()
+        unknown = self.pressed(ALICE, confirm, SimpleNamespace(id=2, components=[]))   # the post shows no such button
+        self.arun(decisions.restore_old(unknown, confirm))
+        self.assertEqual(play.text_of(unknown.response.calls[0]), "This is no longer available.")
+        self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
+        # the Resume the old restart reply drew for it: a lone grey button, which asked the question again
+        from apps.discord_bot.posts.questions import restoring_question
+        from apps.discord_bot.recovery.question_recovery import resume
+        token = restoring_question.set(store_get(self.reader, int(confirm.split(":")[1])))
+        try:
+            again = resume(self.db, restoring_question.get(), "en", None)
+        finally:
+            restoring_question.reset(token)
+        old = bare(again.children[0].custom_id)
+        self.assertEqual(old.split(":")[:2], confirm.split(":")[:2])
+        resumed = private_message(again)
+        shown = self.pressed(ALICE, old, resumed)
+        self.arun(decisions.restore_old(shown, old))
+        self.assertIn("Leave **Masks**?", play.text_of(shown.response.calls[0]))
+        self.assertEqual([bare(b.custom_id).split(":")[2] for b in shown.response.calls[0][2]["view"].children],
+                         ["confirm", "cancel"])
+        self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
+        press = self.pressed(ALICE, confirm, message)
+        self.arun(decisions.restore_old(press, confirm))
+        self.assertIn("replaced", play.text_of(press.response.calls[0]))
+        press = self.pressed(ALICE, "button")
+        self.arun(shown.response.calls[0][2]["view"].confirm_button.callback(press))
+        self.assertIn("You left **", play.text_of(press.response.calls[0]))
+        self.assertIsNone(self.svc.role_of(self.cid, ALICE))
+
+    def test_a_removal_after_the_player_left_says_why_in_its_place(self):
+        self.request_again()
+        ctx = Ctx(self.db, KEEPER, GUILD, "en", TABLE)
+        ask = self.pressed(KEEPER, "button")
+        self.arun(confirm_remove(ask, ctx, self.svc._campaign(self.cid), SimpleNamespace(id=ALICE), None))
+        self.svc.deny(KEEPER, self.cid, ALICE)
+        press = self.pressed(KEEPER, "button")
+        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(press))
+        kind, _, said = press.response.calls[0]
+        self.assertEqual((kind, said["content"], said["view"]),
+                         ("edit_message", "That user is not a member of this campaign.", None))
+        self.assertEqual(self.q("SELECT status FROM questions WHERE kind='campaign.remove'"), [("stale",)])
+        late = self.restored(ask.response.calls[0][2]["view"])
+        self.assertEqual(play.text_of(late.response.calls[0]), said["content"])
+
+    def test_a_shared_confirmations_terms_are_neither_the_keepers_wait_nor_a_campaign_receipts_question(self):
+        """A `confirm` row (engine/table/prompts.py) in a campaign is not on the Keeper's waiting list, and a receipt
+        of the game's own campaign action, whose metadata names its campaign question as `question`, is never read as
+        a confirmation's (that key is `confirm_question`)."""
+        from engine.table import prompts
+        from engine.table.confirmation import Button
+        button = Button("k", None, "", None, str(ALICE), str(TABLE), 2**31, b"0" * 12, 1)
+        snapshot = json.dumps(dict(button=button.encode(), until=button.until, asker="sheet", terms={},
+                                   in_place=False))
+        with get_conn(self.db) as conn, one_tx(conn) as tx:
+            row = questions.ask(tx, "confirm", snapshot, "keeper", user=str(ALICE), campaign=self.cid,
+                                channel=str(TABLE))
+        self.assertNotIn("confirm", [w.kind for w in keeper_waiting(self.reader, self.cid, keeper=KEEPER)])
+        with get_conn(self.db) as conn, one_tx(conn) as tx:
+            questions.finish(tx, row, "answered", str(ALICE), "done")
+            tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES ('r1', ?, 1, ?)",
+                       (json.dumps(dict(status="done", question=row)), button.encode()))
+        self.assertIsNone(prompts.recall(self.db, button))      # the campaign's `question` is not the confirmation's
+        with get_conn(self.db) as conn, one_tx(conn) as tx:
+            tx.execute("UPDATE receipts SET outcome=? WHERE request='r1'",
+                       (json.dumps(dict(status="done", question=row + 1, confirm_question=row)),))
+        self.assertEqual(prompts.recall(self.db, button).status, "answered")
+
+    def decision(self, kind, actor=KEEPER):
+        it = play.it(actor, TABLE)
+        ctx = Ctx(self.db, actor, GUILD, "en", TABLE)
+        camp = self.svc._campaign(self.cid)
+        if kind == "end":
+            self.arun(confirm_end(it, ctx, camp, ["Outdated"]))
+        elif kind == "leave":
+            self.arun(confirm_leave(it, ctx, camp))
+        else:
+            self.arun(confirm_remove(it, ctx, camp, SimpleNamespace(id=ALICE), None))
+        return it.response.calls[0]
+
+    def restored(self, view, actor=KEEPER, **kwargs):
+        custom = bare(view.confirm_button.custom_id)
+        it = self.pressed(actor, custom, private_message(view))
+        for key, value in kwargs.items():
+            setattr(it, key, value)
+        self.arun(decisions.restore(it, custom))
+        return it
+
+    def test_a_request_cannot_authorize_revoking_a_new_invitation(self):
+        self.svc.leave(ALICE, self.cid)
+        self.assertIn("not a member", play.text_of(self.decision("remove")))
+        self.assertFalse(self.q("SELECT 1 FROM questions WHERE kind='campaign.remove'"))
+        self.svc.join(ALICE, self.cid, self.ada_id)
+        request = self.decision("remove")
+        self.assertIn("with **Ada**?", play.text_of(request))
+        self.svc.deny(CAROL, self.cid, ALICE)
+        self.svc.invite(CAROL, self.cid, ALICE)
+        changed = self.restored(request[2]["view"]).response.calls[0]
+        self.assertIn("new invitation", play.text_of(changed))
+        self.assertIn("Withdraw the invitation", play.text_of(changed))
+        self.assertEqual(self.svc._member(self.cid, ALICE).status, "invited")
+        self.svc.remove_player(CAROL, self.cid, ALICE)
+        self.svc.invite(CAROL, self.cid, ALICE)
+        fresh = self.restored(changed[2]["view"]).response.calls[0]
+        self.assertIn("new invitation", play.text_of(fresh))
+        self.restored(fresh[2]["view"])
+        self.assertEqual(self.svc._member(self.cid, ALICE).status, "removed")
+
+    def test_end_requires_the_name_roster_and_ticks_shown_together(self):
+        from cocbot.campaigns.lifecycle import rename
+        ask = self.decision("end")
+        self.assertIn("**Ada**", play.text_of(ask))
+        view = ask[2]["view"]
+        rename(self.reader, KEEPER, self.cid, "Invasion", GUILD)
+        with mock.patch.object(questions, "ask", side_effect=RuntimeError("cannot insert")):
+            with self.assertRaisesRegex(RuntimeError, "cannot insert"):
+                self.restored(view)
+        self.assertEqual(self.q("SELECT status FROM questions WHERE kind='campaign.end'"), [("open",)])
+        fresh = self.restored(view).response.calls[0]
+        self.assertIn("name changed to **Invasion**", play.text_of(fresh))
+        with self.reader:
+            self.reader.execute("INSERT INTO investigator_ticks(investigator_id,skill_key) VALUES (?, 'listen')",
+                                (self.ada_id,))
+        fresh = self.restored(fresh[2]["view"]).response.calls[0]
+        self.assertIn("ticks changed for **Ada**", play.text_of(fresh))
+        self.svc.leave(ALICE, self.cid)
+        self.svc.invite(KEEPER, self.cid, ALICE)
+        self.svc.join(ALICE, self.cid, self.ada_id)
+        fresh = self.restored(fresh[2]["view"]).response.calls[0]
+        self.assertIn("Membership changed for **Ada**", play.text_of(fresh))
+        self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
+
+    def test_end_names_a_rename_without_claiming_membership_or_ticks_changed(self):
+        with self.reader:
+            self.reader.execute("INSERT INTO investigator_ticks(investigator_id,skill_key) VALUES (?, 'listen')",
+                                (self.ada_id,))
+        view = self.decision("end")[2]["view"]
+        with self.reader:
+            self.reader.execute("UPDATE characters SET name='Alex' WHERE character_id=?", (self.ada_id,))
+        text = play.text_of(self.restored(view).response.calls[0])
+        self.assertIn("**Ada** was renamed to **Alex**.", text)
+        self.assertNotIn("Membership changed", text)
+        self.assertNotIn("ticks changed", text)
+
+    def test_rename_on_a_pending_request_keeps_the_same_request(self):
+        self.request_again()
+        view = self.decision("remove")[2]["view"]
+        with self.reader:
+            self.reader.execute("UPDATE characters SET name='Alex' WHERE character_id=?", (self.ada_id,))
+        text = play.text_of(self.restored(view).response.calls[0])
+        self.assertIn("**Ada** was renamed to **Alex**.", text)
+        self.assertIn("with **Alex**?", text)
+        self.assertNotIn("new request", text)
+
+    def test_request_without_a_pending_investigator_omits_the_name(self):
+        self.request_again()
+        with self.reader:
+            self.reader.execute("UPDATE campaign_people SET pending_character_id=NULL WHERE campaign_id=? AND user_id=?",
+                                (self.cid, ALICE))
+        self.assertIn("to join **Masks**?", play.text_of(self.decision("remove")))
+
+    def test_unreadable_terms_never_authorize_an_end(self):
+        view = self.decision("end")[2]["view"]
+        for broken in ("bad", "[]", '{"terms": {}}'):
+            with self.reader:
+                self.reader.execute("UPDATE question_records SET snapshot=? WHERE kind='campaign.end' "
+                                    "AND status='open'", (broken,))
+            prompt = self.restored(view).response.calls[0]
+            self.assertIn("Review them before confirming.", play.text_of(prompt))
+            self.assertIn("**Ada**", play.text_of(prompt))
+            view = prompt[2]["view"]
+
+    def test_an_end_for_the_keeper_only_even_after_restart(self):
+        view = self.decision("end")[2]["view"]
+        for actor in (ALICE, CAROL):
+            refused = self.restored(view, actor)
+            self.assertIn("Only the person", play.text_of(refused.response.calls[0]))
+            self.assertTrue(refused.response.calls[0][2]["ephemeral"])
+            self.assertFalse(refused.followup.calls)
+            self.assertEqual(self.q("SELECT status FROM questions WHERE kind='campaign.end'"), [("open",)])
+            self.assertFalse(self.q("SELECT 1 FROM receipts"))
+        # Admission must precede even revealing whether a particular option is available.
+        unknown = bare(view.confirm_button.custom_id).replace(":confirm", ":other")
+        stranger = self.pressed(CAROL, unknown)
+        self.arun(decisions.restore(stranger, unknown))
+        self.assertIn("Only the person", play.text_of(stranger.response.calls[0]))
+        elsewhere = self.restored(view, channel_id=LOUNGE)
+        self.assertTrue(elsewhere.response.calls[0][2]["ephemeral"])
+        for mode in (discord.InteractionType.modal_submit, discord.InteractionType.component):
+            it = self.restored(view, type=mode, data={"component_type": 3, "components": []})
+            self.assertIn("no longer available", play.text_of(it.response.calls[0]))
+        self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
+        self.assertIn("ended", play.text_of(self.restored(view).response.calls[0]).lower())
+
+    def test_lost_role_while_waiting_for_writer_and_departed_opener_retire_their_questions(self):
+        leave = self.decision("leave", ALICE)[2]["view"]
+        remove = self.decision("remove", CAROL)[2]["view"]
+        original = decisions._run
+
+        def demote(*args, **kwargs):
+            self.svc.set_assistant(KEEPER, self.cid, CAROL, False)
+            return original(*args, **kwargs)
+
+        with mock.patch.object(decisions, "_run", demote):
+            self.restored(remove, CAROL)
+        self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
+        self.svc.leave(ALICE, self.cid)
+        first = self.restored(leave, ALICE)
+        second = self.restored(leave, ALICE)
+        self.assertEqual(play.text_of(first.response.calls[0]), play.text_of(second.response.calls[0]))
+        self.assertEqual(self.q("SELECT status FROM questions WHERE kind IN ('campaign.remove','campaign.leave')"),
+                         [("stale",), ("stale",)])
+
+    def test_close_failure_rolls_back_each_action(self):
+        from engine.storage.campaigns import channels
+        finish = questions.finish
+
+        def fail(tx, key, status, *args, **kwargs):
+            if status == "answered":
+                raise RuntimeError("could not finish")
+            return finish(tx, key, status, *args, **kwargs)
+
+        for kind, actor in (("leave", ALICE), ("remove", KEEPER), ("end", KEEPER)):
+            view = self.decision(kind, actor)[2]["view"]
+            with mock.patch.object(questions, "finish", fail), self.assertRaisesRegex(RuntimeError, "could not finish"):
+                self.restored(view, actor)
+            self.assertEqual(self.svc.role_of(self.cid, ALICE), "player", kind)
+            self.assertIn(str(TABLE), channels(self.reader, self.cid))
+            self.assertFalse(self.q("SELECT 1 FROM questions WHERE status!='open'"))
+            self.assertFalse(self.q("SELECT 1 FROM receipts"))
+
+    def test_end_posts_once_after_commit_even_if_private_edit_times_out(self):
+        from engine.storage.campaigns import channels
+        seen = []
+
+        async def observe(*a, **kw):
+            if not kw.get("ephemeral"):
+                seen.append((self.q("SELECT status FROM campaigns WHERE campaign_id=?", self.cid),
+                             self.q("SELECT status FROM questions WHERE kind='campaign.end'"),
+                             list(channels(self.reader, self.cid)), self.q("SELECT count(*) FROM receipts")))
+
+        view = self.decision("end")[2]["view"]
+        it = self.pressed(KEEPER, bare(view.confirm_button.custom_id), private_message(view))
+        it.response.edit_message = mock.AsyncMock(side_effect=TimeoutError)
+        it.followup.send = observe
+        self.arun(view.confirm_button.callback(it))
+        self.assertTrue(it.response.calls[0][2]["ephemeral"])
+        self.assertIn("ended", play.text_of(it.response.calls[0]).lower())
+        self.assertNotIn("try again", play.text_of(it.response.calls[0]).lower())
+        self.assertEqual(seen, [([("archived",)], [("answered",)], [], [(1,)])])
+
+    def test_cancel_timeout_tells_the_opener_to_ignore_the_old_buttons(self):
+        view = self.decision("end")[2]["view"]
+        it = self.pressed(KEEPER, bare(view.cancel_button.custom_id), private_message(view))
+        it.response.edit_message = mock.AsyncMock(side_effect=TimeoutError)
+        self.arun(view.cancel_button.callback(it))
+        self.assertTrue(it.response.calls[0][2]["ephemeral"])
+        self.assertIn("Ignore the old Confirm button.\nCancelled.", play.text_of(it.response.calls[0]))
+        self.assertFalse(it.followup.calls)
+        self.assertEqual(play.text_of(self.restored(view).response.calls[0]), "This was already cancelled.")
+
+    def test_end_posts_to_its_thread_under_another_campaign(self):
+        self.end_in_thread(self.cid, TABLE, LAMP_CH)
+
+    def test_end_side_campaign_in_a_thread_under_the_main_table(self):
+        self.end_in_thread(self.lamp, LAMP_CH, TABLE)
+
+    def end_in_thread(self, cid, own, parent):
+        thread = 700000000000000999
+        self.svc.link_channel(KEEPER, cid, thread, GUILD)
+        self.svc.unlink_channel(KEEPER, cid, own)
+        ask = play.it(KEEPER, TABLE)
+        ctx = Ctx(self.db, KEEPER, GUILD, "en", TABLE)
+        self.arun(confirm_end(ask, ctx, self.svc._campaign(cid)))
+        view = ask.response.calls[0][2]["view"]
+        it = self.pressed(KEEPER, bare(view.confirm_button.custom_id), private_message(view))
+        target = SimpleNamespace(send=mock.AsyncMock(), parent_id=parent, type=None, id=thread)
+        it.client.get_channel = lambda ch: target if ch == thread else None
+        it.client.fetch_channel = mock.AsyncMock(side_effect=LookupError)
+        self.arun(view.confirm_button.callback(it))
+        target.send.assert_awaited_once()
+        self.assertFalse(it.followup.calls)
+
+    def test_end_skips_a_channel_reassigned_during_the_private_answer(self):
+        # The first target is claimed directly, the second through its parent. Only the third is safe.
+        thread = 700000000000000999
+        self.svc.link_channel(KEEPER, self.cid, thread, GUILD)
+        self.svc.link_channel(KEEPER, self.cid, LOUNGE, GUILD)
+        view = self.decision("end")[2]["view"]
+        it = self.pressed(KEEPER, bare(view.confirm_button.custom_id), private_message(view))
+        edit = it.response.edit_message
+
+        async def relink(**kw):
+            self.svc.link_channel(KEEPER, self.lamp, TABLE, GUILD)
+            return await edit(**kw)
+
+        it.response.edit_message = relink
+        child = SimpleNamespace(send=mock.AsyncMock(), parent_id=TABLE)
+        lounge = SimpleNamespace(send=mock.AsyncMock())
+        it.client.get_channel = {thread: child, LOUNGE: lounge}.get
+        self.arun(view.confirm_button.callback(it))
+        child.send.assert_not_awaited()
+        lounge.send.assert_awaited_once()
+        self.assertFalse(it.followup.calls)
+
+    def test_shared_replacement_leaves_the_other_decision_usable(self):
+        self.decision("end")
+        self.decision("remove")
+        asks = [decisions.read(self.db, row) for row, in self.q("SELECT question_id FROM questions ORDER BY 1")]
+        host = decisions.View(self.db, asks, "en")
+        self.svc.leave(ERIN, self.cid)
+        press = self.pressed(KEEPER, bare(host.children[0].custom_id), private_message(host))
+        self.arun(host.children[0].callback(press))
+        self.assertEqual(press.response.calls[0][2], {"view": host})
+        self.assertEqual([b.disabled for b in host.children], [True, True, False, False])
+        self.assertTrue(press.followup.calls[0][1]["ephemeral"])
+        self.assertIn("Erin", press.followup.calls[0][0][0])
+        cancel = self.pressed(KEEPER, bare(host.children[-1].custom_id), private_message(host))
+        self.arun(decisions.restore(cancel, cancel.data["custom_id"]))
+        self.assertEqual(decisions.read(self.db, asks[1].key).status, "withdrawn")
+
+    def test_cancel_between_admission_and_the_writer_wins(self):
+        view = self.decision("end")[2]["view"]
+        original = decisions._run
+
+        def cancel(*args, **kwargs):
+            with self.reader:
+                key, = self.reader.execute("SELECT question_id FROM questions WHERE kind='campaign.end'").fetchone()
+                questions.finish(self.reader, key, "withdrawn", str(KEEPER), "cancel")
+            return original(*args, **kwargs)
+
+        with mock.patch.object(decisions, "_run", cancel):
+            late = self.restored(view)
+        self.assertEqual(play.text_of(late.response.calls[0]), "This was already cancelled.")
+        self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
+        self.assertFalse(self.q("SELECT 1 FROM receipts"))
+
+    def test_end_publication_only_retries_a_definite_failure_before_the_first_part(self):
+        from engine.discord import post_views
+
+        def refusal(status):
+            return discord.HTTPException(SimpleNamespace(status=status, reason="refused"), "refused")
+
+        for sends, retry in (([refusal(403)], True), ([refusal(404)], True), ([TimeoutError()], False),
+                             ([None, refusal(403)], False)):
+            it = self.pressed(KEEPER, "button")
+            first, second = mock.AsyncMock(side_effect=sends), mock.AsyncMock()
+            it.client.get_channel = lambda n: SimpleNamespace(send=first if n == LOUNGE else second)
+            posted = self.arun(post_views.publish(it, self.db, self.cid, [str(LOUNGE), "9876"],
+                                                  "First part. " * 180, "en"))
+            self.assertEqual(first.await_count, len(sends))
+            self.assertEqual(second.await_count, 2 if retry else 0)
+            self.assertEqual(posted, retry)
+            if not retry:
+                self.assertTrue(it.response.calls[0][2]["ephemeral"])

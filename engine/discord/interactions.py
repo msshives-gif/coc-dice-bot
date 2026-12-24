@@ -98,18 +98,7 @@ async def _answer(it, body, view=None, *, replace_prompt=False, log_failure=True
 
 
 async def _dismiss(it, body):
-    """A failed prompt edit must not prevent the private answer or a public post."""
-    try:
-        sent = await _answer(it, body, replace_prompt=True, log_failure=False)
-        if sent is not None:
-            return sent
-        raise RuntimeError("Confirmation edit refused")
-    except Exception:
-        log.exception("Could not close prompt for request %s", it.id)
-    try:
-        return await replies.private(it, body)
-    except Exception:
-        log.exception("Could not deliver private answer for request %s", it.id)
+    return await confirmation.deliver(it, body)
 
 
 async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, clock=None):
@@ -121,12 +110,13 @@ async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, 
     if result.why:
         prompt = reason(result.why, lang) + "\n" + prompt
     view = confirmation.Decision(result.confirmation, lang, answer, ask=ask)
-    if ask is not None:
-        prompts.remember(it.client.db_path, view.button, ask.stored(), clock=clock)   # the runner's clock
+    prompts.remember(it.client.db_path, view.button, view.asked, clock=clock)   # the runner's clock
     # The screen becomes the question: one more try if Discord refuses that first edit, then a new message (the
     # screen's own controls still refuse a stale press). A question has no card, so a card on the screen goes.
     first = bool(ask and ask.in_place and confirm is None and replies.on_private_screen(it))
-    here = confirm is not None or first
+    if confirm is not None:
+        return await confirmation.deliver(it, prompt, view, embed=None)
+    here = first
     return await _answer(it, prompt, view, replace_prompt=here, tries=2 if first else 1, embed=None)
 
 
@@ -190,7 +180,9 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
             if await replies.private(it, body, view, log_failure=False) is None:
                 raise RuntimeError("No private response")
             return
-        if await _answer(it, body, view, replace_prompt=bool(confirm) or here, log_failure=False) is None:
+        if confirm:
+            return await confirmation.deliver(it, body, view)
+        if await _answer(it, body, view, replace_prompt=here, log_failure=False) is None:
             raise RuntimeError("No private response")
     except Exception:
         log.exception("Display failed for committed request %s", it.id)
@@ -211,7 +203,7 @@ async def _confirmed(it, result, viewer, lang, redraw, channel):
         text = _lines(it, result, viewer, "private", lang)
         screen, view = redraw(it, result)
         body = "\n".join(filter(None, (text, screen)))
-        shown = await _answer(it, body, view, replace_prompt=True, log_failure=False) is not None
+        shown = await confirmation.deliver(it, body, view) is not None
     except Exception:
         log.exception("Private answer failed for committed request %s", it.id)
     await _publish(it, result, viewer, lang, confirmed=True, body=channel)
@@ -228,7 +220,7 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
 
     The target is a selection. The runner checks its owner and channel under lock.
     A confirmation with no surviving preview can only recover an existing receipt.
-    With `ask`, a question the write needs is stored with the asker's terms (engine/discord/confirm.py).
+    A question is always stored. With `ask` it can also be rebuilt (engine/discord/confirm.py).
     """
     if confirm is not None and not await confirmation.prompt_answers(it, confirm):
         return None
@@ -262,5 +254,8 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         if confirm is not None and result.why == "expired":
             prompts.expire(path, confirm, request.actor)
         # A question that can no longer be confirmed says why in its own place, so no live Confirm is left behind.
-        await _answer(it, body, view, replace_prompt=confirm is not None, **fields)
+        if confirm:
+            await confirmation.deliver(it, body, view, **fields)
+        else:
+            await _answer(it, body, view, **fields)
     return result

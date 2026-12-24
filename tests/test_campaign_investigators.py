@@ -273,7 +273,7 @@ class JoinAtFinishTests(unittest.TestCase):
 # --- membership says what happened; the panel posts ---------------------------------------------------
 
 from tests import test_pulp_discord_play as play            # noqa: E402
-from tests.fakes import HAVE_DISCORD, set_input  # noqa: E402
+from tests.fakes import HAVE_DISCORD, on_private_button, set_input  # noqa: E402
 
 if HAVE_DISCORD:
     from engine.discord import replies
@@ -360,7 +360,8 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         i = self.it(play.BOB, play.LOUNGE)
         self.arun(self.campaign_cog.app_command.get_command("leave").callback(self.campaign_cog, i, None))
         press = self.it(play.BOB, play.LOUNGE, _Channel(fail=True))
-        self.arun(i.response.calls[0][2]["view"].confirm_button.callback(press))
+        button = i.response.calls[0][2]["view"].confirm_button
+        self.arun(button.callback(on_private_button(press, button)))
         self.assertIn("You left **Masks**", press.response.calls[0][2]["content"])
         ((args, kw),) = press.followup.calls
         self.assertTrue(args[0].startswith("⚠️ Done, but the bot could not post it"), args[0])
@@ -375,7 +376,8 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         i = self.it(play.BOB, play.TABLE)
         self.arun(self.campaign_cog.app_command.get_command("leave").callback(self.campaign_cog, i, None))
         press = self.it(play.BOB, play.TABLE)
-        self.arun(i.response.calls[0][2]["view"].confirm_button.callback(press))
+        button = i.response.calls[0][2]["view"].confirm_button
+        self.arun(button.callback(on_private_button(press, button)))
         self.assertEqual(press.followup.calls[0][0][0], f"**Bob** ({bob}) left **Masks**. {keeper}")
 
     def test_the_panels_adjust_posts(self):

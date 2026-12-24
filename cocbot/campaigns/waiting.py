@@ -271,7 +271,9 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
         "FROM questions q LEFT JOIN tests t ON t.test_id=q.roll_id AND t.local_channel=0 AND t.channel=q.channel_id "
         "LEFT JOIN test_versions v ON v.test_id=t.test_id AND v.version=1 "
         "LEFT JOIN characters i ON i.character_id=coalesce(q.investigator_id,t.character_id) "
-        f"WHERE q.campaign_id=? AND {OPEN_OR_APPLIED} AND (q.audience IN (?,?,?) "
+        # A shared confirmation's stored terms (kind confirm, engine/table/prompts.py) wait on the person asked
+        # alone: never on the Keeper's list, whatever audience a later version gives them.
+        f"WHERE q.campaign_id=? AND q.kind!='confirm' AND {OPEN_OR_APPLIED} AND (q.audience IN (?,?,?) "
         "OR (q.kind IN ('psychic.pay','psychic.amount','psychic','psychic.hit') "
         "AND json_extract(v.record,'$.luck_scope')='campaign' AND t.visibility='public')) "
         "AND (? IS NULL OR coalesce(q.investigator_id,t.character_id)=?) "

@@ -4,6 +4,9 @@ A shared screen registers the start of its controls' IDs with the opt-in that sw
 (`engine/game.py::SCREENS`). A press is answered by the screen whose prefix it starts with, when the game
 uses that screen; an ID in the engine's namespace that this version cannot route is from a newer version
 and is told so; anything else goes to the game's own `Commands.dead_press`, last.
+
+A game's older IDs whose record moved onto a shared screen are claimed first, one by one: a claiming route
+(`claim`) answers only the IDs it says are its own, and every other ID of that shape stays the game's.
 """
 from __future__ import annotations
 
@@ -11,12 +14,13 @@ import asyncio
 import logging
 import re
 from collections.abc import Callable
+from functools import partial
 from typing import NamedTuple
 
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, confirm, controls, picker, replies, roll_posts, rolls, sheet_open, sheets
+from engine.discord import announcer, confirm, controls, decisions, picker, replies, roll_posts, rolls, sheet_open, sheets
 from engine.game import SCREENS
 from engine.storage.connection import get_conn
 from engine.table import prompts
@@ -125,7 +129,7 @@ async def _expired(it, asked, cancelling, lang):
     text, view, fields = render("action_cancelled" if cancelling else "action_expired", lang), None, {}
     if screen := confirm.back(it, confirm.Ask(asked.asker, asked.terms, in_place=asked.in_place)):
         text, view, fields = text + "\n" + screen[0], screen[1], screen[2]
-    return await replies.in_place(it, text, view, **fields)
+    return await confirm.deliver(it, text, view, **fields)
 
 
 async def _decision(it, custom):
@@ -159,17 +163,21 @@ async def _decision(it, custom):
             return await replies.private(it, render("action_gone" if cancelling else "action_again", lang))
         if cancelling or saved.status == "cancelled":
             return await confirm.closed(it, saved, lang)
+        if asked and not asked.asker:
+            asked = None    # replay only, as for an older receipt with no restart presenter
         name = asked.asker if asked else _UNSTORED.get(button.kind, "sheet")
     else:
         name = asked.asker
         if cancelling:
             return await confirm.cancel(it, button, confirm.Ask(name, asked.terms, in_place=asked.in_place))
+        if not name:     # a live callback without a restart presenter
+            return await replies.private(it, render("action_again", replies.language(path, it)))
     asker = confirm.ASKERS.get(name)
     if asker is None or not GAME.uses(asker.screen):
         return await _newer(it)
     try:
         # An open question acts on its terms; a settled one replays its receipt, which the runner finds first.
-        return await asker.again(it, button, asked)
+        return await asker.again(it, prompts.for_screen(button, asked), asked)
     except prompts.Unreadable:
         return await _newer(it)
 
@@ -213,6 +221,39 @@ def route(custom: str) -> Route | None:
     return next((route for route in ROUTES if custom.startswith(route.prefix)), None)
 
 
+class Claim(NamedTuple):
+    prefix: str  # the start of a game's older IDs, outside the engine's namespace
+    screen: str  # its opt-in in engine/game.py::SCREENS
+    mine: Callable  # (bot, bare ID) -> whether this ID's record moved to the screen; read only, quick
+    answer: Callable  # async (interaction, bare ID)
+    takes: tuple = _BOTH
+
+
+CLAIMS: list[Claim] = []
+
+
+def claim(prefix: str, screen: str, mine: Callable, answer: Callable, takes: tuple = _BOTH) -> None:
+    """A route that may answer "not mine": tried before the engine's own routes and namespace, it takes only the IDs
+    ``mine`` accepts and leaves every other one to the game's handler. Its prefix is a game's, never the engine's."""
+    if ENGINE_SHAPE.match(prefix) or screen not in SCREENS:
+        raise ValueError(f"Cannot claim {prefix!r} for {screen!r}")
+    clash = next((other.prefix for other in (*ROUTES, *CLAIMS)
+                  if other.prefix.startswith(prefix) or prefix.startswith(other.prefix)), None)
+    if clash is not None:
+        raise ValueError(f"{prefix!r} would shadow {clash!r}")
+    CLAIMS.append(Claim(prefix, screen, mine, answer, takes))
+
+
+def claimed(bot, it, custom: str) -> Claim | None:
+    """The claiming route that answers this ID, or None (the ID goes on as if no claim existed)."""
+    kind = getattr(it, "type", None)
+    for found in CLAIMS:
+        if (custom.startswith(found.prefix) and kind in found.takes and GAME.uses(found.screen)
+                and found.mine(bot, custom)):
+            return found
+    return None
+
+
 async def _roll_press(it, custom):
     # Only a button may press an offer: a menu or a form carrying its ID writes nothing.
     if it.type is discord.InteractionType.component and it.data.get("component_type") == 2:
@@ -232,6 +273,14 @@ for _key, _screen in sheets.SCREENS.items():
 register(sheets.TAB, "sheet_view", sheet_open.restore, (discord.InteractionType.component,))  # a page's tab
 register("c:", "confirm", _decision, (discord.InteractionType.component,))
 register("x:", "confirm", _decision, (discord.InteractionType.component,))
+register(decisions.PREFIX, "decisions", decisions.restore)
+def prepare_decisions():
+    """Validate declarations before login. The game owns the grammar of all its older controls."""
+    decisions.kinds()
+    for prefix, mine, key in decisions.legacy():
+        if not any(c.prefix == prefix and c.mine is mine for c in CLAIMS):
+            claim(prefix, "decisions", mine, partial(decisions.restore_old, identify=key),
+                  (discord.InteractionType.component,))
 
 
 def catch(bot, it):
@@ -240,6 +289,15 @@ def catch(bot, it):
     if kind not in (discord.InteractionType.component, discord.InteractionType.modal_submit):
         return False
     custom = (it.data or {}).get("custom_id", "")
+    try:
+        taken = claimed(bot, it, custom)
+    except Exception:
+        log.exception("Failed to identify control for interaction %s", it.id)
+        refuse(it, "control_failed")
+        return True
+    if taken:
+        _schedule(_recover(it, taken.answer, custom))
+        return True
     found = route(custom)
     if found and kind in found.takes and GAME.uses(found.screen):
         handler = _recover(it, found.answer, custom)

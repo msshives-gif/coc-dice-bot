@@ -352,6 +352,12 @@ async def exercise(g, opener, kind, mode):
     wrong = "third" if kind != "party" else 987654321123456789
     if mode == "restart":
         post = await g.restart(answer.posts, answer.key, who)
+        if kind in ("campaign.end", "campaign.remove", "campaign.leave"):
+            # The first press already acted. Press the original button again for the settled reply.
+            await g.dead(answer.posts, answer.key, who, True, components=True)
+            g.ch = r.rs.LAMP_CH if g.standard else r.rs.TABLE
+            await g.keep("panel")
+            return
         if post.has("~Resume"):
             post = await g.press(post, "~Resume", who)
         if answer.key == "form":

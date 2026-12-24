@@ -31,6 +31,9 @@ JOURNAL_CONTROLS = {
     ("engine/discord/sheets.py", "Controls"),
     ("engine/discord/sheets.py", "SheetForm"),
     ("engine/discord/picker.py", "SearchForm"),
+    # the shared decision post: every control answers its stored question row by id, live or after a restart
+    ("engine/discord/decisions.py", "View"),
+    ("engine/discord/decisions.py", "_Form"),
 }
 
 

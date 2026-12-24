@@ -11,7 +11,7 @@ else:
     from inventory import FUNCTION, literals, name, qualified
 
 HELPERS = {"damage_question": (3, "damage."), "damage_form": (2, ""),
-           "_confirm_command": (5, "campaign."), "participant_question": (2, "")}
+           "_confirm_command": (4, "campaign."), "participant_question": (2, "")}
 EVENT_WRITERS = {"_log": 2, "log_sheet_change": 4, "_leave": 3}
 # Every file that writes rows naming an event or question kind. The old names are read-only
 # views now, so a write to one is unclassified. build() checks each name against the schema
@@ -102,6 +102,8 @@ class Inventory(inventory.Inventory):
                 return
             if stem in ("questions", "question_records") and owner == "ask" and name(value) == "kind":
                 return
+            if stem == "questions" and owner == "successor" and ast.unparse(value) == "row[0]":
+                return  # the runner reuses the original question's kind
             if stem == "question_recovery" and ast.unparse(value) in ("kind", "q['kind']"):
                 return  # a saved kind read back
             if stem in ("table_views", "talent_run_controls") and ast.unparse(value) in ("kind", "'run.' + kind"):

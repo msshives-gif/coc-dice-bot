@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from contextlib import contextmanager
 
+from cocbot import event_kinds as ek
 from cocbot.campaigns.membership import Membership
 from cocbot.db import question_records as records
 from cocbot.db.question_records import StaleAnswer, expire, finish, withdraw_forms
@@ -68,7 +69,7 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
             inv = svc._view(svc._participant(cid, r[0]))
             values[str(inv.id)] = {k: getattr(inv, k) for k in fields}
         snapshot["amounts"] = values.get(str(iid), {}) if iid else values
-    if kind in ("campaign.leave", "campaign.remove", "campaign.end", "campaign.luck"):
+    if "terms" not in snapshot and kind in ("campaign.leave", "campaign.remove", "campaign.end", "campaign.luck"):
         snapshot["roster"] = roster(conn, campaign, snapshot["data"].get("target"))
     return records.ask(conn, kind, snapshot, audience, user, campaign, investigator, roll,
                        damage, event, condition, bout, channel, message)
@@ -90,6 +91,40 @@ def roster(conn, cid, target):
         if revision is not None:
             snapshot.append(["membership", revision])
     return snapshot
+
+
+def campaign_terms(conn, camp, target, held_ticks):
+    """One locked reading for the prompt and its comparison, including a return by the same player.
+    Keep the older roster for readers of existing snapshots. All ids here are plain data."""
+    svc = Membership(conn)
+    participants = conn.execute(
+        "SELECT ci.user_id, ci.investigator_id, i.name FROM campaign_investigators ci JOIN investigators i "
+        "ON i.investigator_id=ci.investigator_id WHERE ci.campaign_id=? AND ci.status='active' "
+        "AND (? IS NULL OR ci.user_id=?) ORDER BY utc_epoch(ci.joined_at) NULLS LAST, ci.user_id",
+        (camp.id, target, target)).fetchall()
+    if target is not None and not participants:
+        participants = [(str(target), None, None)]
+    members, ticks = [], []
+    for user, iid, name in participants:
+        member = svc._member(camp.id, user)
+        state = member.status if member and member.status != "removed" else "none"
+        pending = None
+        if member and member.pending_investigator_id:
+            hero = member.pending_investigator_id
+            row = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (hero,)).fetchone()
+            pending = dict(investigator=hero, name=row[0] if row else None)
+        event, = conn.execute(
+            "SELECT max(event_id) FROM campaign_events WHERE campaign_id=? AND "
+            "((kind=? AND actor_user_id=?) OR (kind IN (?,?,?,?) AND new_value=?) "
+            "OR (kind IN (?,?,?) AND old_value=?))",
+            (camp.id, ek.REQUEST, user, ek.INVITE, ek.JOIN, ek.DENY, ek.ASSISTANT_ADD, user,
+             ek.LEAVE, ek.REMOVE, ek.ASSISTANT_REMOVE, user)).fetchone()
+        members.append(dict(user=user, state="member" if state == "active" else state, event=event,
+                            investigator=iid, name=name, pending=pending))
+        if target is None and held_ticks(conn, iid):
+            ticks.append(name)
+    return dict(terms=dict(cid=camp.id, name=camp.name, members=members, ticks=ticks),
+                roster=roster(conn, camp.id, target))
 
 
 def get(conn, key):

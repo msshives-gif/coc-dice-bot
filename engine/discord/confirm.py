@@ -1,5 +1,4 @@
-"""The one confirmation: the question a screen asks before a write, its Confirm and Cancel, and how both answer
-when pressed with no live view (after a restart).
+"""Confirmation before one screen action and shared delivery for stored decisions.
 
 A shared screen that asks names itself, an asker registered here with `asks`, and gives the terms of its question
 as plain data (`Ask`). The question is drawn by engine/discord/interactions.py::ask_confirmation: in place of the
@@ -23,7 +22,8 @@ from typing import NamedTuple
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
+from engine.discord.controls import bare
 from engine.game import SCREENS
 from engine.table import audience, prompts
 from engine.table.confirmation import Button
@@ -74,13 +74,24 @@ def identity(parts, ask: Ask | None) -> dict:
                 what=ask.what if ask else "")
 
 
+class Option(NamedTuple):
+    key: str
+    label: str
+    style: discord.ButtonStyle
+    emoji: str | None = None
+    withdraws: bool = False
+
+
+def pair(yes, no, *, danger=False, emoji=None):
+    return (Option("confirm", yes, discord.ButtonStyle.danger if danger else discord.ButtonStyle.primary, emoji),
+            Option("cancel", no, discord.ButtonStyle.secondary, withdraws=True))
+
+
 def buttons(yes: str, no: str, *, danger: bool = False, emoji: str | None = None, codes=(None, None),
             row: int | None = None) -> tuple[discord.ui.Button, discord.ui.Button]:
-    """The two buttons of every confirmation: Confirm first, red for a destructive action, then Cancel."""
-    style = discord.ButtonStyle.danger if danger else discord.ButtonStyle.primary
-    confirm = discord.ui.Button(label=yes, style=style, emoji=emoji, custom_id=codes[0], row=row)
-    cancel = discord.ui.Button(label=no, custom_id=codes[1], row=row)
-    return confirm, cancel
+    """Draw the same pair on every confirmation."""
+    return tuple(discord.ui.Button(label=item.label, style=item.style, emoji=item.emoji, custom_id=code, row=row)
+                 for item, code in zip(pair(yes, no, danger=danger, emoji=emoji), codes, strict=True))
 
 
 class Decision(announcer.View):
@@ -91,7 +102,9 @@ class Decision(announcer.View):
         super().__init__(timeout=TIMEOUT)
         # The runner checks even thread destinations after looking up the receipt.
         self.post_channel_id = None
-        self.button = Button.shown(parts)
+        # Even a callback without a restart presenter needs a durable open question.
+        self.asked = (ask or Ask("")).stored()
+        self.button = prompts.for_screen(Button.shown(parts), self.asked)
         code = self.button.encode()
         yes, no = buttons(render("action_confirm", lang), render("action_cancel", lang),
                           danger=bool(ask and ask.danger), codes=(code, "x" + code[1:]))
@@ -113,14 +126,80 @@ async def prompt_answers(it, button) -> bool:
                                                                   private=True), channel=True)
 
 
-_SETTLED = {"cancelled": "action_already_cancelled", "replaced": "action_replaced"}
+def settled(status, reason, lang):
+    """Both storage models report the same settlements."""
+    if reason == "replaced" and status in ("stale", "cancelled"):
+        key = "action_replaced"
+    elif status in ("withdrawn", "cancelled"):
+        key = "action_already_cancelled"
+    elif status in ("answered", "done", "replayed"):
+        key = "action_already"
+    else:
+        key = "action_expired" if reason == "expired" else "action_gone"
+    return render(key, lang)
 
 
 async def closed(it, outcome, lang):
-    """A Confirm or Cancel of a question already settled: say how, privately. The message pressed may already show
-    what answered it first (the restored screen, the outcome), so this never draws over it."""
-    key = _SETTLED.get(outcome.why, "action_already_cancelled") if outcome.status == "cancelled" else "action_already"
-    return await replies.private(it, render(key, lang))
+    return await replies.private(it, settled(outcome.status, outcome.why, lang))
+
+
+def _screen_pair(it):
+    code = bare((getattr(it, "data", None) or {}).get("custom_id", ""))
+    return lambda other: code.startswith(("c:", "x:")) and other in ("c" + code[1:], "x" + code[1:])
+
+
+async def deliver(it, text, view=None, *, mine=None, host=None, standalone=True, cancelled=None, **fields):
+    """A committed answer or replacement. Only a private standalone prompt can be replaced.
+    An edit of a host carries controls only. No delivery failure can undo or suppress publication."""
+    message = getattr(it, "message", None)
+    mine = mine or _screen_pair(it)
+
+    def belongs(item):
+        return mine(bare(getattr(item, "custom_id", None) or ""))
+
+    items = [b for row in getattr(message, "components", ()) or () for b in getattr(row, "children", ())]
+    private = getattr(getattr(message, "flags", None), "ephemeral", False) is True
+    alone = (standalone and private and not getattr(message, "embeds", None)
+             and all(map(belongs, items)) and (host is None or all(map(belongs, host.children))))
+    if alone and delivery.record(it).original != "message":
+        for _ in range(2 if cancelled else 1):
+            try:
+                sent = await replies.edit_private(it, text, view, log_failure=False, **fields)
+                if sent is not None:
+                    return sent
+            except Exception:
+                log.warning("Could not replace prompt for request %s", it.id, exc_info=True)
+        log.warning("Could not edit private prompt for request %s, sending anew", it.id)
+        if cancelled:
+            text = render("action_ignore", cancelled) + "\n" + text
+    elif host is not None or any(map(belongs, items)):
+        try:
+            if host is None:
+                # Recovered components are for serialization only. Registering inert callbacks
+                # would swallow the next press instead of routing it back through recovery.
+                host = announcer.View.from_message(message)
+                host.stop()
+            for item in host.children:
+                if belongs(item):
+                    item.disabled = True
+            await it.response.edit_message(view=host)
+            delivery.not_an_answer(it)
+        except Exception:
+            log.warning("Could not disable settled controls for request %s", it.id, exc_info=True)
+    fields = {k: v for k, v in fields.items() if v is not None}
+    sent = await _private(it, text, view, fields)
+    if sent is None:
+        sent = await _private(it, text, view, fields)
+    if sent is None:
+        log.warning("Private answer undelivered for request %s", it.id)
+    return sent
+
+
+async def _private(it, text, view, fields):
+    try:
+        return await replies.private(it, text, view, log_failure=False, **fields)
+    except Exception:
+        log.warning("Could not answer request %s privately", it.id, exc_info=True)
 
 
 def back(it, ask):
@@ -151,12 +230,4 @@ async def cancel(it, button, ask: Ask | None = None):
     text, view, fields = render("action_cancelled", lang), None, {}
     if screen := back(it, ask):
         text, view, fields = text + "\n" + screen[0], screen[1], screen[2]
-    for _ in range(2):
-        try:
-            sent = await replies.edit_private(it, text, view, log_failure=False, **fields)
-            if sent is not None:
-                return sent
-        except Exception:
-            log.exception("Could not cancel prompt for request %s", it.id)
-    # The Cancel is kept, but its question is still on screen: the answer and the screen come anew, saying so.
-    return await replies.private(it, render("action_ignore", lang) + "\n" + text, view, **fields)
+    return await deliver(it, text, view, cancelled=lang, **fields)

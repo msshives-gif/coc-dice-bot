@@ -18,6 +18,18 @@ def ask(tx, kind, snapshot, audience, *, user=None, campaign=None, character=Non
          episode, channel, message)).lastrowid
 
 
+def successor(tx, key, snapshot):
+    """Replace just the terms. Preserve the subject, audience and location of the retired decision."""
+    row = tx.execute(
+        "SELECT kind, audience, user_id, campaign_id, character_id, test_id, object_id, event_id, "
+        "condition_id, episode_id, channel_id FROM question_records "
+        "WHERE question_id=? AND status='stale' AND answer='replaced'", (key,)).fetchone()
+    if not row:
+        raise RuntimeError("Missing replaced question")
+    return ask(tx, row[0], snapshot, row[1], user=row[2], campaign=row[3], character=row[4], test=row[5],
+               subject=row[6], event=row[7], condition=row[8], episode=row[9], channel=row[10])
+
+
 def revise(tx, key, snapshot):
     return tx.execute("UPDATE question_records SET snapshot=? WHERE question_id=? AND status='open'",
                       (snapshot, key)).rowcount

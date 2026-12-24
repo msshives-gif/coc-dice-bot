@@ -21,7 +21,7 @@ from engine.discord.channels import LINKABLE, THREADS, LinkTarget, at_channel
 from engine.discord.post_views import announce
 from cocbot.campaigns.creation import heroes_over_talents
 from cocbot.campaigns.keeper_sheet import keeper_change
-from cocbot.campaigns.lifecycle import rename as rename_campaign, check_end
+from cocbot.campaigns.lifecycle import rename as rename_campaign
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER, Campaign
 from apps.discord_bot.campaigns.rejoin import announce_join
@@ -117,8 +117,6 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         ctx = self.ctx(interaction)
         try:
             camp = self._resolve(interaction, campaign)
-            with get_conn(self.db_path) as conn:
-                CampaignService(conn).members(interaction.user.id, camp.id)   # Keeper roles, before asking
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
@@ -496,12 +494,10 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         ctx = self.ctx(interaction)
         try:
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
-            with get_conn(self.db_path) as conn:
-                camp, names = check_end(conn, interaction.user.id, camp.id)
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
-        await confirm_end(interaction, ctx, camp, names)
+        await confirm_end(interaction, ctx, camp)
 
     sheet.autocomplete("investigator")(_adjust_investigators)
     low_hp.autocomplete("investigator")(_adjust_investigators)

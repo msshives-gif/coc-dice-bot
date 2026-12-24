@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 import struct
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 from engine.storage.generation import BARE_LIMIT
 from engine.table.records import About, Confirmation, Offer, Version
@@ -90,6 +90,8 @@ class Button:
     until: int
     digest: bytes
     prompt: int
+    # A screen binds the stored question on dispatch. Trusted callers use the plain button.
+    screen: str | None = field(default=None, compare=False, repr=False)
 
     @classmethod
     def shown(cls, parts: Confirmation) -> Button:

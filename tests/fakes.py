@@ -122,6 +122,15 @@ def fake_interaction(user_id, guild_id=GUILD, name="Player"):
     )
 
 
+def on_private_button(it, button):
+    """A live press on a private question, including the components Discord returns with it."""
+    it.type = discord.InteractionType.component
+    it.data = dict(custom_id=button.custom_id, component_type=2)
+    it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True),
+                                 components=[discord.ActionRow(row) for row in button.view.to_components()])
+    return it
+
+
 async def as_discord(callback, interaction, *args):
     """Run a component's or form's callback as discord.py does for a stale screen: StaleScreen raised by the
     callback goes to the on_error of the view or form it belongs to (discord.ui.View._scheduled_task and

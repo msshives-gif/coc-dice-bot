@@ -9,6 +9,8 @@ import discord
 
 from engine.discord import announcer, delivery, replies
 from engine.text import limits
+from engine.storage.channel_links import linked_channel
+from engine.storage.connection import get_conn
 from engine.discord.channels import THREADS, destination, post_channels
 from engine.config import GAME
 from engine.game import resolve
@@ -40,6 +42,57 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
         await replies.private(interaction, render("un_not_notified", lang))
     except Exception:                                   # noqa: BLE001
         log.warning("campaign %s: could not tell the actor either", campaign_id)
+    return False
+
+
+class _Reassigned(Exception):
+    """The original link was claimed by a different campaign before this part was sent."""
+
+
+async def publish(interaction, path, campaign, targets, text: str, lang: str, prior_links=frozenset()) -> bool:
+    """Publish once to a captured destination, without pinging. After a definite refusal
+    before the first part, try the next eligible link. Never retry an ambiguous send."""
+    sent = False
+    for target in targets:
+        try:
+            channel = await destination(interaction, [target])
+        except LookupError:
+            continue
+        except Exception:
+            log.info("Could not resolve destination %s", target, exc_info=True)
+            continue
+
+        async def send(*args, **options):
+            nonlocal sent
+            # Fetching a channel and even sending an earlier part can outlive the original link.
+            resolved = channel or getattr(interaction, "channel", None)
+            with get_conn(path) as conn:
+                link = linked_channel(conn, target, getattr(resolved, "parent_id", None))
+            # Unlinking a thread can expose its existing parent link. Only a new claim bars the send.
+            if link and link[0] != campaign and (link[0], link[1]) not in prior_links:
+                raise _Reassigned
+            if channel is not None:
+                await channel.send(*args, **options)
+            elif interaction.response.is_done():
+                await interaction.followup.send(*args, **options)
+            else:
+                await interaction.response.send_message(*args, **options)
+            sent = True
+            delivery.shown(interaction)
+
+        try:
+            await replies.send_parts(send, send, text, None, allowed_mentions=discord.AllowedMentions.none())
+            if sent:
+                return True
+        except Exception as exc:
+            log.info("Public line not posted to %s", target, exc_info=True)
+            if sent or not (isinstance(exc, _Reassigned)
+                            or isinstance(exc, discord.HTTPException) and exc.status in (403, 404)):
+                break
+    try:
+        await replies.private(interaction, render("un_not_notified", lang))
+    except Exception:
+        log.warning("Could not tell the actor either")
     return False
 
 

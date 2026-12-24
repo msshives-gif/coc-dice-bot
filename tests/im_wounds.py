@@ -4,6 +4,7 @@ Each check makes its own sheet. Its values come from the invented fixture, its r
 """
 import __main__ as kit
 import asyncio
+import json
 import sqlite3
 from types import SimpleNamespace
 
@@ -532,15 +533,69 @@ async def swept_question(bot):
     return bot
 
 
+async def cancel_after_refusal(bot):
+    """The old pair survived a failed edit. Recover its Cancel against a stored refusal."""
+    from engine.table import prompts
+    from engine.table.confirmation import Button
+
+    for why, expected in (("unavailable", "This is no longer available."),
+                          ("expired", "This has expired. Please start again.")):
+        n = sheet()
+        prompt = await _remove_prompt(bot, n)
+        code = key(prompt, "Confirm")
+        prompts.retire(kit.DB, Button.decode(code), str(A))
+        outcome = json.dumps(dict(status="refused", why=why, close_question=None))
+        execute("INSERT INTO receipts(request,outcome,created_at,confirmation) VALUES (?,?,1,?)",
+                [("refused-" + why, outcome, code)])
+        bot = await restart(bot)
+        answer = whole(await click(bot, key(prompt, "Cancel")))
+        assert answer["private"] and answer["body"] == expected and _wounds(n), answer
+    return bot
+
+
 async def unstored_question(bot):
-    """A question with no stored terms (drawn before they were stored: here the row taken away) never acts after a
-    restart, even an input-free Finish or Delete; it is told to start again, and writes nothing."""
+    """Both live dispatch and recovery need the open question, even for an input-free Finish or Delete."""
     n = sheet()
     execute(f"UPDATE im_sheets SET finished=0 WHERE character_id={n}")
     page = whole(await kit.command(bot, "sheet", sheet=n))
     finish = await press(bot, page, "Finish")
     delete = await press(bot, page, "Delete")
+    async def live(prompt):
+        view = prompt["view"]
+        item = kit.button(view, "Confirm")
+        callback = item.callback
+        completed = asyncio.Event()
+
+        async def answer(it):
+            try:
+                await callback(it)
+            finally:
+                completed.set()
+
+        item.callback = answer
+        it = _pressing(bot)
+        it.message.id, it.message.interaction_metadata, it.message.interaction = 478, None, None
+        it.data = dict(custom_id=item.custom_id, component_type=2)
+        bot._connection._view_store.add_view(view, 478)
+        try:
+            recovery.dispatch_control(bot, it, gateway=True)
+            await asyncio.wait_for(completed.wait(), 5)
+        finally:
+            item.callback = callback
+            bot._connection._view_store.remove_view(view)
+        assert "no longer available" in whole(it)["body"], it.response.calls
+
+    receipts = one("SELECT count(*) FROM receipts")
     execute("DELETE FROM question_records WHERE kind='confirm'")
+    for prompt in (finish, delete):
+        await live(prompt)
+    inconsistent = await press(bot, page, "Finish")
+    execute("UPDATE question_records SET snapshot=json_set(snapshot,'$.until',1) WHERE kind='confirm'")
+    await live(inconsistent)
+    retired = await press(bot, page, "Delete")
+    execute("UPDATE question_records SET status='stale' WHERE kind='confirm'")
+    await live(retired)
+    assert one("SELECT count(*) FROM receipts") == receipts
     bot = await restart(bot)
     for prompt in (finish, delete):
         answer = whole(await click(bot, key(prompt, "Confirm")))
@@ -601,7 +656,7 @@ CHECKS = (play, earlier_overage, blank_scores, lowered_score, stale_section, fur
           treatment, gained_again, edited_entry, gained_page, posts_name_the_sheet, many_rows, copied_sheet)
 # The one confirmation's edges (update 10's fix run), after the second half.
 CONFIRMS = (posted_once, replaced_question, ends_with_a_screen, swept_question, unstored_question, settled_with_receipt,
-            roll_copy)
+            cancel_after_refusal, roll_copy)
 
 
 async def check(bot, part):

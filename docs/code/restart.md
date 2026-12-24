@@ -9,7 +9,8 @@ expiry reply before any lookup. The recovery rules below apply to the current ge
 
 Discord's view objects disappear on restart. A press on a dead control is caught and
 answered privately. When the press belongs to a stored
-question it gets a fresh copy of the same control that answers the same stored row; when its custom id names a
+question it gets a fresh copy of the same control that answers the same stored row, except on the shared decision
+post, which answers the press directly ("The decision post" below); when its custom id names a
 roll, a loss or a screen, it gets that control or screen rebuilt from the database.
 
 ## What does not survive
@@ -156,9 +157,9 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `keeper.adjust` | the Console's Adjust form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::AdjustModal` | the same form |
 | `keeper.change` | the Console's Change sheet form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ChangeModal` | the same form, once it has been seen |
 | `keeper.condition` | the Console's Condition form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ConditionModal` | the same form |
-| `campaign.leave` | confirm leaving a campaign | opener | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | Resume, `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_leave` |
-| `campaign.remove` | confirm removing a player | opener_keeper | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | Resume, `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_remove` |
-| `campaign.end` | confirm ending a campaign | opener_keeper | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_end` | Resume, `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_end` |
+| `campaign.leave` | confirm leaving a campaign | opener | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |
+| `campaign.remove` | confirm removing a player | opener_keeper | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |
+| `campaign.end` | confirm ending a campaign | opener_keeper | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |
 | `campaign.luck` | confirm the Keeper's campaign Luck recovery | opener_keeper | `apps/discord_bot/play/luck/pulp_views.py::confirm_then_post` | Resume, `apps/discord_bot/play/luck/pulp_views.py::keeper_luck_recovery` |
 | `spend` | confirm a Pulp Luck spend | opener | `apps/discord_bot/play/luck/pulp_views.py::confirm_then_post` | Resume, `apps/discord_bot/play/luck/pulp_views.py::start_spend` |
 | `personal.luck` | confirm a hero's own Luck recovery | opener | `apps/discord_bot/play/luck/pulp_cog.py::confirm_recovery` | Resume, `apps/discord_bot/play/luck/pulp_cog.py::confirm_recovery` |
@@ -271,10 +272,11 @@ roll itself.
    check its live store synchronously (dynamic items, message and global views, or modal ID).
    This depends on discord.py 2.7.1 internals. Only a definite miss reaches recovery.
    The interaction then carries the bare ID, while components on messages keep the stamp.
-3. `engine/discord/recovery.py::catch` routes the miss. Call of Cthulhu declares no shared screen,
-   so every id it makes goes to its own handler, the router's last entry; an id in the engine's
-   namespace that it does not route is answered as one from a newer version (see "Screens" below).
-   `apps/discord_bot/recovery/dead_buttons.py::reply` runs as its own task.
+3. `engine/discord/recovery.py::catch` routes the miss. In Call of Cthulhu the decision post first claims
+   `question:` buttons for the stored kinds that moved onto it. The shared routes handle its `jd:` ids,
+   sheet pages and tabs, and the weapon list picker. An unrouted id in the engine's namespace gets the
+   newer-version notice (see "Screens" below). The game's own handler,
+   `apps/discord_bot/recovery/dead_buttons.py::reply`, runs last as its own task.
    The generation stamp also covers the random 32-character ids discord.py assigns to controls
    without an explicit id. These reach the same handler after a restart. The handler calls
    `apps/discord_bot/recovery/question_recovery.py::recover` with the id, which recognises three patterns:
@@ -364,6 +366,14 @@ address:
 | `screen:jlist:`, `jpage:`, `jrows:`, `jedit:`, `jform:` | `sheet_list`, `sheet_view`, `sheet_edit` | a press or a form; `sheet_open.restore` checks which | — |
 | `screen:jtab:` | `sheet_view` | a button press: `sheet_open.restore` opens the page the tab names, in place, as the live tab does | a menu or a form goes on to the game's handler |
 | `c:`, `x:` | `confirm` | a button press (`_decision`); a menu gets `action_gone` | a form goes on to the game's handler |
+| `jd:` | `decisions` | a press or a form (`decisions.restore`); a menu gets `action_gone` | — |
+
+A claim (`engine/discord/recovery.py::claim`) is tried before these and before the engine's namespace: it takes only
+the ids it says are its own and leaves every other id of its shape to the game's handler. The one claim is
+`question:` (opt-in `decisions`, button presses only): `apps/discord_bot/campaigns/campaign_confirmations.py::_owns` reads the stored row's
+kind and takes the id only when that kind is on the decision post (`engine/game.py::Commands.decisions`). The engine's
+shape test is unchanged, so a `question:` id of any kind that did not move still reaches the game's own handler; a
+test lists the moved kinds against every kind in the table above (`tests/test_control_generation.py`).
 
 An attack's buttons are roll controls (`jr:`): the target's answers are offers on its contest (`answer_<kind>`), and
 the follow-ups on the result (a Fumble to roll, the named Apply and Decline) are offers on the sides' tests, all read
@@ -393,6 +403,48 @@ silence. A game's own handler (`Commands.dead_press`) gets everything else, and 
 `action_gone`. A new shared screen gets a new prefix of that shape and a `register` line beside the others;
 registering one twice fails at import, and `tests/test_control_generation.py` lists every prefix against the ids
 in the prefix table of [stored names](stored-names.md).
+
+### The decision post
+
+`engine/discord/decisions.py` is the shared post for a decision someone is waiting on: a stored question whose
+choices are buttons (`jd:<question id>:<choice>`). A game declares each kind (`decisions.Kind`): its audience, how
+it is drawn, whether it still stands, what a choice does under the lock, its waiting-list line and how its older ids
+map to its choices. A press, live or after a restart, from any copy, is answered by the same function
+(`engine/discord/decisions.py::press`):
+
+- A stranger or a press elsewhere gets a private refusal. A sole opener who has left play or lost the required
+  role gets the reason, and that question closes with the reason. The writer checks the audience again under lock.
+- Only a button can press a choice. Only a choice declaring a form accepts a submission, with its required fields.
+- Cancel withdraws the question for good. Confirm checks its terms again under the writer lock. When they
+  stand, the answer and the action commit together. A permanent refusal closes it with the reason.
+- A change asks again with the new terms. Retiring the old question as `stale`, `replaced` and inserting its
+  successor are one transaction. If that fails, the original stays open.
+- A later press privately reports the settlement, including a stored refusal. It leaves the message alone.
+
+When the kind names its action, `engine/table/actions.py::run` keeps its event scope and receipt. The private
+answer or replacement edits only a private standalone question. On a host or multi-question post
+(`decisions.attach` or `decisions.View`), only the settled controls are greyed. The answer goes privately.
+
+**The first game's campaign confirmations** (`campaign.leave`, `campaign.remove`, `campaign.end`,
+`apps/discord_bot/campaigns/campaign_confirmations.py::decision_kinds`) keep one game question each.
+`cocbot/campaigns/questions.py::campaign_terms` captures the campaign id and name, membership and its latest
+event, the investigator and any pending investigator. End includes everyone being released and the names
+with unrolled ticks. The prompt and comparison use the same locked reading. A changed membership, invitation,
+request, name or warning is identified on the replacement. A roster alone or unreadable terms require a fresh
+confirmation. If Remove has lost the identity of the target altogether, start the command again.
+`cocbot/campaigns/roster.py::CampaignRoster.check_leave`, `check_remove` and
+`cocbot/campaigns/lifecycle.py::check_end` still check eligibility. End captures destinations before unlinking,
+checks for reassignment immediately before sending and announces once. A definite 403 or 404 before any part
+was sent permits trying the next eligible destination.
+
+**Old ids.** The game supplies the prefix, ownership check and adapter for its older buttons. Startup validates
+the kinds and audiences before login. If ownership cannot be read, the press gets the private control-failed
+reply. For these three kinds, `engine/discord/decisions.py::restore_old` uses the game's adapter for
+`question:<question id>:<random suffix>`. It accepts one enabled red Confirm and grey Cancel in that order on
+one row, or the single grey Resume from a restart reply. Resume checks the terms before showing the question.
+An ambiguous press says "This is no longer available." The adapter stays until 60
+days after the update that moved the kind and a read-only check on a copy of the live database finds no open
+question an old id could address (plan 2.4).
 
 ### Rebuilding a stored question
 
@@ -496,10 +548,16 @@ that message.
 
 ### Confirmations
 
-`engine/discord/confirm.py` is the one confirmation of the shared screens. A screen that asks registers itself
+`engine/discord/confirm.py` handles “are you sure?” before one screen action. A stored game question with
+its own terms and audience goes on [the decision post](#the-decision-post). Both use
+`engine/discord/confirm.py::pair` for the controls, `settled` for late replies and `deliver` for private delivery.
+An edit timeout or refusal after a commit falls back to a private message. The public announcement still runs.
+The two paths keep their own settlement and receipts. A screen that asks registers itself
 (`engine/discord/confirm.py::asks`: the sheet as `sheet`, the roll post as `roll`) and gives each question its
 terms as plain data. Before the question is shown, its terms are stored with the Confirm's code
-(`engine/table/prompts.py::remember`, a `question_records` row of kind `confirm`).
+(`engine/table/prompts.py::remember`, a `question_records` row of kind `confirm`). A callback without a
+restart presenter stores an empty asker. Its live button still needs the row. After restart a fresh Confirm
+asks the person to start again, and Cancel still works.
 
 **One way, when first pressed after a restart.** A question's Confirm reads the terms it was asked on and is
 answered by the screen that asked, as its live button would be: the runner rebuilds the terms under its lock and
@@ -511,6 +569,11 @@ place, with the screen it replaced as that screen is now; and says "This was alr
 result when it was settled already. A roll's offer whose terms changed is asked again only while the roll still
 makes it, by a run that may only ask (`engine/table/actions.py::run`'s `ask_only`); otherwise the refusal and the
 roll as it is now replace the question. A second press shows the saved result. Never nothing.
+
+**A fresh screen Confirm needs an open question.** After receipt lookup, the writer checks for one matching
+open row under lock (`engine/table/prompts.py::matches`), live and after restart. A missing, retired or
+inconsistent row cannot authorize a write. Direct callers outside the screen API still use the runner's
+ordinary confirmation. A saved receipt still replays.
 
 **A button with no stored question never acts.** One drawn before questions were stored (before update 10), or a
 code the bot never issued, cannot be told from a question cancelled on a version that kept a Cancel only in memory.
@@ -550,11 +613,11 @@ message that answered it first. A destructive question (Delete, Remove) has a re
 The first game's `apps/discord_bot/posts/panels.py::ConfirmView` draws its two buttons through the shared one
 (`engine/discord/confirm.py::buttons`, in its own words: red ✔️ Confirm, then Cancel), refuses through the shared
 audience check (`OwnedView`), and keeps its callers' callbacks and its stored question, whose Cancel withdraws it for
-good. Its callers keep the first game's restart model until their family moves:
+good. Its callers keep the first game's restart model until their family moves (the campaign confirmations moved onto the
+shared decision post in update 23, above):
 
 | Caller | Confirms | Stored question | Moves with |
 |---|---|---|---|
-| `apps/discord_bot/campaigns/campaign_confirmations.py` (`_confirm_command`, `confirm_end`) | leaving, removing a player, ending a campaign | `campaign.leave`, `campaign.remove`, `campaign.end` | update 23 (campaign confirmations) |
 | `apps/discord_bot/keeper/keeper_views.py::ask_confirmation` | a Console change | `console` | the Keeper's adjustments and Console, after the stop |
 | `apps/discord_bot/keeper/adjust_commands.py::player_command` | `/adjust` setting a value lower | none (its own `ADJUST_CONFIRM_PREFIX` ids) | adjustments, after the stop |
 | `apps/discord_bot/keeper/party_views.py::ReadoutView._prompt_picked` | a party roll that includes someone down | none | party prompts, after the stop |
@@ -631,6 +694,11 @@ could give (a return before any answer, a broad handler that swallows the error,
 prints what it could not resolve.
 
 ## Adding a button: the checklist
+
+**For a new confirmation**, use `engine/discord/confirm.py` before a single screen action. For a stored game
+question with its own terms or a choice among several answers, use the shared decision post and
+declare its kind in `engine/game.py::Commands.decisions` ("The decision post" above) instead of a view, a rebuild
+branch and a `used` flag.
 
 **Does it have to be a stored question?** Yes, if pressing it writes game state (a sheet, HP, MP, Sanity,
 Luck, a condition, a roll's verdict, campaign membership) or settles a decision someone is waiting on.

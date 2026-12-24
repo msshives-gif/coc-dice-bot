@@ -25,6 +25,13 @@ def linked(tx, channel):
         "WHERE channel_id=? AND status='active'", (str(channel),)).fetchone()
 
 
+def other_links(tx, campaign):
+    """Index active links before unlinking. A remote thread's parent may only be known at delivery."""
+    return frozenset((cid, channel) for cid, channel in tx.execute(
+        "SELECT campaign_id, channel_id FROM campaign_links JOIN campaign_records USING(campaign_id) "
+        "WHERE status='active' AND campaign_id!=?", (int(campaign),)))
+
+
 def channels(tx, campaign):
     return [r[0] for r in tx.execute("SELECT channel_id FROM campaign_links WHERE campaign_id=? "
                                      "ORDER BY utc_epoch(added_at) NULLS LAST, link_order", (int(campaign),))]

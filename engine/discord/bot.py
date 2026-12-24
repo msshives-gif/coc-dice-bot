@@ -45,6 +45,7 @@ class GameBot(commands.Bot):
 
     def __init__(self, db_path: Optional[str] = None) -> None:
         GAME.resolve_startup()
+        recovery.prepare_decisions()
         if GAME.help:  # a guide that could not answer as declared stops here, before login and any migration
             help.check(resolve(GAME.help)())
         self.dead_press = resolve(GAME.commands.dead_press) if GAME.commands.dead_press else None

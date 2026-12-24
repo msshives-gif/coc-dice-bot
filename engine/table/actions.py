@@ -346,7 +346,7 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
         confirm: Button | None = None, preview: Preview | None = None, quote: Quote | None = None,
         shown: Offer | OfferButton | Button | None = None, place: Place = "channel",
         lookup: VersionLookup | None = None, clock: Callable[[], float] = time.time,
-        dice: Dice = roll_dice, ask_only: bool = False) -> Outcome:
+        dice: Dice = roll_dice, ask_only: bool = False, replacement: Callable | None = None) -> Outcome:
     """Run a synchronous writer. The preview callback must read the present
     state, including all conditions and numbers, from the locked database.
     With ask_only, only a question may come of it: any other outcome is refused as out of date and undone.
@@ -364,6 +364,8 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                     _refuse("unavailable")
                 if confirm and (saved := answered(tx, confirm)):
                     return saved
+                if confirm and confirm.screen is not None and not prompts.matches(tx, confirm):
+                    _refuse("unavailable")
                 if isinstance(shown, Button) and shown != confirm:
                     _refuse("unavailable")
                 now = int(clock())
@@ -530,6 +532,18 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                                (request.request, receipt, now, confirm.encode() if confirm else None))
                     if conn.total_changes != before + 2:
                         raise JournalError("Unexpected write on refusal")
+                    if result.why == "replaced" and replacement is not None:
+                        # The game supplies data only. Roll back even DDL in the callback, then let the
+                        # runner create exactly one successor with the same subject and audience.
+                        with _preview(conn, path, request) as reader:
+                            snapshot = replacement(reader)
+                            if not isinstance(snapshot, dict):
+                                raise JournalError("Expected replacement terms")
+                            encoded = json.dumps(snapshot, ensure_ascii=False, allow_nan=False)
+                        key = questions.successor(tx, result.close_question, encoded)
+                        if conn.total_changes != before + 3:
+                            raise JournalError("Unexpected write on replacement")
+                        return replace(result, successor=key)
                     return result
                 if result.status == "refused":
                     raise _Cancel(result)
@@ -567,6 +581,8 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 _require_lock(conn)
                 # The question this Confirm answered ends with its receipt, in this transaction.
                 question = prompts.settle_in(tx, confirm, request.actor, request.request) if confirm else None
+                if confirm and confirm.screen is not None and question is None:
+                    raise JournalError("Missing open confirmation")
                 if question is not None:
                     metadata = dict(metadata, confirm_question=question)   # not the campaign's own `question`
                 tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES (?, ?, ?, ?)",

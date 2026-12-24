@@ -1152,6 +1152,7 @@ async def check():
     cancel = interaction(bot)
     cancel.type, cancel.data = discord.InteractionType.component, {"custom_id": stamped("x" + mine[1:]),
                                                                    "component_type": 2}
+    cancel.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
     bot.dispatch("interaction", cancel)
     await asyncio.gather(*recovery._TASKS)
     assert cancel.response.calls == [("edit_message", (), {"content": "Cancelled.", "view": None})]

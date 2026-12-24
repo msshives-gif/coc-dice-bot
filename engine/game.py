@@ -53,10 +53,12 @@ OPERATIONS = {
     "roll_post": _ROLL_PRESS,
     "roll_form": _ROLL_PRESS,
     "confirm": (*_CHARACTER, "tell"),
+    "decisions": (),  # a game's decision kinds come from Commands.decisions, not from contract callbacks
 }
 # The screens a game switches on one by one. engine/discord/recovery.py routes each one's controls.
 SCREENS = {name: OPERATIONS[name] for name in
-           ("sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm")}
+           ("sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm",
+            "decisions")}
 # Names for a family's screens together with the commands that open them.
 FAMILIES = {
     "sheet_screens": ("sheet_list", "sheet_view", "sheet_edit", "confirm"),
@@ -81,6 +83,7 @@ LEADS = {
     "roll_post": ("roll_form", "confirm"),
     "roll_form": ("roll_post", "confirm"),
     "confirm": (),
+    "decisions": (),
 }
 # A confirmation is answered by the screen that asked for it (engine/discord/confirm.py::asks): these screens
 # ask. A game that switches confirm on needs one of them.
@@ -133,6 +136,9 @@ class Commands:
     posted: str | None = None  # (view, message) after sending controls
     has_open_question: str | None = None  # (view) -> preserve its buttons
     quick_answer: bool = False  # Subject and optional value only, using default options.
+    # () -> engine/discord/decisions.py::Kind for each kind of stored decision the game moved onto the shared
+    # decision post (its screen opt-in is "decisions")
+    decisions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -263,13 +269,14 @@ class Game:
                                    for name in ("last", "save", "snapshot")),
             ("commands.groups", commands.groups),
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),
-            ("commands.after_ready", commands.after_ready), ("commands.posted", commands.posted),
+            ("commands.after_ready", commands.after_ready), ("commands.decisions", commands.decisions),
+            ("commands.posted", commands.posted),
             ("commands.has_open_question", commands.has_open_question),
             ("held_sheet", self.held_sheet), ("sheet_lines", self.sheet_lines),
             ("mark_changes", self.mark_changes), ("loggers", self.loggers),
         ):
             if isinstance(value, str) and path in ("schema.functions", "commands.groups", "commands.free",
-                                                   "commands.after_ready"):
+                                                   "commands.after_ready", "commands.decisions"):
                 raise SystemExit(f"{self.title} field {path} = {value!r} must be a tuple of names.")
             if isinstance(value, (tuple, list)):
                 for index, name in enumerate(value):

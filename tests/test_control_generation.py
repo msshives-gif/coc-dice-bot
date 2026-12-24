@@ -2,6 +2,7 @@
 import asyncio
 from pathlib import Path
 import re
+from types import SimpleNamespace
 from unittest import mock
 
 import discord
@@ -9,6 +10,7 @@ import discord
 from apps.discord_bot.recovery import dead_buttons
 from engine.discord import announcer, bot, controls, recovery
 from engine.storage.generation import BARE_LIMIT, STAMP_WIDTH, raise_generation, read_generation
+from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.text.i18n import render
 from tests import test_buttons_after_restart as gateway, test_keeper_adjust as rs
@@ -34,8 +36,14 @@ class ControlGeneration(rs.KeeperAdjustBase):
         # Each is stored on posts already made (docs/code/stored-names.md): renaming one strands them.
         self.assertCountEqual([(route.prefix, route.screen) for route in recovery.ROUTES], [
             ("jr:", "roll_post"), ("jrf:", "roll_form"), ("screen:jpick:", "picker"),
-            ("screen:jlist:", "sheet_list"), ("screen:jpage:", "sheet_view"), ("screen:jrows:", "sheet_view"), ("screen:jtab:", "sheet_view"),
-            ("screen:jedit:", "sheet_edit"), ("screen:jform:", "sheet_edit"), ("c:", "confirm"), ("x:", "confirm")])
+            ("screen:jlist:", "sheet_list"), ("screen:jpage:", "sheet_view"), ("screen:jrows:", "sheet_view"),
+            ("screen:jedit:", "sheet_edit"), ("screen:jform:", "sheet_edit"), ("c:", "confirm"), ("x:", "confirm"),
+            ("screen:jtab:", "sheet_view"), ("jd:", "decisions")])
+        # A claim is tried first and takes only what it says is its own: never an engine prefix, never a clash.
+        self.assertEqual([(found.prefix, found.screen) for found in recovery.CLAIMS], [("question:", "decisions")])
+        for clash in ("question:", "question:old", "jd:", "x:"):
+            with self.assertRaises(ValueError):
+                recovery.claim(clash, "decisions", None, None)
         for route in recovery.ROUTES:
             self.assertIs(recovery.route(route.prefix + "1:2"), route)
             with self.assertRaises(ValueError):
@@ -57,9 +65,57 @@ class ControlGeneration(rs.KeeperAdjustBase):
         for custom in ours:
             self.assertIsNone(recovery.route(custom), custom)
             self.assertIsNone(recovery.ENGINE_SHAPE.match(custom), custom)
+            if not custom.startswith("question:"):
+                self.assertIsNone(recovery.claimed(self.bot, SimpleNamespace(type=discord.InteractionType.component),
+                                                   custom), custom)
         for outside in ("question:", "jr:more:", "screen:view:"):
             with self.assertRaises(ValueError):
                 recovery.register(outside, "confirm", None)
+
+    def test_bad_registration_stops_startup(self):
+        from dataclasses import replace
+        from engine.discord import decisions
+        kind = next(iter(decisions.kinds().values()))
+        for declared, why in (((kind, kind), "Duplicate decision"), ((replace(kind, audience="unknown"),),
+                                                                    "Unknown audience")):
+            with mock.patch.object(decisions, "_KINDS", None), mock.patch.object(
+                    decisions, "resolve", return_value=lambda: declared), self.assertRaisesRegex(ValueError, why):
+                bot.GameBot(self.db)
+
+    def test_failed_claim_answers_once(self):
+        async def broken():
+            it = play.it(rs.KEEPER, rs.TABLE)
+            it.type = discord.InteractionType.component
+            it.data = dict(custom_id="question:1:x", component_type=2)
+            with mock.patch.object(recovery, "claimed", side_effect=RuntimeError("read failed")):
+                self.assertTrue(recovery.catch(self.bot, it))
+                await asyncio.gather(*recovery._TASKS)
+            self.assertEqual([play.text_of(c) for c in it.response.calls], [render("control_failed", "en")])
+            self.assertTrue(it.response.calls[0][2]["ephemeral"])
+
+        self.arun(broken())
+
+    def test_only_the_moved_kinds_of_stored_question_leave_this_games_handler(self):
+        """The decision post answers `question:<row>:<suffix>` for the kinds that moved onto it and nothing else: every
+        other stored kind (the kinds table of docs/code/restart.md) still reaches this game's own handler."""
+        from engine.discord import decisions
+        moved = {"campaign.leave", "campaign.remove", "campaign.end"}
+        self.assertEqual(set(decisions.kinds()), moved)
+        page = (Path(__file__).parents[1] / "docs/code/restart.md").read_text(encoding="utf8")
+        table = page.split("### Question kinds")[1].split("\n###")[0]
+        stored = set(re.findall(r"^\| `([a-z_.]+)` \|", table, re.M))
+        stored.add("confirm")     # the shared screen question uses a different control
+        self.assertLessEqual(moved, stored)
+        press = SimpleNamespace(type=discord.InteractionType.component)
+        with get_conn(self.db) as conn, one_tx(conn) as tx:
+            rows = {kind: tx.execute("INSERT INTO question_records(kind, snapshot, audience) VALUES (?, '{}', 'opener')",
+                                     (kind,)).lastrowid for kind in sorted(stored)}
+        for kind, row in rows.items():
+            custom = f"question:{row}:{'af' * 16}"
+            self.assertEqual(recovery.claimed(self.bot, press, custom) is not None, kind in moved, kind)
+        self.assertIsNone(recovery.claimed(self.bot, SimpleNamespace(type=discord.InteractionType.modal_submit),
+                                           f"question:{rows['campaign.leave']}:x"))
+        self.assertIsNone(recovery.claimed(self.bot, press, "question:999999:x"))
 
     def test_gateway_faults_do_not_escape_or_dispatch_twice(self):
         state = self.bot._connection
