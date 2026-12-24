@@ -93,7 +93,7 @@ RANDOM_POSTS = ("roll buttons", "ammunition", "choices", "free draw undone", "fr
 def sequences():
     for kind in RANDOM_POSTS:
         yield kind, False, False
-    for kind in ("push", "luck", "opposed", "comparison", "defender luck", "keeper pick", "concealed",
+    for kind in ("push", "tick", "luck", "opposed", "comparison", "defender luck", "keeper pick", "concealed",
                  "single", "shots", "shooter luck", "wound", "healed", "killing", "sanity", "confirm reduction",
                  "reduce alone", "insanity", "already drawn", "party", "draft", "editor", "announcement"):
         if kind != "killing":  # HP at zero needs a Keeper ruling only in standard play.
@@ -196,6 +196,8 @@ async def random_posts(g, kind):
     def mark(name, post, key, who=P):
         _, message, item = post.get(key)
         bare = D.bare_id(item.custom_id)
+        if name == "push" and bare.startswith("jg:"):
+            return  # covered by the dedicated Push sequence
         if bare == item.custom_id or not re.fullmatch("[0-9a-f]{32}", bare):
             raise D.Missing(f"{name} lacks a stamped random id")
         g.targets[name] = message.id, item.custom_id, who
@@ -305,6 +307,8 @@ async def prepare(g, kind):
             choice = await g.press(bill, "con_button")
             return g.mark(await g.press(choice, "take", feed=D.dice(60)), "luck_button")
         return g.mark(bill, "con_button")
+    if kind == "tick":
+        return g.mark(await g.check("Spot Hidden", 32), "tick_button")
     if kind in ("push", "luck"):
         post = await g.check("Spot Hidden", 75)
         g.mark(post, "push_button")
@@ -433,6 +437,11 @@ def actor(kind, saved, mid, item):
         if mid == message and cid == item["custom_id"]:
             return who
     label = item.get("label", "")
+    # A Tick now acts directly. Probe incidental ones as a bystander so that a damage
+    # or cost sequence still makes exactly its scripted writes. The tick sequence above
+    # always uses the roller and checks the actual mark and delivery, including a retry.
+    if label.startswith("Tick "):
+        return K
     if "Keeper" in label or kind == "keeper sheet" or kind == "party" and saved["messages"][str(mid)]["private"]:
         return K
     if kind in ("single", "shots", "shooter luck", "comparison", "defender luck"):
@@ -474,6 +483,7 @@ class Recovery:
         # On a sheet page, a tab turned in place with its controls answers too (the sheet sequences check which).
         if not any(m["kind"] in ("send_message", "followup", "send_modal") and
                    (m.get("content") or m.get("embeds") or m.get("controls"))
+                   or self.kind == "tick" and m["kind"] == "edit_message" and m.get("embeds")
                    or self.kind in (*SHEET_PAGES, "weapon entrance", "pending removal", "waiting")
                    and m["kind"] == "edit_message" and m.get("controls")
                    for m in g.line["messages"]):
@@ -523,6 +533,11 @@ class Recovery:
     async def get(self, key, *alternatives):
         mid, cid, who = self.saved["targets"][key]
         page = await self.press(mid, cid, who)
+        if key == self.kind + "_button" and self.kind in ("push", "tick") and Path("engine/discord/action_groups.py").exists():
+            expected = "send_modal" if self.kind == "push" else "edit_message"
+            if not any(m["kind"] == expected for m in self.g.line["messages"]):
+                self.problems.append(f"{key} did not answer the original press directly")
+            return page
         if key == "form" or any(page.has(k) for k in (key, *alternatives)):
             return page
         hint = answer(self.g.line)
@@ -565,7 +580,19 @@ async def finish(g, kind, live=None, recovery=None):
         choice = await D.buy(g, await get("luck_button"))
         await g.press(choice, "resist", feed=D.dice(15))
     elif kind == "push":
-        await D.push(g, await get("push_button"), 18)
+        page = await get("push_button")
+        if page.views and isinstance(page.views[0][0], D.discord.ui.Modal):
+            await g.submit(page, feed=D.dice(18), line="Try the side door")
+        elif recovery and not page.has("push_button"):
+            await D.push(g, await g.detail(P, 1), 18)
+        else:
+            await D.push(g, page, 18)
+    elif kind == "tick":
+        page = await get("tick_button")
+        if not g.db.execute("SELECT 1 FROM investigator_ticks WHERE roll_id=1").fetchone():
+            if not page.has("tick_button"):
+                page = await g.detail(P, 1)
+            await g.press(page, "tick_button")
     elif kind == "luck":
         await D.buy(g, await get("luck_button"))
     elif kind == "opposed":
@@ -794,6 +821,7 @@ def effects(state):
     columns = {
         "investigators": "investigator_id name char_str char_con hp_current mp_current san_current luck believer",
         "investigator_skills": "investigator_id skill_key value",
+        "investigator_ticks": "investigator_id skill_key roll_id",
         "investigator_weapons": "investigator_id name ammo",
         "rolls": "investigator_id natural effective luck_spent opposed_of parent_roll_id bonus_penalty",
         "roll_talents": "roll_id talent_key effect",
@@ -832,6 +860,9 @@ def verify(g, kind, state, failures):
         expect([(r["natural"], r["effective"]) for r in rolls] == [(30, 30), (60, 55), (15, 15)]
                and (hero["luck"], hero["mp_current"], hero["hp_current"]) == (45, 0, 22),
                "expected one Luck spend and a resistance roll halving the hit")
+    elif kind == "tick":
+        expect(g.db.execute("SELECT count(*) FROM investigator_ticks WHERE roll_id=1 AND investigator_id=?",
+                            (g.iid[P],)).fetchone()[0] == 1, "expected the roller's skill tick")
     elif kind == "push":
         expect([r["natural"] for r in rolls] == [75, 18] and rolls[1]["parent_roll_id"] == 1,
                "expected one push of roll 1")
@@ -1025,6 +1056,17 @@ async def press(file, kind, std, zh, result, *, rollback=False):
                         await recovery.press(mid, cid, who)
                         check_waiting(g.line, name, cid, saved["messages"][str(mid)], failures)
                     return
+                if kind in ("push", "tick") and not Path("engine/discord/action_groups.py").exists():
+                    mid, cid, who = saved["targets"][kind + "_button"]
+                    if D.bare_id(cid).startswith("jg:"):
+                        await recovery.press(mid, cid, who)
+                        from engine.text.i18n import render
+                        messages = g.line["messages"]
+                        if (len(messages) != 1 or not messages[0]["private"]
+                                or messages[0]["content"] != render("control_newer", g.lang)
+                                or effects(start) != effects(g.state())):
+                            failures.append("newer control did not refuse privately without writing")
+                        return
                 if kind == "concealed":
                     if any(m.get("embeds") and not m["private"] for m in saved["messages"].values()):
                         failures.append("the concealed check was posted publicly before the restart")
@@ -1062,7 +1104,9 @@ async def worker(mode, folder):
     results = {} if mode == "make" else json.loads(index.read_text(encoding="utf8"))
     pending = mode.startswith("pending-")
     mode = mode.removeprefix("pending-")
-    with patch.object(sqlite3, "connect", D.timed_db), patch.object(D, "Message", Message):
+    # The permanent writer and offer runner use epoch seconds, the game uses datetime.
+    with (patch.object(sqlite3, "connect", D.timed_db), patch.object(D, "Message", Message),
+          patch.object(time, "time", lambda: D.instant.timestamp())):
         for kind, std, zh in ([("pending removal", False, False)] if pending else sequences()):
             if mode == "restart" and kind not in RANDOM_POSTS:
                 continue
@@ -1083,8 +1127,18 @@ async def worker(mode, folder):
                     await press(copy, kind, std, zh, dict(result, upgrade=result["restart"]))
                 else:
                     await press(file, kind, std, zh, result, rollback=mode == "rollback")
-                    if kind in RANDOM_POSTS and result["restart"] != result["upgrade"]:
-                        result["failures"].append("reply or post differs from restarting the old bot")
+                    if kind in RANDOM_POSTS:
+                        before, after = result["restart"], result["upgrade"]
+                        if kind == "roll buttons" and "push" in result["saved"]["targets"] and before != after:
+                            # The first button is a Push superseded by the later check.
+                            messages = after[1]["messages"]
+                            if (len(messages) != 1 or not messages[0]["private"]
+                                    or "Only the latest roll" not in messages[0]["content"]
+                                    or after[1]["post"] != before[1]["post"]):
+                                result["failures"].append("old Push did not explain the later roll")
+                            before, after = before[2:], after[2:]
+                        if before != after:
+                            result["failures"].append("reply or post differs from restarting the old bot")
             except Exception as exc:
                 result["failures"].append(f"{mode}: {exc!r}")
                 result[mode + "_traceback"] = traceback.format_exc()

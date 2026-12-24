@@ -37,6 +37,16 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
     it puts back calls for: Roll CON (dying) for a dying hero, Roll CON (hourly) for a stabilised 7e investigator."""
     if u is None:
         return
+    view = undone_view(db_path, u, lang)
+    extra = {"view": view} if view is not None and view.children else {}
+    if private:
+        await replies.private(interaction, undone_text(u, lang), allowed_mentions=discord.AllowedMentions.none(),
+                              track=True, **extra)
+        return
+    await announcer.post(interaction, undone_text(u, lang), extra.get("view"))
+
+
+def undone_view(db_path, u, lang):
     with get_conn(db_path) as conn:
         h = held(conn, u.campaign_id, u.investigator_id)
         pulp = CampaignService(conn).channel_rules(u.campaign_id)[1].ruleset == PULP
@@ -51,9 +61,4 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
     elif u.kind == J.HOURLY and STABILISED in h:
         from apps.discord_bot.play.wounds.wound_views import StabilisedView
         view = StabilisedView(ctx, u.campaign_id, u.investigator_id, u.name, key)
-    extra = {"view": view} if view is not None and view.children else {}
-    if private:
-        await replies.private(interaction, undone_text(u, lang), allowed_mentions=discord.AllowedMentions.none(),
-                              track=True, **extra)
-        return
-    await announcer.post(interaction, undone_text(u, lang), extra.get("view"))
+    return view if view is not None and view.children else None

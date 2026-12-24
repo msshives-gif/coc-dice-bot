@@ -1,4 +1,4 @@
-"""Buttons on a check result, the Push form and the effects of changing a roll.
+"""Buttons on a check result and the effects of changing a roll.
 
 The Luck button sits on the (possibly public) check message, so it does not
 use ``OwnedView``: anyone may press it, and ``RollService`` answers "not
@@ -17,36 +17,33 @@ import discord
 from engine.table.test_sets import run_set
 
 from engine.discord.post_views import drop_buttons, hold
-from engine.discord import announcer, delivery, replies, roll_posts
+from engine.discord import announcer, delivery, replies
 from apps.discord_bot.play.rolls.roll_actions import current_card, sent_roll
-from apps.discord_bot.posts.questions import Decision, QuestionView, QuestionModal
+from apps.discord_bot.posts.questions import Decision, QuestionView
 from apps.discord_bot.play.post_gate import gate
-from apps.discord_bot.play.rolls.check_post import luck_and_talent_display, campaign_name, roll_embed
+from apps.discord_bot.play.rolls.check_post import luck_and_talent_display, campaign_name
 
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, NotFound
 from engine.storage.connection import get_conn
-from engine.text.i18n import label, localize, render
+from engine.text.i18n import label, render
 from engine.table import audience
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService
-from cocbot.ui.roll_text import luck_prompt, actor_name, casting_failure
+from cocbot.ui.roll_text import luck_prompt, casting_failure
 from cocbot.pulp.roll_actions import offer_heal
 from cocbot.pulp.roll_talent_service import RollTalentService, RollStored
 from cocbot.ui.roll_talent_text import apply_button_label
 from cocbot.pulp.psychoanalysis import as_psy, offer_failure, recorded_patient
 from cocbot.campaigns.sanity_loss import can_offer, standing_loss
-from cocbot.rolls.push import can_push, refusal, PUSH_LINE_MAX, push
-from cocbot.rolls.improvement import offer as offer_tick
+from cocbot.rolls import offers
+from apps.discord_bot.play.rolls import offer_posts
 from cocbot.combat_damage import damage_choices
 from cocbot.combat import damage_rolled
 from cocbot.pulp.insane_failures import damage_due
-from cocbot.combat_luck import on_a_post, after_spend
-from cocbot.campaigns.sanity_int import int_record, int_resettle
+from cocbot.combat_luck import on_a_post
 from cocbot.rolls.luck_pow import available
-from cocbot.campaigns import wounds
-from cocbot.pulp import judged, psychic
+from cocbot.pulp import judged
 from cocbot.db import repo_investigators
 from cocbot.pulp.psychic import CON
 from cocbot.rulesets import PULP
@@ -70,14 +67,14 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
     from apps.discord_bot.play.rolls.psychic_costs import offer_psychic
     from apps.discord_bot.play.sanity.psychoanalysis_views import offer_psy_fumble, offer_treat
     with get_conn(db_path) as conn:
-        push = can_push(RollService(conn), roll)     # a failed skill or characteristic check (judged too)
+        quoted = offer_posts.choices(conn, roll) if not recovery and not roll.opposed_of else {}
+        push, tick = quoted.get("push"), quoted.get("tick")
         # the next step on a Pulp hero's fumbled melee/firearms check, or a successful First Aid / Medicine
         fumble = fumble_cost(roll) if offer_fumble(conn, roll) else 0
         heal = offer_heal(conn, roll)
         from apps.discord_bot.play.wounds.fatal_first_aid import offer_fatal
         fatal = offer_fatal(conn, roll)               # First Aid or Medicine on a dying patient
         psychic = offer_psychic(conn, roll) or ""     # a psychic power's cost, paid once
-        tick = offer_tick(conn, roll)                 # the improvement tick, for the roller
         treat, psyf = offer_treat(conn, roll), offer_psy_fumble(conn, roll)     # Psychoanalysis
         patient = recorded_patient(conn, as_psy(roll)) if treat and not recovery else None
         if patient is not None:
@@ -93,14 +90,13 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         casting = (casting_failure(roll) and roll.campaign_id is not None and roll.investigator_id is not None
                    and not roll.private and not recovery)
         eligible, display = luck_and_talent_display(
-            conn, roll, int(push) + int(bool(fumble)) + int(heal) + int(fatal)
-            + int(bool(psychic)) + int(tick) + int(treat) + int(psyf or failed_therapy)
+            conn, roll, int(bool(push)) + int(bool(fumble)) + int(heal) + int(fatal)
+            + int(bool(psychic)) + int(bool(tick)) + int(treat) + int(psyf or failed_therapy)
             + n_damage + bool(injury) + int(casting))
         if eligible and on_a_post(conn, roll):      # its Luck is spent from the post it is in
             eligible = False
         sanity = can_offer(conn, roll)          # a participant's Sanity check, its loss not yet entered
         recorded = sanity and standing_loss(conn, roll.id) is not None
-        shock = roll.subject_key == "INT" and int_record(conn, roll) is not None
         from apps.discord_bot.play.sanity.bout_roll import offer_bout
         bout = offer_bout(conn, roll)           # a declared insane talent failed, a bout due
         pow_check = available(conn, roll)
@@ -126,8 +122,6 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         # Keep the Keeper's route to re-entry after a History reversal.
         view.sanity_button.label = label("tr2_loss_receipt", lang, 80)
         view.sanity_button.style = discord.ButtonStyle.secondary
-    if shock and view.push_button:
-        view.push_button.style = discord.ButtonStyle.secondary
     if casting:
         from apps.discord_bot.play.rolls.failed_casting import casting_button
         view.add_item(casting_button(db_path, roll, lang))
@@ -156,27 +150,20 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
 
 def settle_change(tx, interaction, db, roll, how, lang, reduce):
     """Everything that follows a changed roll, before its transaction commits."""
-    user = interaction.user.id
-    undone = judged.undo(CampaignService(tx), roll, user, how)
-    intelligence = int_resettle(tx, roll, user, lang)
-    recovery = wounds.luck_resettle(tx, roll, user, replies.language(db, interaction))
-    code = {judged.PUSH: "b15j_ps_reason_push", judged.LUCK: "b14l_ps_reason",
-            judged.TALENT: "con1b_talent_cost"}[how]
-    payment = psychic.luck_resettle(tx, user, interaction.guild_id, getattr(interaction, "channel_id", None),
-                                    roll, reason=render(code, lang, id=roll.id), reduce=reduce)
-    combat = after_spend(tx, roll, user) if how != judged.PUSH else {}
-    return undone, intelligence, recovery, payment, combat
+    return offers.settle(tx, interaction.user.id, interaction.guild_id, getattr(interaction, "channel_id", None),
+                         roll, how, lang, replies.language(db, interaction), reduce)
 
 
 class RollActionsView(QuestionView):
     """Offer the actions available on this check, including Push, Luck, talents and follow-up rolls."""
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
-                 luck: bool = True, applies: Sequence = (), sanity: bool = False, push: bool = False,
-                 fumble: int = 0, heal: bool = False, bout: bool = False, psychic: str = "", tick: bool = False,
+                 recovery=False, luck: bool = True, applies: Sequence = (), sanity: bool = False, push=None,
+                 fumble: int = 0, heal: bool = False, bout: bool = False, psychic: str = "", tick=None,
                  treat: bool = False, psy_fumble: bool = False, damage: Sequence = (), fatal: bool = False, injury=None):
         super().__init__(timeout=LUCK_WINDOW_SECONDS)
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
+        self.recovery = recovery
         self.post_channel_id = roll.channel_id
         self.post_in_thread = bool(roll.thread_parent) or self.post_in_thread
         self.extra_lines: Tuple[str, ...] = tuple(extra_lines)
@@ -184,12 +171,9 @@ class RollActionsView(QuestionView):
         self.roller, self.hero_name = str(roll.user_id), roll.investigator_name
         self.message = None         # the public message it is on (post_views.hold): its buttons go when time is up
         self.luck_button: Optional[discord.ui.Button] = None
-        self.push_button: Optional[discord.ui.Button] = None
-        if push:                    # the roller pushes a failed check (PushModal)
-            self.push_button = discord.ui.Button(label=label("push_button", lang, 80), emoji="💪",
-                                                 style=discord.ButtonStyle.primary)
-            self.push_button.callback = self._push  # type: ignore[assignment]
-            self.add_item(self.push_button)
+        self.push_button, self.tick_button = None, None
+        if push:
+            self.push_button = offer_posts.attach(self, roll, push)
         if luck:
             # The deadline leaves with the offer, even when a restart strips only the controls.
             code = ("tr1_luck_heal" if heal else "sfb_luck_hit" if damage else
@@ -243,12 +227,8 @@ class RollActionsView(QuestionView):
             if psychic != CON:
                 Decision(self.psychic_button).ask(db_path, "psychic.pay", "opener", amounts=("mp",), user=roll.user_id,
                     campaign=roll.campaign_id, investigator=roll.investigator_id, roll=roll.id, data=dict(charge=psychic))
-        self.tick_button: Optional[discord.ui.Button] = None
-        if tick:                    # the roller ticks the skill (apps/discord_bot/play/rolls/improvement_views.py)
-            from apps.discord_bot.play.rolls.improvement_views import tick_button
-            self.tick_button = tick_button(db_path, roll, lang, cost_pending=bool(psychic))
-            self.tick_button.callback = self._tick  # type: ignore[assignment]
-            self.add_item(self.tick_button)
+        if tick:
+            self.tick_button = offer_posts.attach(self, roll, tick)
         self.recorded_patient = None
         self.treat_button: Optional[discord.ui.Button] = None
         self.psy_fumble_button: Optional[discord.ui.Button] = None
@@ -297,10 +277,6 @@ class RollActionsView(QuestionView):
     async def on_timeout(self) -> None:
         await drop_buttons(self)
 
-    async def _tick(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.rolls.improvement_views import press_tick
-        await press_tick(self, interaction)
-
     def _bout(self, key: str):
         async def cb(interaction: discord.Interaction) -> None:
             from apps.discord_bot.play.sanity.bout_roll import press_bout
@@ -334,27 +310,6 @@ class RollActionsView(QuestionView):
                      "psy_fumble": press_psy_fumble, "fatal": press_fatal}[which]
             await press(self, interaction, lang)
         return cb
-
-    async def _push(self, interaction: discord.Interaction) -> None:
-        """The roller's Push opens the form; anyone else, or a roll that can no longer be pushed, is told
-        privately. The form's submission decides again (cocbot/rolls/push.py)."""
-        lang = replies.language(self.db_path, interaction)
-        try:
-            with get_conn(self.db_path) as conn:
-                svc = RollService(conn)
-                roll = svc.get(interaction.user.id, self.roll_id)
-                why = refusal(svc, roll)
-        except NotFound:
-            await replies.private(interaction, f"⚠️ {render('push_not_yours', lang)}")
-            return
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.db_path)
-            return
-        if why is not None:
-            await replies.private(interaction, f"⚠️ {localize(why, lang)}")
-            return
-        source = None if getattr(self, "recovery", False) else getattr(interaction, "message", None)
-        await interaction.response.send_modal(PushModal(self, lang, public_post(roll, source)))
 
     async def _sanity(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.play.sanity.sanity_loss_views import press_loss
@@ -477,97 +432,4 @@ class RollActionsView(QuestionView):
             await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
 
-class PushModal(QuestionModal):
-    """The one line saying what the investigator does to push the roll. On submit the pushed roll is posted
-    with the line (privately for a private roll), and the first roll's message loses its Push and Luck buttons."""
-
-    def __init__(self, parent: RollActionsView, lang: str, roll_message=None):
-        super().__init__(title=label("push_modal_title", lang, 45, id=parent.roll_id))
-        self.parent, self.lang, self.roll_message = parent, lang, roll_message
-        with get_conn(parent.db_path) as conn:
-            roll = RollService(conn)._get(parent.roll_id)
-        from apps.discord_bot.play.wounds.fatal_first_aid import first_aid_roll
-        field = "tr1_push_aid" if first_aid_roll(roll) is not None else "push_field"
-        self.line = self.add_text(label(field, lang, 45), required=True, style=discord.TextStyle.paragraph,
-                                  placeholder=label("tr1_push_action", lang, 100), max_length=PUSH_LINE_MAX)
-        self.ask(parent.db_path, "push", "opener", roll=roll.id, campaign=roll.campaign_id,
-                 user=roll.user_id, investigator=roll.investigator_id, data=dict(version=roll.state_version))
-        self.opener = str(roll.user_id)
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        """A private form: anyone else is answered before the stored question is read, the same words whether the
-        question still exists or not."""
-        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.opener, private=True),
-                                   self.parent.db_path)
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.rolls.psychic_costs import with_cost
-        p, lang = self.parent, self.lang
-        line = getattr(self, "submitted", self.line.value)
-
-        def write(tx, reduce):
-            with run_set(tx):
-                out = push(RollService(tx), interaction.user.id, p.roll_id, str(line))
-                return out, settle_change(tx, interaction, p.db_path, out.roll, judged.PUSH, p.lang, reduce)
-
-        async def post(interaction, written, note):
-            await replies.committed(interaction, show(interaction, written, note), number=written[0].roll.id, path=p.db_path)
-
-        async def show(interaction, written, note):
-            out, (undone, int_now, rec, psy, _) = written
-            new, first = out.roll, out.first
-            who = actor_name(new, interaction.user.display_name)
-            # the player's line once, after the heading in every language shown
-            content = f'{render("push_post", p.lang, who=who, id=first.id)} {" ".join(str(line).split())}'
-            if note:
-                content += "\n" + note
-            kwargs = {"content": content[:2000], "embed": roll_embed(p.db_path, new, p.display_name, p.lang, p.extra_lines),
-                      "allowed_mentions": discord.AllowedMentions.none()}
-            view = roll_view(p.db_path, new, p.display_name, p.lang)
-            if view is not None:
-                kwargs["view"] = view
-            if new.private:
-                kwargs["ephemeral"] = True
-            changes = announcer.Receipt()
-            if not new.private:
-                changes.attach(kwargs["embed"])
-            await sent_roll(interaction, p.db_path, new, view, await interaction.response.send_message(**kwargs))
-            if not new.private:
-                changes.claim(attack=f"roll:{new.id}")
-            if not first.private:
-                p.stop()
-                try:
-                    target = self.roll_message
-                    if target is None:
-                        with get_conn(p.db_path) as conn:
-                            target = roll_posts.original(interaction, conn, first.id)
-                    if target is not None:
-                        async with delivery.edit_lock(p.db_path, first.channel_id, getattr(target, "id", None)):
-                            embed, first_view = current_card(p.db_path, first.id, p.display_name, p.lang, p.extra_lines, original=True)
-                            await target.edit(content=None, embed=embed, view=first_view)
-                            delivery.shown(interaction)
-                            hold(first_view, target)
-                except Exception:
-                    log.exception("Could not update roll %s after it was pushed", first.id)
-                    await replies.delivery_problem(interaction, first.id, partial=True, path=p.db_path)
-            from apps.discord_bot.play.rolls.judged_undo import post_undone
-            from apps.discord_bot.play.rolls.psychic_costs import post_psychic_luck
-            from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
-            await post_undone(interaction, p.db_path, undone, p.lang, private=bool(new.private))
-            await post_recovery_luck(interaction, rec, p.lang, pushed=True)
-            await post_psychic_luck(interaction, p.db_path, psy, new, p.lang, pushed=True)
-            from apps.discord_bot.play.sanity.sanity_day_views import post_int_after
-            await post_int_after(interaction, p.db_path, int_now, new, p.lang)
-
-
-        try:
-            await with_cost(p.db_path, interaction, lang, p.roll_id, write, post, retry=True, question=self, answer="push", line=str(line))
-        except NotFound:
-            await replies.private(interaction, f"⚠️ {render('push_not_yours', lang)}")
-            return
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, p.db_path)
-            return
-
-
-__all__ = ["RollActionsView", "roll_view", "PushModal", "public_post", "settle_change"]
+__all__ = ["RollActionsView", "roll_view", "public_post", "settle_change"]

@@ -71,18 +71,20 @@ def is_ticked(conn: sqlite3.Connection, investigator_id: int, skill_key: str) ->
     return inv is not None and holding_refusal(conn, inv, skill_key) is None
 
 
-def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str, *, earned: bool = False) -> Optional[Msg]:
+def holding_refusal(conn: sqlite3.Connection, inv: Investigator, key: str, *, earned: bool = False, pending=None) -> Optional[Msg]:
     """Why this investigator cannot tick or develop the skill. Only a tick backed by a roll may improve
     an existing value that the player could no longer assign by hand."""
     from cocbot.db.repo_skill_defs import skill_display_names
     from cocbot.occupations.choices import gate_refusal, skill_offered
     if key in NO_IMPROVEMENT_SKILLS:
         return Msg("b3_tick_never", skill=key)
-    if not skill_offered(conn, inv.ruleset, key):
+    if not skill_offered(conn, inv.ruleset, pending[0] if pending else key):
         return Msg("skill_not_in_ruleset", skill_display_names(conn, [key]), skill=key)
     if is_family(key):
         from cocbot.occupations.rules import name_first
         return name_first(key, skill_display_names(conn, [key]))
+    if pending and pending[0] == "language_foreign" and specs.is_own_language_name(inv, pending[1]):
+        return Msg("sw_p_own_twin", name=specs.display_names(conn, *pending), own=inv.own_language)
     if own_language_twins(conn, inv, [key]):      # Language (English) for an English speaker: one language,
         return own_twin_msg(conn, inv, key)       # one score (Language (Own) is ticked and developed instead)
     if inv.status == STATUS_READY:                # imports copy the paper ticks onto a draft
@@ -117,30 +119,30 @@ def earns(conn: sqlite3.Connection, roll: Roll) -> bool:
     return bool(roll.improvement_eligible) and _side_ok(conn, roll)
 
 
-def qualifies(conn: sqlite3.Connection, roll: Roll) -> bool:
+def qualifies(conn: sqlite3.Connection, roll: Roll, pending=None) -> bool:
     """The roll earns a tick for its roller's own finished investigator, on a skill it can hold."""
     if not roll.improvement_eligible or roll.investigator_id is None or not roll.subject_key:
         return False
-    return _holds(conn, roll, roll.subject_key)
+    return _holds(conn, roll, roll.subject_key, pending)
 
 
-def tick_keys(conn: sqlite3.Connection, roll: Roll) -> list:
+def tick_keys(conn: sqlite3.Connection, roll: Roll, pending=None) -> list:
     """Every skill this roll earns a tick for: its own (qualifies) and, on a combined roll, the second
     skill when it itself succeeded (cocbot.rolls.combined.second_earns)."""
-    keys = [roll.subject_key] if qualifies(conn, roll) else []
+    keys = [roll.subject_key] if qualifies(conn, roll, pending) else []
     c = getattr(roll, "combined", None)
     if c is not None and roll.investigator_id is not None:
         from cocbot.rolls.combined import second_earns
-        if second_earns(roll) and _holds(conn, roll, c.key):
+        if second_earns(roll) and _holds(conn, roll, c.key, pending):
             keys.append(c.key)
     return keys
 
 
-def _holds(conn: sqlite3.Connection, roll: Roll, key: str) -> bool:
+def _holds(conn: sqlite3.Connection, roll: Roll, key: str, pending=None) -> bool:
     inv = repo.get(conn, int(roll.investigator_id))
     if inv is None or str(inv.owner_user_id) != str(roll.user_id) or inv.status != STATUS_READY:
         return False
-    if holding_refusal(conn, inv, key, earned=True) is not None:
+    if holding_refusal(conn, inv, key, earned=True, pending=pending and pending.get(key)) is not None:
         return False
     if outcome(roll).malfunction is not None:      # the gun did not fire: no tick
         return False
@@ -149,6 +151,10 @@ def _holds(conn: sqlite3.Connection, roll: Roll, key: str) -> bool:
 
 def _age(roll: Roll, now: Optional[datetime]) -> float:
     return age_seconds(roll.created_at, now or _utcnow())
+
+
+def expired(roll: Roll, now: Optional[datetime] = None) -> bool:
+    return _age(roll, now) > TICK_WINDOW_SECONDS
 
 
 def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
@@ -166,11 +172,11 @@ def before_phase(conn: sqlite3.Connection, roll: Roll) -> bool:
     return row is not None
 
 
-def offer(conn: sqlite3.Connection, roll: Roll, now: Optional[datetime] = None) -> bool:
+def offer(conn: sqlite3.Connection, roll: Roll, now: Optional[datetime] = None, *, pending=None) -> bool:
     """Whether the roll's message carries the Tick button now."""
-    return (_age(roll, now) <= TICK_WINDOW_SECONDS and not before_phase(conn, roll)
+    return (not expired(roll, now) and not before_phase(conn, roll)
             # any skill of a combined roll not yet ticked
-            and any(not is_ticked(conn, roll.investigator_id, k) for k in tick_keys(conn, roll)))  # type: ignore[arg-type]
+            and any(not is_ticked(conn, roll.investigator_id, k) for k in tick_keys(conn, roll, pending)))  # type: ignore[arg-type]
 
 
 def shows_ticked(conn: sqlite3.Connection, roll: Roll) -> bool:
@@ -224,7 +230,7 @@ def withdraw_unearned(conn: sqlite3.Connection, roll_id: int) -> Optional[str]:
     return "+".join(str(r[1]) for r in gone)     # a combined roll's skills, "+"-joined
 
 
-def _named_again(conn: sqlite3.Connection, roll: Roll) -> None:
+def missing_names(conn: sqlite3.Connection, roll: Roll):
     """A specialization rolled untrained ("/check Survival (Sea)": cocbot.characters.check_target) has a
     definition only while something uses it, so another writer may have tidied it away since the roll; its tick, the
     first use, names it again from the roll's own label. The label without its detail ("(base)"), and
@@ -241,10 +247,15 @@ def _named_again(conn: sqlite3.Connection, roll: Roll) -> None:
             continue
         parsed = specs.parse_name(conn, name)
         if parsed is not None and specs.key_for(*parsed) == key:
-            try:
-                specs.ensure(conn, *parsed)
-            except ValidationError:
-                pass
+            yield key, parsed
+
+
+def _named_again(conn, roll):
+    for key, parsed in missing_names(conn, roll):
+        try:
+            specs.ensure(conn, *parsed)
+        except ValidationError:
+            pass
 
 
 def unheld(conn: sqlite3.Connection, roll: Roll) -> list:
@@ -284,7 +295,7 @@ def tick_from_roll(conn: sqlite3.Connection, user_id: object, roll_id: int,
         keys = tick_keys(conn, roll)                # a combined roll ticks each skill that earned it
         if not keys:
             raise InvalidState(Msg("b3_tick_not_earned"))
-        if _age(roll, now) > TICK_WINDOW_SECONDS:
+        if expired(roll, now):
             raise InvalidState(Msg("b3_tick_expired"))
         if before_phase(conn, roll):
             raise InvalidState(Msg("b16p1_tick_before_phase"))

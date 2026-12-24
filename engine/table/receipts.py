@@ -55,3 +55,52 @@ def recorded(tx, request: str) -> Outcome | None:
 def answered(tx, button: Button) -> Outcome | None:
     row = tx.execute("SELECT outcome FROM receipts WHERE confirmation=?", (button.encode(),)).fetchone()
     return _replay(row[0]) if row else None
+
+
+def delivery(tx, request):
+    """Only the pending presentation is mutable. Acknowledgement never changes the action result."""
+    row = tx.execute("SELECT json_extract(outcome,'$.delivery') FROM receipts WHERE request=?",
+                     (request,)).fetchone()
+    return json.loads(row[0]) if row and row[0] else None
+
+
+def schedule(tx, request, steps):
+    """Attach the host's remaining messages before the enclosing action transaction commits."""
+    tx._require_transaction()
+    if not steps or not tx.execute(
+            "UPDATE receipts SET outcome=json_set(outcome,'$.delivery',json(?)) WHERE request=? "
+            "AND json_extract(outcome,'$.status')='done' AND json_type(outcome,'$.delivery') IS NULL",
+            (json.dumps(steps, allow_nan=False), request)).rowcount:
+        raise JournalError("Expected a new, completed action")
+
+
+def progress(tx, request, key, value):
+    """Checkpoint a multipart send before and after each network call."""
+    pending = delivery(tx, request)
+    if not pending or key not in pending["steps"]:
+        raise JournalError("No outstanding presentation")
+    pending.setdefault("progress", {})[key] = value
+    tx.execute("UPDATE receipts SET outcome=json_set(outcome,'$.delivery',json(?)) WHERE request=?",
+               (json.dumps(pending), request))
+
+
+def withhold(tx, request):
+    """Close public delivery. Only a private saved-result notice can remain."""
+    tx._require_transaction()
+    tx.execute("UPDATE receipts SET outcome=json_set(outcome,'$.delivery',json(?)) WHERE request=?",
+               (json.dumps({"steps": {"saved": True}}), request))
+
+
+def acknowledge(tx, request, key):
+    """Discard only a delivered part. Drop the temporary presentation data after the final part."""
+    pending = delivery(tx, request)
+    if pending and key in pending["steps"]:
+        del pending["steps"][key]
+        pending.get("progress", {}).pop(key, None)
+        if not pending.get("progress"):
+            pending.pop("progress", None)
+        if pending["steps"]:
+            tx.execute("UPDATE receipts SET outcome=json_set(outcome,'$.delivery',json(?)) WHERE request=?",
+                       (json.dumps(pending), request))
+        else:
+            tx.execute("UPDATE receipts SET outcome=json_remove(outcome,'$.delivery') WHERE request=?", (request,))

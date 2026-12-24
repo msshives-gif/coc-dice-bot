@@ -1621,6 +1621,12 @@ class ContestTests(unittest.TestCase):
                         self.press("press", self.b, match, invitation, typed=r.Answer(SELVEDGE))):
             self.assertEqual((refusal.why, refusal.current.state), ("unknown", "unknown"))
         self.assertEqual(starts[-1], "first")
+        with self.reader:
+            self.reader.execute("UPDATE tests SET visibility='concealed' WHERE test_id=?", (first.id,))
+        hidden = self.start("unreadable", self.b, 8, match.id, stiffen=True)
+        self.assertEqual((hidden.why, hidden.current), ("unknown", None))
+        with self.reader:
+            self.reader.execute("UPDATE tests SET visibility='public' WHERE test_id=?", (first.id,))
         faults.clear()
         faults["partial"] = "answered"
         with self.assertRaises(results.InvalidResult):

@@ -298,7 +298,8 @@ def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
     return text, (w, states, res)
 
 
-async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False, question=None, answer="pay", line=None):
+async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False, question=None, answer="pay", line=None, offer=None,
+                    private_origin=False):
     """Collect a contingent answer before rolling. Never commit the cost check,
     a push, a replacement or a Luck spend while its HP payment is unresolved."""
     from apps.discord_bot.play.wounds.hit_resistance import HitChoice
@@ -328,12 +329,21 @@ async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False,
                     return write(tx, reduce)
 
                 request = resumed["snapshot"]["data"]["request"] if resumed else interaction.id
+                if offer and not resumed:
+                    waiting = tx.execute(
+                        "SELECT question_id FROM questions WHERE kind='psychic.hit' AND status='open' "
+                        "AND roll_id=? AND user_id=? AND json_extract(snapshot,'$.data.offer') IS NOT NULL",
+                        (roll_id, str(user))).fetchone()
+                    if waiting:
+                        raise InvalidState(Msg("push_waiting", id=roll_id))
                 view = HitChoice(db, lang, inv, p.campaign_id, request, answer, post,
                                  private=bool(roll.private), owner_only=True)
                 view.ask(db, "psychic.hit", "opener", user=user, investigator=inv.id, campaign=p.campaign_id,
                          roll=roll_id, amounts={"hp": inv.hp, "mp": inv.mp}, tx=tx,
                          data=dict(retry=retry, damage=p.hp_part, request=request, line=line,
-                                   parent=question.question_id if question else None))
+                                   parent=question.question_id if question else None,
+                                   **({"offer": offer} if offer else {}),
+                                   **({"private_origin": True} if private_origin else {})))
         if view is None:
             if resumed:
                 raise InvalidState(Msg("ps_settled"))
@@ -347,6 +357,10 @@ async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False,
             if shown != p.hp_part:
                 text += "\n" + render("con1c_short", lang, old=shown, new=p.hp_part)
             question.shown_hp = p.hp_part
+        if offer and getattr(getattr(getattr(interaction, "message", None), "flags", None), "ephemeral", False):
+            # Keep the modal submission's update token for the private card. The question
+            # is its own ephemeral follow-up, never the target of the later redraw.
+            await interaction.response.defer()
         await replies.private(interaction, text, view=view)
 
 
@@ -437,7 +451,6 @@ class PsychicConView(Question, OwnedView):
 
 def _hit_view(db: str, interaction: discord.Interaction, lang: str, s, hit, key: str):
     """A failed CON offers Luck to stay conscious. A successful one may cause a wound."""
-    from apps.discord_bot.play.wounds.wound_followups import WoundNextView, dying_view
     if s.payment.con == FAILED:
         from apps.discord_bot.play.wounds.wound_followups import ConsciousView
         p = s.payment
@@ -449,11 +462,16 @@ def _hit_view(db: str, interaction: discord.Interaction, lang: str, s, hit, key:
     if hit is None:
         return None
     w, states, res = hit
-    if w.outcome == "con_roll" and (s.payment.hp_old or 0) > 0:
-        about = (s.payment.investigator_id, s.payment.investigator_name)
-        event = (res.campaign.id, s.payment.investigator_id, res.hp_event_id) if (
-            res is not None and res.hp_event_id is not None) else None
-        return WoundNextView(ctx_for(db, interaction, lang), key, about, event)
+    event = (res.campaign.id, s.payment.investigator_id, res.hp_event_id) if (
+        res is not None and res.hp_event_id is not None) else None
+    return wound_buttons(ctx_for(db, interaction, lang), key, s.payment, w.outcome, states, event)
+
+
+def wound_buttons(ctx, key, payment, outcome, states, event):
+    from apps.discord_bot.play.wounds.wound_followups import WoundNextView, dying_view
+    if outcome == "con_roll" and (payment.hp_old or 0) > 0:
+        return WoundNextView(ctx, key, (payment.investigator_id, payment.investigator_name), event)
+    db, lang = ctx.db_path, ctx.lang
     return dying_view(db, states, lang, key)
 
 
@@ -472,9 +490,13 @@ async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_ro
         log.warning("Could not read the wound of a psychic cost settled again (roll %s)", con_roll.id)
         extra, hit = "", None
     nxt = _hit_view(db, interaction, lang, s, hit, f"b14l_ps:{con_roll.id}")
-    text = render("con1b_talent_paid" if talent else "b15j_ps_push" if pushed else "b14l_ps_luck", lang, name=s.payment.investigator_name, con=con_roll.id) + "\n" + payment_text(
-        s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra
+    text = changed_cost_text(s, con_roll, lang, extra, _hp_max(db, s.payment), pushed, talent)
     await _send(interaction, text, bool(getattr(con_roll, "private", False)), nxt)
+
+
+def changed_cost_text(s, con_roll, lang, extra, maximum, pushed, talent=False):
+    return render("con1b_talent_paid" if talent else "b15j_ps_push" if pushed else "b14l_ps_luck", lang, name=s.payment.investigator_name, con=con_roll.id) + "\n" + payment_text(
+        s.payment, lang, hp_max=maximum) + extra
 
 
 __all__ = ["PsychicAmountModal", "PsychicConView", "con_text", "cost_line", "offer_psychic",

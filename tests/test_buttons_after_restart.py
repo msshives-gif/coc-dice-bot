@@ -352,14 +352,17 @@ class DeadButtonTests(unittest.TestCase):
         modal = press.response.calls[0][1][0]
         set_input(modal.line, "Try a tourniquet")
         play.feed(4, 2)
-        submit = play.it(ALICE, TABLE)
+        submit = play.it(ALICE, TABLE, message=private)
         self.t.arun(modal.on_submit(submit))
-        post = submit.response.calls[0][2]
+        post = submit.followup.calls[0][1]
         self.assertFalse(post.get("ephemeral"))
         self.assertIn(f"pushes roll #{rid}", post["content"])
         self.assertIn("SUCCESS", post["embed"].title)
         self.assertIsNotNone(post["view"].heal_button)
         private.edit.assert_not_awaited()
+        self.assertEqual(submit.response.calls[0][0], "edit_message")
+        self.assertIn(str(rid + 1), submit.response.calls[0][2]["embed"].description)
+        self.assertTrue(submit.followup.calls[-1][1]["ephemeral"])  # no address for the public post
 
     def test_tick_on_private_reopened_roll_announces_only_the_change(self):
         i = play.it(ALICE, TABLE)

@@ -195,7 +195,19 @@ with any payment on the payer's own sheet. A scoped journal write needs one entr
 a particular test) or the exact next version of an existing test. Empty grants allow no
 versions. The journal checks rows under the action's request ID. A scoped writer cannot
 open an independent `TestSet`, which would have a separate request and receipt. A child
-test is distinct from a replacement. The permanent CoC writer remains outside this flow.
+test is distinct from a replacement. The permanent CoC writer joins the granted set for Push.
+The optional `check_set` callback compares the saved readings with the locked parent and any
+contingent resistance. When a successful Push settles a positive hit through Resist, its
+linked resistance reading is mandatory. A mismatch rolls back the whole answer.
+A hidden roll's Tick uses quiet
+sheet delivery. A private detail for a public roll still announces a tick to the channel.
+
+A host can call `engine/table/receipts.py::schedule` inside the enclosing transaction to save
+the posts still owed. Only that temporary delivery field changes on acknowledgement. The result,
+request identity and saved test numbers stay fixed. Recovery never runs the writer again.
+A public Push reserves its current interaction's sheet lines as quiet inside that transaction.
+The child claims the attached lines after sending. Overflow returns to the ordinary announcer.
+After an interruption recovery does not repeat the child’s sheet announcement.
 Keep eligibility checks in the service, including whether the investigator is still in play.
 
 Include extra sheets in `characters` when only the game's tables change for them. Every

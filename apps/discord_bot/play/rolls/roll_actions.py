@@ -10,7 +10,7 @@ from engine.discord import delivery, replies, roll_posts
 from engine.discord.post_views import current_view, hold
 
 from engine.errors import CharacterError
-from engine.text.i18n import Msg
+from engine.text.i18n import Msg, render
 from engine.storage.connection import get_conn
 from engine.table import audience, results
 from engine.text import refusals
@@ -18,6 +18,17 @@ from cocbot.pulp.service import PulpService
 from cocbot.rolls.service import RollService
 
 log = logging.getLogger(__name__)
+
+
+def roll_number(message):
+    """Use the roll footer, never a sheet or campaign number. Only a hint, not authorization."""
+    for embed in getattr(message, "embeds", ()):
+        footer = getattr(getattr(embed, "footer", None), "text", None) or ""
+        number = footer.rsplit("#", 1)[-1]
+        if number.isdecimal() and any(footer.endswith(render("b16p1_w_roll_no", lang).format(id=number))
+                                      for lang in ("en", "zh")):
+            return number
+    return None
 
 
 def hero_refusal(db_path: str, interaction: discord.Interaction, roll) -> Optional[Msg]:

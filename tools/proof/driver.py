@@ -287,7 +287,7 @@ class Actions(screens.Screens):
             action["choose"] = screens.choices(item, value)
         return await self.perform(who, self.reader.ids.text(action), feed)
 
-    async def submit(self, posts, who="hero", feed=(), **fields):
+    async def submit(self, posts, who="hero", feed=(), *, fail_public=False, **fields):
         form, msg = posts.form()
         typed = {k: str(v.number) if isinstance(v, Stored) else v for k, v in fields.items()}
         entries = screens.form_inputs(form, typed)
@@ -295,10 +295,12 @@ class Actions(screens.Screens):
             if isinstance(value, Stored):     # a stored number a person types: the tape keeps its handle
                 entry["handle"] = self.reader.ids.get(value.group, entry.pop("value"))
         action = dict(submit=self.address(form, msg, form), fields=entries)
+        if fail_public:
+            action["fail_public"] = True
         return await self.perform(who, self.reader.ids.text(action), feed)
 
     async def dead(self, posts, key, who, restart, *, fresh=False, value=None, fields=None, legacy=None,
-                   components=False):
+                   components=False, feed=()):
         """Press a control after a restart or expiry. `legacy` selects an older ID shape from the game's LEGACY.
         Set `components` to include the message's control IDs and styles for readers of older posts."""
         if key == "form":
@@ -321,7 +323,7 @@ class Actions(screens.Screens):
                 if isinstance(given, Stored):
                     entry["handle"] = self.reader.ids.get(given.group, entry.pop("value"))
             action["fields"] = entries
-        return await self.perform(who, self.reader.ids.text(action))
+        return await self.perform(who, self.reader.ids.text(action), feed)
 
     async def act(self, who, label, callback, *args, **kwargs):
         if label != "restart":
@@ -444,6 +446,11 @@ class Actions(screens.Screens):
                     if msg is not None and action.get("components"):
                         supplied = msg.components = [discord.ActionRow(row) for row in msg.view.to_components()] if (
                             msg.view is not None) else []
+                        if "legacy" in action:
+                            for row in supplied:
+                                for child in row.children:
+                                    if getattr(child, "custom_id", None) == custom:
+                                        child.custom_id = i.data["custom_id"]
                     try:
                         if r.wire:
                             self.bot.dispatch("interaction", i)
@@ -477,6 +484,15 @@ class Actions(screens.Screens):
             if action.get("redeliver"):
                 i.id = self.delivered
             self.delivered = i.id
+            if action.get("fail_public"):
+                original = i.response.send_message
+
+                async def refused(*args, **kwargs):
+                    if not kwargs.get("ephemeral"):
+                        raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Post refused")
+                    return await original(*args, **kwargs)
+
+                i.response.send_message = refused
             self.interactions.setdefault(str(i.id), "i" + str(len(self.interactions) + 1))
             if self.added:
                 i.permissions = i.user.guild_permissions = discord.Permissions(action["permissions"])

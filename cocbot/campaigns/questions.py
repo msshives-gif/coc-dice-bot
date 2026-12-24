@@ -335,7 +335,8 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
     a message everyone sees (True), on a private one (False), or not known (None); a refusal of the press names the
     investigator only on a public one, and says only who can use such a control on a private one."""
     def closed(tx, q):
-        if q and q["kind"] == "push" and q["status"] == "answered" and allowed(tx, q, actor, channel):
+        if (q and (q["kind"] == "push" or q["kind"] == "psychic.hit" and q["snapshot"]["data"].get("offer"))
+                and q["status"] == "answered" and allowed(tx, q, actor, channel)):
             from cocbot.rolls.service import RollService
             roll = RollService(tx)._get(q["roll_id"])
             if roll and roll.pushed_by:

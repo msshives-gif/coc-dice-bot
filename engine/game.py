@@ -51,6 +51,7 @@ OPERATIONS = {
     "sheet_view": _SHEET_READ,
     # A section-only editor needs neither creation nor deletion. The full family still requires both.
     "sheet_edit": tuple(k for k in _SHEET_PRESS if k not in ("creation_state", "finish_sheet", "forget_sheet")),
+    "action_groups": (*_TEST, "offers_for", "answer", "action_host"),
     "roll_post": _ROLL_PRESS,
     "roll_form": _ROLL_PRESS,
     "confirm": (*_CHARACTER, "tell"),
@@ -59,7 +60,7 @@ OPERATIONS = {
 }
 # The screens a game switches on one by one. engine/discord/recovery.py routes each one's controls.
 SCREENS = {name: OPERATIONS[name] for name in
-           ("sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm",
+           ("action_groups", "sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm",
             "decisions", "waiting")}
 # Names for a family's screens together with the commands that open them.
 FAMILIES = {
@@ -82,6 +83,7 @@ LEADS = {
     "sheet_edit": ("sheet_view", "confirm"),
     "pick_screens": ("sheet_view", "confirm"),
     "picker": (),
+    "action_groups": (),
     "roll_post": ("roll_form", "confirm"),
     "roll_form": ("roll_post", "confirm"),
     "confirm": (),
@@ -240,6 +242,7 @@ class Game:
     may_change: str | None = None
     read_result: str | None = None
     show_result: str | None = None
+    action_host: str | None = None  # Discord host for an offer on a game-owned post
     offers_for: str | None = None
     answer: str | None = None
     pick_list: str | None = None

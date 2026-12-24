@@ -124,6 +124,9 @@ async def reply(client, interaction) -> None:
     if len(custom) == 3 and custom[0] == "question" and custom[1].isdecimal() and len(custom[1]) <= 18:
         with get_conn(client.db_path) as conn:
             question = store.get(conn, int(custom[1]))
+    from apps.discord_bot.recovery.roll_controls import old_offer
+    if await old_offer(client.db_path, interaction, raw, pressed, question, lang):
+        return
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
                          custom=raw)
     if not view and not line and question is not None:

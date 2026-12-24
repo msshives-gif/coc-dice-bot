@@ -255,7 +255,9 @@ SHA-256 over the compact sorted-key JSON pair of the target and displayed offer.
 The digest keeps the original `number` flag for no field or the standard number field.
 That field still travels as `number` on confirmations and is stored in `test_versions.chosen`
 on a chosen reading. Other declarations bind the field key, type and allowed values in the digest. Journal controls reserve
-every ID starting with `jr:` or `jrf:`. Channel choices use `jr:c:` and private
+every ID starting with `jr:` or `jrf:`. On game-hosted roll cards, the shared action group
+uses `jg:c:` or `jg:p:` and the same encoded offer for its button and one-line form.
+The interaction type distinguishes opening from submitting. The test creation time sets the deadline. Channel choices use `jr:c:` and private
 choices use `jr:p:` before an encoded `OfferButton`. When a roll has more choices than one
 message holds, its arrows carry `jr:n:c:<number>:<page>` on the post and `jr:n:p:<number>:<page>` on a
 private copy (`engine/discord/roll_posts.py::TURN`). A `jrf:` modal has a
@@ -640,9 +642,10 @@ Private delivery can record the `recipient`. Older snapshots without this field 
 
 ### Posted text read back
 
-`apps/discord_bot/recovery/roll_controls.py::_roll_number` reads the roll number from an embed footer that ends with the
-English or Chinese text of `b16p1_w_roll_no` (`Roll #<id>` / `检定 #<id>`). Rewording that key breaks the hint for
-old posts; it only drives a hint, never permission.
+`apps/discord_bot/play/rolls/roll_actions.py::roll_number` reads the roll number from an embed footer that ends with the
+English or Chinese text of `b16p1_w_roll_no` (`Roll #<id>` / `检定 #<id>`). Old posts use this text for a hint and to
+identify the public original on an authorized retry when its stored address is missing.
+It never grants permission.
 
 `apps/discord_bot/recovery/sheet_ids.py::answer` reads which tab of an older sheet page was pressed from the
 button's label: `b1_btn_sheet`, `b1_btn_backstory` or `b1_btn_story` in English, Chinese or both, cut to 20

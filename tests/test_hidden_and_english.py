@@ -66,6 +66,19 @@ class HiddenAndEnglishTests(unittest.TestCase):
         self.arun(self.bot.tree.get_command("check").callback(interaction, text, 0, None, True, hidden))
         return interaction.response.calls[0][2]
 
+    def test_hidden_tick_never_announces_the_skill(self):
+        from types import SimpleNamespace
+        view = self.check(ALICE, "Spot Hidden", 21, hidden=True)["view"]
+        source = SimpleNamespace(id=408, flags=SimpleNamespace(ephemeral=True))
+        tick = it(ALICE, message=source)
+        tick.client = self.bot
+        self.arun(view.tick_button.callback(tick))
+        self.assertEqual(tick.response.calls[0][0], "edit_message")
+        self.assertFalse(tick.followup.calls)
+        with self.conn() as tx:
+            self.assertEqual([row[0] for row in tx.execute("SELECT delivery FROM sheet_outbox WHERE interaction_id=?",
+                                                           (str(tick.id),))], ["quiet"])
+
     def visibility(self):
         with self.conn() as c:
             return [r[0] for r in c.execute("SELECT visibility FROM rolls ORDER BY roll_id")]

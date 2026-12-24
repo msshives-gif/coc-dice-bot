@@ -143,7 +143,13 @@ class DevelopmentChannelTests(_PlayBase):
             with self.assertRaises(ValidationError):
                 set_tick(c, ALICE, self.ada_id, "Divination", True)
             roll = self.check(ALICE, "Divination", 2, 2, channel=TABLE)["view"].roll_id
-            tick_from_roll(c, ALICE, roll)
+            # A manual mark left over from before the restriction cannot block the earned one.
+            with c:
+                c.execute("INSERT INTO investigator_ticks(investigator_id,skill_key) VALUES(?,'divination')",
+                          (self.ada_id,))
+            self.assertTrue(tick_from_roll(c, ALICE, roll)[1])
+            self.assertEqual(c.execute("SELECT roll_id FROM investigator_ticks WHERE skill_key='divination'").fetchone()[0],
+                             roll)
             develop(c, ALICE, self.ada_id, SeqRandom([98, 4]), campaign_id=cid, channel_id=TABLE)
             self.assertEqual(svc.get(ALICE, self.ada_id).skills["divination"], 54)
 

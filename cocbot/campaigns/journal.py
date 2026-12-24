@@ -1,11 +1,9 @@
 """Campaign participation and tests, resolved again under the runner's lock."""
 from engine.errors import InvalidState
 from engine.storage import campaigns
-from engine.storage.channel_links import linked_channel
 from engine.storage.connection import using_connection
-from engine.table import actions, audience
-from engine.table.contracts import EventScope, TestPermit
-from engine.table.journal import version_of
+from engine.table import actions
+from engine.table.contracts import EventScope
 from engine.table.records import Action, Outcome, Request
 from engine.text.i18n import Msg
 
@@ -14,34 +12,8 @@ from cocbot.characters import journal as sheets
 from cocbot.characters.models import STATUS_READY
 
 
-def _test_scope(tx, request):
-    """Allow one reading or one change to the addressed roll. The service still decides eligibility."""
-    action, campaign = request.action, request.campaign
-    may = None
-    if campaign is not None:
-        link = linked_channel(tx, request.channel)
-        if not link or link[0] != campaign:
-            return None
-        # Keeper authority needs an investigator in the active cast. Typed names and departed
-        # or deleted investigators do not qualify.
-        if action.character is not None and audience.is_gm(tx, campaign, request.actor) and tx.execute(
-                "SELECT 1 FROM campaign_cast WHERE campaign_id=? AND character_id=? AND status='active'",
-                (campaign, action.character)).fetchone():
-            may = audience.GM
-    versions = ()
-    if action.kind == "start_test":
-        versions = (TestPermit(replaces=action.test),)
-    elif action.test is not None and action.offer:
-        version = version_of(tx, action.test)
-        if version:
-            versions = (TestPermit(action.test, version + 1),)
-    return EventScope(request.authority, (), versions=versions, may=may)
-
-
 def event_scope(tx, request):
     kind, data = request.action.kind, request.action.data
-    if kind == "start_test" or request.action.test is not None or request.action.contest is not None:
-        return _test_scope(tx, request)
     cid = request.campaign
     if kind in ("campaign.join", "campaign.approve", "campaign.invite"):
         hero = data["hero"]

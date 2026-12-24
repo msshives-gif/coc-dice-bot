@@ -1,4 +1,5 @@
 """Persistent roll records, required difficulty and Luck spending."""
+from contextlib import closing
 from dataclasses import replace
 import os
 import sqlite3
@@ -162,6 +163,108 @@ class RecordTests(Base):
                 with self.subTest(item.visibility):
                     self.assertEqual((refused.why, refused.current), ("out_of_date", None))
             self.assertEqual(actions.run(path, req, lambda call: Outcome("done")).status, "done")
+
+    def test_offer_receipt(self):
+        from cocbot.rolls.offers import RollAnswer
+        from engine.table.confirmation import OfferButton
+
+        first = self.check(ALICE, "Spot Hidden", 81)
+        about = About("test", first.id)
+        viewer = Viewer(ALICE, self.ada.id)
+        offer, = results.offers_for(self.conn, about, viewer, "channel", 1, str(LOUNGE))
+        shown = OfferButton.decode(OfferButton.shown(about, offer).encode())
+        request = Request("press", ALICE, str(LOUNGE), Action("answer", self.ada.id))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "game.db")
+            with open(path, "wb") as copy:
+                copy.write(self.conn.serialize())
+            d100(7)
+            for status in ("done", "replayed"):
+                result = actions.answer(path, request, about, shown, RollAnswer(line="Try the second key"))
+                self.assertEqual((result.status, result.tests), (status, (2,)))
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute("SELECT test_id,version,parent_test_id,replaces,permanent "
+                                            "FROM tests JOIN test_versions USING(test_id) ORDER BY test_id").fetchall(),
+                                 [(1, 1, None, None, 1), (2, 1, 1, None, 1)])
+                self.assertEqual(db.execute("SELECT json_extract(outcome,'$.tests[0]') FROM receipts "
+                                            "WHERE request='press'").fetchone(), (2,))
+
+    def test_push_rejects_another_subject_or_unrelated_reading(self):
+        from unittest.mock import patch
+        from cocbot.rolls.offers import RollAnswer
+        from engine.table.confirmation import OfferButton
+
+        first = self.check(ALICE, "STR", 82)
+        about = About("test", first.id)
+        quote, = results.offers_for(self.conn, about, Viewer(ALICE, self.ada.id), "channel", 1, str(LOUNGE))
+        shown = OfferButton.shown(about, quote)
+        request = Request("changed", ALICE, str(LOUNGE), Action("answer", self.ada.id))
+        insert = RollService.insert_replacement
+
+        def changed(svc, batch, old, *args, **kw):
+            return insert(svc, batch, replace(old, subject_key="DEX", subject_label="DEX"), *args, **kw)
+
+        def extra(svc, *args, **kw):
+            child = insert(svc, *args, **kw)
+            svc.roll_check(plan_check(svc.conn, ALICE, GUILD, LOUNGE, "DEX"), ALICE,
+                           guild_id=GUILD, channel_id=LOUNGE)
+            return child
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "game.db")
+            with open(path, "wb") as copy:
+                copy.write(self.conn.serialize())
+            for writer in (changed, extra):
+                d100(5, 8)
+                with patch.object(RollService, "insert_replacement", writer), self.assertRaises(UnauthorizedRecord):
+                    actions.answer(path, request, about, shown, RollAnswer(options={"resist": True}, line="Try"))
+                with closing(sqlite3.connect(path)) as db:
+                    self.assertEqual(db.execute("SELECT test_id FROM tests").fetchall(), [(first.id,)])
+                    self.assertFalse(db.execute("SELECT 1 FROM receipts WHERE request='changed'").fetchall())
+
+    def test_offer_authority_and_deadline(self):
+        from cocbot.rolls.offers import RollAnswer
+        from engine.table.confirmation import OfferButton
+
+        camp = self.campaign()
+        self.camps.set_rules(KEEPER, camp.id, improvement_on="failure")
+        roll = self.check(ALICE, "Stealth", 80, channel=TABLE)
+        about, viewer = About("test", roll.id), Viewer(ALICE, self.ada.id)
+        now = int(datetime.fromisoformat(roll.created_at).timestamp())
+        options = results.offers_for(self.conn, about, viewer, "channel", now, str(TABLE))
+        self.assertEqual({o.key for o in options}, {"push", "tick"})
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "game.db")
+            def save():
+                with open(path, "wb") as copy:
+                    copy.write(self.conn.serialize())
+            save()
+            request = Request("offer", ALICE, str(TABLE), Action("answer", self.ada.id), campaign=camp.id)
+            def press(req, elapsed):
+                return actions.answer(path, req, about, button, RollAnswer(line="Look again"),
+                                      clock=lambda: now + elapsed)
+            for offer in options:
+                button = OfferButton.shown(about, offer)
+                self.assertEqual(press(replace(request, actor=KEEPER), 1).status, "refused")
+                self.assertEqual(press(replace(request, channel=str(LOUNGE)), 1).status, "refused")
+                self.assertEqual(press(request, 1801).why, "expired")
+            self.camps.leave(ALICE, camp.id)
+            other = ready(self.inv, ALICE, "Grace")
+            self.camps.invite(KEEPER, camp.id, ALICE)
+            self.camps.join(ALICE, camp.id, other.id)
+            save()
+            for offer in options:
+                button = OfferButton.shown(about, offer)
+                self.assertEqual(press(request, 2).status, "refused")
+
+    def test_offer_exclusions(self):
+        from cocbot.rolls.push import refusal
+        for skill in ("Brawl", "Dodge", "Handgun"):
+            roll = self.check(ALICE, skill, 78)
+            self.assertEqual(refusal(self.rolls, roll).code, "cs_c_push_not_combat")
+        older = self.check(ALICE, "STR", 80)
+        self.assertEqual(refusal(self.rolls, replace(older, replaced_by=17)).code, "push_replaced")
+        self.assertEqual(refusal(self.rolls, replace(older, opposed_of=older.id)).code, "po_no_push")
 
     def test_scoped_action_cannot_open_an_independent_test_set(self):
         from cocbot.rolls.push import push

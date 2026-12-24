@@ -466,8 +466,8 @@ class Sites(unittest.TestCase):
         """Someone else's psychic cost or Push form: the same private words whether its question exists or not
         (the check reads nothing)."""
         from apps.discord_bot.play.rolls.psychic_costs import PsychicAmountModal
-        from apps.discord_bot.play.rolls.roll_views import PushModal
-        for cls in (PsychicAmountModal, PushModal):
+        from engine.discord.action_groups import Line
+        for cls in (PsychicAmountModal, Line):
             form = cls.__new__(cls)
             form.opener, form.parent = str(OWNER), SimpleNamespace(db_path=self.path)
             it = fake_interaction(OTHER)

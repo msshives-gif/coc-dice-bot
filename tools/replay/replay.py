@@ -2515,10 +2515,15 @@ async def r_roll(g, what, route):
     if what == "menu-luck":
         post, key = await g.press(post, key), "option_buttons.0"
     live = await resume(g, post, key, P, route, 1)
+    if action == "tick" and route == "old" and not live.has("~Tick"):
+        await g.detail(P, 1)
+        return
     if not live.views:
         live = await g.detail(P, 1)
     if action == "push":
-        if live.has("~Reopen"):
+        if any(isinstance(view, discord.ui.Modal) for view, _ in live.views):
+            await g.submit(live, feed=dice(18), line="Try again")
+        elif live.has("~Reopen"):
             await g.submit(await g.press(live, "~Reopen"), feed=dice(18), line="Try again")
         else:
             await push(g, live, 18)

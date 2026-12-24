@@ -162,6 +162,15 @@ class Handles:
             obj["roster"] = [[x[0], self.get("history", x[1])] if x[0] in ("request", "membership")
                              else [self.get("hero", x[0]), *x[1:]] for x in obj["roster"]]
         if isinstance(data, dict):
+            if kind == "psychic.hit" and "offer" in data:
+                # The opaque fingerprint binds the actual test number. Decode its address,
+                # just as for a confirmation, and exercise it after restart on both numberings.
+                from engine.table.confirmation import OfferButton
+                button = OfferButton.decode(data["offer"])
+                if (not data["retry"] or button.key != "push" or button.about.kind != "test"
+                        or button.about.id != row["roll_id"] or button.version != 1):
+                    raise ValueError("resistance on a different check")
+                data["offer"] = [button.key, self.get("roll", button.about.id), button.version]
             if kind in ("heal", "heal.again"):
                 obj["data"] = {self.get("hero", k): v for k, v in data.items()}
             if kind == "receipt":

@@ -11,8 +11,8 @@ from engine.rolling.dice import listen
 from engine.storage import campaigns, requests
 from engine.storage.one_tx import Shared, one_tx
 from engine.table import contracts, results
-from engine.table.actions import _receipt, check_test_set
-from engine.table.journal import JournalError, MultipleVersions, WrongPayment
+from engine.table.actions import _receipt, _running
+from engine.table.journal import JournalError, MultipleVersions, UnauthorizedRecord, WrongPayment
 from engine.table.records import Comparison, Outcome, Result, Viewer
 
 _active = ContextVar("test_set", default=None)
@@ -28,13 +28,29 @@ def _stamp(tx):
     return tx.execute("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')").fetchone()[0]
 
 
+def check_test_set(journal=None, parent=None):
+    """A separate request would escape the scoped writer's version and receipt checks."""
+    active = _running.get()
+    if active and getattr(active[0], "_journal_scope", None) is not None:
+        tx = active[0]
+        if (journal is not None and journal.tx is tx and journal.request == tx._journal_request
+                and parent is not None and parent == journal.request.action.test
+                and contracts.TestPermit(parent=parent) in tx._journal_scope.versions):
+            return
+        active[0]._journal_failed = True
+        raise UnauthorizedRecord("A scoped writer cannot open an independent test set")
+
+
 class TestSet:
-    def __init__(self, tx):
-        check_test_set()
+    def __init__(self, tx, journal, parent):
+        check_test_set(journal, parent)
+        self.journal, self.parent = journal, parent
         self.tx = tx
         press = requests.current.get()
         self.request = "tests:" + (press.key + ":" if press else "") + uuid4().hex
         self.now = int(time.time())
+        if journal is not None:
+            self.request, self.now = journal.request.request, journal.now
         self.dice = []
         self.start = None
         self.changing = None
@@ -61,7 +77,7 @@ class TestSet:
         self.start = len(self.dice)
 
     def allow(self, test, how):
-        if self.changing is not None:
+        if self.changing is not None or (self.journal and test.id != self.parent):
             raise MultipleVersions()
         refusal = contracts.may_change(test, how)
         if refusal is None:
@@ -77,6 +93,12 @@ class TestSet:
         predecessor = replaces if replaces is not None else parent
         if self.start is None or (predecessor is not None and predecessor != self.changing):
             raise JournalError("Unexpected reading")
+        if self.journal:
+            grant = self.journal.request
+            if (replaces is not None or self.changing != self.parent
+                    or (str(roller), campaign, character, str(channel or "")) != (
+                        grant.actor, grant.campaign, grant.action.character, grant.channel)):
+                raise JournalError("Reading outside the granted test set")
         self.inputs_for(roller, campaign, character)
         throws = self.dice[self.start:]
         del self.dice[self.start:]
@@ -193,15 +215,24 @@ class TestSet:
             if (not isinstance(verdict, Comparison) or verdict.contest != number
                     or verdict.version != match.version or verdict.sides != sides):
                 raise results.InvalidResult(number)
+        if self.journal:
+            # The runner validates these same rows against the grants and issues the only receipt.
+            if rows[0][3] != self.parent or contests or events:
+                raise JournalError("Missing child or unexpected settlement")
+            self.journal.tx._permanent_set = tests
+            self.journal.tx._remaining_throws = self.dice
+            return
         receipt = _receipt(Outcome("done", tests=tests, contests=contests, events=events), {"throws": self.dice})
         self.tx.execute("INSERT INTO receipts(request,outcome,created_at) VALUES (?,?,?)",
                         (self.request, receipt, self.now))
 
 
 @contextmanager
-def run_set(conn, *, commit=True):
+def run_set(conn, *, commit=True, journal=None, parent=None):
     """Nested writers share a receipt. Read back after the game has settled consequences."""
     outer = _active.get()
+    if journal is not None and (journal.tx is not conn or parent is None):
+        raise JournalError("Expected the locked parent")
     if outer is not None and _raw(outer.tx) is _raw(conn):
         yield outer
         return
@@ -209,7 +240,7 @@ def run_set(conn, *, commit=True):
         # A caller may request a transaction it will finish itself.
         conn.execute("BEGIN IMMEDIATE")
     with one_tx(conn) as tx:
-        batch = TestSet(tx)
+        batch = TestSet(tx, journal, parent)
         token = _active.set(batch)
         try:
             with listen(lambda sides, faces: batch.dice.append(dict(sides=sides, faces=faces))):

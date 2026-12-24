@@ -209,6 +209,19 @@ def prepare(g, instructions):
             r.SheetRestService(g.db).add_weapon(g.uid(r.E), g.iid[r.E], name=args[0], skill=args[1], damage=args[2])
         elif op in ("talent", "skill"):
             getattr(r.Game, op)(g, *args)
+        elif op == "drop_unused":
+            importlib.import_module("cocbot.specializations").drop_unused(g.db)
+            g.db.commit()
+        elif op == "modern_game":
+            r.CampaignService(g.db).set_rules(r.K, g.cid, modern_game=args[0])
+        elif op == "failure_ticks":
+            r.CampaignService(g.db).set_rules(r.K, g.cid, improvement_on="failure")
+        elif op == "old_roll_question":
+            version, number = g.db.execute("SELECT state_version,roll_id FROM rolls ORDER BY roll_id DESC LIMIT 1").fetchone()
+            snapshot = dict(data=dict(version=version), prompt=None, premises=None, sets=None, amounts=None)
+            r.questions_store.ask(g.db, args[0], snapshot, "opener", user=g.uid(r.P), campaign=g.cid,
+                                  investigator=g.iid[r.P], roll=number)
+            g.db.commit()
         elif op == "age_questions":
             g.db.execute("UPDATE question_records SET asked_at='2025-01-01T00:00:00.000Z' WHERE status='open'")
             g.db.commit()
@@ -222,6 +235,19 @@ def _old_catalogue(custom, view):
     controls = importlib.import_module("engine.discord.controls")
     _, _, channel, hero, _, suffix = controls.bare(custom).split(":")
     return controls.stamped(f"screen:catalogue:{channel}:{hero}::{suffix}")
+
+
+def _old_check(custom, view, *, kind):
+    controls = importlib.import_module("engine.discord.controls")
+    suffix = "a5" * 16
+    if kind == "plain":
+        return controls.stamped(suffix)
+    if kind == "numbered":
+        return controls.stamped(f"roll:{view.roll_id}:{suffix}")
+    path = getattr(view, "parent", view).db_path
+    with importlib.import_module("engine.storage.connection").get_conn(path) as tx:
+        number, = tx.execute("SELECT max(question_id) FROM questions WHERE kind=?", (kind,)).fetchone()
+    return controls.stamped(f"question:{number}:{suffix}")
 
 
 def _old_roll(custom, view):
@@ -259,7 +285,9 @@ def _old_weapons(custom, view):
 
 
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
-LEGACY = {"roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
+LEGACY = {**{"check." + kind: (lambda custom, view, k=kind: _old_check(custom, view, kind=k))
+             for kind in ("plain", "numbered", "tick", "push")},
+          "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
           "weapons": _old_weapons, "collection.live": _old_collection,
           "collection.all": lambda custom, view: _old_collection(custom, view, "archived"),
           "collection.delete": _old_delete}
@@ -283,9 +311,18 @@ class Mixin:
             async def send(*args, **kw):
                 return self.r.Message(self, channel=cid).record("channel", args, kw)
             target = self.channels.get(cid, SimpleNamespace(id=cid))
+            async def history(**kwargs):
+                for post in self.deliveries.values():
+                    if post.to == "everyone" and str(post.place) == str(cid):
+                        yield SimpleNamespace(author=target.guild.me, content=post.content, id=post.id)
+
             target.send = send
+            target.guild = SimpleNamespace(me=self.bot.user or SimpleNamespace(id=1))
+            target.history = history
+            target.permissions_for = lambda member: SimpleNamespace(read_message_history=True)
             return target
         self.bot.get_channel = channel
+        self.bot.get_partial_messageable = self._partial_channel
 
     def talent(self, key):
         self.setup.append(["talent", key])

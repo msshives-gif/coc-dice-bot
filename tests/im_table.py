@@ -352,6 +352,7 @@ class Table(unittest.TestCase):
             assert "add_now" not in self.offers(owner, test)
         with self.subTest("old button"):
             assert self.press(owner, test, shown).why == "unavailable"
+            assert self.press(a, test, shown).why == "unavailable"
         assert balance(self.tx, a.character) == before and self.state(test).test.version == 2
         # Even a writer supplying its own current quote must pass the same audience check.
         reads = self.state(test).reads

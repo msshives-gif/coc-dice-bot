@@ -52,7 +52,7 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
             inv = repo.get(conn, iid)
             return BoutQuestionView(pick, cid, q["bout_id"], inv.name, answer=settle) if inv else None
         return pick if kind == "therapy" else TreatAgainView(pick, iid, data["event"])
-    if kind in ("personal.heal", "roll.effect", "injury", "therapy.recorded", "psychic.pay", "tick", "apply.injury", "roll.bout", "psychic.amount", "luck", "psychic", "push", "tie", "defence", "swap", "npc", "bonus", "run.end", "run.verdict"):
+    if kind in ("personal.heal", "roll.effect", "injury", "therapy.recorded", "psychic.pay", "tick", "apply.injury", "roll.bout", "psychic.amount", "luck", "psychic", "tie", "defence", "swap", "npc", "bonus", "run.end", "run.verdict"):
         from apps.discord_bot.play.rolls import roll_views as rolls
         svc = RollService(conn)
         roll = svc._get(q["roll_id"])
@@ -115,9 +115,11 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
         if kind in ("tick", "apply.injury", "roll.bout"):
             if kind == "tick":
                 from cocbot.rolls.improvement import offer
-                if roll.state_version != data["version"] or not offer(conn, roll):
+                if not roll.opposed_of or roll.state_version != data["version"] or not offer(conn, roll):
                     return None
-            return rolls.RollActionsView(db_path, roll, name, lang, luck=False, tick=kind == "tick",
+                from apps.discord_bot.play.rolls.improvement_views import recovered_opposed_tick
+                return recovered_opposed_tick(parent, roll)
+            return rolls.RollActionsView(db_path, roll, name, lang, luck=False,
                                         injury=data["damage"] if kind == "apply.injury" else None, bout=kind == "roll.bout")
         if kind == "psychic":
             from apps.discord_bot.play.rolls.psychic_costs import PsychicConView
@@ -125,8 +127,6 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
                 return PsychicConView(parent, pending_gate(conn, q["user_id"], roll.id), lang)
             except AlreadyPaid:
                 return None
-        if kind == "push":
-            return rolls.PushModal(parent, lang)
         if kind in ("npc", "bonus"):
             from apps.discord_bot.play.combat.damage_views import NpcDamageModal, BonusModal
             parent.opposed = data["opposed"]

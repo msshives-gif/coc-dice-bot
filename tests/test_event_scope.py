@@ -149,6 +149,13 @@ def trial_offers(tx, state, viewer, place, now):
         return (records.Offer((), None, state.reads, "answer", "Answer", "anyone"),)
     if state.test.version != 1:
         return ()
+    if state.test.subject == "line":
+        return (records.Offer((), None, state.reads, "retry", "Repair", "actor",
+                              opens=records.LineForm("Repair", "How", "Tools", 50)),)
+    if state.test.subject == "shop":
+        menu = records.Offer((), None, state.reads, "shop", "Repair", "actor", opens=records.Menu(("1", "2")))
+        return (menu, *(records.Offer(({"credit": -n},), None, state.reads, str(n), f"Pay {n}", "actor")
+                        for n in (1, 2)))
     field = (records.ChoiceSpec("misses", "dice", (1, 3)) if state.test.subject == "pool"
              else records.ChoiceSpec("score", "number", (9, 10)))
     return (records.Offer((), None, state.reads, "retry", "Retry", "actor", choice=field),
@@ -236,6 +243,64 @@ def test_judge_can_act_without_seeing(trials):
     refused = actions.answer(path, replace(req, request="unused"), about, button, unused)
     assert (refused.why, refused.current) == ("out_of_date", None)
     assert db.execute("SELECT actor FROM events WHERE kind='judge'").fetchone()[0] == "M"
+    with db:
+        db.execute("UPDATE tests SET last_roll_or_choice_at=NULL WHERE test_id=?", (test,))
+    stale = actions.answer(path, replace(req, request="hidden"), about, replace(button, version=9))
+    assert (stale.why, stale.current) == ("out_of_date", None)
+
+
+def test_group_prices_and_form_address(trials):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from engine.discord import action_groups
+    from engine.discord.controls import bare
+
+    path, db, player = trials
+    test, = actions.start_test(path, player, records.Subject("skill", "shop", "Craft", 3, {}), {}).tests
+    about = records.About("test", test)
+    menu, *prices = results.offers_for(db, about, records.Viewer("A", 1), "channel", 10, "c")
+    assert action_groups.primary((menu, *prices)) == (menu,)
+    send = AsyncMock()
+    it = SimpleNamespace(channel_id="c", response=SimpleNamespace(is_done=lambda: False, send_message=send),
+                         followup=SimpleNamespace(send=AsyncMock()))
+    asyncio.run(action_groups.submenu(it, path, OfferButton.shown(about, menu), menu, records.Viewer("A", 1),
+                                     "en", lambda b: b.encode(), action_groups.press))
+    assert send.await_args.kwargs["ephemeral"]
+    first, second = send.await_args.kwargs["view"].children
+    address = OfferButton.decode(bare(first.custom_id))
+    assert address.matches(about, prices[0])
+    assert not address.matches(about, replace(prices[0], price=({"credit": -2},)))
+    assert OfferButton.decode(bare(second.custom_id)).matches(about, prices[1])
+    line = replace(menu, choice=None, style="primary", emoji="📈", row=1,
+                   opens=records.LineForm("Repair", "How", "Tools", 50))
+    item = action_groups.control(line, about, "en", lambda b: b.encode(), action_groups.press)
+    address = OfferButton.decode(bare(item.custom_id))
+    assert item.row == 1 and item.style.name == "primary" and str(item.emoji) == "📈"
+    assert address.matches(about, line)
+    hosted = replace(line, subjects=("craft",))
+    assert OfferButton.shown(about, hosted).matches(about, replace(hosted, label="New caption"))
+    assert not address.matches(about, menu)
+    assert not address.matches(about, replace(line, opens=replace(line.opens, maximum=100)))
+
+    from engine.discord import roll_posts, rolls
+    crowded = [action_groups.control(line, about, "en", lambda b: b.encode(), rolls.press) for _ in range(6)]
+    roll_posts._rows(crowded, arrows=False)
+    assert all(b.row is None for b in crowded)
+    # A journal button must never submit a hosted form without collecting the text.
+    number, = actions.start_test(path, replace(player, request="form"),
+                                 records.Subject("skill", "line", "Craft", 3, {}), {}).tests
+    target = records.About("test", number)
+    hosted, = results.offers_for(db, target, records.Viewer("A", 1), "channel", 10, "c")
+    it.client, it.user, it.id = SimpleNamespace(db_path=path), SimpleNamespace(id="A"), 123
+    send.reset_mock()
+    with db:
+        db.execute("CREATE TABLE user_preferences(user_id TEXT, language TEXT)")
+    button = OfferButton.shown(target, hosted)
+    assert actions.inspect_button(path, replace(player, request="123"), button, "channel") == hosted
+    asyncio.run(rolls.press(it, roll_posts.code(button, "channel")))
+    assert send.await_count == 1 and send.await_args.kwargs["ephemeral"]
+    assert not db.execute("SELECT 1 FROM receipts WHERE request='123'").fetchone()
 
 
 def test_keeper_needs_active_cast(trials, monkeypatch):
@@ -245,7 +310,7 @@ def test_keeper_needs_active_cast(trials, monkeypatch):
     other, = actions.start_test(path, replace(player, request="other"), subject, {}).tests
     with db:
         campaigns.link(db, 4, "c", "g", "M")
-    monkeypatch.setattr(launch, "_game", replace(current(), event_scope="cocbot.campaigns.journal:_test_scope"))
+    monkeypatch.setattr(launch, "_game", replace(current(), event_scope="cocbot.rolls.offers:_test_scope"))
     for sheet, number in ((1, other), (None, typed)):
         req = replace(player, actor="M", request="review", action=Action("review", sheet, number))
         assert run(path, req, lambda call: Outcome("done")).why == "unavailable"

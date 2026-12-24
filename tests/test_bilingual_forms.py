@@ -92,7 +92,12 @@ class BilingualForms(KeeperAdjustBase):
         yield soak_views.SoakModal(parent)
         yield opposed_views.OpposedModal(parent, "both")
         yield psychic_costs.PsychicAmountModal(parent, "both")
-        yield roll_views.PushModal(parent, "both")
+        from engine.discord.action_groups import Line
+        from cocbot.rolls.offers import form
+        from cocbot.rolls.service import RollService
+        from engine.storage.connection import get_conn
+        with get_conn(self.db) as tx:
+            yield Line(parent, 1, "test", form(RollService(tx)._get(roll)), "both", None, 2**64 - 1)
         yield sanity_loss_views.SanityLossModal(self.db, roll, inv.name, "both")
         shock = SimpleNamespace(roll_id=roll, event_id=1, loss=10)
         yield sanity_reduce_views.ResilientModal(parent, shock, "both", None)

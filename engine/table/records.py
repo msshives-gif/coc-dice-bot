@@ -87,6 +87,24 @@ NUMBER = ChoiceSpec("number", "number")
 
 
 @dataclass(frozen=True)
+class LineForm:
+    title: str
+    field: str
+    placeholder: str
+    maximum: int
+
+
+@dataclass(frozen=True)
+class Menu:
+    """Keys of quoted choices on the same post. Each keeps its own price and deadline."""
+    keys: tuple[str, ...]
+
+    def __post_init__(self):
+        if not self.keys or len(set(self.keys)) != len(self.keys):
+            raise ValueError("Expected distinct menu choices")
+
+
+@dataclass(frozen=True)
 class Offer:
     price: Price
     until: int | None
@@ -101,9 +119,18 @@ class Offer:
     unavailable: str | None = None
     sheet: int | None = None
 
+    style: str = "secondary"
+    emoji: str | None = None
+    row: int | None = None
+    opens: LineForm | Menu | None = None
+    # A host can bind stable subject keys instead of translated captions. Earlier, wider
+    # selections may still be honoured when the writer explains each excluded subject.
+    subjects: tuple[str, ...] | None = None
+    wider: tuple[tuple[str, ...], ...] = ()
+
     @property
     def immediate(self) -> bool:
-        return self.key != "answer" and not self.confirm and self.choice is None
+        return self.key != "answer" and not self.confirm and self.choice is None and self.opens is None
 
 
 @dataclass(frozen=True)
@@ -373,6 +400,8 @@ class Outcome:
     current: Result | Comparison | None = None
     close_question: int | None = None
     successor: int | None = None
+    # Post-commit presentation only, never returned on a duplicate delivery.
+    detail: object = None
 
 
 @dataclass(frozen=True)

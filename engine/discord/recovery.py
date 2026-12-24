@@ -20,7 +20,7 @@ from typing import NamedTuple
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, confirm, controls, decisions, picker, replies, roll_posts, rolls, sheet_open, sheets, waiting
+from engine.discord import action_groups, announcer, confirm, controls, decisions, picker, replies, roll_posts, rolls, sheet_open, sheets, waiting
 from engine.game import SCREENS
 from engine.storage.connection import get_conn
 from engine.table import prompts
@@ -256,6 +256,7 @@ async def _roll_form(it, custom):
     return await rolls.recover(it)
 
 
+register(action_groups.PREFIX, "action_groups", action_groups.restore)
 register(roll_posts.PREFIX, "roll_post", _roll_press)
 register(rolls.FORM, "roll_form", _roll_form, (discord.InteractionType.modal_submit,))
 register("screen:jpick:", "picker", picker.restore)

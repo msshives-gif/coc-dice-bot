@@ -1,7 +1,4 @@
-"""On Discord: the Tick button on a roll, the development phase (`/keeper development`, `/character
-development`) and the text they post. The decisions are in cocbot/rolls/improvement.py. In memory only: when their time
-is up the buttons are removed from a public message (post_views.hold / drop_buttons); after a restart they no longer
-answer (a tick can then be set by hand with `/character tick`, and `/keeper development` posted again)."""
+"""The opposed comparison's Tick button and the development phase. Single checks use offer_posts."""
 from __future__ import annotations
 
 import logging
@@ -90,8 +87,8 @@ def withdrawn_line(db_path: str, skill_key: str, lang: str) -> str:
 
 def _names(conn, roll: Roll, lang: str) -> str:
     """The skill (or, on a combined roll, every skill) the roll's Tick sets."""
-    keys = imp.tick_keys(conn, roll) or [roll.subject_key or ""]
-    return " + ".join(skill_names.skill_name(conn, k, lang) for k in keys)
+    from cocbot.rolls.offers import names
+    return names(conn, roll, lang)
 
 
 def missed_ticks(conn, roll, lang):
@@ -161,31 +158,22 @@ async def apply_tick(db_path: str, interaction, roll_id: int, question):
     return roll
 
 
-async def press_tick(view, interaction) -> None:
-    """The Tick button on a roll's message (RollActionsView): the message is redrawn with its line and without it."""
-    from apps.discord_bot.play.rolls.roll_actions import current_card
-    roll = await apply_tick(view.db_path, interaction, view.roll_id, view.tick_button.question)
-    if roll is None:
-        return
-    message = getattr(interaction, "message", None)
+def recovered_opposed_tick(view, roll):
+    """A comparison side opened in history shows the single side's card after a mark."""
+    from apps.discord_bot.play.rolls.offer_posts import update_tick
+    button = tick_button(view.db_path, roll, view.lang)
 
-    async def show():
-        async with delivery.card_edit(interaction, view.db_path, roll.channel_id) as edit:
-            embed, new_view = current_card(view.db_path, roll.id, view.display_name, view.lang, view.extra_lines)
-            changes = announcer.Receipt(message=message)
-            if not roll.private:
-                changes.attach(embed)
-            await edit(content=getattr(message, "content", None) or None, embed=embed, view=new_view)
-            if not roll.private:
-                changes.claim()
-            hold(new_view, message)
-            view.stop()
+    async def press(it):
+        marked = await apply_tick(view.db_path, it, roll.id, button.question)
+        if marked is None:
+            return
+        await replies.committed(it, update_tick(view, it, it.message, marked), number=roll.id,
+                                path=view.db_path, stage="update")
 
-    await replies.committed(interaction, show(), number=roll.id, path=view.db_path,
-                            stage="private" if roll.private else "update")
-    lines = _unheld_lines(view.db_path, roll.id, replies.language(view.db_path, interaction))     # a skill the press could not tick
-    if lines:
-        await replies.private(interaction, "\n".join(f"⚠️ {x}" for x in lines))
+    view.tick_button = button
+    button.callback = press
+    view.add_item(button)
+    return view
 
 
 class OpposedTickView(QuestionView):

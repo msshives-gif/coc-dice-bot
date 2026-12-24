@@ -49,20 +49,6 @@ from apps.discord_bot.creation.creation_views import resume_in_editor
 from cocbot.characters.models import STATUS_DRAFT
 
 
-class ReopenForm(announcer.View):
-    """Discord requires another interaction to show a form from a follow-up."""
-
-    def __init__(self, form, lang):
-        super().__init__(timeout=900)
-        button = discord.ui.Button(label=render("con1c_form", lang), custom_id=form.custom_id)
-
-        async def reopen(it):
-            await it.response.send_modal(form)
-
-        button.callback = reopen
-        self.add_item(button)
-
-
 def recover(db_path, user, channel, lang, *, custom=None, roll=None):
     """Only the original channel and the question's current audience can see the offer."""
     sheet_hint = None
@@ -161,10 +147,10 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 continue
             # /rolls rebuilds the roller's choices from current eligibility. An old
             # button still reopens its own form or menu, without a second set here.
-            if q["kind"] in ("luck", "push"):
+            if q["kind"] == "luck":
                 if concealed_campaign(conn, q["roll_id"]) is not None:
                     continue
-            if roll and q["kind"] in ("luck", "push"):
+            if roll and q["kind"] == "luck":
                 source = RollService(conn)._get(roll)
                 if source and str(source.user_id) == str(user) and not on_a_post(conn, source):
                     continue
@@ -206,7 +192,8 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                         continue
                     shown.add(q["damage_id"])
                 if isinstance(view, discord.ui.Modal):
-                    view = ReopenForm(view, lang)
+                    from engine.discord.action_groups import ReopenForm
+                    view = ReopenForm(view, render("con1c_form", lang))
                     if q["kind"] in ("npc", "bonus"):
                         view.damage_buttons = view.children
                 view.question_kind = q["kind"]
@@ -214,6 +201,24 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 if sheet_hint:
                     prompt = (prompt or render("con1c_recovered", lang)) + "\n" + sheet_hint
                 found.append((view, prompt))
+        if roll:
+            # An ordinary roll owns the decision now. Retain the position of the old
+            # control among the other follow-ups, including unrolled damage.
+            from apps.discord_bot.play.rolls.roll_views import RollActionsView
+            source = RollService(conn)._get(roll)
+            if (source and not source.opposed_of and source.user_id == str(user)
+                    and str(source.channel_id) == str(channel) and concealed_campaign(conn, roll) is None):
+                from apps.discord_bot.play.rolls.offer_posts import choices as quoted
+                if offer := quoted(conn, source, detail=True).get("tick"):
+                    tick = RollActionsView(db_path, source, source.investigator_name or "?", lang,
+                                           luck=False, tick=offer, recovery=True)
+                    if tick.tick_button:
+                        tick.question_kind = "tick"
+                        # Keep a later menu (patient selection, prices) ahead of the card.
+                        # The power's cost button was on the card before the mark.
+                        slot = next((i for i, (v, _) in enumerate(found)
+                                     if getattr(v, "question_kind", None) in ("psychic", "psychic.pay")), len(found))
+                        found.insert(slot, (tick, None))
         if roll and found and any(getattr(v, "question_kind", None) in ("fatal.pick", "fatal.rule", "therapy.month", "run.end", "tick")
                                   for v, _ in found):
             from apps.discord_bot.play.rolls.roll_views import roll_view
@@ -344,6 +349,9 @@ def rebuild(conn, db_path, q, lang):
               lang, int(q["channel_id"]) if q["channel_id"] else None)
     if kind == "psychic.hit":
         prior = store.get(conn, data["parent"])
+        if data.get("offer") or (prior and prior["kind"] == "push" and prior["status"] == "answered"):
+            from apps.discord_bot.recovery.roll_controls import resume_push
+            return resume(db_path, q, lang, resume_push(db_path, q, data))
         if not prior or prior["status"] != "answered":
             return None
         token = restoring_question.set(prior)
@@ -353,10 +361,7 @@ def rebuild(conn, db_path, q, lang):
             restoring_question.reset(token)
         if not parent:
             return None
-        if prior["kind"] == "push":
-            parent.submitted = data["line"]
-            callback = parent.on_submit
-        elif prior["kind"] == "luck":
+        if prior["kind"] == "luck":
             callback = parent._spend(prior["answer"])
         elif prior["kind"] == "roll.effect":
             callback = parent.apply_buttons[0].callback

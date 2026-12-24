@@ -20,7 +20,7 @@ def decode(db):
         n, k, req, kind, record, source, rereads, throws, chosen, price, paid, stamp, origin = v
         _check(rereads is None and chosen is None and k in (1, 2), (n, k))
         if origin == "action":
-            _check(req and req.startswith("tests:"), req)
+            _check(req and (req.startswith("tests:") or req.isdecimal()), req)
             tests, contests, events = expected.setdefault(req, ([], [], []))
             tests.append(n)
             if k == 1:
@@ -124,7 +124,13 @@ def decode(db):
         _check(type(created) is int and confirm is None and _throws(saved.pop("throws")) and saved == dict(
             status="done", tests=tests, contests=contests, events=events, made=dict(character=None, rows={}),
             redraw=[]), req)
-    _check(not expected, "missing receipt")
+    for req, (tests, contests, events) in expected.items():
+        row = db.execute("SELECT outcome FROM receipts WHERE request=?", (req,)).fetchone()
+        _check(row and req.isdecimal() and not contests and not events, "missing receipt")
+        saved = json.loads(row[0])
+        parent, = db.execute("SELECT parent_test_id FROM tests WHERE test_id=?", (tests[0],)).fetchone()
+        _check(parent and saved["tests"] == tests and saved["redraw"] == [f"test:{parent}", "offer:push"]
+               and _throws(saved["throws"]), req)
     return {"rolls": rolls, "roll_events": spends}, personal
 
 

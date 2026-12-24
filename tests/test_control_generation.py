@@ -35,7 +35,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
     def test_no_route_shadows_another_or_this_games_ids(self):
         # Each is stored on posts already made (docs/code/stored-names.md): renaming one strands them.
         self.assertCountEqual([(route.prefix, route.screen) for route in recovery.ROUTES], [
-            ("jr:", "roll_post"), ("jrf:", "roll_form"), ("screen:jpick:", "picker"),
+            ("jg:", "action_groups"), ("jr:", "roll_post"), ("jrf:", "roll_form"), ("screen:jpick:", "picker"),
             ("screen:jsec:", "sheet_view"), ("screen:jopen:", "sheet_view"),
             ("screen:jlist:", "sheet_list"), ("screen:jpage:", "sheet_view"), ("screen:jrows:", "sheet_view"),
             ("screen:jedit:", "sheet_edit"), ("screen:jform:", "sheet_edit"), ("c:", "confirm"), ("x:", "confirm"),
@@ -234,8 +234,8 @@ class ControlGeneration(rs.KeeperAdjustBase):
         roll = self.it(rs.ALICE, rs.TABLE)
         self.arun(self.bot.tree.get_command("check").callback(roll, "STR"))
         press = self.it(rs.ALICE, rs.TABLE)
-        self.arun(roll.response.calls[0][2]["view"].push_button.callback(press))
-        question = controls.bare(press.response.calls[0][1][0].custom_id)
+        self.arun(roll.response.calls[0][2]["view"].luck_button.callback(press))
+        question = controls.bare(press.response.calls[0][2]["view"].option_buttons[0].custom_id)
         self.assertEqual(self.q("SELECT status FROM questions WHERE question_id=?", question.split(":")[1]),
                          [("open",)])
         rid, = self.q("SELECT roll_id FROM rolls ORDER BY roll_id DESC LIMIT 1")[0]

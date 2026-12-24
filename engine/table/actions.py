@@ -90,14 +90,6 @@ def _guard(conn: sqlite3.Connection):
         conn.set_authorizer(None)
 
 
-def check_test_set():
-    """A separate request would escape the scoped writer's version and receipt checks."""
-    active = _running.get()
-    if active and getattr(active[0], "_journal_scope", None) is not None:
-        active[0]._journal_failed = True
-        raise UnauthorizedRecord("A scoped writer cannot open an independent test set")
-
-
 @contextmanager
 def _preview(conn, path, request):
     # Keep this savepoint outside the game's stack of nested writers.
@@ -354,7 +346,7 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
         confirm: Button | None = None, preview: Preview | None = None, quote: Quote | None = None,
         shown: Offer | OfferButton | Button | None = None, place: Place = "channel",
         lookup: VersionLookup | None = None, clock: Callable[[], float] = time.time,
-        dice: Dice = roll_dice, ask_only: bool = False, replacement: Callable | None = None) -> Outcome:
+        dice: Dice = roll_dice, ask_only: bool = False, replacement: Callable | None = None, inside: Shared | None = None) -> Outcome:
     """Run a synchronous writer. The preview callback must read the present
     state, including all conditions and numbers, from the locked database.
     With ask_only, only a question may come of it: any other outcome is refused as out of date and undone.
@@ -362,8 +354,14 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
     if _running.get():
         raise RuntimeError("Nested writers must use the existing call")
     try:
-        with get_conn(path) as conn:
-            if isinstance(conn, Shared) or conn.in_transaction:
+        # A pending decision may already own the transaction. Its answer and this action
+        # must commit together. Never implicitly borrow an unrelated writer's transaction.
+        with (nullcontext(inside) if inside is not None else get_conn(path)) as conn:
+            if inside is not None:
+                inside._require_transaction()
+                while isinstance(conn, Shared):
+                    conn = conn._conn
+            elif isinstance(conn, Shared) or conn.in_transaction:
                 raise RuntimeError("Nested writers must use the existing call")
             with one_tx(conn), _guard(conn) as tx, using_connection(path, tx):
                 if saved := recorded(tx, request.request):
@@ -586,6 +584,8 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 if touched:
                     with _preview(conn, path, request) as reader:
                         _check_touched(reader, request, revisions, events)
+                if hasattr(tx, "_permanent_set"):
+                    metadata["throws"] = tx._remaining_throws
                 result = replace(result, tests=tests, events=events, contests=contests)
                 _require_lock(conn)
                 # The question this Confirm answered ends with its receipt, in this transaction.
@@ -600,11 +600,11 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
     except _Cancel as stop:
         if (stop.outcome.why in ("out_of_date", "expired", "closed")
                 and (request.action.test is not None or isinstance(request.action.contest, int))):
-            with get_conn(path) as reader:
+            with (nullcontext(inside) if inside is not None else get_conn(path)) as reader:
                 about = (About("contest", request.action.contest) if isinstance(request.action.contest, int)
                          else About("test", request.action.test))
                 state = results.position(reader, about, now)
-                return replace(stop.outcome, current=results.refusal_result(state))
+                return replace(stop.outcome, current=results.refusal_result(reader, state))
         return stop.outcome
 
 
@@ -643,7 +643,7 @@ def start_test(path: PathLike, request: Request, subject: Subject | str, options
 
 
 def answer(path: PathLike, request: Request, about: About, offer: Offer | OfferButton | Button, typed: Answer | None = None, *,
-           place: Place = "channel", confirm: Button | None = None,
+           place: Place = "channel", confirm: Button | None = None, inside: Shared | None = None,
            clock: Callable[[], float] = time.time, dice: Dice = roll_dice, ask_only: bool = False) -> Outcome:
     """Submit the displayed key and terms. An invitation starts a new test."""
     typed = typed or Answer()
@@ -675,7 +675,7 @@ def answer(path: PathLike, request: Request, about: About, offer: Offer | OfferB
     def write(call):
         return contracts.answer(call, about, key, typed)
 
-    return run(path, replace(request, action=action, expect=expect), write, shown=offer, place=place,
+    return run(path, replace(request, action=action, expect=expect), write, shown=offer, place=place, inside=inside,
                preview=lambda ctx: preview_input(ctx, write, ctx.request.expect), confirm=confirm, clock=clock, dice=dice,
                ask_only=ask_only)
 

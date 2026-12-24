@@ -44,6 +44,44 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         self.arun(button.callback(i))
         return i
 
+    def test_power_tick_before_and_after_payment(self):
+        from cocbot.rolls import improvement
+        from engine.discord import action_groups
+        for paid in (False, True):
+            card = self.check("Divination", 30)
+            opened = play.it(ALICE, TABLE)
+            self.arun(self.bot.tree.get_command("rolls").callback(opened, card.roll_id))
+            detail = opened.response.calls[0][2]["view"]
+            self.assertIn("after payment", card.tick_button.label)
+            if paid:
+                play.feed(1)
+                self.press(detail.psychic_button)
+                press = play.it(ALICE, TABLE, message=Message())
+                press.client = self.bot
+                self.arun(action_groups.press(press, bare(card.tick_button.custom_id)))
+            else:
+                self.press(detail.tick_button)
+            self.assertEqual(self.q("SELECT roll_id FROM investigator_ticks"), [(card.roll_id,)])
+            improvement.set_tick(self.reader, ALICE, self.ada_id, "Divination", False)
+
+    def test_pending_push_has_one_question_and_keeps_its_deadline(self):
+        failed = self.failed_cost()
+        modal = self.press(failed.push_button).response.calls[0][1][0]
+        set_input(modal.line, "Focus")
+        for key in (89001, 89001, 89002):
+            press = play.it(ALICE, TABLE, key)
+            self.arun(modal.on_submit(press))
+            if not "view" in press.response.calls[0][2]:
+                self.assertIn("waiting", play.text_of(press.response.calls[0]))
+            else:
+                choice = press.response.calls[0][2]["view"]
+        self.assertEqual(self.q("SELECT status FROM questions WHERE kind='psychic.hit' AND status='open'"), [("open",)])
+        self.advance_clock()
+        late = self.press(choice.resist)
+        self.assertIn("30 minutes", play.text_of(late.response.calls[0]))
+        self.assertEqual(self.q("SELECT natural FROM rolls"), [(30,), (60,)])
+        self.assertFalse(self.q("SELECT 1 FROM hit_choices WHERE offer_id='89001'"))
+
     def test_keeper_sees_the_players_unsettled_cost_through_con(self):
         from cocbot.campaigns.waiting import keeper_waiting
 
@@ -339,6 +377,165 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT natural FROM rolls ORDER BY roll_id"),
                          [(30,), (60,), (20,), (15,)] if push else [(30,), (60,), (15,)])
         self.assertFalse(self.q("SELECT 1 FROM campaign_conditions WHERE removed_at IS NULL"))
+
+    def failed_cost(self):
+        from cocbot.pulp.service import PulpService
+        PulpService(self.reader).add_talent(ALICE, self.ada_id, "insane_constitution", "insane", "insanity")
+        self.put(mp=2, hp=24, luck=50)
+        power = self.check("Divination", 30)
+        play.feed(6)
+        bill = self.press(power.psychic_button).response.calls[0][2]["view"]
+        initial = self.press(bill.con_button).response.calls[0][2]["view"]
+        play.feed(0, 6)
+        failed = self.press(initial.take).response.calls[0][2]["view"]
+        return failed
+
+    def pending_resist(self):
+        from tests.test_roll_discord import readable
+        failed = self.failed_cost()
+        first = Message()
+        first.id = 465
+        modal = self.press(failed.push_button, first).response.calls[0][1][0]
+        set_input(modal.line, "Focus")
+        submission = play.it(ALICE, TABLE, 89001, first)
+        self.arun(modal.on_submit(submission))
+        choice = submission.response.calls[0][2]["view"]
+        it = play.it(ALICE, TABLE, 89002, SimpleNamespace(id=477, flags=SimpleNamespace(ephemeral=True)))
+        it.client = self.bot
+        it.channel = readable(SimpleNamespace(id=TABLE, get_partial_message={465: first}.__getitem__))
+        play.feed(0, 2, 5, 1)
+        return choice, it
+
+    def test_omit_resist(self):
+        from cocbot.rolls import offers
+        choice, it = self.pending_resist()
+        original = offers.settle
+        before = self.values()
+
+        def omit(*args):
+            return original(*args[:-1], lambda incoming: incoming)
+
+        with patch.object(offers, "settle", omit):
+            self.arun(choice.resist.callback(it))
+        self.assertEqual(self.values(), before)
+        self.assertEqual(self.q("SELECT natural FROM rolls ORDER BY roll_id"), [(30,), (60,)])
+        self.assertFalse(self.q("SELECT request FROM receipts WHERE request='89001'"))
+        self.assertFalse(self.q("SELECT 1 FROM hit_choices WHERE offer_id='89001'"))
+        self.assertEqual(self.q("SELECT answer FROM questions WHERE kind='psychic.hit' AND status='open'"), [(None,)])
+        self.assertIn("Nothing changed", play.text_of(it.response.calls[0]))
+
+    def test_sheet_twice(self):
+        from engine.storage.requests import request
+        from apps.discord_bot import coc_commands
+        from tests.test_roll_discord import readable
+        choice, it = self.pending_resist()
+        posts, sent = [], []
+        channel = readable(it.channel, posts)
+        bot = SimpleNamespace(db_path=self.db, get_channel=lambda _: channel, user=channel.guild.me)
+
+        async def accepted(**kwargs):
+            self.assertIn("HP 24", kwargs["embed"].description)
+            posts.append(SimpleNamespace(id=480, content=kwargs["content"], author=bot.user,
+                                         interaction_metadata=SimpleNamespace(id=it.id), channel=channel))
+            raise SystemExit()
+
+        async def send(*args, **kwargs):
+            sent.append(args[0] if args else kwargs["content"])
+            return SimpleNamespace(id=500+len(sent), channel=channel)
+
+        channel.send, it.response.send_message = send, accepted
+        with request(ALICE, TABLE, None, it.id, self.db), self.assertRaises(SystemExit):
+            self.arun(choice.resist.callback(it))
+        self.arun(coc_commands.sweep(bot))
+        self.arun(coc_commands.sweep(bot))
+        self.assertEqual(len(sent), 2, sent)
+        self.assertIn("push succeeded", sent[0])
+        self.assertIn("made CON", sent[1])
+        self.assertEqual(self.values()[0], 22)
+        self.assertFalse(self.q("SELECT 1 FROM sheet_outbox WHERE interaction_id='89002' AND delivery='pending'"))
+
+    def resist_repeat(self, dead):
+        import discord
+        from apps.discord_bot.play.rolls import push_delivery
+        from apps.discord_bot.recovery import dead_buttons
+        choice, it = self.pending_resist()
+        normal = it.response.send_message
+
+        async def refused(*args, **kwargs):
+            if kwargs.get("content", "").startswith("💪"):
+                raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Cannot post")
+            return await normal(*args, **kwargs)
+
+        it.response.send_message = refused
+        self.arun(choice.resist.callback(it))
+        self.assertTrue(push_delivery.pending(self.db))
+        retry = play.it(ALICE, TABLE, 89003, it.message)
+        retry.client, retry.channel = self.bot, it.channel
+        retry.message.created_at, retry.message.embeds = discord.utils.utcnow(), []
+        retry.type = discord.InteractionType.component
+        retry.data = dict(component_type=2, custom_id=bare(choice.resist.custom_id))
+        self.arun(dead_buttons.answer(self.bot, retry) if dead else choice.resist.callback(retry))
+        self.assertFalse(push_delivery.pending(self.db))
+        self.assertEqual(retry.response.calls[0][0], "defer")
+        self.assertIn("pushes roll #2", retry.followup.calls[0][1]["content"])
+        self.assertIn("roll #3", retry.followup.calls[1][0][0])
+        self.assertTrue(retry.followup.calls[1][1]["ephemeral"])
+        self.assertEqual(self.q("SELECT natural FROM rolls ORDER BY roll_id"), [(30,), (60,), (20,), (15,)])
+        self.assertEqual(self.values()[0], 22)
+
+    def test_resist_repeat_live(self):
+        self.resist_repeat(False)
+
+    def test_resist_repeat_dead(self):
+        self.resist_repeat(True)
+
+    def test_private_push_restarts_between_each_followup(self):
+        from apps.discord_bot.play.rolls import push_delivery
+        from engine.table import receipts
+        from tests.fakes import checked_edit
+        failed = self.failed_cost()
+        original = Message()
+        original.id = 443
+        from engine.discord import roll_posts
+        roll_posts.remember(self.db, TABLE, failed.roll_id, original)
+        copy = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(copy, failed.roll_id))
+        message = SimpleNamespace(id=444, flags=SimpleNamespace(ephemeral=True), embeds=[1])
+        modal = self.press(copy.response.calls[0][2]["view"].push_button, message).response.calls[0][1][0]
+        set_input(modal.line, "Stay awake")
+        origin = play.it(ALICE, TABLE, 89100, message)
+        edits = []
+        origin.edit_original_response = checked_edit(edits)
+        self.arun(modal.on_submit(origin))
+        choice = origin.followup.calls[0][1]["view"]
+        answer = play.it(ALICE, TABLE, 89101, SimpleNamespace(id=445, flags=SimpleNamespace(ephemeral=True)))
+        answer.channel = SimpleNamespace(id=TABLE, get_partial_message={443: original}.__getitem__)
+        from tests.test_roll_discord import readable
+        readable(answer.channel)
+        play.feed(0, 2, 5, 1)
+        real = push_delivery.notice
+        for stop in ("undo", "payment"):
+            def interrupt(path, child, lang, key, data):
+                if key == stop:
+                    raise SystemExit()
+                return real(path, child, lang, key, data)
+            with patch.object(push_delivery, "notice", interrupt), self.assertRaises(SystemExit):
+                if stop == "undo":
+                    self.arun(choice.resist.callback(answer))
+                else:
+                    self.arun(push_delivery.resume(self.db, answer, failed.roll_id))
+            self.assertEqual(next(iter(receipts.delivery(self.reader, "89100")["steps"])), stop)
+        self.arun(push_delivery.resume(self.db, answer, failed.roll_id))
+        self.assertIsNone(receipts.delivery(self.reader, "89100"))
+        self.assertEqual(len(original.edits), 1)
+        self.assertEqual(len(edits), 1)
+        self.assertIn("second attempt is roll #3", edits[0]["embed"].description)
+        self.assertIn("15/55", play.text_of(answer.response.calls[0]))
+        self.assertEqual(len(answer.followup.calls), 2)
+        self.assertIn("push succeeded", answer.followup.calls[0][0][0])
+        self.assertIn("made CON", answer.followup.calls[1][0][0])
+        self.assertIn("roll #3", play.text_of(self.press(choice.resist).response.calls[0]))
+        self.assertEqual(self.q("SELECT natural FROM rolls ORDER BY roll_id"), [(30,), (60,), (20,), (15,)])
 
     def test_resist_after_cost_luck(self):
         self._resist_after_change(False)

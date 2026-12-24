@@ -89,8 +89,25 @@ def visible(histories, user, place):
     return all(t.visibility == "public" or (place != "channel" and t.roller == user) for t in histories)
 
 
-def refusal_result(state: Position):
+def refusal_result(tx, state: Position):
     """A refusal has no viewer-specific projection. Only fully public results can accompany it."""
+    if not state.histories:
+        # Reading failed before we had even the histories. Establish publicity from the
+        # stored addresses, including both sides when the address names just one side.
+        about = state.about
+        match = about.id
+        if about.kind == "test":
+            row = tx.execute("SELECT visibility, contest_id FROM tests WHERE test_id=?", (about.id,)).fetchone()
+            if not row or row[0] != "public":
+                return None
+            match = row[1]
+        if match is not None and not tx.execute("""
+                SELECT 1 FROM contests c JOIN tests a ON a.test_id=c.first_test_id
+                LEFT JOIN tests b ON b.test_id=c.second_test_id
+                WHERE c.contest_id=? AND a.visibility='public'
+                  AND (c.second_test_id IS NULL OR b.visibility='public')
+                """, (match,)).fetchone():
+            return None
     if all(test.visibility == "public" for test in state.histories):
         return state.comparison or state.result
     return None

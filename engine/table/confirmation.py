@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 import struct
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 from engine.storage.generation import BARE_LIMIT
 from engine.table.records import NUMBER, About, Confirmation, Offer, Version
@@ -41,6 +41,16 @@ class OfferButton:
         version, = (v.version for v in offer.reads if (v.kind, v.id) == (about.kind, about.id))
         terms = asdict(offer)
         terms.pop("unavailable")
+        del terms["wider"]
+        if offer.subjects is None:
+            del terms["subjects"]  # original address format
+        else:
+            del terms["label"]
+        # Appearance is not a term. A form or menu is, including the choices it opens.
+        for key in ("style", "emoji", "row"):
+            del terms[key]
+        if offer.opens is None:
+            del terms["opens"]
         # Keep live buttons byte-for-byte. New declarations bind the key, type and full set of values.
         if offer.choice in (None, NUMBER):
             del terms["choice"]
@@ -59,6 +69,9 @@ class OfferButton:
 
     def matches(self, about: About, offer: Offer) -> bool:
         if self == self.shown(about, offer):
+            return True
+        if any(self == self.shown(about, replace(offer, subjects=keys))
+               for keys in offer.wider if offer.subjects and set(offer.subjects) < set(keys)):
             return True
         # Already posted buttons can still match their original, fully bound quote.
         return (offer.immediate and any(v.kind == "sheet" for v in offer.reads)

@@ -70,7 +70,7 @@ async def replay(g, steps, check):
         for old, new in zip(row["messages"], actual[0]["messages"]):
             if ("edition" in old and "edition" in new and old.get("controls")
                     and all(old.get(k) == new.get(k) for k in ("controls", "channel", "to", "private"))
-                    and (g.input_addresses or (old["kind"] == "followup" and new["kind"] == "edit"
+                    and (g.input_addresses or old["post"] != new["post"] or (old["kind"] == "followup" and new["kind"] == "edit"
                                                 and not old["private"])
                          or (old["kind"] == "edit_message" and new["kind"] == "send_message"
                              and old["private"]))):

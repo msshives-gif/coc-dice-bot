@@ -319,12 +319,12 @@ class Reader:
         self.history = {}
         self.hits = set()
 
-    def check_campaign(self, saved):
+    def check_campaign(self, saved, *, offer=False):
         cid, actor, role, kind, ids, q = (saved.pop(k) for k in
                                          ("campaign", "actor", "role", "action", "characters", "question"))
         if (type(cid) is not int or not isinstance(actor, str) or not actor
                 or role not in (None, "keeper", "assistant", "player")
-                or kind not in ("campaign." + k for k in ("join", "approve", "invite", "leave", "remove", "end"))
+                or not offer and kind not in ("campaign." + k for k in ("join", "approve", "invite", "leave", "remove", "end"))
                 or not isinstance(ids, list) or len(ids) != len(set(ids))
                 or any(type(i) is not int or i <= 0 for i in ids)
                 or (q is not None and type(q) is not int)):
@@ -351,6 +351,39 @@ class Reader:
         elif saved != dict(status="done", tests=[], contests=[], events=[], made=dict(character=None, rows={}), redraw=[]):
             raise ValueError("unexpected campaign outcome")
 
+    def check_offer(self, saved, request, created, confirmation):
+        tags = saved.pop("redraw")
+        if (not request.isdecimal() or type(created) is not int or confirmation is not None or len(tags) != 2
+                or not re.fullmatch(r"test:[1-9]\d*", tags[0]) or tags[1] not in ("offer:push", "offer:tick")):
+            raise ValueError("invalid roll action receipt")
+        parent = int(tags[0][5:])
+        actor, hero, cid = self.db.execute("SELECT roller,character_id,campaign_id FROM tests WHERE test_id=?",
+                                           (parent,)).fetchone()
+        tests = [r[0] for r in self.db.execute("SELECT test_id FROM tests WHERE request=? ORDER BY test_id", (request,))]
+        if tags[1] == "offer:push":
+            if "delivery" in saved:
+                pending = saved.pop("delivery")
+                if pending != {"steps": {"saved": True}} and (
+                        set(pending) - {"progress"} != {"lang", "name", "extra", "steps"} or not pending["steps"]
+                        or set(pending["steps"]) - {"copy", "child", "original", "undo", "int", "payment", "recovery"}
+                        or pending["lang"] not in ("en", "zh", "both")):
+                    raise ValueError("invalid outstanding roll delivery")
+            if not tests or not isinstance(saved.pop("throws"), list):
+                raise ValueError("missing pushed attempt")
+        elif tests or not self.db.execute("SELECT 1 FROM investigator_ticks WHERE roll_id=? AND investigator_id=?",
+                                          (parent, hero)).fetchone():
+            raise ValueError("missing skill tick")
+        if saved.pop("tests") != tests:
+            raise ValueError("wrong tests in receipt")
+        saved["tests"], saved["redraw"] = [], []
+        if cid is not None:
+            if (saved["campaign"] != cid or saved["actor"] != actor or saved["characters"] != [hero]
+                    or saved["question"] is not None or saved["action"] not in ("answer", "answer_p")):
+                raise ValueError("wrong roll audience")
+            self.check_campaign(saved, offer=True)
+        elif saved != dict(status="done", tests=[], contests=[], events=[], made=dict(character=None, rows={}), redraw=[]):
+            raise ValueError("unexpected personal roll receipt")
+
     def check_journal(self):
         """Check both halves independently, including identities with no sheet."""
         ids = dict(self.db.execute("SELECT character_id, revision FROM characters"))
@@ -360,7 +393,20 @@ class Reader:
         receipts = self.db.execute("SELECT * FROM receipts ORDER BY rowid").fetchall()
         old = self.rows.get("receipts", [])
         if receipts[:len(old)] != old:
-            raise ValueError("journal receipt changed")
+            for before, after in zip(old, receipts):
+                if before == after:
+                    continue
+                a, b = json.loads(before[1]), json.loads(after[1])
+                prior, now = a.pop("delivery", None), b.pop("delivery", None)
+                # Closing a publication leaves one private notice and no public retry data.
+                closed = now == {"steps": {"saved": True}} and "offer:push" in a.get("redraw", ())
+                if (before[0] != after[0] or before[2:] != after[2:] or a != b or not prior
+                        or now and not closed and (dict(now, steps={}, progress={}) != dict(prior, steps={}, progress={})
+                                    or not now["steps"].keys() < prior["steps"].keys()
+                                    or any(prior["steps"][k] != v for k, v in now["steps"].items()))):
+                    raise ValueError("journal receipt changed")
+            if len(receipts) < len(old):
+                raise ValueError("journal receipt removed")
         # The receipt is validated below but omitted from the fact delta. Start at the answered
         # question too, so losing the entire receipt cannot look like an ordinary removal.
         if self.db.execute("""
@@ -378,6 +424,9 @@ class Reader:
             saved = json.loads(outcome)
             if "tests" not in self.layout and request.startswith("tests:"):
                 continue  # roll_records checks every receipt, including retained ones
+            if "tests" not in self.layout and any(tag.startswith("offer:") for tag in saved.get("redraw", [])):
+                self.check_offer(saved, request, created, confirmation)
+                continue
             if "campaign_records" in self.layout and "campaign" in saved:
                 if not request or type(created) is not int or confirmation is not None:
                     raise ValueError("invalid campaign request")

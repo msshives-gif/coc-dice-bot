@@ -25,6 +25,7 @@ def test_campaign_amounts_keep_the_original_player_order():
 # These controls belong to the optional journal. Navigation is rebuilt from IDs,
 # and the action runner checks revisions and receipts without a stored question.
 JOURNAL_CONTROLS = {
+    ("engine/discord/action_groups.py", "Line"),
     ("engine/discord/confirm.py", "Decision"),
     ("engine/discord/roll_posts.py", "Controls"),
     ("engine/discord/rolls.py", "Input"),
@@ -66,7 +67,8 @@ EXCEPTIONS = {
     "pulp_creation_views": "TalentsStepView PulpOptionsView", "archetype_points_views": "ArchetypePointsView ArchetypePointsModal",
     "post_views": "JoinedView",
     "pulp_talent_choice": "_Owned TalentChoiceView TalentChoiceModal ChooseTalentView",
-    "question_recovery": "Offers ReopenForm Pages",
+    "question_recovery": "Offers Pages",
+    "action_groups": "ReopenForm",
     "review_views": "ReviewFixView _Modal",
     "sanity_reduce_views": "ResilientModal",
     "sheet_pages": "StoryView RestModal BackstoryModal TextModal LookModal MoneyModal",

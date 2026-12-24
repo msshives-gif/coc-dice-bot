@@ -1,7 +1,7 @@
 """Typed entry points for the selected game's optional sheet and subject functions."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from sqlite3 import Connection
 from types import MappingProxyType
@@ -320,6 +320,7 @@ class TestPermit:
     test: int | None = None
     version: int = 1
     replaces: int | None = None
+    parent: int | None = None
 
 
 @dataclass(frozen=True)
@@ -342,6 +343,10 @@ class EventScope:
     # The game's scoped audience for the acting record. Test actions default to the owner of the
     # acting sheet. Ordinary event-only actions without an audience keep the game's own rights check.
     may: str | None = None
+
+    # None leaves pricing to the offer. An empty tuple explicitly grants no payments.
+    price: tuple | None = None
+    check_set: Callable[[Reader, tuple[int, ...]], bool] | None = None
 
     def subjects(self, acting: int | None) -> tuple[int, ...]:
         targets = (p.character for p in self.required + self.optional)

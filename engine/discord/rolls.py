@@ -14,14 +14,14 @@ from discord import app_commands
 
 from engine.config import GAME
 from engine.errors import CharacterError
-from engine.discord import announcer, cards, confirm as confirmation, delivery, interactions, replies, roll_posts
+from engine.discord import action_groups, announcer, cards, confirm as confirmation, delivery, interactions, replies, roll_posts
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import actions, audience, contracts, prompts, results
 from engine.table.confirmation import Button, OfferButton
 from engine.table.journal import TooLate
 from engine.table.records import (
-    NUMBER, About, Action, Answer, Expect, Offer, Outcome, Request, Subject, Version, Viewer, number_choice,
+    NUMBER, About, Action, Answer, Expect, LineForm, Menu, Offer, Outcome, Request, Subject, Version, Viewer, number_choice,
 )
 from engine.text.i18n import CATALOG, localize, render
 from engine.text.post_text import escape_markdown
@@ -52,13 +52,16 @@ async def suggestions(interaction, text, character=None):
             f" · {item.shown}" if item.shown is not None else ""))[:100], value=item.key) for item in items]
 
 
-def register_history(bot, description, option, *, project=None):
+def register_history(bot, description, option, *, project=None, after=None):
     """One private command. A game hosting its own follow-ups returns the viewer's card and controls together."""
     @bot.tree.command(name="rolls", description=description)
     @app_commands.rename(roll=GAME.commands.roll_number)
     @app_commands.describe(roll=option)
     async def rolls(interaction: discord.Interaction, roll: app_commands.Range[int, 1] = None):
-        return await history(interaction, roll, bot=bot, project=project)
+        sent = await history(interaction, roll, bot=bot, project=project)
+        if after:
+            await after(bot.db_path, interaction, roll)
+        return sent
 
 
 def history_embed(display, lang):
@@ -426,7 +429,11 @@ async def press(it, custom):
     if isinstance(result, Offer):
         if button.about.kind == "contest" and button.key != "answer":
             return await _answer(it, button, place, character=named)
-        if result.choice not in (None, NUMBER):
+        if isinstance(result.opens, Menu):
+            return await action_groups.submenu(it, it.client.db_path, button, result, Viewer(request.actor, character),
+                                               replies.language(it.client.db_path, it),
+                                               partial(roll_posts.code, place="private"), press)
+        if isinstance(result.opens, LineForm) or result.choice not in (None, NUMBER):
             # Only the standard number field has a Discord form and a restartable snapshot.
             return await replies.private(it, render("jr_denied", replies.language(it.client.db_path, it)))
         if result.choice or button.about.kind == "contest":

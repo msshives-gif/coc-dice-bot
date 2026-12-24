@@ -60,6 +60,10 @@ class HitChoice(QuestionView):
         await self.choose(interaction, False)
 
     async def choose(self, interaction, resist):
+        if self.owner_only and getattr(self, "question_data", {}).get("offer"):
+            from apps.discord_bot.play.rolls.push_delivery import settled_hit
+            if await settled_hit(self.db_path, interaction, self.question_id):
+                return
         notes = []
         try:
             with self.answering(interaction, "resist" if resist else "take") as tx:
@@ -91,6 +95,8 @@ class HitChoice(QuestionView):
                                         target=roll.target, effect=effect))
                     return halved(amount) if outcome(roll).passed else amount
 
+                reduce.resistance = self.offer_id if resist else None
+                reduce.notes = notes
                 result = self.write(tx, inv, reduce)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)

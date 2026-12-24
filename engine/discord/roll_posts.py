@@ -10,7 +10,7 @@ from functools import partial
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, cards, confirm as confirmation, delivery, interactions, replies
+from engine.discord import action_groups, announcer, cards, confirm as confirmation, delivery, interactions, replies
 from engine.text import limits
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -46,6 +46,13 @@ def _rows(items, *, arrows):
     """Answers on rows of their own, apart from the roller's controls, when both fit on one message; else as
     Discord lays them out."""
     groups = [[i for i in items if getattr(i, "group", "own") == g] for g in ("answer", "own")]
+    if any(item.row is not None for item in items):
+        if (all(item.row is not None for item in items)
+                and all(sum(item.row == row for item in items) <= limits.ROW_WIDTH for row in range(limits.ROWS))):
+            return None
+        # Mixed or overfull declarations can crowd out a later button. Use automatic rows.
+        for item in items:
+            item.row = None
     if not all(groups):
         return None
     need = sum(-(-len(g) // limits.ROW_WIDTH) for g in groups) + bool(arrows)
@@ -124,12 +131,10 @@ class Posts:
             log.exception("Invalid buttons for request %s", self.it.id)
             offers = exc.available
             warning = render("jr_choices", self.lang)
-        for offer in offers:
+        for offer in action_groups.primary(offers):
             if named_only and offer.may != "named":
                 continue
-            custom = code(OfferButton.shown(about, offer), place)
-            item = discord.ui.Button(label=localize(offer.label, self.lang), custom_id=custom)
-            item.callback = partial(self.press, custom=custom)
+            item = action_groups.control(offer, about, self.lang, partial(code, place=place), self.press)
             # Another person's controls (a contest's answers, a named follow-up) keep rows apart from the roller's.
             item.group = "answer" if offer.may == "named" else group
             item.record = offer.sheet if offer.may == "named" else viewer.character
@@ -459,8 +464,10 @@ class Posts:
     async def committed(self, outcome, *, new, confirm, place, about=None):
         """Event-only actions reopen the test that hosted them."""
         number = outcome.tests[0] if outcome.tests else about.id if about and about.kind == "test" else None
-        return await replies.committed(self.it, self._show(outcome, number, new, confirm, place),
-                                       number=number, path=self.path)
+        def followups(result):
+            return (partial(self._show, result, number, new, confirm, place),)
+
+        return await action_groups.deliver(self.it, outcome, self.path, about, followups)
 
     async def _show(self, outcome, number, new, confirm, place):
         if number is None:

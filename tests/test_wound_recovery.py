@@ -288,6 +288,31 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT message_id FROM posts WHERE about_id=(SELECT max(roll_id) FROM rolls)"),
                          [("899",)])
         return next(k["view"] for _, k in picked.followup.calls if k.get("view"))
+    def test_interrupted_weekly_push_replays_only_the_healing_notice(self):
+        from unittest.mock import patch
+        from tests.fakes import set_input
+        from apps.discord_bot.play.rolls import push_delivery
+        card = self._week()
+        source = Message()
+        source.id = 899
+        opened = play.it(BOB, LAMP_CH, message=source)
+        self.arun(card.push_button.callback(opened))
+        form = opened.response.calls[0][1][0]
+        set_input(form.line, "Rest again")
+        play.feed(1, 1, 2, 3)
+        submit = play.it(BOB, LAMP_CH, message=source)
+        with patch.object(push_delivery, "notice", side_effect=SystemExit), self.assertRaises(SystemExit):
+            self.arun(form.on_submit(submit))
+        self.assertEqual(self.values(self.bob_id)[0], 11)
+        resume = play.it(BOB, LAMP_CH)
+        from tests.test_roll_discord import readable
+        from types import SimpleNamespace
+        resume.channel = readable(SimpleNamespace(id=LAMP_CH))
+        self.arun(push_delivery.resume(self.db, resume, card.roll_id))
+        self.assertIn("Healing dice 2 + 3 (+5)", resume.followup.calls[0][0][0])
+        self.assertFalse(push_delivery.pending(self.db))
+        self.assertEqual(self.values(self.bob_id)[0], 11)
+
     def test_failed_weekly_post_reports_the_players_route(self):
         self._week(fail=True)
 

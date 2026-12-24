@@ -64,8 +64,10 @@ it replaces, then `settle_change` runs. The old roll row is never changed.
 
 ## When a push fails
 
-`apps/discord_bot/play/rolls/roll_views.py::PushModal.on_submit` calls `cocbot/rolls/push.py::push`,
-sends `push_post` with the player's line and the new embed, then updates the original public post.
+The shared line form submits the quote to `engine/table/actions.py::answer`. Under that lock,
+`cocbot/rolls/offers.py::answer` calls `cocbot/rolls/push.py::push` and settles the consequences.
+`apps/discord_bot/play/rolls/offer_posts.py::CheckPost.followups` posts the attempt with the player's
+line, refreshes the first post and any private copy used, then delivers the consequences.
 `cocbot/ui/roll_text.py::result_lines` adds `push_pushed_line`, `push_failed_keeper` and, for failed casting,
 `fx18z_cast`. `apps/discord_bot/play/rolls/after_roll.py::judged_lines` can add `sw_w_push_failed`
 for a judged CON failure. Check `apps/discord_bot/play/rolls/failed_casting.py::casting_button`

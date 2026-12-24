@@ -140,7 +140,7 @@ of `apps/discord_bot/play/combat/damage_views.py::damage_form` (`npc`, `bonus`),
 A **Resume** in the last column means `rebuild` returns `apps/discord_bot/recovery/question_recovery.py::resume`: one Resume
 button that re-checks the row and then calls the named function, which asks the question again under the same
 id. A form is never sent straight back: `recover` wraps it in a **Reopen form** button
-(`apps/discord_bot/recovery/question_recovery.py::ReopenForm`), because Discord only opens a form in answer to a press.
+(`engine/discord/action_groups.py::ReopenForm`), because Discord only opens a form in answer to a press.
 
 | Kind | What it asks | Audience | Asked in | Rebuilt as |
 |---|---|---|---|---|
@@ -172,8 +172,8 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `personal` | the ruling for a hit at 0 HP outside a campaign | opener | `apps/discord_bot/play/wounds/zero_hit.py::personal_offer` | `apps/discord_bot/play/wounds/zero_hit.py::ZeroChoice` |
 | `undo` | undo a personal hit at 0 HP | opener | `apps/discord_bot/play/wounds/zero_hit.py::PersonalUndo` | the same class |
 | `luck` | which difficulty to buy with Luck | opener | `apps/discord_bot/play/rolls/luck_views.py::LuckConfirmView` | the same class |
-| `push` | the line saying how the roll is pushed | opener | `apps/discord_bot/play/rolls/roll_views.py::PushModal` | the same form |
-| `tick` | tick the skill for improvement | opener | `apps/discord_bot/play/rolls/improvement_views.py::tick_button` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
+| `push` | an older form for a second attempt | opener | `apps/discord_bot/recovery/roll_controls.py::old_offer` | submit the line against the original roll |
+| `tick` | tick a side of an opposed roll | opener | `apps/discord_bot/play/rolls/improvement_views.py::tick_button` | `apps/discord_bot/play/rolls/improvement_views.py::recovered_opposed_tick` |
 | `roll.effect` | apply a talent part to the roll | opener | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
 | `personal.heal` | heal with this roll outside a campaign | opener | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
 | `psychic.pay` | pay a psychic power's magic-point cost | opener | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
@@ -358,6 +358,8 @@ address:
 
 | Older ID | Drawn before | Read by | Answer |
 |---|---|---|---|
+| A random 32-digit hexadecimal ID, alone or after `roll:<number>:`, with the Push caption | update 18 | `apps/discord_bot/recovery/roll_controls.py::old_offer` | Open the current form for the check named on the post. Without a reliable address, give the private history hint. |
+| `question:<number>:<suffix>` for an ordinary Tick or a Push form or its Reopen button | update 18 | `apps/discord_bot/recovery/roll_controls.py::old_offer` | Check the saved version and answer the offer under the same lock. Opposed comparisons retain their own Tick. |
 | `screen:weapons:<channel>:<investigator>:<selection>:<suffix>` on a button, a menu or a form | update 13 | `apps/discord_bot/recovery/screen_recovery.py::recover` | The shared weapons section with the saved row selected if it still exists. An empty selection opens the list of held weapons. A form saves nothing. |
 | `screen:console:<channel>:<investigator or 0>:<campaign>:<suffix>` on an older waiting button | update 25 | `apps/discord_bot/recovery/screen_recovery.py::recover` | reopens the roster or investigator at the first range privately. The suffix never identified a range. Other Console controls still use this shape. |
 | `screen:catalogue:<channel>:<investigator>::<suffix>`, on a button, a menu or the search form of the weapons list | update 12 | `apps/discord_bot/recovery/screen_recovery.py::recover`, which calls `apps/discord_bot/sheet/weapon_list_views.py::legacy` | "Recovered the saved sheet…" above the picker at the start of the list (a form adds that it saved nothing); an archived investigator gets `/character restore` |
@@ -367,6 +369,7 @@ address:
 
 | Prefix | Opt-in | Takes | Otherwise |
 |---|---|---|---|
+| `jg:` | `action_groups` | a roll button or its one-line form (`action_groups.restore`) | an invalid submission gets `action_gone` |
 | `jr:` | `roll_post` | a button press (`rolls.press`) | a menu or a form gets `action_gone` |
 | `jrf:` | `roll_form` | a form (`rolls.recover`) | a press goes on to the game's handler |
 | `screen:jwait:` | `waiting` | a button press through `engine/discord/waiting.py::press` | — |
@@ -582,6 +585,34 @@ sweep deletes delivered rows older than 30 days (`engine/storage/requests.py::pr
 batch to its channel with a late label. Each later interaction, except `/report`, also sweeps the pending rows
 of its own channel. A crash between Discord accepting a message and the row being marked delivered can repeat
 that message.
+
+### Hosted roll offers
+
+A hosted action uses `engine/discord/action_groups.py`. The address binds its test, version, key,
+terms and deadline. A game can bind stable subject keys and localize the caption independently.
+An earlier, wider set can match only when the game explicitly accepts it and explains omitted subjects.
+A line form includes an opening interaction discriminator so two copies can be open at once.
+The host keeps the submitted message for a private edit. A later decision can retain a deferred
+update while live. After restart the bot can send a fresh private copy to the same player instead.
+
+A private menu fits one page of 25 buttons, at most five per explicit row. Larger menus need a
+paging design before use. On journal cards an explicit row layout replaces automatic group separation.
+Mixed or overfull layouts fall back to automatic placement. The journal form route accepts numeric
+input and refuses a hosted line form. Use a host for a line. A rollback to a bot without these
+addresses cannot reconstruct a pending resistance choice that only carries an offer.
+
+A saved Push keeps pending posts in the action receipt. Startup, the roller's next press on the
+roll or its settled damage choice, and `/rolls` can finish them without rerunning the writer.
+A delayed public send or edit requires the original campaign link, active player and investigator,
+unchanged ownership and a public roll. Check again after history I/O and message lock waits.
+Use a stored address when available. A retry from the original public post can identify it by
+its roll footer in the same channel. A fresh send requires a readable history search.
+An interrupted send requires positive identification by author, text and interaction ID or nonce.
+If publication is unsafe or uncertain, close the public steps and leave only a private saved-roll
+notice for the roller. A failed attempt remains on the Keeper's waiting list.
+A private delivery needs the original actor's interaction. Discord cannot list ephemeral responses after
+a crash, so a private reply accepted just before its acknowledgement was saved can be repeated.
+Never publish private content to recover an expired interaction.
 
 ### Confirmations
 

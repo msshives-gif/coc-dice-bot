@@ -33,6 +33,125 @@ class CombinedRollTests(rs.KeeperAdjustBase):
         self.arun(self.bot.tree.get_command("check").callback(i, first, 0, None, True, **kw))
         return i.response.calls[0][2]
 
+    def test_tick_restores_an_untrained_specialization_after_cleanup(self):
+        from cocbot.specializations import drop_unused
+        view = self.roll(ALICE, TABLE, 1, "Survival (Reefs)", also="Spot Hidden")["view"]
+        with self.conn() as db:
+            drop_unused(db)
+            db.commit()
+        self.assertFalse(self.q("SELECT 1 FROM skill_defs WHERE key='survival__reefs'"))
+        self.arun(view.tick_button.callback(play.it(ALICE, TABLE, message=FakeMessage())))
+        self.assertEqual(self.q("SELECT skill_key,roll_id FROM investigator_ticks ORDER BY skill_key"),
+                         [("spot_hidden", view.roll_id), ("survival__reefs", view.roll_id)])
+
+    def test_combined_tick_after_clearing_one_mark_and_after_luck(self):
+        from cocbot.rolls import improvement
+        from cocbot.rolls.service import RollService
+        view = self.roll(BOB, LAMP_CH, 20, also="Psychology")["view"]
+        self.arun(view.tick_button.callback(play.it(BOB, LAMP_CH, message=FakeMessage())))
+        with self.conn() as tx:
+            improvement.set_tick(tx, BOB, self.bob_id, "Psychology", False)
+        detail = play.it(BOB, LAMP_CH)
+        self.arun(self.bot.tree.get_command("rolls").callback(detail, view.roll_id))
+        button = detail.response.calls[0][2]["view"].tick_button
+        self.arun(button.callback(play.it(BOB, LAMP_CH, message=FakeMessage())))
+        self.assertEqual(self.q("SELECT skill_key FROM investigator_ticks WHERE roll_id=? ORDER BY skill_key",
+                                view.roll_id), [("psychology",), ("spot_hidden",)])
+        with self.conn() as tx:
+            RollService(tx).spend_luck(BOB, view.roll_id, "hard")
+        stale = play.it(BOB, LAMP_CH, message=FakeMessage())
+        self.arun(button.callback(stale))
+        self.assertIn("Luck was spent", play.text_of(stale.response.calls[0]))
+
+    def test_combined_tick_tells_exclusion_even_when_edit_fails(self):
+        from cocbot.campaigns.service import CampaignService
+        with self.conn() as tx:
+            CampaignService(tx).set_rules(KEEPER, self.cid, modern_game=True)
+        view = self.roll(ALICE, TABLE, 1, also="Electronics")["view"]
+        with self.conn() as tx:
+            CampaignService(tx).set_rules(KEEPER, self.cid, modern_game=False)
+        narrow = self.roll(ALICE, TABLE, 1, also="Electronics")["view"]
+        with self.conn() as tx:
+            CampaignService(tx).set_rules(KEEPER, self.cid, modern_game=True)
+        self.arun(narrow.tick_button.callback(play.it(ALICE, TABLE, message=FakeMessage())))
+        self.assertFalse(self.q("SELECT 1 FROM investigator_ticks"))
+        with self.conn() as tx:
+            CampaignService(tx).set_rules(KEEPER, self.cid, modern_game=False)
+        press = play.it(ALICE, TABLE, message=FakeMessage())
+
+        async def refused(**kw):
+            raise OSError("Cannot edit")
+
+        press.response.edit_message = refused
+        self.arun(view.tick_button.callback(press))
+        self.assertEqual(self.q("SELECT skill_key FROM investigator_ticks"), [("spot_hidden",)])
+        self.assertTrue(any(opts.get("ephemeral") and "Electronics" in args[0]
+                            for args, opts in press.followup.calls))
+
+    def test_narrow_used(self):
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.rolls import improvement
+        campaigns = CampaignService(self.reader)
+        campaigns.set_rules(KEEPER, self.cid, modern_game=True)
+        improvement.set_tick(self.reader, ALICE, self.ada_id, "Spot Hidden", True)
+        card = self.roll(ALICE, TABLE, 1, also="Electronics")["view"]
+        campaigns.set_rules(KEEPER, self.cid, modern_game=False)
+        press = play.it(ALICE, TABLE, message=FakeMessage())
+        self.arun(card.tick_button.callback(press))
+        answer = play.text_of(press.response.calls[0])
+        self.assertIn("Spot Hidden is already ticked", answer)
+        self.assertIn("Electronics", answer)
+        self.assertIn("was not ticked", answer)
+        self.assertEqual(self.q("SELECT skill_key FROM investigator_ticks"), [("spot_hidden",)])
+
+    def test_tick_phase(self):
+        from datetime import datetime, timedelta, timezone
+        from unittest.mock import patch
+        from cocbot.rolls import improvement
+        improvement.set_tick(self.reader, ALICE, self.ada_id, "Spot Hidden", True)
+        card = self.roll(ALICE, TABLE, 1, also="Psychology")["view"]
+        press = play.it(ALICE, TABLE, message=FakeMessage())
+        with patch.object(improvement, "_utcnow", return_value=datetime.now(timezone.utc) + timedelta(minutes=50)):
+            self.arun(card.tick_button.callback(press))
+        self.assertIn("30 minutes", play.text_of(press.response.calls[0]))
+        self.assertEqual(self.q("SELECT skill_key FROM investigator_ticks"), [("spot_hidden",)])
+
+    def test_tick_and_push_compete_for_the_same_post(self):
+        import asyncio
+        from cocbot.campaigns.service import CampaignService
+        from engine.discord import delivery
+
+        with self.conn() as c:
+            CampaignService(c).set_rules(KEEPER, self.cid, improvement_on="failure")
+        view = self.roll(ALICE, TABLE, 85)["view"]
+        post = FakeMessage()
+        post.id = 809
+        press = play.it(ALICE, TABLE, message=post)
+        self.arun(view.push_button.callback(press))
+        form = press.response.calls[0][1][0]
+        set_input(form.line, "Look again")
+        play.feed(2, 1)
+        tick, other, push = (play.it(ALICE, TABLE, message=post) for _ in range(3))
+        tick.edit_original_response = post.edit
+
+        async def race():
+            async with delivery.edit_lock(self.db, TABLE, post.id):
+                first = asyncio.create_task(view.tick_button.callback(tick))
+                await asyncio.sleep(0)
+                self.assertFalse(first.done())
+                await view.tick_button.callback(other)
+                self.assertTrue(other.response.calls[0][2]["ephemeral"])
+                attempt = asyncio.create_task(form.on_submit(push))
+                await asyncio.sleep(0)
+                self.assertFalse(attempt.done())
+            await asyncio.gather(first, attempt)
+
+        self.arun(race())
+        self.assertEqual(self.q("SELECT roll_id FROM investigator_ticks"), [(view.roll_id,)])
+        self.assertEqual(self.q("SELECT parent_roll_id FROM rolls WHERE attempt='pushed'"), [(view.roll_id,)])
+        self.assertIn("the second attempt", post.edits[-1]["embed"].description)
+        self.assertIsNone(getattr(post.edits[-1]["view"], "tick_button", None))
+
     def test_tick_acknowledges_before_waiting_for_a_slow_edit(self):
         import asyncio
         from engine.discord import delivery

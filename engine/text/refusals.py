@@ -75,6 +75,8 @@ def key(reason: str, audience: str | None = None, *, named: bool = False, privat
         return own
     if reason == "not_yours" and private:
         return PRIVATE
+    if reason == "not_yours" and audience in launch.current().texts.refusals:
+        return launch.current().texts.refusals[audience]
     if reason == "not_yours" and audience in NOT_IN:
         plain, with_name = NOT_IN[audience]
         return with_name if named and with_name else plain

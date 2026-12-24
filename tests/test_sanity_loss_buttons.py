@@ -169,6 +169,33 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         reminder = self.keeper_cmd("panel", play.it(KEEPER, TABLE))[2]["embed"].description
         self.assertIn("Sanity loss reverted", reminder)
 
+    def test_interrupted_int_push_keeps_the_keeper_buttons(self):
+        from apps.discord_bot.play.rolls import push_delivery
+        call = self.adjust(san="-6")
+        play.feed(0, 9)
+        roll = play.it(ALICE, TABLE, message=Message())
+        self.arun(call[2]["view"].buttons.int_button.callback(roll))
+        card = roll.response.calls[0][2]["view"]
+        source = Message()
+        source.id = 390
+        opened = play.it(ALICE, TABLE, message=source)
+        self.arun(card.push_button.callback(opened))
+        form = opened.response.calls[0][1][0]
+        set_input(form.line, "Recall the scene")
+        play.feed(3, 2, 7)
+        pushed = play.it(ALICE, TABLE, message=source)
+        with patch.object(push_delivery, "notice", side_effect=SystemExit), self.assertRaises(SystemExit):
+            self.arun(form.on_submit(pushed))
+        restart = play.it(ALICE, TABLE)
+        from tests.test_roll_discord import readable
+        from types import SimpleNamespace
+        restart.channel = readable(SimpleNamespace(id=TABLE))
+        self.arun(push_delivery.resume(self.db, restart, card.roll_id))
+        self.assertEqual(restart.response.calls[0][0], "defer")
+        self.assertIn("7 hours", restart.followup.calls[0][0][0])
+        self.assertTrue(restart.followup.calls[0][1]["view"].buttons.bout_buttons)
+        self.assertFalse(push_delivery.pending(self.db))
+
     def test_one_loss_decision_per_roll_during_a_bout(self):
         call = self.adjust(san="-6")
         play.feed(3, 2, 7)

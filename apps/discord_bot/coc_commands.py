@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from engine.storage.one_tx import one_tx
-from apps.discord_bot.play.rolls import check_command
+from apps.discord_bot.play.rolls import check_command, push_delivery
 from engine.discord import announcer
 # Load the whole restart path during setup so a broken import fails before the first press.
 from apps.discord_bot.recovery import question_recovery, screen_recovery  # noqa: F401
@@ -20,7 +20,7 @@ def register_check(bot) -> None:
 
 def register_rolls(bot) -> None:
     rolls.register_history(bot, "Your recent checks (private)", "Show one roll in detail (its number, e.g. 12)",
-                           project=project)
+                           project=project, after=push_delivery.resume)
 
 
 async def expire_questions(bot) -> None:
@@ -29,6 +29,7 @@ async def expire_questions(bot) -> None:
 
 
 async def sweep(bot) -> None:
+    await push_delivery.sweep(bot)
     await announcer.sweep(bot.db_path, bot=bot)
 
 

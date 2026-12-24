@@ -144,10 +144,10 @@ def install(conn, path=None):
     conn.create_function("sheet_event", 4, event)
 
 
-def mark(path, ids, delivery, late=False, attack=None):
+def mark(path, ids, delivery, late=False, attack=None, *, reserved=False):
     if ids:
         with get_conn(path) as conn, one_tx(conn):
             conn.executemany("UPDATE sheet_outbox SET delivery=?,late=?,"
                              "attack=CASE WHEN field IN ('weapon_ammo','weapon_loaded_one') THEN ? END "
-                             "WHERE id=? AND delivery='pending'",
-                             ((delivery, int(late), attack, i) for i in ids))
+                             "WHERE id=? AND delivery=?",
+                             ((delivery, int(late), attack, i, "quiet" if reserved else "pending") for i in ids))

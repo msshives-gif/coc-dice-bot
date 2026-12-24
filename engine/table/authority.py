@@ -11,7 +11,7 @@ import json
 from engine.storage.one_tx import Shared
 from engine.table import audience, contracts, results
 from engine.table.journal import JournalError
-from engine.table.records import About, Outcome, Request, Version, Viewer, number_choice
+from engine.table.records import About, Menu, Outcome, Request, Version, Viewer, number_choice
 
 
 class Cancel(Exception):
@@ -88,6 +88,8 @@ def follow_up(tx: Shared, req: Request, offer, roller: bool) -> None:
 
 
 def check_choice(offer, action):
+    if isinstance(offer.opens, Menu):
+        _refuse("out_of_date")  # the menu itself never writes
     if offer.choice is None:
         if action.choice is not None:
             _refuse("out_of_date")
@@ -109,7 +111,7 @@ def invitation(tx: Shared, req: Request, now: int, scope):
         _refuse("unavailable")
     if match.state == "answered":
         state = results.position(tx, About("contest", number), now)
-        current = results.refusal_result(state)
+        current = results.refusal_result(tx, state)
         raise Cancel(Outcome("refused", "already_answered", tests=(match.first, match.second),
                               contests=(number,), current=current))
     try:
@@ -137,7 +139,7 @@ def invitation(tx: Shared, req: Request, now: int, scope):
         _refuse("out_of_date")
     current = results.position(tx, About("contest", number), now)
     if not current.reads:
-        raise Cancel(Outcome("refused", "unknown", current=results.refusal_result(current)))
+        raise Cancel(Outcome("refused", "unknown", current=results.refusal_result(tx, current)))
     opener = current.histories[0]
     return match, Version("test", opener.id, opener.version)
 

@@ -448,7 +448,11 @@ class Journal:
             "SELECT test_id FROM test_versions WHERE request=?", (self.request.request,)))
         if len(tests) != len(set(tests)):
             raise MultipleVersions(tests)
-        self._sources(throws)
+        permanent = getattr(self.tx, "_permanent_set", None)
+        if permanent is None:
+            self._sources(throws)
+        elif set(permanent) != set(tests) or throws:
+            raise UnauthorizedRecord("Unexpected permanent tests or dice")
         return tests, self._contests(tests)
 
     @_operation
@@ -498,15 +502,23 @@ class Journal:
                 (required if permit in required else optional).remove(permit)
                 adjustments[event] = permit.adjusts
         if self.scope:
+            if self.scope.price is not None and offered != self.scope.price:
+                raise WrongPrice("Offer differs from the authorized price")
             permits = list(self.scope.versions)
             for test, (version, _, _) in versions.items():
-                request, predecessor = self.tx.execute(
-                    "SELECT request, replaces FROM tests WHERE test_id=?", (test,)).fetchone()
-                permit = (TestPermit(version=version, replaces=predecessor) if request == self.request.request
+                request, predecessor, parent = self.tx.execute(
+                    "SELECT request, replaces, parent_test_id FROM tests WHERE test_id=?", (test,)).fetchone()
+                permit = (TestPermit(version=version, replaces=predecessor, parent=parent) if request == self.request.request
                           else TestPermit(test, version))
                 if permit not in permits:
                     raise UnauthorizedRecord("Unexpected test version")
                 permits.remove(permit)
+            if any(p.parent is not None for p in permits):
+                raise UnauthorizedRecord("Missing child test")
+            if self.scope.check_set:
+                with self.tx._journal_reader() as reader:
+                    if not self.scope.check_set(reader, tuple(versions)):
+                        raise UnauthorizedRecord("Tests outside the permitted relationship")
         if required:
             raise UnauthorizedRecord("Incomplete or unexpected records")
 
@@ -537,7 +549,11 @@ class Journal:
             answers = [target] if target in versions else []
             answers.extend(row[0] for row in self.tx.execute(
                 "SELECT test_id FROM tests WHERE request=? AND replaces=?", (self.request.request, target)))
-            if len(versions) != 1 or len(answers) != 1 or versions[answers[0]][1] != offered:
+            batch = getattr(self.tx, "_permanent_set", ())
+            if batch:
+                answers.extend(row[0] for row in self.tx.execute(
+                    "SELECT test_id FROM tests WHERE request=? AND parent_test_id=?", (self.request.request, target)))
+            if len(versions) != (len(batch) or 1) or len(answers) != 1 or versions[answers[0]][1] != offered:
                 raise ChangedOffer(target)
         if confirmed is not None or offered is not None:
             price = confirmed if confirmed is not None else offered
