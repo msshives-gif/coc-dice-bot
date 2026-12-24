@@ -14,7 +14,7 @@ from cocbot.campaigns.questions import (
 )
 from cocbot.event_kinds import SANITY_MYTHOS
 from engine.errors import CharacterError, InvalidState
-from engine.table import audience
+from engine.table import audience, results
 from engine.text.i18n import stored_time
 from engine.storage.channel_links import linked_channel
 
@@ -247,6 +247,11 @@ def _payments(conn, campaign_id, investigator_id):
                                        None, None, None, None, str(payment.left))
 
 
+def _still_private(conn, campaign_id, roll_id, visibility):
+    from cocbot.campaigns.concealed import was_posted
+    return visibility != "public" and not was_posted(conn, campaign_id, roll_id)
+
+
 def _roll_reminders(conn, campaign_id, investigator_id, keeper):
     """These reminders live on the roll itself, without a separate question."""
     from cocbot.campaigns.sanity_loss import can_enter, failed_reminder
@@ -263,7 +268,10 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
         "ORDER BY r.roll_id", (campaign_id, investigator_id, investigator_id))
     for row in rows:
         roll = rolls._get(row[0])
-        if roll is None or (roll.private and roll.user_id != str(keeper)):
+        if roll is None:
+            continue
+        concealed = _still_private(conn, campaign_id, roll.id, roll.visibility)
+        if concealed and roll.user_id != str(keeper):
             continue
         if roll.opposed_of:
             if not roll.channel_id or not can_answer(rolls, roll, keeper):
@@ -278,8 +286,18 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
             if failed is None:
                 continue        # its loss was reverted and can no longer be entered again
             kind, reopen = failed
+        guild, channel, message = roll.guild_id, roll.channel_id, None
+        if roll.private and not concealed:
+            address = results.reveal_address(conn, roll.id)
+            if address:
+                dest, post, parent = address
+                if parent is None and dest == channel:
+                    parent = roll.thread_parent  # Older addresses only have the roll's thread context.
+                link = linked_channel(conn, dest, parent)
+                if link and link[0] == int(campaign_id):
+                    guild, channel, message = link[2], dest, post
         yield WaitingQuestion(kind, roll.investigator_name, stored_time(roll.created_at),
-                              roll.guild_id, roll.channel_id, None, roll.id, can_reopen=reopen, concealed=roll.private)
+                              guild, channel, message, roll.id, can_reopen=reopen, concealed=concealed)
 
 
 def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[WaitingQuestion]:
@@ -301,7 +319,7 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
         # alone: never on the Keeper's list, whatever audience a later version gives them.
         f"WHERE q.campaign_id=? AND q.kind!='confirm' AND {OPEN_OR_APPLIED} AND (q.audience IN (?,?,?) "
         "OR (q.kind IN ('psychic.pay','psychic.amount','psychic','psychic.hit') "
-        "AND json_extract(v.record,'$.luck_scope')='campaign' AND t.visibility='public')) "
+        "AND json_extract(v.record,'$.luck_scope')='campaign')) "
         "AND (? IS NULL OR coalesce(q.investigator_id,t.character_id)=?) "
         "ORDER BY utc_epoch(q.asked_at) NULLS LAST, q.question_id",
         (campaign_id, *KEEPER_AUDIENCES, investigator_id, investigator_id))
@@ -310,12 +328,14 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
     payments = dict(_payments(conn, campaign_id, investigator_id))
     links = {}
     repeats = set()
+    run_items = {}
     latest = {}
     for q in rows:
-        concealed = q["roll_id"] is not None and q["visibility"] != "public"
         if q["roll_id"] is not None and q["roll_campaign"] != campaign_id:
             continue
-        if concealed and q["roller"] != str(keeper):
+        concealed = q["roll_id"] is not None and _still_private(conn, campaign_id, q["roll_id"], q["visibility"])
+        # An opener's psychic cost is a reminder for Keepers only on a public roll.
+        if concealed and (q["roller"] != str(keeper) or q["audience"] not in KEEPER_AUDIENCES):
             continue
         if q["audience"] in KEEPER_AUDIENCES and not allowed(conn, q, keeper, q["channel_id"]):
             continue
@@ -366,11 +386,6 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
             items.append(WaitingQuestion("psychic", q["name"], stored_time(q["asked_at"]),
                                          None, q["channel_id"], None, rid, can_reopen=False))
             continue
-        if kind in ("run.verdict", "run.end"):
-            key = (kind, data["run"] if kind == "run.end" else q["roll_id"])
-            if key in repeats:
-                continue
-            repeats.add(key)
         if kind == "loss" or (kind == "bout" and "loss" in data):
             if kind == "loss" and q["roll_id"] in losses:
                 continue
@@ -410,6 +425,15 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
                                (link and link[2]) or q["guild_id"], q["channel_id"], None if concealed else post,
                                q["stored_roll"], subject, reopen, q["question_id"], private=private,
                                private_to=recipient, concealed=concealed)
+        if kind in ("run.verdict", "run.end"):
+            # A later roll or reveal can supply the first usable public link for the same decision.
+            key = (kind, data["run"] if kind == "run.end" else q["roll_id"])
+            if key in run_items:
+                index = run_items[key]
+                if item.message_id and not items[index].message_id:
+                    items[index] = item
+                continue
+            run_items[key] = len(items)
         if kind in ("develop", "self_help", "wake"):
             latest[kind, q["investigator_id"]] = item  # Eligible rows arrive oldest first.
         else:

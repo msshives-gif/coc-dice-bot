@@ -466,11 +466,19 @@ class Reader:
         for table, (group, columns, pk) in self.layout.items():
             if table == "posts":
                 # CoC had no addresses on the reference. Check them against actual public deliveries.
-                for test, mid in journal_facts.addresses(self.db).items():
+                reveals = {}
+                for test, mid in journal_facts.addresses(self.db, reveals=reveals).items():
                     message = self.game.deliveries.get(str(mid))
                     channel, = self.db.execute("SELECT channel FROM tests WHERE test_id=?", (test,)).fetchone()
                     if not message or message.to != "everyone" or str(message.place) != channel:
                         raise ValueError(f"not a public post for roll {test} in {channel}")
+                for test, (channel, mid) in reveals.items():
+                    message = self.game.deliveries.get(str(mid))
+                    receipt = self.db.execute(
+                        "SELECT 1 FROM campaign_events e JOIN tests t ON t.test_id=e.ref_id "
+                        "WHERE t.campaign_id=e.campaign_id AND e.kind='concealed_post' AND t.test_id=?", (test,))
+                    if not receipt.fetchone() or not message or message.to != "everyone" or str(message.place) != channel:
+                        raise ValueError(f"unverified public reveal for roll {test} in {channel}")
                 continue
             if table in ROLL_DETAILS:
                 continue  # consumed with rolls, including the seed and every intermediate read

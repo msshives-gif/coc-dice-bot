@@ -91,11 +91,19 @@ def original(it, tx, number):
     return channel.get_partial_message(int(mid))
 
 
-def remember(path, channel, number, message, match=None, **metadata):
-    """Called only for the result of a public send, never a copy or a recovery."""
+def public_address(channel, message):
+    """Check the returned message against the intended destination of a public send."""
     dest = getattr(getattr(message, "channel", None), "id", None) or getattr(message, "channel_id", channel)
     if (getattr(getattr(message, "flags", None), "ephemeral", False) or str(dest) != str(channel)
-            or not results.note_post(path, match, number, str(channel), str(message.id), **metadata)):
+            or not getattr(message, "id", None) or dest is None):
+        return None
+    return str(dest), str(message.id)
+
+
+def remember(path, channel, number, message, match=None, **metadata):
+    """Called only for the result of a public send, never a copy or a recovery."""
+    address = public_address(channel, message)
+    if not address or not results.note_post(path, match, number, *address, **metadata):
         raise RuntimeError("Could not associate the roll message")
 
 

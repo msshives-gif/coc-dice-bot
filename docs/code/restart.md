@@ -521,7 +521,9 @@ What it gathers, in this order:
    menu from step 1 already offers the prices.
 
 A roll in a Keeper's concealed campaign check gets **Post it** for the Keeper who rolled it while it is not
-posted (`recover_post`), and its own questions (step 1), nothing else.
+posted (`recover_post`), and its own questions (step 1), nothing else. A successful post records
+`concealed_post` in that campaign. The roller's `/rolls` list and detail then show a public result.
+The stored roll, its owner and its available actions stay the same apart from **Post it**.
 
 ### The Keeper Console's waiting list
 
@@ -538,8 +540,11 @@ pressing anything. It reads the database only and never rebuilds a view. The lis
   (`blast_shares` or `hits_left`). Later arrivals do not reopen a completed blast.
 - open Tough Guy payments, even those paid without a question.
 - for 30 minutes after the roll, answerable opposed rolls, failed pushes, failed Sanity rolls and
-  successful Sanity rolls while the Keeper can still enter the loss. Only the Keeper who rolled
-  a private or concealed check sees its reminder.
+  successful Sanity rolls while the Keeper can still enter the loss. Only the roller sees a private
+  reminder. After **Post it**, all Keepers and assistants can see the reminder. It links to the
+  public copy while its recorded destination is still linked to that campaign. A thread's
+  explicit link takes precedence over the link inherited from its saved parent. Without a verified
+  address it keeps the channel and roll number.
 
 `engine/discord/waiting.py::panel` draws six entries per group. A range press checks the opener, channel
 and current campaign role, then calls the game's `waiting_host` to draw the same panel from fresh data.
@@ -549,8 +554,10 @@ leaves the host alone.
 `cocbot/ui/keeper_text.py::waiting_feed` supplies `wl_` plus the kind with dots turned into underscores.
 A registered decision uses its audience and viewer-specific `waiting_label` instead. A missing key gets
 a generic label. Keep private prompt text out of both. Check the source roll by id and campaign even
-when a question has moved to a different linked channel. A private or concealed roll is visible only
-to its roller. A local roll shortcut still requires the original channel.
+when a question has moved to a different linked channel. Until publication, only the roller sees
+the concealed result in the card's recent changes or the questions tied to it on the waiting list.
+The card selects the five newest changes visible to its reader. A local roll shortcut still
+requires the original channel.
 
 Only a confirmed public delivery to the same message in a linked channel can supply a jump target.
 Older rows without delivery evidence show the channel when known. A private delivery tells its recipient

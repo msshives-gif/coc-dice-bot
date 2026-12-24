@@ -20,6 +20,7 @@ SPECIAL = {("payment", "event_id"): "payment", ("spend", "event_id"): "spend",
            ("understanding", "use_id"): "understanding"}
 PREFIX = {"hero": "h", "campaign": "c", "history": "e", "roll": "r", "decision": "q", "damage": "d"}
 TEXT = [
+    ("roll", r"(?:concealed check(?: posted)?: #|暗中检定(?:已公开)?：#)"),
     ("hero", r"(?:Wakes up \(Keeper\)|醒来（守秘人）) · #"),
     ("roll", r"#(?=\d+ · (?:CON|体质|Improvement check|成长检定)\b)"),
     ("campaign", r"(?:\*\* created \(#|已创建 \*\*[^\n]+?\*\*（#|campaign:)"),

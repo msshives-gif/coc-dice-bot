@@ -13,6 +13,7 @@ import sqlite3
 from typing import Callable, Optional
 
 from engine.storage.one_tx import one_tx
+from engine.table import results
 from cocbot.event_kinds import CONCEALED_ROLL as CONCEALED, CONCEALED_POST as POSTED
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
@@ -64,7 +65,14 @@ def concealed_campaign(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
     return None if r is None else int(r[0])
 
 
-def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int, record: bool = True) -> Roll:
+def was_posted(conn, campaign_id, roll_id) -> bool:
+    """Post it leaves the original roll private. Only a successful send has this campaign receipt."""
+    return conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=? AND campaign_id=?",
+                        (POSTED, roll_id, campaign_id)).fetchone() is not None
+
+
+def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int, record: bool = True, *,
+                   address: tuple[str, str] | None = None, parent: str | int | None = None) -> Roll:
     """"Post it": a Keeper or assistant of its campaign makes a concealed check public, once. Logs ``concealed_post``;
     a second press is refused (InvalidState) and writes nothing. ``record=False``: the same refusals, nothing written
     (asked before the post is sent; the post is recorded only once it went out)."""
@@ -74,14 +82,15 @@ def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int, rec
             raise NotFound(Msg("roll_not_found"))
         svc = CampaignService(conn)
         svc.require_keeper(actor_id, campaign_id)
-        if conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?",
-                        (POSTED, int(roll_id))).fetchone() is not None:
+        if was_posted(conn, campaign_id, roll_id):
             raise InvalidState(Msg("ks_already_posted"))
         roll = RollService(conn)._get(roll_id)
         if not record:
             return roll  # type: ignore[return-value]
         svc._log(campaign_id, actor_id, POSTED, roll.investigator_id, "roll", None, f"#{roll.id}", ref_id=roll.id)
+        if address:
+            results.note_reveal(conn, roll.id, *address, parent=parent)
     return roll  # type: ignore[return-value]
 
 
-__all__ = ["CONCEALED", "POSTED", "concealed_campaign", "concealed_check", "post_concealed"]
+__all__ = ["CONCEALED", "POSTED", "concealed_campaign", "concealed_check", "post_concealed", "was_posted"]

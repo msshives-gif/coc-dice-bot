@@ -98,10 +98,16 @@ def readonly(uri, r):
 POST_COLUMNS = "about_kind about_id side destination part message_id private context"
 
 
-def addresses(db):
-    """One public first part per current roll side, in the channel where that test was made."""
+def addresses(db, *, reveals=None):
+    """Editable public posts in the test's channel. Collect explicit public copies separately."""
     found = {}
     for kind, number, side, channel, part, message, private, context in db.execute("SELECT * FROM posts"):
+        if kind == "reveal" and reveals is not None:
+            if side or part or private or number in reveals or not db.execute(
+                    "SELECT 1 FROM tests WHERE test_id=? AND visibility='concealed'", (number,)).fetchone():
+                raise ValueError(f"invalid reveal for {number}")
+            reveals[number] = channel, message
+            continue
         if kind == "test" and side == 0:
             test = number
         elif kind == "contest" and side in (1, 2):

@@ -13,7 +13,7 @@ from engine.text import limits
 from engine.text.i18n import localize, render
 from cocbot import combat as C
 from cocbot.campaigns import questions
-from cocbot.campaigns.concealed import concealed_campaign
+from cocbot.campaigns.concealed import concealed_campaign, was_posted
 from cocbot.campaigns.hits import dead
 from cocbot.campaigns.service import CampaignService
 from cocbot.pulp.psychic import AlreadyPaid, CLOSED, PASSED, PENDING, needs_amount, stored
@@ -138,6 +138,13 @@ def finished_damage(db_path, user, channel, *, roll=None, question=None):
     return None
 
 
+def _display_roll(conn, roll: Roll) -> Roll:
+    """Only the audience shown to the roller changes. Actions still use the original roll."""
+    if roll.private and roll.campaign_id and was_posted(conn, roll.campaign_id, roll.id):
+        return dataclasses.replace(roll, visibility="public")
+    return roll
+
+
 def recent(db_path: str, user_id: int, lang: str, channel=None) -> Display:
     with get_conn(db_path) as conn:
         svc = RollService(conn)
@@ -149,6 +156,7 @@ def recent(db_path: str, user_id: int, lang: str, channel=None) -> Display:
             if r.campaign_id and r.campaign_id not in names:
                 names[r.campaign_id] = campaign_name(conn, r) or "?"
         grades = {r.id: history_grade(conn, r, lang) for r in rolls}
+        rolls = [_display_roll(conn, r) for r in rolls]
     rolls = [dataclasses.replace(r, campaign_id=None, rules_version=None) if r.id in outside else r for r in rolls]
     lines = [recent_line(r, lang, names) + grades[r.id] for r in rolls] or [render("rolls_empty", lang)]
     while len("\n".join(lines)) > limits.DESCRIPTION and len(lines) > 1:
@@ -168,9 +176,10 @@ def detail(db_path: str, user_id: int, roll_id: int, lang: str, *, show_luck=Tru
         if outsider_line(conn, roll, "", lang) is not None:     # shown as the result shows it
             name, roll = None, dataclasses.replace(roll, rules_version=None)
         grade = history_grade(conn, roll, lang)
-        summary = recent_line(roll, lang, {roll.campaign_id: name} if name else None, time_style="f") + grade
         talents = roll_talent_field(chain_rows(conn, roll.id), roll, lang)
         side = opposed_earns(conn, roll)                                        # the comparison decides
+        roll = _display_roll(conn, roll)
+        summary = recent_line(roll, lang, {roll.campaign_id: name} if name else None, time_style="f") + grade
     fields = [(n, v or "—") for n, v in detail_fields(roll, events, status, lang, name, opposed_earns=side)]
     if talents:
         fields.append((render("rt_field", lang), talents))

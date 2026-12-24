@@ -127,6 +127,56 @@ class InsaneTalentRunsTests(rs.KeeperAdjustBase):
         self.arun(check(play.it(ALICE, rs.LOUNGE), "Dodge"))
         self.assertEqual(self.dice(), [1, 1, 1, 0, 1])
 
+    def post_keeper_dodge(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        play.feed(1, 1, 1)
+        check = play.it(rs.KEEPER, TABLE)
+        self.keeper_cmd("check", check, "Ada", "Dodge")
+        view = check.response.calls[0][2]["view"]
+        post = play.it(rs.KEEPER, TABLE)
+        post.followup.send = AsyncMock(return_value=SimpleNamespace(
+            id=5678, channel=SimpleNamespace(id=TABLE), flags=SimpleNamespace(ephemeral=False), edit=AsyncMock()))
+        post.edit_original_response = AsyncMock()
+        self.arun(view.post_button.callback(post))
+        return view.roll_id
+
+    def test_posted_dodge_supplies_the_public_link_for_the_same_fight(self):
+        from cocbot.campaigns.waiting import keeper_waiting
+        self.check("Dodge", 1, 1, 1, declare="insanely_hard_to_hit")
+        rid = self.post_keeper_dodge()
+        for viewer in (rs.KEEPER, rs.CAROL):
+            end, = keeper_waiting(self.reader, self.cid, keeper=viewer)
+            self.assertEqual((end.kind, end.roll_id, end.message_id), ("run.end", rid, "5678"))
+
+    def test_end_of_fight_follows_a_later_public_dodge_when_the_table_is_unlinked(self):
+        from types import SimpleNamespace
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.campaigns.waiting import keeper_waiting
+        from engine.discord.post_views import hold
+
+        def posted(check, channel, message):
+            msg = Message()
+            msg.id, msg.channel, msg.flags = message, SimpleNamespace(id=channel), SimpleNamespace(ephemeral=False)
+            hold(check.response.calls[0][2]["view"], msg)
+
+        with self.conn() as db:
+            CampaignService(db).link_channel(rs.KEEPER, self.cid, rs.LOUNGE, rs.GUILD)
+        posted(self.check("Dodge", 1, 1, 1, declare="insanely_hard_to_hit"), TABLE, 921)
+        self.post_keeper_dodge()
+        later = play.it(ALICE, rs.LOUNGE)
+        play.feed(1, 1, 1)
+        self.arun(self.bot.tree.get_command("check").callback(later, "Dodge"))
+        posted(later, rs.LOUNGE, 923)
+        first, = keeper_waiting(self.reader, self.cid, keeper=rs.KEEPER)
+        self.assertEqual(first.message_id, "921")
+        with self.conn() as db:
+            CampaignService(db).unlink_channel(rs.KEEPER, self.cid, TABLE)
+        for viewer in (rs.KEEPER, rs.CAROL):
+            end, = keeper_waiting(self.reader, self.cid, keeper=viewer)
+            self.assertEqual((end.kind, end.roll_id, end.channel_id, end.message_id),
+                             ("run.end", 3, str(rs.LOUNGE), "923"))
+
     def test_dodge_run_stays_in_its_campaign_and_fight(self):
         old = self.check("Dodge", 1, 1, 1, declare="insanely_hard_to_hit")
         play.feed(8, 8, 8)

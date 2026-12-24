@@ -13,18 +13,18 @@ from typing import Optional
 from types import SimpleNamespace
 
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
-from cocbot import event_kinds as ek
-from engine.discord.channels import destination, post_channels
+from engine.discord.channels import THREADS, destination, post_channels
 from engine.discord.post_views import hold
 from engine.discord import announcer, delivery, replies, sheet_open
 import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns.concealed import concealed_check, post_concealed, concealed_campaign
+from cocbot.campaigns.concealed import concealed_check, post_concealed, concealed_campaign, was_posted
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError
+from engine.storage.channel_links import thread_parent
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, localize, render
 from engine.table.console_text import mention
@@ -134,7 +134,7 @@ def recover_post(conn, db_path, user, channel, roll_id, name, lang):
         return None
     roll = RollService(conn)._get(roll_id)
     if (not roll or str(roll.user_id) != str(user) or str(roll.channel_id) != str(channel)
-            or conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=?", (ek.CONCEALED_POST, roll_id)).fetchone()):
+            or was_posted(conn, cid, roll_id)):
         return None
     try:
         CampaignService(conn).require_keeper(user, cid)
@@ -180,6 +180,7 @@ class PostConcealedView(announcer.View):
     async def _publish(self, interaction: discord.Interaction) -> None:
         """Send first; the reveal is recorded and the button removed only once the post went out. A post that
         fails records nothing, keeps the button and says so once."""
+        from engine.discord.roll_posts import public_address
         ctx = campaign_command_context(self.db_path, interaction)
         try:
             with get_conn(self.db_path) as conn:
@@ -218,8 +219,12 @@ class PostConcealedView(announcer.View):
         try:
             if channel is None:
                 sent = await interaction.followup.send(embed=embed, wait=True, **buttons)
+                if getattr(getattr(sent, "flags", None), "ephemeral", None) is not False:
+                    raise RuntimeError("Unconfirmed public followup")
             else:
                 sent = await channel.send(embed=embed, **buttons)
+                if getattr(getattr(sent, "flags", None), "ephemeral", None) is True:
+                    raise RuntimeError("Private result from a channel send")
                 delivery.shown(interaction)
         except Exception:                               # noqa: BLE001 - logged; the Keeper is told, and can retry
             log.info("campaign %s: concealed check not posted", self.campaign_id, exc_info=True)
@@ -228,9 +233,15 @@ class PostConcealedView(announcer.View):
             except Exception:                           # noqa: BLE001
                 log.warning("campaign %s: could not tell the Keeper either", self.campaign_id)
             return
+        dest = here if channel is None else getattr(channel, "id", None)
+        address = public_address(dest, sent)
+        parent = thread_parent(dest)
+        target = channel if channel is not None else getattr(interaction, "channel", None)
+        if getattr(target, "type", None) in THREADS:
+            parent = getattr(target, "parent_id", None) or parent
         try:
             with get_conn(self.db_path) as conn:
-                post_concealed(conn, interaction.user.id, self.roll_id)
+                post_concealed(conn, interaction.user.id, self.roll_id, address=address, parent=parent)
         except CharacterError:                          # a press racing this one recorded it first
             log.info("campaign %s: concealed check %s already recorded as posted", self.campaign_id, self.roll_id)
         hold(buttons.get("view"), sent)
@@ -238,8 +249,14 @@ class PostConcealedView(announcer.View):
         try:
             async with replies.host_lock(interaction):
                 message = getattr(interaction, "message", None)
-                await interaction.edit_original_response(content=render("ks_posted_done", ctx.lang), view=None,
-                                                         **_posted_card(message, roll, self.lang))
+                if self.publication_only and getattr(message, "embeds", None):
+                    from cocbot.rolls import history
+                    from engine.discord.rolls import history_embed
+                    page = history.detail(self.db_path, interaction.user.id, roll.id, self.lang)
+                    card = {"embed": history_embed(page, self.lang)}
+                else:
+                    card = _posted_card(message, roll, self.lang)
+                await interaction.edit_original_response(content=render("ks_posted_done", ctx.lang), view=None, **card)
                 hold(None, message)
         except (discord.HTTPException, OSError):                   # posted: say that, not a failure; the card stays as it was
             log.warning("campaign %s: could not update the Keeper's concealed check", self.campaign_id)

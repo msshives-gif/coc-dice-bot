@@ -36,6 +36,19 @@ async def invisible(g):
     await g.cmd("keeper panel", who=g.r.A)
 
 
+async def reveal(g):
+    """Only the roller sees the reminder until the check is posted."""
+    check = await g.keep("check", g.name[g.r.P], "SAN", feed=g.r.dice(95))
+    for posted in (False, True):
+        if posted:
+            await g.press(check, "post_button", g.r.K)
+            await g.restart()
+        for viewer in (g.r.K, g.r.A):
+            roster = await g.cmd("keeper panel", who=viewer)
+            await g.press(roster, "pick", viewer, g.iid[g.r.P])
+        await g.cmd("rolls", who=g.r.K)
+
+
 async def reissued(g):
     """Reissue a treatment decision in another linked channel and settle it after a restart."""
     from cases import pending_answers
@@ -63,4 +76,6 @@ async def reissued(g):
 def register(add):
     add("seven", seven)
     add("invisible", invisible)
+    add("reveal", reveal)
+    add("reveal.zh", reveal, zh=True)
     add("reissued", reissued, std=True)

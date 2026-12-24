@@ -107,6 +107,25 @@ def recent(tx: Reader, user: object, channel: object, *, per_channel: bool) -> l
     return [number for number, in rows]
 
 
+def note_reveal(tx, test: int, channel: str, message: str, *, parent: str | int | None = None) -> None:
+    """Save a link to a public copy with the game's reveal receipt. Never an edit target."""
+    context = json.dumps({"thread_parent": str(parent)}) if parent is not None else None
+    tx.execute("""
+        INSERT INTO posts(about_kind, about_id, side, destination, part, message_id, private, context)
+        SELECT 'reveal', test_id, 0, ?, 0, ?, 0, ? FROM tests WHERE test_id=? AND visibility='concealed'
+    """, (channel, message, context, test))
+
+
+def reveal_address(tx: Reader, test: int) -> tuple[str, str, str | None] | None:
+    """Read the destination of the explicit reveal separately from the original roll."""
+    row = tx.execute("""
+        SELECT destination, message_id, json_extract(context, '$.thread_parent')
+        FROM posts WHERE about_kind='reveal' AND about_id=?
+        AND side=0 AND part=0 AND private=0
+    """, (test,)).fetchone()
+    return (row[0], row[1], row[2]) if row else None
+
+
 def _address(tx, test, channel, part):
     return tx.execute("""
         SELECT coalesce(p.message_id, CASE WHEN ?=0 THEN

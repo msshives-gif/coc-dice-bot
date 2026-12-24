@@ -154,10 +154,14 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   unique and must differ. Only an answered contest has a second test. A post
   reference identifies a message in that channel and requires its side to exist.
 - Migration 017 copies the three old message columns into `posts` and leaves them in place.
-  `about_kind` and `about_id` name a `test` (side 0) or `contest` (side 1 or 2).
+  `about_kind` and `about_id` name a `test` (side 0), a `contest` (side 1 or 2), or a
+  `reveal` (the concealed test's ID, side 0). A reveal is a link to the public copy only.
+  It never supplies an edit target or changes the original test's visibility.
   `destination` is the channel ID, `part` starts at zero, and `message_id` preserves the original
   text. Only a public send is recorded (`private` is zero). A private fallback has no row.
-  The optional `context` holds the game's attribution for a redraw. In the first game this can
+  For a `reveal` in a thread, `context.thread_parent` holds the destination's parent channel ID
+  as text when known. Older reveals have no context. For editable posts the optional `context`
+  holds the game's attribution for a redraw. In the first game this can
   include the display name, the Keeper's ID and the key for the delegation line. Older rows have none.
 - `test_versions` has `test_id`, `version`, `request`, `kind` (`reading` or `adjust`),
   `record`, `source`, `rereads`, `throws`, `chosen`, `price`, `paid_by`, `created_at`. The latest

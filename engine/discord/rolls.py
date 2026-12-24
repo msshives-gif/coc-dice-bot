@@ -59,6 +59,14 @@ def register_history(bot, description, option, *, project=None):
         return await history(interaction, roll, bot=bot, project=project)
 
 
+def history_embed(display, lang):
+    """Draw the game's history page on first display and after an action on that page."""
+    embed = cards.draw(display, lang)
+    if not display.footer:
+        embed.remove_footer()
+    return embed
+
+
 async def history(it, number=None, *, bot=None, project=None):
     """Use the game's one projection. Never fall back to another viewer's result."""
     path = (bot or it.client).db_path
@@ -72,9 +80,7 @@ async def history(it, number=None, *, bot=None, project=None):
             return await replies.reply_error(it, error, path)
         if display is None:
             return await replies.private(it, line, view)
-        embed = cards.draw(display, lang)
-        if not display.footer:
-            embed.remove_footer()
+        embed = history_embed(display, lang)
         fields = {"view": view} if view is not None else {}
         if line is not None:
             fields["content"] = line

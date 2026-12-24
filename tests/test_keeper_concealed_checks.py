@@ -4,6 +4,7 @@ Psychology is set to 60, so 10 is an Extreme success.
 """
 import unittest
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from engine.rolling import dice
 from tests.fakes import HAVE_DISCORD, check_controls
@@ -115,7 +116,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         from apps.discord_bot.posts.questions import Decision, posted
         from cocbot.campaigns import waiting
         from cocbot.campaigns.service import CampaignService
-        self.concealed()
+        view = self.concealed()[2]["view"]
         cid = self.camp.id
         with self.conn() as db:
             svc = CampaignService(db)
@@ -134,10 +135,155 @@ class KeeperConcealedChecksTests(unittest.TestCase):
             self.assertTrue(own.concealed)
             self.assertFalse(waiting.keeper_waiting(db, cid, keeper=BOB))
             self.assertFalse(waiting.keeper_waiting(db, other, keeper=KEEPER))
+        self.press(view)
+        with self.conn() as db:
+            for viewer in (KEEPER, BOB):
+                public, = waiting.keeper_waiting(db, cid, keeper=viewer)
+                self.assertFalse(public.concealed)
+                self.assertEqual((public.channel_id, public.message_id, public.roll_id),
+                                 (str(LOUNGE), str(10004 + cid), None))
+                self.assertFalse(waiting.keeper_waiting(db, other, keeper=viewer))
 
-    def press(self, view, channel=TABLE, embeds=()):
+    def test_post_it_changes_who_sees_a_failed_san_reminder(self):
+        from apps.discord_bot.keeper.keeper_views import render_detail
+        from apps.discord_bot.keeper.roster_views import render_roster
+        from apps.discord_bot.posts.panels import Ctx
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.rolls import history
+        from engine.table import results
+        from engine.text.i18n import render
+        with self.conn() as db:
+            CampaignService(db).set_assistant(KEEPER, self.camp.id, BOB, True)
+        d100(95)
+        check = self.keeper("check", KEEPER, "Ada", "SAN")[2]
+        rid = check["view"].roll_id
+
+        def verify(posted, linked=False):
+            for lang in ("en", "zh"):
+                private = render("rolls_private", lang)
+                detail = history.detail(self.db, KEEPER, rid, lang)
+                for page in (history.recent(self.db, KEEPER, lang), detail):
+                    self.assertEqual(private in page.lines[0], not posted)
+                self.assertIn(render("rolls_public", lang) if posted else private, detail.fields[1][1])
+                for viewer in (KEEPER, BOB):
+                    ctx = Ctx(self.db, viewer, GUILD, lang, TABLE)
+                    card = render_detail(ctx, self.camp.id, self.ada_id)[0]
+                    visible = posted or viewer == KEEPER
+                    line = render("ev_concealed_roll", lang, new=f"#{rid}")
+                    self.assertEqual(line in " ".join(f.value for f in card.fields), visible)
+                    for panel in (render_roster(ctx, self.camp.id)[0], card):
+                        text = panel.description
+                        self.assertEqual(render("wl_involuntary", lang) in text, visible)
+                        self.assertEqual(render("wl_own_roll", lang) in text, visible and not posted)
+                        self.assertEqual(f"<#{TABLE}> · #{rid}" in text, visible)
+                        if linked:
+                            self.assertIn(f"https://discord.com/channels/{GUILD}/{TABLE}/901", text)
+                        else:
+                            self.assertNotIn("https:", text)
+
+        verify(False)
+        sent = SimpleNamespace(id=901, channel_id=TABLE, flags=SimpleNamespace(ephemeral=True))
+        self.press(check["view"], sent=sent)
+        verify(False)
+        sent.flags.ephemeral = False
+        self.press(check["view"], embeds=[check["embed"]], sent=sent)
+        verify(True, linked=True)
+        with self.conn() as db:
+            self.assertIsNone(results.post_id(db, rid, str(TABLE)))
+            svc = CampaignService(db)
+            svc.link_channel(KEEPER, self.camp.id, LOUNGE, GUILD)
+            svc.unlink_channel(KEEPER, self.camp.id, TABLE)
+        verify(True)
+
+    def test_hidden_checks_leave_five_visible_changes_on_the_card(self):
+        from apps.discord_bot.keeper.keeper_views import render_detail
+        from apps.discord_bot.posts.panels import Ctx
+        from cocbot.campaigns.service import CampaignService
+        from engine.text.i18n import render
+        with self.conn() as db:
+            CampaignService(db).set_assistant(KEEPER, self.camp.id, BOB, True)
+        d100(35, 20)
+        older = self.keeper("check", BOB, "Ada", "Psychology")[2]["view"]
+        own = self.keeper("check", BOB, "Ada", "Psychology")[2]["view"]
+        d100(95)
+        public = self.keeper("check", KEEPER, "Ada", "SAN")[2]["view"]
+        self.press(public, sent=SimpleNamespace(id=901, channel_id=TABLE, flags=SimpleNamespace(ephemeral=False)))
+        hidden = [self.concealed()[2]["view"].roll_id for _ in range(5)]
+
+        def recent(viewer):
+            card = render_detail(Ctx(self.db, viewer, GUILD, "en", TABLE), self.camp.id, self.ada_id)[0]
+            return next(f.value for f in card.fields if f.name == render("kp_recent", "en"))
+
+        assistant = recent(BOB)
+        self.assertIn(f"#{own.roll_id} Psychology 60", assistant)
+        self.assertIn(f"#{public.roll_id} SAN 45", assistant)
+        self.assertIn(f"#{older.roll_id} Psychology 60", assistant)
+        self.assertEqual(len(assistant.splitlines()), 5)
+        keeper = recent(KEEPER)
+        for rid in hidden:
+            self.assertNotIn(f"#{rid} Psychology", assistant)
+            self.assertIn(f"#{rid} Psychology", keeper)
+        self.assertNotIn(f"#{public.roll_id} SAN", keeper)
+
+    def test_reveal_in_another_thread_keeps_its_link_from_the_parent(self):
+        import discord
+        from apps.discord_bot.keeper.keeper_views import render_detail
+        from apps.discord_bot.keeper.roster_views import render_roster
+        from apps.discord_bot.posts.panels import Ctx
+        from cocbot.campaigns.service import CampaignService
+        from engine.storage.channel_links import in_channel
+        scene = SimpleNamespace(id=710000000000000001, parent_id=LOUNGE, type=discord.ChannelType.public_thread)
+        scene.send = AsyncMock(return_value=SimpleNamespace(id=940, channel=scene, flags=SimpleNamespace(ephemeral=False)))
+        cid = self.camp.id
+        with self.conn() as db:
+            svc = CampaignService(db)
+            svc.set_assistant(KEEPER, cid, BOB, True)
+            svc.unlink_channel(KEEPER, cid, TABLE)  # Start in an unlinked prep channel.
+            svc.link_channel(KEEPER, cid, scene.id, GUILD)
+            svc.link_channel(KEEPER, cid, LOUNGE, GUILD)
+        d100(95)
+        view = self.keeper("check", KEEPER, "Ada", "SAN", campaign=str(cid))[2]["view"]
+        self.press(view, remote=scene)
+        with self.conn() as db:
+            CampaignService(db).unlink_channel(KEEPER, cid, scene.id)
+        url = f"https://discord.com/channels/{GUILD}/{scene.id}/940"
+        for channel, parent in ((LOUNGE, None), (scene.id, LOUNGE)):
+            with in_channel(channel, parent):
+                ctx = Ctx(self.db, BOB, GUILD, "en", channel)
+                self.assertIn(url, render_roster(ctx, cid)[0].description)
+                self.assertIn(url, render_detail(ctx, cid, self.ada_id)[0].description)
+        with self.conn() as db:
+            other = db.execute("SELECT campaign_id FROM campaigns WHERE name='Other'").fetchone()[0]
+            CampaignService(db).link_channel(BOB, other, scene.id, GUILD)
+        ctx = Ctx(self.db, BOB, GUILD, "en", LOUNGE)
+        self.assertNotIn(url, render_roster(ctx, cid)[0].description)
+
+    def test_ephemeral_replies_on_either_path_leave_post_it_available(self):
+        from cocbot.campaigns.concealed import was_posted
+        from cocbot.campaigns.service import CampaignService
+        view = self.concealed()[2]["view"]
+        private = SimpleNamespace(id=930, flags=SimpleNamespace(ephemeral=True))
+        remote = SimpleNamespace(id=LOUNGE, send=AsyncMock(return_value=private))
+        self.press(view, sent=private)
+        with self.conn() as db:
+            self.assertFalse(was_posted(db, self.camp.id, view.roll_id))
+            self.assertFalse(view.is_finished())
+            svc = CampaignService(db)
+            svc.link_channel(KEEPER, self.camp.id, LOUNGE, GUILD)
+            svc.unlink_channel(KEEPER, self.camp.id, TABLE)
+        self.press(view, remote=remote)
+        remote.send.assert_awaited_once()
+        with self.conn() as db:
+            self.assertFalse(was_posted(db, self.camp.id, view.roll_id))
+        self.assertFalse(view.is_finished())
+
+    def press(self, view, channel=TABLE, embeds=(), sent=None, remote=None):
         """Post it; the Keeper's private message as edited after the post, if it was."""
         press = it(KEEPER, channel)
+        if remote is not None:
+            press.client = SimpleNamespace(db_path=self.db, get_channel={remote.id: remote}.get)
+        if sent is not None:
+            press.followup.send = AsyncMock(return_value=sent)
         press.message = SimpleNamespace(embeds=list(embeds))
         press.edited = []
 

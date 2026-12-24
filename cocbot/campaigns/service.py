@@ -67,16 +67,24 @@ class CampaignService(CampaignChanges):
                 limit: int = 15, offset: int = 0, *, recent=False) -> List[Event]:
         """Newest first; ``offset``: how many newer lines to skip (the History screen's pages)."""
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
-        return self._history(campaign_id, investigator_id, limit, offset, recent=recent)
+        return self._history(campaign_id, investigator_id, limit, offset, recent_for=actor_id if recent else None)
 
-    def _history(self, campaign_id, investigator_id=None, limit=15, offset=0, *, recent=False):
+    def _history(self, campaign_id, investigator_id=None, limit=15, offset=0, *, recent_for=None):
         """Internal data for Keeper History and the operator's local bug reports only."""
-        sql = ("SELECT event_id FROM campaign_events e WHERE campaign_id=?"
-               + (" AND investigator_id=?" if investigator_id is not None else "")
-               + (f" AND NOT ({RECEIPT_ONLY})" if recent else "")
-               + " ORDER BY event_id DESC LIMIT ? OFFSET ?")
-        args = (int(campaign_id),) + ((int(investigator_id),) if investigator_id is not None else ()) + (
-            int(limit), max(0, int(offset)))
+        sql = "SELECT event_id FROM campaign_events e WHERE campaign_id=?"
+        args = [int(campaign_id)]
+        if investigator_id is not None:
+            sql += " AND investigator_id=?"
+            args.append(int(investigator_id))
+        if recent_for is not None:
+            # Only the card filters by reader. Hidden checks must not consume a place on it.
+            sql += f""" AND NOT ({RECEIPT_ONLY})
+                AND (e.kind!=? OR e.actor_user_id=? OR EXISTS (
+                    SELECT 1 FROM campaign_events p WHERE p.campaign_id=e.campaign_id
+                    AND p.kind=? AND p.ref_id=e.ref_id))"""
+            args.extend((ek.CONCEALED_ROLL, str(recent_for), ek.CONCEALED_POST))
+        sql += " ORDER BY event_id DESC LIMIT ? OFFSET ?"
+        args.extend((int(limit), max(0, int(offset))))
         return [self._event(campaign_id, r[0]) for r in self.conn.execute(sql, args)]  # type: ignore[misc]
     last_withdrawn = None       # what the last revert of a SAN change did to the insanities (sanity_revert.Settled)
     last_hardened_withdrawn = False
