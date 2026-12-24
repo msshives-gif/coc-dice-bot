@@ -111,7 +111,6 @@ OLD_STEMS = {
     "insane_talent_draw": ("insane_talent_views",),
     "judged_undo": ("undone",),
     "magic_point_shortfall": ("magic_views",),
-    "opposed_recovery": ("opposed_views",),
     "party_prompts": ("party_views",),
     "play_control_recovery": ("screen_recovery",),
     "psychic_costs": ("pulp_psychic",),

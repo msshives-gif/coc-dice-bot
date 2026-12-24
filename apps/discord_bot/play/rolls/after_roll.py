@@ -184,6 +184,12 @@ async def after_augment(db_path: str, interaction: discord.Interaction, roll, la
         kw = {"allowed_mentions": discord.AllowedMentions.none()}
         if view is not None:
             kw["view"] = view
+        if getattr(roll, "opposed_of", None):
+            from engine.discord import contests
+            contests.check_destination(db_path, interaction.channel_id)
         hold(view, await interaction.followup.send("\n".join(lines)[:2000], wait=True, **kw))
     except Exception:                                   # noqa: BLE001 - the roll and the loss stand
         log.warning("Could not post an augmented use's Sanity (roll %s)", getattr(roll, "id", None), exc_info=True)
+        if getattr(roll, "opposed_of", None):
+            from engine.discord import replies
+            await replies.delivery_problem(interaction, roll.id, partial=True, path=db_path)

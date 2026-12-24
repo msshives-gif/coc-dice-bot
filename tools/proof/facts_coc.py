@@ -390,7 +390,11 @@ class Reader:
                 (parent, actor, request)).fetchone()
             if not event or saved["events"] != [event[0]] or not isinstance(saved.pop("throws"), list):
                 raise ValueError("missing roll payment")
-            saved["events"] = []
+            contests = [row[0] for row in self.db.execute(
+                "SELECT contest_id FROM tests WHERE test_id=? AND contest_id IS NOT NULL", (parent,))]
+            if saved["contests"] != contests:
+                raise ValueError("wrong contest in payment receipt")
+            saved["contests"], saved["events"] = [], []
             tests.insert(0, parent)
         elif tests or not self.db.execute("SELECT 1 FROM investigator_ticks WHERE roll_id=? AND investigator_id=?",
                                           (parent, hero)).fetchone():

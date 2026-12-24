@@ -61,7 +61,7 @@ async def settled_reply(interaction: discord.Interaction, db_path: str, roll_id:
         return
     with get_conn(db_path) as conn:
         roll = RollService(conn)._get(int(roll_id))
-    view = roll_view(db_path, roll, display_name, lang) if roll is not None else None
+    view = roll_view(db_path, roll, display_name, lang) if roll is not None and not roll.opposed_of else None
     await replies.private(interaction, settled, view)
 
 
@@ -95,17 +95,30 @@ async def open_menu(host, it, children):
         status = RollService(tx).luck_status(it.user.id, host.roll.id)
         roll = status.roll
         prompt = luck_prompt(status, lang, campaign_name(tx, roll))
-        if damage_choices(tx, roll):
+        if not roll.opposed_of and damage_choices(tx, roll):
             prompt += "\n" + render("cb_luck_before_damage", lang)
     source = getattr(it, "message", None)
     private_source = replies.on_private_control(it)
     if roll.private and not private_source:
         return await replies.refuse(it, "gone", host.path)
-    detail = private_source and not roll.private
-    menu = LuckMenu(host.path, status, parent.display_name, lang, children, parent.extra_lines,
-                    message=None if detail else public_post(roll, source), detail=detail)
+    if roll.opposed_of:
+        from apps.discord_bot.play.rolls.comparisons import after_luck, current_control
+        with get_conn(host.path) as tx:
+            first = RollService(tx)._get(roll.opposed_of)
+            current = current_control(tx, first, source)
+        if not current:
+            return await replies.private(it, render("opposed_closed", lang))
+        original = parent.original if parent.recovery else public_post(roll, source)
+        menu = LuckMenu(host.path, status, it.user.display_name, lang, children, (),
+                        message=original if not roll.opposed_by and roll.id == roll.opposed_of else None)
+        menu.after = after_luck(parent, original, recovered=parent.recovery,
+                                invitation=roll.id == roll.opposed_of and not roll.opposed_by)
+    else:
+        detail = private_source and not roll.private
+        menu = LuckMenu(host.path, status, parent.display_name, lang, children, parent.extra_lines,
+                        message=None if detail else public_post(roll, source), detail=detail)
     embed = discord.Embed(description=limits.fit(prompt, limits.DESCRIPTION), color=discord.Color.green())
-    if private_source:
+    if private_source and not roll.opposed_of:
         async with delivery.card_edit(it, host.path, roll.channel_id) as edit:
             await edit(content=None, embed=embed, view=menu)
     else:
@@ -128,9 +141,15 @@ class LuckMenu(QuestionView):
             self, children, About("test", self.roll_id), lang, lambda b: action_groups.PREFIX + "p:" + b.encode(),
             self._press)
         self.options = dict(zip((offers.PRICES[o.key] for o in children), self.option_buttons))
+        if self.roll.opposed_of:
+            # Bind the stored menu to a difficulty, even when the other side's version changes.
+            for key, item in self.options.items():
+                item.custom_id = "buy_" + key
         campaign = roll_campaign(self.roll)
         gate(self, path, lambda: (campaign, self.roll.investigator_id))
         self.cancel_button = discord.ui.Button(label=label("kp_btn_cancel", lang, limits.BUTTON_LABEL))
+        if self.roll.opposed_of:
+            self.cancel_button.custom_id = "cancel"
         self.cancel_button.callback = partial(cancel, self)
         self.add_item(self.cancel_button)
         self.ask(path, "luck", "opener", roll=self.roll_id, campaign=campaign, investigator=self.roll.investigator_id,
@@ -143,6 +162,19 @@ class LuckMenu(QuestionView):
         message = getattr(it, "message", None)
         if getattr(getattr(message, "flags", None), "ephemeral", None) is False:
             return await replies.refuse(it, "gone", self.db_path)
+        if self.roll.opposed_of:
+            # Only the other side may have changed. Keep the exact stored version, key and cost.
+            from engine.table.confirmation import OfferButton
+            button = OfferButton.decode(custom.split(":", 2)[2])
+            difficulty = offers.PRICES[button.key]
+            quotes = [cost for key, cost in self.question_data["options"] if key == difficulty]
+            with get_conn(self.db_path) as tx:
+                fresh = action_groups.choices(tx, self.roll_id, Viewer(str(it.user.id), self.roll.investigator_id),
+                                              "private", self.roll.channel_id).get(button.key)
+            if fresh and quotes == [-fresh.price[0]["luck"]]:
+                updated = OfferButton.shown(button.about, fresh)
+                if updated.version == button.version == self.question_data["version"] + 1:
+                    custom = action_groups.PREFIX + "p:" + updated.encode()
         pending = restoring("psychic.hit")
         original = pending["snapshot"]["data"]["request"] if pending else None
         await action_groups.press(it, custom, parent=self, request_id=original)
@@ -157,15 +189,32 @@ def restore(tx, path, q, lang, roll):
     children = action_groups.choices(tx, roll.id, Viewer(roll.user_id, roll.investigator_id), "private", roll.channel_id)
     prices = [children["luck_" + key] for key, cost in data["options"]
               if "luck_" + key in children and children["luck_" + key].price == ({"luck": -cost},)]
-    return LuckMenu(path, RollService(tx).luck_status(roll.user_id, roll.id), data["display"], lang,
+    menu = LuckMenu(path, RollService(tx).luck_status(roll.user_id, roll.id), data["display"], lang,
                     prices, data["extra"], detail=data.get("detail", False), existing=q)
+    if roll.opposed_of:
+        from apps.discord_bot.play.rolls.contest import Contest
+        from apps.discord_bot.play.rolls.comparisons import after_luck
+        first = RollService(tx)._get(roll.opposed_of)
+        if not first or first.private or roll.private:
+            return None
+        parent = Contest(path, first, f"<@{first.user_id}>", lang, recovery=True)
+        menu.after = after_luck(parent, None, recovered=True)
+    elif on_a_post(tx, roll):
+        from apps.discord_bot.play.combat.combat_luck_views import recover_set_luck, set_after
+        picker = recover_set_luck(tx, path, q["user_id"], q["channel_id"], lang, roll.id)
+        if not picker:
+            return None
+        menu.after = set_after(picker)
+    return menu
 
 
 async def refused(host, it, result):
     receipt = None
     with get_conn(host.path) as tx:
         status = RollService(tx).luck_status(it.user.id, host.roll.id)
-        reason = status.reason or ("fx15l_luck_from_post" if on_a_post(tx, status.roll) else None)
+        reason = status.reason
+        if not reason and host.shown.key not in offers.PRICES and on_a_post(tx, status.roll):
+            reason = "fx15l_luck_from_post"
         if host.shown.key in offers.PRICES and result.status == "replayed" and tx.execute(
                 "SELECT 1 FROM roll_events WHERE roll_id=? AND request_id=? AND actor_user_id=?",
                 (host.roll.id, str(it.id), str(it.user.id))).fetchone():
@@ -194,7 +243,7 @@ async def refused(host, it, result):
                                        replies.error_text(error, host.lang, host.path))
     fallback = ("⚠️ " + render(reason, host.lang) if reason else
                 render(refusals.runner_key(result.why, roll=True), host.lang))
-    await settled_reply(it, host.path, host.roll.id, host.lang, host.parent.display_name, fallback)
+    await settled_reply(it, host.path, host.roll.id, host.lang, getattr(host.parent, "display_name", None), fallback)
 
 
 async def answer(host, it, submit):
@@ -203,6 +252,9 @@ async def answer(host, it, submit):
     resumed = restoring("psychic.hit") is not None
 
     def write(tx, reduce):
+        if host.roll.opposed_of:
+            from apps.discord_bot.play.rolls.comparisons import guard
+            guard(tx, host.roll)
         typed = offers.RollAnswer(options={"resist": getattr(reduce, "resistance", None)},
                                   lang=menu.lang, caller=host.lang, guild=it.guild_id, reduce=reduce)
         try:
@@ -217,7 +269,8 @@ async def answer(host, it, submit):
     async def post(interaction, result, note, *, private_roll=None):
         return await action_groups.deliver(interaction, result, host.path, host.shown.about,
             lambda out: [partial(show, menu, interaction, out.detail, note, difficulty,
-                                 source=None if resumed else it, resumed=resumed, private_roll=private_roll)])
+                                 source=None if resumed else it, resumed=resumed, private_roll=private_roll)],
+            stage="luck_update" if host.roll.opposed_of else "send")
 
     try:
         await with_cost(host.path, it, menu.lang, host.roll.id, write, post, retry=True,
@@ -327,15 +380,7 @@ async def show(self, interaction, written, note, difficulty, *, source=None, res
     from apps.discord_bot.play.sanity.sanity_day_views import post_int_after
     await post_int_after(interaction, self.db_path, int_now, r, self.lang)
     if self.after is not None:
-        partial = getattr(getattr(interaction, "channel", None), "get_partial_message", None)
-        if self.starter_id and partial and not r.opposed_by:
-            from apps.discord_bot.play.combat.combat_luck_views import recovered_after
-            with get_conn(self.db_path) as conn:
-                after = recovered_after(RollService(conn), self.db_path, r, self.lang,
-                                        partial(int(self.starter_id)))
-        else:
-            after = self.after
-        await after(interaction, r, follow)
+        await self.after(interaction, r, follow)
         return
     if not private:
         await update_public(self, interaction, r, rec)

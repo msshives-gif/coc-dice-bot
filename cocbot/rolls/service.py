@@ -267,7 +267,7 @@ def may_change(roll, how):
 
 
 def read_result(tx, item, now, sides):
-    from engine.table.records import Test, Result, Comparison
+    from engine.table.records import Test, Result, Verdict
     svc = RollService(tx)
     if isinstance(item, Test):
         verdict = outcome(svc._get(item.id))
@@ -277,8 +277,10 @@ def read_result(tx, item, now, sides):
     winner = None
     if result and result.winner:
         winner = "first" if result.winner.id == item.first else "second"
-    return Comparison(item.id, item.state, item.version, item.until, sides, (), winner,
-                      result.by if result else None, None)
+    by = result.by if result else None
+    if by == "impasse":
+        winner, by = "gm", "tie"
+    return Verdict(item.id, item.state, item.version, item.until, sides, (), winner, by, None, result)
 
 
 def _new(batch, values, *, parent=None, replaces=None, concealed=False, typed_number=None):
@@ -558,7 +560,7 @@ class RollService:
         if expected_version is not None and roll.state_version != int(expected_version):
             raise InvalidState(Msg("roll_changed"))
         change = Change(self, "luck")
-        why = batch.allow(roll, change)
+        why = batch.allow(roll, change, single_revision=roll.opposed_of is not None)
         if why is not None:
             raise InvalidState(why)
         status = change.status

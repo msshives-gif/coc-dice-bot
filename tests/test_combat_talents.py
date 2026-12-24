@@ -34,6 +34,31 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
         self.arun(button.callback(i))
         return i
 
+    def test_tie_luck_retires_the_comparison_even_without_a_tick(self):
+        from cocbot.characters.service import InvestigatorService
+        with self.conn() as c:
+            InvestigatorService(c).set_skill(ERIN, self.erin_id, "Brawl", 60)
+            for iid in (self.ada_id, self.erin_id):
+                c.execute("INSERT INTO investigator_ticks(investigator_id, skill_key) VALUES (?, 'brawl')", (iid,))
+            c.commit()
+        start = self.check("Brawl", 4, 0, opposed=True, weapon="Kitchen knife")
+        form = self.press(start.response.calls[0][2]["view"].against_button, ERIN).response.calls[0][1][0]
+        set_input(form.subject, "Brawl")
+        asked = play.it(ERIN, TABLE)
+        self.arun(form.on_submit(asked))
+        pick = asked.response.calls[0][2]["view"]
+        pick.select._values = ["unarmed"]
+        play.feed(5, 0)
+        answer = play.it(ERIN, TABLE)
+        self.arun(pick.select.callback(answer))
+        old, tie = [kw["view"] for _, kw in answer.followup.calls if kw.get("view")]
+        swap = old.swap_button
+        self.press(tie.luck_button, ERIN)
+        self.assertTrue(old.is_finished())
+        late = self.press(swap, KEEPER)
+        self.assertTrue(late.response.calls[0][2]["ephemeral"])
+        self.assertFalse(late.followup.calls)
+
     def test_an_outsiders_roll_in_a_campaign_channel_acts_as_a_personal_roll(self):
         # Bob is not in Masks; his Brawl 11 (base 25: Hard) offers unarmed damage, and the button rolls it
         # (1D3 [2] + DB 1D4 [2] = 4) instead of saying Bob "no longer plays" in Masks

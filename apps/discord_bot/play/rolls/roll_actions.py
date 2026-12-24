@@ -7,7 +7,7 @@ import logging
 import discord
 
 from engine.discord import announcer, delivery, replies, roll_posts
-from engine.discord.post_views import current_view, hold
+from engine.discord.post_views import JoinedView, current_view, hold
 
 from engine.errors import CharacterError
 from engine.text.i18n import Msg, render
@@ -94,8 +94,12 @@ async def remove_spent(view: discord.ui.View, path, number, interaction, button,
             async with delivery.edit_lock(path, interaction.channel_id, getattr(message, "id", None)):
                 if not current_view(view, message):
                     return
-                view.remove_item(button)
-                await message.edit(view=view if view.children else None)
+                if isinstance(view, JoinedView):
+                    with view.without(button):
+                        await message.edit(view=view if view.children else None)
+                else:
+                    view.remove_item(button)
+                    await message.edit(view=view if view.children else None)
                 delivery.shown(interaction)
                 hold(view if view.children else None, message)
         except Exception:

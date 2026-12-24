@@ -230,17 +230,20 @@ async def _answer(it, button, place, *, number=None, confirm=None, character=Non
                       replacing=replacing)
 
 
-async def answerer(it, button):
+async def answerer(it, button, *, path=None):
     """Who may press a contest's answer, checked before anything is read or opened, in words that name who can act:
     False when refused (the refusal is sent), else the sheet an answer for the named sheet is written on (None for
     a contest open to others, a named person, or the starter settling it as unanswered)."""
-    with get_conn(it.client.db_path) as tx:
+    with get_conn(path or it.client.db_path) as tx:
         match = results.contest(tx, button.about.id, int(time.time()))
         if match is None or match.channel != str(it.channel_id):
             return None  # the runner says which
         rule, people, sheet = results.answerer(tx, match)
         if rule == audience.OTHERS:
-            return None
+            if path is None:
+                return None  # The journal form inspects the button through the runner before opening.
+            about = audience.About(channel=match.channel, actor=match.starter)
+            return None if await replies.admit(it, rule, about, path, channel=True) else False
         if button.key == results.UNANSWERED:  # the starter's: refused by the starter's sheet's name
             found = tx.execute("SELECT c.character_id FROM tests t JOIN characters c ON c.character_id=t.character_id"
                                " WHERE t.test_id=?", (match.first,)).fetchone()

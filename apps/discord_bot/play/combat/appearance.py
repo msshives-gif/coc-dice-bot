@@ -4,8 +4,7 @@ from functools import partial
 
 import discord
 
-from engine.discord.post_views import hold
-from engine.discord import replies
+from engine.discord import announcer, contests, delivery, replies
 from cocbot.rolls.check_run import args_pick, verify_request
 from engine.storage.connection import get_conn
 from engine.text.i18n import render
@@ -13,7 +12,7 @@ from engine.storage.one_tx import one_tx
 from cocbot.pulp.roll_talents import KeeperPicks
 from cocbot.rolls.service import RollService
 from cocbot.campaigns.questions import revise
-from cocbot.rolls.opposed import answer, start
+from cocbot.rolls.opposed import answer, opposed_check_plan, start
 from cocbot.combat_sets import auto_fire_roll, shots_roll
 
 
@@ -31,8 +30,6 @@ async def ask_appearance(db_path, interaction, args, lang, pending: KeeperPicks,
 
 def resume_appearance(modal, view, interaction, declare):
     """Return the post to send once the transaction commits and the question closes."""
-    from apps.discord_bot.play.rolls.opposed_views import opposed_check_plan
-    from apps.discord_bot.play.rolls.keeper_pick_views import post_request_roll
     db, lang, uid = view.db_path, view.lang, interaction.user.id
     guild, channel = view.guild_id, view.channel_id
     args = replace(view.args, declare=declare)
@@ -43,22 +40,42 @@ def resume_appearance(modal, view, interaction, declare):
             roll = auto_fire_roll if args.bullets else shots_roll
             dmg, plan, new = roll(tx, uid, guild, channel, args, lang, view.request_id, keeper_picked=bool(declare))
             return _post_set(db, interaction, dmg, plan, new, lang)
+        announcer.guard_link(tx, channel)
         options = dict(guild_id=guild, channel_id=channel, bonus_penalty=args.bonus_penalty,
                        pick=args_pick(tx, plan, args, lang), declare=declare, keeper_picked=bool(declare))
         if modal is None:
             first = start(RollService(tx), plan, uid, talents=args.talents, **options)
-            return _post_start(db, interaction, first, lang)
+            return replies.committed(interaction, _post_start(db, interaction, first, lang), number=first.id, path=db)
         out = answer(RollService(tx), modal.parent.roll_id, uid, lambda _: plan, **options)
         if out.already:
-            return interaction.edit_original_response(content=render("po_already", lang), view=None)
-        return modal.post_answer(interaction, args, out, partial(post_request_roll, interaction, lang))
+            return _answered(db, interaction, out, lang)
+        return modal.post_answer(interaction, args, out, partial(_post_side, db, interaction, lang))
+
+
+async def _answered(db, interaction, out, lang):
+    try:
+        async with delivery.card_edit(interaction, db, interaction.channel_id) as edit:
+            await edit(content=render("nb_used", lang), view=None)
+    except (discord.HTTPException, OSError) as error:
+        delivery.refused(interaction, error)
+    await replies.private(interaction, render("jr_lookup_failed", lang, option="roll", id=out.second.id))
+
+
+async def _post_side(db, interaction, lang, content, view=None, **kw):
+    from apps.discord_bot.play.rolls.keeper_pick_views import post_request_roll
+    async with delivery.card_edit(interaction, db, interaction.channel_id):
+        contests.check_destination(db, interaction.channel_id)
+        return await post_request_roll(interaction, lang, content, view, **kw)
 
 
 async def _post_start(db, interaction, first, lang):
-    from apps.discord_bot.play.rolls.opposed_views import OpposedView
-    from apps.discord_bot.play.rolls.keeper_pick_views import post_request_roll
-    view = OpposedView(db, first, interaction.user.display_name, lang)
-    hold(view, await post_request_roll(interaction, lang, None, view, embed=view.embed(first, started=True)))
+    from apps.discord_bot.play.rolls.contest import Contest
+    view = Contest(db, first, interaction.user.display_name, lang)
+    from apps.discord_bot.play.rolls.roll_actions import sent_roll
+    sent = await _post_side(db, interaction, lang, None, view, embed=view.embed(first, started=True))
+    await sent_roll(interaction, db, first, view, sent)
+    contests.watch(interaction, view)
+    await announcer.deliver(db, it=interaction)
 
 
 async def _post_set(db, interaction, dmg, plan, new, lang):

@@ -50,8 +50,8 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   On a Luck spend the bot looks up the original message in that channel and redraws it.
   An inaccessible message gets a private pointer to `/rolls`. The hunt for an address
   never uses the private copy, including a concealed check or a fallback.
-- **Other process state.** `opposed_views._watch_deletion` installs the client's
-  `_opposed_posts` and deletion listeners on demand. Concealed publication locks (`sheet_and_check._posting`),
+- **Other process state.** `engine/discord/contests.py::watch` installs the client's
+  `_contest_posts` and deletion listeners on demand. Concealed publication locks (`sheet_and_check._posting`),
   recovery tasks (`dead_buttons._TASKS`) and timing counters (`response_watch._late_count` and `_next_late`) reset.
   Per-request context also ends, including `questions.restoring_question` and `_parent`, `engine/storage/requests.py::current`
   and `_copy`, and the connection borrowed through `connection.using_connection`.
@@ -130,7 +130,8 @@ answers and records the outcome in `engine/storage/questions.py`.
 
 "Asked in" is where `ask` is called with that kind. "Rebuilt as" is what
 `apps/discord_bot/recovery/question_recovery.py::rebuild` builds for it. The final branches for treatment,
-roll actions, opposed checks and damage live in `apps/discord_bot/recovery/roll_question_recovery.py::rebuild_roll`.
+roll actions and damage live in `apps/discord_bot/recovery/roll_question_recovery.py::rebuild_roll`.
+Contest rulings use `apps/discord_bot/play/rolls/comparisons.py::stored_ruling` directly.
 Some names are composed at run time, including `campaign.`, `damage.` and `run.`. The table decisions
 use `apps/discord_bot/play/sanity/table_views.py::decision_kinds` both live and after restart. The older
 ids are read in `apps/discord_bot/play/sanity/table_legacy.py`.
@@ -168,7 +169,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `magic` | confirm a magic-point shortfall before a typed adjustment | opener_keeper or opener | `apps/discord_bot/keeper/magic_point_shortfall.py::MagicChoice` | the same class |
 | `personal` | the ruling for a hit at 0 HP outside a campaign | opener | `apps/discord_bot/play/wounds/zero_hit.py::personal_offer` | `apps/discord_bot/play/wounds/zero_hit.py::ZeroChoice` |
 | `undo` | undo a personal hit at 0 HP | opener | `apps/discord_bot/play/wounds/zero_hit.py::PersonalUndo` | the same class |
-| `luck` | which difficulty to buy with Luck | opener | `apps/discord_bot/play/rolls/luck_offers.py::LuckMenu` for checks, `apps/discord_bot/play/rolls/luck_views.py::LuckConfirmView` for sides and sets | `apps/discord_bot/recovery/roll_controls.py::restore_price` matches old prices against the stored question. Sides and sets keep their own redraw |
+| `luck` | which difficulty to buy with Luck | opener | `apps/discord_bot/play/rolls/luck_offers.py::LuckMenu` for checks, sides and sets | `apps/discord_bot/recovery/roll_controls.py::restore_price` matches old prices against the stored question. Sides and sets keep their own redraw |
 | `push` | an older form for a second attempt | opener | `apps/discord_bot/recovery/roll_controls.py::old_offer` | submit the line against the original roll |
 | `tick` | tick a side of an opposed roll | opener | `apps/discord_bot/play/rolls/improvement_views.py::tick_button` | `apps/discord_bot/play/rolls/improvement_views.py::recovered_opposed_tick` |
 | `roll.effect` | apply a talent part to the roll | opener | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
@@ -180,9 +181,9 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `psychic.amount` | the amount of a varying psychic cost | opener | `apps/discord_bot/play/rolls/psychic_costs.py::PsychicAmountModal` | the same form |
 | `psychic` | roll CON for a cost above the magic points left | opener | `apps/discord_bot/play/rolls/psychic_costs.py::PsychicConView` | the same class |
 | `psychic.hit` | settle the hit-point part of a psychic cost first | opener | `apps/discord_bot/play/rolls/psychic_costs.py::with_cost` | Resume, re-running the parent question's own callback |
-| `tie` | spend Luck to win an opposed tie | opener | `apps/discord_bot/play/rolls/opposed_views.py::TieLuckView` | the same class |
-| `defence` | did the defender dodge or fight back | keeper, or rollers outside a campaign | `apps/discord_bot/play/rolls/opposed_views.py::DefenceView` | the same class |
-| `swap` | the other side was the attacker | keeper, or rollers | `apps/discord_bot/play/rolls/opposed_views.py::add_swap_button` | the same function |
+| `tie` | spend Luck to win an opposed tie | opener | `apps/discord_bot/play/rolls/comparisons.py::ruling` | the same function |
+| `defence` | did the defender dodge or fight back | keeper, or rollers outside a campaign | `apps/discord_bot/play/rolls/comparisons.py::ruling` | the same function |
+| `swap` | the other side was the attacker | keeper, or rollers | `apps/discord_bot/play/rolls/comparisons.py::ruling` | the same function |
 | `npc` | the dice of a non-player character's damage | keeper | `apps/discord_bot/play/combat/damage_views.py::damage_form` | `apps/discord_bot/play/combat/damage_views.py::NpcDamageModal` |
 | `bonus` | a non-player character's damage bonus | either | `apps/discord_bot/play/combat/damage_views.py::damage_form` | `apps/discord_bot/play/combat/damage_views.py::BonusModal` |
 | `damage.post` | the damage post's Apply | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (a `DamageView`) |
@@ -300,14 +301,18 @@ roll itself.
    - `concealed:<roll>`: **Post it** on a Keeper's concealed check not yet posted, rebuilt for the Keeper who
      rolled it, in the original channel, by `apps/discord_bot/keeper/sheet_and_check.py::recover_post`. Two copies pressed
      together publish once.
-   - `against:<roll>:<suffix>`, `opposed_luck:<roll>:<suffix>` and `opposed_damage:<roll>:<suffix>` on an opposed
-     roll: `apps/discord_bot/recovery/opposed_recovery.py::recover_control` gives the presser a private copy of only the
+   - `apps/discord_bot/recovery/contest_ids.py::resume` runs the original callback for a current
+     button on its message. The answer and side menu carry the offer digest. A submitted answer
+     carries the opener and named fields. A stored judgement carries its choice key, and the private
+     side price carries the difficulty on its own question. Missing terms never imply a selection.
+   - Older `against:<roll>:<suffix>`, `opposed_luck:<roll>:<suffix>` and `opposed_damage:<roll>:<suffix>` on an opposed
+     roll: `apps/discord_bot/play/rolls/contest.py::recover_control` gives the presser a private copy of only the
      action pressed: the answer button, their own side's Luck, or the winner's **Roll damage**. A
      `fight_back:<contest>:<suffix>` weapon picker is not rebuilt; the reply names the roll to reopen.
      An ordinary private weapon menu has no contest id. It can suggest open contests in that channel.
    - `screen:<screen>:<channel>:<investigator>:<detail>:<suffix>`: navigation on a creation step, the sheet
      editor and its pages, the investigator list, the Console, History or a party prompt (see "Screens" below).
-5. The answer is always private. For a stored question, a `san.*` id or an opposed id, the post's buttons are
+5. When offering a replacement control the answer is private. For a stored question, a `san.*` id or an opposed id, the post's buttons are
    left as they are and the reply carries the fresh control with "Recovered after restart or timeout.", or a
    line saying why the offer no longer stands. When nothing can be recovered (the question is closed, or the
    presser may not answer it), the reply is the plain restart text, or for an opposed id a line that the action

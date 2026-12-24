@@ -1,6 +1,6 @@
 """Luck on one roll of a set of several shots in a round or of a volley of automatic fire (docs/ROLLS.md
 "Luck in combat"). The Luck itself is spent as on any roll (RollService.spend_luck); what follows from the roll's new
-result is settled here, in the spend's own transaction (apps.discord_bot.play.rolls.luck_views.LuckConfirmView, one_tx):
+result is settled here, in the spend's own transaction (apps.discord_bot.play.rolls.luck_offers.LuckMenu, one_tx):
 
 * a shot: a miss bought to a hit has its damage rolled now, for that shot only; a hit raised to an Extreme success has
   its damage rolled again at its new kind (impale or maximum; very long range keeps the plain hit, as at the roll);

@@ -1,14 +1,12 @@
-"""Rebuild questions about treatment, roll actions, opposed checks and damage."""
+"""Rebuild questions about treatment, roll actions and damage."""
 from __future__ import annotations
 
 import discord
 
 from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
-from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
 from apps.discord_bot.play.wounds.fatal_first_aid import FatalChoiceView, FatalPickView
 from apps.discord_bot.play.wounds.heal_views import HealPickView, HealAgainView
 from cocbot.rolls.service import RollService
-from cocbot.rolls.opposed import answered, tie_luck
 from cocbot.campaigns.hits import dead
 from cocbot.campaigns.service import CampaignService
 from cocbot.db import repo_investigators as repo
@@ -52,7 +50,7 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
             inv = repo.get(conn, iid)
             return BoutQuestionView(pick, cid, q["bout_id"], inv.name, answer=settle) if inv else None
         return pick if kind == "therapy" else TreatAgainView(pick, iid, data["event"])
-    if kind in ("personal.heal", "roll.effect", "injury", "therapy.recorded", "psychic.pay", "tick", "apply.injury", "roll.bout", "psychic.amount", "luck", "psychic", "tie", "defence", "swap", "npc", "bonus", "run.end", "run.verdict"):
+    if kind in ("personal.heal", "roll.effect", "injury", "therapy.recorded", "psychic.pay", "tick", "apply.injury", "roll.bout", "psychic.amount", "luck", "psychic", "npc", "bonus", "run.end", "run.verdict"):
         from apps.discord_bot.play.rolls import roll_views as rolls
         svc = RollService(conn)
         roll = svc._get(q["roll_id"])
@@ -62,33 +60,9 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
         if kind == "luck":
             status = svc.luck_status(q["user_id"], roll.id)
             if status.eligible and roll.state_version == data["version"]:
-                if roll.opposed_of and roll.private:
-                    return LuckConfirmView(db_path, status, data["display"], lang, after=None)
-                if roll.opposed_of:
-                    from apps.discord_bot.play.combat.combat_luck_views import recovered_after
-                    return LuckConfirmView(db_path, status, data["display"], lang,
-                                                 after=recovered_after(svc, db_path, roll, lang))
-                from apps.discord_bot.play.combat.combat_luck_views import recover_set_luck, set_after
-                picker = recover_set_luck(conn, db_path, q["user_id"], q["channel_id"], lang, roll.id)
-                if picker:
-                    return LuckConfirmView(db_path, status, data["display"], lang, after=set_after(picker))
                 from apps.discord_bot.play.rolls.luck_offers import restore
                 return restore(conn, db_path, q, lang, roll)
             return None
-        if kind in ("tie", "defence", "swap"):
-            from apps.discord_bot.play.rolls import opposed_views as opposed
-            out = answered(svc, roll.id)
-            if not out:
-                return None
-            parent = opposed.OpposedView(db_path, roll, name, lang)
-            if kind == "tie":
-                offer = tie_luck(svc, out)
-                return opposed.TieLuckView(parent, roll.id, offer, lang) if offer else None
-            if kind == "swap":
-                view = opposed.ComparisonView()
-                opposed.add_swap_button(view, parent, out)
-                return view
-            return opposed.DefenceView(parent, out)
         parent = rolls.RollActionsView(db_path, roll, name, lang, luck=False)
         if kind == "personal.heal":
             return rolls.RollActionsView(db_path, roll, name, lang, luck=False, heal=True)

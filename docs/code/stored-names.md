@@ -633,9 +633,9 @@ engine's prefixes by `tests/test_control_generation.py`.
 |---|---|---|
 | `question:<question id>:<suffix>` | `apps/discord_bot/posts/questions.py::Question.tag` | `apps/discord_bot/recovery/question_recovery.py::recover`; for the kinds on the shared decision post, `engine/discord/decisions.py::restore_old` |
 | `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/luck_offers.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
-| `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/recovery/opposed_recovery.py::recover_control`, `apps/discord_bot/play/combat/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
-| `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/damage_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
-| `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickView._tag_form` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |
+| `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/contest.py::Contest`, `apps/discord_bot/play/rolls/contest.py::Response.form`, `apps/discord_bot/play/rolls/comparisons.py::side_luck` | `apps/discord_bot/recovery/contest_ids.py::restore` |
+| `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/damage_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/contest_ids.py::restore` |
+| `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickView._tag_form` | `apps/discord_bot/recovery/contest_ids.py::restore` (a hint only) |
 | `weapon_search:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView._tag_form` | `apps/discord_bot/recovery/dead_buttons.py::reply` (ask to search again) |
 | `concealed:<roll id>` | `apps/discord_bot/keeper/sheet_and_check.py::PostConcealedView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `set.luck:<roll id>` | `apps/discord_bot/play/combat/combat_luck_views.py::_add_set_luck` | `apps/discord_bot/recovery/play_control_recovery.py::recover_table_control` |

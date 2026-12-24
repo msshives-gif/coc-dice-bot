@@ -20,6 +20,7 @@ SPECIAL = {("payment", "event_id"): "payment", ("spend", "event_id"): "spend",
            ("understanding", "use_id"): "understanding"}
 PREFIX = {"hero": "h", "campaign": "c", "history": "e", "roll": "r", "decision": "q", "damage": "d"}
 TEXT = [
+    ("roll", r"(?:Dodge succeeds|Dodge fails|End of fight|闪避成功|闪避失败|战斗结束) · #(?=\d+ )"),
     ("decision", r"(?:Question #|问题 #)"),
     ("roll", r"(?:concealed check(?: posted)?: #|暗中检定(?:已公开)?：#)"),
     ("hero", r"(?:Wakes up \(Keeper\)|醒来（守秘人）) · #"),
@@ -32,7 +33,8 @@ TEXT = [
     ("history", r"#(?=\d+ · (?:<t:|<@))"),
     ("condition", r"(?:End insanity #|解除疯狂 #|• #(?=\d+ \*\*))"),
     ("damage", r"(?:Damage post #|伤害记录 #)"),
-    ("roll", r"(?:Roll against #|comparison with #|answered by #|opposes #|由 #|对抗 #|INT #|智力 #|"
+    ("roll", r"#(?=\d+ \u00b7 [^\n]+? \u00b7 (?:\U0001f916|\u270b) )"),
+    ("roll", r"(?:Roll against #|comparison with #|结果见与 #|answered by #|opposes #|由 #|对抗 #|INT #|智力 #|"
              r"Psychoanalysis #|精神分析 #|Luck #|幸运 #|reconsider treatment #|(?:treatment|First Aid|roll|injury|today) \(#|治疗（#|"
              r"(?:Auto|Manual|自动|手动) · #|#(?=\d+ (?:\[|\*\*\d))|> · #(?=\d+(?:\n|$)))"),
     ("roll", r"(?:pushed as #|pushed from #|孤注一掷为 #|孤注一掷自 #)"),
@@ -184,6 +186,8 @@ class Handles:
                 data["event_id"] = self.get("payment", data["event_id"])
             if kind == "party" and "result" in data:
                 data["result"] = self.get("history" if data.get("award") is not None else "roll", data["result"])
+            if kind == "talent" and data.get("appearance"):
+                data["appearance"] = self.get("roll", data["appearance"])
             if kind == "tie":
                 data["side"] = self.get("roll", data["side"])
             if kind == "table" and data.get("action") == "pick":

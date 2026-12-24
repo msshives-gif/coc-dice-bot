@@ -4,6 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from functools import partial
 
+from apps.discord_bot.play.rolls.comparisons import RULINGS, stored_ruling
 from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, SanityView, restore_sanity_news
@@ -165,21 +166,27 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 if unique in shown:
                     continue
                 shown.add(unique)
-            token = restoring_question.set(q)
             try:
-                try:
-                    store.check_subject(conn, q)
-                    view = rebuild(conn, db_path, q, lang)
-                    if view and q["kind"] in ("con.major", "con.wound"):
-                        view.validate_press(conn, q)
-                except CharacterError as exc:
-                    if custom and exc.args:
-                        if q["kind"] in ("con.major", "con.wound") and getattr(exc.args[0], "code", None) == "con1c_event":
-                            return None, render("tr3_con_gone", lang)
-                        return None, localize(exc.args[0], lang)
-                    continue
-            finally:
-                restoring_question.reset(token)
+                store.check_subject(conn, q)
+                if q["kind"] in ("tick", "run.end", "run.verdict"):
+                    from apps.discord_bot.play.rolls.comparisons import validate_question
+                    validate_question(conn, q, writing=False)
+                if q["kind"] in RULINGS:
+                    view = stored_ruling(conn, db_path, q, lang)
+                else:
+                    token = restoring_question.set(q)
+                    try:
+                        view = rebuild(conn, db_path, q, lang)
+                        if view and q["kind"] in ("con.major", "con.wound"):
+                            view.validate_press(conn, q)
+                    finally:
+                        restoring_question.reset(token)
+            except CharacterError as exc:
+                if custom and exc.args:
+                    if q["kind"] in ("con.major", "con.wound") and getattr(exc.args[0], "code", None) == "con1c_event":
+                        return None, render("tr3_con_gone", lang)
+                    return None, localize(exc.args[0], lang)
+                continue
             if custom and view is None and q["kind"].startswith("damage."):
                 from apps.discord_bot.play.combat.apply_views import finished_damage
                 return None, finished_damage(db_path, user, channel, lang, question=q)
@@ -594,13 +601,13 @@ def rebuild(conn, db_path, q, lang):
         view.posted_at -= max(0, elapsed)
         if appearance is not False:
             from apps.discord_bot.play.combat.appearance import resume_appearance
-            from apps.discord_bot.play.rolls.opposed_views import OpposedView, OpposedModal
+            from apps.discord_bot.play.rolls.contest import Contest, Response
             modal = None
             if appearance:
                 first = RollService(conn)._get(appearance)
                 if not first:
                     return None
-                modal = OpposedModal(OpposedView(db_path, first, first.investigator_name, lang), lang)
+                modal = Response(Contest(db_path, first, first.investigator_name, lang, recovery=True), lang)
             view.resume = partial(resume_appearance, modal)
         if pick:
             view.pick, view.picked_by, view.picked_by_id = pick

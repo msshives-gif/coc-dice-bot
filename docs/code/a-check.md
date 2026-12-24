@@ -85,12 +85,18 @@ The wording for those keys lives in `cocbot/catalogue.py`.
   goes to `apps/discord_bot/play/rolls/followup_checks.py::keeper_roll_for_player`, which calls `run_check` directly with the
   player's user id, no request id and the campaign and hero pinned, and posts the roll itself.
 - **Opposed roll.** `/check opposed:true` leaves at `go` for
-  `apps/discord_bot/play/rolls/opposed_views.py::start_opposed`. It does not use `run_check`. It plans with the same
+  `apps/discord_bot/play/rolls/contest.py::start_opposed`. It does not use `run_check`. It plans with the same
   `plan_check`, then `cocbot/rolls/opposed.py::start` opens its own `BEGIN IMMEDIATE`, rolls through
   `cocbot/pulp/roll_talent_service.py::RollTalentService.roll_auto` (the automatic die and a declared run talent; no
   Luck is paid), and marks the row as starting an opposed roll. The answer is
   `cocbot/rolls/opposed.py::answer`, one transaction again. Luck on either side goes through the same
-  `LuckConfirmView`, with an `after` callback that redraws the opposed post. Luck spent to break a tie is
+  `LuckMenu` and the shared offer runner. Publication holds one lock across changes of the public message ID. Each draw
+  reads the saved verdict and retires the previous comparison and any separate damage and tie controls.
+  The answer post records the public addresses, both sides' revision, the verdict and the questions on that
+  comparison. Rulings wait for publication before checking their IDs. A failed replacement retires the old verdict
+  with a pointer to the saved rolls. A recovered edit that finds the message deleted can send the comparison and
+  consequences once during that press. The channel link is checked before each public part.
+  Luck spent to break a tie is
   written by `cocbot/rolls/opposed.py::spend_tie_luck` itself, not by `RollService.spend_luck`.
 - **Keeper's concealed check.** `/keeper check` reaches `apps/discord_bot/keeper/sheet_and_check.py::check_command` and
   `cocbot/campaigns/concealed.py::concealed_check`. That function opens its own `BEGIN IMMEDIATE`, builds the

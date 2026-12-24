@@ -18,7 +18,7 @@ from apps.discord_bot.play.rolls.check_post import roll_embed, difficulty_droppe
 from apps.discord_bot.play.rolls.roll_views import roll_view
 from apps.discord_bot.play.combat.weapon_pick_views import picking
 from apps.discord_bot.play.combat.shot_sets import several_shots, auto_fire
-from apps.discord_bot.play.rolls.opposed_views import start_opposed
+from apps.discord_bot.play.rolls.contest import start_opposed
 from apps.discord_bot.play.wounds.wound_views import after_check
 from cocbot import combat_pick as P, weapon_list as WL
 from cocbot.campaigns.checks import plan_check, check_ruleset

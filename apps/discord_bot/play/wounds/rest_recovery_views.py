@@ -180,7 +180,7 @@ def _left_line(left_out, lang: str) -> str:
 async def post_recovery_luck(interaction: discord.Interaction, rec, lang: str, pushed: bool = False) -> None:
     """After Luck on a roll, a week's recovery roll it was settles again from its final result (the dice the
     better result earns beyond the first); the public line says what changed. rec is what
-    WD.luck_resettle wrote, in the Luck spend's own transaction (luck_views.LuckConfirmView); None: nothing to say."""
+    WD.luck_resettle wrote, in the Luck spend's own transaction (luck_offers.LuckMenu); None: nothing to say."""
     if rec is None:
         return
     await announcer.post(interaction, recovery_change(rec, lang, pushed),

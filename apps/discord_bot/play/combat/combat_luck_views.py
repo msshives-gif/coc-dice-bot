@@ -1,15 +1,9 @@
-"""Luck on the rolls that are posted inside another post (docs/ROLLS.md "Luck in combat"): a side of an
-opposed roll (on the starter's post before the answer, then on the comparison), a shot of several in a round and a
-volley of automatic fire (on their one post). The spend is the ordinary one (luck_views.LuckConfirmView: one
-transaction with what follows from it, cocbot/combat_luck.py); here are only the buttons and the redraw of the post
-afterwards. Also the Pulp 10 Luck to ignore a weapon's fumble or a gun's jam (Pulp Cthulhu p. 61) on those posts, the
-offer a single attack's own post already carries (fumbles.offer_fumble)."""
+"""Shooting set controls and the shared combat fumble or jam handoff."""
 from __future__ import annotations
 
 import logging
 from functools import partial
 from typing import Awaitable, Callable, List, Optional
-from dataclasses import replace
 
 from engine.discord.post_views import drop_buttons, hold
 from apps.discord_bot.play.rolls.roll_actions import remove_spent
@@ -17,7 +11,6 @@ from apps.discord_bot.posts.panels import ctx_for
 from engine.discord import announcer, delivery, replies
 import discord
 
-from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
 from apps.discord_bot.play.rolls.check_post import campaign_name
 from cocbot import combat as C
 from cocbot.campaigns.concealed import concealed_campaign
@@ -31,7 +24,6 @@ from engine.table import audience
 from engine.text import refusals
 from cocbot.rolls.service import RollService
 from cocbot.ui.roll_text import luck_prompt
-from cocbot.rolls.opposed import answered
 
 log = logging.getLogger(__name__)
 
@@ -58,10 +50,20 @@ async def open_luck(interaction: discord.Interaction, db_path: str, roll_id: int
             if status.reason == "luck_already_spent" else None
         await replies.private(interaction, settled or f"⚠️ {render(status.reason, lang)}")
         return
-    view = LuckConfirmView(db_path, status, interaction.user.display_name, lang, after=after)
-    embed = discord.Embed(description=luck_prompt(status, lang, name)[:4000], color=discord.Color.green())
-    if edit:
-        await interaction.response.edit_message(content=None, embed=embed, view=view)
+    from apps.discord_bot.play.rolls.luck_offers import LuckMenu
+    from apps.discord_bot.play.rolls.offer_posts import choices
+    from cocbot.rolls.offers import PRICES
+    from engine.text import limits
+    with get_conn(db_path) as conn:
+        prices = [o for k, o in choices(conn, status.roll, detail=True).items() if k in PRICES]
+    if not prices:
+        return await replies.refuse(interaction, "gone", db_path)
+    view = LuckMenu(db_path, status, interaction.user.display_name, lang, prices, ())
+    view.after = after
+    embed = discord.Embed(description=limits.fit(luck_prompt(status, lang, name), limits.DESCRIPTION), color=discord.Color.green())
+    if edit and replies.on_private_control(interaction):
+        async with delivery.card_edit(interaction, db_path, status.roll.channel_id) as update:
+            await update(content=None, embed=embed, view=view)
     else:
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
@@ -99,6 +101,10 @@ def fumble_button(view: discord.ui.View, db_path: str, roll, text: str, then) ->
 
         def still(conn):                                # read again at Confirm, inside the spend's transaction
             r = RollService(conn)._get(roll_id)
+            if r and r.opposed_of:
+                from apps.discord_bot.play.rolls.comparisons import current_control
+                if not current_control(conn, RollService(conn)._get(r.opposed_of), message):
+                    return Msg("opposed_closed")
             code = special_refusal(conn, r) if r is not None else "po_not_found"
             return Msg(code) if code is not None else None
         await start_spend(interaction, ctx_for(db_path, interaction, plang), "ignore_fumble", request_key=key, then=paid,
@@ -114,188 +120,6 @@ def _fumble_text(roll, lang: str, n: Optional[int] = None, auto: bool = False) -
         return label("b15l_btn_jam" if jam else "nb_btn_fumble", lang, 80, cost=fumble_cost(roll))
     key = f"b15l_btn_{'jam' if jam else 'fumble'}_{'volley' if auto else 'shot'}"
     return label(key, lang, 80, cost=fumble_cost(roll), n=n)
-
-
-# --- opposed rolls ---------------------------------------------------------------------------------------------------
-
-def side_buttons(view: Optional[discord.ui.View], p, out) -> Optional[discord.ui.View]:
-    """On the comparison post: Spend Luck for each side whose roll can take it now, and the Pulp fumble or jam offer for
-    a side's fumbled or jammed weapon roll. Returns the view to send (a holder when ``view`` was None and something
-    was added)."""
-    from apps.discord_bot.play.combat.fumbles import offer_fumble
-    luck, fumbles = [], []
-    if out.by == "firearm":                 # a comparison the bot does not judge takes no Luck
-        return view
-    with get_conn(p.db_path) as conn:
-        svc = RollService(conn)
-        for side in (out.first, out.second):
-            roll = svc._get(side.id)
-            if _eligible(conn, roll):
-                luck.append(roll)
-            if roll is not None and offer_fumble(conn, roll) and special_refusal(conn, roll) is None:
-                fumbles.append((roll, _fumble_text(roll, p.lang)))
-    if not luck and not fumbles:
-        return view
-    if view is None:
-        from apps.discord_bot.play.rolls.opposed_views import ComparisonView
-        view = ComparisonView()
-    first_id = out.first.id
-    for roll in luck:
-        b = discord.ui.Button(label=label("b15l_btn_side_luck", p.lang, 80, name=roll.investigator_name or "?"),
-                              emoji="🍀", style=discord.ButtonStyle.secondary)
-        b.custom_id = f"opposed_luck:{roll.id}:{b.custom_id}"
-
-        async def cb(interaction: discord.Interaction, rid=roll.id) -> None:
-            await open_luck(interaction, p.db_path, rid, side_after(p, first_id, getattr(interaction, "message", None)))
-            await resync(p, interaction, first_id)      # a comparison never posted is posted now
-        b.callback = cb  # type: ignore[assignment]
-        view.add_item(b)
-        view.__dict__.setdefault("side_luck_buttons", []).append(b)
-    for roll, text in fumbles:
-        fumble_button(view, p.db_path, roll, text, partial(remove_spent, view, p.db_path, roll.id))
-    return view
-
-
-def recovered_after(svc, db_path, roll, lang, message=None) -> After:
-    """Restore the comparison callback even when all that survived was a private Luck menu."""
-    from apps.discord_bot.play.rolls.opposed_views import OpposedView
-    first = svc._get(roll.opposed_of)
-    parent = OpposedView(db_path, first, f"<@{first.user_id}>", lang, recovery=True)
-    return side_after(parent, first.id, message, recovering=True, comparison=bool(first.opposed_by))
-
-
-def _comparison_message(conn, interaction, out, original):
-    """Tick and Keeper rulings are posted on the comparison. Never edit a private recovery reply."""
-    from engine.discord.roll_posts import original as public_post
-    current = public_post(interaction, conn, out.second.id)
-    if current:
-        return current
-    row = conn.execute(
-        "SELECT message_id FROM questions WHERE roll_id IN (?,?) AND channel_id=? "
-        "AND kind IN ('tick','defence','swap') AND message_id IS NOT NULL ORDER BY question_id DESC LIMIT 1",
-        (out.first.id, out.second.id, out.first.channel_id)).fetchone()
-    partial = getattr(getattr(interaction, "channel", None), "get_partial_message", None)
-    if row and partial:
-        return partial(int(row[0]))
-    return original
-
-
-def side_after(p, first_id: int, message, *, recovering=False, comparison=False) -> After:
-    """After a side's Luck: before the answer, the starter's post drawn again (the answer reads the new result); after
-    it, the comparison posted again, judged from the final results, with a line saying whose Luck changed what, and
-    the old comparison's buttons gone."""
-    async def after(interaction: discord.Interaction, roll, follow: dict) -> None:
-        lead = render("b15l_opp_luck", p.lang, name=roll.investigator_name or "?", id=roll.id, cost=roll.luck_spent,
-                      natural=f"{roll.natural:02d}", effective=f"{roll.effective:02d}",
-                      level=render(f"lvl_{outcome(roll).rolled.name}", p.lang))
-        with get_conn(p.db_path) as conn:
-            out = answered(RollService(conn), first_id)
-            if out and recovering:
-                target = _comparison_message(conn, interaction, out, message if comparison else None)
-        if out is None:                     # the starter, before anyone answered
-            p.drop_luck()
-            from apps.discord_bot.play.rolls.opposed_views import OpposedView
-            p_new = OpposedView(p.db_path, roll, p.names[roll.id], p.lang)
-            from engine.discord.roll_posts import original
-            from apps.discord_bot.play.rolls.roll_actions import sent_roll
-            try:
-                target = message
-                if recovering:
-                    with get_conn(p.db_path) as conn:
-                        target = original(interaction, conn, first_id) or message
-                if target is not None:
-                    async with delivery.edit_lock(p.db_path, roll.channel_id, getattr(target, "id", None)):
-                        with get_conn(p.db_path) as conn:
-                            first = RollService(conn)._get(first_id)
-                        await target.edit(embed=p_new.embed(first, started=not first.opposed_by),
-                                          view=None if first.opposed_by else p_new)
-                        delivery.shown(interaction)
-                        hold(None if first.opposed_by else p_new, target)
-                    return
-            except (discord.HTTPException, OSError, LookupError):
-                await replies.delivery_problem(interaction, first_id, partial=True, path=p.db_path)
-            if recovering:
-                sent = await interaction.followup.send(embed=p_new.embed(roll, started=True), view=p_new, wait=True)
-                await sent_roll(interaction, p.db_path, roll, p_new, sent)
-            return
-        opp = (follow or {}).get("opposed") or {}
-        out = replace(out, ticks_back=tuple(opp.get("ticks_back") or ()), hh_back=tuple(opp.get("hh_back") or ()))
-        if recovering:
-            async def correct(**kw):
-                if target is not None:
-                    try:
-                        sent = await target.edit(**{"view": None, **kw})  # clear the old controls too
-                        delivery.shown(interaction)
-                        return sent
-                    except (discord.HTTPException, OSError):
-                        await replies.delivery_problem(interaction, roll.id, partial=True, path=p.db_path)
-                return await interaction.followup.send(wait=True, **kw)
-
-            async with delivery.edit_lock(p.db_path, roll.channel_id, getattr(target, "id", None)):
-                with get_conn(p.db_path) as conn:
-                    fresh = answered(RollService(conn), first_id)
-                fresh = replace(fresh, ticks_back=out.ticks_back, hh_back=out.hh_back)
-                if not await repost(p, interaction, fresh, correct, lead=lead, editing=target):
-                    await replies.delivery_problem(interaction, roll.id, path=p.db_path)
-            return
-        # the new comparison first; the old one's buttons go only once it is up
-        if not await repost(p, interaction, out, partial(interaction.followup.send, wait=True), lead=lead):
-            await replies.delivery_problem(interaction, roll.id, path=p.db_path)
-            return
-        if message is not None:
-            async with delivery.edit_lock(p.db_path, roll.channel_id, getattr(message, "id", None)):
-                try:
-                    await message.edit(view=None)
-                    delivery.shown(interaction)
-                    hold(None, message)
-                except Exception:
-                    log.exception("Could not retire comparison %s", first_id)
-                    await replies.delivery_problem(interaction, roll.id, partial=True, path=p.db_path)
-    return after
-
-
-def shown_sig(out) -> tuple:
-    """What a posted comparison showed (each side's result and Luck, the winner)."""
-    return (out.first.luck_spent, out.first.effective, out.second.luck_spent, out.second.effective,
-            out.winner.id if out.winner is not None else None, out.by)
-
-
-async def repost(p, interaction: discord.Interaction, out, send, lead: str = "", *, editing=None) -> bool:
-    """The comparison posted again (opposed_views.post_outcome); the old winner's damage buttons are
-    taken away only once it is up. False: Discord refused the post; the old buttons stay and a later press on them
-    (resync) posts it."""
-    from apps.discord_bot.play.rolls.opposed_views import post_outcome
-    views = p.__dict__.setdefault("damage_views", {})
-    old = views.get(out.first.id)
-    try:
-        await post_outcome(p, interaction, out, send, lead=lead)
-    except discord.HTTPException:
-        log.warning("Could not post the comparison of opposed roll %s again", out.first.id)
-        if old is not None:
-            views[out.first.id] = old
-        else:
-            views.pop(out.first.id, None)
-        return False
-    if old is not None and views.get(out.first.id) is not old:
-        old.stop()
-        # A separate damage post still needs retiring. The comparison we
-        # just replaced is already locked and now has its new controls.
-        if editing is None or getattr(getattr(old, "message", None), "id", None) != getattr(editing, "id", None):
-            await drop_buttons(old)
-    return True
-
-
-async def resync(p, interaction: discord.Interaction, first_id: int) -> None:
-    """A press on a comparison's buttons when the result as settled differs from the last one
-    posted (a Discord failure after a Luck spend): the settled comparison is posted now, with the buttons that follow
-    from it."""
-    with get_conn(p.db_path) as conn:
-        out = answered(RollService(conn), first_id)
-    shown = p.__dict__.get("shown", {}).get(first_id)
-    if out is None or shown is None or shown == shown_sig(out):
-        return
-    await repost(p, interaction, out, partial(interaction.followup.send, wait=True),
-                 lead=render("fx15l_opp_reposted", p.lang, id=first_id))
 
 
 # --- several shots and automatic fire --------------------------------------------------------------------------------
@@ -478,5 +302,4 @@ async def redraw_locked(view, message, send, interaction):
     view.drawn_version = version            # the old post's next press refuses in words; the new post has the buttons
 
 
-__all__ = ["fumble_button", "open_luck", "redraw_fresh", "repost", "resync", "set_buttons", "shown_sig",
-           "side_after", "side_buttons", "recover_set_luck", "recovered_after", "set_after"]
+__all__ = ["fumble_button", "open_luck", "redraw_fresh", "set_buttons", "recover_set_luck", "set_after"]

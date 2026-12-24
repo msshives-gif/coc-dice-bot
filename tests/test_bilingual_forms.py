@@ -8,7 +8,7 @@ from apps.discord_bot.creation import (age_views, allocation_views, archetype_po
                                        points_views, pulp_talent_choice, skill_picker_views, specialization_views)
 from apps.discord_bot.keeper import keeper_views, party_views
 from apps.discord_bot.play.combat import ammo_views, combat_views, damage_views, soak_views
-from apps.discord_bot.play.rolls import opposed_views, psychic_costs, roll_views
+from apps.discord_bot.play.rolls import contest, psychic_costs, roll_views
 from apps.discord_bot.play.sanity import sanity_loss_views, sanity_reduce_views, table_views
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.sheet import editor
@@ -90,7 +90,7 @@ class BilingualForms(KeeperAdjustBase):
         yield damage_views.NpcDamageModal(parent, "both")
         yield damage_views.BonusModal(parent, "club", "both")
         yield soak_views.SoakModal(parent)
-        yield opposed_views.OpposedModal(parent, "both")
+        yield contest.Response(parent, "both").form(1)
         yield psychic_costs.PsychicAmountModal(parent, "both")
         from engine.discord.action_groups import Line
         from cocbot.rolls.offers import form

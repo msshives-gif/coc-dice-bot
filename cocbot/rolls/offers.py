@@ -62,7 +62,13 @@ def luck_choices(status, until, reads):
 
 def offers_for(tx, position, viewer, place, now):
     test = position.test
-    if not test or test.contest or not test.character or test.visibility == "concealed":
+    if not test:
+        match = position.contest
+        if match and match.state == "open" and match.may == audience.OTHERS:
+            return (Offer((), match.until, position.reads, "answer", Msg("po_button"), audience.ANYONE,
+                          style="primary", emoji="\u2694\ufe0f"),)
+        return ()
+    if not test.character or test.visibility == "concealed":
         return ()
     svc = RollService(tx)
     roll = svc._get(test.id)
@@ -71,19 +77,23 @@ def offers_for(tx, position, viewer, place, now):
         return ()
     offers = []
     detail = place == "private" and not roll.private
-    if push.can_push(svc, roll):
+    embedded = on_a_post(tx, roll)
+    if not embedded and push.can_push(svc, roll):
         shock = not detail and roll.subject_key == "INT" and int_record(tx, roll) is not None
         offers.append(Offer((), int(start) + LUCK_WINDOW_SECONDS, position.reads,
                             "push", Msg("push_button"), audience.ACTOR, opens=form(roll),
                             subjects=(), emoji="💪", style="secondary" if shock else "primary"))
-    if not on_a_post(tx, roll):
+    verdict = position.comparison.detail if test.contest else None
+    if not embedded or ((test.contest or detail) and (not verdict or verdict.by != "firearm")):
         status = svc.luck_status(roll.user_id, roll.id)
         if status.eligible:
             until = int(start) + LUCK_WINDOW_SECONDS
-            offers.append(Offer((), until, position.reads, "luck", Msg("luck_button"), audience.ACTOR,
+            caption = (Msg("b15l_btn_side_luck", name=roll.investigator_name or "?")
+                       if verdict and not detail else Msg("luck_button"))
+            offers.append(Offer((), until, position.reads, "luck", caption, audience.ACTOR,
                                 opens=Menu(tuple(PRICES)), subjects=(), emoji="🍀"))
             offers.extend(luck_choices(status, until, position.reads))
-    if imp.offer(tx, roll, pending=dict(imp.missing_names(tx, roll))):
+    if not test.contest and imp.offer(tx, roll, pending=dict(imp.missing_names(tx, roll))):
         keys = tuple(imp.tick_keys(tx, roll, dict(imp.missing_names(tx, roll))))
         pair = (roll.subject_key, roll.combined.key) if roll.combined else ()
         pending = not detail and psychic.offer(tx, roll)

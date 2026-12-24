@@ -101,6 +101,8 @@ def sequences():
             yield kind, False, True
     for kind in RANDOM_POSTS:
         yield kind, False, False
+    for kind in ("answer form", "fight picker", "fight search", "starter price", "opposed damage", "defence", "swap", "tie"):
+        yield kind, False, False
     for kind in ("push", "tick", "luck", "price", "opposed", "comparison", "defender luck", "keeper pick", "concealed",
                  "single", "shots", "shooter luck", "wound", "healed", "killing", "sanity", "confirm reduction",
                  "reduce alone", "insanity", "already drawn", "party", "draft", "editor", "announcement"):
@@ -400,6 +402,26 @@ async def prepare(g, kind):
         post = await g.check("Spot Hidden", 75)
         g.mark(post, "push_button")
         return g.mark(post, "luck_button")
+    if kind == "starter price":
+        post = await g.check("Spot Hidden", 75, opposed=True)
+        return g.mark(await g.press(post, "luck_button"), "option_buttons.0")
+    if kind == "opposed damage":
+        return g.mark(await D.opposed(g, "Brawl", 34, "Dodge", 55, weapon="Club"), "damage_buttons.0")
+    if kind == "tie":
+        return g.mark(await D.opposed(g, "Brawl", 4, "Brawl", 5, weapon="Kitchen knife"), "luck_button", E)
+    if kind in ("defence", "swap"):
+        post = await D.opposed(g, "Brawl", 34, "45", 4, K, weapon="Club")
+        return g.mark(post, "~Fought back" if kind == "defence" else "~The other side attacked", K)
+    if kind in ("answer form", "fight picker", "fight search"):
+        post = await g.check("Brawl", 34, opposed=True, weapon="Club")
+        form = await g.press(post, "against_button", E)
+        if kind == "answer form":
+            return g.mark(form, "form", E)
+        picker = await g.submit(form, E, subject="Brawl", dice="0")
+        if kind == "fight picker":
+            return g.mark(picker, "select", E)
+        listing = await g.press(picker, "select", E, "list")
+        return g.mark(await g.press(listing, "~Search", E), "form", E)
     if kind == "opposed":
         post = await g.check("Spot Hidden", 41, opposed=True)
         return g.mark(post, "against_button", E)
@@ -559,6 +581,11 @@ class Recovery:
             if form:
                 i.type = D.discord.InteractionType.modal_submit
                 i.data["components"] = item["components"]
+                if self.kind in ("answer form", "fight search"):
+                    values = ("Brawl", "0", "") if self.kind == "answer form" else ("club",)
+                    for row, value in zip(item["components"], values):
+                        field = row["component"] if "component" in row else row["components"][0]
+                        field["value"] = value
             else:
                 i.type = D.discord.InteractionType.component
                 i.data["component_type"] = item["type"]
@@ -572,6 +599,8 @@ class Recovery:
                    (m.get("content") or m.get("embeds") or m.get("controls"))
                    or self.kind in ("tick", "price", "roll buttons") and m["kind"] == "edit_message"
                    and (m.get("embeds") or m.get("content"))
+                   or self.kind == "history" and m["kind"] == "edit_original" and m.get("controls")
+                   and str(m.get("message")) == str(mid)
                    or self.kind in (*SHEET_PAGES, "weapon entrance", "pending removal", "waiting", "history")
                    and m["kind"] == "edit_message" and m.get("controls")
                    or self.kind == "history" and m["kind"] == "edit_original" and m["message"] == mid
@@ -704,6 +733,38 @@ async def finish(g, kind, live=None, recovery=None):
             await g.press(page, "option_buttons.0")
         else:
             await D.buy(g, page)
+    elif kind == "starter price":
+        await g.press(await get("option_buttons.0"), "option_buttons.0")
+    elif kind == "opposed damage":
+        await g.press(await get("damage_buttons.0"), "damage_buttons.0", feed=(4, 1))
+    elif kind == "tie":
+        await g.press(await get("luck_button"), "luck_button", E)
+    elif kind in ("defence", "swap"):
+        key = "~Fought back" if kind == "defence" else "~The other side attacked"
+        await g.press(await get(key), key, K)
+    elif kind in ("answer form", "fight picker", "fight search"):
+        if recovery:
+            key = "select" if kind == "fight picker" else "form"
+            page = await recovery.press(*recovery.saved["targets"][key])
+            messages = g.line["messages"]
+            if not messages or any(not m.get("private") for m in messages if m["kind"] != "defer"):
+                recovery.problems.append("lost answer or weapon choice did not reply privately")
+            if not page.has("against_button"):
+                page = await g.detail(E, 1)
+            form = await g.press(page, "against_button", E)
+            picker = await g.submit(form, E, subject="Brawl", dice="0")
+        elif kind == "answer form":
+            picker = await g.submit(live, E, subject="Brawl", dice="0")
+        elif kind == "fight search":
+            await g.submit(live, E, words="club")
+            return
+        else:
+            picker = live
+        if kind == "fight search":
+            listing = await g.press(picker, "select", E, "list")
+            await g.submit(await g.press(listing, "~Search", E), E, words="club")
+        else:
+            await g.press(picker, "select", E, "unarmed", D.dice(21))
     elif kind == "opposed":
         form = await g.press(await get("against_button"), "against_button", E)
         await g.submit(form, E, D.dice(21), subject="Spot Hidden", dice="0")
@@ -1060,7 +1121,18 @@ def verify(g, kind, state, failures):
                "expected one push of roll 1")
     elif kind in ("luck", "price"):
         expect(hero["luck"] == 35 and rolls[0]["effective"] == 60, "expected one 15 Luck spend")
-    elif kind == "opposed":
+    elif kind == "starter price":
+        expect(hero["luck"] == 35 and rolls[0]["effective"] == 60, "expected one starter spend")
+    elif kind == "opposed damage":
+        expect([r["roll_id"] for r in state.get("combat_damage", {}).values()] == [1], "expected winner damage")
+    elif kind == "tie":
+        expect(peer["luck"] == 46 and rolls[1]["effective"] == 1, "expected one tie spend")
+    elif kind in ("defence", "swap"):
+        words = "fights back and hits" if kind == "defence" else "Attacker corrected"
+        expect(any(words in (m.get("content") or "") for m in public), "missing judgement")
+    elif kind == "fight search":
+        expect(len(rolls) == 1 and not public, "a search wrote a roll or leaked a private menu")
+    elif kind in ("answer form", "fight picker", "opposed"):
         expect(len(rolls) == 2 and rolls[1]["opposed_of"] == 1 and rolls[1]["natural"] == 21,
                "expected one answer to the contest")
     elif kind in ("comparison", "defender luck"):

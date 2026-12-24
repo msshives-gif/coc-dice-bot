@@ -70,7 +70,7 @@ writes the post runs in a rolled-back savepoint to show the pending result); a c
 
 - A concealed check loses its History marker if someone deletes the campaign by hand before conversion. It imports as private.
 - Old dangling hero and campaign numbers on rolls no longer appear in `PRAGMA foreign_key_check`. Deleting a hero or campaign by hand clears the link even with foreign keys off.
-- Use `cocbot/rolls/opposed.py::answered` for CoC contests. No CoC caller uses `engine/table/results.py::position`, whose shared comparison requires a winner and integer margin.
+- Read contests through `engine/table/results.py::position`. The game's `cocbot/rolls/opposed.py::answered` supplies the verdict and keeps each side's failure status. The locked invitation in `engine/table/test_sets.py::TestSet.invitation` grants one public answer by the respondent with the sheet or typed value selected under that lock. The offer runner checks a paid adjustment against the side it changes and includes the contest in its receipt. Both writes check the pairings before commit so they cannot change a different contest.
 - `tests.created_at` and `test_versions.created_at` hold UTC text for CoC and integers for IM.
 - `engine/table/test_sets.py` uses `time.time()` for journal seconds and SQLite for the timestamps shown in play. Replay sets both clocks to the same instant.
 
@@ -118,7 +118,7 @@ that descends from `apps/discord_bot/posts/questions.py::Question`, for example 
 or `Decision`, unless it is listed in `EXCEPTIONS`. The listed classes do not settle game state, or they
 forward to a question on another view. `EXCEPTIONS` is keyed by the file's name without `.py`, not its
 path, and lists class names separated by spaces. It holds 36 files and 82 classes, for example
-`"sheet_and_check": "PostConcealedView"`, `"opposed_views": "OpposedModal"`,
+`"sheet_and_check": "PostConcealedView"`, `"contests": "AnswerForm Invitation"`, `"contest": "Contest"`,
 `"party_views": "ReadoutView LossModal AwardModal"`, `"question_recovery": "Offers Pages"` and
 `"announcer": "View Modal"` (the bases themselves). Moving or renaming an exempt class means editing this
 table. The test cannot tell whether a callback actually uses `answering`, and it does not see bases

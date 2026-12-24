@@ -311,6 +311,12 @@ def _old_weapons(custom, view):
     return controls.stamped(f"screen:weapons:{channel}:{hero}:{row if row != '0' else ''}:{suffix}")
 
 
+def _old_contest(custom, view):
+    controls = importlib.import_module("engine.discord.controls")
+    kind, number, _ = controls.bare(custom).split(":")
+    return controls.stamped(f"{kind}:{number}:" + "a5" * 16)
+
+
 def _old_table(custom, view):
     controls = importlib.import_module("engine.discord.controls")
     _, key, choice = controls.bare(custom).split(":")
@@ -321,7 +327,7 @@ def _old_table(custom, view):
 
 
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
-LEGACY = {**{"check." + kind: (lambda custom, view, k=kind: _old_check(custom, view, kind=k))
+LEGACY = {"contest": _old_contest, **{"check." + kind: (lambda custom, view, k=kind: _old_check(custom, view, kind=k))
              for kind in ("plain", "numbered", *OLD_ROLL_QUESTIONS, "luck")},
           "editor": _old_editor, "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
           "table": _old_table, "history": _old_history,

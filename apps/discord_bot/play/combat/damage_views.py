@@ -1,13 +1,14 @@
 """Roll damage from a check or a stray shot and build the damage post's controls."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import Optional, Sequence, Tuple
 from types import SimpleNamespace
 
 import discord
 
 from engine.discord.post_views import drop_buttons
-from engine.discord import replies
+from engine.discord import contests, replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
 from apps.discord_bot.play.combat.combat_result import heavy_hitter_line
 from apps.discord_bot.play.combat.combat_views import DAMAGE_WINDOW, DamageView, luck_on
@@ -17,6 +18,7 @@ from cocbot.combat_damage import NPC_KEY, STRAY_KEY, _check_npc, _number_roll, _
 from cocbot.rolls.outcome import outcome
 from engine.errors import CharacterError, InvalidState, NotFound
 from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
 from engine.text.i18n import Msg, label, render
 from cocbot.pulp.runs import set_stray
 from cocbot.rolls.service import RollService
@@ -30,7 +32,7 @@ def add_damage_buttons(view, roll, lang: str, choices: Sequence[Tuple[str, str]]
         title = {STRAY_KEY: "b16t_btn_stray", NPC_KEY: "fx18x_npc_button"}.get(key, "cb_btn_damage")
         text = label(title, lang, 80, weapon=weapon_label(name, lang)[:60])
         if key == NPC_KEY and roll.campaign_id:
-            from apps.discord_bot.play.rolls.opposed_views import judge_button
+            from apps.discord_bot.play.rolls.comparisons import judge_button
             text = judge_button(title, lang, True)
         b = discord.ui.Button(label=text,
                               emoji="🎯" if key == STRAY_KEY else "💥", style=discord.ButtonStyle.danger)
@@ -111,28 +113,44 @@ class BonusModal(QuestionModal):
 
 # --- pressing Roll damage -----------------------------------------------------------------------------------------
 
+def _check_comparison(tx, roll, interaction):
+    from apps.discord_bot.play.rolls.comparisons import current_control, guard
+    if roll and roll.opposed_of:
+        first = RollService(tx)._get(roll.opposed_of)
+        if not current_control(tx, first, getattr(interaction, "message", None), damage=True):
+            raise InvalidState(Msg("opposed_closed"))
+        guard(tx, first)
+
+
 async def press_damage(parent, interaction: discord.Interaction, key: str, bonus: Optional[str] = None, npc=None, question=None) -> None:
     lang = replies.language(parent.db_path, interaction)
     try:
+        opposed = getattr(parent, "opposed", False)
         if key == NPC_KEY and npc is None:
             with get_conn(parent.db_path) as conn:
-                _check_npc(conn, RollService(conn)._get(parent.roll_id), interaction.user.id)
+                roll = RollService(conn)._get(parent.roll_id)
+                _check_npc(conn, roll, interaction.user.id)
+                if opposed:
+                    _check_comparison(conn, roll, interaction)
                 rolled = C.damage_rolled(conn, parent.roll_id)
             if not rolled:
                 await interaction.response.send_modal(NpcDamageModal(parent, lang))
                 return
-        with (question.answering(interaction, key) if question else get_conn(parent.db_path)) as conn:
-            dmg, new = roll_damage(conn, interaction.user.id, parent.roll_id, key, getattr(parent, "opposed", False),
-                                   bonus, npc)
-            private = RollService(conn)._get(parent.roll_id).private
+        source = question.answering(interaction, key) if question else get_conn(parent.db_path)
+        with source as conn, (one_tx(conn) if opposed and not question else nullcontext(conn)) as tx:
+            if opposed:
+                side = RollService(tx)._get(parent.roll_id)
+                if key == NPC_KEY:
+                    # A held form can lose its winner. Give the Keeper the specific reason first.
+                    _check_npc(tx, side, interaction.user.id)
+                _check_comparison(tx, side, interaction)
+            dmg, new = roll_damage(tx, interaction.user.id, parent.roll_id, key, opposed, bonus, npc)
+            private = RollService(tx)._get(parent.roll_id).private
     except NotFound:
         await replies.private(interaction, f"⚠️ {render('cb_not_roller', lang)}")
         return
     except CharacterError as e:
         await replies.reply_error(interaction, e, parent.db_path)
-        again = getattr(parent, "resync", None)         # an opposed roll's old winner's button
-        if again is not None:
-            await again(interaction)
         return
     if not new:
         await replies.private(interaction, f"{render('cb_already', lang)}\n{damage_text(dmg, lang, luck=False, db_path=parent.db_path)}")
@@ -144,8 +162,13 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
         if private:
             await replies.private(interaction, text, view, track=True, **kw)
         else:
-            await replies.send_parts(interaction.response.send_message, interaction.followup.send, text, view,
-                                     ephemeral=False, **kw)
+            async def send(part, **options):
+                if opposed:
+                    contests.check_destination(parent.db_path, interaction.channel_id)
+                target = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+                return await target(part, **options)
+
+            await replies.send_parts(send, send, text, view, ephemeral=False, **kw)
     await replies.committed(interaction, post(), number=parent.roll_id, path=parent.db_path)
 
 

@@ -4,7 +4,10 @@ Ada (ALICE): STR 60, Spot Hidden at its base 25. Bob (BOB): the same characteris
 Spot Hidden 25 is a Hard success (12 or less); 40 on DEX 70 a Regular one (hard is 35 or less); 50 on STR 60 and on
 DEX 70 Regular; 45 on STR 60 Regular.
 """
+import asyncio
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from tests.fakes import HAVE_DISCORD, set_input
 from tests import test_roll_discord as base
@@ -13,6 +16,21 @@ from engine.discord.controls import bare
 
 if HAVE_DISCORD:
     from engine.discord.bot import GameBot, register_commands
+
+
+def _message(number, *, private=False):
+    from discord.utils import utcnow
+    message = FakeMessage()
+    message.id, message.created_at = number, utcnow()
+    message.flags = SimpleNamespace(ephemeral=private)
+    message.channel = SimpleNamespace(id=LOUNGE)
+    return message
+
+
+async def _missing_message(**kw):
+    import discord
+    raise discord.NotFound(SimpleNamespace(status=404, reason="Unknown Message"),
+                           {"code": 10008, "message": "Unknown Message"})
 
 
 def _opponents(conn):
@@ -103,6 +121,482 @@ class OpposedRollsTests(unittest.TestCase):
         self.arun(reply(self.bot, press))
         return press.response.calls[0][2]["view"]
 
+    def comparison(self, skill="Brawl", natural=11, answer="Brawl", other=20):
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.characters.sheet_edit import SheetRestService
+        weapon = None
+        if skill == "Brawl":
+            weapon = "Club"
+            with self.conn() as c:
+                InvestigatorService(c).set_skill(ALICE, self.ada_id, skill, 60)
+                SheetRestService(c).add_weapon(ALICE, self.ada_id, name=weapon, skill=skill, damage="1D6+DB")
+        first = self.start(ALICE, skill, natural, weapon=weapon)["view"]
+        press = it(BOB, message=_message(845))
+        self.arun(first.against_button.callback(press))
+        form = press.response.calls[0][1][0]
+        set_input(form.subject, answer)
+        d100(other)
+        submit = it(BOB)
+        submit.client = self.bot
+        old = _message(846)
+        if weapon:
+            self.arun(form.on_submit(submit))
+            pick = submit.response.calls[0][2]["view"]
+            pick.select._values = ["unarmed"]
+            choice = it(BOB, message=_message(999, private=True))
+            choice.client = self.bot
+            posts = []
+
+            async def send(*args, **kw):
+                posts.append(kw)
+                return old if len(posts) == 1 else _message(847)
+
+            choice.followup.send = send
+            self.arun(pick.select.callback(choice))
+            return old, posts[0]["view"]
+        send = submit.response.send_message
+
+        async def response(*args, **kw):
+            await send(*args, **kw)
+            return SimpleNamespace(resource=old)
+
+        submit.response.send_message = response
+        self.arun(form.on_submit(submit))
+        return old, submit.response.calls[0][2]["view"]
+
+    def price(self, old, view, user=BOB, index=-1, option=0):
+        open_menu = it(user, message=old)
+        self.arun(view.side_luck_buttons[index].callback(open_menu))
+        return open_menu.response.calls[0][2]["view"].option_buttons[option]
+
+    def test_swap_during_damage_send(self):
+        from cocbot.rolls import opposed
+        from cocbot.rolls.service import RollService
+        old, view = self.comparison()
+        price = self.price(old, view)
+        spend, swap = it(BOB, message=_message(850, private=True)), it(ALICE, message=_message(848))
+        spend.client = swap.client = self.bot
+        swap.edit_original_response = swap.message.edit
+
+        async def run():
+            started, release = asyncio.Event(), asyncio.Event()
+            posts = []
+
+            async def send(*args, **kw):
+                posts.append(kw)
+                if len(posts) == 1:
+                    return swap.message
+                started.set()
+                await release.wait()
+                return _message(849)
+
+            spend.followup.send = send
+            buying = asyncio.create_task(price.callback(spend))
+            try:
+                await asyncio.wait_for(started.wait(), 3)
+                pressing = asyncio.create_task(posts[0]["view"].swap_button.callback(swap))
+                await asyncio.sleep(0)
+                acknowledged = swap.response.calls[0][0]
+            finally:
+                release.set()
+                await buying
+            await pressing
+            self.assertEqual(acknowledged, "defer")
+
+        self.arun(run())
+        with self.conn() as c:
+            self.assertEqual(opposed.answered(RollService(c), 1).attacker_id, 2)
+
+    def test_failed_second_publication_retires_wrong_winner(self):
+        from engine.table import results
+        from cocbot.rolls import opposed
+        from cocbot.rolls.service import RollService
+        old, view = self.comparison("STR", 41, "DEX", 21)
+        alice = self.price(old, view, ALICE, 0, -1)
+        bob = self.price(old, view, option=-1)
+        a, b = it(ALICE, message=_message(851, private=True)), it(BOB, message=_message(852, private=True))
+        a.client = b.client = self.bot
+        latest = _message(847)
+
+        async def run():
+            started, release = asyncio.Event(), asyncio.Event()
+
+            async def hold_first(*args, **kw):
+                started.set()
+                await release.wait()
+                return latest
+
+            async def drop(*args, **kw):
+                if "Opposed roll" in kw.get("content", ""):
+                    raise OSError("refused")
+                return _message(853)
+
+            a.followup.send, b.followup.send = hold_first, drop
+            first = asyncio.create_task(alice.callback(a))
+            await asyncio.wait_for(started.wait(), 3)
+            second = asyncio.create_task(bob.callback(b))
+            await asyncio.sleep(0)
+            release.set()
+            await asyncio.gather(first, second)
+
+        self.arun(run())
+        with self.conn() as c:
+            self.assertEqual(opposed.answered(RollService(c), 1).winner.id, 2)
+            self.assertEqual(c.execute("SELECT count(*) FROM payments").fetchone()[0], 2)
+            self.assertFalse(results.post_context(c, 2, str(LOUNGE)).get("swap"))
+        self.assertIsNone(latest.edits[-1]["view"])
+        for word in ("#1", "#2", "/rolls roll:2"):
+            self.assertIn(word, latest.edits[-1]["content"])
+
+    def test_restart_deleted_comparison_reposts_damage(self):
+        from engine.table import results
+        old, view = self.comparison(natural=42)
+        price = self.price(old, view)
+        lower = view.below.message
+        self.restart()
+        menu = self.dead(BOB, price)
+        spend = it(BOB, message=_message(850, private=True))
+        spend.client = self.bot
+        old.edit = _missing_message
+        spend.channel = SimpleNamespace(id=LOUNGE, get_partial_message={846: old, 847: lower}.get)
+        posts = []
+
+        async def send(*args, **kw):
+            posts.append(kw)
+            return _message(847 + len(posts))
+
+        spend.followup.send = send
+        self.arun(menu.option_buttons[0].callback(spend))
+        self.assertEqual(sum("Opposed roll" in p.get("content", "") for p in posts), 1)
+        damage, = [p["view"] for p in posts if getattr(p.get("view"), "damage_buttons", None)]
+        self.assertEqual(damage.roll_id, 2)
+        self.assertFalse(posts[0].get("ephemeral"))
+        self.assertIsNone(lower.edits[-1]["view"])
+        with self.conn() as c:
+            self.assertEqual(results.post_id(c, 2, str(LOUNGE)), "848")
+            self.assertNotIn("lower", results.post_context(c, 2, str(LOUNGE)))
+            self.assertEqual(c.execute("SELECT count(*) FROM payments").fetchone()[0], 1)
+
+    def test_deleted_upper_acknowledges_before_lower(self):
+        old, view = self.comparison()
+        swap = it(BOB, message=old)
+        swap.client = self.bot
+        swap.response.edit_message = _missing_message
+        seen = []
+
+        async def lower(**kw):
+            seen.append(swap.response.is_done())
+
+        view.below.message.edit = lower
+        self.arun(view.swap_button.callback(swap))
+        self.assertEqual(seen, [True])
+        self.assertIn("Opposed roll", str(swap.followup.calls))
+
+    def test_restart_obsolete_tick_after_refused_cleanup(self):
+        import discord
+        from apps.discord_bot.recovery.dead_buttons import reply
+        old, view = self.comparison("Spot Hidden", 3, "DEX", 80)
+        tick = view.buttons[1]
+        old.components = [discord.ActionRow(row) for row in view.to_components()]
+
+        async def refuse(**kw):
+            raise OSError("edit refused")
+
+        async def send(*args, **kw):
+            return _message(847)
+
+        old.edit = refuse
+        spend = it(BOB, message=_message(850, private=True))
+        spend.client, spend.followup.send = self.bot, send
+        self.arun(self.price(old, view).callback(spend))
+        self.restart()
+        press = it(ALICE, message=old)
+        press.type = discord.InteractionType.component
+        press.data = dict(custom_id=bare(tick.custom_id), component_type=2)
+        self.arun(reply(self.bot, press))
+        _, args, kw = press.response.calls[0]
+        self.assertTrue(kw["ephemeral"])
+        self.assertIsNone(kw.get("view"))
+        self.assertIn("anymore", args[0])
+        live = it(ALICE, message=old)
+        self.arun(tick.callback(live))
+        self.assertTrue(live.response.calls[0][2]["ephemeral"])
+        with self.conn() as c:
+            self.assertIsNone(c.execute("SELECT 1 FROM investigator_ticks").fetchone())
+
+    def test_restart_invitation_relinked(self):
+        import discord
+        from apps.discord_bot.recovery.dead_buttons import reply
+        from cocbot.campaigns.service import CampaignService
+        first = self.start(ALICE, "STR", 41)["view"]
+        press = it(BOB, message=_message(845))
+        self.arun(first.against_button.callback(press))
+        form = press.response.calls[0][1][0]
+        set_input(form.subject, "DEX")
+        with self.conn() as c:
+            CampaignService(c).create(KEEPER, "Masks", channel_id=LOUNGE, guild_id=GUILD)
+        submit, live, member, dead = [it(user, message=_message(845)) for user in (BOB, BOB, KEEPER, BOB)]
+        self.arun(form.on_submit(submit))
+        self.arun(first.against_button.callback(live))
+        self.arun(first.against_button.callback(member))
+        self.restart()
+        dead.type = discord.InteractionType.component
+        dead.data = dict(custom_id=bare(first.against_button.custom_id), component_type=2)
+        dead.message.components = [discord.ActionRow(row) for row in first.to_components()]
+        self.arun(reply(self.bot, dead))
+        for interaction in (live, submit, dead, member):
+            _, args, kw = interaction.response.calls[0]
+            self.assertTrue(kw.get("ephemeral"))
+            self.assertIn("channel" if interaction is member else "Only members", args[0])
+        self.assertEqual(self.rows(), [(1, 1)])
+
+    def test_campaign_outsider_with_a_sheet_never_gets_the_form(self):
+        from cocbot.campaigns.service import CampaignService
+        with self.conn() as c:
+            svc = CampaignService(c)
+            camp = svc.create(KEEPER, "Masks", channel_id=TABLE, guild_id=GUILD)
+            svc.invite(KEEPER, camp.id, ALICE)
+            svc.join(ALICE, camp.id, self.ada_id)
+        first = self.start(ALICE, "STR", 41, TABLE)["view"]
+        for user, channel, words in [(BOB, TABLE, "Only members of this campaign"), (KEEPER, LOUNGE, "channel")]:
+            press = it(user, channel)
+            self.arun(first.against_button.callback(press))
+            kind, args, kw = press.response.calls[0]
+            self.assertEqual(kind, "send_message")
+            self.assertTrue(kw["ephemeral"])
+            self.assertIn(words, args[0])
+        with self.conn() as c:
+            CampaignService(c).leave(ALICE, camp.id)
+        press = it(ALICE, TABLE)
+        self.arun(first.against_button.callback(press))
+        _, args, kw = press.response.calls[0]
+        self.assertTrue(kw["ephemeral"])
+        self.assertTrue(args[0].startswith("⚠️ **Ada** no longer plays"))
+
+    def test_only_the_granted_answer_can_commit(self):
+        from dataclasses import replace
+        from cocbot.rolls import opposed
+        from cocbot.rolls.service import RollService
+        from cocbot.campaigns.checks import plan_check
+        from engine.errors import InvalidState
+        from engine.table.test_sets import TestSet
+        first = self.start(ALICE, "STR", 41)["view"]
+        self.start(ALICE, "DEX", 36)
+
+        def another(tx):
+            RollService(tx).roll_check(plan_check(tx, ALICE, GUILD, LOUNGE, "DEX"), ALICE,
+                                       guild_id=GUILD, channel_id=LOUNGE)
+            return plan_check(tx, BOB, GUILD, LOUNGE, "DEX")
+
+        with self.conn() as c:
+            svc = RollService(c)
+            ada = plan_check(c, ALICE, GUILD, LOUNGE, "DEX")
+            for plan in (lambda tx: ada, another):
+                d100(21, 24)
+                with self.assertRaises(InvalidState):
+                    opposed.answer(svc, 1, BOB, plan, guild_id=GUILD, channel_id=LOUNGE)
+            with self.assertRaises(InvalidState):
+                opposed.start(svc, replace(ada, concealed=True), ALICE, guild_id=GUILD, channel_id=LOUNGE)
+        join = TestSet.join
+        with patch.object(TestSet, "join", lambda batch, first, test: join(batch, 2, test)):
+            self.against(first, BOB, "DEX", 21)
+        _, args, kw = self.submitted.response.calls[0]
+        self.assertTrue(kw["ephemeral"])
+        self.assertIn("Nothing changed", args[0])
+        self.assertEqual(self.rows(), [(1, 1), (2, 2)])
+
+    def prices(self, first, message):
+        press = it(ALICE, message=message)
+        self.arun(first.callback(press))
+        return press.response.calls[0][2]["view"].option_buttons[-1]
+
+    def test_side_payment_cannot_change_another_contest(self):
+        from cocbot.rolls import offers
+        self.start(BOB, "STR", 49)
+        answer, _ = self.against(self.start(ALICE, "STR", 41)["view"], BOB, "DEX", 21)
+        price = self.prices(answer["view"].side_luck_buttons[0], _message(846))
+        settle = offers.settle
+
+        def extra(tx, *args, **kw):
+            result = settle(tx, *args, **kw)
+            tx.execute("UPDATE contests SET until=1 WHERE contest_id=1")
+            return result
+
+        pay = it(ALICE, message=_message(851, private=True))
+        with patch.object(offers, "settle", extra):
+            self.arun(price.callback(pay))
+        self.assertIn("Nothing changed", str(pay.response.calls))
+        self.assertTrue(pay.response.calls[0][2]["ephemeral"])
+        with self.conn() as c:
+            self.assertGreater(c.execute("SELECT until FROM contests WHERE contest_id=1").fetchone()[0], 1)
+            self.assertEqual(c.execute("SELECT luck FROM investigators WHERE investigator_id=?",
+                                       (self.ada_id,)).fetchone()[0], 50)
+
+    def test_held_price_and_lost_confirmation(self):
+        answer, _ = self.against(self.start(ALICE, "STR", 41)["view"], BOB, "DEX", 21)
+        button = answer["view"].side_luck_buttons[0]
+        price = self.prices(button, _message(846))
+        with self.conn() as c:
+            c.execute("UPDATE coc_sheets SET luck=15 WHERE investigator_id=?", (self.ada_id,))
+            c.commit()
+        low = it(ALICE, message=_message(851, private=True))
+        self.arun(price.callback(low))
+        self.assertIn("Not enough Luck", str((low.response.calls, low.followup.calls)))
+        cheaper = self.prices(button, _message(846))
+        pay = it(ALICE, message=_message(852, private=True))
+        send = pay.followup.send
+        received = []
+
+        async def drop(*args, **kw):
+            if "Opposed roll" in kw.get("content", ""):
+                received.append(kw["content"])
+                raise OSError("lost confirmation")
+            return await send(*args, **kw)
+        pay.followup.send = drop
+        self.arun(cheaper.callback(pay))
+        self.assertEqual(len(received), 1)
+        self.assertIn("could not be confirmed", str(pay.followup.calls))
+        self.assertTrue(pay.followup.calls[0][1]["ephemeral"])
+        with self.conn() as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM payments").fetchone()[0], 1)
+
+    def test_a_private_ruling_acknowledges_before_waiting(self):
+        from engine.discord import delivery
+        first = self.start(ALICE, "Throw", 15, weapon="Rock")["view"]
+        reply, _ = self.against(first, KEEPER, "15", 11)
+        dodge = next(b for b in reply["view"].children if b.label == "Dodged")
+        copy = self.dead(KEEPER, dodge)
+        press = it(KEEPER, message=_message(880, private=True))
+        press.client = self.bot
+        from tests.fakes import checked_edit
+        edits = []
+        press.edit_original_response = checked_edit(edits)
+
+        async def run():
+            async with delivery.edit_lock(self.db, LOUNGE, 880):
+                task = asyncio.create_task(copy.children[0].callback(press))
+                await asyncio.sleep(0)
+                self.assertEqual(press.response.calls[0][0], "defer")
+            await task
+        self.arun(run())
+        self.assertIsNone(edits[0]["view"])
+        self.assertFalse(press.message.edits)
+        self.assertIn("dodges", str(press.followup.calls))
+
+    def test_luck_during_the_answer_send_replaces_the_late_arrival(self):
+        from engine.table import results
+        first = self.start(ALICE, "STR", 41)["view"]
+        start = _message(845)
+        price = self.prices(first.luck_button, start)
+        outsider = it(KEEPER, message=start)
+        self.arun(first.against_button.callback(outsider))
+        late = outsider.response.calls[0][1][0]
+        set_input(late.subject, "45")
+        press = it(BOB, message=start)
+        self.arun(first.against_button.callback(press))
+        modal = press.response.calls[0][1][0]
+        set_input(modal.subject, "DEX")
+        d100(21)
+        submit, spend = it(BOB), it(ALICE, message=_message(852, private=True))
+        spend.client = submit.client = self.bot
+        posts = []
+
+        async def run():
+            gate, waiting = asyncio.Event(), asyncio.Event()
+
+            async def block(*args, **kw):
+                waiting.set()
+                await gate.wait()
+                submit.response._done = True
+                posts.append((_message(846), kw))
+                return SimpleNamespace(resource=posts[-1][0])
+
+            async def follow(*args, **kw):
+                posts.append((_message(847), kw))
+                return posts[-1][0]
+
+            submit.response.send_message, spend.followup.send = block, follow
+            answer = asyncio.create_task(modal.on_submit(submit))
+            await asyncio.wait_for(waiting.wait(), 3)
+            second = it(KEEPER)
+            await late.on_submit(second)
+            self.assertIn("already been answered", second.response.calls[0][1][0])
+            self.assertTrue(second.response.calls[0][2]["ephemeral"])
+            pay = asyncio.create_task(price.callback(spend))
+            await asyncio.sleep(0)
+            gate.set()
+            await asyncio.gather(answer, pay)
+        self.arun(run())
+        self.assertIn("Extreme success beats Hard success", posts[-1][1]["content"])
+        self.assertFalse(posts[-1][1].get("ephemeral"))
+        self.assertIsNone(posts[0][0].edits[-1]["view"])
+        with self.conn() as c:
+            self.assertEqual(results.post_id(c, 2, str(LOUNGE)), "847")
+
+    def test_ruling_rereads_the_winner_after_the_pressed_card_edit(self):
+        from cocbot.rolls.service import RollService
+        first = self.start(ALICE, "Throw", 15, weapon="Rock")["view"]
+        reply, _ = self.against(first, KEEPER, "15", 11)
+        dodge = next(b for b in reply["view"].children if b.label == "Dodged")
+        press = it(KEEPER, message=_message(880))
+        edit = press.response.edit_message
+
+        async def change(**kw):
+            await edit(**kw)
+            with self.conn() as c:
+                RollService(c).spend_luck(ALICE, 1, "hard")
+        press.response.edit_message = change
+        self.arun(dodge.callback(press))
+        self.assertIn("hits: Hard success beats NPC", press.followup.calls[0][1]["content"])
+
+    def test_deleted_invitation_does_not_make_a_delivered_answer_fail(self):
+        import discord
+        first = self.start(ALICE, "STR", 41)["view"]
+        press = it(BOB, message=_message(845))
+        self.arun(first.against_button.callback(press))
+        form = press.response.calls[0][1][0]
+        set_input(form.subject, "DEX")
+
+        async def missing(**kw):
+            raise discord.NotFound(SimpleNamespace(status=404, reason="Unknown Message"), "gone")
+        press.message.edit = missing
+        submit = it(BOB)
+        d100(21)
+        self.arun(form.on_submit(submit))
+        self.assertIn("Opposed roll #1 against roll #2", submit.response.calls[0][2]["content"])
+        self.assertFalse(submit.followup.calls)
+
+    def test_restart_after_failed_answer_send_recovers_both_addresses(self):
+        import discord
+        from apps.discord_bot.recovery.dead_buttons import reply
+        first = self.start(ALICE, "STR", 41)["view"]
+        press = it(BOB, message=_message(845))
+        self.arun(first.against_button.callback(press))
+        form = press.response.calls[0][1][0]
+        set_input(form.subject, "DEX")
+        d100(21)
+        submit = it(BOB)
+
+        async def fail(*args, **kw):
+            if not kw.get("ephemeral"):
+                raise OSError("refused")
+            await submit.response._record("send_message", *args, **kw)
+        submit.response.send_message = fail
+        self.arun(form.on_submit(submit))
+        self.restart()
+        for control, kind in [(first.against_button, discord.InteractionType.component),
+                              (form, discord.InteractionType.modal_submit)]:
+            retry = it(BOB, message=press.message, interaction_id=submit.id)
+            retry.type = kind
+            retry.data = dict(custom_id=bare(control.custom_id), component_type=2,
+                              components=[dict(type=1, components=[dict(type=4, custom_id="subject", value="DEX")])])
+            self.arun(reply(self.bot, retry))
+            _, args, kw = retry.response.calls[0]
+            self.assertTrue(kw["ephemeral"])
+            self.assertIn("/rolls roll:2", args[0])
+            self.assertNotIn("without saving", args[0])
+        self.assertEqual(self.rows(), [(1, 1), (2, 1)])
+
     def test_restart_with_answer_form_open_and_another_responder(self):
         first = self.start(ALICE, "STR", 41)["view"]
         press = it(BOB)
@@ -192,21 +686,26 @@ class OpposedRollsTests(unittest.TestCase):
         self.restart()
         menu = self.dead(ALICE, option)
         spend = it(ALICE)
-        # The comparison was deleted while the menu was open. Try the saved
-        # public post, then send the new verdict exactly once in this channel.
-        gone = discord.NotFound(SimpleNamespace(status=404, reason="gone"), "gone")
+        # An ambiguous edit failure leaves the stored verdict and one private pointer.
+        gone = OSError("connection dropped")
         missing = SimpleNamespace(edit=AsyncMock(side_effect=gone))
-        spend.channel = SimpleNamespace(get_partial_message=Mock(return_value=missing))
+        from engine.table.results import note_post
+        note_post(self.db, 1, 2, str(LOUNGE), "846")
+        spend.channel = SimpleNamespace(id=LOUNGE, get_partial_message=Mock(return_value=missing))
         self.arun(menu.option_buttons[-1].callback(spend))
         spend.channel.get_partial_message.assert_called_once_with(846)
-        missing.edit.assert_awaited_once()
-        (notice, private), (_, correction) = spend.followup.calls
+        self.assertEqual(missing.edit.await_count, 2)  # edit and neutral cleanup only
+        # The public sheet balance notice travels independently of the failed card.
+        self.assertNotIn("Opposed roll", str(spend.followup.calls))
+        self.assertFalse(any(k.get("view") for _, k in spend.followup.calls))
+        (notice, private), = [(a, k) for a, k in spend.followup.calls if "/rolls roll:1" in str(a)]
         self.assertTrue(private["ephemeral"])
         self.assertIn("/rolls roll:1", notice[0])
-        self.assertFalse(correction.get("ephemeral"))
-        self.assertIn("41 → 12", correction["content"])
-        self.assertIn("🏆 **Ada", correction["content"])
-        self.assertIn("wins: Extreme success beats Hard success", correction["content"])
+        from cocbot.rolls import opposed
+        from cocbot.rolls.service import RollService
+        with self.conn() as conn:
+            winner = opposed.answered(RollService(conn), 1).winner
+            self.assertEqual((winner.user_id, winner.effective), (str(ALICE), 12))
         duplicate = it(ALICE, interaction_id=spend.id)
         self.arun(menu.option_buttons[-1].callback(duplicate))
         self.assertFalse(duplicate.followup.calls)
@@ -256,6 +755,33 @@ class OpposedRollsTests(unittest.TestCase):
         self.assertIn("**Bob · User**: DEX (characteristic) 70, rolled 40 → 14 🍀26 → **Extreme success**", again)
         self.assertIn("🏆 **Bob · User** wins: Extreme success beats Hard success.", again)
         self.assertIsNone(opened.message.edits[-1]["view"])
+
+    def test_answer_form_and_price_survive_only_their_own_changes(self):
+        from engine.table import results
+        from engine.table.records import About
+        first = self.start(ALICE, "STR", 41)["view"]
+        opened = it(ALICE)
+        self.arun(first.luck_button.callback(opened))
+        price = opened.response.calls[0][2]["view"].option_buttons[0]
+        press = it(BOB)
+        self.arun(first.against_button.callback(press))
+        modal = press.response.calls[0][1][0]
+        set_input(modal.subject, "DEX")
+        wrong = it(KEEPER)
+        self.arun(modal.on_submit(wrong))
+        self.assertTrue(wrong.response.calls[0][2]["ephemeral"])
+        self.assertEqual(self.rows(), [(1, 1)])
+        d100(21)
+        self.arun(modal.on_submit(it(BOB)))
+        self.arun(price.callback(it(ALICE)))
+        self.arun(price.callback(it(ALICE)))
+        with self.conn() as conn:
+            verdict = results.position(conn, About("contest", 1), 0).comparison
+            self.assertIsNone(verdict.margin)
+            self.assertEqual(verdict.winner, "second")
+            self.assertFalse(verdict.sides[0].counts_as_failed)
+            self.assertEqual(verdict.detail.first.luck_spent, 11)
+            self.assertEqual(conn.execute("SELECT count(*) FROM payments").fetchone()[0], 1)
 
     def test_tick_keeps_the_no_weapon_line(self):
         from tests.helpers import posted
@@ -384,8 +910,9 @@ class OpposedRollsTests(unittest.TestCase):
         press = it(KEEPER, message=FakeMessage())
         dodge = next(b for b in reply["view"].children if b.label == "Dodged")
         self.arun(dodge.callback(press))
-        self.assertIn("dodges", press.response.calls[0][2]["content"])
-        self.assertFalse(press.followup.calls)
+        self.assertEqual(press.response.calls[0][0], "edit_message")
+        self.assertIsNone(press.response.calls[0][2]["view"])
+        self.assertIn("dodges", press.followup.calls[0][1]["content"])
 
     def test_a_shot_is_not_opposed_and_a_keeper_can_swap_the_attacker(self):
         """Handgun against Dodge was judged as an ordinary opposed roll (the higher value "won", damage on
@@ -416,12 +943,22 @@ class OpposedRollsTests(unittest.TestCase):
         press = it(KEEPER, LOUNGE, message=FakeMessage())             # outside a campaign: only the two rollers
         self.arun(swap.callback(press))
         self.assertIn("Only the two sides of this contest", press.response.calls[0][1][0])
+        import discord
+        below = self.submitted.followup.calls[0][1]["view"]
+        below.message = _message(881)
+
+        async def deleted(**kw):
+            raise discord.NotFound(SimpleNamespace(status=404, reason="Unknown Message"), "gone")
+        below.message.edit = deleted
         press = it(BOB, LOUNGE, message=FakeMessage())
         self.arun(swap.callback(press))
-        text = press.response.calls[0][2]["content"]
+        text = press.followup.calls[0][1]["content"]
         self.assertIn("🏆 **Bob · User** hits", text)
         self.assertIn("Attacker corrected to **Bob · User**", text)
-        self.assertIsNone(press.message.edits[-1]["view"])             # the old judgement's buttons are gone
+        self.assertIsNone(press.response.calls[0][2]["view"])
+        self.assertTrue(press.followup.calls[-1][1]["ephemeral"])
+        self.assertIn("/rolls roll:3", str(press.followup.calls[-1]))
+        self.assertTrue(press.followup.calls[1][1]["view"].damage_buttons)
         late = it(ALICE, LOUNGE)                                       # a press already on its way
         self.arun(ada_damage.callback(late))
         self.assertIn("no longer wins the opposed roll", late.response.calls[0][1][0])

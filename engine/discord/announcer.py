@@ -180,20 +180,32 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
         return delivery.Status.DELIVERED
 
 
-async def deliver(path, rows, *, it=None, channel=None, late=False):
-    if it is not None:
-        rec = delivery.record(it)
-        if rec.reserved or (late and rec.original and not rec.shown):
-            # The first followup could fill a private reservation, even for the
-            # writer's own pending change. Keep the interaction for its answer.
-            channel = getattr(it, "channel", None)
-            if (str(getattr(channel, "id", None)) != rows[0]["channel_id"]
-                    or not callable(getattr(channel, "send", None))):
-                return
-    if getattr(channel, "type", None) in FORUMS:
-        log.warning("Cannot deliver a sheet change to forum %s", rows[0]["channel_id"])
-        return
+async def deliver(path, rows=None, *, it=None, channel=None, late=False):
+    """With no batch supplied, publish this guarded press's own standalone changes only."""
+    guarded = rows is None
     with get_conn(path) as conn:
+        if guarded:
+            req = current.get()
+            if (not req or not req.path or req.quiet or req.guarded_link is None or late
+                    or str(req.path) != str(path) or req.key != str(getattr(it, "id", None))
+                    or channel is not None or not it or not GAME.facilities.outbox):
+                return
+            rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? "
+                                "AND delivery='private' ORDER BY id", (req.key,)).fetchall()
+        if not rows:
+            return
+        if it is not None:
+            rec = delivery.record(it)
+            if rec.reserved or (late and rec.original and not rec.shown):
+                # The first followup could fill a private reservation, even for the
+                # writer's own pending change. Keep the interaction for its answer.
+                channel = getattr(it, "channel", None)
+                if (str(getattr(channel, "id", None)) != rows[0]["channel_id"]
+                        or not callable(getattr(channel, "send", None))):
+                    return
+        if getattr(channel, "type", None) in FORUMS:
+            log.warning("Cannot deliver a sheet change to forum %s", rows[0]["channel_id"])
+            return
         rendered = list(_lines(conn, rows, it=it, late=late))
     # Keep a delivery boundary at each message so a later failure doesn't replay earlier heroes.
     groups = []
@@ -210,6 +222,9 @@ async def deliver(path, rows, *, it=None, channel=None, late=False):
         destination = "public"
         for part in split_message(body):
             try:
+                if guarded:
+                    with get_conn(path) as conn:
+                        guard_link(conn, it.channel_id)
                 send = channel.send if channel else _sender(it)
                 await send(part, allowed_mentions=discord.AllowedMentions.none())
             except Exception:

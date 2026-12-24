@@ -2863,6 +2863,10 @@ CATALOG: Dict[str, tuple] = {
     "opposed_damage_resume": ("This old damage button has no roll number. Check the winner's number on the "
                               "comparison and reopen the matching roll here ({rolls}) to roll damage.",
                               "旧伤害按钮没有检定编号。请核对对抗结果中胜方的检定编号，在此处重新打开相应的检定（{rolls}）并掷伤害。"),
+    "opposed_moved": ("This channel’s campaign link changed. Start a new opposed roll here.",
+                      "此频道关联的战役已更改。请在这里重新发起对抗检定。"),
+    "opposed_saved": ("The result for rolls #{first} and #{second} changed. See `/rolls roll:{second}`.",
+                      "检定 #{first} 和 #{second} 的对抗结果已更新。请查看 `/rolls roll:{second}`。"),
     "opposed_closed": ("This opposed action isn't available to you here anymore.",
                         "你已无法在这里进行这项对抗操作。"),
     "po_started": ("⚔️ Opposed roll: anyone else can press **Roll against** within 30 minutes to roll the other side.",
@@ -6015,12 +6019,8 @@ CATALOG: Dict[str, tuple] = {
                            "未施加任何伤害：此菜单打开后，幸运改变了这条消息的命中。下方菜单已按消息当前的样子重新列出。"),
     "fx15l_not_winner_luck": ("This side no longer wins the opposed roll: Luck was spent on roll {ids} ({who}) and the comparison was judged again (posted below it). There is no damage to roll here.",
                               "这一方不再赢得对抗掷骰：在掷骰 {ids}（{who}）上花费了幸运，对抗结果已重新判定（发布在下方）。这里没有伤害可掷。"),
-    "fx15l_opp_reposted": ("🍀 Opposed roll #{id} as it now stands (Luck was spent on it; Discord did not show this earlier):",
-                           "🍀 对抗掷骰 #{id} 的当前结果（其上已花费幸运；Discord 之前未能显示）："),
     "fx15l_set_reposted": ("🍀 This set of shots as it now stands (Luck was spent on it; the earlier post could not be updated, so its buttons are here):",
                            "🍀 这组射击的当前结果（其上已花费幸运；原消息无法更新，按钮在这里）："),
-    "fx15l_post_failed": ("The Luck was spent and the result judged again, but Discord did not take the post. Press the button again to post it.",
-                          "幸运已花费，结果已重新判定，但 Discord 未能发布消息。再按一次按钮即可发布。"),
     # --- language preference: the note /language adds after the engine's lang_set (its own leading space) -------
     "lang_note": (" Searches still accept English and Chinese.", "搜索仍可使用中文或英文。"),
     # --- the quick-fire skill step (cocbot.pulp.quick_skills; Pulp Cthulhu p. 41) -------------------

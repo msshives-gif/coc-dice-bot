@@ -254,17 +254,24 @@ def custom_id(key: int, choice: str) -> str:
     return f"{PREFIX}{key}:{choice}"
 
 
+def choice_button(choice, address, lang, may, press, row=None):
+    """Render the same choice on an independent or a hosted decision."""
+    from engine.discord.action_groups import offered  # action_groups uses the same form reader
+    offer = Offer((), None, (), key=choice.key, label=limits.fit(choice.label, limits.BUTTON_LABEL),
+                  may=may, style=choice.style, emoji=choice.emoji, row=row)
+    button = offered(offer, lang, address, press)
+    button.disabled = choice.disabled
+    return button
+
+
 def attach(view: discord.ui.View, path, ask: Ask, lang: str, *, viewer=None, row: int | None = None):
     """Add one decision's choices to a view: a post of its own, or a host post's view with its own controls. Each
     button is named ``<choice>_button`` on the view."""
-    from engine.discord.action_groups import offered  # action_groups uses the same form reader
     kind = kind_for(ask)
     for choice in kind.draw(ask, viewer, lang).choices:
-        offer = Offer((), None, (), key=choice.key, label=limits.fit(choice.label, limits.BUTTON_LABEL),
-                      may=kind.audience, style=choice.style, emoji=choice.emoji, row=row)
-        button = offered(offer, lang, custom_id(ask.key, choice.key),
-                         partial(_live, path=path, key=ask.key, choice=choice.key, view=view))
-        button.disabled = choice.disabled or ask.status != "open"
+        press = partial(_live, path=path, key=ask.key, choice=choice.key, view=view)
+        button = choice_button(choice, custom_id(ask.key, choice.key), lang, kind.audience, press, row)
+        button.disabled |= ask.status != "open"
         view.add_item(button)
         setattr(view, f"{choice.key}_button", button)
     return view

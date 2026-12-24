@@ -185,9 +185,9 @@ sections of `/help` (`apps/discord_bot/coc_commands.py::help_page`). `/language`
   bout and therapy buttons are stored (`roll.effect`, `personal.heal`, `psychic.pay`, `roll.bout`,
   `therapy.recorded`). Its Luck and Push buttons are not; they open `luck` and `push` questions when pressed.
   After a restart, `/rolls roll:N` offers Luck and Push again.
-- `opposed:true` goes to `apps/discord_bot/play/rolls/opposed_views.py::start_opposed`. Its Roll against, Luck and Roll
+- `opposed:true` goes to `apps/discord_bot/play/rolls/contest.py::start_opposed`. Its Roll against, Luck and Roll
   damage buttons are not stored; their custom ids carry the roll number, and
-  `apps/discord_bot/recovery/opposed_recovery.py::recover_control` rebuilds them after a restart. Later steps store `defence`,
+  `apps/discord_bot/play/rolls/contest.py::recover_control` rebuilds them after a restart. Later steps store `defence`,
   `tie` and `swap`.
 - `bullets:` and `shots:` go to `apps/discord_bot/play/combat/shot_sets.py::auto_fire` and
   `apps/discord_bot/play/combat/shot_sets.py::several_shots`; their damage controls store `damage.*` kinds. The shooter's

@@ -140,7 +140,8 @@ async def apply_tick(db_path: str, interaction, roll_id: int, question):
     """The press itself: the roll when the tick was set now; None when the presser was answered privately."""
     lang = replies.language(db_path, interaction)
     try:
-        with question.answering(interaction, "tick") as conn:
+        from apps.discord_bot.play.rolls.comparisons import validate_question
+        with question.answering(interaction, "tick", validate=validate_question) as conn:
             roll, new = imp.tick_from_roll(conn, interaction.user.id, roll_id)
     except NotFound:
         await replies.private(interaction, f"⚠️ {render('b3_tick_not_yours', lang)}")
@@ -167,8 +168,11 @@ def recovered_opposed_tick(view, roll):
         marked = await apply_tick(view.db_path, it, roll.id, button.question)
         if marked is None:
             return
-        await replies.committed(it, update_tick(view, it, it.message, marked), number=roll.id,
-                                path=view.db_path, stage="update")
+        async def show():
+            await update_tick(view, it, it.message, marked)
+            await announcer.deliver(view.db_path, it=it)
+
+        await replies.committed(it, show(), number=roll.id, path=view.db_path, stage="update")
 
     view.tick_button = button
     button.callback = press
@@ -198,7 +202,7 @@ class OpposedTickView(QuestionView):
             message = getattr(interaction, "message", None)
 
             async def show():
-                from apps.discord_bot.play.rolls.opposed_views import refresh_tick
+                from apps.discord_bot.play.rolls.comparisons import refresh_tick
                 async with delivery.card_edit(interaction, self.db_path, roll.channel_id) as edit:
                     if not current_view(self, message):
                         await replies.private(interaction, render("b3_ticked_line", self.lang,

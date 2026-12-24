@@ -148,7 +148,7 @@ def mark(path, ids, delivery, late=False, attack=None, *, reserved=False):
     if ids:
         # A guarded receipt starts private. Only its own checked publisher can promote it.
         req = requests.current.get()
-        guarded = req.key if req and req.guarded_link is not None and delivery == "claimed" else None
+        guarded = req.key if req and req.guarded_link is not None and not late and delivery in ("claimed", "public") else None
         with get_conn(path) as conn, one_tx(conn):
             conn.executemany("UPDATE sheet_outbox SET delivery=?,late=?,"
                              "attack=CASE WHEN field IN ('weapon_ammo','weapon_loaded_one') THEN ? END "

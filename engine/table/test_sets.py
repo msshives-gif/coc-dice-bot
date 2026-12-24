@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import replace
 import json
 import time
 from uuid import uuid4
@@ -10,10 +11,10 @@ from uuid import uuid4
 from engine.rolling.dice import listen
 from engine.storage import campaigns, requests
 from engine.storage.one_tx import Shared, one_tx
-from engine.table import contracts, results
+from engine.table import authority, contracts, results
 from engine.table.actions import _receipt, _running
 from engine.table.journal import JournalError, MultipleVersions, UnauthorizedRecord, WrongPayment, version_of
-from engine.table.records import Comparison, Outcome, Result, Viewer
+from engine.table.records import Action, Comparison, Expect, Outcome, Request, Result, Version, Viewer
 
 _active = ContextVar("test_set", default=None)
 
@@ -59,6 +60,12 @@ class TestSet:
         self.changing = None
         self.inputs = {}
         self.payer = None
+        self.invited = self.respondent = self.answer = None
+        self.fixed = None
+
+    def _pairings(self):
+        # Also catch direct SQL outside join(), including changes to an unrelated deadline.
+        return {row[0]: tuple(row) for row in self.tx.execute("SELECT * FROM contests")}
 
     def inputs_for(self, actor, campaign, character):
         key = actor, campaign, character
@@ -79,20 +86,31 @@ class TestSet:
             raise JournalError("Unfinished reading")
         self.start = len(self.dice)
 
-    def allow(self, test, how):
+    def allow(self, test, how, *, single_revision=False):
+        """An offered or explicitly single revision of a side cannot add settlement readings."""
         if self.changing is not None or (self.journal and test.id != self.parent):
             raise MultipleVersions()
         refusal = contracts.may_change(test, how)
         if refusal is None:
             self.changing = test.id
-            actor, campaign, character = self.tx.execute(
-                "SELECT roller,campaign_id,character_id FROM tests WHERE test_id=?", (test.id,)).fetchone()
+            actor, campaign, character, contest = self.tx.execute(
+                "SELECT roller,campaign_id,character_id,contest_id FROM tests WHERE test_id=?", (test.id,)).fetchone()
+            if contest is not None and (self.journal or single_revision):
+                if self.invited or self.fixed is not None:
+                    raise UnauthorizedRecord("Unexpected revision")
+                self.fixed = self._pairings()
+                self.paid_side = contest, version_of(self.tx, test.id)
             _, _, before = self.inputs_for(actor, campaign, character)
             self.payer = character, before
         return refusal
 
     def new_test(self, roller, character, typed_name, subject, label, channel, rules_version,
                  record, *, visibility="public", campaign=None, parent=None, replaces=None):
+        if self.invited:
+            if (self.answer is not None or self.respondent != (str(roller), campaign, character, str(channel or ""),
+                                                               typed_name) or visibility != "public"
+                    or parent is not None or replaces is not None):
+                raise UnauthorizedRecord("Reading outside invitation")
         predecessor = replaces if replaces is not None else parent
         if self.start is None or (predecessor is not None and predecessor != self.changing):
             raise JournalError("Unexpected reading")
@@ -119,9 +137,40 @@ class TestSet:
             VALUES (?,1,?,'reading',?,?,?,'[]','[]',?)
         """, (number, self.request, json.dumps(record, allow_nan=False), "thrown" if throws else "derived",
               json.dumps(throws) if throws else None, stamp))
+        if self.invited:
+            self.answer = number
         return number
 
+    def invitation(self, number, actor, channel, campaign):
+        """A permanent answer has a set of readings, but the same locked invitation as a single test."""
+        request = Request(self.request, str(actor), str(channel or ""), Action("start_test", contest=number),
+                          Expect((Version("contest", number, 1),)), campaign)
+        try:
+            match, opener = authority.invitation(self.tx, request, self.now, contracts.event_scope(self.tx, request))
+        except authority.Cancel as exc:
+            return exc.outcome.why
+        if self.fixed is not None or match.first != number or results.test_subject(self.tx, number)[0].private:
+            raise UnauthorizedRecord("Invalid invitation")
+        self.invited = request, match, opener
+        self.fixed = self._pairings()
+        return None
+
+    def respondent_for(self, character, typed_name=None):
+        """Bind the game's chosen sheet or permitted typed value before any reading."""
+        request, _, _ = self.invited
+        if (self.respondent or (character is None) == (typed_name is None)
+                or character is not None and request.actor not in results.holder(self.tx, character)[0]):
+            raise UnauthorizedRecord("Wrong respondent")
+        self.respondent = request.actor, request.campaign, character, request.channel, typed_name
+
     def join(self, first, test, *, until=None):
+        if self.invited:
+            if (first, test) != (self.invited[1].first, self.answer):
+                raise UnauthorizedRecord("Wrong pairing")
+        elif self.fixed is not None or (first != test and not self.tx.execute(
+                "SELECT 1 FROM tests WHERE test_id=? AND request=?", (first, self.request)).fetchone()):
+            # A game may make both sides together. Answering a prior request needs its invitation.
+            raise UnauthorizedRecord("Missing invitation")
         if first == test:
             changed = self.tx.execute("""
                 INSERT INTO contests(contest_id,version,state,first_test_id,starter,channel,may,until)
@@ -177,6 +226,33 @@ class TestSet:
             VALUES (?,?,?,'adjust',?,?,?,?)
         """, (test, version, self.request, json.dumps(record), json.dumps(costs), json.dumps([event]), stamp))
 
+    def _check_pairing(self, rows):
+        if len(rows) != 1:
+            raise UnauthorizedRecord("Expected one side")
+        number, contest, payment, _ = rows[0]
+        if self.invited:
+            request, match, opener = self.invited
+            respondent = self.tx.execute("""
+                SELECT roller,campaign_id,character_id,channel,typed_name FROM tests
+                WHERE test_id=? AND visibility='public' AND request=? AND replaces IS NULL AND parent_test_id IS NULL
+            """, (number, request.request)).fetchone()
+            if (number != self.answer or contest != match.id or not respondent or tuple(respondent) != self.respondent
+                    or version_of(self.tx, number) != 1 or version_of(self.tx, opener.id) != opener.version
+                    or results.test_subject(self.tx, opener.id)[0].private):
+                raise UnauthorizedRecord("Invalid answer")
+            expected = replace(match, version=match.version + 1, state="answered", second=number)
+            if results.contest(self.tx, contest, self.now) != expected:
+                raise UnauthorizedRecord("Unexpected contest change")
+            del self.fixed[contest]
+        elif (number != self.changing or not payment
+              or (contest, version_of(self.tx, number) - 1) != self.paid_side):
+            raise UnauthorizedRecord("Unexpected side payment")
+        actual = self._pairings()
+        if self.invited:
+            del actual[contest]
+        if self.fixed != actual:
+            raise UnauthorizedRecord("Unexpected pairing change")
+
     def finish(self):
         rows = self.tx.execute("""
             SELECT v.test_id,t.contest_id,p.event_id,
@@ -186,6 +262,8 @@ class TestSet:
         """, (self.request,)).fetchall()
         if self.start is not None:
             raise JournalError("Unfinished reading")
+        if self.fixed is not None:
+            self._check_pairing(rows)
         # Settlement can require fresh readings alongside the authorized change.
         if self.changing is not None and sum(row[3] == self.changing for row in rows) != 1:
             raise MultipleVersions()
@@ -221,7 +299,9 @@ class TestSet:
         if self.journal:
             # The runner validates these same rows against the grants and issues the only receipt.
             adjustment = tests[0] == self.parent
-            if (rows[0][3] != self.parent or contests
+            # A paid revision may belong to a contest. It grants no new side or change of pairing.
+            if (rows[0][3] != self.parent or (contests and (not adjustment or not rows[0][1]
+                                                          or any(row[1] for row in rows[1:])))
                     or (events != (rows[0][2],) if adjustment else bool(events))):
                 raise JournalError("Missing child or unexpected settlement")
             self.journal.tx._permanent_set = tests

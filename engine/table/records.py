@@ -328,6 +328,12 @@ class Comparison:
 
 
 @dataclass(frozen=True)
+class Verdict(Comparison):
+    """A game judges by its own categories. Each side keeps its own failure status."""
+    detail: object
+
+
+@dataclass(frozen=True)
 class Position:
     """A single evaluation, including the facts needed to quote a change."""
     about: About

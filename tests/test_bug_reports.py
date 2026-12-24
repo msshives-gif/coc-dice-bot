@@ -459,11 +459,11 @@ CAPTIONERS = ("label", "_label", "btn", "_btn", "_button")
 def control_captions() -> dict:
     """The captions of the bot's controls, by language: every catalogue key that a captioning call (CAPTIONERS: the
     label of a button, menu, option or form) is given in apps/ and engine/discord/, directly or through a variable of
-    the function that makes the call; never a key of the guide itself."""
+    the function that makes the call, or supplied as the label of a check offer."""
     import ast
     root = Path(__file__).resolve().parents[1]
     keys = set()
-    for path in [*root.glob("apps/**/*.py"), *root.glob("engine/discord/*.py")]:
+    for path in [*root.glob("apps/**/*.py"), *root.glob("engine/discord/*.py"), root / "cocbot/rolls/offers.py"]:
         tree = ast.parse(path.read_text(encoding="utf8"))
         for function in ast.walk(tree):
             if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -471,6 +471,11 @@ def control_captions() -> dict:
             literals = {n.value for n in ast.walk(function) if isinstance(n, ast.Constant) and n.value in CATALOG}
             for call in ast.walk(function):
                 name = getattr(call.func, "id", getattr(call.func, "attr", None)) if isinstance(call, ast.Call) else None
+                if name == "Offer" and len(call.args) > 4:
+                    caption = call.args[4]
+                    if isinstance(caption, ast.Call) and getattr(caption.func, "id", None) == "Msg":
+                        if caption.args and isinstance(caption.args[0], ast.Constant):
+                            keys.add(caption.args[0].value)
                 if name in CAPTIONERS:
                     for arg in call.args:
                         if isinstance(arg, ast.Constant) and arg.value in CATALOG:

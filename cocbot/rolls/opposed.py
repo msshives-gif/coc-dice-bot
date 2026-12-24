@@ -8,16 +8,18 @@ answer, from the stored rows (and the unique index on the answer refuses a secon
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Callable, Optional, Tuple
 
+from engine.table.journal import JournalError
 from engine.table.test_sets import run_set
 from cocbot import combat_attacks
 from engine.storage.one_tx import one_tx
 from cocbot.specializations import save_planned
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
-from engine.errors import InvalidState, NotFound
+from engine.errors import CharacterError, InvalidState, NotFound
 from engine.text.i18n import Msg, age_seconds, utc_epoch
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
@@ -153,7 +155,7 @@ def spend_tie_luck(svc: RollService, first_id: int, user_id: object, *, request_
             public = roll.visibility == "public"     # the hero named only where the roll is shown to everyone
             raise InvalidState(refusals.message(why, audience.ACTOR, name=roll.investigator_name if public else None,
                                                 private=not public))
-        why = batch.allow(roll, Change(svc, "tie", (offer,)))
+        why = batch.allow(roll, Change(svc, "tie", (offer,)), single_revision=True)
         if why is not None:
             raise InvalidState(why)
         level = SuccessLevel.EXTREME.name
@@ -271,12 +273,102 @@ def declared_run(conn, plan: CheckPlan, declare: Optional[str], keeper_picked=Fa
     return held.talent
 
 
+def opposed_check_plan(user_id, guild_id, channel_id, raw: str, lang: str, pending=None):
+    """The plan /check makes for this person here (their own investigator, or a typed number)."""
+    from cocbot.skill_names import specialization_title
+    from cocbot.campaigns.checks import plan_check
+    def make(conn):
+        return specialization_title(conn, plan_check(conn, user_id, guild_id, channel_id, raw, pending=pending), lang, pending)
+    return make
+
+
+def open_check(conn, user, guild, channel_id, args, lang):
+    from cocbot.rolls.check_run import args_pick
+    if args.difficulty != "regular" or args.hidden:
+        raise InvalidState(Msg("b16t_po_options"))
+    pending = []
+    plan = opposed_check_plan(user, guild, channel_id, args.target_or_skill, lang, pending)(conn)
+    refuse_shot(conn, plan)             # before the weapon question, nothing rolled
+    if plan.target.kind == "numeric" and (args.weapon or args.pick):
+        raise InvalidState(Msg("b15w_number_opposed"))     # a plain number roll
+    pick = args_pick(conn, plan, args, lang)                # PickNeeded asks first
+    return start(RollService(conn), plan, user, guild_id=guild,
+                 channel_id=channel_id, bonus_penalty=args.bonus_penalty,
+                 talents=getattr(args, "talents", True) is not False, pick=pick,   # talents:False
+                 declare=args.declare, pending=pending)
+
+
+def answer_check(conn, first_id, user, guild, channel_id, args, lang):
+    from cocbot.characters.check_target import CheckTargetError
+    from cocbot.rolls.check_run import PickNeeded
+    first = RollService(conn)._get(first_id)
+    if not first or first.visibility != "public" or first.opposed_of != first_id or first.channel_id != str(channel_id):
+        raise NotFound(Msg("po_not_found"))
+    if why := invitation_refusal(conn, first, user):
+        raise InvalidState(why)
+    bp = args.bonus_penalty
+    pending = [] if args.pick is None else None
+    plan = opposed_check_plan(user, guild, channel_id, args.target_or_skill, lang, pending)
+    pick = args.pick
+    if pick is None:
+        try:
+            from cocbot import combat_pick as CP
+            first_plan = plan(conn)
+            refuse_shot(conn, first_plan)   # answer() below says it, no question
+            if CP.needs(conn, first_plan) and str(user) != first.user_id \
+                    and answered(RollService(conn), first.id) is None:
+                raise PickNeeded(first_plan)
+        except (CharacterError, CheckTargetError):
+            pass                        # the answer below refuses it in its own words
+    save_planned(conn, pending)
+    return answer(RollService(conn), first.id, user, plan,
+                 guild_id=guild, channel_id=channel_id, bonus_penalty=bp, pick=pick,
+                 declare=args.declare)
+
+
+def judge_terms(out, kind, offer=None):
+    """The question snapshot and its pressing audience, independent of who saw the comparison."""
+    rid, cid = out.first.id, out.first.campaign_id
+    if kind == "tie":
+        side = offer.roll
+        judges = audience.ACTOR, audience.About(actor=side.user_id, name=side.investigator_name)
+        return "opener", judges, dict(roll=rid, campaign=side.campaign_id, investigator=side.investigator_id,
+                                       user=side.user_id, amounts={"luck": offer.luck},
+                                       data=dict(cost=offer.cost, side=side.id, version=side.state_version))
+    users = [str(out.first.user_id), str(out.second.user_id)]
+    judges = ((audience.GM, audience.About(campaign=cid)) if cid else
+              (audience.SIDES, audience.About(people=users)))
+    return ("keeper" if cid else "rollers"), judges, dict(
+        roll=rid, campaign=cid, data=dict(users=sorted(users) if kind == "defence" else users))
+
+
+def adjudicate(tx, rid, actor, key, request):
+    svc = RollService(tx)
+    if key == "tie":
+        return spend_tie_luck(svc, rid, actor, request_id=f"tie:{request}"), None
+    if key == "swap":
+        new, stored = swap_attacker(svc, rid, actor)
+        return new, None if stored else "fx12b_swap_done"
+    before = answered(svc, rid)
+    changed = before and before.by == "ask"
+    return choose_defence(svc, rid, key, actor), None if changed else "sw_c_ask_done"
+
+
+def open_numbers(conn, channel, user):
+    svc = RollService(conn)
+    rows = conn.execute(
+        "SELECT roll_id FROM rolls WHERE channel_id=? AND opposed_of=roll_id "
+        "AND utc_epoch(created_at) >= utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes')) ORDER BY roll_id",
+        (str(channel),))
+    return [r[0] for r in rows if can_answer(svc, svc._get(r[0]), user)]
+
+
 def start(svc: RollService, plan: CheckPlan, user_id: object, *, guild_id: Optional[object] = None,
           channel_id: Optional[object] = None, bonus_penalty: int = 0, talents: bool = True, pick=None,
           declare: Optional[str] = None, keeper_picked=False, pending=None) -> Roll:
     """Roll and store the first side (regular difficulty, never private), marked as starting an opposed roll.
     ``pick``, the weapon picked before it (cocbot.combat_pick). ``declare`` (declared_run)."""
-    if plan.private:
+    if plan.private or plan.concealed:
         raise InvalidState(Msg("b16t_po_options"))      # a run talent may be declared now
     _refuse_kind(plan, bonus_penalty)
     refuse_shot(svc.conn, plan)
@@ -300,12 +392,33 @@ def _expired(svc, first):
     return age_seconds(first.created_at, svc.clock()) > OPPOSED_WINDOW_SECONDS
 
 
+def invitation_refusal(conn, first, user):
+    """Check the active table before offering a form and again inside the answer transaction."""
+    from engine.storage.channel_links import linked_channel
+    link = linked_channel(conn, first.channel_id)
+    campaign = link[0] if link else None
+    if campaign is not None and not audience.may(conn, audience.MEMBER, audience.About(campaign=campaign), user):
+        return refusals.message(audience.NOT_YOURS, audience.MEMBER)
+    if campaign != first.campaign_id:
+        return Msg("opposed_moved")
+
+
 def can_answer(svc: RollService, first: Roll, user_id: object) -> bool:
     """Can this person reopen the public invitation? The form still checks the chosen subject."""
     from cocbot.campaigns.standing import refusal, roll_campaign
-    return (first.opposed_of == first.id and not first.opposed_by and not first.private
+    return (first.opposed_of == first.id and not first.opposed_by and first.visibility == "public"
+            and not invitation_refusal(svc.conn, first, user_id)
             and first.user_id != str(user_id) and not _expired(svc, first)
             and not refusal(svc.conn, roll_campaign(first), first.investigator_id))
+
+
+@contextmanager
+def _answer_set(conn):
+    try:
+        with run_set(conn) as batch:
+            yield batch
+    except JournalError as error:
+        raise InvalidState(Msg("roll_rolled_back")) from error
 
 
 def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[[object], CheckPlan], *,
@@ -317,27 +430,49 @@ def answer(svc: RollService, first_id: int, user_id: object, plan_for: Callable[
     is a non-player character's value: only a Keeper or assistant there may type one. ``pick``, the
     weapon the answering side picked before it (fighting back)."""
     conn = svc.conn
-    with run_set(conn) as batch:
+    with _answer_set(conn) as batch:
         first = svc._get(first_id)
-        if first is None or first.opposed_of != first.id:
+        if (first is None or first.opposed_of != first.id or first.visibility != "public"
+                or first.channel_id != (str(channel_id) if channel_id is not None else None)):
             raise NotFound(Msg("po_not_found"))
+        if why := invitation_refusal(conn, first, user_id):
+            raise InvalidState(why)
         done = answered(svc, first.id)
         if done is not None:
+            if done.second.visibility != "public" or done.second.channel_id != first.channel_id:
+                raise NotFound(Msg("po_not_found"))
             return done
-        if why := audience.refusal(svc.conn, audience.OTHERS, audience.About(actor=first.user_id), user_id):
+        if why := audience.refusal(conn, audience.OTHERS, audience.About(actor=first.user_id), user_id):
             raise InvalidState(refusals.message(why, audience.OTHERS))
         if _expired(svc, first):
             raise InvalidState(Msg("po_expired"))
-        from cocbot.campaigns.standing import require_roll  # opened in a campaign since ended
+        from cocbot.campaigns.standing import require_roll
         require_roll(conn, first)
+        why = batch.invitation(first.id, user_id, channel_id, first.campaign_id)
+        if why == "expired":
+            raise InvalidState(Msg("po_expired"))
+        if why == "sheet":
+            raise InvalidState(refusals.message(audience.NOT_YOURS, audience.MEMBER))
+        if why:
+            raise InvalidState(Msg(refusals.runner_key(why, roll=True)))
         plan = plan_for(conn)
         _refuse_kind(plan, bonus_penalty)
         refuse_shot(conn, plan)
         if plan.target.kind != "numeric" and plan.target.investigator is None:
             raise InvalidState(Msg("po_needs_investigator"))      # a name is the presser's own investigator's value
+        if plan.concealed or plan.private or (plan.campaign.id if plan.campaign else None) != first.campaign_id:
+            raise JournalError("Invalid response plan")
         if plan.target.kind == "numeric" and plan.campaign is not None and \
                 not audience.is_gm(svc.campaigns.conn, plan.campaign.id, user_id):
             raise InvalidState(Msg("po_number_keeper"))
+        if plan.target.kind == "numeric":
+            batch.respondent_for(None, plan.target.typed_number or str(int(plan.target.value)))
+        else:
+            from cocbot.campaigns.checks import roller_investigator
+            own = roller_investigator(conn, user_id, guild_id, channel_id)
+            if not own or own.id != plan.target.investigator.id:
+                raise JournalError("Wrong answering sheet")
+            batch.respondent_for(own.id)
         open_run = declared_run(conn, plan, declare, keeper_picked)      # Insanely hard to hit on the Dodge
         second = _roll(svc, plan, user_id, guild_id, channel_id, bonus_penalty, pick=pick, open_run=open_run)
         batch.join(first.id, second.id)

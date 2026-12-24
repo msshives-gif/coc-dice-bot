@@ -59,7 +59,6 @@ EXCEPTIONS = {
     "keeper_views": "DetailView",
     "roster_views": "RosterView",
     "occupation_views": "OccupationStepView OccupationCardView OccupationSearchModal HomebrewModal",
-    "opposed_views": "OpposedModal",
     "panels": "OwnedView OwnedModal",
     "party_views": "ReadoutView LossModal AwardModal",
     "point_forms": "SkillEditModal",
@@ -69,6 +68,9 @@ EXCEPTIONS = {
     "post_views": "JoinedView",
     "pulp_talent_choice": "_Owned TalentChoiceView TalentChoiceModal ChooseTalentView",
     "question_recovery": "Offers Pages",
+    "contests": "AnswerForm Invitation",
+    "contest": "Contest",
+    "comparisons": "Comparison",  # joined host, each ruling carries its own Decision
     "action_groups": "ReopenForm",
     "review_views": "ReviewFixView",
     "sanity_reduce_views": "ResilientModal",

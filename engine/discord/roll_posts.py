@@ -85,11 +85,18 @@ def _viewer(tx, record):
 
 def original(it, tx, number):
     """Only the public address in this channel can ever become an edit target."""
-    channel = getattr(it, "channel", None)
     dest = str(it.channel_id)
     mid = results.post_id(tx, number, dest)
     if mid is None:
         return None
+    return public_message(it, dest, mid)
+
+
+def public_message(it, dest, mid):
+    """Resolve a saved public address in its original channel."""
+    channel = getattr(it, "channel", None)
+    if str(it.channel_id) != dest:
+        raise LookupError("Different roll channel")
     if not hasattr(channel, "get_partial_message"):
         lookup = getattr(getattr(it, "client", None), "get_partial_messageable", None)
         channel = lookup(it.channel_id) if lookup else None
@@ -112,6 +119,16 @@ def remember(path, channel, number, message, match=None, **metadata):
     address = public_address(channel, message)
     if not address or not results.note_post(path, match, number, *address, **metadata):
         raise RuntimeError("Could not associate the roll message")
+
+
+def invitation(match, viewer, own, public, tx):
+    """The public card includes the respondent's controls even when posted by the starter."""
+    if not match:
+        return False
+    named = match.may != audience.OTHERS
+    answerer = named and not public and viewer.user in results.answerer(tx, match)[1]
+    return ((match.state == "open" and (public or not own or answerer))
+            or (match.state == "expired" and (public or match.starter == viewer.user)))
 
 
 class Posts:
@@ -201,9 +218,7 @@ class Posts:
             # An open contest's answers for those who are not a side; once a contest that names its answerer has
             # expired, its settling for the starter alone (and on the public post, where anyone sees what it offers).
             named = match is not None and match.may != audience.OTHERS
-            answerer = named and not public and self.user in results.answerer(tx, match)[1]  # also a side's roller
-            if match and ((match.state == "open" and (public or not own or answerer))
-                          or (match.state == "expired" and (public or match.starter == self.user))):
+            if invitation(match, viewer, own, public, tx):
                 answers = []
                 warnings.append(self._choices(tx, answers, About("contest", match.id), PUBLIC if public else viewer,
                                               place, now, group="answer" if named else "own"))

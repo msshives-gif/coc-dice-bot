@@ -71,10 +71,10 @@ def recover_roll_controls(bot, user_id: object, roll_id: int, channel_id: object
         svc = RollService(conn)
         roll = svc._get(roll_id)
         if roll and roll.opposed_of:
-            from apps.discord_bot.recovery.opposed_recovery import recover_control
-            from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
+            from apps.discord_bot.play.rolls.contest import recover_control
+            from apps.discord_bot.play.rolls.luck_offers import LuckMenu
             # An open menu already offers the exact prices. Keep it alongside any Tick.
-            if any(isinstance(getattr(item, "question", None), LuckConfirmView)
+            if any(isinstance(getattr(item, "question", None), LuckMenu)
                    for item in getattr(view, "children", ())):
                 return view, line
             choices = recover_control(conn, db_path, roll, user_id, channel_id, lang, bot=bot)
@@ -172,6 +172,10 @@ def _price(it, question, item, roll):
     suffix = custom[len(prefix):]
     data = question["snapshot"]["data"]
     options = data["options"]
+    if roll.opposed_of:
+        if suffix == "cancel":
+            return suffix
+        return next((key for key, _ in options if suffix == "buy_" + key), None)
     about = About("test", roll.id)
     reads = (Version("test", roll.id, data["version"] + 1),)
     until = int(utc_epoch(roll.created_at)) + LUCK_WINDOW_SECONDS
@@ -263,7 +267,8 @@ async def old_offer(path, it, raw, item, question, lang):
         from cocbot.combat_luck import on_a_post
         with get_conn(path) as tx:
             roll = RollService(tx)._get(question["roll_id"])
-            if not roll or on_a_post(tx, roll):
+            if not roll or on_a_post(tx, roll) and not (
+                    roll.opposed_of and raw.split(":")[-1].startswith(("buy_", "cancel"))):
                 return False
         await announcer.run(it, restore_price, path, it, question, item, lang, control=True)
         return True

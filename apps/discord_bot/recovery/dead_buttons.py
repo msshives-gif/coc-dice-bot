@@ -19,12 +19,12 @@ from engine.discord.controls import bare
 from engine.discord.channels import at_channel
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
-from apps.discord_bot.recovery import opposed_recovery, sheet_ids
+from apps.discord_bot.recovery import contest_ids, sheet_ids
+from apps.discord_bot.play.rolls.comparisons import RULINGS
 from apps.discord_bot.posts.questions import Receipt
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.text.i18n import label, render
-from cocbot.rolls.opposed import can_answer
 from cocbot.rolls.service import RollService
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns import questions as store
@@ -78,29 +78,6 @@ def _marked(text):
     if isinstance(text, Receipt) or text.startswith("⚠️"):
         return text
     return "⚠️ " + text
-
-
-def _opposed_reply(db_path, interaction, custom, lang):
-    closed = render("opposed_closed", lang)
-    if len(custom) != 3 or not custom[1].isdecimal() or len(custom[1]) > 18:
-        return None, closed
-    action, number, _ = custom
-    user, channel = interaction.user.id, interaction.channel_id
-    with get_conn(db_path) as conn:
-        svc = RollService(conn)
-        roll = svc._get(int(number))
-        if not roll or not roll.opposed_of or roll.private or roll.channel_id != str(channel):
-            return None, closed
-        if action == "fight_back":
-            return None, Receipt(render("opposed_weapon_resume", lang, id=roll.id)) if can_answer(svc, roll, user) else closed
-        view = opposed_recovery.recover_control(conn, db_path, roll, user, channel, lang,
-                                             action=action, message=interaction.message, bot=getattr(interaction, "client", None))
-        # A replacement may have gone out before anyone pressed the stale invitation.
-        if (roll.luck_spent and not roll.opposed_by and roll.opposed_of == roll.id
-                and (view or action == "opposed_luck" and roll.user_id == str(user))):
-            return view, Receipt(render("opposed_current_roll", lang, id=roll.id, natural=f"{roll.natural:02d}",
-                                        effective=f"{roll.effective:02d}"))
-        return view, None if view else closed
 
 
 @at_channel(1, autocomplete=False)
@@ -187,7 +164,7 @@ async def reply(client, interaction) -> None:
                 for loc in ("en", "zh", "both") for code in ("b15w_pick_ph", "b15w_list_ph")):
             # Ordinary weapon menus still have random IDs. Offer the existing list of possible contests.
             with get_conn(client.db_path) as conn:
-                line = opposed_recovery.open_contests(conn, interaction.channel_id, interaction.user.id, lang)
+                line = contest_ids.open_contests(conn, interaction.channel_id, interaction.user.id, lang)
         number = custom[1] if len(custom) == 2 and custom[0] == "concealed" else None
         if number and number.isdecimal() and len(number) <= 18:
             from apps.discord_bot.keeper.sheet_and_check import recover_post
@@ -198,9 +175,12 @@ async def reply(client, interaction) -> None:
                 line = render("con1c_recovered", lang) + " " + render("tr3_dead_roll", lang, id=number)
     if view and hasattr(view, "sanity_post_id") and message is not None and not private:
         view.sanity_post = message
-    opposed = custom[0] in ("against", "opposed_luck", "opposed_damage", "fight_back")
+    opposed = custom[0] in contest_ids.FAMILY
     if opposed:
-        view, line = _opposed_reply(client.db_path, interaction, custom, lang)
+        view, line = contest_ids.restore(client.db_path, interaction, custom, lang)
+    if view and (opposed or question and question["kind"] in RULINGS):
+        if await contest_ids.resume(interaction, raw, view, lang):
+            return
     if (view and getattr(view, "original_id", None) and message is not None and not private
             and str(message.id) == str(view.original_id)):
         view.original_post = message
@@ -212,6 +192,8 @@ async def reply(client, interaction) -> None:
             line = render("screen_unsaved", lang) + "\n" + line
 
     def specific(keeper) -> str:
+        if opposed and isinstance(line, Receipt):
+            return line
         if why == "b16b_dead_form":
             key = "browse_retry" if custom[0] in ("weapon_search", "fight_back") else why
             return "\n".join(filter(None, (render(key, lang), line)))

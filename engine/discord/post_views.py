@@ -318,7 +318,7 @@ class JoinedView(announcer.View):
         self._draw(min(page, len(self._pages) - 1))
 
     @contextmanager
-    def _redraw(self, *, page=None, expired=None):
+    def _redraw(self, *, page=None, expired=None, removed=None):
         """The store dispatches the old items until an edit succeeds. Keep their
         receiver attached across the await, including the exact old arrows on failure.
         The caller owns the message lock. No other redraw can observe the draft.
@@ -326,7 +326,10 @@ class JoinedView(announcer.View):
         before = self._items, self.parts, self._pages, self._page
         visible = [(i, i.row) for i in self.children]
         try:
-            if expired is None:
+            if removed is not None:
+                self._items = [i for i in self._items if i is not removed]
+                self._layout(resize=False)
+            elif expired is None:
                 self._draw(page)
             else:
                 self._items = [i for i in self._items if self._part_of[id(i)] is not expired]
@@ -351,6 +354,10 @@ class JoinedView(announcer.View):
                     item._update_view(None)
             if not self._items:
                 self.stop()
+
+    def without(self, item):
+        """Draft the removal of one independent control while its old receiver is still live."""
+        return self._redraw(removed=item)
 
     def on_held(self):
         if self._armed:

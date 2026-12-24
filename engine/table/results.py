@@ -14,7 +14,7 @@ from engine.table import audience, contracts
 from engine.table.contracts import Reader
 from engine.table.journal import KIND, NAMED_AUDIENCES, UNANSWERED, Dependency, closed  # noqa: F401
 from engine.table.records import (
-    About, ChoiceSpec, Comparison, Contest, Entry, Offer, Place, Position, Result, Test, Throw, Version, Viewer, in_time,
+    About, ChoiceSpec, Comparison, Contest, Entry, Offer, Place, Position, Result, Test, Throw, Verdict, Version, Viewer, in_time,
 )
 
 
@@ -303,12 +303,19 @@ def _compare(tx, match, sides, now):
     if match.state in ("open", "expired"):
         if ("second" in result.promised or (result.winner, result.by, result.margin) != (None, None, None)):
             raise InvalidResult("Unanswered comparison has a verdict")
+    elif isinstance(result, Verdict):
+        if (result.winner not in (None, "first", "second", "gm") or result.margin is not None
+                or not isinstance(result.by, str) or not result.by
+                or (result.winner == "gm") != (result.by == "tie")):
+            raise InvalidResult("Incomplete verdict")
     elif result.winner == "gm":
         if result.by != "tie" or result.margin is not None:
             raise InvalidResult("Invalid tie")
     elif (result.winner not in ("first", "second") or not isinstance(result.by, str)
           or not result.by or result.by == "tie" or type(result.margin) is not int):
         raise InvalidResult("Incomplete verdict")
+    if isinstance(result, Verdict):
+        return result
     final = tuple(replace(side, counts_as_failed=side.counts_as_failed or result.winner == other) if side else None
                   for side, other in zip(sides, ("second", "first")))
     return replace(result, sides=final)

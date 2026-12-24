@@ -352,7 +352,21 @@ class Actions(screens.Screens):
         msg = None
         normalize = self.reader.ids.text
 
-        if "join_posts" in action:
+        if "delete_post" in action:
+            async def invoke(i):
+                view, post, _ = self.locate(action["delete_post"], normalize)
+                event = "on_raw_bulk_message_delete" if action["bulk"] else "on_raw_message_delete"
+                payload = (SimpleNamespace(message_ids={post.id, 999999}) if action["bulk"]
+                           else SimpleNamespace(message_id=post.id))
+                if view.is_finished():
+                    raise ValueError("receiver already stopped")
+                for callback in self.bot.extra_events[event]:
+                    await callback(payload)
+                    self.hits.add(("called", "listener:" + callback.__module__ + "." + callback.__name__ + "." + event))
+                if not view.is_finished():
+                    raise ValueError("deletion left a live receiver")
+                await post.delete()
+        elif "join_posts" in action:
             async def invoke(i):
                 from engine.discord.post_views import JoinedView
                 parts = [self.locate(entry, normalize)[0] for entry in action["join_posts"]]
@@ -535,6 +549,37 @@ class Actions(screens.Screens):
             if self.added:
                 i.permissions = i.user.guild_permissions = discord.Permissions(action["permissions"])
                 i.channel = unpack(self, action.get("place", self.channel(self.ch)))
+            if "overlap" in action:
+                # Dispatch the other interaction while Discord has not accepted the first public response.
+                other = action["overlap"]
+                pending, sent = i.response.send_message, False
+
+                async def overlapping(*args, **kw):
+                    nonlocal sent
+                    if sent or kw.get("ephemeral"):
+                        return await pending(*args, **kw)
+                    sent = True
+                    form = "submit" in other
+                    view, post, item = self.locate(other["submit" if form else "press"], normalize)
+                    who = other["actor"]
+                    click = r.play.it(self.uid(who), self.ch, next(self.ids), post)
+                    click.client, click.channel = self.bot, i.channel
+                    click.response, click.followup = r.Response(self, click), r.Followup(self)
+                    click.data = {"custom_id": item.custom_id, "component_type": 2}
+                    self.typed(click, "submit" if form else "press")
+                    if form:
+                        screens.fill(view, other["fields"], normalize)
+                    self.interactions[str(click.id)] = "i" + str(len(self.interactions) + 1)
+                    with patch.dict(self.line, actor=who):
+                        if await view.interaction_check(click):
+                            await r.as_discord(view.on_submit if form else item.callback, click)
+                    return await pending(*args, **kw)
+
+                i.response.send_message = overlapping
+                await invoke(i)
+                if not sent:
+                    raise ValueError("no public response to overlap")
+                return
             if action.get("busy"):
                 # Acquire the write lock without changing any row. Closing
                 # this connection releases it before the step is projected.

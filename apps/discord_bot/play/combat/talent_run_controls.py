@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import discord
 
-from engine.discord import replies
+from engine.discord import contests, replies
 from engine.discord.post_views import hold
 from cocbot.rolls.outcome import outcome
 from engine.errors import CharacterError
@@ -43,12 +43,13 @@ def controls(conn, roll, db_path, lang, opposed=None):
             question.children += (b,)
 
             async def callback(interaction):
-                from apps.discord_bot.play.rolls.opposed_views import OpposedView, post_outcome
+                from apps.discord_bot.play.rolls.contest import Contest, post_outcome
                 from apps.discord_bot.play.rolls.check_post import roll_embed
                 from apps.discord_bot.play.rolls.roll_views import roll_view
                 actor = interaction.user.id
                 try:
-                    with question.answering(interaction, key) as tx:
+                    from apps.discord_bot.play.rolls.comparisons import validate_question
+                    with question.answering(interaction, key, validate=validate_question) as tx:
                         from cocbot.campaigns.standing import require_pulp
                         require_pulp(tx, roll.campaign_id)
                         if hit is None:
@@ -67,6 +68,8 @@ def controls(conn, roll, db_path, lang, opposed=None):
                 from apps.discord_bot.play.rolls.roll_actions import sent_roll
 
                 async def publish():
+                    if roll.opposed_of:
+                        contests.check_destination(db_path, interaction.channel_id)
                     if hit is None:
                         await interaction.response.send_message(render("fx17b2_over", lang, hero=hero),
                                                                 allowed_mentions=discord.AllowedMentions.none())
@@ -87,13 +90,14 @@ def controls(conn, roll, db_path, lang, opposed=None):
                                                      text, fresh, allowed_mentions=discord.AllowedMentions.none())
                         elif now.opposed_of is not None:
                             first = comparison.first if comparison else now
-                            original = OpposedView(db_path, first, first.investigator_name, lang)
+                            original = Contest(db_path, first, first.investigator_name, lang, recovery=bool(comparison))
                             if comparison:
                                 await post_outcome(original, interaction, comparison, interaction.response.send_message, line)
                             else:
                                 sent = await interaction.response.send_message(line, embed=original.embed(now, started=True),
                                                                         view=original)
                                 await sent_roll(interaction, db_path, now, original, sent)
+                                contests.watch(interaction, original)
                         else:
                             name = getattr(view, "display_name", None) or now.investigator_name   # a host may have none
                             fresh = roll_view(db_path, now, name, lang)
@@ -123,8 +127,12 @@ def controls(conn, roll, db_path, lang, opposed=None):
                                 from apps.discord_bot.play.rolls.roll_actions import current_card
                                 name = getattr(view, "display_name", None) or latest.investigator_name
                                 embed, fresh = current_card(db_path, latest.id, name, lang)
+                            if latest.opposed_of:
+                                contests.check_destination(db_path, interaction.channel_id)
                             await edit(content=text, embed=embed, view=fresh)
                             hold(fresh, message)
+                            if opposed and fresh:
+                                contests.watch(interaction, fresh)
                 await replies.committed(interaction, publish(), number=roll.id, path=db_path)
             b.callback = callback
             view.add_item(b)
