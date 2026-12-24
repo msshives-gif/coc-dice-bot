@@ -101,8 +101,10 @@ def _live(bot, it, custom):
         return True
     key = (it.data.get("component_type"), custom)
     message = getattr(getattr(it, "message", None), "id", None)
+    item = views.get(message, {}).get(key) or views.get(None, {}).get(key)
+    owner = getattr(item, "view", None)
     return (any(pattern.fullmatch(custom) for pattern in dynamic)
-            or key in views.get(message, {}) or key in views.get(None, {}))
+            or owner is not None and not owner.is_finished())
 
 
 async def _gone(it):

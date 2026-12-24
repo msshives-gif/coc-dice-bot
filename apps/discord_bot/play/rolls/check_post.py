@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import sys
 from typing import Sequence
 
 import discord
@@ -21,9 +22,9 @@ from cocbot.ui.sheet_changes import earlier_ammo
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
 from cocbot.rolls.rules import luck_kind_reason, NO_DICE_SUBJECTS
-from cocbot.rolls.service import Roll, RollService
+from cocbot.rolls.service import Roll
 from cocbot.ui.roll_text import result_lines, actor_name
-from cocbot.pulp.roll_talent_service import MAX_COMPONENTS, RollTalentService
+from cocbot.pulp.roll_talent_service import RollTalentService
 from cocbot.ui.roll_talent_text import roll_talent_lines
 from cocbot.rolls.combined import shown_numbers, dice_line, lines as combined_lines, title as combined_title
 from cocbot.pulp.table_effects import bout_done
@@ -34,14 +35,9 @@ from cocbot.campaigns.sanity_bouts import trigger_line
 from cocbot.rolls.luck_pow import available
 
 
-def luck_and_talent_display(conn, roll: Roll, push: int = 0):
-    """(Luck eligible now, the roll's TalentDisplay): the talent rows of its chain and the parts that get a
-    button. roll_embed and roll_view both ask here, so the lines and the buttons agree. ``push``
-    keeps places for the Push and next-step buttons (a count)."""
-    svc = RollService(conn)
-    eligible = svc.luck_status(roll.user_id, roll.id).eligible
-    return eligible, RollTalentService(conn).display(roll, luck_eligible=eligible,
-                                                     room=MAX_COMPONENTS - int(push))
+def talent_display(conn, roll: Roll):
+    """The joined post pages controls. Request every available choice for both the card and its buttons."""
+    return RollTalentService(conn).display(roll, room=sys.maxsize)
 
 
 def roll_card(db_path: str, roll: Roll, display_name: str, lang: str,
@@ -56,7 +52,7 @@ def roll_card(db_path: str, roll: Roll, display_name: str, lang: str,
             away = CampaignService(conn).playing_elsewhere(roll.investigator_id, roll.campaign_id or 0)
         outside = (render("check_other_channel", lang, name=roll.investigator_name or display_name, campaign=away.name)
                    if away and roll.guild_id is not None else outsider_line(conn, roll, display_name, lang))
-        _, display = luck_and_talent_display(conn, roll)
+        display = talent_display(conn, roll)
         # Resilient directs the Keeper to enter the loss. A preset can leave a
         # re-entry button after a positive loss, or no button at all after zero.
         if roll.luck_scope == "campaign" and any(h.talent == "resilient" for h in display.manual):

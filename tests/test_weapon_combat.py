@@ -10,7 +10,7 @@ from tests import test_keeper_adjust as rs
 from types import SimpleNamespace
 
 from tests import test_pulp_discord_play as play
-from tests.fakes import set_input
+from tests.fakes import set_input, on_private_button
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, ERIN, KEEPER, TABLE
 
@@ -521,8 +521,9 @@ class CombatTests(rs.KeeperAdjustBase):
         chooser.select._values = ["1"]                               # opened on a hit, cancelled:
         opened = play.it(ALICE, TABLE)                               # no Roll damage of its own (it dealt two)
         self.arun(chooser.select.callback(opened))
-        cancel = play.it(ALICE, TABLE)
-        self.arun(opened.response.calls[0][2]["view"].cancel_button.callback(cancel))
+        button = opened.response.calls[0][2]["view"].cancel_button
+        cancel = on_private_button(play.it(ALICE, TABLE), button)
+        self.arun(button.callback(cancel))
         self.assertIsNone(cancel.response.calls[0][2]["view"])
         chooser.select._values = ["3"]
         picked = play.it(ALICE, TABLE)

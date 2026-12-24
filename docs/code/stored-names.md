@@ -476,7 +476,7 @@ See `engine/schema/014_history.sql` and `data/sql/103_history.sql`.
 
 - **`roll_events.kind`:** CHECK `IN ('luck_spent')` (`data/sql/001_coc.sql`). Written by
   `cocbot/rolls/service.py::RollService.spend_luck` and `cocbot/rolls/opposed.py::spend_tie_luck`; read by
-  `apps/discord_bot/play/rolls/luck_views.py::settled_already`. `request_id` is UNIQUE here too.
+  `apps/discord_bot/play/rolls/luck_offers.py::settled_already`. `request_id` is UNIQUE here too.
 - **Success levels:** `rolls.natural_level`, `rolls.effective_level`, `roll_events.old_level` and `new_level` hold
   **member names** of `cocbot/mechanics/checks.py::SuccessLevel` (`FUMBLE`, `FAIL`, `SUCCESS`, `HARD`, `EXTREME`,
   `CRITICAL`), written as `.name`. `cocbot/rolls/rules.py::level_from_name` accepts a member name or a value, so the
@@ -617,7 +617,7 @@ engine's prefixes by `tests/test_control_generation.py`.
 | Prefix | Made in | Parsed in |
 |---|---|---|
 | `question:<question id>:<suffix>` | `apps/discord_bot/posts/questions.py::Question.tag` | `apps/discord_bot/recovery/question_recovery.py::recover`; for the kinds on the shared decision post, `engine/discord/decisions.py::restore_old` |
-| `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/luck_views.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
+| `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/luck_offers.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/opposed_views.py::OpposedView.__init__`, `apps/discord_bot/play/rolls/opposed_views.py::OpposedModal.__init__`, `apps/discord_bot/recovery/opposed_recovery.py::recover_control`, `apps/discord_bot/play/combat/combat_luck_views.py::side_buttons` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/damage_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `fight_back:<contest>:<suffix>` | `apps/discord_bot/play/combat/weapon_pick_views.py::PickView.add_item`, `apps/discord_bot/play/combat/weapon_pick_views.py::PickView._tag_form` | `apps/discord_bot/recovery/dead_buttons.py::reply` (a hint only) |

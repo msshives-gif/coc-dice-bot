@@ -136,7 +136,6 @@ class RollDiscordTests(unittest.TestCase):
 
     def test_spend_luck_on_public_roll(self):
         from apps.discord_bot.play.rolls.roll_views import RollActionsView
-        from apps.discord_bot.play.rolls.luck_views import LuckConfirmView
         kw = self.check(ALICE, "STR", 62)
         view = kw["view"]
         self.assertIsInstance(view, RollActionsView)
@@ -154,14 +153,27 @@ class RollDiscordTests(unittest.TestCase):
         self.assertEqual(kind, "send_message")
         self.assertTrue(pkw["ephemeral"])
         confirm = pkw["view"]
-        self.assertIsInstance(confirm, LuckConfirmView)
         self.assertIn("Your Luck: 50", pkw["embed"].description)
         self.assertEqual([b.label for b in confirm.option_buttons],
                          ["Regular: −2 Luck", "Hard: −32 Luck", "Extreme: −50 Luck"])
         self.assertFalse(self.arun(confirm.interaction_check(it(BOB))))
 
-        press = it(ALICE)
+        # While Discord is still editing the first result, a second delivery
+        # of the same price and a competing Push arrive on the old buttons.
+        press, duplicate, push = it(ALICE), it(ALICE), it(ALICE)
+        private = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+        press.message = duplicate.message = private
+        edit = public.edit
+
+        async def delayed(**changes):
+            await asyncio.gather(confirm.option_buttons[0].callback(duplicate), view.push_button.callback(push))
+            await edit(**changes)
+
+        public.edit = delayed
         self.arun(confirm.option_buttons[0].callback(press))
+        self.assertIn("already spent", duplicate.response.calls[0][1][0])
+        self.assertIn("Only a failed roll", push.response.calls[0][1][0])
+        self.assertEqual(len(public.edits), 1)
         self.assertIn("Spent 2 Luck", press.response.calls[0][2]["content"])
         self.assertEqual(self.luck(), 48)
         edited = public.edits[0]["embed"]
@@ -173,7 +185,7 @@ class RollDiscordTests(unittest.TestCase):
         # replaying the same interaction charges nothing more; a new press is refused
         replay = it(ALICE, interaction_id=press.id)
         self.arun(confirm.option_buttons[0].callback(replay))
-        self.assertIn("Spent 2 Luck", replay.response.calls[0][2]["content"])
+        self.assertIn("Spent 2 Luck", replay.response.calls[0][1][0])
         again = it(ALICE)
         self.arun(confirm.option_buttons[1].callback(again))
         self.assertIn("Luck was already spent on roll #1", again.response.calls[0][1][0])
@@ -186,7 +198,7 @@ class RollDiscordTests(unittest.TestCase):
         public.id = 666
         opened = it(ALICE, message=public)
         self.arun(self.check(ALICE, "STR", 62)["view"].luck_button.callback(opened))
-        buy = it(ALICE)
+        buy = it(ALICE, message=SimpleNamespace(flags=SimpleNamespace(ephemeral=True)))
         buy.response.edit_message = AsyncMock(side_effect=TimeoutError())
         self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(buy))
         _, args, flags = buy.response.calls[0]
@@ -487,6 +499,8 @@ class RollDiscordTests(unittest.TestCase):
         spend.channel = SimpleNamespace(id=LOUNGE, get_partial_message={813: post}.__getitem__)
         self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(spend))
         self.assertIn("62 → **60**", post.edits[0]["embed"].description)
+        self.assertEqual(opened.response.calls[0][0], "edit_message")
+        self.assertIn("60", str(spend.response.calls[0][2]["embed"].to_dict()))
         self.assertFalse(private.edits or spend.followup.calls)
         with self.conn() as db:
             self.assertEqual(results.post_id(db, 1, str(LOUNGE)), "813")
@@ -628,20 +642,33 @@ class RollDiscordTests(unittest.TestCase):
         self.assertTrue(kw["ephemeral"])
         self.assertIn("Masks · rules v2", kw["embed"].footer.text)
         view = kw["view"]
-        click = it(ALICE, TABLE)
+        from engine.discord import action_groups, controls
+        import discord
+        public = SimpleNamespace(id=501, flags=SimpleNamespace(ephemeral=False), components=[], embeds=[])
+        forged = it(ALICE, TABLE, message=public)
+        forged.client, forged.type = self.bot, discord.InteractionType.component
+        raw = controls.bare(view.luck_button.custom_id)
+        forged.data = dict(custom_id=raw, component_type=2)
+        self.arun(action_groups.restore(forged, raw))
+        kind, _, refusal = forged.response.calls[0]
+        self.assertEqual(kind, "send_message")
+        self.assertTrue(refusal["ephemeral"])
+        self.assertNotIn("view", refusal)
+        private = SimpleNamespace(id=502, flags=SimpleNamespace(ephemeral=True))
+        click = it(ALICE, TABLE, message=private)
         self.arun(view.luck_button.callback(click))
         kind, _, pkw = click.response.calls[0]
         self.assertEqual(kind, "edit_message")                  # the private message itself becomes the prompt
         self.assertIn("Luck in **Masks**", pkw["embed"].description)
-        cancel = it(ALICE, TABLE)
+        cancel = it(ALICE, TABLE, message=private)
         self.arun(pkw["view"].cancel_button.callback(cancel))
         ckw = cancel.response.calls[0][2]
         self.assertIsInstance(ckw["view"], RollActionsView)
         self.assertIn("Cancelled", ckw["content"])
 
-        click = it(ALICE, TABLE)
+        click = it(ALICE, TABLE, message=private)
         self.arun(ckw["view"].luck_button.callback(click))
-        press = it(ALICE, TABLE)
+        press = it(ALICE, TABLE, message=private)
         self.arun(click.response.calls[0][2]["view"].option_buttons[0].callback(press))
         kind, _, done = press.response.calls[0]
         self.assertEqual(kind, "edit_message")

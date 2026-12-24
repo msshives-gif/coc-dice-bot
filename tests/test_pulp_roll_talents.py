@@ -418,6 +418,69 @@ class TalentRollTests(_Helpers):
         self.assertNotIn("press its button", desc)
 
 
+    def test_roll_page_dispatch_after_restart(self):
+        import asyncio
+        import discord
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+        from apps.discord_bot.play.rolls.roll_views import RollActionsView
+        from apps.discord_bot.posts.questions import Decision
+        from apps.discord_bot.recovery import dead_buttons
+        from cocbot.rolls.service import RollService
+        from engine.discord import recovery
+        from engine.discord.post_views import hold
+        from tests.fakes import checked_edit
+
+        self.give("power_lifter")
+        self.set_res(luck=50)
+        card = self.kw(self.roll("STR", [9, 9]))["view"]
+        choice = card.apply_buttons[0].question.question_data["choice"]
+        with self.conn() as tx:
+            roll = RollService(tx)._get(card.roll_id)
+
+        async def exercise():
+            # Distinct stored decisions. Identical copies coalesce in /rolls.
+            view = RollActionsView(self.db, roll, "Ada", "en")
+            for n in range(26):
+                button = discord.ui.Button(label=str(n))
+                Decision(button).ask(self.db, "roll.effect", "opener", user=ALICE, roll=roll.id,
+                                     investigator=roll.investigator_id, data=dict(choice=choice, slot=n))
+                view.add_item(button)
+            post = SimpleNamespace(id=734, flags=SimpleNamespace(ephemeral=False), embeds=[],
+                                   edit=checked_edit([]), created_at=datetime.now(timezone.utc))
+            hold(view, post)
+            post.components = [discord.ActionRow(row) for row in view.to_components()]
+            arrow = view.children[-1]
+            store = self.bot._connection._view_store
+            store.add_view(view, post.id)
+
+            async def press(user):
+                it = play.it(user, play.LOUNGE, message=post)
+                it.client, it.type = self.bot, discord.InteractionType.component
+                it.data = dict(component_type=2, custom_id=arrow.custom_id)
+                recovery.dispatch_control(self.bot, it, gateway=True)
+                await asyncio.gather(*dead_buttons._TASKS, *recovery._TASKS)
+                self.assertTrue(self.kw(it)["ephemeral"])
+                recovered = self.kw(it).get("view")
+                if user == ALICE:
+                    self.assertTrue(recovered.paged)
+                    self.assertIn(1, [getattr(getattr(i, "question", None), "question_id", None)
+                                      for i in recovered.children])
+                else:
+                    self.assertIsNone(recovered)
+
+            # A detached item in the store, then a restart with no stored
+            # callbacks. Both paths re-authorize the viewer.
+            try:
+                view.clear_items()
+                await press(ALICE)
+            finally:
+                view.stop()
+            await press(ALICE)
+            await press(BOB)
+
+        self.arun(exercise())
+
     def test_after_luck_the_message_has_no_apply_wording(self):
         from tests.test_roll_discord import FakeMessage
         self.give("power_lifter")

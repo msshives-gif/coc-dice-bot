@@ -27,7 +27,8 @@ def choices(tx, roll, *, detail=False):
 
 
 def attach(parent, roll, offer):
-    item = action_groups.button(parent, offer, private=roll.private or getattr(parent, "recovery", False))
+    item = action_groups.button(parent, offer, group=parent.offers,
+                                private=roll.private or getattr(parent, "recovery", False))
     if offer.key == "tick":
         with get_conn(parent.db_path) as tx:
             item.label = label(offer.label.code, parent.lang, limits.BUTTON_LABEL,
@@ -38,11 +39,13 @@ def attach(parent, roll, offer):
 def host(tx, path, it, shown, parent, lang):
     from apps.discord_bot.play.rolls.roll_views import RollActionsView
     roll = RollService(tx)._get(shown.about.id)
-    if not roll or shown.key not in ("push", "tick"):
+    if not roll or shown.key not in ("push", "tick", "luck", *offers.PRICES):
         raise ValueError("Unknown check offer")
     if parent is None:
         parent = RollActionsView(path, roll, it.user.display_name, lang, luck=False)
         parent.recovery = True
+    if shown.key in offers.PRICES and not hasattr(parent, "question_id"):
+        raise ValueError("A price belongs to its private question")
     return CheckPost(parent, shown, roll, lang)
 
 
@@ -54,7 +57,7 @@ class CheckPost:
     async def admit(self, it, subject, form):
         public = not (subject.private or form or replies.on_private_control(it))
         about = audience.About(subject.channel, actor=subject.actor, private=not public,
-                               name=self.roll.investigator_name if public and self.shown.key == "tick" else None)
+                               name=self.roll.investigator_name if public and self.shown.key != "push" else None)
         return await replies.admit(it, audience.ACTOR, about, self.path, channel=True,
                                    words="push_actor" if self.shown.key == "push" else None)
 
@@ -62,7 +65,14 @@ class CheckPost:
         self.parent.display_name = self.roll.investigator_name or "?"
         await replies.private(it, render("b16b_dead_form", self.lang), view=action_groups.ReopenForm(form, render("con1c_form", self.lang)))
 
+    async def open_menu(self, it, children):
+        from apps.discord_bot.play.rolls.luck_offers import open_menu
+        await open_menu(self, it, children)
+
     async def refused(self, it, result):
+        if self.shown.key == "luck" or self.shown.key in offers.PRICES:
+            from apps.discord_bot.play.rolls.luck_offers import refused
+            return await refused(self, it, result)
         if self.roll.pushed_by:
             from apps.discord_bot.play.rolls import push_delivery
             await push_delivery.resume(self.path, it, self.roll.id, original=self.shown.key == "push")
@@ -105,6 +115,9 @@ class CheckPost:
 
     async def answer(self, it, submit, line, source):
         from apps.discord_bot.play.rolls.psychic_costs import with_cost
+        if self.shown.key in offers.PRICES:
+            from apps.discord_bot.play.rolls.luck_offers import answer
+            return await answer(self, it, submit)
         self.line = line
         self.origin = it
         self.source = getattr(it, "message", None) or source

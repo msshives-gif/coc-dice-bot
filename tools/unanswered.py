@@ -458,9 +458,18 @@ class Paths:
             looped = self.block(stmt.body, states)  # once through; a loop that answers once answers
             return states | looped | (self.block(stmt.orelse, states) if stmt.orelse else set())
         if isinstance(stmt, (ast.With, ast.AsyncWith)):
+            previous = self.aliases
             for item in stmt.items:
-                states = self.step(item.context_expr, states)
-            return self.block(stmt.body, states)
+                call, target = item.context_expr, item.optional_vars
+                states = self.step(call, states)
+                # Entering card_edit may only defer. Awaiting its editor answers this press.
+                if (isinstance(stmt, ast.AsyncWith) and isinstance(target, ast.Name)
+                        and isinstance(call, ast.Call) and self.module.qualified(call.func) == "engine.discord.delivery.card_edit"
+                        and call.args and isinstance(call.args[0], ast.Name) and call.args[0].id == self.it):
+                    self.aliases = self.aliases | {target.id}
+            out = self.block(stmt.body, states)
+            self.aliases = previous
+            return out
         if isinstance(stmt, ast.Try) or type(stmt).__name__ == "TryStar":
             out = set()
             for state in states:

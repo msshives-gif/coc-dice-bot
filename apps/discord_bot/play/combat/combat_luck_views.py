@@ -53,7 +53,7 @@ async def open_luck(interaction: discord.Interaction, db_path: str, roll_id: int
         await replies.reply_error(interaction, e, db_path)
         return
     if not status.eligible:
-        from apps.discord_bot.play.rolls.luck_views import settled_already
+        from apps.discord_bot.play.rolls.luck_offers import settled_already
         settled = settled_already(db_path, roll_id, interaction.user.id, lang) \
             if status.reason == "luck_already_spent" else None
         await replies.private(interaction, settled or f"⚠️ {render(status.reason, lang)}")
@@ -390,7 +390,7 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
     message = (view.public_message(interaction) if hasattr(view, "original_id")
                else getattr(interaction, "message", None))
     if not ok or stale:
-        from apps.discord_bot.play.rolls.luck_views import settled_already
+        from apps.discord_bot.play.rolls.luck_offers import settled_already
         # Luck already spent on this set: what was settled, and the post drawn again with the
         # buttons that follow from it when Discord did not show it
         settled = next((s for s in (settled_already(view.db_path, rid, interaction.user.id, lang) for rid in spent)

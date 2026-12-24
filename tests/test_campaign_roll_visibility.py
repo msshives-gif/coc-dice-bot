@@ -21,7 +21,7 @@ import unittest
 from engine.text.i18n import render
 from tests import test_pulp_discord_play as play
 from tests.helpers import old_private_roll, roll_message, store_rules
-from tests.fakes import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD, on_private_button
 
 ALICE, BOB, KEEPER, TABLE, LOUNGE, GUILD = play.ALICE, play.BOB, play.KEEPER, play.TABLE, play.LOUNGE, play.GUILD
 CAROL = 444444444444444444          # an assistant Keeper of the campaign
@@ -142,7 +142,7 @@ class StoredRowTests(unittest.TestCase):
         kw = roll_message(self.db, roll)
         self.assertTrue(kw["ephemeral"])
         # its Luck prompt edits the private message itself, as a private roll's did
-        click = play.it(ALICE, TABLE)
+        click = on_private_button(play.it(ALICE, TABLE), kw["view"].luck_button)
         self.arun(kw["view"].luck_button.callback(click))
         self.assertEqual(click.response.calls[0][0], "edit_message")
         # a talent applied to it: the new roll copies its visibility, and the Keeper's line names the replacement

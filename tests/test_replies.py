@@ -15,6 +15,40 @@ if HAVE_DISCORD:
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class Replies(unittest.IsolatedAsyncioTestCase):
+    async def test_joined_pages_keep_the_original_checks_and_hidden_expiry(self):
+        import discord
+        from engine.discord.post_views import join_views
+        from engine.discord import announcer
+        from apps.discord_bot.play.post_gate import gate
+        parts = [announcer.View(timeout=timeout) for timeout in (900, 1800)]
+        for n in range(28):
+            parts[n // 20].add_item(discord.ui.Button(label=str(n)))
+        last = parts[-1].children[-1]
+        callback = last.callback = AsyncMock()
+        parts[-1].interaction_check = AsyncMock(return_value=True)
+        joined = join_views(*parts)
+        self.assertNotIn(last, joined.children)
+        from apps.discord_bot.posts.questions import has_open_question
+        last.keep_on_timeout = lambda: True
+        self.assertTrue(has_open_question(joined))
+        self.assertLessEqual(len(joined.to_components()), 5)
+        gate(joined, "path", lambda: (1, 2))
+        turn = fake_interaction(70)
+        turn.message = SimpleNamespace(id=2001)
+        await joined.children[-1].callback(turn)
+        self.assertIn(last, joined.children)
+        blocked = fake_interaction(70)
+        with patch("apps.discord_bot.play.post_gate.refused", return_value="Left the campaign"):
+            await last.callback(blocked)
+        self.assertTrue(blocked.response.calls[0][2]["ephemeral"])
+        callback.assert_not_awaited()
+        with patch("apps.discord_bot.play.post_gate.refused", return_value=None):
+            await last.callback(fake_interaction(70))
+        parts[-1].interaction_check.assert_awaited_once()
+        callback.assert_awaited_once()
+        await joined.expire(parts[0])
+        self.assertEqual(joined.children, parts[1].children)
+
     async def test_long_answer_keeps_the_lines_and_buttons_private(self):
         import discord
 

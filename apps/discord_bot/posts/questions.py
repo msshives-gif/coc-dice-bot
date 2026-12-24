@@ -38,6 +38,7 @@ class Question:
     def ask(self, db_path, kind, audience, *, data=None, prompt=None, premises=None,
             sets=None, amounts=None, typed=None, tx=None, existing=None, **ids):
         self.question_db = db_path
+        self.public_cost = kind == "psychic.pay"
         replay = existing or restoring_question.get()
         self.roll_subject = None
         if kind.startswith("con.") or kind == "int":
@@ -150,13 +151,13 @@ class Decision(Question):
 
 
 def _offers(view):
-    offers = {getattr(item, "question", None) for item in view.children} - {None}
+    offers = {getattr(item, "question", None) for item in getattr(view, "all_controls", view.children)} - {None}
     offers.update(getattr(view, "shared_questions", ()))
     return offers
 
 
 def has_open_question(view):
-    if post_views.keeps_controls(view.children):
+    if post_views.keeps_controls(getattr(view, "all_controls", view.children)):
         return True
     for offer in _offers(view):
         with get_conn(offer.question_db) as conn:
@@ -180,6 +181,8 @@ def delivery_of(msg, *, private=False, actor=None):
 
 def _address(offer, msg, *, private=False, actor=None):
     message = getattr(msg, "id", None)
+    if getattr(offer, "public_cost", False) and getattr(getattr(msg, "flags", None), "ephemeral", False):
+        return None, None
     kind = getattr(offer, "waiting_kind", None)
     if not kind:
         return message, None

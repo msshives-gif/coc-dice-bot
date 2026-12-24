@@ -354,6 +354,18 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         self.assertEqual(edited["content"], "Posted in the campaign's channel.")
         self.assertEqual(edited["embed"].description.splitlines(), [n for n in before if n != secret])
 
+    def test_post_it_from_history_redraws_the_private_detail(self):
+        self.concealed()
+        def detail():
+            request = it(KEEPER, TABLE)
+            self.arun(self.bot.tree.get_command("rolls").callback(request, 1))
+            return request.response.calls[0][2]
+        opened = detail()
+        edited = self.press(opened["view"], embeds=[opened["embed"]]).edited[0]
+        self.assertIsNone(edited["view"])
+        self.assertNotEqual(opened["embed"].description, edited["embed"].description)
+        self.assertEqual(edited["embed"].to_dict(), detail()["embed"].to_dict())
+
     def test_post_it_posts_once(self):
         view = self.concealed()[2]["view"]
         press = self.press(view)

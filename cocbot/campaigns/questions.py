@@ -49,6 +49,22 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
     if parent := thread_parent(channel):
         # Delivery can move an offer to a different channel. Bind the parent to this ID only.
         snapshot["thread"] = {str(channel): parent}
+    if kind == "psychic.pay":
+        # Both cards offer the same bill. Current MP is context, not the price.
+        matches = conn.execute(
+            "SELECT question_id, json_extract(snapshot,'$.data.charge') FROM questions "
+            "WHERE status='open' AND kind=? AND roll_id=? AND user_id=? AND campaign_id IS ? "
+            "AND investigator_id=? AND channel_id IS ? AND audience=? ORDER BY question_id",
+            (kind, roll, str(user), campaign, investigator, str(channel) if channel is not None else None,
+             audience)).fetchall()
+        existing = None
+        for key, charge in matches:
+            if existing is None and charge == snapshot["data"]["charge"]:
+                existing = key
+            else:
+                finish(conn, key, "stale", user, "superseded")
+        if existing is not None:
+            return existing
     if kind == "sheet.roll":
         # A redraw of the very same offer shares its answer, including after restart.
         existing = conn.execute(
@@ -365,6 +381,12 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
         if (kind in ("keeper.adjust", "keeper.change", "keeper.condition")
                 or result != "unchanged" and kind in ("sheet.characteristics", "sheet.skill", "sheet.resources")):
             withdraw_forms(tx, kind, q["user_id"], q["investigator_id"], key)
+        if kind == "psychic.pay":
+            # Pre-existing copies can also be answered before the next redraw.
+            for other, in tx.execute(
+                    "SELECT question_id FROM questions WHERE kind=? AND roll_id=? AND user_id=? "
+                    "AND status='open' AND question_id<>?", (kind, q["roll_id"], q["user_id"], key)).fetchall():
+                finish(tx, other, "stale", actor, "superseded")
         if kind in ("sheet.finish", "sheet.roll") or kind == "sheet.step" and answer in ("finish", "roll"):
             withdraw_forms(tx, "sheet.roll", q["user_id"], q["investigator_id"])
 

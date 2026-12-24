@@ -12,12 +12,13 @@ from apps.discord_bot.recovery.play_control_recovery import recover_reduction
 from apps.discord_bot.recovery.roll_question_recovery import rebuild_roll
 from apps.discord_bot.recovery.talent_recovery import recover_talent, spent_controls
 from apps.discord_bot.keeper.roster_views import RequestView
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 from apps.discord_bot.play.combat.soak_views import SoakView
 from apps.discord_bot.play.wounds import wound_followups
 from apps.discord_bot.play.wounds.wake_views import WakeView
 from apps.discord_bot.posts.questions import QuestionView, Receipt, restoring_question
 import discord
+from engine.discord.post_views import JoinedView
 
 from cocbot.campaigns import questions as store
 from cocbot.rolls.check_run import CheckArgs
@@ -255,10 +256,15 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
         if len(found) == 1:
             return found[0]
         if found:
-            try:
-                return Offers(found), limits.fit("\n".join(prompt for _, prompt in found if prompt), 1600, separators=())
-            except ValueError:  # Discord limits a post to five component rows.
+            # Separate instructions (such as one blast decision per target) must
+            # travel with the decisions they describe, even when the controls overflow.
+            controls = Offers(found)
+            if roll and controls.paged:
+                controls.page_key = f"rollpage:{roll}"
+                controls.open_page(0)
+            if controls.paged and any(text for _, text in found):
                 return Pages(found, lang), found[0][1]
+            return controls, limits.fit("\n".join(prompt for _, prompt in found if prompt), 1600, separators=())
     return None, None
 
 
@@ -282,30 +288,25 @@ class Pages(announcer.View):
             arrow = discord.ui.Button(emoji=icon)
             async def change(it, delta=direction):
                 target = (index + delta) % len(offers)
-                await it.response.edit_message(content=offers[target][1] or render("con1c_resume", lang),
-                                               view=Pages(offers, lang, target))
+                async with delivery.card_edit(it, None, getattr(it, "channel_id", None)) as edit:
+                    await edit(content=offers[target][1] or render("con1c_resume", lang),
+                               view=Pages(offers, lang, target))
             arrow.callback = change
             self.add_item(arrow)
 
 
-class Offers(announcer.View):
+class Offers(JoinedView):
     """Present several open questions without losing each one's own interaction check."""
 
     def __init__(self, offers):
-        super().__init__(timeout=900)
+        super().__init__([view for view, _ in offers], compact=True)
+        self.timeout = 900
         for view, _ in offers:
             if getattr(view, "damage_buttons", None):
                 self.damage_buttons = view.damage_buttons
-            for item in view.children:
-                async def press(it, owner=view, callback=item.callback):
-                    if await owner.interaction_check(it):
-                        await callback(it)
-                item.callback = press
-                item.row = None
-                self.add_item(item)
-                for name, candidate in vars(view).items():
-                    if candidate is item and not name.startswith("_"):
-                        setattr(self, name, item)
+            for name, candidate in vars(view).items():
+                if not name.startswith("_") and any(candidate is i for i in self.all_controls):
+                    setattr(self, name, candidate)
 
 
 def resume(db, q, lang, callback):
@@ -362,7 +363,13 @@ def rebuild(conn, db_path, q, lang):
         if not parent:
             return None
         if prior["kind"] == "luck":
-            callback = parent._spend(prior["answer"])
+            if hasattr(parent, "options"):
+                button = parent.options.get(prior["answer"])
+                if not button:
+                    return None
+                callback = button.callback
+            else:
+                callback = parent._spend(prior["answer"])
         elif prior["kind"] == "roll.effect":
             callback = parent.apply_buttons[0].callback
         else:

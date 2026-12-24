@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
+from copy import copy
 import logging
+import time
 from typing import Optional
 from weakref import WeakValueDictionary
 
@@ -155,18 +158,17 @@ async def drop_buttons(view) -> None:
 
 async def drop_current(view, message, *, interaction=None):
     """Caller holds the target lock."""
-    if not current_view(view, message) or keeps_controls(view.children):
+    if not current_view(view, message) or keeps_controls(getattr(view, "all_controls", view.children)):
         return
     if GAME.commands.has_open_question and resolve(GAME.commands.has_open_question)(view):
         return
     # A group of buttons can outlast the rest of the post.
     keep = None
-    if getattr(view, "run_buttons", None):
+    if not isinstance(view, JoinedView) and getattr(view, "run_buttons", None):
         if view.timeout and view.timeout < view.run_timeout:
             keep = announcer.View(timeout=view.run_timeout - view.timeout)
             for button in view.run_buttons:
-                view.remove_item(button)
-                keep.add_item(button)
+                keep.add_item(copy(button))
     try:
         await message.edit(view=keep)
         hold(keep, message)
@@ -185,61 +187,194 @@ def shown_view(view):
 
 
 class JoinedView(announcer.View):
-    """Two views' buttons on one message (a change that marks a hero dying and loses Sanity at once). Each
-    button keeps its own view's interaction_check (run before its callback), callback and on_error, and a press that
-    closes its own view redraws the message with this whole view (shown_view). Each part keeps its own life:
-    a part whose timeout is shorter than the post's loses its buttons when its own time is up (counted from the
-    post, not from the last press), and a part that lives until a restart (timeout None) keeps the post's buttons
-    alive that long. Each part's buttons go on a row of their own, in the order given."""
+    """One message, with each part's checks, errors and lifetime. Only the visible page
+    is registered with Discord. Packing never discards a control or splits a select.
+    """
 
-    def __init__(self, parts):
-        timeouts = [p.timeout for p in parts if p.timeout is not None]
-        forever = any(p.timeout is None for p in parts)
-        super().__init__(timeout=None if forever or not timeouts else max(timeouts))
-        self.message = None
-        self.parts = tuple(parts)
+    def __init__(self, parts, *, compact=False, page_key=None):
+        self.page_key = page_key
+        self.parts = []
+        self.compact = compact
+        self._items = []
         self._part_of = {}
-        for n, part in enumerate(self.parts):
-            part.joined = self
-            for item in list(part.children):
-                if item.row is None:
-                    item.row = n                # each part on its own row (the first part first)
-                self._part_of[id(item)] = part
-                inner = item.callback
+        self._requested = {}
+        self._page = 0
+        self._armed = False
+        super().__init__(timeout=None)
+        self.message = None
+        for part in parts:
+            self.include(part)
 
-                async def run(interaction: discord.Interaction, _part=part, _inner=inner) -> None:
-                    if await _part.interaction_check(interaction):
-                        await _inner(interaction)
-                item.callback = run  # type: ignore[assignment]
-                self.add_item(item)
+    def include(self, part):
+        if isinstance(part, JoinedView):
+            # Keep the original owners and callbacks, not another set of navigation buttons.
+            if not self.page_key:
+                self.page_key = part.page_key
+            for group in part.parts:
+                group.joined = self
+                self.parts.append(group)
+            part.joined = self
+            self._items.extend(part._items)
+            self._part_of.update(part._part_of)
+            self._requested.update(part._requested)
+        else:
+            self.parts.append(part)
+            part.joined = self
+            for item in part.children:
+                self._bind(part, item)
+        self._layout()
+
+    def add_to(self, part, item):
+        part.add_item(item)
+        self._bind(part, item)
+        self._layout()
+        return self
+
+    def remove_item(self, item):
+        owner = self._part_of.pop(id(item), None)
+        if owner is None:
+            return super().remove_item(item)
+        self._items.remove(item)
+        owner.remove_item(item)
+        self._requested.pop(id(item))
+        self._layout(resize=False)
+        return self
+
+    def _bind(self, part, item):
+        self._items.append(item)
+        self._requested[id(item)] = item.row
+        self._part_of[id(item)] = part
+        inner = item.callback
+
+        async def run(interaction):
+            if await part.interaction_check(interaction):
+                await inner(interaction)
+        item.callback = run
+        self._watch(item)
+
+    @property
+    def all_controls(self):
+        return tuple(self._items)
+
+    def _layout(self, *, resize=True):
+        if resize:
+            times = [p.timeout for p in self.parts if p.children]
+            self.timeout = None if None in times else max(times, default=None)
+        rows = []
+        used = 0
+        previous = None
+        for item in self._items:
+            owner = self._part_of[id(item)]
+            if not rows or used + item.width > limits.ROW_WIDTH or (not self.compact and owner != previous):
+                rows.append([])
+                used = 0
+            rows[-1].append(item)
+            used += item.width
+            previous = owner
+        # Preserve deliberate placement on short posts if every row still fits.
+        if not self.compact and len(self.parts) <= limits.ROWS:
+            placed = [[] for _ in range(limits.ROWS)]
+            for item in self._items:
+                row = self._requested[id(item)]
+                placed[self.parts.index(self._part_of[id(item)]) if row is None else row].append(item)
+            if all(sum(i.width for i in line) <= limits.ROW_WIDTH for line in placed):
+                rows = placed
+        size = limits.ROWS if len(rows) <= limits.ROWS else limits.ROWS - 1
+        self._pages = [rows[i:i + size] for i in range(0, len(rows), size)] or [[]]
+        self._draw(min(self._page, len(self._pages) - 1))
+
+    @property
+    def paged(self):
+        return len(self._pages) > 1
+
+    def _draw(self, page):
+        self._page = page
+        self.clear_items()
+        for row, items in enumerate(self._pages[page]):
+            for item in items:
+                item.row = None if self.compact else row
+                super().add_item(item)
+        if self.paged:
+            for delta, icon in ((-1, "◀"), (1, "▶")):
+                target = (page + delta) % len(self._pages)
+                key = f"{self.page_key}:{target}:{delta}" if self.page_key else None
+                button = discord.ui.Button(emoji=icon, row=limits.ROWS - 1, custom_id=key)
+                async def change(it, to=target, arrow=button):
+                    async with delivery.card_edit(it, None, getattr(it, "channel_id", None)) as edit:
+                        if not current_view(self, it.message) or self.is_finished() or arrow not in self.children:
+                            return await replies.refuse(it, "gone")
+                        with self._redraw(page=to):
+                            await edit(view=self)
+                button.callback = change
+                super().add_item(button)
+
+    def open_page(self, page):
+        """Select a page on a newly reconstructed post, before sending it."""
+        self._draw(min(page, len(self._pages) - 1))
+
+    @contextmanager
+    def _redraw(self, *, page=None, expired=None):
+        """The store dispatches the old items until an edit succeeds. Keep their
+        receiver attached across the await, including the exact old arrows on failure.
+        The caller owns the message lock. No other redraw can observe the draft.
+        """
+        before = self._items, self.parts, self._pages, self._page
+        visible = [(i, i.row) for i in self.children]
+        try:
+            if expired is None:
+                self._draw(page)
+            else:
+                self._items = [i for i in self._items if self._part_of[id(i)] is not expired]
+                self.parts = [p for p in self.parts if p is not expired]
+                self._layout(resize=False)
+            # clear_items disassociates a control even while ViewStore still
+            # maps its ID. Restore that link synchronously before yielding.
+            for item, _ in visible:
+                if item.view is None:
+                    item._update_view(self)
+            yield
+        except BaseException:
+            self._items, self.parts, self._pages, self._page = before
+            self.clear_items()
+            for item, row in visible:
+                item.row = row
+                super().add_item(item)
+            raise
+        else:
+            for item, _ in visible:
+                if item not in self.children:
+                    item._update_view(None)
+            if not self._items:
+                self.stop()
+
+    def on_held(self):
+        if self._armed:
+            return
         try:
             loop = asyncio.get_running_loop()
-        except RuntimeError:                    # built outside the event loop: the post's own timeout only
-            loop = None
+        except RuntimeError:
+            return
+        self._armed = True
         for part in self.parts:
-            if loop is not None and part.timeout is not None and part.timeout != self.timeout:
-                loop.call_later(part.timeout, lambda p=part: asyncio.ensure_future(self.expire(p)))
+            deadline = getattr(part, "deadline", None)
+            if part.children and part.timeout is not None and (part.timeout != self.timeout or deadline):
+                delay = max(0, deadline - time.time()) if deadline else part.timeout
+                loop.call_later(delay, lambda p=part: asyncio.ensure_future(self.expire(p)))
 
-    async def expire(self, part) -> None:
-        """One part's time is up: its buttons leave the post, the others' stay (none left: the post has none)."""
+    async def expire(self, part):
         async with delivery.edit_lock(None, None, getattr(self.message, "id", None)):
-            if current_view(self, self.message):
-                await self._expire(part)
-
-    async def _expire(self, part):
-        if self.is_finished():
-            return
-        mine = [i for i in self.children if self._part_of.get(id(i)) is part]
-        if not mine or keeps_controls(mine):
-            return
-        for item in mine:
-            self.remove_item(item)
-        if not self.children:
-            self.stop()
-        if self.message is not None:
+            if not current_view(self, self.message) or self.is_finished():
+                return
+            mine = [i for i in self._items if self._part_of[id(i)] is part]
+            if not mine or keeps_controls(mine):
+                return
+            if GAME.commands.has_open_question and resolve(GAME.commands.has_open_question)(part):
+                return
             try:
-                await self.message.edit(view=self if self.children else None)
-            except discord.HTTPException:
+                with self._redraw(expired=part):
+                    if self.message is not None:
+                        await self.message.edit(view=self if self._items else None)
+            except (discord.HTTPException, OSError):
                 log.warning("Could not remove a joined post's expired buttons")
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:  # type: ignore[override]
@@ -254,14 +389,8 @@ class JoinedView(announcer.View):
 
 
 def join_views(*views):
-    """One view for one post from the views given (None ones left out): None when there is none, the view
-    itself when there is one, else a JoinedView of them, in the order given. Raises ValueError when their buttons
-    cannot fit one message (limits.CONTROLS): never one view silently in place of the other."""
+    """Combine the controls, paging overflow on the same message."""
     parts = [v for v in views if v is not None]
-    if not parts:
-        return None
-    if len(parts) == 1:
-        return parts[0]
-    if sum(len(p.children) for p in parts) > limits.CONTROLS:
-        raise ValueError("the joined buttons do not fit one message")
+    if len(parts) < 2:
+        return parts[0] if parts else None
     return JoinedView(parts)

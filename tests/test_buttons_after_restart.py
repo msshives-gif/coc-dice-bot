@@ -314,11 +314,14 @@ class DeadButtonTests(unittest.TestCase):
         self.t.arun(view.luck_button.callback(press))
         menu = press.response.calls[0][2]["view"]
         self.assertTrue(menu.option_buttons)
-        spend = play.it(ALICE, TABLE)
+        spend = play.it(ALICE, TABLE, message=private)
         before = self.t.values()[3]
         self.t.arun(menu.option_buttons[0].callback(spend))
         self.assertEqual(before - 5, self.t.values()[3])
-        (args, options), = spend.followup.calls
+        (warning, flags), (args, options), (change, _) = spend.followup.calls
+        self.assertTrue(flags["ephemeral"])
+        self.assertIn(f"/rolls roll:{rid}", warning[0])
+        self.assertIn("(-5)", change[0])
         self.assertFalse(options.get("ephemeral"))
         self.assertIn(f"roll #{rid}", args[0])
         self.assertIn("Regular success", args[0])

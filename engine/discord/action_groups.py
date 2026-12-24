@@ -48,12 +48,15 @@ def choices(tx, number, viewer, place, channel):
         tx, About("test", number), viewer, place, int(time.time()), str(channel or ""))}
 
 
-def button(parent, offer, *, private=False):
+def button(parent, offer, *, private=False, group=None):
     prefix = PREFIX + ("p:" if private else "c:")
     item = control(offer, About("test", parent.roll_id), parent.lang,
                    lambda shown: prefix + shown.encode(), partial(press, parent=parent))
     item.label = limits.fit(item.label, limits.BUTTON_LABEL)
-    parent.add_item(item)
+    if group is None:
+        parent.add_item(item)
+    else:
+        parent.add_to(group, item)
     return item
 
 
@@ -151,12 +154,12 @@ async def press(it, custom, *, parent=None, line=None, source=None, reopen=False
         return await replies.private(it, render("action_gone", lang))
     elif isinstance(offer.opens, Menu):
         return await submenu(it, path, shown, offer, Viewer(request.actor, sheet), lang,
-                             lambda b: PREFIX + "p:" + b.encode(), press)
+                             lambda b: PREFIX + "p:" + b.encode(), press, host=host)
     submit = partial(actions.answer, path, request, shown.about, shown, place=place, clock=time.time)
     return await host.answer(it, submit, line, source)
 
 
-async def submenu(it, path, shown, opener, viewer, lang, address, callback):
+async def submenu(it, path, shown, opener, viewer, lang, address, callback, *, host=None):
     """Quote each choice again for the private message. A press uses the ordinary answer path."""
     with get_conn(path) as tx:
         quoted = choices(tx, shown.about.id, viewer, "private", it.channel_id)
@@ -164,15 +167,23 @@ async def submenu(it, path, shown, opener, viewer, lang, address, callback):
     if (not children or len(children) > limits.ROWS * limits.ROW_WIDTH
             or any(sum(child.row == row for child in children) > limits.ROW_WIDTH for row in range(limits.ROWS))):
         return await replies.private(it, render("action_gone", lang))
-    labels = limits.distinct([localize(child.label, lang) for child in children], limits.BUTTON_LABEL, separators=())
+    if host and hasattr(host, "open_menu"):
+        return await host.open_menu(it, children)
     menu = announcer.View(timeout=None)
+    menu_items(menu, children, shown.about, lang, address, callback)
+    return await replies.private(it, localize(opener.label, lang), view=menu)
+
+
+def menu_items(menu, children, about, lang, address, callback):
+    """A host can supply a rich prompt and a cancellation control around the same choices."""
+    labels = limits.distinct([localize(child.label, lang) for child in children], limits.BUTTON_LABEL, separators=())
     for child, text in zip(children, labels):
-        item = control(child, shown.about, lang, address, callback)
+        item = control(child, about, lang, address, callback)
         if any(choice.row is None for choice in children):
             item.row = None
         item.label = text
         menu.add_item(item)
-    return await replies.private(it, localize(opener.label, lang), view=menu)
+    return list(menu.children)
 
 
 class Withheld(Exception):

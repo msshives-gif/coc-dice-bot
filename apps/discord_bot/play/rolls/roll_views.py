@@ -1,11 +1,4 @@
-"""Buttons on a check result and the effects of changing a roll.
-
-The Luck button sits on the (possibly public) check message, so it does not
-use ``OwnedView``: anyone may press it, and ``RollService`` answers "not
-yours" for everyone but the roller. Every press re-reads the roll; the
-confirmation carries the roll's ``state_version`` and the interaction ID, so
-a stale or replayed confirmation cannot charge Luck twice.
-"""
+"""Host the shared check offers alongside the game's own follow-up decisions."""
 from __future__ import annotations
 
 import dataclasses
@@ -16,21 +9,22 @@ from dataclasses import asdict
 import discord
 from engine.table.test_sets import run_set
 
-from engine.discord.post_views import drop_buttons, hold
+from engine.discord.post_views import JoinedView, hold
 from engine.discord import announcer, delivery, replies
 from apps.discord_bot.play.rolls.roll_actions import current_card, sent_roll
-from apps.discord_bot.posts.questions import Decision, QuestionView
+from apps.discord_bot.posts.questions import Decision, Question
 from apps.discord_bot.play.post_gate import gate
-from apps.discord_bot.play.rolls.check_post import luck_and_talent_display, campaign_name
+from apps.discord_bot.play.rolls.check_post import talent_display
 
 from cocbot.rolls.outcome import outcome
 from engine.errors import CharacterError, NotFound
 from engine.storage.connection import get_conn
-from engine.text.i18n import label, render
+from engine.text.i18n import Msg, label, render, utc_epoch
+from engine.text import limits
 from engine.table import audience
 from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import Roll, RollService
-from cocbot.ui.roll_text import luck_prompt, casting_failure
+from cocbot.ui.roll_text import casting_failure
 from cocbot.pulp.roll_actions import offer_heal
 from cocbot.pulp.roll_talent_service import RollTalentService, RollStored
 from cocbot.ui.roll_talent_text import apply_button_label
@@ -41,7 +35,6 @@ from apps.discord_bot.play.rolls import offer_posts
 from cocbot.combat_damage import damage_choices
 from cocbot.combat import damage_rolled
 from cocbot.pulp.insane_failures import damage_due
-from cocbot.combat_luck import on_a_post
 from cocbot.rolls.luck_pow import available
 from cocbot.pulp import judged
 from cocbot.db import repo_investigators
@@ -85,16 +78,11 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
             damage = []
         from apps.discord_bot.play.combat.talent_run_controls import controls
         run_buttons = controls(conn, roll, db_path, lang)
-        n_damage = len(damage) + (3 if run_buttons else 0)
         injury = damage_due(conn, roll)
         casting = (casting_failure(roll) and roll.campaign_id is not None and roll.investigator_id is not None
                    and not roll.private and not recovery)
-        eligible, display = luck_and_talent_display(
-            conn, roll, int(bool(push)) + int(bool(fumble)) + int(heal) + int(fatal)
-            + int(bool(psychic)) + int(bool(tick)) + int(treat) + int(psyf or failed_therapy)
-            + n_damage + bool(injury) + int(casting))
-        if eligible and on_a_post(conn, roll):      # its Luck is spent from the post it is in
-            eligible = False
+        display = talent_display(conn, roll)
+        eligible = quoted.get("luck")
         sanity = can_offer(conn, roll)          # a participant's Sanity check, its loss not yet entered
         recorded = sanity and standing_loss(conn, roll.id) is not None
         from apps.discord_bot.play.sanity.bout_roll import offer_bout
@@ -144,7 +132,11 @@ def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recover
         view.therapy_button.callback = record
         view.add_item(view.therapy_button)
     if run_buttons:
-        run_buttons(view)
+        run = announcer.View()
+        run.display_name = display_name
+        run_buttons(run)
+        view.run_buttons = run.run_buttons
+        view.include(run)
     return view
 
 
@@ -154,14 +146,18 @@ def settle_change(tx, interaction, db, roll, how, lang, reduce):
                          roll, how, lang, replies.language(db, interaction), reduce)
 
 
-class RollActionsView(QuestionView):
+class RollActionsView(Question, JoinedView):
     """Offer the actions available on this check, including Push, Luck, talents and follow-up rolls."""
 
     def __init__(self, db_path: str, roll: Roll, display_name: str, lang: str, extra_lines: Sequence[str] = (), *,
-                 recovery=False, luck: bool = True, applies: Sequence = (), sanity: bool = False, push=None,
+                 recovery=False, luck=None, applies: Sequence = (), sanity: bool = False, push=None,
                  fumble: int = 0, heal: bool = False, bout: bool = False, psychic: str = "", tick=None,
                  treat: bool = False, psy_fumble: bool = False, damage: Sequence = (), fatal: bool = False, injury=None):
-        super().__init__(timeout=LUCK_WINDOW_SECONDS)
+        start = utc_epoch(roll.created_at)
+        self.offers = announcer.View(timeout=LUCK_WINDOW_SECONDS)
+        self.offers.deadline = int(start) + LUCK_WINDOW_SECONDS if start else None
+        self.steps = announcer.View(timeout=LUCK_WINDOW_SECONDS)
+        super().__init__((self.offers, self.steps), compact=True, page_key=f"rollpage:{roll.id}")
         self.db_path, self.roll_id, self.display_name, self.lang = db_path, roll.id, display_name, lang
         self.recovery = recovery
         self.post_channel_id = roll.channel_id
@@ -178,10 +174,7 @@ class RollActionsView(QuestionView):
             # The deadline leaves with the offer, even when a restart strips only the controls.
             code = ("tr1_luck_heal" if heal else "sfb_luck_hit" if damage else
                     "sfb_luck_retry" if not outcome(roll).passed else "luck_button")
-            self.luck_button = discord.ui.Button(label=label(code, lang, 80), emoji="🍀",
-                                                 style=discord.ButtonStyle.secondary)
-            self.luck_button.callback = self._open  # type: ignore[assignment]
-            self.add_item(self.luck_button)
+            self.luck_button = offer_posts.attach(self, roll, dataclasses.replace(luck, label=Msg(code)))
         self.apply_buttons = []
         if applies:
             for choice in applies:
@@ -274,8 +267,11 @@ class RollActionsView(QuestionView):
         about = (roll_campaign(roll), roll.investigator_id)
         gate(self, db_path, lambda: about)
 
-    async def on_timeout(self) -> None:
-        await drop_buttons(self)
+    def add_item(self, item):
+        if len(self.steps.children) == limits.CONTROLS:
+            self.steps = announcer.View(timeout=LUCK_WINDOW_SECONDS)
+            self.include(self.steps)
+        return self.add_to(self.steps, item)
 
     def _bout(self, key: str):
         async def cb(interaction: discord.Interaction) -> None:
@@ -393,43 +389,6 @@ class RollActionsView(QuestionView):
                 log.exception("Could not read back the replacement. Transaction rolled back.")
                 await replies.private(interaction, render("pulp_changed", lang))
         return cb
-
-    async def _open(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.play.rolls.luck_views import LuckConfirmView, settled_reply
-        lang = replies.language(self.db_path, interaction)
-        try:
-            with get_conn(self.db_path) as conn:
-                status = RollService(conn).luck_status(interaction.user.id, self.roll_id)
-                name = campaign_name(conn, status.roll)
-                posted = on_a_post(conn, status.roll)       # Luck from the post it is in
-                damage = bool(damage_choices(conn, status.roll))     # Luck first, then damage
-        except NotFound:        # not the roller's: someone else's on a public post, nothing more on a private one
-            await replies.refuse(interaction, "not_yours", self.db_path, audience=audience.ACTOR,
-                                 **self.refusal_words(interaction))
-            return
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.db_path)
-            return
-        if posted and status.eligible:
-            await replies.private(interaction, f"⚠️ {render('fx15l_luck_from_post', lang)}")
-            return
-        if not status.eligible:
-            if status.reason == "luck_already_spent":
-                await settled_reply(interaction, self.db_path, self.roll_id, lang, self.display_name,
-                                    f"⚠️ {render(status.reason, lang)}")
-                return
-            await replies.private(interaction, f"⚠️ {render(status.reason, lang)}")
-            return
-        source = None if getattr(self, "recovery", False) else getattr(interaction, "message", None)
-        view = LuckConfirmView(self.db_path, status, self.display_name, lang,
-                               public_message=public_post(status.roll, source),
-                               extra_lines=self.extra_lines)
-        prompt = luck_prompt(status, lang, name) + ("\n" + render("cb_luck_before_damage", lang) if damage else "")
-        embed = discord.Embed(description=prompt[:4000], color=discord.Color.green())
-        if self.private:
-            await interaction.response.edit_message(content=None, embed=embed, view=view)
-        else:
-            await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
 
 __all__ = ["RollActionsView", "roll_view", "public_post", "settle_change"]

@@ -171,7 +171,8 @@ class RecordTests(Base):
         first = self.check(ALICE, "Spot Hidden", 81)
         about = About("test", first.id)
         viewer = Viewer(ALICE, self.ada.id)
-        offer, = results.offers_for(self.conn, about, viewer, "channel", 1, str(LOUNGE))
+        choices = results.offers_for(self.conn, about, viewer, "channel", 1, str(LOUNGE))
+        offer = next(o for o in choices if o.key == "push")
         shown = OfferButton.decode(OfferButton.shown(about, offer).encode())
         request = Request("press", ALICE, str(LOUNGE), Action("answer", self.ada.id))
         with tempfile.TemporaryDirectory() as folder:
@@ -196,7 +197,8 @@ class RecordTests(Base):
 
         first = self.check(ALICE, "STR", 82)
         about = About("test", first.id)
-        quote, = results.offers_for(self.conn, about, Viewer(ALICE, self.ada.id), "channel", 1, str(LOUNGE))
+        choices = results.offers_for(self.conn, about, Viewer(ALICE, self.ada.id), "channel", 1, str(LOUNGE))
+        quote = next(o for o in choices if o.key == "push")
         shown = OfferButton.shown(about, quote)
         request = Request("changed", ALICE, str(LOUNGE), Action("answer", self.ada.id))
         insert = RollService.insert_replacement
@@ -228,11 +230,11 @@ class RecordTests(Base):
 
         camp = self.campaign()
         self.camps.set_rules(KEEPER, camp.id, improvement_on="failure")
-        roll = self.check(ALICE, "Stealth", 80, channel=TABLE)
+        roll = self.check(ALICE, "Stealth", 65, channel=TABLE)
         about, viewer = About("test", roll.id), Viewer(ALICE, self.ada.id)
         now = int(datetime.fromisoformat(roll.created_at).timestamp())
         options = results.offers_for(self.conn, about, viewer, "channel", now, str(TABLE))
-        self.assertEqual({o.key for o in options}, {"push", "tick"})
+        self.assertTrue({"push", "tick", "luck", "luck_regular"} <= {o.key for o in options})
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "game.db")
             def save():
@@ -256,6 +258,33 @@ class RecordTests(Base):
             for offer in options:
                 button = OfferButton.shown(about, offer)
                 self.assertEqual(press(request, 2).status, "refused")
+
+    def test_price_cannot_be_substituted_by_the_writer(self):
+        from unittest.mock import patch
+        from cocbot.rolls.offers import RollAnswer
+        from engine.table.confirmation import OfferButton
+        from engine.table.journal import WrongPrice
+
+        roll = self.check(ALICE, "STR", 62)
+        about = About("test", roll.id)
+        options = results.offers_for(self.conn, about, Viewer(ALICE, self.ada.id), "private", 1, str(LOUNGE))
+        price = next(o for o in options if o.key == "luck_regular")
+        shown = OfferButton.shown(about, price)
+        request = Request("price", ALICE, str(LOUNGE), Action("answer", self.ada.id))
+        original = RollService.spend_luck
+
+        def wrong(svc, user, number, difficulty, **kw):
+            return original(svc, user, number, "hard", **kw)
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "game.db")
+            with open(path, "wb") as copy:
+                copy.write(self.conn.serialize())
+            with patch.object(RollService, "spend_luck", wrong), self.assertRaises(WrongPrice):
+                actions.answer(path, request, about, shown, RollAnswer(), place="private")
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute("SELECT luck FROM investigators").fetchone(), (50,))
+                self.assertIsNone(db.execute("SELECT 1 FROM payments").fetchone())
 
     def test_offer_exclusions(self):
         from cocbot.rolls.push import refusal

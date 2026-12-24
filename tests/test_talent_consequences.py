@@ -12,7 +12,7 @@ from cocbot.pulp import rules as R
 from cocbot.ui import talent_text
 from tests import test_pulp_discord_play as play
 from tests import test_talent_roll_options as t4
-from tests.fakes import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD, on_private_button
 from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS
 
 ALICE, KEEPER, TABLE = play.ALICE, play.KEEPER, play.TABLE
@@ -102,10 +102,10 @@ class KeeperAgreementTests(_Helpers):
 
     def spend(self, level_index, lang):
         """Press Spend Luck on the latest roll's message, then the option at level_index; the final message."""
-        click = play.it(ALICE, TABLE)
+        click = on_private_button(play.it(ALICE, TABLE), self.view.luck_button)
         self.arun(self.view.luck_button.callback(click))
         pkw = click.response.calls[0][2]
-        press = play.it(ALICE, TABLE)
+        press = play.it(ALICE, TABLE, message=click.message)
         self.arun(pkw["view"].option_buttons[level_index].callback(press))
         return press.response.calls[0][2]["embed"].description
 

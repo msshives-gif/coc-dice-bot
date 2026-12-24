@@ -354,7 +354,8 @@ class Reader:
     def check_offer(self, saved, request, created, confirmation):
         tags = saved.pop("redraw")
         if (not request.isdecimal() or type(created) is not int or confirmation is not None or len(tags) != 2
-                or not re.fullmatch(r"test:[1-9]\d*", tags[0]) or tags[1] not in ("offer:push", "offer:tick")):
+                or not re.fullmatch(r"test:[1-9]\d*", tags[0]) or not re.fullmatch(
+                    "offer:(push|tick|luck_(regular|hard|extreme|aug_fifth|aug_mythos|aug_both))", tags[1])):
             raise ValueError("invalid roll action receipt")
         parent = int(tags[0][5:])
         actor, hero, cid = self.db.execute("SELECT roller,character_id,campaign_id FROM tests WHERE test_id=?",
@@ -370,6 +371,14 @@ class Reader:
                     raise ValueError("invalid outstanding roll delivery")
             if not tests or not isinstance(saved.pop("throws"), list):
                 raise ValueError("missing pushed attempt")
+        elif tags[1].startswith("offer:luck_"):
+            event = self.db.execute(
+                "SELECT event_id FROM payments WHERE test_id=? AND version=2 AND actor=? AND external_key=?",
+                (parent, actor, request)).fetchone()
+            if not event or saved["events"] != [event[0]] or not isinstance(saved.pop("throws"), list):
+                raise ValueError("missing roll payment")
+            saved["events"] = []
+            tests.insert(0, parent)
         elif tests or not self.db.execute("SELECT 1 FROM investigator_ticks WHERE roll_id=? AND investigator_id=?",
                                           (parent, hero)).fetchone():
             raise ValueError("missing skill tick")

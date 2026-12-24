@@ -299,7 +299,7 @@ def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
 
 
 async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False, question=None, answer="pay", line=None, offer=None,
-                    private_origin=False):
+                    private_origin=False, keep_source=False):
     """Collect a contingent answer before rolling. Never commit the cost check,
     a push, a replacement or a Luck spend while its HP payment is unresolved."""
     from apps.discord_bot.play.wounds.hit_resistance import HitChoice
@@ -357,8 +357,9 @@ async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False,
             if shown != p.hp_part:
                 text += "\n" + render("con1c_short", lang, old=shown, new=p.hp_part)
             question.shown_hp = p.hp_part
-        if offer and getattr(getattr(getattr(interaction, "message", None), "flags", None), "ephemeral", False):
-            # Keep the modal submission's update token for the private card. The question
+        source = getattr(interaction, "message", None)
+        if (offer or keep_source and not resumed) and getattr(getattr(source, "flags", None), "ephemeral", False):
+            # Keep the initiating interaction's update token for the private card. The question
             # is its own ephemeral follow-up, never the target of the later redraw.
             await interaction.response.defer()
         await replies.private(interaction, text, view=view)

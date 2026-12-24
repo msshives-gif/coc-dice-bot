@@ -66,7 +66,7 @@ import discord.ui as dui
 from discord import ui
 from discord.ui import View as Raw, button as tagged
 from functools import partial
-from engine.discord import announcer
+from engine.discord import announcer, delivery
 
 
 class Outside(ui.View):
@@ -138,6 +138,16 @@ class Card(announcer.View):
         await it.response.defer()
 
     @ui.button()
+    async def no_edit(self, it, b):
+        async with delivery.card_edit(it, None, None) as edit:
+            return
+
+    @ui.button()
+    async def previous_press(self, it, b):
+        async with delivery.card_edit(self.original, None, None) as edit:
+            await edit(view=self)
+
+    @ui.button()
     async def no_await(self, it, b):
         it.response.send_message("never sent")
 
@@ -184,6 +194,7 @@ class Scan(unittest.TestCase):
                      "Dyn.callback returns without", "bound returns without", "Card.early returns without",
                      "Card.by_keyword returns without", "cb returns without", "Card.swallow swallows the error",
                      "Card.only falls off the end after only a defer", "Card.no_await falls off the end without",
+                     "Card.no_edit returns without", "Card.previous_press falls off the end without",
                      "Card.short_circuit returns without", "Card.one_silent_exit falls off the end without",
                      "Card.aliased_decorator returns without", "Inner.inner returns without",
                      "interaction_check may refuse without answering", "copied builds a plain library view"):

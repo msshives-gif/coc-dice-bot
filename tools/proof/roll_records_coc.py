@@ -126,8 +126,17 @@ def decode(db):
             redraw=[]), req)
     for req, (tests, contests, events) in expected.items():
         row = db.execute("SELECT outcome FROM receipts WHERE request=?", (req,)).fetchone()
-        _check(row and req.isdecimal() and not contests and not events, "missing receipt")
+        _check(row and req.isdecimal() and not contests, "missing receipt")
         saved = json.loads(row[0])
+        if events:
+            payment = db.execute("SELECT record, external_key FROM payments WHERE test_id=? AND event_id=?",
+                                 (tests[0], events[0])).fetchone()
+            _check(len(events) == 1 and payment and payment[1] == req and saved["tests"] == tests
+                   and saved["events"] == events and not saved["contests"] and saved["status"] == "done"
+                   and saved["redraw"] in ([f"test:{tests[0]}", "offer:luck_" + d] for d in
+                                           ("regular", "hard", "extreme", "aug_fifth", "aug_mythos", "aug_both"))
+                   and _throws(saved["throws"]), req)
+            continue
         parent, = db.execute("SELECT parent_test_id FROM tests WHERE test_id=?", (tests[0],)).fetchone()
         _check(parent and saved["tests"] == tests and saved["redraw"] == [f"test:{parent}", "offer:push"]
                and _throws(saved["throws"]), req)

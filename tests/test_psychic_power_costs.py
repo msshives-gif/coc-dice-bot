@@ -367,11 +367,22 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
             play.feed(0, 2, 5, 1)
         else:
             menu = press(failed.luck_button).response.calls[0][2]["view"]
-            change = press(menu.option_buttons[0])
+            change = play.it(ALICE, channel, message=SimpleNamespace(id=404, flags=SimpleNamespace(ephemeral=True)))
+            from tests.fakes import checked_edit
+            edits = []
+            change.edit_original_response = checked_edit(edits)
+            self.arun(menu.option_buttons[0].callback(change))
             play.feed(5, 1)
-        choice = change.response.calls[0][2]["view"]
-        reply = press(choice.resist)
-        self.assertIn("15/55", play.text_of(reply.response.calls[0]))
+        choice = change.response.calls[0][2]["view"] if push else change.followup.calls[0][1]["view"]
+        reply = self.press(choice.resist, SimpleNamespace(id=405, flags=SimpleNamespace(ephemeral=True)), channel)
+        if not push:
+            self.assertEqual(len(edits), 1)
+            self.assertIn("Spent 5 Luck", edits[0]["content"])
+            self.assertIsNone(reply.response.calls[0][2]["view"])
+            self.assertEqual(play.text_of(reply.response.calls[0]), "Choice recorded.")
+            self.assertEqual(edits[0]["content"].count("15/55"), 1)
+        else:
+            self.assertIn("15/55", play.text_of(reply.response.calls[0]))
         self.assertEqual(self.values()[:2], (22, 0))
         self.assertEqual(self.values()[3], 50 if push else 45)
         self.assertEqual(self.q("SELECT natural FROM rolls ORDER BY roll_id"),
@@ -389,6 +400,62 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         play.feed(0, 6)
         failed = self.press(initial.take).response.calls[0][2]["view"]
         return failed
+
+    def test_luck_resist_redraws_the_initiating_copy(self):
+        from tests.fakes import checked_edit
+        from engine.discord import roll_posts
+        failed = self.failed_cost()
+        original = Message()
+        original.id = 310
+        roll_posts.remember(self.db, TABLE, failed.roll_id, original)
+        copy = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(copy, failed.roll_id))
+        private = SimpleNamespace(id=311, flags=SimpleNamespace(ephemeral=True))
+        open_menu = self.press(copy.response.calls[0][2]["view"].luck_button, private)
+        buy = play.it(ALICE, TABLE, message=private)
+        edits = []
+        buy.edit_original_response = checked_edit(edits)
+        self.arun(open_menu.response.calls[0][2]["view"].option_buttons[0].callback(buy))
+        self.assertEqual(buy.response.calls[0][0], "defer")
+        choice = buy.followup.calls[0][1]["view"]
+        answer = play.it(ALICE, TABLE, message=SimpleNamespace(id=312, flags=SimpleNamespace(ephemeral=True)))
+        answer.channel = SimpleNamespace(id=TABLE, get_partial_message={310: original}.__getitem__)
+        play.feed(5, 1)
+        self.arun(choice.resist.callback(answer))
+        self.assertEqual(self.values()[:2], (22, 0))
+        self.assertEqual(self.values()[3], 45)
+        self.assertIsNone(answer.response.calls[0][2]["view"])
+        self.assertIsNone(answer.response.calls[0][2]["embed"])
+        for updates in (original.edits, edits):
+            self.assertEqual(len(updates), 1)
+            self.assertIn("60 → **55**", updates[0]["embed"].description)
+
+    def test_luck_redraws_share_one_cost(self):
+        from engine.discord import roll_posts
+        from apps.discord_bot.recovery.question_recovery import recover
+        for public in (True, False):
+            card = self.check("Divination", 55)
+            n = card.roll_id
+            original = Message()
+            original.id = 770 + n
+            roll_posts.remember(self.db, TABLE, n, original)
+            copy = play.it(ALICE, TABLE)
+            self.arun(self.bot.tree.get_command("rolls").callback(copy, n))
+            message = SimpleNamespace(id=780 + n, flags=SimpleNamespace(ephemeral=True))
+            menu = self.press(copy.response.calls[0][2]["view"].luck_button, message).response.calls[0][2]["view"]
+            buy = play.it(ALICE, TABLE, message=message)
+            buy.channel = SimpleNamespace(id=TABLE, get_partial_message={original.id: original}.__getitem__)
+            self.arun(menu.option_buttons[0].callback(buy))
+            shown = buy.response.calls[0][2]["view"].psychic_button
+            posted = original.edits[0]["view"].psychic_button
+            self.assertEqual(shown.question.question_id, posted.question.question_id)
+            sql = "SELECT status FROM questions WHERE kind='psychic.pay' AND roll_id=? AND status<>'stale'"
+            self.assertEqual(self.q(sql, n), [("open",)])
+            recovered, _ = recover(self.db, ALICE, TABLE, "en", roll=n)
+            play.feed(2)
+            self.press(posted if public else recovered.psychic_button, original if public else message)
+            self.assertEqual(self.q(sql, n), [("answered",)])
+        self.assertEqual(self.values()[1], 5)
 
     def pending_resist(self):
         from tests.test_roll_discord import readable
@@ -592,7 +659,7 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         self.assertIsNotNone(getattr(roll_view, "push_button", None))
         self.assertEqual(self.q("SELECT state_key FROM campaign_conditions WHERE removed_at IS NULL"), [("unconscious_con",)])
         opened = self.press(roll_view.luck_button)
-        spend = play.it(ALICE, TABLE)
+        spend = play.it(ALICE, TABLE, message=SimpleNamespace(flags=SimpleNamespace(ephemeral=True)))
 
         async def gone(**kw):           # the confirmation's edit fails (Unknown Interaction)
             import discord

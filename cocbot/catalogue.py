@@ -5589,8 +5589,11 @@ CATALOG: Dict[str, tuple] = {
                                 "**{name}** 带着之前团中的昏迷或濒死，因此不能用这次检定治疗自己；由守秘人在调查员加入的团中"
                                 "解除该标记，在团中也可由其他调查员治疗。没有进行治疗。"),
     # --- Luck settling, the bout question, small corrections ---------------------------
-    "fx14l_luck_settled": ("🍀 Luck was already spent on roll #{id}: {cost} Luck, {natural} → {effective} ({level}); Luck {before} → {after}. What the new result changes was written with it; the roll's post and the campaign history show it. Nothing more was spent.",
-        "🍀 检定 #{id} 已经花费过幸运：{cost} 点幸运，{natural} → {effective}（{level}）；幸运 {before} → {after}。新结果带来的改动已随之写入；检定帖子和战役历史中可以看到。没有再花费幸运。"),
+    "fx14l_choice_recorded": ("Choice recorded.", "已记录选择。"),
+    "jr_luck_update_failed": ("Saved, but the channel update could not be confirmed. See /rolls {option}:{id} for the current result.",
+                              "已保存，但无法确认频道帖子是否已更新。请用 /rolls {option}:{id} 查看当前结果。"),
+    "fx14l_luck_settled": ("🍀 Luck was already spent on roll #{id}: {cost} Luck, {natural} → {effective} ({level}); Luck {before} → {after}. The result was saved. See `/rolls roll:{id}`. Nothing more was spent.",
+        "🍀 检定 #{id} 已经花费过幸运：{cost} 点幸运，{natural} → {effective}（{level}）；幸运 {before} → {after}。结果已保存。请查看 `/rolls roll:{id}`。没有再花费幸运。"),
     "fx14l_ps_luck_changed": ("Luck can no longer change this psychic cost's CON roll: the magic points its failure took have been reverted or changed since, so the cost cannot be settled again from it. Nothing was spent; the Keeper corrects the cost by hand if the table changes the result.",
         "这次心灵能力代价的体质检定已不能再用幸运改变：它失败时扣除的魔法值此后已被撤销或改动，代价无法再据此重新结算。没有花费幸运；如果牌桌改变了结果，由守秘人手动修正代价。"),
     "fx14l_luck_versus": ("The declared part sets the number to beat at **{versus}** (Pulp Cthulhu p. 77), so Luck is priced against {versus}, not the sheet's {target}.",

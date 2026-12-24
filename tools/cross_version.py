@@ -93,7 +93,7 @@ RANDOM_POSTS = ("roll buttons", "ammunition", "choices", "free draw undone", "fr
 def sequences():
     for kind in RANDOM_POSTS:
         yield kind, False, False
-    for kind in ("push", "tick", "luck", "opposed", "comparison", "defender luck", "keeper pick", "concealed",
+    for kind in ("push", "tick", "luck", "price", "opposed", "comparison", "defender luck", "keeper pick", "concealed",
                  "single", "shots", "shooter luck", "wound", "healed", "killing", "sanity", "confirm reduction",
                  "reduce alone", "insanity", "already drawn", "party", "draft", "editor", "announcement"):
         if kind != "killing":  # HP at zero needs a Keeper ruling only in standard play.
@@ -196,8 +196,10 @@ async def random_posts(g, kind):
     def mark(name, post, key, who=P):
         _, message, item = post.get(key)
         bare = D.bare_id(item.custom_id)
-        if name == "push" and bare.startswith("jg:"):
+        if key == "push_button" and bare.startswith("jg:"):
             return  # covered by the dedicated Push sequence
+        if key == "luck_button" and bare.startswith("jg:"):
+            return  # exercised by the opener and price sequences
         if bare == item.custom_id or not re.fullmatch("[0-9a-f]{32}", bare):
             raise D.Missing(f"{name} lacks a stamped random id")
         g.targets[name] = message.id, item.custom_id, who
@@ -309,6 +311,9 @@ async def prepare(g, kind):
         return g.mark(bill, "con_button")
     if kind == "tick":
         return g.mark(await g.check("Spot Hidden", 32), "tick_button")
+    if kind == "price":
+        menu = await g.press(await g.check("Spot Hidden", 75), "luck_button")
+        return g.mark(menu, "option_buttons.0")
     if kind in ("push", "luck"):
         post = await g.check("Spot Hidden", 75)
         g.mark(post, "push_button")
@@ -483,7 +488,8 @@ class Recovery:
         # On a sheet page, a tab turned in place with its controls answers too (the sheet sequences check which).
         if not any(m["kind"] in ("send_message", "followup", "send_modal") and
                    (m.get("content") or m.get("embeds") or m.get("controls"))
-                   or self.kind == "tick" and m["kind"] == "edit_message" and m.get("embeds")
+                   or self.kind in ("tick", "price", "roll buttons") and m["kind"] == "edit_message"
+                   and (m.get("embeds") or m.get("content"))
                    or self.kind in (*SHEET_PAGES, "weapon entrance", "pending removal", "waiting")
                    and m["kind"] == "edit_message" and m.get("controls")
                    for m in g.line["messages"]):
@@ -533,6 +539,16 @@ class Recovery:
     async def get(self, key, *alternatives):
         mid, cid, who = self.saved["targets"][key]
         page = await self.press(mid, cid, who)
+        if Path("apps/discord_bot/play/rolls/luck_offers.py").exists():
+            if key == "luck_button" and self.kind in ("luck", "psychic resist"):
+                if not page.has("option_buttons.0"):
+                    self.problems.append("opener did not return the price menu directly")
+                return page
+            if key == "option_buttons.0" and self.kind == "price":
+                if not any(m["kind"] == "edit_message" and "Spent 15 Luck" in (m.get("content") or "")
+                           for m in self.g.line["messages"]):
+                    self.problems.append("price did not settle directly")
+                return page
         if key == self.kind + "_button" and self.kind in ("push", "tick") and Path("engine/discord/action_groups.py").exists():
             expected = "send_modal" if self.kind == "push" else "edit_message"
             if not any(m["kind"] == expected for m in self.g.line["messages"]):
@@ -577,7 +593,8 @@ async def finish(g, kind, live=None, recovery=None):
         await g.press(await get("con_button", "~Roll CON"), "~Roll CON" if recovery else "con_button",
                       feed=D.dice(10))
     elif kind == "psychic resist":
-        choice = await D.buy(g, await get("luck_button"))
+        page = await get("luck_button", "option_buttons.0")
+        choice = await g.press(page, "option_buttons.0") if page.has("option_buttons.0") else await D.buy(g, page)
         await g.press(choice, "resist", feed=D.dice(15))
     elif kind == "push":
         page = await get("push_button")
@@ -593,8 +610,16 @@ async def finish(g, kind, live=None, recovery=None):
             if not page.has("tick_button"):
                 page = await g.detail(P, 1)
             await g.press(page, "tick_button")
+    elif kind == "price":
+        page = await get("option_buttons.0")
+        if page.has("option_buttons.0"):
+            await g.press(page, "option_buttons.0")
     elif kind == "luck":
-        await D.buy(g, await get("luck_button"))
+        page = await get("luck_button", "option_buttons.0")
+        if page.has("option_buttons.0"):
+            await g.press(page, "option_buttons.0")
+        else:
+            await D.buy(g, page)
     elif kind == "opposed":
         form = await g.press(await get("against_button"), "against_button", E)
         await g.submit(form, E, D.dice(21), subject="Spot Hidden", dice="0")
@@ -866,7 +891,7 @@ def verify(g, kind, state, failures):
     elif kind == "push":
         expect([r["natural"] for r in rolls] == [75, 18] and rolls[1]["parent_roll_id"] == 1,
                "expected one push of roll 1")
-    elif kind == "luck":
+    elif kind in ("luck", "price"):
         expect(hero["luck"] == 35 and rolls[0]["effective"] == 60, "expected one 15 Luck spend")
     elif kind == "opposed":
         expect(len(rolls) == 2 and rolls[1]["opposed_of"] == 1 and rolls[1]["natural"] == 21,
@@ -1056,6 +1081,17 @@ async def press(file, kind, std, zh, result, *, rollback=False):
                         await recovery.press(mid, cid, who)
                         check_waiting(g.line, name, cid, saved["messages"][str(mid)], failures)
                     return
+                if kind in ("luck", "psychic resist") and not Path("apps/discord_bot/play/rolls/luck_offers.py").exists():
+                    mid, cid, who = saved["targets"]["luck_button"]
+                    if D.bare_id(cid).startswith("jg:"):
+                        await recovery.press(mid, cid, who)
+                        from engine.text.i18n import render
+                        messages = g.line["messages"]
+                        if (len(messages) != 1 or not messages[0]["private"]
+                                or messages[0]["content"] != render("action_gone", g.lang)
+                                or effects(start) != effects(g.state())):
+                            failures.append("unknown offer did not refuse privately without writing")
+                        return
                 if kind in ("push", "tick") and not Path("engine/discord/action_groups.py").exists():
                     mid, cid, who = saved["targets"][kind + "_button"]
                     if D.bare_id(cid).startswith("jg:"):
@@ -1137,6 +1173,26 @@ async def worker(mode, folder):
                                     or after[1]["post"] != before[1]["post"]):
                                 result["failures"].append("old Push did not explain the later roll")
                             before, after = before[2:], after[2:]
+                        if kind == "roll buttons" and "retry luck" in result["saved"]["targets"]:
+                            # Each old opener has been overtaken by another roll on the same sheet.
+                            targets = result["saved"]["targets"]
+                            for i, name in enumerate(targets, 1):
+                                if name not in ("retry luck", "luck", "offers", "hit luck", "heal luck"):
+                                    continue
+                                messages = after[i]["messages"]
+                                mid = str(targets[name][0])
+                                if (len(messages) != 1 or not messages[0]["private"]
+                                        or messages[0]["kind"] != "send_message"
+                                        or messages[0]["content"] != "⚠️ You have rolled again with this investigator "
+                                                                     "since; Luck can only be spent on the latest roll."
+                                        or messages[0]["embeds"] or messages[0]["controls"]
+                                        or after[i]["post"] != result["saved"]["messages"][mid]
+                                        or before[i]["action"] != after[i]["action"] or after[i]["dice"]):
+                                    result["failures"].append(f"{name} did not explain the later roll privately")
+                            unchanged = [0] + [i for i, name in enumerate(targets, 1)
+                                               if name not in ("retry luck", "luck", "offers", "hit luck", "heal luck")]
+                            before, after = ([log[i] for i in unchanged] + log[len(targets)+1:]
+                                             for log in (before, after))
                         if before != after:
                             result["failures"].append("reply or post differs from restarting the old bot")
             except Exception as exc:

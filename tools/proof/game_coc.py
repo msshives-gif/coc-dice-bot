@@ -260,7 +260,7 @@ def _old_check(custom, view, *, kind):
 def _old_roll(custom, view):
     """The text-only Luck correction had no footer and put the number on plain buttons."""
     controls = importlib.import_module("engine.discord.controls")
-    return controls.stamped(f"roll:{view.roll_id}:{controls.bare(custom)}")
+    return controls.stamped(f"roll:{view.roll_id}:" + "a5" * 16)
 
 
 def _old_console(custom, view=None):
@@ -293,7 +293,7 @@ def _old_weapons(custom, view):
 
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
 LEGACY = {**{"check." + kind: (lambda custom, view, k=kind: _old_check(custom, view, kind=k))
-             for kind in ("plain", "numbered", *OLD_ROLL_QUESTIONS)},
+             for kind in ("plain", "numbered", *OLD_ROLL_QUESTIONS, "luck")},
           "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
           "weapons": _old_weapons, "collection.live": _old_collection,
           "collection.all": lambda custom, view: _old_collection(custom, view, "archived"),

@@ -455,6 +455,27 @@ class Journal:
             raise UnauthorizedRecord("Unexpected permanent tests or dice")
         return tests, self._contests(tests)
 
+    def _history_payments(self):
+        """A permanent adjustment can claim a campaign event from this same transaction.
+        Its history entry keeps its own request and stores the balances as text.
+        """
+        from engine.storage.one_tx import history_request
+        for event, character, test, version, lines, kind, actor, authority, request, campaign, ref in self.tx.execute("""
+                SELECT e.event_id,e.character_id,v.test_id,v.version,e.lines,e.kind,e.actor,e.authority,
+                       e.request,e.campaign_id,e.ref
+                FROM test_versions v JOIN payments p USING(test_id,version)
+                JOIN events e ON e.event_id=p.event_id
+                WHERE v.request=? AND e.request<>? AND p.actor=e.actor AND p.external_key=v.request
+                """, (self.request.request, self.request.request)):
+            if (campaign is None or campaign != self.request.campaign or request != history_request(self.tx)
+                    or ref != test or test != self.request.action.test or character != self.request.action.character):
+                raise WrongPayment(event)
+            entries = json.loads(lines)
+            for entry in entries:
+                entry.update(old=int(entry["old"]), new=int(entry["new"]))
+            pays = dict(effect=kind, payer=character, beneficiary=character, source=entries[0]["key"], lasting=False)
+            yield event, character, json.dumps(pays), test, version, json.dumps(entries), kind, actor, authority
+
     @_operation
     def check(self, offered: Price | None, before: Values | dict[int, Values] | None,
               confirmed: Price | None, after: Values | dict[int, Values] | None
@@ -479,6 +500,9 @@ class Journal:
         rows = self.tx.execute("""
                 SELECT event_id, character_id, pays, paid_test_id, paid_version, lines, kind, actor, authority
                 FROM events WHERE request=? ORDER BY event_id""", key).fetchall()
+        batch = getattr(self.tx, "_permanent_set", ())
+        if batch and offered:
+            rows.extend(self._history_payments())
         required = list(self.scope.required) if self.scope else []
         optional = list(self.scope.optional) if self.scope else []
         adjustments = {}
@@ -549,7 +573,6 @@ class Journal:
             answers = [target] if target in versions else []
             answers.extend(row[0] for row in self.tx.execute(
                 "SELECT test_id FROM tests WHERE request=? AND replaces=?", (self.request.request, target)))
-            batch = getattr(self.tx, "_permanent_set", ())
             if batch:
                 answers.extend(row[0] for row in self.tx.execute(
                     "SELECT test_id FROM tests WHERE request=? AND parent_test_id=?", (self.request.request, target)))
@@ -559,7 +582,8 @@ class Journal:
             price = confirmed if confirmed is not None else offered
             if tuple(p.changes() for p in payments.values()) != price:
                 raise WrongPrice("Action payments differ from the agreed price")
-        if versions and payments and (len(versions) != 1 or any(p.pays.test is None for p in payments.values())):
+        if versions and payments and (len(versions) != (len(batch) or 1)
+                                      or any(p.pays.test is None for p in payments.values())):
             raise WrongPayment("A payment must name the version written by this action")
         if self.scope:
             protected = {}

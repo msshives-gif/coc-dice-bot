@@ -189,7 +189,7 @@ class Handles:
                 key = data["key"]
                 if kind == "con.major":
                     data["key"] = self.get("history", key)
-                elif isinstance(key, str) and re.fullmatch(r"(?:heal|fatal|dying|chk|\d+)(?::\d+)+", key):
+                elif isinstance(key, str) and re.fullmatch(r"(?:heal|fatal|dying|chk|sw_w|\d+)(?::\d+)+", key):
                     data["key"] = re.sub(r":(\d+)", lambda m: ":" + str(self.get("roll", m[1])), key)
             if kind.startswith("therapy"):
                 for option in data.get("options", ()):

@@ -324,7 +324,9 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
         opened = self.press(roll_view.luck_button, BOB, LAMP_CH)
         spend = play.it(BOB, LAMP_CH)
         self.arun(opened.response.calls[0][2]["view"].option_buttons[-1].callback(spend))
-        self.assertIn("2 + 3 more (+5)", spend.followup.calls[-1][0][0])
+        public = [args[0] for args, kw in spend.followup.calls if not kw.get("ephemeral")]
+        self.assertTrue(any("2 + 3 more (+5)" in line for line in public), public)
+        self.assertEqual(sum("(-49)" in line for line in public), 1)
         self.assertEqual((self.values(self.bob_id)[0], self.values(self.bob_id)[3], self.marks(self.bob_id)), (11, 1, []))
 
     def test_fxclp_con_0_is_death_and_nothing_brings_the_hero_back(self):

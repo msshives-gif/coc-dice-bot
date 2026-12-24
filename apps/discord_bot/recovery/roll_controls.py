@@ -6,7 +6,7 @@ import discord
 
 from engine.discord import action_groups, announcer, decisions, replies
 from engine.table.confirmation import OfferButton
-from engine.table.records import About
+from engine.table.records import About, Outcome, Version
 from engine.text import limits
 from engine.text.i18n import label
 from engine.errors import CharacterError
@@ -47,11 +47,8 @@ def roll_hint(db_path, interaction, custom, question):
 
 
 def _join(offers, lang):
-    from apps.discord_bot.recovery.question_recovery import Offers, Pages
-    try:
-        return Offers(offers)
-    except ValueError:
-        return Pages(offers, lang)
+    from apps.discord_bot.recovery.question_recovery import Offers
+    return Offers(offers)
 
 
 def recover_roll_controls(bot, user_id: object, roll_id: int, channel_id: object, display_name: str, lang: str):
@@ -91,9 +88,12 @@ def recover_roll_controls(bot, user_id: object, roll_id: int, channel_id: object
         picks = [m for m in menus if isinstance(m, HealPickView)]
         listed = {iid for m in picks for iid in m.people} if picks else None
         options = history.options(conn, roll, user_id, channel_id, listed)
-        if options.get("push"):
+        if options.get("push") or options.get("luck"):
             from apps.discord_bot.play.rolls.offer_posts import choices as quoted
-            options["push"] = quoted(conn, roll, detail=True).get("push")
+            available = quoted(conn, roll, detail=True)
+            for key in ("push", "luck"):
+                if options.get(key):
+                    options[key] = available.get(key)
     if getattr(view, "push_button", None):
         options["push"] = False
     if getattr(view, "luck_button", None):
@@ -158,14 +158,115 @@ def resume_push(path, question, data):
     return resume
 
 
+def _price(it, question, item, roll):
+    """Match the original quote, even when it has since become unaffordable."""
+    from engine.discord.controls import bare
+    from engine.text.i18n import localize, utc_epoch
+    from cocbot.rolls.offers import luck_price
+    from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+    from cocbot.ui.roll_text import difficulty_name
+    prefix = f"question:{question['question_id']}:"
+    custom = bare(item.custom_id)
+    if not custom.startswith(prefix):
+        return None
+    suffix = custom[len(prefix):]
+    data = question["snapshot"]["data"]
+    options = data["options"]
+    about = About("test", roll.id)
+    reads = (Version("test", roll.id, data["version"] + 1),)
+    until = int(utc_epoch(roll.created_at)) + LUCK_WINDOW_SECONDS
+    quoted = [luck_price(key, cost, until, reads) for key, cost in options]
+    if len(suffix) == 16:
+        keys = [key for (key, _), offer in zip(options, quoted)
+                if OfferButton.shown(about, offer).digest == suffix]
+        return keys[0] if len(keys) == 1 else None
+
+    # A legacy random ID carries no terms. Require the button's position
+    # within this question's complete menu AND the corresponding price.
+    if not re.fullmatch("[0-9a-f]{32}", suffix):
+        return None
+    group = [bare(b.custom_id) for row in getattr(it.message, "components", ()) for b in row.children
+             if bare(getattr(b, "custom_id", None) or "").startswith(prefix)]
+    if len(group) != len(options) + 1 or len(set(group)) != len(group) or custom not in group:
+        return None
+    pos = group.index(custom)
+    languages = ("en", "zh", "both")
+    if pos == len(options):
+        if any(item.label == label("kp_btn_cancel", lang, limits.BUTTON_LABEL) for lang in languages):
+            return "cancel"
+        return None
+    matches = set()
+    for lang in languages:
+        labels = limits.distinct([localize(o.label, lang) for o in quoted], limits.BUTTON_LABEL, separators=())
+        for n, (key, cost) in enumerate(options):
+            old = render("luck_option_short", lang, difficulty=difficulty_name(key, lang), cost=cost)
+            if item.label in (old[:limits.BUTTON_LABEL], labels[n]):
+                matches.add(n)
+    return options[pos][0] if matches == {pos} else None
+
+
+async def restore_price(path, it, question, item, lang):
+    from types import SimpleNamespace
+    from apps.discord_bot.play.rolls.luck_offers import restore
+    from apps.discord_bot.play.rolls.offer_posts import CheckPost
+    from engine.table import audience, results
+    number = question["roll_id"]
+    data = question["snapshot"]["data"]
+    with get_conn(path) as tx:
+        subject, _ = results.test_subject(tx, number)
+    if not await replies.admit(it, audience.ACTOR, subject, path, channel=True):
+        return
+    with get_conn(path) as tx:
+        roll = RollService(tx)._get(number)
+        key = _price(it, question, item, roll) if item else None
+        if not key or not replies.on_private_control(it):
+            menu = None
+        else:
+            menu = restore(tx, path, question, lang, roll)
+    if not menu:
+        return await replies.private(it, render("tr3_dead_roll", lang, id=number))
+    if key == "cancel":
+        return await menu.cancel_button.callback(it)
+    if key in menu.options and question["status"] == "open" and data["version"] == roll.state_version:
+        return await menu.options[key].callback(it)
+    host = CheckPost(menu, SimpleNamespace(key="luck_" + key), roll, lang)
+    why = "already_answered" if question["status"] != "open" else "out_of_date"
+    await host.refused(it, Outcome("refused", why=why))
+
+
 async def old_offer(path, it, raw, item, question, lang):
     """Pre-group check controls. Neither the caption nor the address grants authority."""
     modal = it.type is discord.InteractionType.modal_submit
     if not modal and (it.data or {}).get("component_type") != 2:
         return False
+    page = re.fullmatch(r"rollpage:([1-9][0-9]{0,17}):([0-9]{1,6}):-?1", raw)
+    if page and not modal:
+        from engine.discord import rolls
+        from engine.discord.post_views import JoinedView
+        if not item:
+            await replies.refuse(it, "gone", path)
+            return True
+
+        def turn(bot, interaction, number, language):
+            display, line, view = project(bot, interaction, number, language)
+            if isinstance(view, JoinedView):
+                view.open_page(int(page[2]))
+            return display, line, view
+
+        # Recover only the controls this viewer may see, in a private copy.
+        await rolls.history(it, int(page[1]), bot=it.client, project=turn)
+        return True
     if question and not modal and question["kind"] == "psychic.hit":
         from apps.discord_bot.play.rolls.push_delivery import settled_hit
         return await settled_hit(path, it, question["question_id"])
+    if question and question["kind"] == "luck" and not modal and (item or getattr(it.message, "components", None)):
+        from cocbot.combat_luck import on_a_post
+        with get_conn(path) as tx:
+            roll = RollService(tx)._get(question["roll_id"])
+            if not roll or on_a_post(tx, roll):
+                return False
+        await announcer.run(it, restore_price, path, it, question, item, lang, control=True)
+        return True
     if question and question["kind"] in ("push", "tick"):
         key, number = question["kind"], question["roll_id"]
         with get_conn(path) as tx:
@@ -193,9 +294,14 @@ async def old_offer(path, it, raw, item, question, lang):
             line = values[0]
         await announcer.run(it, _press, path, it, number, key, lang, line=line, question=question, control=True)
         return True
-    if (modal or not item or not re.fullmatch(r"(?:roll:[0-9]{1,18}:)?[0-9a-f]{32}", raw)
-            or getattr(item, "label", None) not in {label("push_button", language, limits.BUTTON_LABEL)
-                                                   for language in ("en", "zh", "both")}):
+    if modal or not item or not re.fullmatch(r"(?:roll:[0-9]{1,18}:)?[0-9a-f]{32}", raw):
+        return False
+    labels = {label(code, language, limits.BUTTON_LABEL): key
+              for key, codes in (("push", ("push_button",)),
+                                 ("luck", ("luck_button", "tr1_luck_heal", "sfb_luck_hit", "sfb_luck_retry")))
+              for code in codes for language in ("en", "zh", "both")}
+    key = labels.get(getattr(item, "label", None))
+    if not key:
         return False
     number = _roll_number(it.message)
     if not number and raw.startswith("roll:"):
@@ -208,7 +314,7 @@ async def old_offer(path, it, raw, item, question, lang):
                 break
     if not number or len(number) > 18:
         return False
-    await announcer.run(it, _press, path, it, int(number), "push", lang, control=True)
+    await announcer.run(it, _press, path, it, int(number), key, lang, control=True)
     return True
 
 
@@ -226,15 +332,15 @@ async def _press(path, it, number, key, lang, *, line=None, question=None, encod
         from apps.discord_bot.play.rolls.offer_posts import CheckPost
         from types import SimpleNamespace
         from engine.table import results
-        from engine.table.records import Outcome
         with get_conn(path) as tx:
             subject, _ = results.test_subject(tx, number)
-        host = CheckPost(SimpleNamespace(db_path=path), SimpleNamespace(key=key), roll, lang)
+        host = CheckPost(SimpleNamespace(db_path=path, display_name=it.user.display_name), SimpleNamespace(key=key), roll, lang)
         if await host.admit(it, subject, line is not None):
             await host.refused(it, Outcome("refused", why="out_of_date"))
         return
     parent = RollActionsView(path, roll, it.user.display_name, lang, luck=False)
     parent.private_origin = private_origin
+    parent.recovery = key == "luck" and replies.on_private_control(it)
     if question:
         prior = parent.prior = Decision()
         prior.question_db, prior.question_id = path, question["question_id"]

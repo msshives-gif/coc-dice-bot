@@ -27,7 +27,7 @@ def refused(db_path: str, interaction, about: Callable[[], Tuple[Optional[int], 
 def gate(view: discord.ui.View, db_path: str, about: Callable[[], Tuple[Optional[int], Optional[int]]]) -> None:
     """Wrap the callback of every item now on the view (call it once its items are added). about(): the post's
     (campaign id, investigator id), read at the press."""
-    for item in view.children:
+    for item in getattr(view, "all_controls", view.children):
         cb = getattr(item, "callback", None)
         if cb is None or getattr(cb, "standing_gated", False):
             continue

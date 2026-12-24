@@ -62,7 +62,9 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
         if kind == "luck":
             status = svc.luck_status(q["user_id"], roll.id)
             if status.eligible and roll.state_version == data["version"]:
-                if roll.opposed_of and not roll.private:
+                if roll.opposed_of and roll.private:
+                    return LuckConfirmView(db_path, status, data["display"], lang, after=None)
+                if roll.opposed_of:
                     from apps.discord_bot.play.combat.combat_luck_views import recovered_after
                     return LuckConfirmView(db_path, status, data["display"], lang,
                                                  after=recovered_after(svc, db_path, roll, lang))
@@ -70,7 +72,8 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
                 picker = recover_set_luck(conn, db_path, q["user_id"], q["channel_id"], lang, roll.id)
                 if picker:
                     return LuckConfirmView(db_path, status, data["display"], lang, after=set_after(picker))
-                return LuckConfirmView(db_path, status, data["display"], lang, extra_lines=data["extra"])
+                from apps.discord_bot.play.rolls.luck_offers import restore
+                return restore(conn, db_path, q, lang, roll)
             return None
         if kind in ("tie", "defence", "swap"):
             from apps.discord_bot.play.rolls import opposed_views as opposed
@@ -134,7 +137,10 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
         from apps.discord_bot.play.combat.talent_run_controls import controls
         draw = controls(conn, roll, db_path, lang)
         if draw:
+            from engine.discord import announcer
+            parent = announcer.View()
             parent.recovery = True
+            parent.display_name = name
             draw(parent)
             for item in list(parent.children):
                 if getattr(getattr(item, "question", None), "question_id", None) != q["question_id"]:

@@ -248,8 +248,10 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("forfeits its improvement", pkw["embed"].description)
         labels = [b.label for b in pkw["view"].option_buttons]
         self.assertIn("Extreme: −56 Luck", labels)                     # p. 60: 56 Luck buys 07
-        press = it(ALICE)
-        self.arun(pkw["view"].option_buttons[labels.index("Extreme: −56 Luck")].callback(press))
+        from tests.fakes import on_private_button
+        button = pkw["view"].option_buttons[labels.index("Extreme: −56 Luck")]
+        press = on_private_button(it(ALICE), button)
+        self.arun(button.callback(press))
         self.assertIn("63 → 07", press.response.calls[0][2]["content"])
         self.assertEqual(self.inv().luck, 0)
         self.assertIn("Luck spent (Pulp Cthulhu p. 62)", self.rolls_detail(ALICE, 1))

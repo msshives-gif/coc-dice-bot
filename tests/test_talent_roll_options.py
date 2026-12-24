@@ -10,7 +10,7 @@ from cocbot.pulp import data
 from cocbot.pulp import rules as R
 from cocbot.ui import talent_text
 from tests import test_pulp_discord_play as play
-from tests.fakes import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD, on_private_button
 from tests.test_pulp_talent_parts import ALL_TALENTS, LANGS, TAGS
 
 ALICE, BOB, KEEPER, TABLE = play.ALICE, play.BOB, play.KEEPER, play.TABLE
@@ -300,10 +300,10 @@ class CommandTests(_Helpers):
         self.give("power_lifter")
         i = self.roll("STR", (5, 6), hidden=True)                              # 65 against 60
         view = i.response.calls[0][2]["view"]
-        click = play.it(ALICE)
+        click = on_private_button(play.it(ALICE), view.luck_button)
         self.arun(view.luck_button.callback(click))
         confirm = click.response.calls[0][2]["view"]
-        cancel = play.it(ALICE)
+        cancel = play.it(ALICE, message=click.message)
         self.arun(confirm.cancel_button.callback(cancel))
         kind, _, kw = cancel.response.calls[0]
         self.assertEqual((kind, kw["content"]), ("edit_message", render("kp_cancelled", "en")))

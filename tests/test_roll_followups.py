@@ -164,16 +164,207 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.q("SELECT investigator_id, subject_label FROM rolls ORDER BY roll_id DESC")[0],
                          (pia_id, "CON (characteristic)"))
 
+    def test_private_luck_acknowledges_while_tick_edit_is_blocked(self):
+        import asyncio
+        import discord
+        from engine.discord import recovery
+        from tests.fakes import checked_edit
+
+        card = self.check("Spot Hidden", 20)
+        detail = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(detail, card.roll_id))
+        view = detail.response.calls[0][2]["view"]
+        message = SimpleNamespace(id=702, flags=SimpleNamespace(ephemeral=True), embeds=[],
+                                  created_at=discord.utils.utcnow(),
+                                  components=[discord.ActionRow(row) for row in view.to_components()])
+
+        def component(button):
+            it = play.it(ALICE, TABLE, message=message)
+            it.client, it.type = self.bot, discord.InteractionType.component
+            it.data = dict(component_type=2, custom_id=button.custom_id)
+            return it
+
+        async def exercise():
+            store = self.bot._connection._view_store
+            store.add_view(view, message.id)
+            tick, luck = component(view.tick_button), component(view.luck_button)
+            edit = tick.response.edit_message
+            edits = []
+            acknowledged, release, redrawn = asyncio.Event(), asyncio.Event(), asyncio.Event()
+            defer = luck.response.defer
+
+            async def acknowledge(**kwargs):
+                await defer(**kwargs)
+                acknowledged.set()
+
+            async def redraw(**kwargs):
+                await checked_edit(edits)(**kwargs)
+                redrawn.set()
+
+            async def blocked(**kwargs):
+                store.remove_message_tracking(message.id)
+                updated = kwargs["view"]
+                updated.to_components()
+                sent = await edit(**kwargs)
+                recovery.dispatch_control(self.bot, luck, gateway=True)
+                await release.wait()
+                store.add_view(updated, message.id)
+                return sent
+
+            tick.response.edit_message = blocked
+            luck.response.defer, luck.edit_original_response = acknowledge, redraw
+            recovery.dispatch_control(self.bot, tick, gateway=True)
+            try:
+                await asyncio.wait_for(acknowledged.wait(), 2)
+                self.assertEqual([c[0] for c in luck.response.calls], ["defer"])
+                self.assertFalse(edits)
+            finally:
+                release.set()
+            await asyncio.wait_for(redrawn.wait(), 2)
+            self.assertEqual(len(edits), 1)
+            self.assertTrue(edits[0]["view"].option_buttons)
+            for active in (view, tick.response.calls[0][2]["view"], edits[0]["view"]):
+                active.stop()
+
+        self.arun(exercise())
+
+    def test_unconfirmed_public_luck_edit(self):
+        from engine.discord import roll_posts
+        original = Message()
+        original.id, original.flags = 701, SimpleNamespace(ephemeral=False)
+        edit = original.edit
+
+        async def lost(**kwargs):
+            await edit(**kwargs)
+            raise OSError("acknowledgement lost")
+
+        original.edit = lost
+        card = self.check("Brawl", 30)
+        roll_posts.remember(self.db, TABLE, card.roll_id, original)
+        menu = self.press(card.luck_button, original).response.calls[0][2]["view"]
+        buy = play.it(ALICE, TABLE, message=SimpleNamespace(id=702, flags=SimpleNamespace(ephemeral=True)))
+        buy.client = self.bot
+        self.arun(menu.option_buttons[0].callback(buy))
+        self.assertIn("(-5)", original.edits[0]["embed"].description)
+        self.assertEqual(self.values()[3], 45)
+        notices = [str(a) for a, kw in buy.followup.calls if kw.get("ephemeral")]
+        self.assertEqual(len(notices), 1)
+        self.assertIn("could not be confirmed", notices[0])
+        self.assertIn("/rolls roll:1", notices[0])
+
+    def test_luck_detail_after_cancel_and_lost_correction(self):
+        from engine.discord import roll_posts
+        from cocbot.campaigns.service import CampaignService
+        original = Message(fail=True)
+        original.id, original.flags = 700, SimpleNamespace(ephemeral=False)
+        private = SimpleNamespace(id=701, flags=SimpleNamespace(ephemeral=True))
+        for lost in (True, False):
+            with self.subTest(accepted=lost):
+                card = self.check("Brawl", 30)
+                roll_posts.remember(self.db, TABLE, card.roll_id, original)
+                copy = play.it(ALICE, TABLE)
+                self.arun(self.bot.tree.get_command("rolls").callback(copy, card.roll_id))
+                menu = self.press(copy.response.calls[0][2]["view"].luck_button, private).response.calls[0][2]["view"]
+                detail = self.press(menu.cancel_button, private).response.calls[0][2]["view"]
+                reopened = self.press(detail.luck_button, private).response.calls[0]
+                self.assertEqual(reopened[0], "edit_message")
+                menu = reopened[2]["view"]
+                buy = play.it(ALICE, TABLE, message=private)
+                buy.client = self.bot
+                buy.channel = SimpleNamespace(id=TABLE, get_partial_message={original.id: original}.__getitem__)
+                send = buy.followup.send
+                attempts = []
+
+                async def drop(*a, **kw):
+                    if "Correction" in str(a):
+                        attempts.append(a)
+                        if lost:
+                            await send(*a, **kw)
+                        raise OSError("no acknowledgement")
+                    return await send(*a, **kw)
+
+                buy.followup.send = drop
+                self.arun(menu.option_buttons[0].callback(buy))
+                self.assertEqual(buy.response.calls[0][0], "edit_message")
+                self.assertIn("30 → **25**", buy.response.calls[0][2]["embed"].description)
+                self.assertEqual(len(attempts), 1)
+                self.assertEqual(sum("/rolls roll:" in str(a) for a, kw in buy.followup.calls if kw.get("ephemeral")), 1)
+                lines = [str(a) for a, kw in buy.followup.calls if not kw.get("ephemeral")]
+                self.assertEqual(sum("(-5)" in a for a in lines), 1)
+                self.assertFalse(self.q("SELECT id FROM sheet_outbox WHERE delivery='pending'"))
+                self.assertEqual(self.q("SELECT status,answer FROM questions WHERE question_id=?", menu.question_id),
+                                 [("answered", "regular")])
+                again = self.press(menu.option_buttons[0], private)
+                self.assertIn(f"/rolls roll:{card.roll_id}", play.text_of(again.response.calls[0]))
+                original.id += 1
+        self.assertEqual(self.values()[3], 40)
+        self.assertEqual(self.q("SELECT luck_before,luck_after FROM roll_events WHERE kind='luck_spent' ORDER BY roll_id"),
+                         [(50, 45), (45, 40)])
+        history = CampaignService(self.reader).history(rs.KEEPER, self.cid)
+        self.assertEqual(sorted((e.ref_id, e.old_value, e.new_value) for e in history if e.kind == "luck_spend"),
+                         [(1, "50", "45"), (2, "45", "40")])
+
+    def test_recovered_luck_prices_and_original_address(self):
+        import discord
+        from datetime import datetime, timezone
+        from apps.discord_bot.recovery.dead_buttons import answer
+        from apps.discord_bot.play.rolls.roll_actions import current_card
+        from engine.discord.controls import bare
+        from engine.text.preferences import set_language
+        with self.conn() as tx:
+            set_language(tx, ALICE, "both")
+        card = self.check("Brawl", 30)
+        public = Message()
+        public.id, public.flags = 700, SimpleNamespace(ephemeral=False)
+        public.embeds = [current_card(self.db, 1, "Ada", "en")[0]]
+        menu = self.press(card.luck_button, public).response.calls[0][2]["view"]
+        menu.to_components()
+        regular, hard = menu.option_buttons[:2]
+        self.assertIn("常规", regular.label)
+        private = SimpleNamespace(id=701, flags=SimpleNamespace(ephemeral=True), embeds=[],
+                                  created_at=datetime.now(timezone.utc), components=[SimpleNamespace(children=menu.children)])
+        with self.conn() as tx:
+            set_language(tx, ALICE, "en")
+
+        def restart(button):
+            i = play.it(ALICE, TABLE, message=private)
+            i.client, i.type = self.bot, discord.InteractionType.component
+            i.data = dict(custom_id=bare(button.custom_id), component_type=2)
+            i.channel = SimpleNamespace(id=TABLE, get_partial_message={700: public}.__getitem__)
+            self.arun(answer(self.bot, i))
+            return i.response.calls[0]
+
+        self.put(luck=10)
+        for call in (self.press(hard, private).response.calls[0], restart(hard)):
+            self.assertIn("Not enough Luck", play.text_of(call))
+            self.assertTrue(call[2]["ephemeral"])
+        original = regular.custom_id
+        regular.custom_id = original.rsplit(":", 1)[0] + ":" + "A" * 16
+        self.assertIn("/rolls roll:1", play.text_of(restart(regular)))
+        regular.custom_id = original.rsplit(":", 1)[0] + ":" + "a" * 32
+        private.components[0].children = [hard, regular, *menu.children[2:]]
+        self.assertIn("/rolls roll:1", play.text_of(restart(regular)))
+        self.assertEqual(self.values()[3], 10)
+        regular.custom_id = original
+        private.components[0].children = menu.children
+        self.assertIn("Spent 5 Luck", play.text_of(restart(regular)))
+        self.assertEqual(self.values()[3], 5)
+        self.assertIn("30 → **25**", public.edits[0]["embed"].description)
+
     def test_luck_spend_on_an_uneditable_message_is_posted(self):
         view = self.check("Brawl", 30)
+        before = self.values()[3]
         opened = self.press(view.luck_button, Message(fail=True)).response.calls[0]
-        press = play.it(ALICE, TABLE)
+        press = play.it(ALICE, TABLE, message=SimpleNamespace(flags=SimpleNamespace(ephemeral=True)))
         self.arun(opened[2]["view"].option_buttons[0].callback(press))
-        (notice, private), (args, kw) = press.followup.calls
+        (notice, private), (args, kw), (line, _) = press.followup.calls
+        self.assertIn("(-5)", line[0])
         self.assertTrue(private["ephemeral"])
         self.assertIn("/rolls roll:", notice[0])
         self.assertFalse(kw.get("ephemeral", False))
         self.assertIn("Correction", args[0])
+        self.assertEqual(self.values()[3], before - 5)
+        self.assertEqual(self.q("SELECT luck_before, luck_after FROM roll_events"), [(before, before - 5)])
         self.assertIn("Regular success", args[0])
 
 

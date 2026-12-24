@@ -96,6 +96,118 @@ class InsaneTalentRunsTests(rs.KeeperAdjustBase):
         self.check("Handgun", 1, 1, 1, weapon=".38 revolver")
         self.assertEqual(self.dice(), [1, 1, 0, 0])
 
+    def test_luck_expires_while_end_of_fight_still_works(self):
+        from engine.discord.post_views import hold
+        from tests.test_roll_discord import FakeMessage
+        post = self.check("Dodge", 3, 3, 3, declare="insanely_hard_to_hit")
+        view = post.response.calls[0][2]["view"]
+        self.assertIn(view.luck_button, view.children)
+        message = FakeMessage()
+        message.id = 670001
+        hold(view, message)
+        self.assertEqual((view.offers.timeout, view.timeout), (1800, 10800))
+        self.arun(view.expire(view.offers))
+        remaining = message.edits[-1]["view"].children
+        self.assertNotIn(view.luck_button, remaining)
+        self.assertIn(view.run_buttons[-1], remaining)
+        press = play.it(ALICE, TABLE)
+        self.arun(view.run_buttons[-1].callback(press))
+        self.assertIn("Fight over", play.text_of(press.response.calls[0]))
+        self.arun(view.on_timeout())
+        self.assertIsNone(message.edits[-1]["view"])
+
+    def test_dispatch_during_expiry_and_refused_page_turn(self):
+        import asyncio
+        import discord
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from engine.discord import post_views, recovery
+        from tests.fakes import check_controls
+
+        view = self.check("Dodge", 3, 3, 3, declare="insanely_hard_to_hit").response.calls[0][2]["view"]
+        store = self.bot._connection._view_store
+        message = Message()
+        message.id = 671
+        message.flags = SimpleNamespace(ephemeral=False)
+        message.channel = SimpleNamespace(id=TABLE)
+
+        async def dispatch(button, edit=None):
+            it = play.it(ALICE, TABLE, message=message)
+            it.client, it.type = self.bot, discord.InteractionType.component
+            it.data = dict(component_type=2, custom_id=button.custom_id)
+            if edit:
+                it.response.edit_message = edit
+            recovery.dispatch_control(self.bot, it, gateway=True)
+            for _ in range(5):
+                await asyncio.sleep(0)
+            self.assertTrue(it.response.calls or it.followup.calls, button.custom_id)
+            return it
+
+        async def refused(**kwargs):
+            raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "edit refused")
+
+        async def exercise():
+            for n in range(26):
+                view.add_item(discord.ui.Button(label=str(n)))
+            loop = asyncio.get_running_loop()
+            with patch.object(loop, "call_later", wraps=loop.call_later) as timer:
+                post_views.hold(view, message)
+            self.assertTrue(any(1790 < args[0] <= 1800 for args, _ in timer.call_args_list))
+            check_controls(view)
+            self.assertTrue(view.paged)
+            view.to_components()
+            store.add_view(view, message.id)
+            try:
+                original = view.children
+                arrow = original[-1]
+                await dispatch(arrow, refused)
+                self.assertEqual(view.children, original)
+                await dispatch(arrow)
+                self.assertEqual(view.children[0].label, "18")
+                view.to_components()
+                store.add_view(view, message.id)
+                back = view.children[-2]
+                await dispatch(back, refused)
+                self.assertIs(view.children[-2], back)
+                await dispatch(back)
+                view.to_components()
+                store.add_view(view, message.id)
+                original = view.children
+                during = []
+
+                async def removing(**kwargs):
+                    self.assertIs(view.luck_button.view, view)
+                    during.append(await dispatch(view.luck_button))
+                    await refused()
+                message.edit = removing
+                await view.expire(view.offers)
+                self.assertIs(view.luck_button.view, view)
+                self.assertTrue(during)
+                self.assertEqual(view.children, original)
+                await dispatch(view.luck_button)
+
+                async def expiring(**kwargs):
+                    turn = await dispatch(original[-1])
+                    during.append((turn, [c[0] for c in turn.response.calls]))
+                    return await Message().edit(**kwargs)
+
+                message.edit = expiring
+                await view.expire(view.offers)
+                turn, initial = during[-1]
+                self.assertEqual(initial, ["defer"])
+                await asyncio.sleep(0)
+                self.assertTrue(turn.followup.calls[0][1]["ephemeral"])
+                self.assertNotIn(view.luck_button, view.all_controls)
+                view.to_components()
+                store.add_view(view, message.id)
+                ended = await dispatch(view.run_buttons[-1])
+                self.assertIn("Fight over", play.text_of(ended.response.calls[0]))
+                await view.on_timeout()
+            finally:
+                view.stop()
+
+        self.arun(exercise())
+
     def test_an_outsiders_run_is_personal_even_after_joining(self):
         from cocbot.campaigns.service import CampaignService
         svc = CampaignService(self.reader)

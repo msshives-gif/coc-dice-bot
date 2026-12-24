@@ -3,10 +3,10 @@ from dataclasses import dataclass
 
 from engine.errors import InvalidState
 from engine.storage.channel_links import linked_channel
-from engine.table.contracts import EventScope, TestPermit
+from engine.table.contracts import EventPermit, EventScope, TestPermit
 from engine.table.journal import version_of
 from engine.table import audience
-from engine.table.records import Answer, LineForm, Offer, Outcome
+from engine.table.records import Answer, LineForm, Menu, Offer, Outcome
 from engine.table.test_sets import run_set
 from engine.text.i18n import Msg, render, utc_epoch
 
@@ -15,10 +15,12 @@ from cocbot.campaigns import standing, wounds
 from cocbot.campaigns.fatal_treatment import first_aid_roll
 from cocbot.campaigns.sanity_int import int_record, int_resettle
 from cocbot.campaigns.service import CampaignService
-from cocbot.combat_luck import after_spend
+from cocbot.combat_luck import after_spend, on_a_post
+from cocbot import event_kinds as ek
+from cocbot.pulp.augment import LUCK_KEYS
 from cocbot.pulp import judged, psychic
 from cocbot.rolls import improvement as imp, push
-from cocbot.rolls.rules import LUCK_WINDOW_SECONDS
+from cocbot.rolls.rules import DIFFICULTIES, LUCK_WINDOW_SECONDS
 from cocbot.rolls.service import RollService
 
 
@@ -43,6 +45,21 @@ def form(roll):
     return LineForm(Msg("push_modal_title", id=roll.id), Msg(field), Msg("tr1_push_action"), push.PUSH_LINE_MAX)
 
 
+PRICES = {"luck_" + d: d for d in (*DIFFICULTIES, *LUCK_KEYS)}
+
+
+def luck_price(difficulty, cost, until, reads):
+    name = Msg(("fx15c_luck_" if difficulty.startswith("aug_") else "diff_") + difficulty)
+    return Offer(({"luck": -cost},), until, reads, "luck_" + difficulty,
+                 Msg("luck_option_short", difficulty=name, cost=cost),
+                 subjects=(), emoji="🍀", style="success")
+
+
+def luck_choices(status, until, reads):
+    for option in status.options:
+        yield luck_price(option.difficulty, option.cost, until, reads)
+
+
 def offers_for(tx, position, viewer, place, now):
     test = position.test
     if not test or test.contest or not test.character or test.visibility == "concealed":
@@ -59,6 +76,13 @@ def offers_for(tx, position, viewer, place, now):
         offers.append(Offer((), int(start) + LUCK_WINDOW_SECONDS, position.reads,
                             "push", Msg("push_button"), audience.ACTOR, opens=form(roll),
                             subjects=(), emoji="💪", style="secondary" if shock else "primary"))
+    if not on_a_post(tx, roll):
+        status = svc.luck_status(roll.user_id, roll.id)
+        if status.eligible:
+            until = int(start) + LUCK_WINDOW_SECONDS
+            offers.append(Offer((), until, position.reads, "luck", Msg("luck_button"), audience.ACTOR,
+                                opens=Menu(tuple(PRICES)), subjects=(), emoji="🍀"))
+            offers.extend(luck_choices(status, until, position.reads))
     if imp.offer(tx, roll, pending=dict(imp.missing_names(tx, roll))):
         keys = tuple(imp.tick_keys(tx, roll, dict(imp.missing_names(tx, roll))))
         pair = (roll.subject_key, roll.combined.key) if roll.combined else ()
@@ -93,6 +117,14 @@ def answer(call, about, key, typed):
         if not new:
             return Outcome("refused", why="used")
         return Outcome("done", redraw=tags, detail=roll)
+    if key in PRICES and isinstance(typed, RollAnswer):
+        with run_set(call.tx, journal=call.journal, parent=about.id):
+            version, = (v.version for v in call.expect.versions if v.kind == "test" and v.id == about.id)
+            paid = RollService(call.tx).spend_luck(call.actor, about.id, PRICES[key], request_id=call.request,
+                                                   expected_version=version - 1)
+            changed = settle(call.tx, call.actor, typed.guild, call.channel, paid.roll, judged.LUCK,
+                             typed.lang, typed.caller, typed.reduce)
+        return Outcome("done", redraw=tags, detail=(paid, changed))
     if key != "push" or not isinstance(typed, RollAnswer):
         return Outcome("refused", why="out_of_date")
     if len(typed.line) > push.PUSH_LINE_MAX:
@@ -104,7 +136,7 @@ def answer(call, about, key, typed):
     return Outcome("done", redraw=tags, detail=(out, changed))
 
 
-def _push_grant(tx, action, request):
+def _change_grant(tx, action, request):
     """Check the permanent readings, including any second subject, against the locked original."""
     from cocbot.pulp.insane_failures import CON
 
@@ -128,9 +160,14 @@ def _push_grant(tx, action, request):
         cost = psychic.retry_payment(tx, action.test)
 
     def allowed(reader, tests):
+        if not tests:
+            return False
         rolls = RollService(reader)
         child = rolls._get(tests[0])
-        if child.parent_roll_id != action.test or terms(child) != expected:
+        if action.offer == "push":
+            if child.parent_roll_id != action.test or terms(child) != expected:
+                return False
+        elif child.id != action.test or terms(child) != expected:
             return False
         paid = psychic.stored(reader, cost.roll_id) if cost and cost.hp_part else None
         if not (paid and paid.con_roll == child.id and paid.con == psychic.PASSED):
@@ -167,9 +204,24 @@ def _test_scope(tx, request):
     elif action.test is not None and action.offer == "push":
         # One permanent child. A contingent settlement may also roll once on this very sheet.
         versions = (TestPermit(parent=action.test),)
-        check_set, resist = _push_grant(tx, action, request.request)
+        check_set, resist = _change_grant(tx, action, request.request)
         if resist:
             versions += (TestPermit(),)
+    elif action.test is not None and action.offer in PRICES:
+        roll = RollService(tx)._get(action.test)
+        if not roll:
+            return None
+        option = next((o for o in RollService(tx).luck_status(roll.user_id, roll.id).options
+                       if o.difficulty == PRICES[action.offer]), None)
+        if option:
+            versions = (TestPermit(action.test, version_of(tx, action.test) + 1),)
+            check_set, resist = _change_grant(tx, action, request.request)
+            if resist:
+                versions += (TestPermit(),)
+            kind = ek.LUCK_SPEND if roll.luck_scope == "campaign" else "luck_spent"
+            price = {"luck": -option.cost}
+            return EventScope(request.authority, (EventPermit(kind, action.character, price),),
+                              versions=versions, price=(price,), check_set=check_set)
     elif action.test is not None and action.offer == "tick":
         versions = ()  # no adjustment, payment or new roll
     elif action.test is not None and action.offer:

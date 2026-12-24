@@ -278,9 +278,13 @@ class Actions(screens.Screens):
             action["interrupt"] = True
         return await self.perform(who, action, feed)
 
-    async def click(self, button, key, who, value=None, feed=(), *, elapsed=0):
+    async def click(self, button, key, who, value=None, feed=(), *, elapsed=0, fail_edit=False, expire_group=False):
         view, msg, item = button
         action = dict(press=self.address(view, msg, item))
+        if fail_edit:
+            action["fail_edit"] = True
+        if expire_group:
+            action["expire_group"] = True
         if elapsed:
             action["elapsed"] = elapsed
         if value is not None:
@@ -346,7 +350,12 @@ class Actions(screens.Screens):
         msg = None
         normalize = self.reader.ids.text
 
-        if "legacy_prompt" in action:
+        if "join_posts" in action:
+            async def invoke(i):
+                from engine.discord.post_views import JoinedView
+                parts = [self.locate(entry, normalize)[0] for entry in action["join_posts"]]
+                await i.response.send_message(view=JoinedView(parts, compact=True), ephemeral=True)
+        elif "legacy_prompt" in action:
             async def invoke(i):
                 await self.legacy_prompt(i, **action["legacy_prompt"])
         elif "autocomplete" in action:
@@ -471,6 +480,8 @@ class Actions(screens.Screens):
                                         else e for e in map(dict, action["fields"])], normalize)
                 elif "choose" in action:
                     item._values = screens.select(item, action["choose"], normalize)
+                if action.get("expire_group"):
+                    await view.expire(view.offers)
                 if await view.interaction_check(i):
                     await r.as_discord(view.on_submit if mode == "submit" else item.callback, i)
 
@@ -484,6 +495,12 @@ class Actions(screens.Screens):
             if action.get("redeliver"):
                 i.id = self.delivered
             self.delivered = i.id
+            if action.get("fail_edit"):
+                async def fail(**kw):
+                    raise discord.NotFound(SimpleNamespace(status=404, reason="Gone"), "Post gone")
+                public = [m for m in self.deliveries.values() if m.to == "everyone"]
+                with patch.object(public[-1], "edit", fail):
+                    return await invoke(i)
             if action.get("fail_public"):
                 original = i.response.send_message
 

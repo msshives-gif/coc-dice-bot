@@ -171,7 +171,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `magic` | confirm a magic-point shortfall before a typed adjustment | opener_keeper or opener | `apps/discord_bot/keeper/magic_point_shortfall.py::MagicChoice` | the same class |
 | `personal` | the ruling for a hit at 0 HP outside a campaign | opener | `apps/discord_bot/play/wounds/zero_hit.py::personal_offer` | `apps/discord_bot/play/wounds/zero_hit.py::ZeroChoice` |
 | `undo` | undo a personal hit at 0 HP | opener | `apps/discord_bot/play/wounds/zero_hit.py::PersonalUndo` | the same class |
-| `luck` | which difficulty to buy with Luck | opener | `apps/discord_bot/play/rolls/luck_views.py::LuckConfirmView` | the same class |
+| `luck` | which difficulty to buy with Luck | opener | `apps/discord_bot/play/rolls/luck_offers.py::LuckMenu` for checks, `apps/discord_bot/play/rolls/luck_views.py::LuckConfirmView` for sides and sets | `apps/discord_bot/recovery/roll_controls.py::restore_price` matches old prices against the stored question. Sides and sets keep their own redraw |
 | `push` | an older form for a second attempt | opener | `apps/discord_bot/recovery/roll_controls.py::old_offer` | submit the line against the original roll |
 | `tick` | tick a side of an opposed roll | opener | `apps/discord_bot/play/rolls/improvement_views.py::tick_button` | `apps/discord_bot/play/rolls/improvement_views.py::recovered_opposed_tick` |
 | `roll.effect` | apply a talent part to the roll | opener | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` | `apps/discord_bot/play/rolls/roll_views.py::RollActionsView` |
@@ -486,8 +486,10 @@ different kind, and `Question.ask` leaves it untagged.
 
 A few kinds are re-asked through a Resume button instead (`apps/discord_bot/recovery/question_recovery.py::resume`), when the
 original flow is a function that sends its own prompt rather than a view class. Several open questions at
-once (from `/rolls`) are put on one post by `apps/discord_bot/recovery/question_recovery.py::Offers`, or paged one at a time by
-`apps/discord_bot/recovery/question_recovery.py::Pages` when they would need more than Discord's five rows.
+once (from `/rolls`) are put on one post by `apps/discord_bot/recovery/question_recovery.py::Offers`, with pages supplied by
+`engine/discord/post_views.py::JoinedView` when they would need more than Discord's five rows.
+Separate instructions for many individual targets stay with their own decision in
+`apps/discord_bot/recovery/question_recovery.py::Pages`.
 
 Some `recover` rules are specific to one kind, and a new kind may need one: an answered `keeper.adjust` that
 forwarded to a further question (its answer is `next:<id>`) recovers that further question; a `keeper.change`

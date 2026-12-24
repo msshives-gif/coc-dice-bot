@@ -119,7 +119,7 @@ or `Decision`, unless it is listed in `EXCEPTIONS`. The listed classes do not se
 forward to a question on another view. `EXCEPTIONS` is keyed by the file's name without `.py`, not its
 path, and lists class names separated by spaces. It holds 36 files and 82 classes, for example
 `"sheet_and_check": "PostConcealedView"`, `"opposed_views": "OpposedModal"`,
-`"party_views": "ReadoutView LossModal AwardModal"`, `"question_recovery": "Offers ReopenForm Pages"` and
+`"party_views": "ReadoutView LossModal AwardModal"`, `"question_recovery": "Offers Pages"` and
 `"announcer": "View Modal"` (the bases themselves). Moving or renaming an exempt class means editing this
 table. The test cannot tell whether a callback actually uses `answering`, and it does not see bases
 attached at run time or under another name.
@@ -195,7 +195,10 @@ with any payment on the payer's own sheet. A scoped journal write needs one entr
 a particular test) or the exact next version of an existing test. Empty grants allow no
 versions. The journal checks rows under the action's request ID. A scoped writer cannot
 open an independent `TestSet`, which would have a separate request and receipt. A child
-test is distinct from a replacement. The permanent CoC writer joins the granted set for Push.
+test is distinct from a replacement. The permanent CoC writer joins the granted set for Push
+and for a paid change to the original reading. The latter needs one payment for that exact
+version. A campaign payment links to the History event from the same transaction. The
+journal checks the actual change against the quoted price and the payer's balances.
 The optional `check_set` callback compares the saved readings with the locked parent and any
 contingent resistance. When a successful Push settles a positive hit through Resist, its
 linked resistance reading is mandatory. A mismatch rolls back the whole answer.

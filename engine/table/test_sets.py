@@ -12,7 +12,7 @@ from engine.storage import campaigns, requests
 from engine.storage.one_tx import Shared, one_tx
 from engine.table import contracts, results
 from engine.table.actions import _receipt, _running
-from engine.table.journal import JournalError, MultipleVersions, UnauthorizedRecord, WrongPayment
+from engine.table.journal import JournalError, MultipleVersions, UnauthorizedRecord, WrongPayment, version_of
 from engine.table.records import Comparison, Outcome, Result, Viewer
 
 _active = ContextVar("test_set", default=None)
@@ -33,9 +33,12 @@ def check_test_set(journal=None, parent=None):
     active = _running.get()
     if active and getattr(active[0], "_journal_scope", None) is not None:
         tx = active[0]
+        scope = tx._journal_scope
         if (journal is not None and journal.tx is tx and journal.request == tx._journal_request
                 and parent is not None and parent == journal.request.action.test
-                and contracts.TestPermit(parent=parent) in tx._journal_scope.versions):
+                and (contracts.TestPermit(parent=parent) in scope.versions
+                     or (scope.price and scope.check_set
+                         and contracts.TestPermit(parent, version_of(tx, parent) + 1) in scope.versions))):
             return
         active[0]._journal_failed = True
         raise UnauthorizedRecord("A scoped writer cannot open an independent test set")
@@ -217,7 +220,9 @@ class TestSet:
                 raise results.InvalidResult(number)
         if self.journal:
             # The runner validates these same rows against the grants and issues the only receipt.
-            if rows[0][3] != self.parent or contests or events:
+            adjustment = tests[0] == self.parent
+            if (rows[0][3] != self.parent or contests
+                    or (events != (rows[0][2],) if adjustment else bool(events))):
                 raise JournalError("Missing child or unexpected settlement")
             self.journal.tx._permanent_set = tests
             self.journal.tx._remaining_throws = self.dice
