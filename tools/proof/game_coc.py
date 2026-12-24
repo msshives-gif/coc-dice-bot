@@ -30,6 +30,8 @@ HANDLES = {"roll": "roll", "campaign": "campaign"}         # command options tha
 ACTIONS = False      # the tape names no press's callback (the reference predates it)
 FOUR_WAYS = False    # the casebook makes no claim that every control is pressed four ways
 QUESTIONS = ()       # its confirmations are not on the shared one yet (docs/code/restart.md, "Confirmations")
+# old_roll_question restores these stored kinds even when no current screen asks them.
+OLD_ROLL_QUESTIONS = ("tick", "push")
 facts = facts_coc
 Balances = balances_coc.Balances
 links = references_coc.Links
@@ -123,7 +125,12 @@ def classes(r):
 
 
 def inventory(root, tree, r):
-    return inventory_coc.build(root, tree, r)
+    inv = inventory_coc.build(root, tree, r)
+    for kind in OLD_ROLL_QUESTIONS:
+        if kind not in inv.items["question"]:  # keep the live writer's source where one remains
+            inv.add("question", kind, "tools/proof/game_coc.py")
+            inv.items["question"][kind]["uses"] = 1
+    return inv
 
 
 def actor(r, label):
@@ -286,7 +293,7 @@ def _old_weapons(custom, view):
 
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
 LEGACY = {**{"check." + kind: (lambda custom, view, k=kind: _old_check(custom, view, kind=k))
-             for kind in ("plain", "numbered", "tick", "push")},
+             for kind in ("plain", "numbered", *OLD_ROLL_QUESTIONS)},
           "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
           "weapons": _old_weapons, "collection.live": _old_collection,
           "collection.all": lambda custom, view: _old_collection(custom, view, "archived"),
