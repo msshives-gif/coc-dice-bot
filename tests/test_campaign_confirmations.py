@@ -27,11 +27,13 @@ from engine.discord import decisions
 from engine.storage import questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.discord.controls import bare
+from engine.discord.controls import bare, prepare
 
 
 def private_message(view=None):
     from discord.components import ActionRow
+    if view:
+        prepare(view)
     rows = [ActionRow(r) for r in view.to_components()] if view else []
     return SimpleNamespace(id=1, flags=SimpleNamespace(ephemeral=True), components=rows)
 
@@ -165,8 +167,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.svc.leave(ALICE, self.cid)
         self.svc.join(ALICE, self.cid, self.ada_id)
         self.svc.approve(KEEPER, self.cid, ALICE)
-        press = self.pressed(ALICE, "button")
-        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(press))
+        press = self.live_confirm(ALICE, ask.response.calls[0][2]["view"])
         self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
         # asked again in place with the current terms; the old question is closed as replaced
         changed = play.text_of(press.response.calls[0]).split("\n")[0]
@@ -175,7 +176,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         rows = "SELECT status, answer FROM questions WHERE kind='campaign.leave' ORDER BY question_id"
         self.assertEqual(self.q(rows),
                          [("stale", "replaced"), ("open", None)])
-        self.arun(said["view"].confirm_button.callback(self.pressed(ALICE, "button")))
+        self.live_confirm(ALICE, said["view"])
         self.assertIsNone(self.svc.role_of(self.cid, ALICE))
 
     def test_rest_offers_waking_after_failed_con(self):
@@ -345,11 +346,10 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.reader.execute("UPDATE question_records SET snapshot=json_remove(snapshot,'$.terms','$.roster') "
                             "WHERE kind='campaign.remove'")
         self.reader.commit()
-        press = self.pressed(KEEPER, "button")
-        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(press))
+        press = self.live_confirm(KEEPER, ask.response.calls[0][2]["view"])
         self.assertTrue(self.svc.pending(KEEPER, self.cid))
         self.assertIn("with **Ada**?", play.text_of(press.response.calls[0]))
-        self.arun(press.response.calls[0][2]["view"].confirm_button.callback(self.pressed(KEEPER, "button")))
+        self.live_confirm(KEEPER, press.response.calls[0][2]["view"])
         self.assertFalse(self.svc.pending(KEEPER, self.cid))
 
     def test_remove_does_not_follow_a_replacement_request(self):
@@ -359,7 +359,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         ask = self.pressed(KEEPER, "button")
         self.arun(confirm_remove(ask, ctx, self.svc._campaign(self.cid), SimpleNamespace(id=ALICE), None))
         self.svc.join(ALICE, self.cid, alex.id)
-        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(self.pressed(KEEPER, "button")))
+        self.live_confirm(KEEPER, ask.response.calls[0][2]["view"])
         self.assertEqual([inv.name for _, inv in self.svc.pending(KEEPER, self.cid)], ["Alex"])
 
     def test_deny_does_not_follow_a_remade_request(self):
@@ -380,6 +380,23 @@ class CampaignConfirmations(KeeperAdjustBase):
         """A press no live view takes (after a restart): its id, the message it is on, and the bot's database."""
         return SimpleNamespace(**vars(play.it(who, TABLE, message=message or private_message())), client=SimpleNamespace(db_path=self.db),
                                type=discord.InteractionType.component, data=dict(custom_id=custom, component_type=2))
+
+    def live_confirm(self, who, view):
+        press = self.pressed(who, bare(view.confirm_button.custom_id), private_message(view))
+        self.arun(view.confirm_button.callback(press))
+        return press
+
+    def test_end_confirm_cannot_come_from_a_different_question(self):
+        end = self.decision("end")[2]["view"]
+        other = self.decision("remove")[2]["view"]
+        custom = bare(end.confirm_button.custom_id)
+        for restart in (False, True):
+            it = self.pressed(KEEPER, custom, private_message(other))
+            self.arun(decisions.restore(it, custom) if restart else end.confirm_button.callback(it))
+            self.assertEqual(self.svc._campaign(self.cid).status, "active")
+            self.assertEqual(it.response.calls[0][0], "send_message")
+            self.assertTrue(it.response.calls[0][2]["ephemeral"])
+            self.assertFalse(it.followup.calls)
 
     def test_a_campaign_confirmation_answers_alike_live_and_after_a_restart(self):
         ctx = Ctx(self.db, ALICE, GUILD, "en", TABLE)
@@ -403,7 +420,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         again = self.pressed(ALICE, "button")
         self.arun(confirm_leave(again, ctx, camp))
         confirm = bare(again.response.calls[0][2]["view"].confirm_button.custom_id)
-        press = self.pressed(ALICE, confirm)
+        press = self.pressed(ALICE, confirm, private_message(again.response.calls[0][2]["view"]))
         self.arun(decisions.restore(press, confirm))                # first pressed after a restart: it acts
         self.assertIn("You left **", play.text_of(press.response.calls[0]))
         self.assertIsNone(self.svc.role_of(self.cid, ALICE))
@@ -508,8 +525,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         press = self.pressed(ALICE, confirm, message)
         self.arun(decisions.restore_old(press, confirm))
         self.assertIn("replaced", play.text_of(press.response.calls[0]))
-        press = self.pressed(ALICE, "button")
-        self.arun(shown.response.calls[0][2]["view"].confirm_button.callback(press))
+        press = self.live_confirm(ALICE, shown.response.calls[0][2]["view"])
         self.assertIn("You left **", play.text_of(press.response.calls[0]))
         self.assertIsNone(self.svc.role_of(self.cid, ALICE))
 
@@ -519,8 +535,7 @@ class CampaignConfirmations(KeeperAdjustBase):
         ask = self.pressed(KEEPER, "button")
         self.arun(confirm_remove(ask, ctx, self.svc._campaign(self.cid), SimpleNamespace(id=ALICE), None))
         self.svc.deny(KEEPER, self.cid, ALICE)
-        press = self.pressed(KEEPER, "button")
-        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(press))
+        press = self.live_confirm(KEEPER, ask.response.calls[0][2]["view"])
         kind, _, said = press.response.calls[0]
         self.assertEqual((kind, said["content"], said["view"]),
                          ("edit_message", "That user is not a member of this campaign.", None))

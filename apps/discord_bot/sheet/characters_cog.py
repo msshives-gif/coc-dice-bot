@@ -8,14 +8,13 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from engine.discord import announcer, replies, sheet_open
+from engine.discord import announcer, replies, sheet_open, sheets
 from engine.discord.channels import at_channel
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 from apps.discord_bot.posts.panels import Ctx, ctx_for, service
-from apps.discord_bot.sheet.collection_views import ConfirmDeleteView, delete_warning, render_collection
 from apps.discord_bot.sheet.editor_views import BioModal, check_line, render_panel, selection_notice
 from cocbot.characters import journal
 from cocbot.characters.models import STATUS_DRAFT
@@ -40,6 +39,18 @@ from apps.discord_bot.creation.creation_views import open_creation, render_step
 from apps.discord_bot.creation.points_views import command_preview
 
 INVESTIGATOR_DESC = "Your investigator (name or pick from the list)"
+
+
+async def edit_from_list(interaction, character):
+    path = interaction.client.db_path
+    ctx = ctx_for(path, interaction, replies.language(path, interaction))
+    with service(ctx) as svc:
+        archived = svc.get(ctx.owner_id, character).is_archived
+    if archived:
+        return await replies.private(interaction, render("screen_restore", ctx.lang, id=character))
+    embed, view = render_panel(ctx, character)
+    view.card = embed
+    return await replies.screen(interaction, "", view)
 
 
 class CharacterCog(commands.GroupCog, group_name="character", group_description="Manage your investigators"):
@@ -154,8 +165,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     @announcer.command(name="list", description="List your investigators and which one is active here")
     @app_commands.describe(show_archived="Include archived investigators")
     async def list_(self, interaction: discord.Interaction, show_archived: bool = False) -> None:
-        embed, view = render_collection(self.ctx(interaction), show_archived)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await sheets.collection(interaction, category="" if show_archived else "live")
 
     @announcer.command(name="view", description="Show an investigator's sheet")
     @app_commands.describe(investigator=INVESTIGATOR_DESC, public="Post the sheet in the channel for everyone")
@@ -346,12 +356,10 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         try:
             with service(ctx) as svc:
                 inv = svc.find(interaction.user.id, investigator, include_archived=True)
-                if not inv.is_archived:
-                    raise CharacterError("Only archived investigators can be deleted. Archive it first.")
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return
-        await replies.private(interaction, delete_warning(inv.name, ctx.lang), view=ConfirmDeleteView(ctx, inv))
+        await sheets.delete(interaction, inv.id)
 
     # --- occupation-based creation ------------------------------
     @at_channel(1)

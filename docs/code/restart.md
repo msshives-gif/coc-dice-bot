@@ -322,10 +322,10 @@ roll itself.
 channel, the investigator and a detail such as the page, the occupation card or the arrangement being made.
 The creation-specific detail comes from `apps/discord_bot/creation/creation_views.py::tag_step`.
 Treat those details as private. `apps/discord_bot/recovery/screen_recovery.py::recover` draws the screen again from the
-database for the presser: a draft at its creation step, the editor, the list, the Console roster or one
+database for the presser: a draft at its creation step, the editor, the Console roster or one
 participant, History. The reply names the command that reopens it, and for a
 form says that what was typed must be entered again. A press from another channel is told to reopen the screen
-there. The `create`, `delete`, `party` and `prompt` screens are not drawn again; the reply says which command to
+there. The `create`, `party` and `prompt` screens are not drawn again; the reply says which command to
 run. A dead `sheet.*` question whose screen is gone gets the command that resumes the draft or the editor.
 For archived investigators the owner gets `/character restore` with the investigator number.
 
@@ -387,6 +387,15 @@ screen each opens (and supplies its writer), so a game that only shows its sheet
 writer and offers nothing a restart could not answer. Who may see the sheet is read again at every press, live
 or after a restart (`engine/discord/sheets.py::_access`): the owner, or a GM of the active campaign the character
 plays in, who gets the page read-only; anyone else is refused in words.
+
+**Sheet lists.** `engine/discord/sheet_list.py::restore` checks the person and channel before rebuilding a
+menu. A selected category or sheet opens from current data. A button reopens the page or card and says
+to choose again. A greyed action cannot open a question. Only the stored confirmation can authorize a
+deletion. Its Cancel returns to the card when the question replaced it. The earlier private lists had no
+owner, page or selected sheet in their IDs. `apps/discord_bot/recovery/sheet_ids.py::answer` opens the
+presser's own list privately, checks the original user when available and says the old choice did not
+take effect. Both old deletion buttons give the command for a fresh question. Retire these adapters
+only after the same window and check as the earlier pages.
 
 **Older sheet pages.** Call of Cthulhu's sheet pages posted before they moved onto the shared sheet carry
 `screen:view:` (the owner's, private or public) and `screen:keeper_sheet:` (a Keeper's) ids.
@@ -597,18 +606,19 @@ sends its answer and the screen anew, saying to ignore the old buttons.
 **How a stored question ends.** In the runner's transaction with the receipt: answered when its Confirm is saved
 (`engine/table/prompts.py::settle_in`; the receipt names the question, so a second press finds it), stale when asked
 again (`replace_in`). A Cancel withdraws it with its receipt. A question past its deadline is stale when its Confirm
-is refused, or when a new question is asked in its channel. Only an open question can still act; a settled one only
-shows its saved answer. A question closed as expired, pressed later, says so in its place ("This has expired. Please
-start again." for Confirm, "Cancelled." for Cancel) above the screen it replaced as that screen is now, and writes
-nothing.
+is refused, or when a new question is asked in its channel. Only an open question can still act.
+A late or second press of a settled question is answered privately and never draws over the message that
+answered it first. The separate reply carries the saved result or the reason the question ended, without controls.
+This includes questions closed without a write, whether expired or no longer available.
 
 **One private screen, one post.** A question asked from a private page, section or private copy of a roll replaces
 that screen (if Discord refuses that edit, once more, then as a new message; a stale screen's own controls still
 refuse). Cancel puts the screen back as it is now, under "Cancelled."; Confirm replaces the question with the outcome
 above the screen as it is now (a roll's: its private copy), and a change the table is told about is posted exactly
 once, whatever becomes of the private answer. A question asked by a command, or beside a public post (a roll's), is
-a new private message. A late or second press of a settled question is answered privately and never draws over the
-message that answered it first. A destructive question (Delete, Remove) has a red Confirm.
+a new private message. A destructive question (Delete, Remove, End) has a red Confirm. Both live and recovered
+presses must match a stamped button on the source message. When the sheet has gone
+or can no longer be deleted, dismissing its question marks it stale with the answer `unavailable`.
 
 The first game's `apps/discord_bot/posts/panels.py::ConfirmView` draws its two buttons through the shared one
 (`engine/discord/confirm.py::buttons`, in its own words: red ✔️ Confirm, then Cancel), refuses through the shared

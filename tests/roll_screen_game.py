@@ -18,7 +18,7 @@ from engine.table import actions, contracts as c, journal as j, records as r
 from engine.table.confirmation import Button, OfferButton
 from engine.text import refusals as wording
 from engine.text.i18n import Msg, render
-from fakes import check_controls, set_input
+from fakes import check_controls, set_input, source_message
 
 COST = ({"trim": -1},)
 A, B, C = 872, 873, 874
@@ -384,12 +384,14 @@ def names(data):
     return [b.label for b in data["view"].children] if data.get("view") else []
 
 
-async def click(bot, custom, *, modal=False, component=2, message=478, text=None, **kw):
+async def click(bot, custom, *, modal=False, component=2, message=478, text=None, source=None, **kw):
     it = interaction(bot, **kw)
     it.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
-    it.data = dict(custom_id=stamped(custom), component_type=component)
     private = custom.startswith(("c:", "x:", "jr:p:", "jr:n:p:"))
     it.message = SimpleNamespace(id=message, content=text, flags=SimpleNamespace(ephemeral=private))
+    if source:
+        source_message(it, source)
+    it.data = dict(custom_id=stamped(custom), component_type=component)
     bot.dispatch("interaction", it)
     await asyncio.gather(*recovery._TASKS)
     assert not kit.missed
@@ -534,7 +536,9 @@ async def check():
         assert count() == (1, 5, 3, 6) and "v5" in body(first.data)
         assert kit.query("SELECT source,throws FROM test_versions WHERE version=5") == [("chosen", None)]
         assert len(draws) == 2 and not log.seen
-        await click(bot, confirm)
+        again = await click(bot, confirm)
+        (kind, _, data), = again.response.calls
+        assert kind == "send_message" and data["ephemeral"] and data.get("view") is None
         assert count() == (1, 5, 3, 6)
         assert kit.query("SELECT json_extract(record,'$.face') FROM test_versions WHERE version=5") == [(19,)]
         assert kit.query("SELECT trim FROM hems WHERE owner=1") == [("34",)]

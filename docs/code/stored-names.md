@@ -200,7 +200,8 @@ audience as the game stored them; a choice's answer is written as the row's answ
 
 Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
 for sheet controls (`jlist`, `jpage`, `jtab`, `jedit`, `jform`, `jrows`, and `jpick` for the list picker). A `jrows`
-ID's position is `user.code.window.row`, the others' `user.index`; on a GM's read-only page a `jpage` or `jtab` ID
+ID's position is `user.code.window.row`, a `jlist` menu or card uses `user.category.page.character` (zero for none,
+category by `engine/discord/picker.py::code` modulo 9999 plus one). Direct list buttons and other pages use `user.index`; on a GM's read-only page a `jpage` or `jtab` ID
 adds the campaign it was opened for, `user.index.campaign` (left out only when the ID would not fit, and then a
 restart answers "no longer available"); a `jtab` ID's index is the page its tab opens, so
 reordering a game's pages (`Page.pages`) moves its old tabs to other pages. The code comes from the game's page and
@@ -596,6 +597,7 @@ engine's prefixes by `tests/test_control_generation.py`.
 | `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ResilientModal.__init__` | `apps/discord_bot/recovery/play_control_recovery.py::recover_table_control` |
 | `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
 | `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `engine/discord/screen_tags.py::tag`, `engine/discord/screen_tags.py::tag_form`, `apps/discord_bot/creation/creation_views.py::tag_step` | `apps/discord_bot/recovery/screen_recovery.py::recover` |
+| `screen:list:<channel id>:0:<filter>:<suffix>`, `screen:delete:<channel id>:<investigator id>::<suffix>` | earlier private list (empty filter for live, `archived` for all) and deletion question | `apps/discord_bot/recovery/sheet_ids.py::answer` |
 | `screen:view:<channel id>:<investigator id>:<page>:<suffix>`, `screen:keeper_sheet:0:<investigator id>:<campaign id>:<suffix>` | no longer made: a sheet page posted before the sheet moved onto the shared sheet | `apps/discord_bot/recovery/sheet_ids.py::answer` |
 | `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/keeper/adjust_commands.py::player_command` | `apps/discord_bot/recovery/dead_buttons.py::reply` (an expiry reply only) |
 

@@ -381,9 +381,17 @@ the game uses reaches that screen. An ID in the engine's namespace
 (`engine/discord/recovery.py::ENGINE_SHAPE`) that the game does not route may come from a newer
 version, after a roll-back, and is answered with `control_newer`. A route's ID on an interaction
 the route does not take, and every other ID, goes to the game's `Commands.dead_press`, last, or
-gets `action_gone`. Call of Cthulhu enables `sheet_view` for sheet pages, `picker` for the weapon list
+gets `action_gone`. Call of Cthulhu enables `sheet_view` for pages,
+`sheet_list` and `confirm` for lists and deletion, `picker` for the weapon list
 and `decisions` for campaign confirmations. The decision post also claims older buttons for those
 confirmations before normal routing ([restart](code/restart.md#the-decision-post)).
+
+The private sheet list (`engine/discord/sheet_list.py`) reads only the viewer's sheets. The picker
+pages them as direct buttons by default. A game's `sheet_entries` can return a `Picks` of
+`SheetEntry` with marks, categories and cards for View, Edit and Delete. The engine checks the owner
+of every entry. A game can open its own editor through `Commands.edit_from_list` and supply
+`delete_sheet` for a deletion with conditions. The shared confirmation checks the terms again
+before calling the service. Set `Page.collection_actions` false to leave these controls on the list.
 
 For shared sheets after a restart, `restore_screen` receives `list`, `page` (also for a tab, whose index is the page
 it opens), `edit`, `form` or `rows` and a decimal

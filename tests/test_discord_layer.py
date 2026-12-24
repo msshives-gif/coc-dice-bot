@@ -5,12 +5,16 @@ real (temporary) database, replacing only the Discord network objects.
 They are skipped automatically if discord.py is not installed.
 """
 import asyncio
+from itertools import count
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
 
-from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord, fake_interaction, set_input
+from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord, fake_interaction, set_input, source_message
 
 if HAVE_DISCORD:
+    import discord
+    from engine.discord import controls, recovery, sheets
     from engine.discord.bot import GameBot, register_commands
 
 ALICE, BOB = 111111111111111111, 222222222222222222
@@ -25,6 +29,7 @@ class DiscordLayerTests(unittest.TestCase):
         from tests.helpers import prepared_db
         self.db, _ = self.enterContext(prepared_db(in_memory=True))
         self.loop = asyncio.new_event_loop()
+        self.requests = count(555)
         self.bot = GameBot(db_path=self.db)
         self.cog = CharacterCog(self.bot, self.db)
         self.arun(self.bot.add_cog(self.cog))
@@ -125,6 +130,11 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertFalse(allowed)
         self.assertTrue(it.response.calls[0][2]["ephemeral"])
 
+    def list_press(self, actor=ALICE):
+        it = fake_interaction(actor)
+        it.client, it.channel_id, it.id = self.bot, 444, next(self.requests)
+        return it
+
     def test_select_command_and_list(self):
         self.create(ALICE, "Ada")
         self.create(ALICE, "Harvey")
@@ -134,15 +144,197 @@ class DiscordLayerTests(unittest.TestCase):
         _, _, kwargs = self.check(ALICE, "listen")
         self.assertIn("Harvey", kwargs["embed"].footer.text)
 
-        it = fake_interaction(ALICE)
+        it = self.list_press()
         self.arun(self.sub("list").callback(self.cog, it, False))
-        embed = it.response.calls[0][2]["embed"]
-        self.assertIn("⭐ **Harvey**", embed.description)
+        _, args, kwargs = it.response.calls[0]
+        self.assertIn("⭐ Harvey", args[0])
+        self.assertNotIn("⭐ Ada", args[0])
+        view = kwargs["view"]
+        stranger = self.list_press(BOB)
+        self.assertFalse(self.arun(view.interaction_check(stranger)))
+        self.assertTrue(stranger.response.calls[0][2]["ephemeral"])
+        self.assertNotIn("Harvey", str(stranger.response.calls))
+        menu = view.children[0]
+        menu._values = [next(o.value for o in menu.options if o.label == "⭐ Harvey")]
+        it = self.list_press()
+        self.arun(menu.callback(it))
+        delete = it.response.calls[0][2]["view"].children[2]
+        self.assertTrue(delete.disabled)
+        it = self.list_press()
+        self.arun(delete.callback(it))   # even a delivered press cannot open a question for a live sheet
+        self.assertTrue(it.response.calls[0][1][0].startswith("⚠️ Only archived investigators"))
+        self.assertIn("Archive it first", it.response.calls[0][1][0])
+        self.assertTrue(it.response.calls[0][2]["ephemeral"])
 
         # Bob cannot select Alice's investigator by name
         it = fake_interaction(BOB)
         self.arun(self.sub("select").callback(self.cog, it, "Harvey", False))
         self.assertIn("no investigator named", it.response.calls[0][1][0])
+
+    def component(self, view, index=0):
+        it = self.list_press()
+        it.type = discord.InteractionType.component
+        it.message = SimpleNamespace(id=99, flags=SimpleNamespace(ephemeral=True))
+        source_message(it, view, index)
+        return it
+
+    def archived(self, name):
+        from cocbot.characters.service import InvestigatorService
+        from engine.storage.connection import get_conn
+        with get_conn(self.db) as conn:
+            svc = InvestigatorService(conn)
+            number = svc.create(ALICE, name).id
+            svc.archive(ALICE, number)
+            return number
+
+    async def question(self, number):
+        _, card = sheets._draw(self.list_press(), key="list", listing=dict(category="archived", entry=str(number)))
+        it = self.component(card, 2)
+        await card.children[2].callback(it)
+        return it.response.calls[0][2]["view"]
+
+    def question_state(self, question):
+        from engine.storage.connection import get_conn
+        with get_conn(self.db) as conn:
+            return tuple(conn.execute(
+                "SELECT status, answer FROM question_records WHERE json_extract(snapshot, '$.button')=?",
+                (question.button.encode(),)).fetchone())
+
+    def test_delayed_confirm_leaves_the_next_question_intact(self):
+        self.arun(self.delayed_confirm())
+
+    def test_late_refused_confirm_leaves_the_next_question_intact(self):
+        for reason in ("expired", "unavailable"):
+            with self.subTest(reason=reason):
+                self.arun(self.delayed_confirm(reason))
+
+    async def delayed_confirm(self, reason=None):
+        from cocbot.characters.service import InvestigatorService
+        from engine.storage.connection import get_conn
+        from engine.table import actions
+
+        suffix = reason or "saved"
+        red, blue = self.archived("Red " + suffix), self.archived("Blue " + suffix)
+        question = await self.question(red)
+        if reason == "unavailable":
+            with get_conn(self.db) as conn:
+                InvestigatorService(conn).restore(ALICE, red)
+        edits = []
+
+        async def press(view, index, value=None, wait=None):
+            it = self.component(view, index)
+            record = it.response._record
+
+            async def deliver(kind, *args, **data):
+                if wait:
+                    waiting, release = wait
+                    waiting.set()
+                    await release.wait()
+                if kind == "edit_message":
+                    edits.append(data)
+                await record(kind, *args, **data)
+
+            it.response._record = deliver
+            button = view.children[index]
+            if value:
+                button._values = [value]
+            await button.callback(it)
+            return it
+
+        # Both presses saw the original question. Hold both Discord answers after the runner returns.
+        tasks = []
+        now = question.button.until + (1 if reason == "expired" else -1)
+        with patch.dict(actions.run.__kwdefaults__, clock=lambda: now):
+            for _ in range(2):
+                wait = asyncio.Event(), asyncio.Event()
+                tasks.append((asyncio.create_task(press(question, 0, wait=wait)), wait[1]))
+                await asyncio.wait_for(wait[0].wait(), 2)
+        (first, send), (second, late) = tasks
+        send.set()
+        accepted = await first
+        expected = "This was already saved."
+        if reason:
+            self.assertEqual(self.question_state(question), ("stale", reason))
+            expected = ("This has expired. Please start again." if reason == "expired"
+                        else "This is no longer available.")
+            self.assertEqual(edits[-1]["content"].splitlines()[0], expected)
+            await press(edits[-1]["view"], 3)  # the returned card's Back button
+        await press(edits[-1]["view"], 0, f"e:{blue}")
+        await press(edits[-1]["view"], 2)
+        next_question = edits[-1]
+        self.assertIn("Blue", next_question["content"])
+        self.assertEqual([b.label for b in next_question["view"].children], ["Confirm", "Cancel"])
+        late.set()
+        delayed = await second
+        retry = self.component(question)
+        retry.id = accepted.id
+        retry.message = self.component(next_question["view"]).message  # source already changed on redelivery
+        await question.children[0].callback(retry)
+        recovered = self.component(question)
+        await recovery._decision(recovered, question.button.encode())
+        self.assertIs(edits[-1], next_question)
+        self.assertEqual(self.question_state(next_question["view"])[0], "open")
+        for it in (delayed, retry, recovered):
+            (kind, args, data), = it.response.calls
+            self.assertEqual((kind, args[0], data["ephemeral"]), ("send_message", expected, True))
+            self.assertIsNone(data.get("view"))
+        with get_conn(self.db) as conn:
+            self.assertEqual(bool(conn.execute("SELECT 1 FROM characters WHERE character_id=?", (red,)).fetchone()),
+                             bool(reason))
+            self.assertTrue(conn.execute("SELECT 1 FROM characters WHERE character_id=?", (blue,)).fetchone())
+
+    def test_confirm_must_be_on_its_own_message(self):
+        red, blue = (self.arun(self.question(self.archived(name))) for name in ("Red", "Blue"))
+        for restart in (False, True):
+            it = self.component(blue)
+            it.data["custom_id"] = red.children[0].custom_id
+            if restart:
+                self.arun(recovery._decision(it, controls.bare(it.data["custom_id"])))
+            else:
+                self.arun(red.children[0].callback(it))
+            kind, _, data = it.response.calls[0]
+            self.assertEqual(kind, "send_message")
+            self.assertTrue(data["ephemeral"])
+            self.assertIsNone(data.get("view"))
+            self.assertEqual([self.question_state(q)[0] for q in (red, blue)], ["open", "open"])
+
+    def test_dismissed_deletion_retires_the_question(self):
+        from cocbot.characters.service import InvestigatorService
+        from engine.storage.connection import get_conn
+        for action in ("restore", "delete"):
+            number = self.archived(action)
+            q = self.arun(self.question(number))
+            with get_conn(self.db) as conn:
+                getattr(InvestigatorService(conn), action)(ALICE, number)
+            it = self.component(q)
+            self.arun(q.children[0].callback(it))
+            self.assertIn("This is no longer available.", it.response.calls[0][2]["content"])
+            self.assertEqual(self.question_state(q), ("stale", "unavailable"))
+
+    def test_delete_deadline_and_recovered_retry(self):
+        from engine.storage.connection import get_conn
+        from engine.table import actions
+        number = self.archived("Hazel")
+        q = self.arun(self.question(number))
+        with patch.dict(actions.run.__kwdefaults__, clock=lambda: q.button.until + 1):
+            for restart in (False, True):
+                it = self.component(q)
+                if restart:
+                    self.arun(recovery._decision(it, q.button.encode()))
+                else:
+                    self.arun(q.children[0].callback(it))
+                kind, args, data = it.response.calls[0]
+                self.assertTrue(kind == "edit_message" or data["ephemeral"])
+                self.assertIn("This has expired.", args[0] if args else data["content"])
+                self.assertEqual(self.question_state(q), ("stale", "expired"))
+                with get_conn(self.db) as conn:
+                    self.assertTrue(conn.execute("SELECT 1 FROM characters WHERE character_id=?", (number,)).fetchone())
+
+    def test_only_deletion_reports_a_deletion(self):
+        from cocbot.characters.journal import tell
+        from engine.table.records import Outcome, Say
+        for other in ((1,), Outcome("done", redraw=("sheet:1",)), Outcome("done", say=(Say("Other", "private"),))):
+            self.assertEqual(tell(None, other, None, "private"), ())
 
     def test_list_paginates_many_archived(self):
         from cocbot.characters.service import InvestigatorService
@@ -153,19 +345,21 @@ class DiscordLayerTests(unittest.TestCase):
                 inv = svc.create(ALICE, f"Inv {n:02d} " + "x" * 50, occupation="y" * 100)
                 if n >= 5:
                     svc.archive(ALICE, inv.id)
-        it = fake_interaction(ALICE)
+        it = self.list_press()
         self.arun(self.sub("list").callback(self.cog, it, True))
-        _, _, kwargs = it.response.calls[0]
-        embed, view = kwargs["embed"], kwargs["view"]
-        self.assertLessEqual(len(embed.description), 4096)
-        self.assertLessEqual(len(embed), 6000)
-        self.assertIn("Page 1/4", embed.footer.text)
-        nxt = [c for c in view.children if getattr(c, "label", "") == "Next ▶"][0]
-        it2 = fake_interaction(ALICE)
-        self.arun(nxt.callback(it2))
-        embed2 = it2.response.calls[0][2]["embed"]
-        self.assertIn("Page 2/4", embed2.footer.text)
-        self.assertLessEqual(len(embed2), 6000)
+        seen = []
+        while True:
+            _, args, kwargs = it.response.calls[0]
+            self.assertLessEqual(len(args[0]), 2000)
+            view = kwargs["view"]
+            seen.extend(o.label.removeprefix("⭐ ") for o in view.children[0].options)
+            nxt = next(c for c in view.children if getattr(c, "label", "") == "Next")
+            if nxt.disabled:
+                break
+            self.assertLess(len(seen), 35)
+            it = self.list_press()
+            self.arun(nxt.callback(it))
+        self.assertCountEqual(seen, [f"Inv {n:02d} " + "x" * 50 for n in range(35)])
 
     def test_select_everywhere_reports_server_override_and_unselect(self):
         self.create(ALICE, "Ada")      # auto-selected for this server

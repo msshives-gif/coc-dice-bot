@@ -2,7 +2,7 @@ import unittest
 
 from cocbot.characters.service import InvestigatorService
 from cocbot.db.repo_skill_defs import resolve_skill, search_skills, skill_display_names
-from cocbot.ui.sheet_text import build_list_text, build_sheet_text
+from cocbot.ui.sheet_text import build_sheet_text
 from tests.helpers import fresh_db
 
 FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW": 45, "EDU": 75, "LUCK": 50}
@@ -41,16 +41,6 @@ class SheetTextTests(unittest.TestCase):
         self.assertNotIn("To finish the basic sheet", fields)
         self.assertIn("Active here", text.description)
 
-    def test_list_text(self):
-        a = self.svc.create("1", "Ada")
-        b = self.svc.create("1", "Harvey", occupation="Professor")
-        out = build_list_text(self.svc.list("1"), active_id=b.id)
-        self.assertIn("**Ada**", out)
-        self.assertIn("⭐ **Harvey** — Professor", out)
-        self.assertIn("/character create", build_list_text([], None))
-        self.assertNotIn("⭐ **Ada**", out)
-        self.assertTrue(a.id)
-
 
 class SkillLookupTests(unittest.TestCase):
     def setUp(self):
@@ -74,51 +64,6 @@ class SkillLookupTests(unittest.TestCase):
         self.assertIn("spot_hidden", keys)
         self.assertIn("spot_hidden", [k for k, _ in search_skills(self.conn, "侦")])
         self.assertEqual(len(search_skills(self.conn, "")), 25)
-
-
-class ListPaginationRegressionTests(unittest.TestCase):
-    """/character list stays within Discord embed limits."""
-
-    def setUp(self):
-        self.conn = fresh_db()
-        self.svc = InvestigatorService(self.conn)
-
-    def tearDown(self):
-        self.conn.close()
-
-    def _many(self, n):
-        # 20 live + the rest archived, all with maximum-length names/occupations
-        invs = []
-        for i in range(n):
-            inv = self.svc.create("1", f"{i:03d}" + "N" * 61, occupation="O" * 100)
-            if i >= 20:
-                self.svc.archive("1", inv.id)
-            invs.append(inv)
-        return self.svc.list("1", include_archived=True)
-
-    def test_every_page_within_limits(self):
-        from cocbot.ui.sheet_text import LIST_PAGE_SIZE, build_list_page, selection_summary
-        from engine.text.limits import DESCRIPTION
-        invs = self._many(60)
-        summary = selection_summary(invs[0], invs[1], in_guild=True)
-        first = build_list_page(invs, invs[0].id, 0, summary)
-        self.assertEqual(first.pages, 6)
-        seen = []
-        for page in range(first.pages):
-            p = build_list_page(invs, invs[0].id, page, summary)
-            self.assertLessEqual(len(p.description), DESCRIPTION)
-            self.assertLessEqual(len(p.footer), 2048)
-            self.assertLessEqual(p.description.count("`#"), LIST_PAGE_SIZE)
-            seen += [i.id for i in invs if f"`#{i.id}`" in p.description]
-        self.assertEqual(sorted(seen), sorted(i.id for i in invs))   # nothing lost, nothing repeated
-        self.assertIn("…", first.description)                         # long occupation truncated
-
-    def test_page_is_clamped(self):
-        from cocbot.ui.sheet_text import build_list_page
-        invs = self._many(12)
-        self.assertEqual(build_list_page(invs, None, 99).page, 1)
-        self.assertEqual(build_list_page(invs, None, -5).page, 0)
-        self.assertEqual(build_list_page([], None, 3).pages, 1)
 
 
 class SelectionSummaryTests(unittest.TestCase):

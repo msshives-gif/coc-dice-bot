@@ -135,7 +135,7 @@ def _texts(*texts):
 
 def _entries(entries):
     return isinstance(entries, tuple) and all(
-        isinstance(e, contracts.Entry) and _texts(e.key, e.label, e.line, e.category, e.words, e.disabled)
+        isinstance(e, contracts.Entry) and _texts(e.key, e.label, e.line, e.category, e.words, e.disabled, e.mark)
         and 0 < len(e.key) <= KEY_LIMIT for e in entries)
 
 
@@ -290,12 +290,16 @@ def _draw(it, character, spot=None, *, restore=None, above=()):
     return _list_screen(it, character, spot, frame, picks, notes, title, lang, above)
 
 
+def _marked(entry):
+    return f"{entry.mark} {entry.label}" if entry.mark else entry.label
+
+
 def _listed(entry):
-    return " · ".join(part for part in (entry.label, entry.disabled, entry.line) if part)
+    return " · ".join(part for part in (_marked(entry), entry.disabled, entry.line) if part)
 
 
 def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=(), above=(), after=(),
-            choose_line=True):
+            choose_line=True, page_size=PAGE, buttons=None):
     """Draw one page of a list on `view` (a sheets.Controls): the entries' select, the categories, Search, Clear
     search, and Previous and Next when it has pages. Returns the screen's lines and the spot as drawn.
 
@@ -304,7 +308,8 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
     are drawn.
     The callbacks are the screen's own, each awaited with the interaction: `move(spot)` for every change of
     category, page or search, `search(spot)` to ask for words (`ask_words`), and `pick(key)` for an entry chosen,
-    or None to open its card through `move`. The list's own controls never write."""
+    or None to open its card through `move`. Omit Search by passing None. A short list can instead use a
+    button per entry with `buttons(shown, count, page)` to draw the buttons and arrows. The list's own controls never write."""
     names = dict(picks.categories)
     if spot.category and spot.category not in names:
         spot = spot._replace(category="", page=0, room=0)  # the list no longer offers it: show every category
@@ -334,11 +339,15 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
     space = limits.MESSAGE - (2 * len(str(len(entries))) + 3 if entries else 0)
     surrounding = joined((heading, picks.note, details, choose, tail))
     room = spot.room or max(limits.OPTION_TEXT, space - len(surrounding))
-    windows = limits.pages(entries, PAGE, measure=lambda e: len(_listed(e)) + 1, limit=room)
+    windows = limits.pages(entries, page_size, measure=lambda e: len(_listed(e)) + 1, limit=room) if not buttons else (
+        limits.pages(entries, page_size))
     count = len(windows)
     page = min(spot.page, count - 1)
     spot = spot._replace(page=page, room=room)
     shown = windows[page]
+    if buttons:
+        buttons(shown, count, page)
+        return [title], spot
     # Keep all the entries and the page number. Fit the optional note into what the other lines leave.
     rows = [limits.fit(_listed(e), room) for e in shown]
     available = space - len(joined(rows))
@@ -357,7 +366,7 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
         return await move(interaction, spot._replace(entry=value[2:]))
 
     if shown:
-        view.choose_keys([(f"e:{e.key}", e.label, " · ".join(p for p in (e.disabled, e.line) if p)) for e in shown],
+        view.choose_keys([(f"e:{e.key}", _marked(e), " · ".join(p for p in (e.disabled, e.line) if p)) for e in shown],
                          "", title, chosen)
     if picks.categories:
         # One select holds 25 options: with a full set of categories, "every category" becomes a button.
@@ -367,7 +376,8 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
                              category=value[2:], page=0, entry="", room=0)))
         if not every and spot.category:
             view.add(render("browse_all", lang), partial(move, there=spot._replace(category="", page=0, entry="", room=0)))
-    view.add(render("browse_search", lang), partial(search, there=spot))
+    if search:
+        view.add(render("browse_search", lang), partial(search, there=spot))
     if spot.words:
         view.add(render("browse_clear", lang), partial(move, there=spot._replace(words="", page=0, room=0)))
     if count > 1:       # a list of pages shows both, each greyed at its end
@@ -390,23 +400,27 @@ def _list_screen(it, character, spot, frame, picks, notes, title, lang, above=()
     return text, _tag(view, it, character, spot)
 
 
+def card_actions(view, card, lang, callback, *, blocked=False):
+    """Draw the actions this card has, including those it cannot use right now."""
+    for kind, name in card.actions:
+        greyed = kind in card.greyed or (kind == "take" and blocked)
+        view.add(localize(name, lang) or render("browse_take", lang), callback(kind), disabled=greyed,
+                 style=discord.ButtonStyle.danger if kind in card.danger else discord.ButtonStyle.secondary)
+
+
 def _card_screen(it, character, spot, frame, card, reason, title, lang, notes=()):
     lines = [*notes, f"**{title}**", *card.lines, f"⚠️ {reason}" if reason else "", frame.full]
     view = sheets.Controls(it)
     once = []       # this copy's Take, pressed and done: a second press of it is "used", not a second weapon
-    for kind, name in card.actions:
-        # The entry may have changed by now, so the write holds only for the sheet this card was drawn against.
+    def action(kind):
         if _hosted(spot):
-            press = partial(_take, character=character, spot=spot, kind=kind, card=card, revision=frame.revision,
-                            once=once)
-        else:
-            change = contracts.Change(kind, character, (), "", {"section": spot.place.section, "list": frame.list,
-                                                                "entry": spot.entry})
-            press = partial(sheets.change, change=change, revision=frame.revision, screen=spot.place._replace(row=0))
-        greyed = kind in card.greyed or (kind == "take" and bool(frame.full or reason))
-        view.add(localize(name, lang) or render("browse_take", lang), press, disabled=greyed)
-        if kind in card.danger:
-            view.children[-1].style = discord.ButtonStyle.danger
+            return partial(_take, character=character, spot=spot, kind=kind, card=card, revision=frame.revision,
+                           once=once)
+        change = contracts.Change(kind, character, (), "", {"section": spot.place.section, "list": frame.list,
+                                                            "entry": spot.entry})
+        return partial(sheets.change, change=change, revision=frame.revision, screen=spot.place._replace(row=0))
+
+    card_actions(view, card, lang, action, blocked=bool(frame.full or reason))
     view.add(render("browse_back", lang), partial(show, character=character, spot=spot._replace(entry="")))
     view.add(render(frame.back_label, lang), frame.cancel)
     text = "\n".join(localize(line, lang) for line in lines if line)

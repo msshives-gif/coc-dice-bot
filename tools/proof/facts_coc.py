@@ -366,6 +366,31 @@ class Reader:
                     raise ValueError("invalid campaign request")
                 self.check_campaign(saved)
                 continue
+            if confirmation is not None:
+                qid = saved["confirm_question"]
+                status = saved["status"]
+                state, answer = {"done": ("answered", request), "cancelled": ("withdrawn", "cancel"),
+                                 "replaced": ("stale", "replaced")}[status]
+                row = self.db.execute(
+                    "SELECT user_id, snapshot FROM questions WHERE question_id=? AND kind='confirm' "
+                    "AND status=? AND answer=? AND user_id=answered_by", (qid, state, answer)).fetchone()
+                if not row or not request or type(created) is not int:
+                    raise ValueError("unmatched deletion receipt")
+                actor, raw = row
+                snapshot = json.loads(raw)
+                target = snapshot["terms"]["character"]
+                if snapshot["button"] != confirmation or snapshot["terms"]["do"] != "delete":
+                    raise ValueError("different confirmation settled")
+                if status == "done":
+                    if target in ids or ("receipts" in self.rows and target not in previous):
+                        raise ValueError("deletion receipt without deletion")
+                    expected = dict(status=status, tests=[], contests=[], events=[], confirm_question=qid,
+                                    made=dict(character=None, rows={}), redraw=[])
+                else:
+                    expected = dict(status=status, by=actor, confirm_question=qid)
+                if saved != expected:
+                    raise ValueError("unexpected deletion receipt")
+                continue
             tags = saved.get("redraw")
             if (not request or type(created) is not int or confirmation is not None
                     or not isinstance(tags, list) or len(tags) != 1 or not re.fullmatch(r"sheet:[1-9]\d*", tags[0])

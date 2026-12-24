@@ -54,6 +54,15 @@ def check_controls(view, args=(), sent=None):
         check({"components": view.to_components()})
 
 
+def source_message(it, view, index=0):
+    """The wire components on the message at the moment of a press."""
+    if getattr(it, "message", None) is None:
+        it.message = SimpleNamespace()
+    it.message.components = [discord.ActionRow(row) for row in view.to_components()]
+    item = view.children[index]
+    it.data = dict(custom_id=item.custom_id, component_type=item.type.value)
+
+
 def fake_thread(channel_id, parent_id, kind=None):
     return SimpleNamespace(id=channel_id, parent_id=parent_id, type=kind or discord.ChannelType.public_thread)
 

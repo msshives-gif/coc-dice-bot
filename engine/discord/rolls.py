@@ -95,7 +95,7 @@ async def _refused(it, result, about, *, here=False, named=None):
             await (posts.here if here else posts.private)(number, text, follow=result.why == "out_of_date")
             await posts.redraw(number)
             return
-    await (replies.in_place if here else replies.private)(it, text)
+    await (confirmation.deliver if here else replies.private)(it, text)
     if about and about.kind == "test" and f"test:{about.id}" in result.redraw:
         await posts.redraw(about.id, controls_only=True)
 
@@ -127,6 +127,8 @@ async def _run(it, operation, resume, about, *, new, confirm, place, terms, repl
         await _saved(it, result, new, confirm, place, about)
     elif result.status == "cancelled":
         await confirmation.closed(it, result, replies.language(it.client.db_path, it))
+    elif confirm is not None and result.status == "refused" and confirmation.already_dismissed(it, confirm, result):
+        await confirmation.report_end(it, confirm, fallback=result)
     elif result.status == "needs":
         # Beside a public post the question is a private message of its own; asked from a private copy of the roll,
         # it replaces that copy, and Cancel and the result return to it.

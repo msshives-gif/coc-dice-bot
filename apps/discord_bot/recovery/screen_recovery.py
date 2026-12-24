@@ -5,7 +5,6 @@ from apps.discord_bot.keeper.console_history import render_history
 from apps.discord_bot.keeper.roster_views import render_roster
 from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.sheet import editor_views, sheet_pages
-from apps.discord_bot.sheet.collection_views import render_collection
 from engine.errors import CharacterError
 from engine.text.i18n import render
 from cocbot.mechanics.derived import CHARACTERISTICS
@@ -15,8 +14,6 @@ STEPS = ("age", "occupation", "choices", "allocation", "review", "archetype", "t
 
 
 def _sheet(ctx, screen, iid, detail):
-    if screen == "list":
-        return render_collection(ctx, show_archived=detail == "archived")
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, iid)
     if inv.is_archived:
@@ -66,7 +63,7 @@ def recover(db, interaction, parts, lang):
     iid = int(number)
     if here != "0" and here != str(channel):
         return render("screen_channel", lang), {}
-    if screen in ("create", "party", "prompt", "delete"):
+    if screen in ("create", "party", "prompt"):
         return render("screen_" + screen, lang), {}
     try:
         if screen in ("console", "history"):
@@ -91,7 +88,7 @@ def recover(db, interaction, parts, lang):
             embed, view = _sheet(ctx, screen, iid, detail)
             if view is None:
                 return render("screen_restore", lang, id=iid), {}
-            code = "screen_list" if screen == "list" else "screen_edit"
+            code = "screen_edit"
             if screen in STEPS and getattr(view, "drawn", None):
                 code = "screen_edit" if view.resume_in_editor else "screen_creation"
             if screen == "arrange" and hasattr(view, "pending"):

@@ -130,6 +130,23 @@ class Handles:
 
     def snapshot(self, obj, row):
         kind, data = row["kind"], obj.get("data")
+        if kind == "confirm":
+            # Only the opaque confirmation fingerprint varies with the file's numbering.
+            from engine.table.confirmation import Button
+            button = Button.decode(obj["button"])
+            terms = obj["terms"]
+            if (obj["asker"] != "sheet" or terms["do"] != "delete" or button.kind != "delete"
+                    or button.offer or button.number is not None or button.target != terms["character"]
+                    or button.actor != row["user_id"] or button.channel != row["channel_id"]
+                    or button.until != obj["until"] or button.encode() != obj["button"]):
+                raise ValueError("unexpected sheet confirmation")
+            obj["button"] = button.kind
+            terms["character"] = self.get("hero", button.target)
+            if "listing" in terms:
+                if terms["listing"]["entry"] != str(button.target):
+                    raise ValueError("confirmation for a different card")
+                terms["listing"]["entry"] = terms["character"]
+            return obj
         if "roster" in obj:
             obj["roster"] = [[x[0], self.get("history", x[1])] if x[0] in ("request", "membership")
                              else [self.get("hero", x[0]), *x[1:]] for x in obj["roster"]]

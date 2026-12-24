@@ -75,7 +75,7 @@ async def public_gone(g):
     post = await g.cmd("character view", "Hazel", True)
     await g.restart(post, BACKSTORY, who="peer")
     await g.cmd("character archive", "Hazel")
-    await g.press(await g.cmd("character delete", "Hazel"), "confirm")
+    await g.press(await g.cmd("character delete", "Hazel"), 0)
     await g.press(post, BACKSTORY, "hero")
     await g.press(post, STORY, "peer")
     await g.restart(post, STORY, who="hero")

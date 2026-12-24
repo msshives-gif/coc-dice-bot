@@ -13,7 +13,7 @@ import discord
 from engine.discord import recovery, sheets
 from engine.discord.controls import bare, stamped
 from engine.storage.connection import get_conn
-from fakes import set_input
+from fakes import set_input, source_message
 from roll_screen_game import A, click, key, reply, restart, submit
 
 # Bonuses 5, 4 and 6 give a maximum of 5 + 2 × 4 + 6 = 19 and an allowance of 4 (p. 88). Initiative 2 + 3.
@@ -419,11 +419,13 @@ def _http(status):
     return discord.HTTPException(SimpleNamespace(status=status, reason="refused"), "refused")
 
 
-def _pressing(bot):
+def _pressing(bot, question=None):
     """A press on a private message, typed as Discord delivers it."""
     it = kit.message(bot)
     it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
     it.type = discord.InteractionType.component
+    if question:
+        source_message(it, question["view"])
     return it
 
 
@@ -447,14 +449,14 @@ async def posted_once(bot):
     for failure in (_http(404), _http(503), TimeoutError()):
         n = sheet()
         prompt = await _remove_prompt(bot, n)
-        it = _pressing(bot)
+        it = _pressing(bot, prompt)
         it.response.edit_message = it.response.send_message = it.followup.send = _refused(failure)
         await kit.button(prompt["view"], "Confirm").callback(it)
         assert not _wounds(n), failure
         assert len(it.sent) == 1 and it.sent[0].data["content"].startswith("Hazel · Removed Critical Wound"), failure
-        again = _pressing(bot)
+        again = _pressing(bot, prompt)
         await kit.button(prompt["view"], "Confirm").callback(again)
-        assert not again.sent, failure
+        assert not again.sent and again.response.calls[0][0] == "send_message", failure
 
 
 async def replaced_question(bot):
@@ -463,15 +465,15 @@ async def replaced_question(bot):
     n = sheet()
     prompt = await _remove_prompt(bot, n)
     await say(bot, n, "condition add", name="Puzzled")
-    it = _pressing(bot)
+    it = _pressing(bot, prompt)
     it.response.edit_message = _refused(_http(404))
     await kit.button(prompt["view"], "Confirm").callback(it)
     (kind, args, data), = it.response.calls       # the edit refused: the new question came as a new message
     assert kind == "send_message" and args[0].startswith("Something changed. Check the new details.\n"), args
-    await kit.button(data["view"], "Confirm").callback(_pressing(bot))
+    await kit.button(data["view"], "Confirm").callback(_pressing(bot, data))
     assert not _wounds(n)
     for label in ("Cancel", "Confirm"):
-        old = _pressing(bot)
+        old = _pressing(bot, prompt)
         await kit.button(prompt["view"], label).callback(old)
         kind, args, data = old.response.calls[0]
         assert kind == "send_message" and data["ephemeral"] and args[0] == (
@@ -489,19 +491,25 @@ async def ends_with_a_screen(bot):
     clock = actions.run.__kwdefaults__["clock"]
     actions.run.__kwdefaults__["clock"] = lambda: clock() + 1900       # 31 minutes and more on
     try:
-        late = _pressing(bot)
+        late = _pressing(bot, prompt)
         await kit.button(prompt["view"], "Confirm").callback(late)
     finally:
         actions.run.__kwdefaults__["clock"] = clock
     kind, _, data = late.response.calls[0]
     assert kind == "edit_message" and data["content"].startswith("This has expired.") and data["view"], data
     assert "**Critical Wounds**" in data["content"] and _wounds(n)
+    old = prompt
     prompt = await _remove_prompt(bot, n, "second")
+    again = _pressing(bot, old)
+    await kit.button(old["view"], "Confirm").callback(again)
+    (kind, args, data), = again.response.calls
+    assert kind == "send_message" and data["ephemeral"] and not data.get("view")
+    assert args[0] == "This has expired. Please start again." and _wounds(n)
     cancel = _pressing(bot)
     await kit.button(prompt["view"], "Cancel").callback(cancel)
     assert cancel.response.calls[0][0] == "edit_message" and cancel.response.calls[0][2]["view"]
     for label in ("Confirm", "Cancel"):
-        again = _pressing(bot)
+        again = _pressing(bot, prompt)
         await kit.button(prompt["view"], label).callback(again)
         assert [c[0] for c in again.response.calls] == ["send_message"], again.response.calls
     prompt = await _remove_prompt(bot, n, "third")
@@ -514,8 +522,7 @@ async def ends_with_a_screen(bot):
 
 async def swept_question(bot):
     """A question closed as past its deadline when a later question is asked in the channel (the sweep), then pressed
-    after a restart: Confirm says it expired and Cancel that it is cancelled, each in its place above the section as
-    it is now. Nothing is acted on or written."""
+    after a restart. Neither button can replace a later screen or write a receipt."""
     n = sheet()
     prompt = await _remove_prompt(bot, n)
     execute("UPDATE question_records SET snapshot=json_set(snapshot,'$.until',1) WHERE kind='confirm' AND status='open'")
@@ -524,11 +531,11 @@ async def swept_question(bot):
                      f"AND json_extract(snapshot, '$.terms.character')={n}") == [("stale", "expired")]
     bot = await restart(bot)
     receipts = one("SELECT count(*) FROM receipts")
-    for label, said in (("Confirm", "This has expired. Please start again.\n"), ("Cancel", "Cancelled.\n")):
+    for label in ("Confirm", "Cancel"):
         it = await click(bot, key(prompt, label))
-        kind, _, data = it.response.calls[0]
-        assert kind == "edit_message" and data["content"].startswith(said) and data["view"], (label, it.response.calls)
-        assert "**Critical Wounds**" in data["content"]
+        (kind, args, data), = it.response.calls
+        assert kind == "send_message" and data["ephemeral"] and data.get("view") is None
+        assert args[0] == "This has expired. Please start again."
     assert _wounds(n) and one("SELECT count(*) FROM receipts") == receipts
     return bot
 
@@ -573,7 +580,7 @@ async def unstored_question(bot):
                 completed.set()
 
         item.callback = answer
-        it = _pressing(bot)
+        it = _pressing(bot, prompt)
         it.message.id, it.message.interaction_metadata, it.message.interaction = 478, None, None
         it.data = dict(custom_id=item.custom_id, component_type=2)
         bot._connection._view_store.add_view(view, 478)
@@ -616,7 +623,7 @@ async def settled_with_receipt(bot):
     def failing(*args, **kwargs):
         raise sqlite3.OperationalError("disk I/O error")
     questions.finish = failing
-    it = _pressing(bot)
+    it = _pressing(bot, prompt)
     try:
         await kit.button(prompt["view"], "Confirm").callback(it)
     except sqlite3.OperationalError:

@@ -32,6 +32,7 @@ ENGLISH = {
     "lang_note": "",  # a game may add a note after lang_set, with its own spacing
     "lang_current": "Your display language is **{name}**. Change it with `/language`.",
     "sheets_list": "Your sheets",
+    "sheets_again": "Screen reopened. Your choice wasn’t applied. Choose again.",
     "sheets_empty": "You have no sheets yet.",
     "sheets_edit": "Edit",
     "sheets_finish": "Finish",
@@ -192,6 +193,7 @@ CHINESE = {
     "lang_note": "",
     "lang_current": "你的显示语言为 **{name}**。可用 `/language` 更改。",
     "sheets_list": "你的角色卡",
+    "sheets_again": "已重新打开界面。上次的选择未生效，请重新选择。",
     "sheets_empty": "你还没有角色卡。",
     "sheets_edit": "编辑",
     "sheets_finish": "完成",

@@ -29,7 +29,7 @@ from uuid import uuid4
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, confirm, post_views, replies
+from engine.discord import announcer, confirm, controls, post_views, replies
 from engine.errors import CharacterError
 from engine.game import resolve
 from engine.storage import questions
@@ -336,7 +336,7 @@ async def restore_old(it, custom: str, *, identify=None):
         choice = kind.old.choice(custom, getattr(it, "message", None))
         # A settled copy can have lost its controls. It can report its settlement, never act.
         if choice or ask.status != "open":
-            return await press(it, path, key, choice)
+            return await press(it, path, key, choice, legacy_id=custom)
     return await replies.private(it, render("action_gone", replies.language(path, it)))
 
 
@@ -349,7 +349,7 @@ async def _closed(it, ask: Ask, lang: str):
             return await replies.refuse(it, ask.answer[8:], audience=kind.audience, hidden=True)
         if ask.answer.startswith("reason:"):
             text = localize(decode_msgs(ask.answer[7:])[0], lang)
-    return await replies.private(it, text or confirm.settled(ask.status, ask.answer, lang))
+    return await confirm.deliver(it, text or confirm.settled(ask.status, ask.answer, lang), late=True)
 
 
 def _terminal(kind, why):
@@ -369,7 +369,7 @@ def _retire_if_ended(path, it, kind, ask):
                 questions.finish(tx, current.key, "stale", str(it.user.id), "refused:" + why)
 
 
-async def press(it, path, key, choice, *, typed=None, view=None):
+async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None):
     """Answer one choice of a stored decision: live, after a restart, or from an older id."""
     lang = replies.language(path, it)
     ask = read(path, key)
@@ -392,6 +392,9 @@ async def press(it, path, key, choice, *, typed=None, view=None):
         return await _settle(it, path, kind, ask, Choice(SHOW, ""), {}, lang, view)
     if chosen is None or chosen.disabled:
         return await replies.private(it, render("action_gone", lang))
+    if chosen.key == "confirm" and chosen.style == "danger":
+        if not controls.on_message(it, legacy_id or custom_id(key, choice)):
+            return await replies.private(it, render("action_gone", lang))
     if chosen.form is not None and typed is None:
         return await it.response.send_modal(_Form(path, ask, chosen, view))
     if typed is not None:

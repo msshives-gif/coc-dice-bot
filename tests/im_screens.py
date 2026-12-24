@@ -76,7 +76,7 @@ from engine.discord.bot import GameBot
 import discord
 from engine.rolling import dice
 from engine.storage.connection import get_conn
-from fakes import fake_interaction, fake_thread
+from fakes import fake_interaction, fake_thread, source_message
 import im_attacks
 import im_gear
 import im_wounds
@@ -135,6 +135,8 @@ async def command(bot, path, user=A, channel=HERE, block=None, **options):
 async def press(bot, page, label, user=A):
     it = message(bot, user=user)
     it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    if label == "Confirm":
+        source_message(it, page["view"])
     await button(page["view"], label).callback(it)
     return it
 
@@ -242,7 +244,7 @@ async def replay_deleted_form(bot):
     assert pool(number) == (9, 9, 6)
     page = reply(await command(bot, "sheet", sheet=number))
     decision = reply(await press(bot, page, "Delete"))
-    await click(bot, key(decision, "Confirm"))
+    await click(bot, key(decision, "Confirm"), source=decision["view"])
     bot = await restart(bot)
     events = query("SELECT event_id FROM events")
     replay = reply(await click(bot, bare(form.custom_id), modal=True, request=saved.id))
@@ -458,7 +460,7 @@ async def outside(bot):
     await cross_roll_spending(bot)
     old = key(post(await command(bot, "test", sheet=3, subject="Spark")).data, ADD)
     prompt = reply(await press(bot, copied, "Delete"))
-    await click(bot, key(prompt, "Confirm"))
+    await click(bot, key(prompt, "Confirm"), source=prompt["view"])
     assert not query("SELECT 1 FROM characters WHERE character_id=3")
     before = query("SELECT count(*) FROM events")
     declined = reply(await click(bot, old))

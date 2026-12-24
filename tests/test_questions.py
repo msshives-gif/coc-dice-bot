@@ -48,7 +48,6 @@ EXCEPTIONS = {
     "characteristic_methods": "MethodModal",
     "choices_form": "ChoicesFormView ChoicesModal",
     "choices_views": "ChoicesStepView ChoiceSpecView",
-    "collection_views": "CollectionView ConfirmDeleteView",
     "combat_luck_views": "_SetPick",
     "creation_views": "StepView",
     "editor_views": "BioModal ReviewBioModal",

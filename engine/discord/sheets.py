@@ -29,6 +29,7 @@ from engine.table import actions, audience, contracts
 from engine.table.records import Action, Expect, Need, Outcome, Version, Viewer
 from engine.text.i18n import Msg, localize, render
 from engine.text.post_text import escape_markdown
+from engine.text.preferences import get_language
 
 _BATCH = 18  # buttons a page of the list or the editor, with room for the arrows and View sheet
 # The same opt-in gates the incoming ID and the destination returned by restore_screen.
@@ -185,6 +186,8 @@ class Controls(announcer.View):
             for (value, _, line), text in zip(options, labels)])
 
         async def picked(interaction):
+            if len(select.values) != 1:
+                return await replies.refuse(interaction, "gone", interaction.client.db_path)
             await callback(interaction, select.values[0])
 
         select.callback = picked
@@ -205,22 +208,6 @@ def _arrows(view, count, index, key, character, lang, campaign=None):
     if index + 1 < count:
         view.add(render("sheets_next", lang), partial(show, key=key, character=character, index=index+1,
                                                       campaign=campaign, opener=view.user))
-
-
-def _collection(tx, it, viewer, index, lang):
-    rows = tx.execute("SELECT character_id, name, variant FROM characters WHERE owner=? ORDER BY character_id",
-                      (viewer.user,)).fetchall()
-    if not rows:
-        return render("sheets_empty", lang), None
-    windows = limits.pages(rows, _BATCH)
-    index = min(len(windows) - 1, index)
-    controls = Controls(it)
-    for number, name, variant in windows[index]:
-        # A record its maker answers for (a card) says so wherever records are listed.
-        mark = f" · {render(contracts.current().variants[variant], lang)}" if contracts.made(variant) else ""
-        controls.add(f"#{number} {name}{mark}", partial(show, character=number))
-    _arrows(controls, len(windows), index, "list", None, lang)
-    return render("sheets_list", lang), _tag(controls, it, "list", None, index)
 
 
 def _forms(state, *, section=False):
@@ -307,9 +294,9 @@ def _page(tx, it, viewer, index, lang, public=False):
         view.add(render("sheets_edit", lang), partial(show, character=character, key="edit"))
     if edits and state is not None and state.next is not None and _uses("confirm") and game.finish_sheet:
         view.add(render("sheets_finish", lang), partial(finish, character=character, index=index))
-    if edits and _uses("confirm") and game.forget_sheet:
+    if edits and page.collection_actions and _uses("confirm") and (game.delete_sheet or game.forget_sheet):
         view.add(render("sheets_delete", lang), partial(delete, character=character, index=index))
-    if edits and _uses("sheet_list"):
+    if edits and page.collection_actions and _uses("sheet_list"):
         view.add(render("sheets_list", lang), collection)
     if sheet_page.is_card(page):
         lines = [localize(line, lang) for line in (*page.lines, *listed, *after)]
@@ -410,7 +397,7 @@ def _rows(tx, it, viewer, place, lang):
     return text, _tag(view, it, "rows", character, 0, here)
 
 
-def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, public=False, campaign=None):
+def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, public=False, campaign=None, listing=None):
     """A place names its page by key. To restore a section, pass its (code, window, row). ``public``: the page is
     (or goes) on a post in the channel, which only its owner's page may be; ``campaign``: the one a GM's page was
     opened for. What the presser may do with the sheet is read again here."""
@@ -439,7 +426,10 @@ def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, 
                 or viewer.access != audience.EDIT and key not in ("page", "rows")):
             return gone
         if key == "list":
-            return _collection(tx, it, viewer, index, lang)
+            if character is not None:
+                return gone
+            from engine.discord import sheet_list  # the list uses Controls and opens sheets
+            return sheet_list.draw(tx, it, viewer, index, listing)
         if character is None:
             return gone
         if key in ("edit", "form"):
@@ -458,9 +448,9 @@ async def show(it, character, *, key="page", index=0, place=None, campaign=None,
     return await replies.screen(it, *_draw(it, character, key, index, place=place, campaign=campaign))
 
 
-async def collection(it):
-    """List the presser's sheets in creation order."""
-    return await show(it, None, key="list")
+async def collection(it, *, category=""):
+    """List the presser's sheets, optionally starting on one category."""
+    return await replies.screen(it, *_draw(it, key="list", listing={"category": category}))
 
 
 def _redraw_rows(it, result, *, character, screen=None, restore=None):
@@ -528,7 +518,7 @@ def _ask(it, terms, *, danger=False, asked=None):
     if asked is not None:
         in_place = asked.in_place
     else:
-        in_place = (terms.get("page") is not None or terms.get("screen") is not None) and replies.on_private_screen(it)
+        in_place = any(terms.get(k) is not None for k in ("page", "screen", "listing")) and replies.on_private_screen(it)
     data = (terms.get("change") or {}).get("data")
     section = data.get("section") if isinstance(data, dict) else None
     return Ask("sheet", terms, danger=danger, in_place=in_place, what=f"{terms['do']}:{section or ''}")
@@ -547,21 +537,32 @@ def _delete_terms(tx, character, actor):
     return Need(("delete",), prompt, {"name": name})
 
 
-def _delete(call):
+def _delete(call, *, it):
+    if launch.current().delete_sheet:
+        return contracts.delete_sheet(call)
+    if launch.current().sheet_entries:
+        from engine.discord import sheet_list
+        lang = get_language(call.tx, call.actor, getattr(it, "locale", None))
+        if not sheet_list.allows_delete(call.tx, _viewing(call.tx, it, None, lang), call.character):
+            return Outcome("refused", why="unavailable")
     if call.confirmed is None:
         return Outcome("needs", need=_delete_terms(call.tx, call.character, call.actor))
     return contracts.forget_sheet(call)
 
 
-async def delete(it, character, *, confirm=None, index=None, asked=None):
+async def delete(it, character, *, confirm=None, index=None, asked=None, listing=None):
     """Only a confirmed request can reach the cleanup contract."""
-    def terms(context):
-        return Expect(), _delete_terms(context.tx, character, context.request.actor)
+    write = partial(_delete, it=it)
 
-    return await perform(it, Action("delete", character), _delete, confirm=confirm, preview=terms,
+    def terms(context):
+        return actions.preview_input(context, write, Expect())
+
+    data = {"do": "delete", "character": character, "page": index}
+    if listing is not None:
+        data["listing"] = listing
+    return await perform(it, Action("delete", character), write, confirm=confirm, preview=terms,
                          redraw=partial(redraw, removed=True),
-                         ask=_ask(it, {"do": "delete", "character": character, "page": index}, danger=True,
-                                  asked=asked))
+                         ask=_ask(it, data, danger=True, asked=asked))
 
 
 def _expect(character, revision):

@@ -160,6 +160,7 @@ class Entry:
     category: str = ""
     words: str = ""
     disabled: str = ""
+    mark: str = ""  # shown before the name in both the menu and the list
 
 
 @dataclass(frozen=True)
@@ -194,6 +195,12 @@ class Card:
 
 
 @dataclass(frozen=True)
+class SheetEntry(Entry):
+    """A sheet on the viewer's list. Its key is its decimal number. Without a card it opens directly."""
+    card: Card | None = None
+
+
+@dataclass(frozen=True)
 class Tab:
     """A page named by a button of its own: the page's key in Page.pages, its label and an optional emoji."""
     key: str
@@ -221,6 +228,7 @@ class Page:
     tone: str = ""
     image: str = ""  # a picture's link, shown beside the card's text
     more: tuple[str, ...] = ()
+    collection_actions: bool = True  # offer Delete and the list here as well as on the list itself
 
 
 # What a viewer may do with a sheet (engine/table/audience.py::sheet_access): its owner edits it; a GM of the
@@ -451,6 +459,19 @@ def forget_sheet(call: Call | SheetWrite) -> Outcome:
 def sheet_view(tx: Reader, character: int, page: str, viewer: Viewer, place: Place) -> Page:
     """Render one page with its navigation choices."""
     return _read("sheet_view", tx, character, page, viewer, place)
+
+
+def sheet_entries(tx: Reader, viewer: Viewing) -> Picks:
+    """The owner's sheets and their cards, in the order and language for this channel."""
+    return _read("sheet_entries", tx, viewer)
+
+
+def delete_sheet(call: Call) -> Outcome:
+    """A game with its own deletion rules asks first and runs its service only on confirmation."""
+    result = _function("delete_sheet")(call)
+    if call.confirmed is None and result.status not in ("needs", "refused"):
+        raise ValueError("Deletion requires confirmation")
+    return result
 
 
 def restore_screen(tx: Reader, key: str, hint: str, viewer: Viewer, place: Place) -> Screen | None:

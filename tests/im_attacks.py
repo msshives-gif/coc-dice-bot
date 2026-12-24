@@ -118,7 +118,10 @@ async def melee_struck_back(bot):
     assert kit.pool(birch)[1] == 2 and "9 Damage at Lantern" in text(result), text(result)
     stale = await click(bot, apply_birch, user=B)
     assert criticals(birch) == 0, stale.response.calls  # bound to the tests as shown: redrawn, not applied
-    applied = await click(bot, key(result.data, "Apply"), user=B)
+    apply_birch = key(result.data, "Apply")
+    applied = await click(bot, apply_birch, user=B)
+    second = reply(await click(bot, apply_birch, user=B))
+    assert second["body"] == "That part of the result is already applied or declined."
     assert (wounds(birch), criticals(birch)) == (0, 1) and "Applied to Birch." in text(result), text(result)
     assert kit.ADD not in names(post.data) and kit.ADD not in names(result.data)  # no more Fate once applied
     again = await click(bot, key(result.data, "Apply the blow back"), user=A)
@@ -321,7 +324,11 @@ async def burned_promise(bot):
     post = kit.post(await attack(bot, hazel, brolly, birch, 8, 5, 1, 1, 1, 1))
     form = reply(await click(bot, key(post.data, kit.BURN)))
     decision = reply(await submit(bot, form, "31"))
-    await click(bot, key(decision, "Confirm"))
+    confirm = key(decision, "Confirm")
+    await click(bot, confirm)
+    late = await click(bot, confirm)
+    saved = reply(late)
+    assert saved.get("embed") and not names(saved) and not late.sent
     assert kit.pool(hazel)[:2] == (2, 2), kit.pool(hazel)
     result = kit.post(await answer(bot, post, "Oppose: Brolly", 1, 2))
     assert "The attack wins by 1 SL." in text(result) and "Damage 8" in text(result), text(result)

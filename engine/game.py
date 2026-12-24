@@ -47,7 +47,7 @@ OPERATIONS = {
     "picker": ("pick_list", "pick_card"),
     "sheet_storage": ("sheet_storage",),
     "announced_changes": ("announced_changes",),
-    "sheet_list": _SHEET_PRESS,
+    "sheet_list": _SHEET_READ,
     "sheet_view": _SHEET_READ,
     "sheet_edit": _SHEET_PRESS,
     "roll_post": _ROLL_PRESS,
@@ -93,7 +93,7 @@ PICKERS = FAMILIES["pick_screens"]
 # The runner consults event_scope and touches only when a game supplies them; answer_with answers a contest with a
 # kind of answer the game offered (an "answer:<kind>" offer).
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope", "touches",
-              "answer_with")
+              "answer_with", "sheet_entries", "delete_sheet")
 
 
 def is_engine_schema(folder: str) -> bool:
@@ -135,6 +135,7 @@ class Commands:
     after_ready: tuple[str, ...] = ()  # async callbacks taking the bot
     posted: str | None = None  # (view, message) after sending controls
     has_open_question: str | None = None  # (view) -> preserve its buttons
+    edit_from_list: str | None = None  # async (interaction, character) for a separate editor
     quick_answer: bool = False  # Subject and optional value only, using default options.
     # () -> engine/discord/decisions.py::Kind for each kind of stored decision the game moved onto the shared
     # decision post (its screen opt-in is "decisions")
@@ -217,6 +218,8 @@ class Game:
     finish_sheet: str | None = None
     copy_sheet: str | None = None
     forget_sheet: str | None = None
+    sheet_entries: str | None = None
+    delete_sheet: str | None = None
     sheet_view: str | None = None
     restore_screen: str | None = None
     name_of: str | None = None
@@ -267,6 +270,7 @@ class Game:
             ("load_content", self.load_content),
             ("help", self.help), *(("reports." + name, getattr(self.reports, name, None))
                                    for name in ("last", "save", "snapshot")),
+            ("commands.edit_from_list", commands.edit_from_list),
             ("commands.groups", commands.groups),
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),
             ("commands.after_ready", commands.after_ready), ("commands.decisions", commands.decisions),

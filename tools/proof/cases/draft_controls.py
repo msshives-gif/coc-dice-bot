@@ -12,9 +12,9 @@ async def collection(g):
         await g.cmd("character copy", "Ada", f"Reserve {n}")
     page = await g.press(await g.cmd("character list"), "~Next")
     page = await g.press(page, "~Previous")
-    await g.option(page, "select", 3)
+    await g.press(await g.option(page, 0, 3), "~Edit")
     await g.cmd("character archive", "Reserve 3")
-    for key in ("cancel", "confirm"):
+    for key in (1, 0):
         await g.press(await g.cmd("character delete", "Reserve 3"), key)
 
 

@@ -32,7 +32,7 @@ from cocbot.ui import sheet_rest_text as txt
 from cocbot.ui.creation_text import creation_notes_text, occupation_title
 from cocbot.ui.experience_text import sheet_fields
 from cocbot.ui.keeper_text import campaign_sheet_note, sheet_conditions, skill_cap_msg
-from cocbot.ui.sheet_text import build_sheet_text
+from cocbot.ui.sheet_text import build_sheet_text, selection_summary, status_badge
 from engine.table import contracts
 from engine.text.i18n import DEFAULT_LANG, Msg, decode_msgs, label, localized_names, render
 
@@ -137,7 +137,8 @@ def _first(inv: Investigator, names: Dict[str, str], active_here: bool, lang: st
 def _page(conn, inv: Investigator, title, lines, fields, footer, lang, *, tone, more) -> contracts.Page:
     rest = sheet_values.load(conn, inv.id)
     return contracts.Page(title, tuple((name, value or EMPTY) for name, value in fields), tuple(lines), footer,
-                          PAGES, tabs=tabs(lang), tone=tone, image=rest.portrait_url or "", more=_more(lang, more))
+                          PAGES, tabs=tabs(lang), tone=tone, image=rest.portrait_url or "", more=_more(lang, more),
+                          collection_actions=False)
 
 
 def _with_main_parts(conn, inv: Investigator, fields: List, lang: str) -> List:
@@ -241,8 +242,43 @@ def sheet_view(tx, character, page, viewer, place) -> contracts.Page:
     return story_page(tx, inv, page, lang)
 
 
+def sheet_entries(tx, viewer):
+    """This channel's active investigator, the other selections and this player's live and archived sheets."""
+    owner, guild, lang = viewer.user, viewer.guild, viewer.lang
+    svc = InvestigatorService(tx)
+    playing = CampaignService(tx).context(owner, viewer.channel)
+    active = playing.investigator if playing else svc.active(owner, guild)
+    sel = svc.selections(owner, guild)
+    summary = selection_summary(sel.get("server"), sel.get("default"), in_guild=guild is not None,
+                                lang=lang, campaign_lang=lang if playing else None)
+    if playing:
+        here = render("sheet_check_campaign", lang, name=active.name, campaign=playing.campaign.name)
+        summary = "\n".join(filter(None, (here, summary)))
+    entries = []
+    actions = (("view", render("sheets_view", lang)), ("edit", render("sheets_edit", lang)),
+               ("delete", render("sheets_delete", lang)))
+    for inv in svc.list(owner, include_archived=True):
+        line = [render("list_number", lang, id=inv.id), status_badge(inv, lang)]
+        if inv.occupation_id or inv.occupation:
+            line.append(occupation_title(tx, inv, lang) if inv.occupation_id else inv.occupation)
+        archived = inv.is_archived
+        hint = render("screen_restore", lang, id=inv.id) if archived else render("delete_live", lang)
+        card = contracts.Card((hint,), actions, greyed=("edit",) if archived else ("delete",),
+                              danger=("delete",) if archived else ())
+        entries.append(contracts.SheetEntry(str(inv.id), inv.name, " · ".join(line),
+                                            "archived" if archived else "live",
+                                            mark="⭐" if active and inv.id == active.id else "", card=card))
+    live = sum(e.category == "live" for e in entries)
+    categories = (("live", render("list_live", lang, n=live)),
+                  ("archived", render("list_archived", lang, n=len(entries) - live)))
+    return contracts.Picks(tuple(entries), categories, render("sheets_list", lang),
+                           summary + "\n" + render("list_note", lang))
+
+
 def restore_screen(tx, key, hint, viewer, place):
     """A page's control after a restart opens the page it names; the sheet's other screens are the game's own."""
+    if key == "list":
+        return contracts.Screen(key, {})
     if key == "page" and hint.isdecimal() and int(hint) < len(PAGES):
         return contracts.Screen(key, {"index": int(hint)})
     return None

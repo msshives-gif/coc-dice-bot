@@ -401,7 +401,7 @@ class KeeperDiscordTests(unittest.TestCase):
         why = ("`/check` here uses **Ada**: in **Masks**'s channels you roll the investigator you joined with, and "
                "`/character select` or `unselect` does not change that.")
         self.call(self.characters, "select", it(ALICE, LOUNGE), "Zoe")
-        listed = self.call(self.characters, "list", it(ALICE), False)[2]["embed"].description
+        listed = self.text_of(self.call(self.characters, "list", it(ALICE), False))
         self.assertIn(why, listed)
         self.assertIn("Outside campaign channels in this server, your rolls use **Zoe**, your choice for this server: "
                       "change it with `/character select`.", listed)
@@ -412,12 +412,12 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn(why, chosen)
         self.assertIn(why, self.text_of(self.call(self.characters, "unselect", it(ALICE))))
         # unselect cleared the server choice; the default names Ada, the campaign hero: still shown, with its scope
-        listed = self.call(self.characters, "list", it(ALICE), False)[2]["embed"].description
+        listed = self.text_of(self.call(self.characters, "list", it(ALICE), False))
         self.assertIn("Outside campaign channels, your rolls use **Ada**, your default", listed)
         with self.conn() as conn:
             set_language(conn, ALICE, "zh")
             conn.commit()
-        listed = self.call(self.characters, "list", it(ALICE, LOUNGE), False)[2]["embed"].description
+        listed = self.text_of(self.call(self.characters, "list", it(ALICE, LOUNGE), False))
         self.assertIn("**此处使用：** Ada — 你的默认调查员", listed)
         self.assertNotIn("Active here", listed)
 
@@ -523,6 +523,22 @@ class KeeperDiscordTests(unittest.TestCase):
         press.data = {"component_type": 2, "custom_id": custom}
         self.assertTrue(self.arun(sheet_ids.answer(self.bot, press, custom.split(":"))))
         return press
+
+    def test_an_older_list_never_shows_the_original_players_sheets_to_a_stranger(self):
+        custom = f"screen:list:{TABLE}:0:archived:abc"
+        message = self.message(True, (custom, "Next"))
+        message.interaction_metadata = SimpleNamespace(user=user(ALICE))
+        method, args, options = self.old(BOB, custom, message).response.calls[0]
+        self.assertEqual((method, options["ephemeral"]), ("send_message", True))
+        self.assertIn("Only the person", args[0])
+        self.assertNotIn("Ada", args[0])
+        # Older posts may have no author metadata. Open only the presser's own private list.
+        del message.interaction_metadata
+        method, args, options = self.old(BOB, custom, message).response.calls[0]
+        self.assertEqual((method, options["ephemeral"]), ("send_message", True))
+        self.assertIn("Your investigators", args[0])
+        self.assertTrue(args[0].startswith("Screen reopened. Your choice wasn’t applied. Choose again."))
+        self.assertNotIn("Ada", args[0])
 
     def test_keeper_sheet_is_read_only_and_who_sees_it_is_asked_at_every_press(self):
         cid = self.setup_campaign()

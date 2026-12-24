@@ -278,9 +278,11 @@ class Actions(screens.Screens):
             action["interrupt"] = True
         return await self.perform(who, action, feed)
 
-    async def click(self, button, key, who, value=None, feed=()):
+    async def click(self, button, key, who, value=None, feed=(), *, elapsed=0):
         view, msg, item = button
         action = dict(press=self.address(view, msg, item))
+        if elapsed:
+            action["elapsed"] = elapsed
         if value is not None:
             action["choose"] = screens.choices(item, value)
         return await self.perform(who, self.reader.ids.text(action), feed)
@@ -434,8 +436,9 @@ class Actions(screens.Screens):
                             for e in map(dict, action["fields"])], normalize)
                     if msg:
                         msg.created_at = self.bot.started_at + dt.timedelta(seconds=-1 if action["old"] else 1)
+                    supplied = None
                     if msg is not None and action.get("components"):
-                        msg.components = [discord.ActionRow(row) for row in msg.view.to_components()] if (
+                        supplied = msg.components = [discord.ActionRow(row) for row in msg.view.to_components()] if (
                             msg.view is not None) else []
                     try:
                         if r.wire:
@@ -444,7 +447,8 @@ class Actions(screens.Screens):
                         elif r.dead_buttons.answered(self.bot, i) is False:
                             await r.dead_buttons.reply(self.bot, i)
                     finally:
-                        if msg is not None and action.get("components"):
+                        # An edit may have installed the next question's own controls during dispatch.
+                        if supplied is not None and msg.components is supplied:
                             del msg.components
                     return
                 self.typed(i, mode)
@@ -460,6 +464,10 @@ class Actions(screens.Screens):
                     await r.as_discord(view.on_submit if mode == "submit" else item.callback, i)
 
         async def dispatch(i):
+            # The replay clock normally advances one second per step. Keep an explicit wait across restarts.
+            self.elapsed = getattr(self, "elapsed", 0) + action.get("elapsed", 0)
+            if self.elapsed:
+                r.instant += r.dt.timedelta(seconds=self.elapsed)
             if action.get("redeliver"):
                 i.id = self.delivered
             self.delivered = i.id

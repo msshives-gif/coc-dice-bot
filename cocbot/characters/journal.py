@@ -5,7 +5,30 @@ from cocbot.db import repo_investigators as repo
 from engine.storage import requests
 from engine.table import actions
 from engine.table.contracts import EventScope
-from engine.table.records import Action, Outcome, Request
+from engine.table.records import Action, Need, Outcome, Request, Say
+from engine.text.i18n import Msg
+from engine.text.post_text import escape_markdown
+
+
+def delete_sheet(call):
+    """Recheck the investigator at confirmation, then use the same service and cleanup as the editor."""
+    svc = InvestigatorService(call.tx)
+    inv = svc.get(call.actor, call.character)
+    if not inv.is_archived:
+        return Outcome("refused", why=Msg("delete_live"))
+    if call.confirmed is None:
+        prompt = Msg("delete_confirm", name=escape_markdown(inv.name), id=inv.id)
+        return Outcome("needs", need=Need(("delete",), prompt, {"name": inv.name, "rev": inv.rev}))
+    svc.delete(call.actor, inv.id, expect_rev=inv.rev)
+    return Outcome("done", say=(Say(Msg("delete_done"), "private"),))
+
+
+def tell(tx, result, viewer, place):
+    """Only the private deletion result uses the shared sheet writer."""
+    if not isinstance(result, Outcome) or result.status != "done" or place != "private":
+        return ()
+    return tuple(line.text for line in result.say if line.audience == place
+                 and isinstance(line.text, Msg) and line.text.code == "delete_done")
 
 
 def event_scope(tx, request):

@@ -168,6 +168,7 @@ WHAT: dict[str, str] = {
     "kp": "Keeper Console: roster, buttons, roles (`kp_role_*`)",
     "ks": "Keeper's concealed checks (`ks_history` is stored)",
     "lk": "standard 7e Luck recovery",
+    "list": "investigator list filters, numbers and creation status",
     "lp2": "sheet PDF: blank fields, starting Luck",
     "luck": "spending Luck on a roll",
     "lvl": "success level names (`lvl_<SuccessLevel name>`)",

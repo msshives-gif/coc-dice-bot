@@ -217,7 +217,7 @@ class StaleScreensServiceTests(Fixtures, unittest.TestCase):
 
 try:
     from tests import test_specializations as spec_tests
-    from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, set_input
+    from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, on_private_button, set_input
     OWNER = spec_tests.ALICE                           # the screens' player (a Discord user id)
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False
@@ -632,18 +632,26 @@ class ScreenTests(spec_tests.ScreenTests):
         """archive Ada, open the deletion, elsewhere restore, rename her Grace and archive
         her again; the stale press is refused and the confirmation drawn again names Grace, with the warning."""
         a = self.fixture("archived")
-        it = fake_interaction(OWNER)
-        self.arun(self.cog.delete.callback(self.cog, it, str(a)))
-        confirm = it.response.calls[0][2]["view"]
+        def press(request, confirm=None):
+            it = fake_interaction(OWNER)
+            it.client, it.channel_id, it.id = self.bot, 444, request
+            if confirm:
+                on_private_button(it, confirm.children[0])
+            self.arun(confirm.children[0].callback(it) if confirm else self.cog.delete.callback(self.cog, it, str(a)))
+            kind, args, kwargs = it.response.calls[0]
+            self.assertEqual(kind, "edit_message" if confirm else "send_message")
+            return kwargs["content"] if confirm else args[0], kwargs.get("view")
+
+        _, confirm = press(121)
         svc = self.svc()
         svc.restore(OWNER, a)
         svc.update_bio(OWNER, a, name="Grace")
         svc.archive(OWNER, a)
-        kw = self.stale_save(confirm.confirm.callback)
-        self.assertIn("Grace", kw["embed"].title)
-        self.assertIn("Permanently delete **Grace** and all their skills? This cannot be undone.",
-                      kw["embed"].description)
-        self.click(kw["view"].confirm.callback)                               # the next press deletes Grace
+        warning, revised = press(122, confirm)
+        self.assertIn(f"**Grace** (investigator #{a})", warning)
+        self.assertIn("cannot be undone", warning)
+        self.assertIsNotNone(self.rev(a))
+        press(123, revised)
         self.assertIsNone(self.rev(a))
 
     # --- /character skill clears; its number refusals name the skill in the viewer's language --------

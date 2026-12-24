@@ -140,7 +140,32 @@ def settled(status, reason, lang):
 
 
 async def closed(it, outcome, lang):
-    return await replies.private(it, settled(outcome.status, outcome.why, lang))
+    why = outcome.ended if isinstance(outcome, prompts.Asked) else outcome.why
+    return await deliver(it, settled(outcome.status, why, lang), late=True)
+
+
+def already_dismissed(it, button, result):
+    """A refusal can race a sweep or another press. Only the winner can put the screen back."""
+    if result.why not in ("expired", "unavailable"):
+        return False
+    return not prompts.retire(it.client.db_path, button, str(it.user.id), reason=result.why)
+
+
+async def report_end(it, button, *, fallback=None):
+    """A stale question has no receipt. Its original reason survives even if its buttons are gone."""
+    path = it.client.db_path
+    lang = replies.language(path, it)
+    try:
+        asked = prompts.recall(path, button)
+    except prompts.Unreadable:
+        await replies.private(it, render("control_newer", lang))
+    else:
+        if asked and asked.status != "open":
+            await closed(it, asked, lang)
+        elif fallback is not None:
+            await closed(it, fallback, lang)
+        else:
+            await replies.refuse(it, "gone", path)
 
 
 def _screen_pair(it):
@@ -148,9 +173,12 @@ def _screen_pair(it):
     return lambda other: code.startswith(("c:", "x:")) and other in ("c" + code[1:], "x" + code[1:])
 
 
-async def deliver(it, text, view=None, *, mine=None, host=None, standalone=True, cancelled=None, **fields):
+async def deliver(it, text, view=None, *, late=False, mine=None, host=None, standalone=True, cancelled=None,
+                  **fields):
     """A committed answer or replacement. Only a private standalone prompt can be replaced.
     An edit of a host carries controls only. No delivery failure can undo or suppress publication."""
+    if late:  # The message may already hold the next question. Never send a second set of controls.
+        return await _send(it, text, None, fields)
     message = getattr(it, "message", None)
     mine = mine or _screen_pair(it)
 
@@ -186,6 +214,10 @@ async def deliver(it, text, view=None, *, mine=None, host=None, standalone=True,
             delivery.not_an_answer(it)
         except Exception:
             log.warning("Could not disable settled controls for request %s", it.id, exc_info=True)
+    return await _send(it, text, view, fields)
+
+
+async def _send(it, text, view, fields):
     fields = {k: v for k, v in fields.items() if v is not None}
     sent = await _private(it, text, view, fields)
     if sent is None:

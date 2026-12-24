@@ -16,7 +16,7 @@ for package in ("apps", "cocbot"):
 
 import discord
 from helpers import fixed_database_path
-from fakes import all_rows, fake_interaction, fake_thread, set_input
+from fakes import all_rows, fake_interaction, fake_thread, on_private_button, set_input
 from engine.game import Commands, Game, Schema, Texts
 from engine.launch import choose
 
@@ -33,7 +33,7 @@ root = Path(sys.argv[1])
 """, encoding="utf8")
 entries = {"tucked": ("Tucked",), "sheets_value": ("Thread",),
            "choose_thread": ("Pick one thread.",), "no_trim": ("No trim.",),
-           "tuck_flat": ("Already flat.",)}
+           "tuck_flat": ("Already flat.",), "keep_spool": ("Keep this spool.",)}
 game = Game(
     key="pleats", title="Pleatworks", env_prefix="PLEAT_", env_file=str(root / "settings"),
     data_dir=str(root), db_default=str(root / "shelf.db"), first_migration="001_pleats.sql",
@@ -439,6 +439,9 @@ def interaction(bot, user=USER, channel=CHANNEL, request=None):
 
 def answer(it):
     (method, args, options), = it.response.calls
+    if method == "edit_message":
+        assert it.message.flags.ephemeral
+        return options["content"], options.get("view")
     if method == "send_modal":
         return args[0]
     if method == "send_message" and not options.get("ephemeral") and it.followup.calls:
@@ -458,6 +461,8 @@ def button(view, label):
 
 async def press(bot, view, label, **kwargs):
     it = interaction(bot, **kwargs)
+    if label == "Confirm":
+        on_private_button(it, button(view, label))
     if await view.interaction_check(it):
         await button(view, label).callback(it)
     return answer(it)
@@ -487,8 +492,10 @@ async def reject_old(bot, users, channel, buttons, form):
         assert all_rows(conn) == before
 
 
-async def stale(bot, custom, *, modal=False, **kwargs):
+async def stale(bot, custom, *, modal=False, source=None, **kwargs):
     it = interaction(bot, **kwargs)
+    if source:
+        on_private_button(it, button(source, "Confirm"))
     it.type = discord.InteractionType.modal_submit if modal else discord.InteractionType.component
     it.data = {"custom_id": stamped(custom), "component_type": 2}
     bot.dispatch("interaction", it)
@@ -749,11 +756,11 @@ async def decision_orders(bot, log):
     assert answer(cancel) == ("I couldn’t remove the buttons. Ignore the old Confirm button.\nCancelled.", None)
     cancelled = saved()     # the Cancel is kept, as a receipt, though its prompt could not be closed
     assert cancelled[0] == snapshot[0] and cancelled[1] == sorted([*snapshot[1], (str(cancel.id),)])
-    retry = interaction(bot, request=cancel.id)     # the same press delivered again: it cancels, and retries the edit
+    retry = interaction(bot, request=cancel.id)     # the same press delivered again, after settlement
     retry.message = cancel.message
-    retry.response.edit_message = AsyncMock(side_effect=[TimeoutError(), True])
     await button(lost, "Cancel").callback(retry)
-    assert retry.response.edit_message.await_count == 2 and not retry.response.calls
+    assert retry.response.calls[0][0] == "send_message"
+    assert answer(retry) == ("This was already cancelled.", None)
     assert (await press(bot, lost, "Cancel"))[0] == "This was already cancelled."   # another press: said so
     assert (await press(bot, lost, "Confirm"))[0] == "This was already cancelled." and saved() == cancelled
 
@@ -1131,7 +1138,7 @@ async def check():
     bot = await boot()
     # A game with confirm and the sheet's screens alone answers its sheet's questions after a restart.
     delete_id = button(decision, "Confirm").custom_id
-    await stale(bot, delete_id)
+    await stale(bot, delete_id, source=decision)
     assert query("SELECT character_id FROM characters") == [(2,)]
     assert all(history) and history == [query(f"SELECT {column}, character_id FROM {table}")
                                        for column, table in (("test_id", "tests"), ("event_id", "events"))]
@@ -1168,6 +1175,7 @@ async def check():
     await greyed(bot, 2)
     await hosted(bot, 2)
     await carded(bot, 2)
+    await listed(bot, 2)
     await declared(bot, 2)
     await read_only(bot, 2)
     await delivery_errors(bot, log)
@@ -1494,6 +1502,64 @@ def selected(candidate):
     """Select another declaration, for the engine and the router alike."""
     from engine import launch
     return patch.object(launch, "_game", candidate), patch.object(recovery, "GAME", candidate)
+
+
+def spools(tx, viewer):
+    items = tuple(c.SheetEntry(str(n), name, category="used", mark="✓",
+                               card=c.Card((), (("view", "Inspect"), ("delete", "Discard")),
+                                           greyed=() if faults.get("discard") else ("delete",), danger=("delete",)))
+                  for n, name in tx.execute("SELECT character_id, name FROM characters WHERE owner=?", (viewer.user,)))
+    if faults.get("mixed"):
+        items += (c.SheetEntry("999999", "Other player's sheet"),)
+    return c.Picks(items, (("new", "New"), ("used", "Used")))
+
+
+async def listed(bot, number):
+    first, second = selected(replace(game, sheet_entries="__main__:spools"))
+    with first, second:
+        _, view = sheets._draw(interaction(bot), key="list")
+        pick = f"e:{number}"
+        assert any(o.label.startswith("✓ ") for o in choice(view, pick).options)
+        _, empty = await chosen(bot, view, "c:new")
+        assert all(o.value != pick for item in empty.children for o in getattr(item, "options", ()))
+        _, used = await chosen(bot, empty, "c:used")
+        custom = bare(choice(used, pick).custom_id)
+        _, detail = await restored_pick(bot, custom, pick)
+        assert not button(detail, "Inspect").disabled
+        discard = button(detail, "Discard")
+        assert discard.disabled and discard.style == discord.ButtonStyle.danger
+        # Enabling it elsewhere cannot turn the greyed control on this card into an action.
+        with patch.dict(faults, discard=True):
+            text, question = await press(bot, detail, "Discard")
+        assert text and question is None, "greyed Discard opened a question"
+        with patch.dict(faults, mixed=True), raises(ValueError, "own sheets"):
+            sheets._draw(interaction(bot), key="list")
+        # The entry stops offering deletion between the question and Confirm.
+        with patch.dict(faults, discard=True):
+            _, active = sheets._draw(interaction(bot), key="list", listing={"entry": str(number)})
+            _, question = await press(bot, active, "Discard")
+        text, _ = await press(bot, question, "Confirm")
+        assert "no longer available" in text
+        text, reopened = await restored_pick(bot, discard.custom_id)
+        assert text.startswith("Screen reopened. Your choice wasn’t applied. Choose again.")
+        assert button(reopened, "Discard").disabled
+        _, back = await press(bot, detail, "Back to the list")
+        assert next(o for o in choice(back, "c:used").options if o.default).value == "c:used"
+        _, other = sheets._draw(interaction(bot, user=GM), key="list")
+        assert all(o.value != pick for item in other.children for o in getattr(item, "options", ()))
+
+    custom = replace(game, operations=("sheet_list", "sheet_view", "confirm", "picker"),
+                     sheet_entries="__main__:spools", forget_sheet=None, delete_sheet="__main__:discard_sheet")
+    custom.resolve_startup()
+    first, second = selected(custom)
+    with first, second, patch.dict(faults, discard=True):
+        _, detail = sheets._draw(interaction(bot), key="list", listing={"entry": str(number)})
+        assert not button(detail, "Discard").disabled
+        assert (await press(bot, detail, "Discard"))[0] == "Keep this spool."
+
+
+def discard_sheet(call):
+    return Outcome("refused", why=Msg("keep_spool"))
 
 
 async def declared(bot, number):

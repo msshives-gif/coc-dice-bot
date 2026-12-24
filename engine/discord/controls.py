@@ -23,6 +23,21 @@ def stamped(custom: str) -> str:
     return active.stamp + value
 
 
+def on_message(it, button=None):
+    """Whether the control pressed is one of the message's own buttons. A recovered press carries only an ID, which
+    names a sheet and a person but could have come from anywhere."""
+    custom = (getattr(it, "data", None) or {}).get("custom_id")
+    if not isinstance(custom, str) or (button is not None and bare(custom) != button):
+        return False
+    try:
+        expected = stamped(custom)
+    except ValueError:
+        return False
+    rows = getattr(getattr(it, "message", None), "components", None)
+    return rows is not None and any(
+        getattr(item, "custom_id", None) == expected for row in rows for item in getattr(row, "children", ()))
+
+
 def prepare(view, *, form=False):
     """Change the actual dispatch keys before discord.py serializes and registers them."""
     if form:

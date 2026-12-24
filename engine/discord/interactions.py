@@ -8,7 +8,7 @@ from functools import partial
 import discord
 
 from engine.config import GAME
-from engine.discord import confirm as confirmation, delivery, replies
+from engine.discord import confirm as confirmation, controls, delivery, replies
 from engine.storage.connection import get_conn
 from engine.table import actions, contracts, prompts
 from engine.table.confirmation import Button
@@ -181,7 +181,7 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
                 raise RuntimeError("No private response")
             return
         if confirm:
-            return await confirmation.deliver(it, body, view)
+            return await confirmation.deliver(it, body, view, late=result.status == "replayed")
         if await _answer(it, body, view, replace_prompt=here, log_failure=False) is None:
             raise RuntimeError("No private response")
     except Exception:
@@ -225,11 +225,25 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
     if confirm is not None and not await confirmation.prompt_answers(it, confirm):
         return None
     path = it.client.db_path
+    if confirm and ask and ask.danger and not controls.on_message(it, confirm.encode()):
+        # A late delivery may already see the next screen. A receipt is safe to report, never to act on.
+        with get_conn(path) as tx:
+            saved = actions.answered(tx, confirm)
+        if saved:
+            await confirmation.closed(it, saved, replies.language(path, it))
+            return saved
+        await confirmation.report_end(it, confirm)
+        return None
     request = Request(str(it.id), str(it.user.id), str(it.channel_id), action, expect)
     result = actions.run(path, request, write, confirm=confirm, preview=preview)
     if result.status in ("done", "replayed"):
-        await present(it, result, action.character, public=public, confirm=confirm, redraw=redraw,
-                      announce=announce)
+        # A second answer may arrive after another question took the first one's place.
+        replay = confirm is not None and result.status == "replayed"
+        if replay and confirm.kind == "delete":
+            await confirmation.closed(it, result, replies.language(path, it))
+        else:
+            await present(it, result, action.character, public=public, confirm=confirm, redraw=redraw,
+                          announce=announce)
         return result
     lang = replies.language(path, it)
     if result.status == "cancelled":
@@ -239,6 +253,9 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
                          public=public, redraw=redraw, announce=announce, ask=ask)
         await ask_confirmation(it, result, lang, resume, ask=ask, confirm=confirm)
     else:  # "refused", the runner's only other status
+        if confirm and confirmation.already_dismissed(it, confirm, result):
+            await confirmation.report_end(it, confirm, fallback=result)
+            return result
         if confirm and preview is None:
             body = render("action_again", lang)
         else:
@@ -251,8 +268,6 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         elif confirm is not None and (screen := confirmation.back(it, ask)):
             # It replaced a screen: that screen comes back with the reason, so no one is left without one.
             body, view, fields = body + "\n" + screen[0], screen[1], screen[2]
-        if confirm is not None and result.why == "expired":
-            prompts.expire(path, confirm, request.actor)
         # A question that can no longer be confirmed says why in its own place, so no live Confirm is left behind.
         if confirm:
             await confirmation.deliver(it, body, view, **fields)

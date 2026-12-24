@@ -123,15 +123,6 @@ async def _newer(it):
 _UNSTORED = {"start_test": "roll", "answer": "roll", "answer_p": "roll"}
 
 
-async def _expired(it, asked, cancelling, lang):
-    """A question closed as past its deadline: said in its place, above the screen it replaced as that screen is
-    now. Nothing is acted on and nothing is written."""
-    text, view, fields = render("action_cancelled" if cancelling else "action_expired", lang), None, {}
-    if screen := confirm.back(it, confirm.Ask(asked.asker, asked.terms, in_place=asked.in_place)):
-        text, view, fields = text + "\n" + screen[0], screen[1], screen[2]
-    return await confirm.deliver(it, text, view, **fields)
-
-
 async def _decision(it, custom):
     """A Confirm or Cancel no live view took. An open stored question names the screen that asked it, and that screen
     answers it as its live button would; a settled or unstored one only shows its saved answer again. Cancel needs no
@@ -157,11 +148,11 @@ async def _decision(it, custom):
         with get_conn(path) as tx:
             saved = answered(tx, button)
         lang = replies.language(path, it)
-        if saved is None and asked is not None and asked.ended == "expired":
-            return await _expired(it, asked, cancelling, lang)
+        if saved is None and asked is not None:
+            return await confirm.closed(it, asked, lang)
         if saved is None:       # nothing to act on, and nothing to call cancelled: no receipt is written
             return await replies.private(it, render("action_gone" if cancelling else "action_again", lang))
-        if cancelling or saved.status == "cancelled":
+        if cancelling or saved.status in ("cancelled", "refused"):
             return await confirm.closed(it, saved, lang)
         if asked and not asked.asker:
             asked = None    # replay only, as for an older receipt with no restart presenter

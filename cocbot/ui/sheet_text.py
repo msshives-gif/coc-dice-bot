@@ -11,19 +11,15 @@ from typing import List, Mapping, Optional, Sequence, Tuple
 from cocbot.characters.models import STATUS_ARCHIVED, STATUS_DRAFT, Investigator
 from cocbot.mechanics.derived import CHARACTERISTICS
 from engine.text.i18n import render
-from engine.text.limits import DESCRIPTION, fit
 
 # "Ready" means the basic sheet is filled in (characteristics + Luck), not that
 # full CoC 7e creation (occupation, skill points, age) was checked.
-STATUS_BADGE = {STATUS_DRAFT: "📝 Draft", "ready": "✅ Basic sheet complete", STATUS_ARCHIVED: "🗄️ Archived"}
-
-
-def status_badge(inv: Investigator) -> str:
-    if inv.status == "ready" and inv.creation_validated:
-        return "✅ Created (occupation rules checked)"
-    if inv.status == STATUS_DRAFT and inv.occupation_id:
-        return "📝 Draft · creation in progress"
-    return STATUS_BADGE.get(inv.status, inv.status)
+def status_badge(inv: Investigator, lang: str = "en") -> str:
+    if inv.status == "ready":
+        return render("list_created" if inv.creation_validated else "list_ready", lang)
+    if inv.status == STATUS_DRAFT:
+        return render("list_progress" if inv.occupation_id else "list_draft", lang)
+    return render("list_stored", lang) if inv.status == STATUS_ARCHIVED else inv.status
 
 
 def _v(x: Optional[object]) -> str:
@@ -203,28 +199,6 @@ def _chunks(lines: Sequence[str], limit: int) -> List[str]:
     return out or [""]
 
 
-# Discord's embed limits (engine/text/limits.py): pages stay far below them.
-LIST_PAGE_SIZE = 10
-_OCCUPATION_MAX = 40
-
-
-@dataclass(frozen=True)
-class ListPage:
-    description: str
-    footer: str
-    page: int        # 0-based, clamped
-    pages: int
-
-
-def _list_line(inv: Investigator, active_id: Optional[int]) -> str:
-    star = "⭐ " if inv.id == active_id else ""
-    occ = ""
-    if inv.occupation:
-        o = inv.occupation
-        occ = " — " + fit(o, _OCCUPATION_MAX, separators=())
-    return f"{star}**{inv.name}**{occ}  `#{inv.id}` · {status_badge(inv)}"
-
-
 def selection_summary(server: Optional[Investigator], default: Optional[Investigator], in_guild: bool,
                       *, campaign_lang: Optional[str] = None, lang: str = "en") -> str:
     """Explain which investigator /check uses here and why.
@@ -254,27 +228,3 @@ def selection_summary(server: Optional[Investigator], default: Optional[Investig
     if default is not None:
         return render("sheet_summary_default", lang, name=default.name)
     return render("sheet_summary_none", lang)
-
-
-def build_list_page(
-    invs: Sequence[Investigator],
-    active_id: Optional[int],
-    page: int = 0,
-    summary: str = "",
-    page_size: int = LIST_PAGE_SIZE,
-) -> ListPage:
-    """One bounded page of the collection, always within Discord's embed limits."""
-    pages = max(1, -(-len(invs) // page_size))
-    page = min(max(0, page), pages - 1)
-    chunk = invs[page * page_size:(page + 1) * page_size]
-    body = "\n".join(_list_line(i, active_id) for i in chunk) if invs else \
-        "You have no investigators yet. Create one with `/character create`."
-    description = f"{summary}\n\n{body}" if summary else body
-    description = fit(description, DESCRIPTION)  # defensive; unreachable with page_size 10
-    footer = f"Page {page + 1}/{pages} · {len(invs)} investigator(s)" if invs else ""
-    return ListPage(description=description, footer=footer, page=page, pages=pages)
-
-
-def build_list_text(invs: Sequence[Investigator], active_id: Optional[int]) -> str:
-    """First page only (kept for callers that do not paginate)."""
-    return build_list_page(invs, active_id).description

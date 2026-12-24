@@ -12,7 +12,7 @@ from weakref import WeakValueDictionary
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, cards, interactions, replies
+from engine.discord import announcer, cards, confirm as confirmation, interactions, replies
 from engine.text import limits
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -318,14 +318,14 @@ class Posts:
         text = _private_text(notice or render("roll_footer", self.lang, id=number), data.pop("content"))
         return text, data.pop("view"), data
 
-    async def here(self, number, notice="", *, follow=False):
+    async def here(self, number, notice="", *, follow=False, late=False):
         """The private copy in place of the private message pressed (a question, or the copy it replaced), so one
         private message holds the roll; as a new one when that message cannot be edited."""
         screen = self.copy(number, notice, follow=follow)
         if screen is None:
             raise ValueError("Missing committed result")
         text, view, fields = screen
-        return await replies.in_place(self.it, text, view, **fields)
+        return await confirmation.deliver(self.it, text, view, late=late, **fields)
 
     async def publish(self, number, match, *, from_private):
         data = self.draw(number, public=True)
@@ -415,7 +415,7 @@ class Posts:
         if number is None:
             raise ValueError("Missing committed result")
         if outcome.status == "replayed":
-            if await (self.here(number) if confirm else self.private(number, saved=True)) is None:
+            if await (self.here(number, late=True) if confirm else self.private(number, saved=True)) is None:
                 raise RuntimeError("Private roll reply failed")
             return
         with get_conn(self.path) as tx:

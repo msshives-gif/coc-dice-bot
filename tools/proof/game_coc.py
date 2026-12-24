@@ -224,8 +224,21 @@ def _old_catalogue(custom):
     return controls.stamped(f"screen:catalogue:{channel}:{hero}::{suffix}")
 
 
+def _old_collection(custom, detail=""):
+    controls = importlib.import_module("engine.discord.controls")
+    _, _, channel, _, _, suffix = controls.bare(custom).split(":")
+    return controls.stamped(f"screen:list:{channel}:0:{detail}:{suffix}")
+
+
+def _old_delete(custom):
+    controls = importlib.import_module("engine.discord.controls")
+    button = importlib.import_module("engine.table.confirmation").Button.decode("c" + controls.bare(custom)[1:])
+    return controls.stamped(f"screen:delete:{button.channel}:{button.target}::abcd1234")
+
+
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
-LEGACY = {"catalogue": _old_catalogue}
+LEGACY = {"catalogue": _old_catalogue, "collection.live": _old_collection,
+          "collection.all": lambda custom: _old_collection(custom, "archived"), "collection.delete": _old_delete}
 
 
 class Mixin:

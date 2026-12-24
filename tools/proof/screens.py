@@ -259,6 +259,14 @@ def install(r, sites, ui):
 
         def record(self, kind, args, kw):
             self.options = kw
+            # Confirm checks the exact stamped button on the source message. Keep legacy posts as recorded.
+            def question(view):
+                return hasattr(view, "asks") or any("jd:" in (getattr(item, "custom_id", None) or "")
+                                                    for item in getattr(view, "children", ()))
+
+            if "view" in kw and (question(kw["view"]) or question(self.view)):
+                view = kw["view"]
+                self.components = [discord.ActionRow(row) for row in view.to_components()] if view else []
             if any(k in kw for k in ("file", "files", "attachments")):
                 self.attachments = list(files(kw, self.game.reader.ids))
             return super().record(kind, args, kw)

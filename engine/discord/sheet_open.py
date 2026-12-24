@@ -8,9 +8,9 @@ from functools import partial
 
 import discord
 
-from engine.discord import replies, sheets
+from engine.discord import replies, sheet_list, sheets
 from engine.discord.confirm import asks
-from engine.discord.controls import stamped
+from engine.discord.controls import on_message
 from engine.discord.interactions import perform, present
 from engine.discord.post_views import hold
 from engine.storage.connection import get_conn
@@ -31,18 +31,6 @@ def _where(it):
 def _public(it):
     """A press on a post in the channel, or on a message that cannot be told private."""
     return _where(it) != "private"
-
-
-def _on_message(it):
-    """Whether the control pressed is one of the message's own buttons. A recovered press carries only an ID, which
-    names a sheet and a person but could have come from anywhere."""
-    custom = (getattr(it, "data", None) or {}).get("custom_id")
-    if not custom:
-        return False
-    expected = stamped(custom)
-    rows = getattr(getattr(it, "message", None), "components", None)
-    return rows is not None and any(
-        getattr(item, "custom_id", None) == expected for row in rows for item in getattr(row, "children", ()))
 
 
 def _index_of(it, character, page, campaign=None, *, public=False):
@@ -71,7 +59,7 @@ async def turn(it, character, *, index=0, page="", campaign=None, pressed=None, 
         return sheets._draw(it, character, "page", position, restore=restored or None, campaign=campaign, public=public)
 
     where = _where(it)
-    if where == "private" or where == "public" and _on_message(it):
+    if where == "private" or where == "public" and on_message(it):
         text, view = draw(public=where == "public")
         if view is None:
             return await replies.private(it, text)
@@ -121,6 +109,8 @@ async def restore(it, custom):
     channel, character, user, index = map(int, match.groups()[1:5])
     window, row = (int(match[6]), int(match[7])) if match[6] else (0, 0)
     campaign = int(match[8]) if match[8] else None    # a GM's page or tab: the campaign it was opened for
+    if screen == "list" and not character and match[6]:
+        return await sheet_list.restore(it, channel, user, index, window, row)
     modal = it.type is discord.InteractionType.modal_submit
     kind = None if modal else it.data.get("component_type")
     values = it.data.get("values") if kind == 3 else None
@@ -192,7 +182,7 @@ async def _again(it, button, asked):
     if do == "finish":
         return await sheets.finish(it, character, confirm=button, index=page, asked=asked)
     if do == "delete":
-        return await sheets.delete(it, character, confirm=button, index=page, asked=asked)
+        return await sheets.delete(it, character, confirm=button, index=page, asked=asked, listing=terms.get("listing"))
     if do == "start":
         return await sheets.start(it, name, variant, limit=limit, data=data, confirm=button, asked=asked)
     if do == "copy":
@@ -202,6 +192,8 @@ async def _again(it, button, asked):
 
 def _back(it, terms):
     """The page or section a question replaced, as it is now."""
+    if terms.get("listing"):
+        return sheets._draw(it, key="list", listing=terms["listing"])
     if terms.get("screen"):
         return sheets._draw(it, terms["character"], "rows", place=sheets.Place(**terms["screen"]))
     return sheets._draw(it, terms["character"], "page", terms["page"])

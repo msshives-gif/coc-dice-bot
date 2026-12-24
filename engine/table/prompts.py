@@ -22,7 +22,7 @@ from engine.storage import questions
 from engine.storage.connection import PathLike, get_conn
 from engine.storage.one_tx import one_tx
 from engine.table.confirmation import Button
-from engine.table.receipts import answered, recorded
+from engine.table.receipts import answered
 from engine.table.records import Outcome
 
 
@@ -56,10 +56,10 @@ def _settled(tx, button: Button):
                       "AND kind='confirm'", (row[0],)).fetchone()
 
 
-def _expired(tx, button: Button):
-    # A question closed as past its deadline (by the sweep or a refused Confirm) has no receipt. Rare, so unindexed.
+def _stale(tx, button: Button):
+    # A question closed by the sweep or a refused Confirm has no receipt. Rare, so unindexed.
     return tx.execute(
-        "SELECT question_id, snapshot, status, answer FROM question_records WHERE status='stale' AND answer='expired' "
+        "SELECT question_id, snapshot, status, answer FROM question_records WHERE status='stale' "
         "AND kind='confirm' AND channel_id=? AND user_id=? AND json_extract(CASE WHEN json_valid(snapshot) THEN snapshot END, '$.button')=? "
         "ORDER BY question_id DESC LIMIT 1", (button.channel, button.actor, button.encode())).fetchone()
 
@@ -128,11 +128,11 @@ def _read(row, button):
 
 
 def recall(path: PathLike, button: Button) -> Asked | None:
-    """The stored question of exactly this button: open, settled and named by its receipt, or closed as past its
-    deadline. None for a button no question was stored for (drawn before questions were stored, or never issued).
+    """The stored question of exactly this button: open, settled and named by its receipt, or stale without
+    a receipt. None for a button no question was stored for (drawn before questions were stored, or never issued).
     Unreadable for a shape this version does not know."""
     with get_conn(path) as tx:
-        row = _open(tx, button) or _settled(tx, button) or _expired(tx, button)
+        row = _open(tx, button) or _settled(tx, button) or _stale(tx, button)
     return _read(row, button) if row else None
 
 
@@ -158,29 +158,24 @@ def replace(path: PathLike, button: Button, request: str, actor: str, *, clock=N
             replace_in(tx, button, request, actor, int((clock or time.time)()))
 
 
-def retire(path: PathLike, button: Button, actor: str) -> None:
-    """A question that can no longer be offered: closed, so it is not treated as open again."""
+def retire(path: PathLike, button: Button, actor: str, *, reason="withdrawn") -> bool:
+    """Only the press that closes an open question may replace it with the refusal."""
     with get_conn(path) as conn, one_tx(conn) as tx:
-        _close(tx, button, "stale", actor, "withdrawn")
-
-
-def expire(path: PathLike, button: Button, actor: str) -> None:
-    """A Confirm refused as past its deadline: its question is stale."""
-    with get_conn(path) as conn, one_tx(conn) as tx:
-        _close(tx, button, "stale", actor, "expired")
+        if button.screen is not None and not matches(tx, button):
+            return False
+        return _close(tx, button, "stale", actor, reason) is not None
 
 
 def cancel(path: PathLike, request: str, button: Button, *, clock=None) -> Outcome | None:
     """Record a Cancel under the lock. Returns what was already recorded for the prompt (its saved Confirm, an
-    earlier Cancel by another press, its replacement), or None when this press cancels it, a repeated delivery of it
-    included. The caller checks that the question was issued (a stored row or a receipt) before calling."""
+    earlier Cancel, its replacement), or None when this press cancels it."""
     with get_conn(path) as conn, one_tx(conn) as tx:
-        mine = recorded(tx, request)
-        if mine is not None and mine.status == "cancelled" and mine.why == "cancelled":
-            return None
         if saved := answered(tx, button):
             return saved
         question = _close(tx, button, "withdrawn", button.actor, "cancel")
+        if question is None:
+            row = _stale(tx, button)
+            return Outcome("refused", why=row[3] if row else "unavailable")
         tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES (?, ?, ?, ?)",
                    (request, json.dumps(dict(status="cancelled", by=button.actor, confirm_question=question)),
                     int((clock or time.time)()),

@@ -1,11 +1,13 @@
 """Sheet pages posted before the sheet moved onto the shared sheet: their tabs answer through it after a restart.
 
-Two old ID shapes (docs/code/restart.md, "Older sheet pages"):
+Old ID shapes (docs/code/restart.md, "Older sheet pages"):
+- ``screen:list:<channel>:0:<filter>:<random>`` and ``screen:delete:<channel>:<investigator>::<random>``
+  (docs/code/restart.md, "Sheet lists").
 - ``screen:view:<channel>:<investigator>:<page shown>:<random>``: the owner's sheet, private or posted in the channel;
   only the owner turned it.
 - ``screen:keeper_sheet:0:<investigator>:<campaign>:<random>``: a Keeper's or assistant's read-only view.
 
-Neither says which tab was pressed: the button's own label on the message does, in either language, when it is one
+Neither page ID says which tab was pressed: the button's own label on the message does, in either language, when it is one
 tab's and no other button reads the same; failing that, the presser is told privately how to reopen the sheet and
 the post is left as it is. The shared sheet then checks who may see the sheet, as for its own tabs: the owner's page
 only for its owner (anyone else, and a sheet that is gone, get the same answer), a Keeper's only on a private
@@ -14,14 +16,14 @@ old ID could address).
 """
 from __future__ import annotations
 
-from engine.discord import replies, sheet_open
+from engine.discord import replies, sheet_list, sheet_open, sheets
 from engine.table import audience
 from engine.discord.controls import stamped
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
 from apps.discord_bot.sheet.sheet_view import LABEL_MAX, TABS
 
-OLD = ("view", "keeper_sheet")
+OLD = ("view", "keeper_sheet", "list", "delete")
 
 
 def _pressed(interaction, raw: str):
@@ -66,6 +68,22 @@ async def answer(client, interaction, custom) -> bool:
         return True
     if here != "0" and here != str(getattr(interaction, "channel_id", None)):
         await replies.refuse(interaction, "wrong_channel", client.db_path)
+        return True
+    if screen == "delete":
+        # Cancel and Delete had the same address and neither carried a saved question.
+        await _say(interaction, client.db_path, "screen_delete")
+        return True
+    if screen == "list":
+        # These private menus had no owner or page in their ID. Never edit the source or trust its selected ID.
+        message = getattr(interaction, "message", None)
+        meta = getattr(message, "interaction_metadata", None) or getattr(message, "interaction", None)
+        actor = getattr(getattr(meta, "user", None), "id", interaction.user.id)
+        if await replies.admit(interaction, audience.ACTOR, audience.About(actor=actor, private=True)):
+            if iid or detail not in ("", "archived"):
+                await _say(interaction, client.db_path, "screen_list")
+            else:
+                state = {"category": "" if detail else "live"}
+                await sheet_list.reopen(interaction, *sheets._draw(interaction, key="list", listing=state))
         return True
     with get_conn(client.db_path) as conn:
         row = conn.execute("SELECT owner FROM characters WHERE character_id=?", (iid,)).fetchone()
