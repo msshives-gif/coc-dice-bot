@@ -452,13 +452,16 @@ class Actions(screens.Screens):
                     if msg:
                         msg.created_at = self.bot.started_at + dt.timedelta(seconds=-1 if action["old"] else 1)
                     supplied = None
+                    previous = getattr(msg, "components", None)
                     if msg is not None and action.get("components"):
                         supplied = msg.components = [discord.ActionRow(row) for row in msg.view.to_components()] if (
                             msg.view is not None) else []
                         if "legacy" in action:
                             for row in supplied:
                                 for child in row.children:
-                                    if getattr(child, "custom_id", None) == custom:
+                                    if action["legacy"] == "table" and "jd:" in (child.custom_id or ""):
+                                        child.custom_id = self.game.LEGACY["table"](child.custom_id, view)
+                                    elif getattr(child, "custom_id", None) == custom:
                                         child.custom_id = i.data["custom_id"]
                     try:
                         if r.wire:
@@ -469,15 +472,22 @@ class Actions(screens.Screens):
                     finally:
                         # An edit may have installed the next question's own controls during dispatch.
                         if supplied is not None and msg.components is supplied:
-                            del msg.components
+                            if previous is None:
+                                del msg.components
+                            else:
+                                msg.components = previous
                     return
                 self.typed(i, mode)
                 if mode == "press" and isinstance(item, discord.ui.Button) and "jd:" in item.custom_id:
                     i.type = discord.InteractionType.component
                     i.data = {"custom_id": item.custom_id, "component_type": item.type.value}
                 if mode == "submit":
-                    screens.fill(view, [dict(e, value=str(self.reader.ids.raw[e.pop("handle")])) if "handle" in e
-                                        else e for e in map(dict, action["fields"])], normalize)
+                    fields = [dict(e, value=str(self.reader.ids.raw[e.pop("handle")])) if "handle" in e
+                              else e for e in map(dict, action["fields"])]
+                    screens.fill(view, fields, normalize)
+                    if "jd:" in view.custom_id:
+                        i.type = discord.InteractionType.modal_submit
+                        i.data = dict(custom_id=view.custom_id, components=screens.submitted(view, fields, normalize))
                 elif "choose" in action:
                     item._values = screens.select(item, action["choose"], normalize)
                 if action.get("expire_group"):
@@ -495,6 +505,15 @@ class Actions(screens.Screens):
             if action.get("redeliver"):
                 i.id = self.delivered
             self.delivered = i.id
+            if refusal := action.get("refuse_once"):
+                target, method = (i.followup, "send") if refusal == "followup" else (i.response, "send_message")
+                first = getattr(target, method)
+
+                async def refuse_once(*args, **kwargs):
+                    setattr(target, method, first)
+                    raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Post refused")
+
+                setattr(target, method, refuse_once)
             if action.get("fail_edit"):
                 async def fail(**kw):
                     raise discord.NotFound(SimpleNamespace(status=404, reason="Gone"), "Post gone")

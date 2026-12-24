@@ -291,10 +291,19 @@ def _old_weapons(custom, view):
     return controls.stamped(f"screen:weapons:{channel}:{hero}:{row if row != '0' else ''}:{suffix}")
 
 
+def _old_table(custom, view):
+    controls = importlib.import_module("engine.discord.controls")
+    _, key, choice = controls.bare(custom).split(":")
+    suffix = f"{2 * int(key) + int(choice in ('take', 'kill')):032x}"
+    if choice == "talent" or hasattr(view, "on_submit"):
+        return controls.stamped(suffix)
+    return controls.stamped(f"question:{key}:" + ("picked" if choice == "picked" else suffix))
+
+
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
 LEGACY = {**{"check." + kind: (lambda custom, view, k=kind: _old_check(custom, view, kind=k))
              for kind in ("plain", "numbered", *OLD_ROLL_QUESTIONS, "luck")},
-          "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
+          "table": _old_table, "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
           "weapons": _old_weapons, "collection.live": _old_collection,
           "collection.all": lambda custom, view: _old_collection(custom, view, "archived"),
           "collection.delete": _old_delete}
@@ -312,6 +321,11 @@ class Mixin:
         return SimpleNamespace(id=cid, get_partial_message=partial)
 
     async def characters(self):
+        # Recording and replay both create the client here. The messages
+        # survive, but the new process cannot borrow any live host view.
+        held = getattr(sys.modules.get("engine.discord.post_views"), "_held", None)
+        if held is not None:
+            held.clear()
         await super().characters()
 
         def channel(cid):

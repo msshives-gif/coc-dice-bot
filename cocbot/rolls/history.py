@@ -23,6 +23,8 @@ from cocbot.combat_damage import damage_choices, damage_gate
 from cocbot.combat_luck import on_a_post
 from cocbot.campaigns.standing import refusal, roll_campaign
 from cocbot.campaigns.sanity_loss import roll_of_loss
+from cocbot.pulp.insane_failures import resisted_hit
+from cocbot.pulp.table_effects import halved
 from cocbot.rolls.push import can_push
 from cocbot.rolls.opposed import answered
 from cocbot.rolls.outcome import outcome
@@ -168,6 +170,7 @@ def detail(db_path: str, user_id: int, roll_id: int, lang: str, *, show_luck=Tru
     with get_conn(db_path) as conn:
         svc = RollService(conn)
         roll = svc.get(user_id, roll_id)               # NotFound unless it is the caller's
+        incoming = resisted_hit(conn, roll) if roll.private else None
         events = svc.events(user_id, roll_id)
         status = svc.luck_status(user_id, roll_id)
         if status.eligible and not show_luck:
@@ -181,6 +184,9 @@ def detail(db_path: str, user_id: int, roll_id: int, lang: str, *, show_luck=Tru
         roll = _display_roll(conn, roll)
         summary = recent_line(roll, lang, {roll.campaign_id: name} if name else None, time_style="f") + grade
     fields = [(n, v or "—") for n, v in detail_fields(roll, events, status, lang, name, opposed_earns=side)]
+    if incoming:
+        effect = render("fx17d2_half", lang, damage=incoming, half=halved(incoming))
+        talents = "\n".join(filter(None, (talents, effect)))
     if talents:
         fields.append((render("rt_field", lang), talents))
     cost = detail_line(db_path, roll.id, lang)

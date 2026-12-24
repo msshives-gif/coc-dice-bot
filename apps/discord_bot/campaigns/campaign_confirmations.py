@@ -21,6 +21,7 @@ from cocbot.campaigns.journal import perform
 
 from engine.discord import controls, decisions, replies
 from apps.discord_bot.posts.panels import Ctx
+from apps.discord_bot.posts.questions import old_key as _old_key, owns_decision as _owns
 from engine.discord.channels import gm_mention, post_channels
 from engine.storage import campaigns
 from cocbot.campaigns import questions as store
@@ -301,25 +302,7 @@ def _ended(ask, lang):
     return render("fxcc_ended", lang) if ask.status == "stale" and ask.answer == "campaign.end" else None
 
 
-_OLD = re.compile(r"question:([1-9]\d{0,18}):([^:]{1,80})")
-
-
-def _old_key(custom):
-    match = _OLD.fullmatch(custom)
-    return int(match[1]) if match and int(match[1]) < 2**63 else None
-
-
-def _owns(bot, custom):
-    key = _old_key(custom)
-    if not key:
-        return False
-    with get_conn(bot.db_path) as tx:
-        row = tx.execute("SELECT kind FROM question_records WHERE question_id=?", (key,)).fetchone()
-    kind = decisions.kinds().get(row[0]) if row else None
-    return kind is not None and kind.old is _LEGACY
-
-
-def _old_choice(custom, message):
+def _old_choice(custom, message, ask=None):
     key = _old_key(custom)
     items, ids = [], []
     for row in getattr(message, "components", None) or ():

@@ -299,7 +299,7 @@ def _wound(conn, s, user_id, guild_id, channel_id, lang: str):
 
 
 async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False, question=None, answer="pay", line=None, offer=None,
-                    private_origin=False, keep_source=False):
+                    private_origin=False, private_receipt=False):
     """Collect a contingent answer before rolling. Never commit the cost check,
     a push, a replacement or a Luck spend while its HP payment is unresolved."""
     from apps.discord_bot.play.wounds.hit_resistance import HitChoice
@@ -337,7 +337,7 @@ async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False,
                     if waiting:
                         raise InvalidState(Msg("push_waiting", id=roll_id))
                 view = HitChoice(db, lang, inv, p.campaign_id, request, answer, post,
-                                 private=bool(roll.private), owner_only=True)
+                                 private=bool(roll.private), owner_only=True, private_receipt=private_receipt)
                 view.ask(db, "psychic.hit", "opener", user=user, investigator=inv.id, campaign=p.campaign_id,
                          roll=roll_id, amounts={"hp": inv.hp, "mp": inv.mp}, tx=tx,
                          data=dict(retry=retry, damage=p.hp_part, request=request, line=line,
@@ -358,7 +358,7 @@ async def with_cost(db, interaction, lang, roll_id, write, post, *, retry=False,
                 text += "\n" + render("con1c_short", lang, old=shown, new=p.hp_part)
             question.shown_hp = p.hp_part
         source = getattr(interaction, "message", None)
-        if (offer or keep_source and not resumed) and getattr(getattr(source, "flags", None), "ephemeral", False):
+        if (offer or private_receipt and not resumed) and getattr(getattr(source, "flags", None), "ephemeral", False):
             # Keep the initiating interaction's update token for the private card. The question
             # is its own ephemeral follow-up, never the target of the later redraw.
             await interaction.response.defer()

@@ -128,7 +128,7 @@ def install(conn, path=None):
                     "SELECT 1 FROM campaign_events WHERE event_id=? AND investigator_id=?", (eid, iid)).fetchone():
                 eid, actor = None, None  # a prior attempt rolled back on this connection
             actor = actor or (req.actor if req else row["owner_user_id"])
-            state = "quiet" if req and req.quiet else "pending" if req else "offline"
+            state = req.sheet_delivery if req else "offline"
             cur = conn.execute("""
                 INSERT INTO sheet_outbox(interaction_id, channel_id, actor_id, investigator_id, name,
                     field, detail, skill_names, old_value, new_value, maximum, history_id, reason, language, delivery,
@@ -146,8 +146,11 @@ def install(conn, path=None):
 
 def mark(path, ids, delivery, late=False, attack=None, *, reserved=False):
     if ids:
+        # A guarded receipt starts private. Only its own checked publisher can promote it.
+        req = requests.current.get()
+        guarded = req.key if req and req.guarded_link is not None and delivery == "claimed" else None
         with get_conn(path) as conn, one_tx(conn):
             conn.executemany("UPDATE sheet_outbox SET delivery=?,late=?,"
                              "attack=CASE WHEN field IN ('weapon_ammo','weapon_loaded_one') THEN ? END "
-                             "WHERE id=? AND delivery=?",
-                             ((delivery, int(late), attack, i, "quiet" if reserved else "pending") for i in ids))
+                             "WHERE id=? AND (delivery=? OR (delivery='private' AND interaction_id=?))",
+                             ((delivery, int(late), attack, i, "quiet" if reserved else "pending", guarded) for i in ids))

@@ -101,7 +101,9 @@ class BilingualForms(KeeperAdjustBase):
         yield sanity_loss_views.SanityLossModal(self.db, roll, inv.name, "both")
         shock = SimpleNamespace(roll_id=roll, event_id=1, loss=10)
         yield sanity_reduce_views.ResilientModal(parent, shock, "both", None)
-        yield table_views.PickModal(parent, discord.ui.Button(), "phobia", 80)
+        from engine.discord import decisions
+        choice = decisions.Choice("condition", "Add", form=table_views.pick_form("phobia", 80, "both"))
+        yield decisions._Form(self.db, SimpleNamespace(key=1), choice, None)
 
     def test_bilingual_payload_limits(self):
         roll = play.PulpDiscordTests.check(self, ALICE, "SAN", 0, 8, channel=TABLE)["view"].roll_id

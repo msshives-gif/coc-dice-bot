@@ -4,18 +4,38 @@ from __future__ import annotations
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 
+import re
+
 import discord
 
 from cocbot.db import question_records
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns import questions as store
 from cocbot.campaigns.waiting import PUBLIC_SOURCES
-from engine.discord import announcer, post_views, replies
+from engine.discord import announcer, decisions, post_views, replies
 from engine.storage.connection import get_conn, using_connection
 from engine.storage.requests import current
 
 restoring_question = ContextVar("restoring_question", default=None)
 _parent = ContextVar("parent_question", default=None)
+
+
+_OLD = re.compile(r"question:([1-9]\d{0,18}):([^:]{1,80})")
+
+
+def old_key(custom):
+    match = _OLD.fullmatch(custom)
+    return int(match[1]) if match and int(match[1]) < 2**63 else None
+
+
+def owns_decision(bot, custom):
+    key = old_key(custom)
+    if not key:
+        return False
+    with get_conn(bot.db_path) as tx:
+        row = tx.execute("SELECT kind FROM question_records WHERE question_id=?", (key,)).fetchone()
+    kind = decisions.kinds().get(row[0]) if row else None
+    return kind is not None and kind.old and kind.old.key is old_key
 
 
 def restoring(kind):
@@ -184,7 +204,7 @@ def _address(offer, msg, *, private=False, actor=None):
     if getattr(offer, "public_cost", False) and getattr(getattr(msg, "flags", None), "ephemeral", False):
         return None, None
     kind = getattr(offer, "waiting_kind", None)
-    if not kind:
+    if not kind and not getattr(offer, "track_delivery", False):
         return message, None
     delivery = delivery_of(msg, private=private, actor=actor)
     # Retain explicitly private ids for recovery. A fallback cannot claim the public pointer.

@@ -14,7 +14,7 @@ from engine.discord.channels import FORUMS, channel_scope
 from engine.config import GAME
 from engine.game import resolve
 from engine.discord.response_watch import watch_response
-from engine.storage.channel_links import current_channel, in_thread
+from engine.storage.channel_links import current_channel, in_thread, linked_channel
 from engine.storage.connection import get_conn
 from engine.storage.requests import current, prune, request
 from engine.text import limits
@@ -50,6 +50,22 @@ def _visible(req, message):
     return channel is None or str(channel) == req.channel
 
 
+class DestinationChanged(OSError):
+    """The original public destination no longer belongs to the subject of this action."""
+
+
+def guard_link(tx, channel):
+    """Bind this request before its write. Re-read direct and inherited links on every part."""
+    req = current.get()
+    if req is None:
+        return
+    link = tuple(linked_channel(tx, channel) or ())
+    if req.guarded_link is None:
+        req.guarded_link = link
+    if req.guarded_link != link or req.channel != str(channel):
+        raise DestinationChanged
+
+
 class Receipt:
     """A snapshot. Acknowledge these IDs only after the post carrying them succeeded."""
 
@@ -62,7 +78,7 @@ class Receipt:
             return  # leave private and off-channel edits out of public delivery
         with get_conn(req.path) as conn:
             rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? AND delivery=? ORDER BY id",
-                                (req.key, "quiet" if req.quiet else "pending")).fetchall()
+                                (req.key, req.sheet_delivery)).fetchall()
             chosen = [r for r in rows if (character_id is None or r["investigator_id"] == character_id)
                       and (fields is None or r["field"] in fields)]
             rendered = _lines(conn, chosen, it=None if req.quiet else it, asked=asked)
@@ -86,14 +102,15 @@ def _sender(it):
     return it.followup.send if it.response.is_done() else it.response.send_message
 
 
-async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None, signed=False):
+async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None, signed=False,
+               fallback_view=False, check=None, parts=None):
     """Attach the change to a ruling or button. Plain changes can wait for finish()."""
     req = current.get()
-    send = _post(it, text, view, receipt, fallback, attack, signed)
+    send = _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts)
     return await replies.committed(it, send, number=req.roll_id if req else None, path=req.path if req else None)
 
 
-async def _post(it, text, view, receipt, fallback, attack, signed):
+async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts):
     # A post with its own first line (a hit applied, a heal, a ruling) says what was done. A bare change is signed,
     # and so is a post from the Keeper's private panels (signed=True), where nothing else names the Keeper.
     receipt = receipt or Receipt(it if signed or not text.strip() else None)
@@ -102,17 +119,37 @@ async def _post(it, text, view, receipt, fallback, attack, signed):
         return delivery.Status.DELIVERED
     quiet = bool(receipt.req and receipt.req.quiet)
     before = delivery.record(it).sent
+
+    async def send(*args, **kwargs):
+        if not quiet:
+            if check:
+                check()
+            elif receipt.req and receipt.req.guarded_link is not None:
+                raise DestinationChanged
+        return await _sender(it)(*args, **kwargs)
+
     try:
-        sent = await replies.send_parts(_sender(it), it.followup.send, body, view, ephemeral=quiet,
+        sent = await replies.send_parts(send, send, body, view, ephemeral=quiet, parts=parts,
                          allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
             raise OSError("No post delivered")
-    except (discord.HTTPException, OSError):
-        if delivery.record(it).sent != before:
+    except (discord.HTTPException, OSError) as error:
+        if check:
+            # Even a failed private fallback must never put this onto a different public table.
+            receipt.claim(private=True)
+        if callable(fallback) and not quiet:
+            return await fallback(body, view, error)
+        if check and view:
+            try:
+                check()
+            except DestinationChanged:
+                view = None
+        if not fallback_view and delivery.record(it).sent != before:
             raise
         if fallback and not quiet and (not GAME.facilities.outbox or not receipt.ids):
             lang = replies.language(receipt.req.path if receipt.req else None, it)
             if await replies.private(it, render("post_private", lang) + "\n" + body,
+                                     view if fallback_view else None,
                                      allowed_mentions=discord.AllowedMentions.none()) is None:
                 raise
             return delivery.Status.SAVED
@@ -122,7 +159,7 @@ async def _post(it, text, view, receipt, fallback, attack, signed):
         with get_conn(receipt.req.path) as conn:
             row = conn.execute("SELECT language FROM sheet_outbox WHERE id=?", (receipt.ids[0],)).fetchone()
         notice = render("change_private", row[0])
-        sent = await replies.private(it, notice + "\n" + body,
+        sent = await replies.private(it, notice + "\n" + body, view if fallback_view else None,
                                      allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
             raise
@@ -226,6 +263,9 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
             origin = source_view.post_channel_id
             if origin is not None and here is not None and str(here) != str(origin):
                 return await replies.private(it, render("screen_channel", replies.language(path, it)))
+        if req.key in _active:
+            # Only the first delivery owns the write, pending receipts and cleanup.
+            return await replies.private(it, render("action_gone", replies.language(path, it)))
         _active.add(req.key)
         delivery.watch(it, control=control)
         settle = False

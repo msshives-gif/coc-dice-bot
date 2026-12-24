@@ -214,14 +214,14 @@ async def answer(host, it, submit):
             raise InvalidState(Msg(refusals.runner_key(result.why, roll=True)))
         return result
 
-    async def post(interaction, result, note):
+    async def post(interaction, result, note, *, private_roll=None):
         return await action_groups.deliver(interaction, result, host.path, host.shown.about,
             lambda out: [partial(show, menu, interaction, out.detail, note, difficulty,
-                                 source=None if resumed else it, resumed=resumed)])
+                                 source=None if resumed else it, resumed=resumed, private_roll=private_roll)])
 
     try:
         await with_cost(host.path, it, menu.lang, host.roll.id, write, post, retry=True,
-                        question=menu, answer=difficulty, keep_source=True)
+                        question=menu, answer=difficulty, private_receipt=True)
     except CharacterError as error:
         await settled_reply(it, host.path, host.roll.id, host.lang, menu.display_name,
                             replies.error_text(error, host.lang, host.path))
@@ -270,7 +270,8 @@ async def public_target(menu, it, roll):
         return message
 
 
-async def show(self, interaction, written, note, difficulty, *, source=None, resumed=False):
+async def show(self, interaction, written, note, difficulty, *, source=None, resumed=False,
+               private_roll=None):
     result, (undone, int_now, rec, psy, follow) = written
     r = result.roll
     done = done_line(result, self.lang)
@@ -313,10 +314,12 @@ async def show(self, interaction, written, note, difficulty, *, source=None, res
                     await edit(content=done, embed=embed, view=controls)
             else:
                 embed, controls = card()
-                await replies.private(interaction, done, controls, embed=embed)
+                if await replies.private(interaction, done, controls, embed=embed) is None:
+                    raise OSError("Private Luck receipt refused")
         except Exception:
             log.warning("Could not confirm the Luck spent on roll %s", r.id)
-            await replies.delivery_problem(interaction, r.id, stage="private", path=self.db_path)
+            await replies.delivery_problem(interaction, private_roll or r.id, stage="private", path=self.db_path,
+                                           partial=private_roll is not None)
 
     await post_undone(interaction, self.db_path, undone, self.lang, private=private)
     await post_recovery_luck(interaction, rec, self.lang)          # a week's recovery roll
@@ -340,7 +343,9 @@ async def show(self, interaction, written, note, difficulty, *, source=None, res
         embed, controls = card()
         if not delivery.record(interaction).noted:
             done += "\n" + render("tr3_dead_roll", self.lang, id=r.id)
-        await replies.private(interaction, done, controls, embed=embed)
+        if await replies.private(interaction, done, controls, embed=embed) is None:
+            await replies.delivery_problem(interaction, private_roll or r.id, stage="private", path=self.db_path,
+                                           partial=True)
 
 
 async def update_public(self, interaction, r, rec):

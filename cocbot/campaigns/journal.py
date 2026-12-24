@@ -15,6 +15,8 @@ from cocbot.characters.models import STATUS_READY
 def event_scope(tx, request):
     kind, data = request.action.kind, request.action.data
     cid = request.campaign
+    if kind in ("table", "table.mark", "table.hit", "amnesia"):
+        return EventScope("anyone", (), characters=(data["hero"],), question=data["question"])
     if kind in ("campaign.join", "campaign.approve", "campaign.invite"):
         hero = data["hero"]
         if kind != "campaign.join":

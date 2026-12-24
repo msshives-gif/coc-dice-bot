@@ -20,8 +20,8 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   checks the configured test bot ID and closes on mismatch. It calls `engine/bootstrap.py::bootstrap`
   to migrate the database and sync the occupation catalogues. It logs issue-link status for `/report`,
   adds cogs, registers free commands and syncs globally. Only after a successful upload does it
-  clear legacy commands in `DISCORD_GUILD_ID`, if set. A view built with `timeout=None` (`apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView`) lasts only as long as
-  the process.
+  clear legacy commands in `DISCORD_GUILD_ID`, if set. A view built with `timeout=None` (`apps/discord_bot/play/sanity/pulp_amnesia.py::amnesia_view`) lasts only as long as
+  the process. The Amnesia decision still answers by its stored address after that.
 - **Plain buttons.** When none of the recovery cases under "A press on a dead control" applies,
   pressing a button after a restart sends the presser a private
   line: "The bot restarted. Keep the original result, don't reroll." plus a hint. The hint is `/rolls roll:<n>`
@@ -131,11 +131,9 @@ answers and records the outcome in `engine/storage/questions.py`.
 "Asked in" is where `ask` is called with that kind. "Rebuilt as" is what
 `apps/discord_bot/recovery/question_recovery.py::rebuild` builds for it. The final branches for treatment,
 roll actions, opposed checks and damage live in `apps/discord_bot/recovery/roll_question_recovery.py::rebuild_roll`.
-Five prefixes are built at run time, so a search for the
-whole literal misses them: `"campaign." + kind`, `"damage." + kind`, `"run." + kind`, and the pass-through kinds
-of `apps/discord_bot/play/combat/damage_views.py::damage_form` (`npc`, `bonus`),
-`apps/discord_bot/play/rolls/improvement_views.py::participant_question` (`develop`, `self_help`) and
-`apps/discord_bot/play/sanity/table_views.py::TableResultView` (`table`, `table.mark`).
+Some names are composed at run time, including `campaign.`, `damage.` and `run.`. The table decisions
+use `apps/discord_bot/play/sanity/table_views.py::decision_kinds` both live and after restart. The older
+ids are read in `apps/discord_bot/play/sanity/table_legacy.py`.
 
 A **Resume** in the last column means `rebuild` returns `apps/discord_bot/recovery/question_recovery.py::resume`: one Resume
 button that re-checks the row and then calls the named function, which asks the question again under the same
@@ -231,10 +229,10 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `bout` | is the bout over, before a loss is written | keeper | `apps/discord_bot/play/sanity/bout_gate.py::BoutQuestionView` | depends on the snapshot, see below |
 | `belief` | confirm becoming a believer | opener | `apps/discord_bot/play/sanity/belief_views.py::ConfirmBelief` | the same class |
 | `belief.luck` | pay Luck while becoming a believer | opener | `apps/discord_bot/play/sanity/belief_views.py::convert` | a button built in `rebuild` that calls `apps/discord_bot/play/sanity/belief_views.py::convert` |
-| `amnesia` | the Amnesia post: talents return, or the Crisis Luck roll | opener or either | `apps/discord_bot/play/sanity/pulp_amnesia.py::AmnesiaView` | the same class |
-| `table` | apply a Pulp table result to a hero | keeper, or opener outside a campaign | `apps/discord_bot/play/sanity/table_views.py::TableResultView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
-| `table.mark` | add a table result as a condition | keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableResultView` | `apps/discord_bot/play/sanity/table_views.py::restore_table` |
-| `table.hit` | the hit decision that applying a table result raises | either, keeper or opener | `apps/discord_bot/play/sanity/table_views.py::TableResultView` | `apps/discord_bot/play/sanity/table_views.py::restore_table`, then its hit offer |
+| `amnesia` | restore talents or make the Crisis Luck roll | opener or either | `apps/discord_bot/play/sanity/pulp_amnesia.py::amnesia_view` | shared decision |
+| `table` | apply a result, roll Luck, draw a name or add a talent | keeper or opener | `apps/discord_bot/play/sanity/table_views.py::table_view` | shared decision |
+| `table.mark` | add a condition, including by form or from the saved draw | keeper | `apps/discord_bot/play/sanity/table_views.py::table_view` | shared decision |
+| `table.hit` | rule on the hit raised by Apply | either, keeper or opener | `apps/discord_bot/play/sanity/table_views.py::_hit` | shared decision |
 | `san.talent` | identify the offer when the loss has no Mythos question | keeper | `apps/discord_bot/play/sanity/sanity_day_views.py` | `apps/discord_bot/recovery/talent_recovery.py::recover_talent` |
 | `san.add` | add the insane talent an insanity offers | opener | `apps/discord_bot/play/sanity/insane_talent_draw.py::insane_talent_view` | `apps/discord_bot/play/sanity/insane_talent_draw.py::restore_insane_talent` |
 | `party` | one prompted player's roll on a party prompt | either | `apps/discord_bot/keeper/party_prompts.py::PromptView` | `apps/discord_bot/keeper/party_prompts.py::PromptView` or `apps/discord_bot/keeper/party_prompts.py::AwardPromptView` |
@@ -247,7 +245,7 @@ believer, and `rebuild` tells them apart by which key the snapshot's `data` has,
 `typed` (`apps/discord_bot/keeper/adjust_commands.py::restore_adjustment`), `console`
 (`apps/discord_bot/recovery/console_recovery.py::restore_console`), `belief` (built in `rebuild`), `spend`
 (`apps/discord_bot/play/luck/pulp_views.py::restore_sanity_bout`), `table`
-(`apps/discord_bot/play/sanity/table_views.py::restore_table`), `loss` (the loss form under a new `BoutQuestionView`),
+(`apps/discord_bot/play/sanity/table_views.py::table_bout`), `loss` (the loss form under a new `BoutQuestionView`),
 `therapy` (a `PatientPickView` under one). A new origin needs its own key and its own branch, placed so that
 an earlier test does not catch it first.
 
@@ -382,7 +380,7 @@ address:
 
 A claim (`engine/discord/recovery.py::claim`) is tried before these and before the engine's namespace: it takes only
 the ids it says are its own and leaves every other id of its shape to the game's handler. The one claim is
-`question:` (opt-in `decisions`, button presses only): `apps/discord_bot/campaigns/campaign_confirmations.py::_owns` reads the stored row's
+`question:` (opt-in `decisions`, button presses only): `apps/discord_bot/posts/questions.py::owns_decision` reads the stored row's
 kind and takes the id only when that kind is on the decision post (`engine/game.py::Commands.decisions`). The engine's
 shape test is unchanged, so a `question:` id of any kind that did not move still reaches the game's own handler; a
 test lists the moved kinds against every kind in the table above (`tests/test_control_generation.py`).

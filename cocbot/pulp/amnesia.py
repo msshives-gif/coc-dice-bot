@@ -205,3 +205,9 @@ def crisis_roll(conn, actor_id: object, condition_id: int, roll_id: int, success
 __all__ = ["applies", "BOUT_TABLES", "KEY", "LUCK_EVENT", "Suspension", "crisis_roll", "end", "ends", "held", "held_at",
            "held_in", "in_force", "is_amnesia", "is_pulp_talent", "label_for", "lift", "refusal", "rounds_of",
            "set_from_bout", "suspend"]
+
+
+def player(conn, campaign_id, investigator_id):
+    row = conn.execute("SELECT user_id FROM campaign_investigators WHERE campaign_id=? AND investigator_id=? "
+                       "AND status='active'", (campaign_id, investigator_id)).fetchone()
+    return row[0] if row else None

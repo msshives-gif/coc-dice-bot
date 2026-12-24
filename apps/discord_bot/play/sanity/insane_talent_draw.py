@@ -2,7 +2,12 @@
 from __future__ import annotations
 
 from apps.discord_bot.play.sanity.table_targets import Target, require_insane_offer
-from apps.discord_bot.play.sanity.table_views import TableResultView
+from apps.discord_bot.play.sanity.table_views import destination, talent_label
+from cocbot.pulp.table_results import award
+from engine.discord import announcer, decisions, delivery, replies
+from engine.table import audience
+from engine.errors import CharacterError
+import discord
 from apps.discord_bot.posts.questions import Decision
 
 from cocbot import event_kinds as ek
@@ -82,7 +87,13 @@ def insane_talent_view(conn, db_path, lang, target, entry, result, roll, channel
     if roll and concealed_campaign(conn, roll) is not None:
         roll = None
     key = R.insane_talent_key(entry.name)
-    view = TableResultView(db_path, lang, target, entry, talents=[(key, "insane")])
+    view = announcer.View(timeout=900)
+    view.talent_buttons = []
+    view.private_prompt = None
+    if target.inv.is_pulp and key not in target.inv.talents:
+        button = discord.ui.Button(label=talent_label(key, "insane", target.name, lang), emoji="✨",
+                                   style=discord.ButtonStyle.success)
+        view.talent_buttons.append(button)
     offer = Decision(*view.talent_buttons).ask(
         db_path, "san.add", "opener", user=target.inv.owner_user_id, campaign=target.campaign_id,
         investigator=target.inv.id, event=target.insanity_event, roll=roll, channel=channel,
@@ -91,6 +102,50 @@ def insane_talent_view(conn, db_path, lang, target, entry, result, roll, channel
         if actor is not None:
             questions.finish(conn, offer.question_id, "withdrawn", actor, "held")
         return None
+
+    async def add(it):
+        from apps.discord_bot.creation.pulp_talent_choice import ask_choice
+        from apps.discord_bot.play.sanity.sanity_day_views import original_post
+        if button.disabled:
+            return await replies.refuse(it, "used", db_path)
+        subject = audience.About(owner=target.inv.owner_user_id, name=target.name)
+        if not await replies.admit(it, audience.OWNER, subject, db_path):
+            return
+        try:
+            with offer.answering(it, key) as tx:
+                announcer.guard_link(tx, it.channel_id)
+                award(tx, target, it.user.id, it.channel_id, key, "insane")
+        except CharacterError as exc:
+            return await replies.reply_error(it, exc, db_path)
+
+        async def show():
+            check = destination(db_path, decisions.read(db_path, offer.question_id), it.channel_id)
+            await announcer.post(it, check=check)
+            failed = None
+            pressed = getattr(it, "message", None)
+            if replies.on_private_control(it):
+                prompt = view.private_prompt
+                pressed = prompt if prompt and prompt.id == getattr(pressed, "id", None) else None
+            messages = [pressed]
+            if getattr(view, "sanity_post_id", None):
+                messages.append(original_post(view, it))
+            for message in messages:
+                if message:
+                    async with delivery.edit_lock(db_path, it.channel_id, getattr(message, "id", None)):
+                        was = button.disabled
+                        try:
+                            check()
+                            button.disabled = True
+                            await message.edit(view=view)
+                        except (discord.HTTPException, OSError) as exc:
+                            button.disabled = was
+                            failed = exc
+            await ask_choice(it, db_path, lang, target.inv.id, key, public=True)
+            if failed:
+                raise failed
+        await replies.committed(it, show(), path=db_path)
+    button.callback = add
+    view.add_item(button)
     return view
 
 

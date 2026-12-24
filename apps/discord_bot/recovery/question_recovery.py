@@ -7,7 +7,7 @@ from functools import partial
 from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, SanityView, restore_sanity_news
-from apps.discord_bot.play.sanity.table_views import restore_table
+from apps.discord_bot.play.sanity.table_views import table_bout
 from apps.discord_bot.recovery.play_control_recovery import recover_reduction
 from apps.discord_bot.recovery.roll_question_recovery import rebuild_roll
 from apps.discord_bot.recovery.talent_recovery import recover_talent, spent_controls
@@ -42,7 +42,6 @@ from cocbot.campaigns.sanity_int import check_int
 from cocbot.campaigns.belief import PendingBout, PendingLuck, Price
 from cocbot.pulp.service import PulpService
 from cocbot.pulp.states import DYING, DEAD
-from cocbot.pulp.amnesia import Suspension
 from cocbot.combat_pick import Pick
 from cocbot.campaigns.sanity_loss import can_enter, stored
 from apps.discord_bot.posts.panels import Ctx
@@ -537,7 +536,7 @@ def rebuild(conn, db_path, q, lang):
                 args["still"] = original._still
         return resume(db_path, q, lang, lambda it: start_spend(it, ctx, **args, request_key=data["request"],
                                                               restore=data["expect"]))
-    if kind in ("wake", "rest", "week", "recovery", "amnesia") or kind.startswith("con."):
+    if kind in ("wake", "rest", "week", "recovery") or kind.startswith("con."):
         from apps.discord_bot.play.wounds import rest_recovery_views, wound_views
         if kind == "wake":
             return WakeView(db_path, lang, cid, iid, data["name"], q["condition_id"], data["since"])
@@ -546,9 +545,6 @@ def rebuild(conn, db_path, q, lang):
         if kind == "week":
             parent = rest_recovery_views.RecoveryView(db_path, lang, cid, q["event_id"], [])
             return rest_recovery_views.RecoveryDiceView(parent, iid, int(q["user_id"]))
-        if kind == "amnesia":
-            from apps.discord_bot.play.sanity.pulp_amnesia import AmnesiaView
-            return AmnesiaView(db_path, lang, Suspension(**data["mark"]), data["name"], q["user_id"])
         ctx = Ctx(db_path, int(q["user_id"] or 0), None, lang, q["channel_id"])
         if kind == "recovery":
             from apps.discord_bot.play.sanity.game_day_views import RecoveryOffers
@@ -617,27 +613,8 @@ def rebuild(conn, db_path, q, lang):
         if p and p.status == "active":
             ctx = Ctx(db_path, int(q["user_id"]), data["guild"], data["lang"], data["channel"])
             return MagicChoice(ctx, q["campaign_id"], svc._view(p), **data["args"])
-    if kind == "table.hit":
-        prior = store.get(conn, data["parent"])
-        if not prior or prior["status"] != "open":
-            return None
-        token = restoring_question.set(prior)
-        try:
-            table = restore_table(conn, db_path, lang, prior)
-        finally:
-            restoring_question.reset(token)
-        if not table:
-            return None
-        press = SimpleNamespace(id=data["request"], channel_id=ctx.channel_id, user=SimpleNamespace(id=data["actor"]))
-        offer = table.hit_offer(press, table.apply_button, data["damage"])
-        if not offer:
-            return None
-        view = offer[0]
-        if data["stamp"] is not None:
-            view.seen = data["stamp"]
-        return view
-    if kind in ("table", "table.mark") or (kind == "bout" and data and "table" in data):
-        return restore_table(conn, db_path, lang, q)
+    if kind == "bout" and data and "table" in data:
+        return table_bout(db_path, lang, q)
     if kind == "belief":
         from apps.discord_bot.play.sanity.belief_views import ConfirmBelief
         ctx = Ctx(db_path, int(q["user_id"]), data["guild"], lang, q["channel_id"])

@@ -100,7 +100,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
         """The decision post answers `question:<row>:<suffix>` for the kinds that moved onto it and nothing else: every
         other stored kind (the kinds table of docs/code/restart.md) still reaches this game's own handler."""
         from engine.discord import decisions
-        moved = {"campaign.leave", "campaign.remove", "campaign.end"}
+        moved = {"campaign.leave", "campaign.remove", "campaign.end", "table", "table.hit", "table.mark", "amnesia"}
         self.assertEqual(set(decisions.kinds()), moved)
         page = (Path(__file__).parents[1] / "docs/code/restart.md").read_text(encoding="utf8")
         table = page.split("### Question kinds")[1].split("\n###")[0]

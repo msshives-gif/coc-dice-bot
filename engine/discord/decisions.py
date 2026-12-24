@@ -29,14 +29,14 @@ from uuid import uuid4
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, confirm, controls, post_views, replies
+from engine.discord import announcer, confirm, controls, delivery, post_views, replies
 from engine.errors import CharacterError
 from engine.game import resolve
 from engine.storage import questions
 from engine.storage.connection import get_conn, using_connection
 from engine.storage.one_tx import one_tx
 from engine.table import actions, audience
-from engine.table.records import Action, Outcome as Ran, Request
+from engine.table.records import Action, Offer, Outcome as Ran, Request
 from engine.text import limits
 from engine.text.i18n import decode_msgs, encode_msgs, localize, render
 
@@ -45,8 +45,6 @@ log = logging.getLogger(GAME.logger_name(__name__))
 PREFIX = "jd:"          # jd:<row>:<choice>, a button or the form it opens
 TIMEOUT = 15 * 60       # a live view's life; after it, the same press is routed by its id
 _ID = re.compile(r"jd:(\d{1,18}):([a-z][a-z0-9_]{0,19})")
-STYLES = {"primary": discord.ButtonStyle.primary, "secondary": discord.ButtonStyle.secondary,
-          "success": discord.ButtonStyle.success, "danger": discord.ButtonStyle.danger}
 
 
 @dataclass(frozen=True)
@@ -64,6 +62,7 @@ class Field:
 class Form:
     title: str
     fields: tuple[Field, ...]
+    timeout: int | None = TIMEOUT
 
 
 @dataclass(frozen=True)
@@ -71,7 +70,7 @@ class Choice:
     """One answer to a decision, drawn as a button. Its key is stored for good (the id carries it)."""
     key: str
     label: str
-    style: str = "secondary"        # a key of STYLES
+    style: str = "secondary"        # a discord.ButtonStyle member name
     emoji: str | None = None
     disabled: bool = False          # the decision has it, but not now: shown greyed, and refused if pressed
     form: Form | None = None        # pressing it opens this form; the answer carries what was typed
@@ -104,6 +103,9 @@ class Ask:
     campaign: int | None
     channel: str | None
     message: str | None
+    audience: str = ""
+    character: int | None = None
+    name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -123,6 +125,10 @@ class Outcome:
     lines: str
     follow_ups: tuple[Post, ...] = ()
     stored: str | None = None
+    result: object = None           # data for the game's public presentation after commit
+    pending: bool = False           # a second decision must settle this one with its own write
+    language: str | None = None
+    related: tuple[int, ...] = ()   # earlier posts settled by this answer
 
 
 @dataclass(frozen=True)
@@ -135,7 +141,9 @@ class Legacy:
     prefix: str
     mine: Callable      # (bot, bare id) -> whether a moved kind owns this control
     key: Callable       # bare id -> question id or None
-    choice: Callable    # (bare id, message) -> choice key or None
+    choice: Callable    # (bare id, message, ask) -> choice key, (key, fields) or None
+    language: Callable | None = None
+    opening_form: Callable | None = None
 
 
 @dataclass(frozen=True)
@@ -150,6 +158,9 @@ class Call:
     lang: str
     path: object
     channel: object
+    guild: object = None
+    request: object = None
+    legacy: bool = False
 
 
 @dataclass(frozen=True)
@@ -166,6 +177,12 @@ class Kind:
     old: Legacy | None = None
     action: Callable | None = None  # (ask) -> dict: the runner's action data; None answers outside the runner
     about: Callable | None = None   # (ask) -> audience.About; by default its channel, campaign and asker
+    audiences: dict[str, str] | None = None  # when the stored audience varies by question
+    present: Callable | None = None   # (interaction, path, ask, outcome, lang) after the write
+    validate: Callable | None = None  # (tx, ask, channel) before a form, write or public delivery
+    replay: Callable | None = None  # (it, path, ask) privately show a saved result
+    read_label: Callable | None = None  # (ask) caption for a saved result, or None
+    address: Callable | None = None  # (ask, choice, message) an additional public copy
     ended: Callable | None = None   # (ask, lang) -> why a closed one can no longer be answered, or None
 
 
@@ -181,16 +198,19 @@ def kinds() -> dict[str, Kind]:
             for kind in resolve(name)():
                 if kind.name in found:
                     raise ValueError(f"Duplicate decision kind {kind.name!r}")
-                if kind.audience not in audience.AUDIENCES:
+                if kind.audience not in audience.AUDIENCES or any(
+                        rule not in audience.AUDIENCES for rule in (kind.audiences or {}).values()):
                     raise ValueError(f"Unknown audience {kind.audience!r} for decision {kind.name!r}")
                 found[kind.name] = kind
         _KINDS = found
     return _KINDS
 
 
-def _row(tx, key) -> Ask | None:
-    row = tx.execute("SELECT question_id, kind, snapshot, status, answer, user_id, campaign_id, channel_id, message_id "
-                     "FROM question_records WHERE question_id=?", (key,)).fetchone()
+def read_in(tx, key) -> Ask | None:
+    row = tx.execute("SELECT question_id, kind, snapshot, status, answer, user_id, campaign_id, channel_id, message_id, "
+                     "audience, character_id, (SELECT name FROM characters c WHERE c.character_id=q.character_id "
+                     "AND c.owner=q.user_id) "
+                     "FROM question_records q WHERE question_id=?", (key,)).fetchone()
     if row is None:
         return None
     try:
@@ -198,12 +218,20 @@ def _row(tx, key) -> Ask | None:
     except (TypeError, ValueError):
         snapshot = None
     return Ask(row[0], row[1], snapshot if isinstance(snapshot, dict) else None, row[3], row[4], row[5], row[6],
-               row[7], row[8])
+               row[7], row[8], row[9], row[10], row[11])
+
+
+def _kind(ask):
+    kind = kinds().get(ask.kind) if ask else None
+    if kind and kind.audiences is not None:
+        rule = kind.audiences.get(ask.audience)
+        return replace(kind, audience=rule) if rule else None
+    return kind
 
 
 def read(path, key) -> Ask | None:
     with get_conn(path) as tx:
-        return _row(tx, key)
+        return read_in(tx, key)
 
 
 def _about(kind: Kind, ask: Ask) -> audience.About:
@@ -222,11 +250,14 @@ def custom_id(key: int, choice: str) -> str:
 def attach(view: discord.ui.View, path, ask: Ask, lang: str, *, viewer=None, row: int | None = None):
     """Add one decision's choices to a view: a post of its own, or a host post's view with its own controls. Each
     button is named ``<choice>_button`` on the view."""
-    for choice in kinds()[ask.kind].draw(ask, viewer, lang).choices:
-        button = discord.ui.Button(label=limits.fit(choice.label, limits.BUTTON_LABEL), style=STYLES[choice.style],
-                                   emoji=choice.emoji, disabled=choice.disabled,
-                                   custom_id=custom_id(ask.key, choice.key), row=row)
-        button.callback = partial(_live, path=path, key=ask.key, choice=choice.key, view=view)
+    from engine.discord.action_groups import offered  # action_groups uses the same form reader
+    kind = _kind(ask)
+    for choice in kind.draw(ask, viewer, lang).choices:
+        offer = Offer((), None, (), key=choice.key, label=limits.fit(choice.label, limits.BUTTON_LABEL),
+                      may=kind.audience, style=choice.style, emoji=choice.emoji, row=row)
+        button = offered(offer, lang, custom_id(ask.key, choice.key),
+                         partial(_live, path=path, key=ask.key, choice=choice.key, view=view))
+        button.disabled = choice.disabled or ask.status != "open"
         view.add_item(button)
         setattr(view, f"{choice.key}_button", button)
     return view
@@ -235,10 +266,10 @@ def attach(view: discord.ui.View, path, ask: Ask, lang: str, *, viewer=None, row
 class View(announcer.View):
     """A post of one decision or several (each on its own row)."""
 
-    def __init__(self, path, asks, lang: str, *, viewer=None):
-        super().__init__(timeout=TIMEOUT)
+    def __init__(self, path, asks, lang: str, *, viewer=None, grouped=False, timeout=TIMEOUT):
+        super().__init__(timeout=timeout)
         for n, ask in enumerate(asks):
-            attach(self, path, ask, lang, viewer=viewer, row=n if len(asks) > 1 else None)
+            attach(self, path, ask, lang, viewer=viewer, row=n if not grouped and len(asks) > 1 else None)
 
     async def on_error(self, interaction, error, item):
         await replies.reply_error(interaction, error, interaction.client.db_path)
@@ -254,7 +285,7 @@ async def send(it, path, keys, lang: str):
 
 # --- answering ----------------------------------------------------------------------------------------------------
 
-async def _live(it, *, path, key, choice, view):
+async def _live(it, *, path, key, choice, view, custom):
     if not _button(it):
         return await replies.private(it, render("action_gone", replies.language(path, it)))
     return await press(it, path, key, choice, view=view)
@@ -268,7 +299,7 @@ def _typed(data) -> dict[str, str]:
         if not isinstance(part, dict):
             return
         if "custom_id" in part and isinstance(part.get("value"), str) and part.get("type") == 4:
-            key = str(part["custom_id"])
+            key = controls.bare(str(part["custom_id"]))
             found[key] = part["value"] if key not in found else None
         if isinstance(part.get("component"), dict):
             walk(part["component"])
@@ -283,13 +314,15 @@ class _Form(announcer.Modal):
     def __init__(self, path, ask: Ask, choice: Choice, host):
         self.host = host
         super().__init__(title=limits.fit(choice.form.title, limits.FORM_TITLE),
-                         custom_id=custom_id(ask.key, choice.key), timeout=TIMEOUT)
+                         custom_id=custom_id(ask.key, choice.key), timeout=choice.form.timeout)
         self.path, self.key, self.choice = path, ask.key, choice.key
+        self.inputs = {}
         for item in choice.form.fields:
             style = discord.TextStyle.paragraph if item.long else discord.TextStyle.short
-            self.add_item(discord.ui.TextInput(label=limits.fit(item.label, limits.FORM_LABEL), custom_id=item.key,
-                                               required=item.required, default=item.default or None,
-                                               max_length=item.max_length, style=style))
+            field = self.add_text(limits.fit(item.label, limits.FORM_LABEL), item.default or None,
+                                  required=item.required, max_length=item.max_length, style=style)
+            field.custom_id = item.key
+            self.inputs[item.key] = field
 
     async def on_submit(self, interaction):
         if interaction.type is not discord.InteractionType.modal_submit:
@@ -331,19 +364,23 @@ async def restore_old(it, custom: str, *, identify=None):
                 key = reader(custom)
                 break
     ask = read(path, key) if key else None
-    kind = kinds().get(ask.kind) if ask else None
-    if kind and kind.old and kind.old.key(custom) == key:
-        choice = kind.old.choice(custom, getattr(it, "message", None))
+    kind = _kind(ask)
+    if kind and kind.old and kind.old.key(custom) == key and (not kind.present or ask.snapshot):
+        choice = kind.old.choice(custom, getattr(it, "message", None), ask)
+        if isinstance(choice, tuple):
+            return await press(it, path, key, choice[0], typed=choice[1], legacy_id=custom)
         # A settled copy can have lost its controls. It can report its settlement, never act.
         if choice or ask.status != "open":
             return await press(it, path, key, choice, legacy_id=custom)
     return await replies.private(it, render("action_gone", replies.language(path, it)))
 
 
-async def _closed(it, ask: Ask, lang: str):
+async def closed(it, ask: Ask, lang: str):
     """A late press never draws over the first answer."""
-    kind = kinds().get(ask.kind)
+    kind = _kind(ask)
     text = kind.ended(ask, lang) if kind and kind.ended else None
+    if kind and kind.present and ask.status == "answered" and not text:
+        return await replies.refuse(it, "used", getattr(getattr(it, "client", None), "db_path", None))
     if ask.status == "stale" and ask.answer:
         if ask.answer.startswith("refused:"):
             return await replies.refuse(it, ask.answer[8:], audience=kind.audience, hidden=True)
@@ -362,8 +399,8 @@ def _retire_if_ended(path, it, kind, ask):
     if str(it.user.id) != ask.user or str(it.channel_id) != str(ask.channel):
         return
     with get_conn(path) as conn, one_tx(conn) as tx:
-        current = _row(tx, ask.key)
-        if current and current.status == "open":
+        current = read_in(tx, ask.key)
+        if current and current.status == "open" and _kind(current) == kind:
             why = audience.refusal(tx, kind.audience, _about(kind, current), it.user.id, channel=it.channel_id)
             if _terminal(kind, why):
                 questions.finish(tx, current.key, "stale", str(it.user.id), "refused:" + why)
@@ -373,20 +410,37 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
     """Answer one choice of a stored decision: live, after a restart, or from an older id."""
     lang = replies.language(path, it)
     ask = read(path, key)
-    kind = kinds().get(ask.kind) if ask else None
+    kind = _kind(ask)
     if ask is None:
         return await replies.private(it, render("action_gone", lang))
     if kind is None:                         # a kind this version does not answer: a newer version drew it
         return await replies.private(it, render("control_newer", lang))
     about = _about(kind, ask)
+    if kind.present and not ask.snapshot:
+        return await replies.private(it, render("action_gone", lang))
+    if kind.present and typed is None:
+        from engine.discord.decision_posts import matches
+        if not matches(it, ask, kind, choice, legacy_id or custom_id(key, choice)):
+            return await replies.private(it, render("action_gone", lang))
+    if legacy_id and kind.old and kind.old.language:
+        lang = kind.old.language(it, ask, lang)
     if ask.status != "open":
         # who it was asked of hears how it was settled, even after leaving the campaign it settled
         rule = audience.ACTOR if kind.audience == audience.ACTOR_IF_GM else kind.audience
         if not await replies.admit(it, rule, replace(about, in_play=False), path, channel=True):
             return None
-        return await _closed(it, ask, lang)
+        if ask.status == "answered" and kind.replay and kind.read_label(ask):
+            if not await replies.admit(it, kind.audience, about, path, channel=True):
+                return None
+            try:
+                with get_conn(path) as tx:
+                    kind.validate(tx, ask, it.channel_id)
+                return await kind.replay(it, path, ask, view)
+            except CharacterError as exc:
+                return await replies.reply_error(it, exc, path)
+        return await closed(it, ask, lang)
     if not await replies.admit(it, kind.audience, about, path, channel=True):
-        return _retire_if_ended(path, it, kind, ask)
+        return None if kind.present else _retire_if_ended(path, it, kind, ask)
     chosen = next((c for c in kind.draw(ask, it.user.id, lang).choices if c.key == choice), None)
     if choice is SHOW:
         return await _settle(it, path, kind, ask, Choice(SHOW, ""), {}, lang, view)
@@ -396,6 +450,14 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
         if not controls.on_message(it, legacy_id or custom_id(key, choice)):
             return await replies.private(it, render("action_gone", lang))
     if chosen.form is not None and typed is None:
+        if kind.validate:
+            try:
+                with get_conn(path) as conn, one_tx(conn) as tx:
+                    kind.validate(tx, ask, it.channel_id)
+                    if legacy_id and kind.old and kind.old.opening_form:
+                        kind.old.opening_form(tx, ask, lang)
+            except CharacterError as exc:
+                return await replies.reply_error(it, exc, path)
         return await it.response.send_modal(_Form(path, ask, chosen, view))
     if typed is not None:
         fields = {f.key: f for f in chosen.form.fields} if chosen.form else {}
@@ -403,7 +465,10 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
                 or any(f.required and not (typed.get(k) or "").strip() for k, f in fields.items())
                 or any(v is None or len(v) > (fields[k].max_length or 4000) for k, v in typed.items())):
             return await replies.private(it, render("action_gone", lang))
-    return await _settle(it, path, kind, ask, chosen, typed or {}, lang, view)
+    try:
+        return await _settle(it, path, kind, ask, chosen, typed or {}, lang, view, legacy=bool(legacy_id))
+    except CharacterError as exc:
+        await replies.reply_error(it, exc, path)
 
 
 _SKIP = object()        # write(): nothing to write (settled meanwhile, or the presser may not answer it)
@@ -413,7 +478,8 @@ def _run(path, it, kind: Kind, ask: Ask, write, replacement):
     """The transaction an answer is written in: the shared runner when the kind names its action (so the game's
     event scope and receipt are kept), else one locked transaction. ``write(tx)`` returns None (written), _SKIP or a
     reason to persist (the decision closes as stale with it: it can no longer be answered)."""
-    if kind.action is None:
+    action = kind.action(ask) if kind.action else None
+    if action is None:
         with get_conn(path) as conn, one_tx(conn) as tx:
             refused = write(tx)
             if refused is not None and refused is not _SKIP:
@@ -422,7 +488,7 @@ def _run(path, it, kind: Kind, ask: Ask, write, replacement):
                 if refused == "replaced":
                     return questions.successor(tx, ask.key, json.dumps(replacement(tx), ensure_ascii=False))
         return
-    data = dict(kind.action(ask), question=ask.key)
+    data = dict(action, question=ask.key)
     request = Request(str(getattr(it, "id", None) or uuid4()), str(it.user.id), str(getattr(it, "channel_id", "")),
                       Action(ask.kind, data=data), campaign=ask.campaign)
 
@@ -434,24 +500,29 @@ def _run(path, it, kind: Kind, ask: Ask, write, replacement):
     return actions.run(path, request, runner, replacement=replacement).successor
 
 
-async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, view):
+async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, view, *, legacy=False):
     presser = str(it.user.id)
     channel = getattr(it, "channel_id", None)
     said = {}
 
     def write(tx):
-        current = _row(tx, ask.key)
-        if current is None or current.status != "open" or current.kind != ask.kind:
+        current = read_in(tx, ask.key)
+        if current is None or current.status != "open" or _kind(current) != kind:
             return _SKIP
         if why := audience.refusal(tx, kind.audience, _about(kind, current), presser, channel=channel):
             said["refused"] = why
-            return "refused:" + why if _terminal(kind, why) else _SKIP
+            return "refused:" + why if not kind.present and _terminal(kind, why) else _SKIP
+        if kind.present and (not current.snapshot or chosen not in kind.draw(current, presser, lang).choices):
+            said["refused"] = "gone"
+            return _SKIP
         if chosen.withdraws:
             if questions.finish(tx, current.key, "withdrawn", presser, "cancel"):
                 said["withdrawn"] = True
             return None
         tx.answering_id, tx.presser = current.key, presser     # the decision this transaction settles
         with using_connection(path, tx):
+            if kind.validate:
+                kind.validate(tx, current, channel)
             try:
                 stands = kind.still(tx, current, presser)
             except CharacterError as exc:
@@ -464,8 +535,9 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
             if chosen.key is SHOW:
                 said["show"] = current
                 return _SKIP
-            done = kind.answer(Call(tx, current, chosen.key, presser, typed, lang, path, channel))
-            if not questions.finish(tx, current.key, "answered", presser, done.stored or chosen.key):
+            done = kind.answer(Call(tx, current, chosen.key, presser, typed, lang, path, channel,
+                                    getattr(it, "guild_id", None), getattr(it, "id", None), legacy))
+            if not done.pending and not questions.finish(tx, current.key, "answered", presser, done.stored or chosen.key):
                 raise RuntimeError("Expected one open decision")
             said["done"] = done
         return None
@@ -488,6 +560,9 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
     if "withdrawn" in said:
         return await _show(it, ask, view, render("action_cancelled", lang), cancelled=lang)
     if "gone" in said:
+        if kind.present:
+            from engine.discord.decision_posts import present
+            return await present(it, path, ask, view, kind, None, lang, stale=said["gone"])
         return await _show(it, ask, view, said["gone"])
     if "again" in said:
         fresh = read(path, successor)
@@ -496,8 +571,11 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
                            View(path, [fresh], lang, viewer=it.user.id))
     if "done" not in said:
         # a second press, a competing copy, or the same press delivered again: what became of it
-        return await _closed(it, read(path, ask.key) or ask, lang)
+        return await closed(it, read(path, ask.key) or ask, lang)
     done = said["done"]
+    if kind.present:
+        from engine.discord.decision_posts import present
+        return await present(it, path, ask, view, kind, done, lang)
     try:
         await _show(it, ask, view, done.lines)
     except Exception:
@@ -531,10 +609,10 @@ async def _show(it, ask, view, text, fresh=None, *, cancelled=None):
 
 def waiting(tx, key, viewer, lang: str, *, campaign) -> str | None:
     """List an open decision only within its campaign and audience. Never fall back to its prompt."""
-    ask = _row(tx, key)
+    ask = read_in(tx, key)
     if ask is None or ask.status != "open" or ask.campaign != campaign:
         return None
-    kind = kinds().get(ask.kind)
+    kind = _kind(ask)
     if kind is None or not audience.may(tx, kind.audience, _about(kind, ask), viewer):
         return None
     try:

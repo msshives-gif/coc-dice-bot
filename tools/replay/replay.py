@@ -2741,7 +2741,10 @@ async def r_hurt(g, what, route):
             live = await resume(g, post, "luck_button", P, route, 2)
             if not live.views:
                 live = await g.detail(P, 2)
-            await buy(g, live)
+            if live.has("option_buttons.0"):
+                await g.press(live, "option_buttons.0")
+            else:
+                await buy(g, live)
         else:
             live = await resume(g, post, key, K, route)
             if not live.views:
@@ -2776,7 +2779,7 @@ async def r_hurt(g, what, route):
         if not live.views:
             live = await g.detail(E, number)
         if what == "aid-luck":
-            menu = await g.press(live, "luck_button", E)
+            menu = live if live.has("option_buttons.0") else await g.press(live, "luck_button", E)
             live = await g.press(menu, "option_buttons.0", E)
             if not live.has("heal_button"):
                 live = await g.detail(E, number)

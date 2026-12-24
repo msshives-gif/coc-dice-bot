@@ -104,6 +104,11 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
 _held = WeakValueDictionary()
 
 
+def held(message_id):
+    """The current live host, when it is still available."""
+    return _held.get(message_id)
+
+
 def current_view(view, message):
     """A timeout from a superseded view cannot retire the new controls."""
     # A recovered host can have a freshly reconstructed view that was never

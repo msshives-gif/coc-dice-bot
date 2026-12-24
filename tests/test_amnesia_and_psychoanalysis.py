@@ -21,6 +21,11 @@ class AmnesiaAndPsychoanalysisTests(rs.KeeperAdjustBase):
 
     def press(self, button, uid=ALICE):
         i = play.it(uid, TABLE, message=Message())
+        if "jd:" in button.custom_id:
+            import discord
+            from tests.fakes import source_message
+            i.type, i.client = discord.InteractionType.component, self.bot
+            source_message(i, button.view)
         self.arun(button.callback(i))
         return i
 
@@ -51,9 +56,14 @@ class AmnesiaAndPsychoanalysisTests(rs.KeeperAdjustBase):
         from engine.text.preferences import set_language
         with self.conn() as c, c:
             set_language(c, ALICE, "zh")
-        from dataclasses import replace
-        from apps.discord_bot.play.sanity.pulp_amnesia import AmnesiaView
-        summary = AmnesiaView(view.db_path, "en", replace(view.s, rounds=None), "Ada", ALICE)   # a summary bout: Crisis
+        # A second live copy can outlast removal by the Keeper.
+        play.feed(1, 3)
+        i = play.it(KEEPER, TABLE)
+        self.arun(self.pulp.app_command.get_command("table").callback(self.pulp, i, play.choice("bout_summary"), "Ada"))
+        summary = i.response.calls[0][2]["view"]
+        from cocbot.pulp.amnesia import end
+        with self.conn() as c:
+            end(c, KEEPER, summary.crisis_button.question.question_data["mark"]["condition_id"])
         self.assertEqual(play.text_of(self.press(summary.crisis_button).response.calls[0]),
                          "⚠️ " + render("am_gone", "zh", name="Ada"))
         with self.conn() as c, c:

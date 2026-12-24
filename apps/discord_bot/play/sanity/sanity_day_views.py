@@ -17,7 +17,7 @@ from apps.discord_bot.play.sanity.sanity_news import (
     _fallback, _int_prompt, mythos_text, news_lines, onset_event,
 )
 from apps.discord_bot.play.sanity.table_targets import Target, no_pulp_talents
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, ctx_for
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
@@ -248,7 +248,7 @@ class SanityButtons:
         return view
 
     async def _spent(self, interaction: discord.Interaction, *buttons: discord.ui.Button,
-                     message=None, combined=False) -> None:
+                     message=None, combined=False, check=None) -> None:
         for b in buttons:
             self.used.add(id(b))
             b.disabled = True
@@ -278,7 +278,14 @@ class SanityButtons:
                         changes["content"] = content.replace(_int_prompt(updated, self.lang),
                                                             render(code, self.lang, loss=updated.loss), 1)
                         changes["allowed_mentions"] = discord.AllowedMentions.none()
-                await message.edit(view=shown_view(self.host), **changes)
+                if check:
+                    async with delivery.edit_lock(self.db_path, interaction.channel_id, getattr(message, "id", None)):
+                        check()
+                        await message.edit(view=shown_view(self.host), **changes)
+                else:
+                    await message.edit(view=shown_view(self.host), **changes)
+            except announcer.DestinationChanged:
+                return
             except discord.HTTPException:
                 log.warning("Could not disable a Sanity next-step button")
 
@@ -341,11 +348,13 @@ class SanityButtons:
         """(Pulp Cthulhu p. 75): a Keeper rolls the insane talent the insanity may bring, as `/pulp table
         insane_talents` does about this hero (its Add press is the player's). Refused once the insanity is gone."""
         from apps.discord_bot.play.luck.pulp_views import rng
+        from apps.discord_bot.play.sanity.table_views import post_draw
         if not self._keeper(interaction):
             await replies.refuse(interaction, "gm_only", self.db_path)
             return
         try:
             with get_conn(self.db_path) as conn:
+                announcer.guard_link(conn, interaction.channel_id)
                 inv = CampaignService(conn).entry(
                     interaction.user.id, self.campaign_id, self.investigator_id).investigator
             target = Target(inv, self.campaign_id, self.talent_event)
@@ -355,21 +364,23 @@ class SanityButtons:
             await replies.reply_error(interaction, e, self.db_path)
             return
         self.used.add(id(b))
-        await announcer.post(interaction, text, view)
+        check = await post_draw(interaction, self.db_path, self.lang, target, text, view)
         if hasattr(self.host, "sanity_post_id"):
             # Recovery supplies the callback on both talent and reduced-loss posts.
             message = original_post(self.host, interaction)
             try:
                 if message and (controls := await self.host.spent_controls(message, b)):
-                    await message.edit(**controls)
-            except discord.HTTPException:
+                    async with delivery.edit_lock(self.db_path, interaction.channel_id, getattr(message, "id", None)):
+                        check()
+                        await message.edit(**controls)
+            except (discord.HTTPException, announcer.DestinationChanged):
                 log.warning("Could not disable the original insane talent button")
-        await self._spent(interaction, b)
+        await self._spent(interaction, b, check=check)
 
     # --- the bout of madness (Pulp) -------------------------------------------------------------------------------
     def _bout(self, key: str):
         async def cb(interaction: discord.Interaction, b: discord.ui.Button) -> None:
-            from apps.discord_bot.play.sanity.table_views import table_view
+            from apps.discord_bot.play.sanity.table_views import post_draw, table_view
             from apps.discord_bot.play.luck.pulp_views import rng
             if not self._keeper(interaction):
                 await replies.refuse(interaction, "gm_only", self.db_path)
@@ -377,6 +388,7 @@ class SanityButtons:
             from apps.discord_bot.play.sanity.pulp_amnesia import post as amnesia_post
             try:
                 with self.bout_buttons[0].question.answering(interaction, key) as conn:
+                    announcer.guard_link(conn, interaction.channel_id)
                     svc = CampaignService(conn)
                     inv = svc.entry(interaction.user.id, self.campaign_id, self.investigator_id).investigator
                     target = Target(inv, self.campaign_id, self.insanity_event,
@@ -412,11 +424,12 @@ class SanityButtons:
             text = table_text(tr, self.lang, campaign=True, rolled=extras, about=inv.name,
                               standard=no_pulp_talents(self.db_path, target))
             view = table_view(self.db_path, self.lang, target, tr.entry, extras)
+            original = text
             text = "\n".join([text] + am_lines)        # also the line for one with no pulp talents
             if am_view is not None:
                 view = join_views(view, am_view)
-            await announcer.post(interaction, text, view)
-            await self._spent(interaction, *self.bout_buttons)
+            check = await post_draw(interaction, self.db_path, self.lang, target, text, view, original=original)
+            await self._spent(interaction, *self.bout_buttons, check=check)
         return cb
 
 

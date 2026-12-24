@@ -349,8 +349,10 @@ class PulpCog(commands.GroupCog, group_name="pulp",
     @app_commands.choices(table=TABLE_CHOICES)
     async def table(self, interaction: discord.Interaction, table: app_commands.Choice[str],
                     investigator: Optional[str] = None) -> None:
-        from apps.discord_bot.play.sanity.table_views import table_view
+        from apps.discord_bot.play.sanity.table_views import post_draw, table_view
         ctx = self.ctx(interaction)
+        with get_conn(self.db_path) as conn:
+            announcer.guard_link(conn, interaction.channel_id)
         try:                                        # who the result is about
             target = resolve_target(self.db_path, interaction, investigator)
         except CharacterError as e:
@@ -378,8 +380,9 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 return
             if draw:
                 text, view = draw
-                await send_result(interaction, text, public=True, view=view)
+                await post_draw(interaction, self.db_path, ctx.lang, target, text, view, signed=True)
                 return
+        original = None
         if table.value == "random_talents":
             rolled = random_talents(n, rng(), exclude=held)
             parts = random_talents_messages(rolled, ctx.lang, wanted=n, campaign=in_campaign, about=about)
@@ -407,10 +410,12 @@ class PulpCog(commands.GroupCog, group_name="pulp",
                 except CharacterError as e:
                     await replies.reply_error(interaction, e, ctx.db_path)
                     return
+                original = text
                 text = "\n".join([text] + am_lines)
                 if am_view is not None:
                     view = join_views(view, am_view)
-        await send_result(interaction, text, public=True, parts=parts, view=view)
+        await post_draw(interaction, self.db_path, ctx.lang, target, text, view,
+                        parts=parts, original=original, signed=True)
 
     @table.autocomplete("investigator")
     @at_channel(1)

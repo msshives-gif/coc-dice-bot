@@ -182,8 +182,9 @@ class Handles:
             if kind == "table" and data.get("action") == "pick":
                 # The paired button owns the question that adds the condition.
                 data["condition"] = self.get("decision", data["condition"])
-            if kind in ("personal", "undo") and not row["campaign_id"] and data.get("seen"):
-                for mark in data["seen"]["marks"]:
+            injury = data.get("stamp" if kind == "table.hit" else "seen")
+            if kind in ("personal", "undo", "table.hit") and not row["campaign_id"] and injury:
+                for mark in injury["marks"]:
                     mark[1] = self.get("carried", mark[1])
             if kind in ("con.major", "con.standard", "con.dying", "con.hourly") and "key" in data:
                 key = data["key"]

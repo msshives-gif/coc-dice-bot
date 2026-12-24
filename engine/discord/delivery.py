@@ -137,6 +137,20 @@ class _Recorded:
 _UPDATES = (discord.InteractionType.component, discord.InteractionType.modal_submit)
 
 
+def _remember_prompt(view, sent):
+    """Keep the webhook message for views that edit a private prompt after answering.
+    The component's own Message would attempt an ordinary channel edit.
+    """
+    if view is None:
+        return
+    message = getattr(sent, "resource", sent)
+    if (getattr(getattr(message, "flags", None), "ephemeral", False) is True
+            and hasattr(message, "edit") and hasattr(message, "id")):
+        for part in getattr(view, "parts", (view,)):
+            if hasattr(part, "private_prompt"):
+                part.private_prompt = message
+
+
 class _Call:
     """One recorded method. Other attributes (a test double's call count) read through to the method."""
 
@@ -157,6 +171,7 @@ class _Call:
         if self._name:
             rec.original = rec.original or ("update" if self._name == "edit_message" else "message")
         shown(self._it)
+        _remember_prompt(kwargs.get("view"), result)
         return result
 
     def __getattr__(self, name):
@@ -170,6 +185,7 @@ async def _edit_original(self, **kwargs):
         refused(self, error)
         raise
     shown(self)
+    _remember_prompt(kwargs.get("view"), result)
     return result
 
 

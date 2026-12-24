@@ -90,7 +90,15 @@ RANDOM_POSTS = ("roll buttons", "ammunition", "choices", "free draw undone", "fr
                 "free draw relinked", "free draw alone")
 
 
+TABLE_POSTS = ("table mark", "table picked", "table apply", "table hit", "table return",
+               "table battered", "table robbed", "table picked both", "table replaced")
+
+
 def sequences():
+    for kind in TABLE_POSTS:
+        yield kind, False, kind == "table robbed"
+        if kind in ("table mark", "table picked"):
+            yield kind, False, True
     for kind in RANDOM_POSTS:
         yield kind, False, False
     for kind in ("push", "tick", "luck", "price", "opposed", "comparison", "defender luck", "keeper pick", "concealed",
@@ -165,6 +173,18 @@ class Table(D.SheetGame):
 
         return SimpleNamespace(id=cid, get_partial_message=lambda mid: self.messages[int(mid)], send=send)
 
+    async def click(self, button, key, who, value=None, feed=()):
+        view, msg, item = button
+        if not D.bare_id(item.custom_id).startswith("jd:"):
+            return await super().click(button, key, who, value, feed)
+
+        async def invoke(i):
+            i.type = D.discord.InteractionType.component
+            i.data = dict(custom_id=item.custom_id, component_type=item.type.value)
+            if await view.interaction_check(i):
+                await D.as_discord(item.callback, i)
+        return await self.act(who, f"press {key}", invoke, feed, msg, message=msg.id, value=value)
+
     def interaction(self, user, channel, *args):
         i = interaction(user, channel, *args)
         i.channel = self.channel(channel)
@@ -198,6 +218,9 @@ async def random_posts(g, kind):
         bare = D.bare_id(item.custom_id)
         if key == "push_button" and bare.startswith("jg:"):
             return  # covered by the dedicated Push sequence
+        if name == "add" and re.fullmatch(r"jd:[1-9]\d*:talent", bare) and bare != item.custom_id:
+            g.targets[name] = message.id, item.custom_id, who
+            return
         if key == "luck_button" and bare.startswith("jg:"):
             return  # exercised by the opener and price sequences
         if bare == item.custom_id or not re.fullmatch("[0-9a-f]{32}", bare):
@@ -273,7 +296,19 @@ async def check_random_posts(g, kind, recovery):
     for name, (mid, cid, who) in recovery.saved["targets"].items():
         page = await recovery.press(mid, cid, who)
         g.line["post"] = g.messages[mid].save()
-        if name == "add":
+        if name == "add" and D.bare_id(cid).startswith("jd:"):
+            newer = Path("cocbot/pulp/table_results.py").exists()
+            if not newer:
+                from engine.text.i18n import render
+                messages = g.line["messages"]
+                if (len(messages) != 1 or not messages[0]["private"]
+                        or messages[0]["content"] != render("control_newer", "both" if kind.endswith("both") else g.lang)):
+                    recovery.problems.append("unrecognized Add did not refuse privately")
+            held = g.db.execute("SELECT count(*) FROM investigator_talents WHERE investigator_id=? "
+                                "AND talent_key='insane_constitution'", (g.iid[P],)).fetchone()[0]
+            if held != int(newer and kind != "free draw relinked"):
+                recovery.problems.append(f"wrong award on stored Add: {held}")
+        elif name == "add":
             if kind == "free draw undone":
                 # Both recovered copies must draw on the same receipt.
                 other = await recovery.press(mid, cid, who)
@@ -290,6 +325,39 @@ async def check_random_posts(g, kind, recovery):
 
 async def prepare(g, kind):
     """Stop just before the decision. Return the live posts for the uninterrupted play."""
+    if kind in TABLE_POSTS:
+        if kind == "table battered":
+            D.fixture_hp(g.db, 16, g.iid[P])
+            g.db.commit()
+            draw = await D.table(g, "battered")
+            await g.cmd("adjust", hp="-4")
+            await g.press(draw, "apply_button", K)
+            assert await g.revert()
+            return g.mark(g.last_revert, "apply_button", K)
+        if kind == "table robbed":
+            draw = await g.cmd("pulp table", D.play.choice("bout_summary"), g.name[P], who=K, feed=(2, 4))
+            return g.mark(draw, "robbed_button")
+        if kind == "table replaced":
+            draw = await g.cmd("pulp table", D.play.choice("bout_summary"), g.name[P], who=K, feed=(1, 4))
+            await g.cmd("pulp table", D.play.choice("bout_real_time"), g.name[P], who=K, feed=(1, 3))
+            return g.mark(draw, "crisis_button")
+        if kind == "table return":
+            post = await g.cmd("pulp table", D.play.choice("bout_real_time"), g.name[P], who=K, feed=(1, 4))
+            return g.mark(post, "return_button")
+        if kind == "table mark":
+            return g.mark(await D.table(g, "bout"), "condition_button", K)
+        if kind.startswith("table picked"):
+            if kind.endswith("both"):
+                D.set_language(g.db, g.uid(K), "both")
+            post = await g.cmd("pulp table", D.play.choice("bout_real_time"), g.name[P], who=K, feed=(9, 4))
+            drawn = await g.press(post, "pick_button", K, feed=(1,))
+            drawn.views = drawn.views[:1]
+            return g.mark(drawn, 0, K)
+        if kind == "table hit":
+            g.talent("insane_constitution")
+            hit = await g.press(await D.table(g, "casting"), "apply_button", K)
+            return g.mark(hit, "take")
+        return g.mark(await D.table(g, "casting"), "apply_button", K)
     if kind == "waiting":
         for _ in range(7):
             await g.press(await g.check("SAN", 45), "sanity_button", K)
@@ -1010,6 +1078,8 @@ async def make(file, kind, std, zh, result):
                              messages={str(mid): m.save() for mid, m in g.messages.items()},
                              forms=g.forms, targets=g.targets)
                 result["saved"] = saved
+                if kind in TABLE_POSTS:
+                    return
                 if kind in RANDOM_POSTS or kind == "waiting":
                     return
                 start = g.state()
@@ -1067,6 +1137,53 @@ async def press(file, kind, std, zh, result, *, rollback=False):
         try:
             with patch.object(D.play, "it", g.interaction):
                 await g.restart()
+                if kind in TABLE_POSTS:
+                    (mid, cid, who), = saved["targets"].values()
+                    before = effects(start)
+                    await recovery.press(mid, cid, who)
+                    after = effects(g.state())
+                    if not Path("cocbot/pulp/table_results.py").exists() and D.bare_id(cid).startswith("jd:"):
+                        from engine.text.i18n import render
+                        messages = g.line["messages"]
+                        if (after != before or len(messages) != 1 or not messages[0]["private"]
+                                or messages[0]["content"] != render("control_newer", "both" if kind.endswith("both") else g.lang)):
+                            failures.append("rollback must refuse a newer table choice privately without writing")
+                        return
+                    if kind in ("table battered", "table replaced"):
+                        messages = g.line["messages"]
+                        word = "original HP" if kind == "table battered" else "replaced"
+                        if not any(m["private"] and word in m["content"] for m in messages):
+                            failures.append("missing private explanation for old post")
+                        if any(m["kind"] != "edit" and not m["private"] for m in messages):
+                            failures.append("published a refusal")
+                        if kind == "table battered" and db.execute(
+                                "SELECT hp_current FROM investigators WHERE name='Ada'").fetchone()[0] != 12:
+                            failures.append("guessed a baseline on an unlinked old reversal")
+                        if not any(c["disabled"] for m in messages if m["kind"] == "edit" for c in m["controls"]):
+                            failures.append("old post stayed live")
+                        return
+                    if kind == "table robbed":
+                        if not any("珍视之物" in m["content"] for m in g.line["messages"]):
+                            failures.append("wrong reading language")
+                        return
+                    if kind in ("table apply", "table hit"):
+                        old = db.execute("SELECT hp_current FROM investigators WHERE name='Ada'").fetchone()[0]
+                        ok = old == 22
+                    else:
+                        labels = [row[0] for row in db.execute("SELECT label FROM campaign_conditions WHERE removed_at IS NULL")]
+                        if kind == "table mark":
+                            ok = ("Rage, 5 轮" if zh else "Rage, 5 rounds") in labels
+                        elif kind.startswith("table picked"):
+                            ok = len(labels) == 1 and labels[0].startswith("Phobia: ") and (
+                                "Ablutophobia" in labels[0] if not zh else "Ablutophobia" not in labels[0])
+                        else:
+                            ok = not labels
+                    if not ok or before == after:
+                        failures.append("wrong original table result after upgrade")
+                    await recovery.press(mid, cid, who)
+                    if effects(g.state()) != after or not all(m["private"] for m in g.line["messages"]):
+                        failures.append("repeat of an upgraded table control changed play or replied publicly")
+                    return
                 if kind == "pending removal":
                     await pending_removal(g, recovery, rollback)
                     expected = result["initial" if rollback else "expected"]
@@ -1099,7 +1216,7 @@ async def press(file, kind, std, zh, result, *, rollback=False):
                         from engine.text.i18n import render
                         messages = g.line["messages"]
                         if (len(messages) != 1 or not messages[0]["private"]
-                                or messages[0]["content"] != render("control_newer", g.lang)
+                                or messages[0]["content"] != render("control_newer", "both" if kind.endswith("both") else g.lang)
                                 or effects(start) != effects(g.state())):
                             failures.append("newer control did not refuse privately without writing")
                         return
@@ -1173,6 +1290,9 @@ async def worker(mode, folder):
                                     or after[1]["post"] != before[1]["post"]):
                                 result["failures"].append("old Push did not explain the later roll")
                             before, after = before[2:], after[2:]
+                        if (kind.startswith("free draw") and not Path("cocbot/pulp/table_results.py").exists()
+                                and D.bare_id(result["saved"]["targets"]["add"][1]).startswith("jd:")):
+                            continue  # the private newer-version refusal and unchanged talents are checked above
                         if kind == "roll buttons" and "retry luck" in result["saved"]["targets"]:
                             # Each old opener has been overtaken by another roll on the same sheet.
                             targets = result["saved"]["targets"]

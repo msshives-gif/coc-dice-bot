@@ -381,6 +381,10 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
             self.assertIsNone(reply.response.calls[0][2]["view"])
             self.assertEqual(play.text_of(reply.response.calls[0]), "Choice recorded.")
             self.assertEqual(edits[0]["content"].count("15/55"), 1)
+            self.assertNotIn("15/55", str(reply.followup.calls))
+        elif channel == rs.LOUNGE:
+            self.assertNotIn("15/55", play.text_of(reply.response.calls[0]))
+            self.assertTrue(any("15/55" in str(args) and kw.get("ephemeral") for args, kw in reply.followup.calls))
         else:
             self.assertIn("15/55", play.text_of(reply.response.calls[0]))
         self.assertEqual(self.values()[:2], (22, 0))

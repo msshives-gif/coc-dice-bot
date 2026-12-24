@@ -213,6 +213,11 @@ button or the form it opens. The choice keys are stored for good: the first game
 audience as the game stored them; a choice's answer is written as the row's answer (`leave`, `remove`, `end`,
 `cancel`), and a question asked again because its terms changed ends `stale` with answer `replaced`.
 
+The same address serves `table` (choices `apply`, `robbed`, `pick`, `talent`), `table.mark` (`condition` or
+`picked`), `table.hit` (`resist`, `take`, `ignore`, `kill`) and `amnesia` (`return`, `crisis`). Both Add buttons
+settle one mark as `condition`. The list roll stores `roll` and the drawn name on the mark. Talent awards
+store the talent key. Older `question:` controls use `apps/discord_bot/play/sanity/table_legacy.py`.
+
 The waiting list uses `screen:jwait:<viewer>:<channel>:<campaign>:<character>:<start>`. All five
 numbers are hexadecimal. A zero character means the roster and the range starts at a zero-based offset.
 `engine/discord/waiting.py::press` reads it live and after restart. Older waiting buttons share the
@@ -607,7 +612,7 @@ original question and its source event (a week's recovery post); a question answ
 
 After a restart `engine/discord/recovery.py::catch` routes admitted dead controls, with the
 generation removed: a claim first (`engine/discord/recovery.py::CLAIMS`: a `question:` button whose stored kind
-moved onto the shared decision post, `apps/discord_bot/campaigns/campaign_confirmations.py::_owns`), the engine's own prefixes
+moved onto the shared decision post, `apps/discord_bot/posts/questions.py::owns_decision`), the engine's own prefixes
 (`engine/discord/recovery.py::ROUTES`) next, then Call of Cthulhu's `apps/discord_bot/recovery/dead_buttons.py::reply`. Keep these bare formats readable
 throughout the generation, and never give a new one the engine's shape
 (`engine/discord/recovery.py::ENGINE_SHAPE`: one lowercase ASCII letter, `j` and lowercase ASCII letters, or

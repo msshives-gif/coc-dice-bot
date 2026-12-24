@@ -110,7 +110,6 @@ class Characteristics(Collection):
         camp = playing_campaign_id(self.conn, before.id) if follow_here() else None
         if camp is None:
             return done
-        from cocbot.campaigns.keeper_sheet import follow_change
         changed = [f"{k} {before.characteristics.get(k)} → {done.characteristics.get(k)}" for k in CHAR_COLUMNS
                    if before.characteristics.get(k) != done.characteristics.get(k)]
         names = skill_names(self.conn, "en")
@@ -118,9 +117,13 @@ class Characteristics(Collection):
                     for k in sorted(set(before.skills) | set(done.skills)) if before.skills.get(k) != done.skills.get(k)]
         if not changed:
             return done
-        self.sheet_follow = follow_change(self.conn, actor_id, camp, self, before,
-                                          render("cs_p_reason", "en", what=", ".join(changed))[:200])
+        self.follow_in_campaign(actor_id, camp, before, render("cs_p_reason", "en", what=", ".join(changed))[:200])
         return self.get(actor_id, before.id) if not self.sheet_follow.empty else done
+
+    def follow_in_campaign(self, actor_id, campaign_id, before, reason):
+        """Follow a change logged by its own writer, using its original actor and History reason."""
+        from cocbot.campaigns.keeper_sheet import follow_change  # keeper_sheet imports the sheet service
+        self.sheet_follow = follow_change(self.conn, actor_id, campaign_id, self, before, reason)
 
     def roll_characteristics(
         self, actor_id: object, investigator_id: int, rng: Optional[random.Random] = None,

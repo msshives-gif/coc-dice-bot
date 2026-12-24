@@ -101,12 +101,13 @@ class BoutQuestionView(QuestionView):
             return False
         return True
 
-    async def _close(self, interaction, code: str) -> None:
+    async def _close(self, interaction, code: str, *, edit=None) -> None:
         """The question answered: its buttons go, and it says which answer was given."""
         self.done = True
         self.stop()
         try:
-            await interaction.response.edit_message(content=render(code, self.lang, name=self.name), view=None)
+            update = edit or interaction.response.edit_message
+            await update(content=render(code, self.lang, name=self.name), view=None)
         except discord.HTTPException:
             # The answer is saved. A press that showed nothing gets the one note (replies.settle).
             log.exception("Could not close the answered bout question")

@@ -7,13 +7,11 @@ from engine.discord import announcer, replies
 from apps.discord_bot.posts.questions import QuestionView
 
 from cocbot.campaigns.hits import zero_stamp as stamp, plan
-from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import refuse_if_playing, touch
 from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label, render
-from cocbot.pulp import states_std
-from cocbot.rulesets import PULP
+from cocbot.pulp.hit_choices import at_zero
 from engine.rolling.adjust import parse_adjust
 
 
@@ -51,36 +49,8 @@ class ZeroChoice(QuestionView):
         hits = self.hits
         try:
             with self.answering(it, "kill" if kill else "ignore") as tx:
-                if cid:
-                    svc = CampaignService(tx)
-                    live = svc.entry(actor, cid, iid).investigator
-                    if self.validate:
-                        hits = self.validate(tx, live)
-                    if (live.owner_user_id != self.inv.owner_user_id
-                            or svc.channel_rules(cid)[1].ruleset == PULP):
-                        raise InvalidState(Msg("pulp_changed"))
-                # Preserve each hit's receipt for History. Only the first can kill.
-                answers = [(amount, kill and i == 0, actor) for i, (_, amount) in enumerate(hits)]
-                if not tx.execute("INSERT OR IGNORE INTO zero_hit_answers "
-                                  "(request_id,investigator_id,campaign_id,actor_user_id,answers) VALUES (?,?,?,?,?)",
-                                  (self.request, iid, cid, str(actor), json.dumps(answers))).rowcount:
-                    raise InvalidState(Msg("nb_used"))
-                if cid:
-                    with states_std.rulings(tx, cid, iid, answers):
-                        result = self.write(tx)
-                    if getattr(result, "adjusted_answers", None) is not None:
-                        answers = result.adjusted_answers
-                        tx.execute("UPDATE zero_hit_answers SET answers=? WHERE request_id=?",
-                                   (json.dumps(answers), self.request))
-                else:
-                    from cocbot.campaigns.hits import apply
-                    live = InvestigatorService(tx).get(actor, iid, include_archived=False)
-                    if self.source == "table":
-                        from cocbot.campaigns.questions import finish
-                        finish(tx, self.question_data["parent"], "answered", actor, "apply")
-                    apply(CampaignService(tx), None, live, actor, self.source, answers[0][0],
-                          expected={"hp": 0}, personal_answer=(self.request, kill))
-                    ruling = stamp(tx, None, iid)
+                result, ruling, answers = at_zero(tx, actor, self.inv.owner_user_id, iid, cid, self.request,
+                                                  hits, kill, self.source, self.write, self.validate)
         except CharacterError as exc:
             await replies.reply_error(it, exc, self.db)
             return

@@ -22,6 +22,7 @@ from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
 from apps.discord_bot.recovery import opposed_recovery, sheet_ids
 from apps.discord_bot.posts.questions import Receipt
 from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
 from engine.text.i18n import label, render
 from cocbot.rolls.opposed import can_answer
 from cocbot.rolls.service import RollService
@@ -124,6 +125,13 @@ async def reply(client, interaction) -> None:
     if len(custom) == 3 and custom[0] == "question" and custom[1].isdecimal() and len(custom[1]) <= 18:
         with get_conn(client.db_path) as conn:
             question = store.get(conn, int(custom[1]))
+            if (private and pressed and question and question["kind"] == "bout"
+                    and "table" in (question["snapshot"].get("data") or {})):
+                from apps.discord_bot.play.sanity.table_views import stale_bout
+                with one_tx(conn) as tx:
+                    stale = stale_bout(tx, question["question_id"], interaction.user.id, interaction.channel_id)
+                if stale:
+                    return await replies.in_place(interaction, replies.error_text(stale, lang, client.db_path))
     from apps.discord_bot.recovery.roll_controls import old_offer
     if await old_offer(client.db_path, interaction, raw, pressed, question, lang):
         return

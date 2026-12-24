@@ -351,6 +351,12 @@ async def exercise(g, opener, kind, mode):
     who = answer.who
     wrong = "third" if kind != "party" else 987654321123456789
     if mode == "restart":
+        if kind in ("amnesia", "table", "table.mark", "table.hit"):
+            await g.restart()
+            await g.dead(answer.posts, answer.key, who, True, components=True, feed=answer.feed)
+            await g.dead(answer.posts, answer.key, who, True, components=True)
+            await g.keep("panel")
+            return
         post = await g.restart(answer.posts, answer.key, who)
         if kind in ("campaign.end", "campaign.remove", "campaign.leave", "tick"):
             # The first press already acted. Press the original button again for the settled reply.

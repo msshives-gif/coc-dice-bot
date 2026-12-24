@@ -1,43 +1,30 @@
-"""Buttons and forms for applying a /pulp table result, including after a restart."""
+"""Pulp table decisions. Only the posted result and its stored choices survive a restart."""
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict
-from typing import List, Optional, Sequence, Tuple
+from functools import partial
+from types import SimpleNamespace
 
 import discord
 
-from engine.discord.post_views import drop_buttons, hold, join_views
-from apps.discord_bot.play.sanity.table_changes import PendingBout, apply_changes
-from apps.discord_bot.play.sanity.table_targets import (
-    Target, channel_linked, is_playing_in_campaign, amnesia_applies, no_pulp_talents, require_insane_offer,
-)
-from engine.discord import announcer, replies
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT
-from apps.discord_bot.posts.questions import Decision, QuestionView, QuestionModal
-
-from cocbot.campaigns.hits import plan, zero_stamp as stamp
-from cocbot.campaigns.questions import finish, get
-from cocbot.campaigns.sanity_bouts import PICK_TABLES, pick_name
-from cocbot.campaigns.records import resource_value
+from apps.discord_bot.play.sanity.table_targets import Target, amnesia_applies, is_playing_in_campaign
+from apps.discord_bot.posts.questions import Decision, restoring_question
+from cocbot.campaigns import questions
 from cocbot.campaigns.service import CampaignService
-from cocbot.characters.service import InvestigatorService
+from cocbot.campaigns.records import resource_value
+from cocbot.characters.check_target import CheckTargetError
+from cocbot.db import repo_investigators as repo
+from cocbot.pulp import amnesia, data, rules, table_effects as effects, table_results as results
+from cocbot.pulp.table_changes import PendingBout
+from cocbot.ui.table_text import table_text
+from engine.discord import announcer, decision_posts, decisions, delivery, post_views, replies
 from engine.errors import CharacterError, InvalidState
-from cocbot.db import repo_investigators, repo_investigators as repo
 from engine.storage.connection import get_conn
-from engine.text.i18n import Msg, label, localized_names, render
+from engine.storage.one_tx import one_tx
 from engine.table import audience
-from cocbot.pulp import data
-from cocbot.pulp import rules as R
-from cocbot.pulp import table_effects as TE
-from cocbot.pulp.amnesia import BOUT_TABLES as _BOUTS, is_amnesia
-from cocbot.pulp.service import PulpService
-from cocbot.rolls.outcome import outcome
-from cocbot.ui.table_text import table_text, dice_unit
-
-log = logging.getLogger(__name__)
-
-TALENT_SOURCE = {"pulp": "award", "insane": "insanity"}      # as /pulp talent_add (docs/PULP.md 2.19, 3.3)
+from engine.text import limits
+from engine.text.post_text import escape_markdown
+from engine.text.i18n import Msg, encode_msgs, label, render
 
 
 def reopened_battered(conn, db_path, event_id, lang):
@@ -48,422 +35,586 @@ def reopened_battered(conn, db_path, event_id, lang):
                        (event_id,)).fetchone()
     if not row:
         return None
-    target = Target(repo_investigators.get(conn, row[0]), row[1])
+    target = Target(repo.get(conn, row[0]), row[1])
     table = "bout_summary" if target.inv.is_pulp else "bout_summary_7e"
     entry = next(e for e in data.tables()[table].entries if e.low == 3)
-    view = TableResultView(db_path, lang, target, entry)
-    view.previous_event, view.insanity_at_roll, view.halve_from = event_id, row[2], row[3]
+    return table_view(db_path, lang, target, entry, previous=(event_id, row[2], row[3]))
+
+
+def post_view(path, lang, offers, tx, *, timeout=decisions.TIMEOUT):
+    """Bind delivery tracking to the shared buttons, including on a joined post."""
+    asks = {offer.question_id: decisions.read_in(tx, offer.question_id) for offer in offers}
+    view = decisions.View(path, asks.values(), lang, grouped=True, timeout=timeout)
+    view.talent_buttons = []
+    for button in view.children:
+        _, key, action = button.custom_id.split(":")
+        button.question = next(o for o in offers if o.question_id == int(key))
+        if action == "talent":
+            view.talent_buttons.append(button)
+        if action in ("take", "resist", "kill", "ignore"):
+            setattr(view, action, button)
     return view
 
 
-class PickModal(QuestionModal):
-    """The Keeper names the phobia or mania (one line); the condition is added on submit."""
-
-    def __init__(self, parent: "TableResultView", button: discord.ui.Button, pick: str, room: int):
-        super().__init__(title=label(f"nt_pick_{pick}", parent.lang, 45))
-        self.parent, self.button = parent, button
-        self.line = self.add_text(label(f"nt_pick_{pick}", parent.lang, 45), required=True, max_length=room)
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        await self.parent.add_condition(interaction, self.button, str(self.line.value))
-
-
-class TableResultView(QuestionView):
-    """Offer actions on a rolled table result, including applying it or marking a condition."""
-
-    def __init__(self, db_path: str, lang: str, target: Target, entry: "data.TableEntry",
-                 rolled: Sequence[TE.RolledDice] = (), talents: Sequence[Tuple[str, str]] = (), *, mark_question=None):
-        super().__init__(timeout=PANEL_TIMEOUT)
-        self.db_path, self.lang, self.target, self.entry, self.rolled = db_path, lang, target, entry, tuple(rolled)
-        self.used: set = set()
-        self.apply_button = self.condition_button = None
-        self.talent_buttons: List[discord.ui.Button] = []
-        self.message = None
-        self.changes = TE.changes(entry, rolled)
-        # The bout's HP are the fallback if History cannot reconstruct the onset.
-        self.halve_from: Optional[int] = None
-        self.insanity_at_roll: Optional[int] = None
-        self.previous_event = None
-        if any(c.halve and c.field == "hp" for c in self.changes):
-            self.halve_from = resource_value(target.inv, "hp")
-            if target.campaign_id is not None:
-                with get_conn(db_path) as conn:
-                    self.insanity_at_roll = TE.bout_condition(conn, target.campaign_id, target.inv.id,
-                                                              target.insanity_event, target.repeat_loss)
-        # a participant's numbers change only in the campaign's channels: elsewhere nothing is offered for it
-        elsewhere = target.campaign_id is None and is_playing_in_campaign(db_path, target.inv.id)
-        if self.changes and not elsewhere:
-            code = "tr2_keeper_apply" if target.campaign_id else "nt_btn_apply"
-            self.apply_button = self._button(label(code, lang, 80, name=target.name, fit_field="name"), "📝",
-                                             self._apply, discord.ButtonStyle.danger)
-        # The bot sets amnesia itself when it suspends talents.
-        amnesia = any(is_amnesia(k, entry) for k in _BOUTS) and amnesia_applies(db_path, target)
-        if entry.condition is not None and target.campaign_id is not None and not amnesia:
-            self.condition_button = self._button(label("nt_btn_condition", lang, 80), "📌", self._condition,
-                                                 discord.ButtonStyle.secondary)
-        self.robbed_button = None               # (P p. 76, K p. 160): Robbed's Luck roll, for the player
-        if entry.luck_roll and not elsewhere:
-            self.robbed_button = self._button(label("b16s_btn_robbed", lang, 80), "🍀", self._robbed,
-                                              discord.ButtonStyle.primary)
-        self.pick_button = None                 # roll the new phobia or mania on its list
-        if self.condition_button is not None and entry.condition.pick:
-            self.pick_button = self._button(label(f"sw_s_btn_roll_{entry.condition.pick}", lang, 80), "🎲",
-                                            self._roll_pick, discord.ButtonStyle.secondary)
-        if target.inv.is_pulp and not elsewhere:
-            for key, kind in talents:
-                if key in target.inv.talents:
-                    continue
-                name = (data.talent(key).name if kind == "pulp" and data.talent(key)
-                        else R.insane_talents()[key].name if key in R.insane_talents() else key)
-                b = self._button(label("nt_btn_talent", lang, 80, talent=name, name=target.name), "✨",
-                                 self._talent(key, kind), discord.ButtonStyle.success)
-                self.talent_buttons.append(b)
-
-        self.bout_data = dict(table=entry.name, low=entry.low, rolled=[asdict(r) for r in rolled],
-                              insanity=target.insanity_event, repeat=target.repeat_loss,
-                              hp=self.halve_from, mark=self.insanity_at_roll, values=self._hit_values())
-        for item, kind in ((self.apply_button, "table"), (self.condition_button, "table.mark")):
-            if item:
-                Decision(item).ask(db_path, kind, "keeper" if target.campaign_id else "opener",
-                                   campaign=target.campaign_id, investigator=target.inv.id,
-                                   user=target.inv.owner_user_id, data=self.bout_data,
-                                   amounts=self._hit_values() if kind == "table" else None,
-                                   existing=mark_question if kind == "table.mark" else None)
-        # Rolling a table effect and adding the condition are independent decisions.
-        if self.robbed_button:
-            Decision(self.robbed_button).ask(db_path, "table", "opener", campaign=target.campaign_id,
-                    investigator=target.inv.id, user=target.inv.owner_user_id, data=dict(self.bout_data, action="robbed"))
-        if self.pick_button and hasattr(self.condition_button, "question"):
-            condition = self.condition_button.question.question_id
-            Decision(self.pick_button).ask(db_path, "table", "keeper", campaign=target.campaign_id,
-                    investigator=target.inv.id, data=dict(self.bout_data, action="pick", condition=condition))
-
-    @property
-    def offers(self) -> bool:
-        return bool(self.children)
-
-    async def on_timeout(self) -> None:
-        await drop_buttons(self)
-
-    def _button(self, text: str, emoji: str, cb, style) -> discord.ui.Button:
-        b = discord.ui.Button(label=text, emoji=emoji, style=style)
-
-        async def run(interaction: discord.Interaction) -> None:
-            if id(b) in self.used:
-                await replies.refuse(interaction, "used", self.db_path)
-                return
-            if self.message is None:
-                self.message = getattr(interaction, "message", None)
-            await cb(interaction, b)
-        b.callback = run  # type: ignore[assignment]
-        self.add_item(b)
-        return b
-
-    async def _done(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
-        """The button is spent: shown disabled on the result."""
-        self.used.add(id(b))
-        b.disabled = True
-        message = getattr(interaction, "message", None)
-        if message is not None:
-            try:
-                await message.edit(view=self)
-            except discord.HTTPException:
-                log.warning("Could not disable a table next-step button")
-
-    # --- who may press --------------------------------------------------------------------------------------------
-    async def _keeper_only(self, interaction: discord.Interaction) -> bool:
-        if not await replies.admit(interaction, audience.GM, audience.About(campaign=self.target.campaign_id),
-                                   self.db_path):
-            return False
-        if not channel_linked(self.db_path, self.target.campaign_id, getattr(interaction, "channel_id", None)):
-            await replies.reply_error(interaction, InvalidState(Msg("nt_unlinked")), self.db_path)
-            return False
-        return True
-
-    async def _owner_only(self, interaction: discord.Interaction) -> bool:
-        if not await replies.admit(interaction, audience.OWNER, audience.About(owner=self.target.inv.owner_user_id,
-                                                                            name=self.target.name), self.db_path):
-            return False
-        if self.target.campaign_id is None and is_playing_in_campaign(self.db_path, self.target.inv.id):
-            await replies.reply_error(interaction, InvalidState(Msg("nt_in_campaign", name=self.target.name)),
-                                      self.db_path)
-            return False
-        return True
-
-    async def _answer_bout(self, interaction, question, over):
-        await self._apply(interaction, self.apply_button, question, over)
-
-    def _hit_values(self):
-        return {c.field: resource_value(self.target.inv, c.field) for c in self.changes
-                if c.field in ("hp", "mp", "san", "luck")}
-
-    def hit_offer(self, interaction, button, damage):
-        """Ask before writing the table result. Keep the original Keeper as actor."""
-        from apps.discord_bot.play.wounds.hit_resistance import HitChoice
-        from apps.discord_bot.play.wounds.zero_hit import ZeroChoice
-        cid, iid, actor = self.target.campaign_id, self.target.inv.id, interaction.user.id
-        views = []
-
-        def write(tx, live=None, reduce=None):
-            if id(button) in self.used:
-                raise InvalidState(Msg("nb_used"))
-            finish(tx, button.question.question_id, "answered", tx.presser, "apply")
-            return apply_changes(self.db_path, actor, self.target, self.changes, self.entry.name, self.lang,
-                                 views, channel=interaction.channel_id, tx=tx, reduce=reduce)
-
-        async def post(it, finish, note):
-            self.used.add(id(button))
-            if finish is None:
-                await self._done(interaction, button)
-                return
-            text = "\n".join(filter(None, (note, finish())))
-            await announcer.post(it, text, join_views(*views))
-            await self._done(interaction, button)
-
-        with get_conn(self.db_path) as conn:
-            inv = (CampaignService(conn).entry(actor, cid, iid).investigator if cid else repo.get(conn, iid))
-            if not inv or inv.owner_user_id != self.target.inv.owner_user_id:
-                raise InvalidState(Msg("pulp_changed"))
-            seen = self.bout_data["values"]
-            receipt = plan(conn, cid, inv, "table", damage)
-            if receipt.question == "resist":
-                view = HitChoice(self.db_path, self.lang, inv, cid, interaction.id, write, post)
-                text = view.prompt(damage)
-            elif receipt.question == "zero":
-                view = ZeroChoice(self.db_path, self.lang, inv, cid, interaction.id, [(None, damage)],
-                                  stamp(conn, cid, iid), write, post, source="table")
-                text = view.prompt()
-            else:
-                return False
-        view.ask(self.db_path, "table.hit", "either" if receipt.question == "resist" else "keeper" if cid else "opener",
-                 user=inv.owner_user_id, campaign=cid, investigator=iid, channel=interaction.channel_id,
-                 premises={"hp": 0} if receipt.question == "zero" else None, amounts=seen,
-                 data=dict(damage=damage, actor=actor, request=interaction.id,
-                 parent=button.question.question_id, stamp=getattr(view, "seen", None)), prompt=text)
-        return view, text
-
-    async def _apply(self, interaction: discord.Interaction, b: discord.ui.Button, question=None, over=None) -> None:
-        from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
-        if not await (self._keeper_only(interaction) if self.target.campaign_id is not None
-                      else self._owner_only(interaction)):
-            return
-        cid = self.target.campaign_id
-        views: list = []
-        try:
-            if id(b) in self.used:
-                raise InvalidState(Msg("nb_used"))
-            damage = next((-c.delta for c in self.changes if c.field == "hp" and not c.halve and c.delta < 0), 0)
-            offer = self.hit_offer(interaction, b, damage) if damage else None
-            if offer:
-                view, prompt = offer
-                hold(view, await interaction.response.send_message(prompt, view=view, ephemeral=cid is None))
-                return
-            decision = question or b.question
-            with decision.answering(interaction, "apply" if not question else "over" if over else "still") as tx:
-                text = apply_changes(self.db_path, interaction.user.id, self.target, self.changes, self.entry.name,
-                                     self.lang, views, halve_from=self.halve_from, insanity=self.insanity_at_roll,
-                                     previous_event=self.previous_event, channel=interaction.channel_id,
-                                     bout=question.bout_event if question else None, over=over, tx=tx)
-            if callable(text):
-                text = text()
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.db_path)
-            return
-        if isinstance(text, PendingBout):
-            view = BoutQuestionView(self, cid, text.event, self.target.name, answer=self._answer_bout)
-            view.source_press = interaction
-            await view.present(interaction,
-                render("fx18f4_table", self.lang, name=self.target.name, bout=text.label, loss=text.loss),
-                ephemeral=True)
-            return
-        self.used.add(id(b))  # all questions on this result share its one Apply
-        first = interaction.response.send_message
-        if question:
-            await question._close(interaction, "fx14l_bout_over_closed" if over else "fx14l_bout_still_closed_rest")
-            said = render("fx13z_bout_over_said" if over else "fx18f4_still", self.lang, name=self.target.name)
-            text = said + "\n" + text
-            first = interaction.followup.send
-        await announcer.post(interaction, text, join_views(*views))
-        await self._done(getattr(question, "source_press", None) if question else interaction, b)
-
-    # --- Robbed's Luck roll ------------------------------------------------------------------------
-    async def _robbed(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
-        """The hero's player makes the Luck roll Robbed names (an ordinary Luck check, as Amnesia's crisis roll): a
-        success, the Treasured Possession was not taken; a failure, it was (the bot's reading of the roll's sense)."""
-        from apps.discord_bot.play.rolls.followup_checks import post_check_roll
-        if not await replies.admit(interaction, audience.OWNER, audience.About(owner=self.target.inv.owner_user_id,
-                                                                            name=self.target.name), self.db_path):
-            return
-        channel = getattr(interaction, "channel_id", None)
-        with get_conn(self.db_path) as conn:
-            if self.target.campaign_id is not None:
-                ctx = CampaignService(conn).context(interaction.user.id, channel)
-                now = ctx.investigator.id if ctx is not None and ctx.campaign.id == self.target.campaign_id else None
-            else:
-                act = InvestigatorService(conn).active(interaction.user.id, interaction.guild_id)
-                now = act.id if act is not None else None
-        if now != self.target.inv.id:
-            await replies.reply_error(interaction, InvalidState(Msg("nb_switched", name=self.target.name)), self.db_path)
-            return
-        self.used.add(id(b))                     # taken now: a second press while this one rolls is refused
-        roll = await post_check_roll(interaction, self.db_path, "LUCK", self.lang, dying_roll=False, question=b.question)
-        if roll is None:
-            self.used.discard(id(b))
-            return
-        text = render("b16s_robbed_kept" if outcome(roll).passed else "b16s_robbed_taken", self.lang, name=self.target.name,
-                      roll=roll.id)
-        try:
-            await interaction.followup.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
-        except discord.HTTPException:
-            log.warning("Could not post the Robbed Luck roll's reading")
-        await self._done(interaction, b)
-
-    def _length(self) -> Optional[str]:
-        d = TE.duration(self.entry, self.rolled)
-        lang = "en" if self.lang == "both" else self.lang
-        return dice_unit(d.unit, d.total, lang) if d is not None else None
-
-    async def _condition(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
-        if not await self._keeper_only(interaction):
-            return
-        cond = self.entry.condition
-        if cond.pick:
-            # a phobia or mania outlasts the bout: named without the bout's length
-            await interaction.response.send_modal(PickModal(self, b, cond.pick, TE.pick_room(cond.label, None)))
-            return
-        await self.add_condition(interaction, b, None)
-
-    async def _roll_pick(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:
-        """1D100 on the phobia or mania list (Keeper Rulebook pp. 160-161), posted with its own "Add as
-        condition", which adds this result's condition named with it (the free-text way stays on this post)."""
-        if not await self._keeper_only(interaction):
-            return
-        from apps.discord_bot.play.luck.pulp_views import rng
-        pick = self.entry.condition.pick
-        try:
-            with b.question.answering(interaction, "roll") as conn:
-                tr = R.roll_table(PICK_TABLES[pick], rng())
-                mark = get(conn, self.condition_button.question.question_id)
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.db_path)
-            return
-        self.used.add(id(b))
-        name = pick_name(pick, tr.entry, "en" if self.lang == "both" else self.lang)
-        text = table_text(tr, self.lang, about=self.target.name)
-        view = None
-        if mark and mark["status"] == "open":
-            text += "\n" + render("fx13s_pick_rolled", self.lang, name=self.target.name)
-            view = announcer.View(timeout=PANEL_TIMEOUT)
-            add = discord.ui.Button(label=label("nt_btn_condition", self.lang, 80), emoji="📌",
-                                    style=discord.ButtonStyle.secondary, custom_id=f"question:{mark['question_id']}:picked")
-
-            async def press(it: discord.Interaction) -> None:
-                if not await self._keeper_only(it):
-                    return
-                await self.add_condition(it, self.condition_button, name)
-                add.disabled = True
-                try:
-                    await it.message.edit(view=view) if getattr(it, "message", None) is not None else None
-                except discord.HTTPException:
-                    log.warning("Could not disable a rolled phobia's button")
-            add.callback = press  # type: ignore[assignment]
-            view.add_item(add)
-        await announcer.post(interaction, text, view)
-        await self._done(interaction, b)
-
-    async def add_condition(self, interaction: discord.Interaction, b: discord.ui.Button, picked: Optional[str]) -> None:
-        if id(b) in self.used:
-            await replies.refuse(interaction, "used", self.db_path)
-            return
-        base = self.entry.condition.label
-        if any(is_amnesia(k, self.entry) for k in _BOUTS) and no_pulp_talents(self.db_path, self.target):
-            base = self.entry.name              # no pulp talents to lose, none named
-        # a phobia or mania (an entry with a pick) outlasts the bout, so its condition carries no bout length
-        text = TE.condition_label(base, picked, None if self.entry.condition.pick else self._length())
-        self.used.add(id(b))
-        try:
-            with b.question.answering(interaction, "condition") as conn:
-                condition = CampaignService(conn).add_condition(interaction.user.id, self.target.campaign_id,
-                                                                self.target.inv.id, text)
-        except CharacterError as e:
-            self.used.discard(id(b))
-            await replies.reply_error(interaction, e, self.db_path)
-            return
-        added = ""
-        if self.entry.condition.pick in ("phobia", "mania"):     # its effect while insane
-            added += "\n" + render(f"cs_s_{self.entry.condition.pick}_note", self.lang, name=self.target.name)
-        await announcer.post(interaction, added)
-        await self._done(interaction, b)
-
-    def _talent(self, key: str, kind: str):
-        async def cb(interaction: discord.Interaction, b: discord.ui.Button) -> None:
-            if not await self._owner_only(interaction):
-                return
-            self.used.add(id(b))
-            try:
-                from engine.storage.one_tx import one_tx
-                decision = getattr(b, "question", None)
-                with get_conn(self.db_path) as raw, (decision.answering(interaction, key) if decision
-                                                     else one_tx(raw)) as conn:
-                    if kind == "insane" and self.target.campaign_id is not None:
-                        require_insane_offer(conn, self.target.campaign_id, self.target.inv.id,
-                                             interaction.channel_id, self.target.insanity_event)
-                    change = PulpService(conn).add_talent(interaction.user.id, self.target.inv.id, key, kind,
-                                                          TALENT_SOURCE[kind],
-                                                          channel_id=getattr(interaction, "channel_id", None))
-                    names = localized_names(conn)
-            except CharacterError as e:
-                self.used.discard(id(b))
-                await replies.reply_error(interaction, e, self.db_path)
-                return
-            await announcer.post(interaction)
-            await self._done(interaction, b)
-            if hasattr(self, "sanity_post_id"):
-                from apps.discord_bot.play.sanity.sanity_day_views import original_post
-                message = original_post(self, interaction)
-                if message:
-                    try:
-                        await message.edit(view=self)
-                    except discord.HTTPException:
-                        log.warning("Could not disable the original Add button")
-            from apps.discord_bot.creation.pulp_talent_choice import ask_choice
-            await ask_choice(interaction, self.db_path, self.lang, self.target.inv.id, change.talent_key,
-                             public=self.target.campaign_id is not None)
-        return cb
-
-
-def restore_table(conn, db_path, lang, q):
-    saved = q["snapshot"]["data"]
-    entry = next((e for table in data.tables().values() for e in table.entries
-                  if e.name == saved["table"] and e.low == saved["low"]), None)
-    inv = repo.get(conn, q["investigator_id"])
-    if not entry or not inv:
-        return None
-    target = Target(inv, q["campaign_id"], saved["insanity"], saved["repeat"])
-    mark = get(conn, saved["condition"]) if saved.get("action") == "pick" else None
-    view = TableResultView(db_path, lang, target, entry, [TE.RolledDice(**r) for r in saved["rolled"]],
-                           mark_question=mark)
-    view.halve_from, view.insanity_at_roll, view.bout_data = saved["hp"], saved["mark"], saved
-    if q["kind"] == "bout":
-        from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
-        return BoutQuestionView(view, q["campaign_id"], q["bout_id"], inv.name, answer=view._answer_bout)
-    offer = view.apply_button if q["kind"] == "table" else view.condition_button
-    if saved.get("action") == "robbed":
-        offer = view.robbed_button
-    elif saved.get("action") == "pick":
-        offer = view.pick_button if mark else None
-    for item in list(view.children):
-        if item is not offer:
-            view.remove_item(item)
-    return view
-
-
-def table_view(db_path: str, lang: str, target: Optional[Target], entry: Optional["data.TableEntry"],
-               rolled: Sequence[TE.RolledDice] = (), talents: Sequence[Tuple[str, str]] = ()) -> Optional[TableResultView]:
+def table_view(db_path, lang, target, entry, rolled=(), talents=(), *, previous=None):
     if target is None or entry is None:
         return None
-    view = TableResultView(db_path, lang, target, entry, rolled, talents)
-    return view if view.offers else None
+    cid, inv = target.campaign_id, target.inv
+    if not cid and is_playing_in_campaign(db_path, inv.id):
+        return None
+    changes = effects.changes(entry, rolled)
+    auto = any(amnesia.is_amnesia(k, entry) for k in amnesia.BOUT_TABLES) and amnesia_applies(db_path, target)
+    offers = []
+    with get_conn(db_path) as db, one_tx(db) as tx:
+        hp = mark = None
+        if any(c.halve and c.field == "hp" for c in changes):
+            hp = resource_value(inv, "hp")
+            if cid:
+                mark = effects.bout_condition(tx, cid, inv.id, target.insanity_event, target.repeat_loss)
+        values = {c.field: resource_value(inv, c.field) for c in changes if c.field in ("hp", "mp", "san", "luck")}
+        saved = dict(table=entry.name, low=entry.low, rolled=[asdict(r) for r in rolled],
+                     insanity=target.insanity_event, repeat=target.repeat_loss, hp=hp, mark=mark, values=values)
+        if lang != "en":
+            saved["lang"] = lang
+        if previous:
+            saved["previous_event"], saved["mark"], saved["hp"] = previous
+        ids = dict(campaign=cid, investigator=inv.id, tx=tx)
+        owner = dict(ids, user=inv.owner_user_id)
+        if changes:
+            offers.append(Decision().ask(db_path, "table", "keeper" if cid else "opener", **owner,
+                                         data=saved, amounts=values))
+            offers[-1].track_delivery = True
+        if entry.condition and cid and not auto:
+            condition = Decision().ask(db_path, "table.mark", "keeper", **owner, data=saved)
+            offers.append(condition)
+            if entry.condition.pick:
+                offers.append(Decision().ask(db_path, "table", "keeper", **ids,
+                                             data=dict(saved, action="pick", condition=condition.question_id)))
+        if entry.luck_roll:
+            offers.append(Decision().ask(db_path, "table", "opener", **owner, data=dict(saved, action="robbed")))
+        if inv.is_pulp:
+            for key, kind in talents:
+                if key not in inv.talents:
+                    offers.append(Decision().ask(db_path, "table", "opener", **owner,
+                                                 data=dict(saved, action="talent", key=key, kind=kind)))
+        return post_view(db_path, lang, offers, tx) if offers else None
 
 
-__all__ = ["PickModal", "TableResultView", "table_view", "reopened_battered", "restore_table"]
+def talent_label(key, kind, name, lang):
+    talent = data.talent(key) if kind == "pulp" else rules.insane_talents().get(key)
+    return label("nt_btn_talent", lang, limits.BUTTON_LABEL, talent=talent.name if talent else key, name=name)
+
+
+def pick_form(pick, room, lang):
+    title = label(f"nt_pick_{pick}", lang, limits.FORM_TITLE)
+    return decisions.Form(title, (decisions.Field("line", title, max_length=room),), timeout=None)
+
+
+def _draw(ask, viewer, lang):
+    saved = ask.snapshot["data"]
+    choice = decisions.Choice
+    if ask.kind in ("table", "table.mark") and saved.get("action") != "talent":
+        entry = results.entry_of(saved)
+        if not entry or ((ask.kind == "table.mark" or saved.get("action") == "pick") and not entry.condition):
+            return decisions.Drawn("", ())
+    if ask.kind == "amnesia":
+        buttons = (choice("crisis", render("am_btn_crisis", lang), "primary", "🍀") if saved["mark"]["rounds"] is None
+                   else choice("return", render("am_btn_return", lang), "success", "✨"),)
+    elif ask.kind == "table.hit":
+        if saved["stamp"] is None:
+            buttons = (choice("resist", render("fx17d2_con", lang), "primary"), choice("take", render("fx18p_take", lang)))
+        else:
+            buttons = (choice("ignore", render("fx18w_ignore_btn", lang), "primary"),
+                       choice("kill", render("fx18w_kill_btn", lang), "danger"))
+    elif ask.kind == "table.mark":
+        cond = entry.condition
+        form = pick_form(cond.pick, effects.pick_room(cond.label, None), lang) if cond.pick else None
+        text = render("nt_btn_condition", lang)
+        buttons = (choice("condition", text, emoji="📌", form=form),)
+        if saved.get("picked"):
+            buttons += (choice("picked", text, emoji="📌"),)
+    elif saved.get("action") == "robbed":
+        buttons = (choice("robbed", render("b16s_btn_robbed", lang), "primary", "🍀"),)
+    elif saved.get("action") == "pick":
+        pick = entry.condition.pick
+        buttons = (choice("pick", render(f"sw_s_btn_roll_{pick}", lang), emoji="🎲"),)
+    elif saved.get("action") == "talent":
+        buttons = (choice("talent", talent_label(saved["key"], saved["kind"], ask.name, lang), "success", "✨"),)
+    else:
+        code = "tr2_keeper_apply" if ask.campaign else "nt_btn_apply"
+        text = label(code, lang, limits.BUTTON_LABEL, name=ask.name, fit_field="name")
+        buttons = (choice("apply", text, "danger", "📝"),)
+    return decisions.Drawn(ask.snapshot.get("prompt") or "", buttons)
+
+
+def _action(ask):
+    # Checks use the roll runner inside the decision's transaction. A hit can ask a
+    # second decision without answering this one. It has no settled receipt yet.
+    saved = ask.snapshot["data"]
+    if (not ask.campaign or saved.get("action") == "robbed"
+            or ask.kind == "amnesia" and saved["mark"]["rounds"] is None
+            or ask.kind == "table.hit" and saved["stamp"] is None
+            or ask.kind == "table" and not saved.get("action") and (
+                results.damage(saved) or any(c.field == "san" and c.delta < 0 for c in results.changes(saved)))):
+        return None
+    return dict(hero=ask.character)
+
+
+def _hit(call, target, saved, hit, lang, retired):
+    cid = target.campaign_id
+    zero = hit["stamp"] is not None
+    if zero:
+        who = render("fx18w_keeper" if cid else "fx18w_owner", lang)
+        text = render("fx18w_zero", lang, name=target.name, n=hit["damage"], who=who)
+    else:
+        text = render("fx18p_offer", lang, hero=target.name, damage=hit["damage"])
+    if lang != "en":
+        hit["lang"] = lang
+    offer = Decision().ask(call.path, "table.hit", ("keeper" if cid else "opener") if zero else "either",
+                           user=target.inv.owner_user_id, campaign=cid, investigator=target.inv.id,
+                           channel=call.channel, premises={"hp": 0} if zero else None,
+                           amounts=saved["values"], data=hit, prompt=text, tx=call.tx)
+    return decisions.Outcome(text, language=lang, result=post_view(call.path, lang, [offer], call.tx),
+                             pending=True, related=retired)
+
+
+def _answer(call):
+    from apps.discord_bot.play.wounds.hit_resistance import result_line
+    from apps.discord_bot.play.sanity.pulp_amnesia import amnesia_view
+    tx, ask, actor = call.tx, call.ask, int(call.presser)
+    q = questions.get(tx, ask.key)
+    saved = q["snapshot"]["data"]
+    lang = saved.get("lang", call.lang if call.legacy else "en")
+    target = results.target_of(tx, q, call.channel)
+    held = results.suspension(tx, q) if ask.kind == "amnesia" else None
+    questions.check(tx, q, answer=call.choice)
+    done = partial(decisions.Outcome, language=lang)
+    if call.choice == "return":
+        if not amnesia.end(tx, actor, held.condition_id):
+            raise InvalidState(Msg("am_gone", name=target.name))
+        return done(render("am_returned", lang, name=target.name))
+    try:
+        if call.choice in ("crisis", "robbed"):
+            roll, reading = results.luck(tx, call.path, target, actor, call.guild, call.channel, lang, held)
+            view = None
+            if reading["rounds"] is not None:
+                view = amnesia_view(call.path, lang, held, target.name, actor, tx)
+                reading["question"] = view.crisis_button.question.question_id
+            questions.revise(tx, ask.key, reading=reading, lang=lang)
+            return done(results.reading(reading, lang), result=(roll, view))
+        if ask.kind == "table.hit":
+            hit = results.answer_hit(tx, target, actor, q, call.choice, call.guild, call.channel,
+                                     call.request, lang, result_line)
+            return done(hit.note, result=(target, hit),
+                        related=results.settle(tx, saved["parent"], ask.key, actor))
+    except CheckTargetError as exc:
+        raise InvalidState(exc.args[0]) from exc
+    if call.choice == "talent":
+        results.award(tx, target, actor, call.channel, saved["key"], saved["kind"])
+        return done("", stored=saved["key"])
+    if call.choice == "pick":
+        roll, mark = results.draw_pick(tx, target, saved, lang)
+        text = table_text(roll, lang, about=target.name)
+        questions.revise(tx, ask.key, reading=dict(text=text, question=mark), lang=lang)
+        if mark:
+            text += "\n" + render("fx13s_pick_rolled", lang, name=target.name)
+        return done(text, result=mark, stored="roll")
+    if ask.kind == "table.mark":
+        picked = saved["picked"] if call.choice == "picked" else call.typed.get("line")
+        line = results.mark(tx, target, actor, saved, picked, lang)
+        return done(line, stored="condition", related=(ask.key,) if picked else ())
+    pending, retired = results.pending(tx, ask.key, actor)
+    if pending:
+        return done(pending["snapshot"]["prompt"], result=pending, pending=True, related=retired)
+    if hit := results.ask_hit(tx, target, actor, ask.key, saved, call.request):
+        return _hit(call, target, saved, hit, lang, retired)
+    applied = results.apply(tx, target, actor, saved, call.channel, lang)
+    if isinstance(applied, PendingBout):
+        child = dict(saved, parent=ask.key, actor=actor)
+        if lang != "en":
+            child["lang"] = lang
+        view = _bout(call.path, lang, child, ask.campaign, applied.event, target.name)
+        return done(render("fx18f4_table", lang, name=target.name, bout=applied.label, loss=applied.loss),
+                    result=view, pending=True, related=retired)
+    return done("", result=(target, applied), related=retired)
+
+
+def _validate(tx, ask, channel):
+    announcer.guard_link(tx, channel)
+    results.target_of(tx, questions.get(tx, ask.key), channel)
+
+
+def destination(path, subject, channel):
+    """Re-read the subject and link at the send boundary, including after a previous await."""
+    def check():
+        try:
+            with get_conn(path) as tx:
+                if subject is None or isinstance(subject, Target):
+                    announcer.guard_link(tx, channel)
+                    if subject is None:
+                        return
+                    results.require_target(tx, subject.campaign_id, subject.inv.id, subject.inv.owner_user_id, channel)
+                else:
+                    _validate(tx, subject, channel)
+        except CharacterError as exc:
+            # A channel refusal takes the same private path as a refused HTTP send.
+            raise announcer.DestinationChanged from exc
+    return check
+
+
+def _manual(q, lang):
+    saved = q["snapshot"]["data"]
+    if q["kind"] == "amnesia":
+        rounds = saved["mark"]["rounds"]
+        return (render("nt_manual_crisis", lang) if rounds is None
+                else render("nt_manual_return", lang, rounds=rounds))
+    if saved.get("action") == "robbed":
+        return render("nt_manual_robbed", lang)
+    if q["kind"] == "san.add" or saved.get("action") == "talent":
+        return render("nt_manual_talent", lang)
+    if q["kind"] == "table.mark" or saved.get("action") == "pick":
+        return render("nt_manual_mark", lang)
+    return render("nt_manual_change" if q["campaign_id"] else "nt_manual_personal", lang)
+
+
+async def post_draw(it, path, lang, target, text, view, *, parts=None, original=None, signed=False):
+    """A failed first post can leave a usable private copy only with its drawer."""
+    check = destination(path, target, it.channel_id)
+    receipt = announcer.Receipt(it if signed else None)
+
+    def close_unposted(tx, rows):
+        for q in rows:
+            if q and q["status"] == "open" and not q["message_id"]:
+                questions.finish(tx, q["question_id"], "withdrawn", it.user.id, "not posted")
+
+    async def fallback(body, controls, error):
+        items = getattr(controls, "all_controls", controls.children) if controls else ()
+        offers = {item.question.question_id for item in items if getattr(item, "question", None)}
+        try:
+            check()
+        except announcer.DestinationChanged:
+            controls = None
+        with get_conn(path) as conn, one_tx(conn) as tx:
+            rows = [q for key in sorted(offers) if (q := questions.get(tx, key))
+                    and q["kind"] in ("table", "table.mark", "amnesia", "san.add")]
+            if len(rows) != len(offers) or any(
+                    q["status"] != "open" or not questions.allowed(tx, q, it.user.id, it.channel_id) for q in rows):
+                controls = None
+            if not controls:
+                close_unposted(tx, rows)
+        # The normal Amnesia text promises a button. Give the stored effect and manual route instead.
+        if rows:
+            body = receipt.with_text(original or text) + "\n" + _manual(rows[0], lang)
+        if original:
+            body += "\n" + render("nt_bout_logged", lang)
+        sent = await replies.private(it, render("post_private", lang) + "\n" + body, controls,
+                                     allowed_mentions=discord.AllowedMentions.none())
+        if sent is None:
+            if controls:
+                with get_conn(path) as conn, one_tx(conn) as tx:
+                    close_unposted(tx, [questions.get(tx, q["question_id"]) for q in rows])
+            raise error
+        return delivery.Status.SAVED
+
+    await announcer.post(it, text, view, parts=parts, check=check, receipt=receipt, fallback=fallback)
+    return check
+
+
+def _read_label(ask):
+    saved = ask.snapshot["data"]
+    if ask.status == "answered" and saved.get("reading"):
+        return render("nt_read", saved.get("lang", "en"))
+
+
+def _picked_view(path, key, lang):
+    mark = decisions.read(path, key) if key else None
+    if mark and mark.status == "open" and results.entry_of(mark.snapshot["data"]):
+        view = decisions.View(path, [mark], lang)
+        view.remove_item(view.condition_button)
+        return view
+
+
+async def _replay(it, path, ask, view):
+    saved = ask.snapshot["data"]
+    result, lang = saved["reading"], saved["lang"]
+    key = result.get("question")
+    follow = retired = None
+    if "text" in result:
+        line = result["text"]
+        follow = _picked_view(path, key, lang)
+        if follow:
+            line += "\n" + render("fx13s_pick_rolled", lang, name=decisions.read(path, key).name)
+    else:
+        # A previous failure is still readable after a later try. Only the current
+        # failure promises a button. Never roll again just to read an old result.
+        lines = []
+        while key:
+            with get_conn(path) as conn, one_tx(conn) as tx:
+                retry = decisions.read_in(tx, key)
+                if retry and retry.status == "open":
+                    try:
+                        results.suspension(tx, questions.get(tx, key))
+                    except InvalidState as exc:
+                        questions.finish(tx, key, "stale", it.user.id, "reason:" + encode_msgs([exc.args[0]]))
+                        retired = key
+                    else:
+                        follow = decisions.View(path, [retry], lang, timeout=None)
+                        break
+            lines.append(render("nt_past_crisis", lang, roll=result["roll"], rounds=result["rounds"]))
+            if not retry or not _read_label(retry):
+                result = None
+                break
+            result = retry.snapshot["data"]["reading"]
+            key = result.get("question")
+        if result:
+            lines.append(results.reading(result, lang))
+        line = "\n".join(lines)
+    await replies.private(it, line, follow, allowed_mentions=discord.AllowedMentions.none())
+    if retired:
+        await replies.committed(it, decision_posts.grey_original(it, path, retired), path=path)
+    if view and not replies.on_private_control(it):
+        await replies.committed(it, decision_posts.grey(it, path, view, refresh=True, expected=ask.key), path=path)
+
+
+async def _changed(it, path, actor, target, applied, lang, note="", *, check):
+    from apps.discord_bot.play.sanity.sanity_day_views import follow
+    from apps.discord_bot.play.wounds.wound_followups import con_view, dying_view
+    lines, res, views = applied.lines, applied.result, []
+    if res is not None:
+        cid, iid = target.campaign_id, target.inv.id
+        news, view, _ = follow(path, actor, cid, iid, None, lang, assessed=applied.news)
+        lines[applied.insert_news:applied.insert_news] = news
+        if res.reason and not any(c.applied for c in res.changes) and not announcer.Receipt().text:
+            lines.append(f"_{escape_markdown(res.reason)}_")
+        if not applied.halving:
+            key = f"nt:{res.hp_event_id}"
+            views.extend((dying_view(path, res.states, lang, key), con_view(path, cid, iid, res.hp_event_id, lang, key)))
+        views.append(view)
+    await announcer.post(it, "\n".join(filter(None, (note, *lines))), post_views.join_views(*views),
+                         check=check, fallback_view=True)
+
+
+async def _post_reading(it, path, ask, done, lang, view, check):
+    """Keep a saved reading even if its next button no longer belongs here."""
+    async def fallback(body, controls, error):
+        try:
+            check()
+        except announcer.DestinationChanged:
+            if controls:
+                saved = decisions.read(path, ask.key).snapshot["data"]["reading"]
+                body = saved.get("text") or render("nt_past_crisis", lang, roll=saved["roll"], rounds=saved["rounds"])
+            controls = None
+        if await replies.private(it, render("post_private", lang) + "\n" + body, controls,
+                                 allowed_mentions=discord.AllowedMentions.none()) is None:
+            raise error
+        return delivery.Status.SAVED
+
+    await announcer.post(it, done.lines, view, check=check, fallback=fallback)
+
+
+async def _present(it, path, ask, done, lang):
+    from apps.discord_bot.play.wounds.hit_resistance import private_result
+    from apps.discord_bot.play.rolls.followup_checks import post_stored_check
+    from apps.discord_bot.play.wounds.zero_hit import PersonalUndo
+    from apps.discord_bot.creation.pulp_talent_choice import ask_choice
+    saved = ask.snapshot["data"]
+    lang = done.language or saved.get("lang", "en")
+    check = destination(path, ask, it.channel_id)
+    if done.pending:
+        if isinstance(done.result, dict):
+            q = done.result
+            if q["kind"] == "bout":
+                view = table_bout(path, lang, q)
+            else:
+                view = decisions.View(path, [decisions.read(path, q["question_id"])], lang)
+                for button in view.children:
+                    setattr(view, button.custom_id.split(":")[-1], button)
+            text = done.lines
+            if q["message_id"] and (q["snapshot"].get("delivery") or {}).get("visibility") == "public":
+                link = f"https://discord.com/channels/{it.guild_id}/{q['channel_id']}/{q['message_id']}"
+                text += "\n" + render("nt_at", lang, link=link)
+            await replies.private(it, text, view)
+        elif not isinstance(done.result, decisions.View):
+            await done.result.present(it, done.lines, ephemeral=True)
+        elif ask.campaign is None or done.related:
+            await replies.private(it, done.lines, done.result, track=True)
+        else:
+            check()
+            sent = await it.response.send_message(done.lines, view=done.result, ephemeral=False)
+            post_views.hold(done.result, sent)
+            child = done.result.children[0].question.question_id
+            if decisions.read(path, child).status != "open":
+                await decision_posts.grey_original(it, path, child)
+    elif ask.kind == "table.hit":
+        target, hit = done.result
+        if hit.applied is not None:
+            await _changed(it, path, saved["actor"], target, hit.applied, lang, hit.note, check=check)
+            if hit.private and str(it.user.id) == ask.user:
+                await private_result(it, path, hit.private, hit.private_roll)
+        else:
+            choice = SimpleNamespace(db=path, inv=target.inv, hits=[(None, saved["damage"])],
+                                     request=str(saved["request"]), lang=lang)
+            receipt = announcer.Receipt()
+            undo = PersonalUndo(choice, it.channel_id, hit.ruling)
+            if receipt.text:
+                await announcer.post(it, hit.note, undo, receipt=receipt, check=check, fallback_view=True)
+            else:
+                await replies.private(it, f"**{target.name}** · {hit.note}", undo,
+                                      allowed_mentions=discord.AllowedMentions.none())
+    elif ask.kind == "amnesia" or saved.get("action") == "robbed":
+        roll, retry = done.result or (None, None)
+        if roll:
+            try:
+                check()
+            except announcer.DestinationChanged:
+                # A private component update may have yielded after the write.
+                # Keep both the reading and its sheet receipt out of the new channel.
+                return await _post_reading(it, path, ask, done, lang, retry, check)
+            if it.response.is_done():
+                # Updating a private retry already acknowledged this interaction.
+                from apps.discord_bot.play.rolls.roll_actions import current_card, sent_roll
+
+                async def post_card():
+                    card, view = current_card(path, roll.id, it.user.display_name, lang)
+                    sent = await it.followup.send(embed=card, view=view, ephemeral=roll.private, wait=True)
+                    await sent_roll(it, path, roll, view, sent)
+                await replies.committed(it, post_card(), number=roll.id, path=path)
+            else:
+                await post_stored_check(it, path, roll, lang)
+        if roll and roll.private:
+            if str(it.user.id) == ask.user:
+                await replies.private(it, done.lines, retry, allowed_mentions=discord.AllowedMentions.none())
+            await announcer.post(it, check=check)
+        else:
+            await _post_reading(it, path, ask, done, lang, retry, check)
+    elif saved.get("action") == "talent":
+        await announcer.post(it, check=check)
+        await ask_choice(it, path, lang, ask.character, saved["key"], public=ask.campaign is not None)
+    elif saved.get("action") == "pick":
+        view = _picked_view(path, done.result, lang)
+        await _post_reading(it, path, ask, done, lang, view, check)
+        # Only hold() on a public send gives the view a message. A form already
+        # open on the first post may have won during that send.
+        message = getattr(view, "message", None)
+        if message:
+            with get_conn(path) as conn, one_tx(conn) as tx:
+                open_mark = decisions.read_in(tx, done.result).status == "open"
+                if open_mark:
+                    questions.revise(tx, done.result, picked_post=str(message.id))
+            if not open_mark:
+                await decision_posts.grey(it, path, view, message=message, expected=done.result)
+    elif ask.kind == "table.mark":
+        await announcer.post(it, done.lines, check=check)
+        if saved.get("picked_post"):
+            await decision_posts.grey_public(it, path, ask.key, ask.channel, saved["picked_post"])
+    else:
+        await _changed(it, path, it.user.id, *done.result, lang, check=check)
+
+
+def _bout(path, lang, saved, cid, event, name):
+    from apps.discord_bot.play.sanity.bout_gate import BoutQuestionView
+    host = SimpleNamespace(db_path=path, lang=lang, bout_data=saved)
+
+    async def answer(it, question, over):
+        try:
+            with get_conn(path) as conn:
+                here = CampaignService(conn).campaign_for_channel(it.channel_id)
+                if not here or here.id != cid:
+                    raise InvalidState(Msg("nt_unlinked"))
+                q = questions.get(conn, question.question_id)
+                if q["status"] == "stale" and q["answer"] == "replaced":
+                    raise InvalidState(Msg("pulp_changed"))
+            parent = saved.get("parent")
+            with question.answering(it, "over" if over else "still",
+                                    validate=results.check_child if parent else None) as tx:
+                announcer.guard_link(tx, it.channel_id)
+                target = results.target_of(tx, questions.get(tx, question.question_id), it.channel_id)
+                applied = results.apply(tx, target, it.user.id, saved, it.channel_id, lang, bout=event, over=over)
+                if parent:
+                    results.settle(tx, parent, question.question_id, it.user.id)
+        except CharacterError as exc:
+            row = decisions.read(path, question.question_id)
+            if row and row.status == "stale" and row.answer != "campaign.end":
+                return await replies.in_place(it, replies.error_text(exc, replies.language(path, it), path))
+            return await replies.reply_error(it, exc, path)
+
+        async def show():
+            async with delivery.card_edit(it, path, it.channel_id) as edit:
+                code = "fx14l_bout_over_closed" if over else "fx14l_bout_still_closed_rest"
+                await question._close(it, code, edit=edit)
+            note = render("fx13z_bout_over_said" if over else "fx18f4_still", lang, name=name)
+            ask = decisions.read(path, parent or question.question_id)
+            await _changed(it, path, it.user.id, target, applied, lang, note,
+                           check=destination(path, ask, it.channel_id))
+            if parent:
+                await decision_posts.grey_original(it, path, parent)
+        await replies.committed(it, show(), path=path)
+    return BoutQuestionView(host, cid, event, name, answer=answer)
+
+
+def stale_bout(tx, key, user, channel):
+    """Apply the live ruling's terminal checks before reopening a private copy."""
+    q = questions.get(tx, key)
+    if not q or not questions.allowed(tx, q, user, channel) or q["status"] != "open":
+        return
+    here = CampaignService(tx).campaign_for_channel(channel)
+    if not here or here.id != q["campaign_id"]:
+        return
+    try:
+        if q["snapshot"]["data"].get("parent"):
+            results.check_child(tx, q)
+        else:
+            questions.check(tx, q)
+    except InvalidState as exc:
+        questions.finish(tx, key, "stale", user, "reason:" + encode_msgs([exc.args[0]]))
+        return exc
+
+
+def table_bout(path, lang, q):
+    with get_conn(path) as tx:
+        inv = repo.get(tx, q["investigator_id"])
+    saved = q["snapshot"]["data"]
+    token = restoring_question.set(q)
+    try:
+        return _bout(path, saved.get("lang", lang), saved, q["campaign_id"], q["bout_id"], inv.name)
+    finally:
+        restoring_question.reset(token)
+
+
+def _about(ask):
+    return audience.About(channel=ask.channel, actor=ask.user, name=ask.name, campaign=ask.campaign,
+                          in_play=ask.campaign is not None)
+
+
+def _still(tx, ask, presser):
+    # A temporarily unlinked channel or absent hero can come back. Leave
+    # the decision open and give the caller the game writer's private refusal.
+    saved = ask.snapshot["data"]
+    if ask.kind == "amnesia":
+        results.suspension(tx, questions.get(tx, ask.key))
+    elif ask.kind == "table.hit":
+        results.check_child(tx, questions.get(tx, ask.key))
+    elif (ask.kind == "table" and ask.campaign and not saved.get("action")
+          and not saved["rolled"] and not saved.get("previous_event")
+          and any(c.halve and c.field == "hp" for c in results.changes(saved))):
+        raise InvalidState(Msg("nt_old_battered"))
+
+
+def _ended(ask, lang):
+    if ask.answer == "campaign.end":
+        return render("fxcc_ended", lang)
+    if ask.answer == "rejoin":
+        return render("rejoin_closed", lang)
+
+
+def decision_kinds():
+    from apps.discord_bot.play.sanity.table_legacy import LEGACY
+    roles = {name: questions.AUDIENCES[name] for name in ("keeper", "opener", "either")}
+    return tuple(decisions.Kind(kind, audience.GM, _draw, _still, _answer,
+                                lambda ask, viewer, lang: render("wl_" + ask.kind.replace(".", "_"), lang),
+                                action=_action, about=_about, old=LEGACY, audiences=roles,
+                                present=_present, ended=_ended, validate=_validate,
+                                read_label=_read_label, replay=_replay,
+                                address=lambda ask, choice, post: choice == "picked" and
+                                ask.snapshot["data"].get("picked_post") == str(post))
+                 for kind in ("table", "table.mark", "table.hit", "amnesia"))

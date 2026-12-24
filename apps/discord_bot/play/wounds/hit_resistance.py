@@ -13,6 +13,7 @@ from cocbot.rolls.outcome import outcome
 from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
+from engine.storage.requests import current
 from engine.text.i18n import Msg, label, localize, render
 from cocbot.pulp import insane_failures as F
 from cocbot.pulp.roll_talent_service import RollTalentService
@@ -24,7 +25,8 @@ from engine.table import audience
 from engine.text import refusals
 
 
-from cocbot.campaigns.hits import can_resist, plan as hit_plan, SOURCES
+from cocbot.pulp.hit_choices import resistance
+from cocbot.campaigns.hits import plan as hit_plan, SOURCES
 
 from dataclasses import replace
 from cocbot.pulp.table_effects import halved, bout_done
@@ -34,17 +36,25 @@ from cocbot.pulp.service import PulpService
 from cocbot.db import repo_investigators as repo
 
 
+async def private_result(it, path, note, number):
+    if await replies.private(it, note) is None:
+        await replies.delivery_problem(it, number, partial=True, path=path, stage="private")
+
+
 class HitChoice(QuestionView):
     """One claim shared by both buttons. The source writer rechecks its own target and
     calls reduce once for each hit after armour. Post only after the entire press commits."""
 
-    def __init__(self, db_path, lang, inv, cid, offer_id, write, post, *, private=False, owner_only=False):
+    def __init__(self, db_path, lang, inv, cid, offer_id, write, post, *, private=False, owner_only=False,
+                 private_receipt=False):
         super().__init__(timeout=900)
         self.db_path, self.lang, self.cid = db_path, lang, cid
         self.iid, self.owner, self.name = inv.id, inv.owner_user_id, inv.name
         self.owner_only = owner_only
+        self.private_receipt = private_receipt
         self.offer_id, self.write, self.post = str(offer_id), write, post
         self.private = private or cid is None
+        self.private_prompt = None
         self.resist.label = label("fx17d2_con", lang, 80)
         self.take.label = label("fx18p_take", lang, 80)
 
@@ -64,39 +74,15 @@ class HitChoice(QuestionView):
             from apps.discord_bot.play.rolls.push_delivery import settled_hit
             if await settled_hit(self.db_path, interaction, self.question_id):
                 return
-        notes = []
         try:
             with self.answering(interaction, "resist" if resist else "take") as tx:
                 if self.owner_only and (why := audience.refusal(tx, audience.OWNER, audience.About(owner=self.owner),
                                                                 interaction.user.id)):
                     raise InvalidState(refusals.message(why, audience.OWNER))
-                plan = F.hit_plan(tx, interaction.user.id, self.owner, self.iid, self.cid,
-                                  interaction.guild_id, interaction.channel_id, private=self.private)
-                inv = plan.target.investigator
-                if not can_resist(tx, inv, self.cid):
-                    raise InvalidState(Msg("pulp_changed"))
-                if not tx.execute("INSERT OR IGNORE INTO hit_choices(offer_id,request_id) VALUES (?,?)",
-                                  (self.offer_id, str(interaction.id))).rowcount:
-                    raise InvalidState(Msg("nb_used"))
-
-                def reduce(amount):
-                    if not resist or not amount:
-                        return amount
-                    key = f"hit:{self.offer_id}:{len(notes)}"
-                    out = RollTalentService(tx).check(plan, self.owner, guild_id=interaction.guild_id,
-                                                      channel_id=interaction.channel_id, declare=F.CON, request_id=key)
-                    if out.replayed:
-                        raise InvalidState(Msg("nb_used"))
-                    roll = out.roll
-                    F.remember_hit(tx, roll, amount)
-                    effect = {lang: result_line(tx, roll, lang) for lang in ("en", "zh")}
-                    F.settle(tx, roll, key)
-                    notes.append(render("fx18p_result", self.lang, id=roll.id, number=roll.effective,
-                                        target=roll.target, effect=effect))
-                    return halved(amount) if outcome(roll).passed else amount
-
-                reduce.resistance = self.offer_id if resist else None
-                reduce.notes = notes
+                inv, reduce = resistance(tx, interaction.user.id, self.owner, self.iid, self.cid,
+                                         interaction.guild_id, interaction.channel_id, self.private,
+                                         self.offer_id, interaction.id, resist, self.lang, result_line)
+                notes = reduce.notes
                 result = self.write(tx, inv, reduce)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
@@ -105,12 +91,27 @@ class HitChoice(QuestionView):
             await replies.private(interaction, localize(e.args[0], self.lang))
             return
         self.stop()
-        await self.post(interaction, result, "\n".join(notes))
-        if not self.owner_only and getattr(interaction, "message", None):
-            try:
-                await interaction.message.edit(view=None)
-            except discord.HTTPException:
-                pass  # The database claim still prevents a second press.
+        own = str(interaction.user.id) == str(self.owner)
+        quiet = current.get() and current.get().quiet
+        if self.private_receipt and own:
+            # An owner-only receipt can include the calculation on the same private message.
+            await self.post(interaction, result, "\n".join(notes + reduce.private), private_roll=reduce.private_roll)
+        else:
+            if quiet and own:
+                notes.extend(reduce.private)
+            await self.post(interaction, result, "\n".join(notes))
+            if reduce.private and own and not quiet:
+                await private_result(interaction, self.db_path, "\n".join(reduce.private), reduce.private_roll)
+        message = getattr(interaction, "message", None)
+        if replies.on_private_control(interaction):
+            prompt = self.private_prompt
+            message = prompt if prompt and prompt.id == getattr(message, "id", None) else None
+        if not self.owner_only and message:
+            async with replies.host_lock(interaction):
+                try:
+                    await message.edit(view=None)
+                except discord.HTTPException:
+                    pass  # The database claim still prevents a second press.
 
 
 async def personal_post(db_path, interaction, iid, name, result, lang, note="", source="wound"):

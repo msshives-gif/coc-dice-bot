@@ -1,13 +1,10 @@
 """Find the investigator a table roll concerns and check who can act on the result."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 import discord
 
-from cocbot import event_kinds as ek
-from cocbot.campaigns import standing
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
@@ -17,36 +14,11 @@ from engine.storage.connection import get_conn
 from engine.text.i18n import Msg
 from cocbot.pulp.amnesia import applies
 from cocbot.pulp.service import PulpService
-from cocbot.rulesets import PULP
 from engine.table import audience
+from engine.text import limits
 
 
-@dataclass(frozen=True)
-class Target:
-    """The investigator a table result is about, and the campaign it plays in here (None: none)."""
-    inv: Investigator
-    campaign_id: Optional[int]
-    insanity_event: Optional[int] = None
-    repeat_loss: Optional[int] = None
-
-    @property
-    def name(self) -> str:
-        return self.inv.name
-
-
-def require_insane_offer(conn, campaign_id, iid, channel_id, event_id) -> None:
-    """Both the Keeper's roll and the player's Add must still belong to this hero and campaign."""
-    standing.require(conn, campaign_id, iid)
-    svc = CampaignService(conn)
-    here = svc.campaign_for_channel(channel_id)
-    if (here is None or here.id != campaign_id or svc.channel_rules(campaign_id)[1].ruleset != PULP
-            or not svc._view(svc._participant(campaign_id, iid)).is_pulp):
-        raise InvalidState(Msg("fx17c_talent_rules"))
-    if event_id is not None and not conn.execute(
-            "SELECT 1 FROM campaign_conditions c JOIN campaign_events e ON e.old_value=CAST(c.condition_id AS TEXT) "
-            f"WHERE e.event_id=? AND e.kind='{ek.SANITY_INSANITY}' AND c.campaign_id=? AND c.investigator_id=? "
-            "AND c.removed_at IS NULL", (event_id, campaign_id, iid)).fetchone():
-        raise InvalidState(Msg("fx17c_talent_gone"))
+from cocbot.pulp.table_changes import Target, require_insane_offer
 
 
 def amnesia_applies(db_path: str, target: Target) -> bool:
@@ -109,7 +81,7 @@ def target_choices(db_path: str, interaction: discord.Interaction, current: str)
                 invs = [PulpService(conn).acting_hero(user, interaction.guild_id, channel).inv]
     except CharacterError:
         return []
-    return [(i.name[:100], str(i.id)) for i in invs if not cur or cur in i.name.casefold()][:25]
+    return [(limits.fit(i.name, limits.OPTION_TEXT, separators=()), str(i.id)) for i in invs if not cur or cur in i.name.casefold()][:limits.OPTIONS]
 
 
 def is_playing_in_campaign(db_path: str, investigator_id: int) -> bool:

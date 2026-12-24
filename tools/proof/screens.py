@@ -267,6 +267,16 @@ def install(r, sites, ui):
 
             if "view" in kw and (question(kw["view"]) or question(self.view)):
                 view = kw["view"]
+                # A stopped wire-only edit has no constructors or callbacks of its own.
+                # Carry the site only for a button actually copied from this very post.
+                if view and view.is_finished() and self.view:
+                    for new, old in zip(view.children, self.view.children):
+                        if (type(new) is type(old) and (new.custom_id == old.custom_id or
+                                getattr(new, "label", None) == getattr(old, "label", None) or
+                                "question:" in (new.custom_id or "") and "jd:" in (old.custom_id or ""))
+                                and getattr(new, "style", None) == getattr(old, "style", None)
+                                and not hasattr(new, "proof_site") and hasattr(old, "proof_site")):
+                            new.proof_site = old.proof_site
                 self.components = [discord.ActionRow(row) for row in view.to_components()] if view else []
             if any(k in kw for k in ("file", "files", "attachments")):
                 self.attachments = list(files(kw, self.game.reader.ids))
@@ -286,6 +296,7 @@ class Screens:
         self.views = {}
         self.posted_ids = {}
         self.bindings = {}
+        self.editions = {}
         self.hits = set()
 
     def identify(self, item, mode):
@@ -351,11 +362,13 @@ class Screens:
         for index, item in enumerate(view.children):
             self.posted_ids[post, edition, index] = getattr(item, "custom_id", None)
             self.identify(item, "shown")
+            # Keep the wire caption even if an edit replaces an action with a readable result.
+            self.editions[post, edition, index] = dict(post=post, edition=edition, index=index,
+                                                      type=item.type.name, label=caption(item), disabled=item.disabled)
             # A repeated click can refer to the original, enabled copy even
             # after an edit disabled the very same Python object.
             if (view, msg, item) not in self.bindings or not item.disabled:
-                self.bindings[view, msg, item] = dict(post=post, edition=edition, index=index,
-                                                     type=item.type.name, label=caption(item), disabled=item.disabled)
+                self.bindings[view, msg, item] = self.editions[post, edition, index]
 
     def offered(self, view, msg, post, edition, modal):
         """A game whose controls name what they do records each control as it is shown (driver.Actions)."""
@@ -366,8 +379,8 @@ class Screens:
     def locate(self, entry, normalize):
         view, msg, items = self.views[entry["post"], entry["edition"]]
         item = view if "title" in entry else items[entry["index"]]
-        seen = self.address(view, msg, item)
-        seen["edition"] = entry["edition"]
+        seen = (self.address(view, msg, item) if "title" in entry else
+                self.editions[entry["post"], entry["edition"], entry["index"]])
         if normalize(seen) != entry or seen.get("disabled"):
             raise LookupError(f"missing or disabled {entry}")
         return view, msg, item

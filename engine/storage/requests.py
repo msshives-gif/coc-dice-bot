@@ -19,6 +19,15 @@ class Request:
     quiet: bool = False
     reason: str | None = None
     roll_id: int | None = None
+    # None uses normal delivery. An empty tuple means the action began without a link.
+    guarded_link: tuple | None = None
+
+    @property
+    def sheet_delivery(self):
+        if self.quiet:
+            return "quiet"
+        # A guarded change must be safe even if the process stops at commit.
+        return "private" if self.guarded_link is not None else "pending"
 
 
 current = ContextVar("sheet_request", default=None)

@@ -31,8 +31,13 @@ def caption(text, lang, limit):
 def control(offer, about, lang, address, press):
     """One renderer for hosted actions, ordinary offers, invitations and named follow-ups."""
     shown = OfferButton.shown(about, offer)
+    return offered(offer, lang, address(shown), press)
+
+
+def offered(offer, lang, custom, press):
+    """Draw an offer at a journal address or a stored decision's own address."""
     item = discord.ui.Button(label=localize(offer.label, lang), emoji=offer.emoji, row=offer.row,
-                             style=discord.ButtonStyle[offer.style], custom_id=address(shown))
+                             style=discord.ButtonStyle[offer.style], custom_id=custom)
     item.callback = partial(press, custom=item.custom_id)
     return item
 

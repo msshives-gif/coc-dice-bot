@@ -6,7 +6,7 @@ import logging
 
 import discord
 
-from engine.discord import delivery, replies, roll_posts
+from engine.discord import announcer, delivery, replies, roll_posts
 from engine.discord.post_views import current_view, hold
 
 from engine.errors import CharacterError
@@ -104,12 +104,14 @@ async def remove_spent(view: discord.ui.View, path, number, interaction, button,
                                            stage="private" if replies.on_private_control(interaction) else "update")
 
 
-async def redraw_roll(parent, message, interaction) -> None:
+async def redraw_roll(parent, message, interaction, *, check=None) -> None:
     """The roll's message drawn again (its line and buttons as they now stand)."""
     if message is None:
         return
     try:
         async with delivery.edit_lock(parent.db_path, interaction.channel_id, getattr(message, "id", None)):
+            if check:
+                check()
             if getattr(parent, "recovery", False):
                 from engine.discord.post_views import drop_current
                 await drop_current(parent, message, interaction=interaction)
@@ -119,6 +121,8 @@ async def redraw_roll(parent, message, interaction) -> None:
             await message.edit(embed=embed, view=view)
             delivery.shown(interaction)
             hold(view, message)
+    except announcer.DestinationChanged:
+        return
     except Exception:
         log.exception("Could not redraw roll %s after its next step", parent.roll_id)
         await replies.delivery_problem(interaction, parent.roll_id, partial=delivery.seen(interaction), path=parent.db_path)

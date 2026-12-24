@@ -324,11 +324,16 @@ class Reader:
                                          ("campaign", "actor", "role", "action", "characters", "question"))
         if (type(cid) is not int or not isinstance(actor, str) or not actor
                 or role not in (None, "keeper", "assistant", "player")
-                or not offer and kind not in ("campaign." + k for k in ("join", "approve", "invite", "leave", "remove", "end"))
+                or not offer and kind not in ("table", "table.hit", "table.mark", "amnesia")
+                and kind not in ("campaign." + k for k in ("join", "approve", "invite", "leave", "remove", "end"))
                 or not isinstance(ids, list) or len(ids) != len(set(ids))
                 or any(type(i) is not int or i <= 0 for i in ids)
                 or (q is not None and type(q) is not int)):
             raise ValueError("unexpected campaign receipt")
+        if kind in ("table", "table.hit", "table.mark", "amnesia"):
+            if not self.db.execute("SELECT 1 FROM questions WHERE question_id=? AND campaign_id=? "
+                                   "AND investigator_id=? AND kind=?", (q, cid, *ids, kind)).fetchone():
+                raise ValueError("wrong table decision receipt")
         version = saved.pop("rules_version")
         if type(version) is not int or version < 0:
             raise ValueError("invalid campaign rules version")
