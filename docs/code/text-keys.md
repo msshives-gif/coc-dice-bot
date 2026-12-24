@@ -242,7 +242,7 @@ family missing from `WHAT` prints `(not described)`.
 | `screen_` | 22 | `apps/discord_bot/recovery/screen_recovery.py`, `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/recovery/sheet_ids.py` and 11 more | dead creation, editor and Console controls: how to reopen the screen |
 | `section_` | 11 | `cocbot/sheet/sections.py`, `cocbot/characters/journal.py`, `cocbot/combat_ammo.py` and 3 more | investigator sections, gear list and talent choices |
 | `sfb_` | 12 | `apps/discord_bot/keeper/adjust_commands.py`, `apps/discord_bot/keeper/keeper_cog.py`, `apps/discord_bot/play/combat/damage_text.py` and 6 more | short button and footer text: quiet changes, Tough Guy targets |
-| `sheet_` | 36 | `cocbot/ui/sheet_text.py`, `apps/discord_bot/sheet/editor.py`, `apps/discord_bot/sheet/editor_fields.py` and 10 more | character sheet embed, backstory and key connection in History |
+| `sheet_` | 43 | `cocbot/ui/sheet_text.py`, `apps/discord_bot/sheet/editor.py`, `cocbot/ui/sheet_changes.py` and 11 more | character sheet embed, backstory and key connection in History |
 | `skill_` | 5 | `cocbot/export/sheet_pdf.py`, `cocbot/characters/service.py`, `apps/discord_bot/creation/points_box.py` and 7 more | skill value refusals |
 | `sp_` | 15 | `apps/discord_bot/sheet/sheet_pdf_command.py`, `apps/discord_bot/creation/points_views.py`, `apps/discord_bot/creation/review_views.py` | skill picker and sheet PDF notes |
 | `spec_` | 35 | `cocbot/specializations.py`, `apps/discord_bot/creation/specialization_views.py`, `apps/discord_bot/creation/archetype_points_views.py` and 7 more | specializations (Language, Art/Craft...) |
@@ -264,7 +264,7 @@ family missing from `WHAT` prints `(not described)`.
 | `xp_` | 66 | `apps/discord_bot/creation/experience_views.py`, `cocbot/characters/experience.py`, `apps/discord_bot/creation/review_views.py` and 7 more | experience packages |
 | other | 182 | `cocbot/campaigns/roster.py`, `cocbot/occupations/rules.py`, `cocbot/ui/creation_text.py` and 87 more | plain-word families of fewer than 5 keys: `adjust`, `already`, `arch`, `archetype`, `assistant`, `base`, `basic`, `below`, `bio`, `budget`, `budgets`, `campaign`, `cannot`, `change`, `changed`, `channel`, `check`, `choices`, `choose`, `con`, `condition`, `confirm`, `control`, `convert`, `core`, `credit`, `ct`, `dead`, `delete`, `development`, `diff`, `difficulty`, `enter`, `event`, `f`, `field`, `finish`, `first`, `footer`, `hr`, `int`, `join`, `jr`, `keeper`, `keepers`, `kv`, `lang`, `low`, `manual`, `modal`, `mythos`, `no`, `note`, `occupation`, `over`, `own`, `panel`, `party`, `pick`, `picks`, `points`, `primary`, `psychoanalysis`, `reason`, `reconciled`, `remaining`, `remove`, `reply`, `request`, `res`, `resource`, `restore`, `result`, `revert`, `review`, `ruleset`, `set`, `sfa`, `sfc`, `sheets`, `shot`, `slot`, `stat`, `table`, `talents`, `understanding`, `unknown`, `unspent`, `user` |
 
-4480 keys in 275 families; 186 rows of their own, 89 merged into other.
+4487 keys in 275 families; 186 rows of their own, 89 merged into other.
 
 `engine/text/variant_text.py::readable_variants` expands the fields named in `cocbot/coc.py::RULESET_PARAMS` using the selected game’s variants, both in campaign notes and in `engine/discord/replies.py::error_text`.
 

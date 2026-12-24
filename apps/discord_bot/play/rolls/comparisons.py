@@ -270,7 +270,7 @@ async def _draw(p, interaction, out, send, lead):
 
 async def _consequences(p, interaction, out, view, extra):
     if view.below:
-        await contests.parts(interaction, partial(interaction.followup.send, wait=True), extra, view.below, path=p.db_path)
+        await contests.parts(interaction, None, extra, view.below, path=p.db_path)
     with get_conn(p.db_path) as tx:
         offer = opposed.tie_luck(RollService(tx), out)
     if offer:
@@ -299,7 +299,7 @@ def _previous(p, it, tx, out, fallback):
 async def post_outcome(p, interaction, out, send, lead="", *, decision=None):
     async with contests.publication(interaction, p.db_path, p.roll_id) as queued:
         if queued or decision and interaction.response.is_done():
-            send = partial(interaction.followup.send, wait=True)
+            send = None
         await _publish(p, interaction, out, send, lead, decision=decision)
 
 
@@ -319,7 +319,7 @@ async def _publish(p, it, out, send, lead, *, decision=None, source=None, recove
                                             view=getattr(group, "joined", group), **extra)
         if not it.response.is_done():
             await it.response.defer()
-        send = partial(it.followup.send, wait=True)
+        send = None
     cleared = close_first and not private and (not prior.address or str(getattr(pressed, "id", None)) == prior.address)
     if cleared and kind == "swap":
         missing |= not await lower.close(it, p.db_path)
@@ -433,6 +433,6 @@ def after_luck(p, message, *, recovered=False, invitation=False):
             lead = render("b15l_opp_luck", p.lang, name=roll.investigator_name or "?", id=roll.id,
                           cost=roll.luck_spent, natural=f"{roll.natural:02d}", effective=f"{roll.effective:02d}",
                           level=render(f"lvl_{outcome(roll).rolled.name}", p.lang))
-            await _publish(p, it, out, partial(it.followup.send, wait=True), lead,
+            await _publish(p, it, out, None, lead,
                            source=None if invitation else message, recovered=recovered)
     return after

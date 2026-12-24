@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from cocbot.ui.sheet_changes import lines
 from engine.storage.connection import get_conn
 from engine.storage.requests import request, typed
 from tests.helpers import fresh_db, prepared_db
@@ -57,6 +58,168 @@ def test_sheet_writes_have_triggers():
     assert not errors, "\n".join(errors)
 
 
+def _line(field, old, new, *, lang="en", detail=None, reason=None, name="Ada"):
+    row = dict(interaction_id="1", investigator_id=1, id=1, name=name, language=lang, field=field,
+               detail=detail, old_value=old, new_value=new, reason=reason)
+    (text, _), = lines(None, [row])
+    return text
+
+
+def test_camera_and_watch_edits_only_show_the_changed_gear():
+    def gear(before, after):
+        return _line("gear", before, after, name="Dr. Philippa Thunderbottom")
+
+    camera = "Camera, Bantam Field model"
+    watch = camera + "\nWatch, average quality"
+    packed = watch + "; Lockpick set; Backpack Leather"
+    assert gear("Tripod Camera", camera) == (
+        "**Dr. Philippa Thunderbottom** · Gear: added Camera, Bantam Field model; removed Tripod Camera")
+    assert gear(camera, packed) == (
+        "**Dr. Philippa Thunderbottom** · Gear: added Watch, average quality; Lockpick set; Backpack Leather")
+    assert gear(packed, watch) == "**Dr. Philippa Thunderbottom** · Gear: removed Lockpick set; Backpack Leather"
+    assert gear(watch, watch + "\nLockpick set") == "**Dr. Philippa Thunderbottom** · Gear: added Lockpick set"
+
+
+def test_sheet_line_text_lists_and_private_fields():
+    assert _line("age", 30, 31) == "**Ada** · Age 30 → 31"
+    assert _line("residence", None, "York") == "**Ada** · Residence — → York"
+    assert _line("residence", "York", None) == "**Ada** · Residence York → —"
+    assert _line("occupation", "Guide", "Assistant to the professor of ancient history and archaeology") == (
+        "**Ada** · Job title only Guide → Assistant to the professor of ancient history and…")
+    prefix = "Assistant to the professor of ancient history at the University of "
+    assert _line("occupation", prefix + "York", prefix + "Bath") == "**Ada** · Job title only …York → …Bath"
+    assert _line("story", None, "Aunt *June*\r\nUncle Ben", detail="people") == (
+        r"**Ada** · Significant people: added Aunt \*June\*; Uncle Ben")
+    assert _line("my_story", "Went to sea.", None) == "**Ada** · My story: removed Went to sea."
+    assert _line("assets", "Maps; Watch", "Maps; Brass watch", reason="Old\n**lost**") == (
+        r"**Ada** · Assets: added Brass watch; removed Watch — _Old; \*\*lost\*\*_")
+    assert _line("gear", "Hat; Hat", "Hat；Coat", lang="both") == (
+        "**Ada** · Gear: added Coat; removed Hat / 装备：添加 Coat; 移除 Hat")
+    assert _line("gear", "Hat; Red coat", " Red   coat\nHat ", lang="both") == (
+        "**Ada** · Gear: spacing or order changed / 装备：仅调整了间距或顺序")
+    assert _line("notes", None, "secret\naddress") == "**Ada** · Notes · edited"
+    assert _line("portrait_url", "private", None) == "**Ada** · Portrait · edited"
+
+
+def test_list_overflow_counts_copies_and_keeps_whole_names():
+    items = "\n".join(f"Item {i}" for i in range(27))
+    assert _line("gear", None, items) == (
+        "**Ada** · Gear: added 27 items: Item 0; Item 1; Item 2; Item 3; Item 4; Item 5; "
+        "Item 6; Item 7; Item 8; Item 9; … and 17 more")
+    assert _line("gear", "A" * 180, "B" * 180 + "; map; map", lang="both") == (
+        "**Ada** · Gear: added 3 items: map; map; … and 1 more; removed 1 item… / "
+        "装备：添加 3 项: map; map; …另有 1 项; 移除 1 项…")
+    case = "Leather camera case with detachable shoulder strap"
+    large = ("Large waterproof metal case with foam padding, two side handles, a secure lock, "
+             "and a reinforced frame for the camera and lenses")
+    assert _line("gear", case, large) == f"**Ada** · Gear: added 1 item…; removed 1 item: {case}"
+    assert _line("gear", large, case) == f"**Ada** · Gear: added 1 item: {case}; removed 1 item…"
+
+
+@pytest.fixture
+def sheet_press(request, route):
+    """Stop just before the press that commits the change."""
+    pytest.importorskip("discord")
+    from tests import test_keeper_adjust as adjust, test_keeper_discord as keeper, test_opposed_rolls as opposed
+    from tests import test_pulp_discord_play as play, test_sheet_sections as sections, test_wound_recovery as wounds
+    from tests.fakes import fake_thread, set_input
+    from tests.helpers import store_rules
+
+    table = dict(gear=sections.SectionTests, set=adjust.InputTests, history=keeper.KeeperDiscordTests,
+                 contest=opposed.OpposedRollsTests, recovery=wounds.WoundRecoveryTests)[route]()
+    request.addfinalizer(table.doCleanups)
+    table.setUp()
+    request.addfinalizer(table.tearDown)
+    private = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    if route == "gear":
+        thread = fake_thread(TABLE + 2, TABLE)
+        open_list = table.it(channel=thread.id)
+        open_list.channel = thread
+        page = sections.sheets._draw(open_list, table.ada_id, "rows", place=sections.sheets.Place("story", "gear"))[1]
+        table.arun(table.labelled(page, "Add").callback(open_list))
+        form = open_list.response.calls[-1][1][0]
+        set_input(getattr(form.children[0], "component", form.children[0]), "Map; Rope")
+        press = table.it(channel=thread.id, modal=True)
+        press.channel = thread
+        return table, press, form.on_submit, "Gear: added Map; Rope", "public"
+    if route == "set":
+        table.put(mp=8)
+        button = table.adjust(mp="2", confirm=False)[2]["view"].confirm_button
+        return table, it(ALICE, TABLE, message=private), button.callback, "MP 8 → 2", "public"
+    if route == "history":
+        button = table.history_hp(table.setup_campaign())
+        return table, table.history_press(button), button.callback, "HP 9 → 12", "claimed"
+    if route == "contest":
+        first = table.start(ALICE, "Spot Hidden", 3)["view"]
+        reply, _ = table.against(first, play.BOB, "DEX", 80)
+        side = next(b for b in reply["view"].side_luck_buttons if "Bob" in b.label)
+        opened = opposed.it(play.BOB, LOUNGE, message=opposed.FakeMessage())
+        table.arun(side.callback(opened))
+        button = opened.response.calls[0][2]["view"].option_buttons[0]
+        return table, opposed.it(play.BOB, LOUNGE, message=private), button.callback, "Luck 50 → 40", "claimed"
+    with table.conn() as db:
+        store_rules(db, table.lamp, play.KEEPER, luck_spending=True)
+    table.put(iid=table.bob_id, hp=12, luck=50)
+    view = table.kadjust("Bob", channel=wounds.LAMP_CH, hp="-6")[2]["view"]
+    play.feed(0, 1)
+    table.press(view.con_button, play.BOB, wounds.LAMP_CH)
+    post = table.keeper_cmd("recovery", it(play.KEEPER, wounds.LAMP_CH))
+    button = post[2]["view"].buttons[table.bob_id]
+    dice = table.press(button, play.KEEPER, wounds.LAMP_CH).response.calls[0][2]["view"]
+    dice.select._values = ["none"]
+    press = it(play.KEEPER, wounds.LAMP_CH, message=wounds.Message())
+    press.edit_original_response = AsyncMock()
+    play.feed(1, 1, 2, 3)
+    return table, press, dice.select.callback, "HP 6 → 11", "claimed"
+
+
+@pytest.mark.parametrize("status", [403, 404])
+@pytest.mark.parametrize("both_refused", [False, True])
+@pytest.mark.parametrize("route", ["gear", "set", "history", "contest", "recovery"])
+def test_refused_sheet_post_tries_the_same_part_once_before_private_delivery(sheet_press, route, status, both_refused):
+    import discord
+    from engine.discord import delivery
+
+    table, press, callback, change, success = sheet_press
+    press.client = table.bot
+    press.channel = getattr(press, "channel", SimpleNamespace(id=press.channel_id))
+    error = discord.Forbidden if status == 403 else discord.NotFound
+    response = SimpleNamespace(status=status, reason="refused")
+    press.channel.send = AsyncMock(side_effect=error(response, "channel refused"))
+    webhook = press.followup.send
+    attempts = []
+
+    async def send(*args, **kw):
+        if not kw.get("ephemeral"):
+            attempts.append((args, kw))
+            if both_refused:
+                raise error(response, "webhook refused")
+        return await webhook(*args, **kw)
+
+    press.followup.send = send
+    table.arun(callback(press))
+    # After a failed recovery card the original final drain tries the bare receipt.
+    assert len(attempts) == press.channel.send.await_count == (2 if both_refused and route == "recovery" else 1)
+    for (args, kw), original in zip(attempts, press.channel.send.await_args_list):
+        assert change in (args[0] if args else kw["content"])
+        assert kw["allowed_mentions"].to_dict() == {"parse": []}
+        assert original.args == args
+        assert original.kwargs == {k: v for k, v in kw.items() if k not in ("wait", "ephemeral")}
+        if route in ("contest", "recovery") and "content" in kw:
+            assert kw["wait"] is True
+    with table.conn() as db:
+        states = db.execute("SELECT delivery FROM sheet_outbox WHERE interaction_id=?", (str(press.id),))
+        assert {r[0] for r in states} == ({"private"} if both_refused else {success})
+    if both_refused:
+        assert press.followup.calls and all(kw.get("ephemeral") for _, kw in press.followup.calls)
+        note = {"history": "It may not have been posted", "contest": "/rolls roll:", "recovery": "/rolls roll:"}
+        assert note.get(route, change) in str(press.followup.calls)
+    else:
+        assert len(press.followup.calls) == 1 and not press.followup.calls[0][1].get("ephemeral")
+        # The comparison also retires the old card. Recovery edits its prompt again.
+        assert delivery.record(press).sent == (3 if route in ("contest", "recovery") else 2)
+
+
 def test_finished_editor_saves_and_refreshes_inside_and_outside_a_campaign():
     pytest.importorskip("discord")
     from apps.discord_bot.posts.panels import Ctx
@@ -74,13 +237,17 @@ def test_finished_editor_saves_and_refreshes_inside_and_outside_a_campaign():
         set_input(form.skill_input, "Cthulhu Mythos")
         set_input(form.value_input, str(value))
         submit = it(ALICE, channel)
+        submit.channel = SimpleNamespace(id=channel, send=AsyncMock())
         await form.on_submit(submit)
         (kind, _, updated), = submit.response.calls
         assert kind == "edit_message" and updated["embed"] is not None
         with get_conn(path) as conn:
             assert InvestigatorService(conn).get(ALICE, iid).skills["cthulhu_mythos"] == value
-        ((line,), options), = submit.followup.calls
-        assert "Cthulhu Mythos" in line and not options.get("ephemeral")
+        assert not submit.followup.calls
+        submit.channel.send.assert_awaited_once()
+        (line,), options = submit.channel.send.await_args
+        assert "Cthulhu Mythos" in line and "ephemeral" not in options and "reference" not in options
+        assert options["allowed_mentions"].to_dict() == {"parse": []}
         if channel == TABLE:
             assert "history #" in updated["content"] and "Keeper" in updated["content"]
 
@@ -173,7 +340,7 @@ def test_all_interactions_and_recovery():
             assert kind == "send_message" and not kw.get("ephemeral")
             assert kw["allowed_mentions"].to_dict() == {"parse": []}
             assert line.startswith(f"**Ada** · Luck {50-n} → {49-n} of 99 (-1)")
-            assert ("Gear — → rope" in line) == (n == 0)
+            assert ("Gear: added rope" in line) == (n == 0)
             assert not interaction.followup.calls
         with get_conn(path) as db:
             assert db.execute("SELECT channel_id FROM sheet_outbox WHERE interaction_id=?",
@@ -205,12 +372,16 @@ def test_all_interactions_and_recovery():
             assert db.execute("SELECT delivery FROM sheet_outbox ORDER BY id DESC").fetchone()[0] == "private"
         async def rich(interaction):
             await edit(interaction)
-            await announcer.post(interaction, "Ruling", controls)
+            await interaction.response.edit_message(content="Saved")
+            await announcer.post(interaction, "Ruling", controls, signed=True)
 
         public = it(ALICE)
+        public.channel = SimpleNamespace(id=LOUNGE, send=AsyncMock())
         await announcer.run(public, rich, public)
-        assert public.response.calls[0][2]["view"] is controls
-        assert "Luck 43 → 42" in public.response.calls[0][1][0]
+        public.channel.send.assert_awaited_once()
+        (ruling,), options = public.channel.send.await_args
+        assert options["view"] is controls and "ephemeral" not in options
+        assert "Luck 43 → 42" in ruling and ruling.endswith("Ruling")
         assert not public.followup.calls
 
         async def secret(interaction):
@@ -219,7 +390,9 @@ def test_all_interactions_and_recovery():
             await announcer.post(interaction)
 
         private = it(ALICE)
+        private.channel = SimpleNamespace(id=LOUNGE, send=AsyncMock())
         await announcer.run(private, secret, private)
+        private.channel.send.assert_not_awaited()
         assert private.response.calls[0][2]["ephemeral"]
         assert "Luck 42 → 41" in private.response.calls[0][1][0]
         assert not private.followup.calls
@@ -255,9 +428,11 @@ def test_all_interactions_and_recovery():
             await interaction.response.send_message("secret check 01", ephemeral=True)
 
         hidden = it(ALICE)
+        hidden.channel = SimpleNamespace(id=LOUNGE, send=AsyncMock())
         await announcer.run(hidden, concealed, hidden)
-        ((body,), options), = hidden.followup.calls
-        assert not options.get("ephemeral")
+        hidden.channel.send.assert_awaited_once()
+        (body,), options = hidden.channel.send.await_args
+        assert not hidden.followup.calls and "ephemeral" not in options
         assert "Luck 39 → 38" in body and "POW" in body
         assert "secret check" not in body and "keeper only" not in body
 

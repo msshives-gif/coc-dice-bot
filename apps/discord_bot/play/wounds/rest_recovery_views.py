@@ -274,7 +274,7 @@ class RecoveryDiceView(QuestionView):
                 kwargs["view"] = view
             changes = announcer.Receipt(interaction)
             kwargs["content"] = changes.with_text(result_text(res, p.lang))
-            sent = await interaction.followup.send(wait=True, **kwargs)
+            sent = await changes.followup(interaction, **kwargs)
             await sent_roll(interaction, p.db_path, roll, view, sent, context=dict(name=name))
             changes.claim()
 

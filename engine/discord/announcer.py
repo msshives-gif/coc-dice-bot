@@ -90,6 +90,12 @@ class Receipt:
     def with_text(self, text):
         return "\n".join(filter(None, (self.text, text.strip())))
 
+    async def followup(self, it, **options):
+        """A new public roll post after the answer, with its message for later edits."""
+        if self.text and not self.req.quiet:
+            return await _announce(it, self.req.channel, wait=True, **options)
+        return await it.followup.send(wait=True, **options)
+
     def attach(self, embed):
         if self.text and not cards.with_receipt(embed, self.text):
             self.ids = []  # leave a full embed intact and deliver separately
@@ -109,6 +115,58 @@ def private_only():
 
 def _sender(it):
     return it.followup.send if it.response.is_done() else it.response.send_message
+
+
+def _announcement_channel(it, channel_id):
+    if channel_id is not None and str(getattr(it, "channel_id", None)) != channel_id:
+        raise DestinationChanged
+    channel = getattr(it, "channel", None)
+    if (getattr(channel, "type", None) in FORUMS
+            or channel is not None and str(getattr(channel, "id", None)) != channel_id):
+        raise DestinationChanged
+    if not callable(getattr(channel, "send", None)):
+        lookup = getattr(getattr(it, "client", None), "get_channel", None)
+        if lookup and channel_id:
+            channel = lookup(int(channel_id))
+    if channel is None and not hasattr(it, "channel"):
+        # Interaction-only adapters have no channel interface. A Discord
+        # interaction with a missing or unusable channel takes the failure path.
+        return None
+    if (str(getattr(channel, "id", None)) != channel_id or getattr(channel, "type", None) in FORUMS
+            or not callable(getattr(channel, "send", None))):
+        raise DestinationChanged
+    return channel
+
+
+async def _announce(it, channel_id, *args, check=None, **options):
+    """Prefer a standalone post. Only an explicit HTTP refusal is safe to send again."""
+    if not it.response.is_done():
+        if channel_id is not None and str(getattr(it, "channel_id", None)) != channel_id:
+            raise DestinationChanged
+        return await it.response.send_message(*args, **options)
+    channel = _announcement_channel(it, channel_id)
+    if channel is None:
+        return await _sender(it)(*args, **options)
+    payload = {k: v for k, v in options.items() if k not in ("ephemeral", "wait")}
+    try:
+        sent = await channel.send(*args, **payload)
+    except discord.HTTPException:
+        # The failed await can outlive the link or the presser's authority.
+        req = current.get()
+        if delivery.record(it).reserved or (req and (req.quiet or req.private_only)):
+            raise
+        if _announcement_channel(it, channel_id) is None:
+            raise DestinationChanged
+        if check:
+            check()
+        elif req and req.guarded_link is not None:
+            with get_conn(req.path) as conn:
+                guard_link(conn, it.channel_id)
+        # The watched webhook counts its own success.
+        options.setdefault("wait", True)
+        return await it.followup.send(*args, **options)
+    delivery.shown(it)
+    return sent
 
 
 async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None, signed=False,
@@ -135,6 +193,8 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
                 check()
             elif receipt.req and receipt.req.guarded_link is not None:
                 raise DestinationChanged
+            if receipt.text:
+                return await _announce(it, receipt.req.channel, *args, check=check, **kwargs)
         return await _sender(it)(*args, **kwargs)
 
     try:
@@ -225,8 +285,11 @@ async def deliver(path, rows=None, *, it=None, channel=None, late=False):
                 if guarded:
                     with get_conn(path) as conn:
                         guard_link(conn, it.channel_id)
-                send = channel.send if channel else _sender(it)
-                await send(part, allowed_mentions=discord.AllowedMentions.none())
+                mentions = discord.AllowedMentions.none()
+                if channel is not None:
+                    await channel.send(part, allowed_mentions=mentions)
+                else:
+                    await _announce(it, rows[0]["channel_id"], part, allowed_mentions=mentions)
             except Exception:
                 if late or channel is not None:
                     raise  # Leave it pending. A private reply is not its destination.

@@ -194,7 +194,10 @@ async def player_command(db_path: str, interaction: discord.Interaction, hp: Opt
                     closed = refusal
                     await it.response.edit_message(content=render(closed, ctx.lang), view=None)
                 elif it.message is not None:
-                    await interaction.edit_original_response(content=render("tr3_set_requested", ctx.lang), view=None)
+                    # Acknowledge Set on its private prompt before the outbox posts
+                    # the change. A ruling may already have answered the press.
+                    edit = interaction.edit_original_response if it.response.is_done() else it.response.edit_message
+                    await edit(content=render("tr3_set_requested", ctx.lang), view=None)
 
             view = ConfirmView(ctx, accept, cancel)
             view.confirm_button.custom_id = f"{ADJUST_CONFIRM_PREFIX}:{interaction.id}:set"

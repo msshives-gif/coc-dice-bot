@@ -2,11 +2,10 @@
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from cocbot.campaigns.quick_adjust import QuickChange
 from cocbot.characters.check_target import STAT_LABELS
-from cocbot.characters.sheet_edit import _story_excerpts
 from engine.storage.requests import current
 from engine.table.console_text import mention
 from engine.text.i18n import render
@@ -17,10 +16,88 @@ from engine.text.post_text import escape_markdown
 
 RESOURCES = ("hp", "mp", "san", "luck")
 DERIVED = ("hp_max", "mp_max", "san_max", "db", "build", "mov", "dodge", "language_own")
+VALUE_LIMIT = 58
 
 
 def _text(value):
     return escape_markdown(" ".join(str(value).split())) if value is not None else "—"
+
+
+def _short(text):
+    if len(text) <= VALUE_LIMIT:
+        return text
+    return text[:VALUE_LIMIT].rpartition(" ")[0].rstrip("…;") + "…"
+
+
+def _pair(a, b):
+    """Keep the differing words if trimming both ends would hide the edit."""
+    left, right = _short(a), _short(b)
+    if left != right:
+        return left, right
+    while a and b:
+        first, _, rest = a.partition(" ")
+        other, _, tail = b.partition(" ")
+        if first != other:
+            break
+        a, b = rest, tail
+    return _short("…" + a), _short("…" + b)
+
+
+def _items(value):
+    text = str(value or "").replace(";", "\n").replace("；", "\n")
+    return [_text(item) for item in text.splitlines() if item.strip()]
+
+
+def _extra(items, other):
+    """Cancel matching copies without regrouping the remaining items."""
+    common = Counter(other)
+    for item in items:
+        if common[item]:
+            common[item] -= 1
+        else:
+            yield item
+
+
+def _summary(items, lang, limit):
+    count = render("sheet_single_item", lang) if len(items) == 1 else render("sheet_item_count", lang, n=len(items))
+    full = count + ": " + "; ".join(items)
+    if len(full) <= limit:
+        return full
+    # Pick the most whole names that fit, then show them in sheet order.
+    chosen = []
+    used = len(count) + 2
+    for index in sorted(range(len(items)), key=lambda i: len(items[i])):
+        left = len(items) - len(chosen) - 1
+        used += len(items[index]) + 2
+        if used + len(render("sheet_more_items", lang, n=left)) > limit:
+            break
+        chosen.append(index)
+    if not chosen:
+        return count + "…"
+    names = [items[i] for i in sorted(chosen)]
+    names.append(render("sheet_more_items", lang, n=len(items) - len(chosen)))
+    return count + ": " + "; ".join(names)
+
+
+def _item_changes(label, a, b, lang):
+    before, after = _items(a), _items(b)
+    groups = [("sheet_added", list(_extra(after, before))), ("sheet_removed", list(_extra(before, after)))]
+    groups = [(key, items) for key, items in groups if items]
+    changes = "; ".join(render(key, lang, items="; ".join(items)) for key, items in groups)
+    if not changes:
+        changes = render("sheet_reformatted", lang)
+    elif len(changes) > 2 * VALUE_LIMIT:
+        # Split the allowance, then give either side what the other could not use.
+        space = 2 * VALUE_LIMIT - 2 * (len(groups) - 1)
+        parts = {}
+        for key, items in groups + groups[:-1]:
+            room = space - sum(len(text) for other, text in parts.items() if other != key)
+            if not parts:
+                room //= len(groups)
+            limit = room - len(render(key, lang, items=""))
+            parts[key] = render(key, lang, items=_summary(items, lang, limit))
+        changes = "; ".join(parts[key] for key, _ in groups)
+    return render("sheet_items", lang, label=_text(label), changes=changes)
 
 
 def _part(conn, row, lang, asked):
@@ -56,9 +133,13 @@ def _part(conn, row, lang, asked):
         a, b = (render("con1d_on", lang) if v == "" else v for v in (a, b))
     elif field == "key_connection":
         a, b = (render("b1_box_" + v, lang) if v else None for v in (a, b))
-    if any(isinstance(v, str) and len(v) > 58 for v in (a, b)):
-        a, b = _story_excerpts(a, b)
-    return f"{_text(label)} {_text(a)} → {_text(b)}"
+    if field in ("gear", "my_story", "story") or any(
+            isinstance(v, str) and any(c in v for c in "\r\n;；") for v in (a, b)):
+        return _item_changes(label, a, b, lang)
+    a, b = _pair(_text(a), _text(b))
+    if a == b:
+        return _text(label) + " · " + render("con1d_changed", lang)
+    return f"{_text(label)} {a} → {b}"
 
 
 def net_changes(changes):
@@ -100,7 +181,7 @@ def lines(conn, rows, *, late=False, asked=None, standalone=False):
             parts.append(", ".join(_part(conn, row, code, amounts or {}) for row in visible))
         line = f"**{_text(last['name'])}** · " + " / ".join(dict.fromkeys(parts))
         for why in dict.fromkeys(r["reason"] for r in changes if r["reason"]):
-            line += " — _" + _text(_story_excerpts(None, why)[1]) + "_"
+            line += " — _" + _short("; ".join(_text(s) for s in why.splitlines() if s.strip())) + "_"
         if late:
             line = render("con1d_late", lang) + " · " + line
         if line and standalone:

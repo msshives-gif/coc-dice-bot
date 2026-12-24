@@ -6,6 +6,7 @@ the hero still above 0, so a CON roll; ignoring a fumble costs 10 (50 -> 40), st
 """
 import unittest
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
@@ -271,7 +272,8 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
                 menu = reopened[2]["view"]
                 buy = play.it(ALICE, TABLE, message=private)
                 buy.client = self.bot
-                buy.channel = SimpleNamespace(id=TABLE, get_partial_message={original.id: original}.__getitem__)
+                buy.channel = SimpleNamespace(id=TABLE, send=AsyncMock(),
+                                              get_partial_message={original.id: original}.__getitem__)
                 send = buy.followup.send
                 attempts = []
 
@@ -289,8 +291,9 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
                 self.assertIn("30 → **25**", buy.response.calls[0][2]["embed"].description)
                 self.assertEqual(len(attempts), 1)
                 self.assertEqual(sum("/rolls roll:" in str(a) for a, kw in buy.followup.calls if kw.get("ephemeral")), 1)
-                lines = [str(a) for a, kw in buy.followup.calls if not kw.get("ephemeral")]
-                self.assertEqual(sum("(-5)" in a for a in lines), 1)
+                buy.channel.send.assert_awaited_once()
+                self.assertIn("(-5)", buy.channel.send.await_args.args[0])
+                self.assertFalse(any("(-5)" in str(a) for a, kw in buy.followup.calls if not kw.get("ephemeral")))
                 self.assertFalse(self.q("SELECT id FROM sheet_outbox WHERE delivery='pending'"))
                 self.assertEqual(self.q("SELECT status,answer FROM questions WHERE question_id=?", menu.question_id),
                                  [("answered", "regular")])

@@ -194,18 +194,22 @@ def check_destination(path, channel):
 
 
 async def parts(interaction, send, text, view, *, path):
-    """Attribute the receipt to the first part and the controls to the last."""
+    """Attribute the receipt to the first part and the controls to the last.
+    With no special sender (an edit or initial answer), post after the answer."""
     destination = None
 
     async def first(part, **kw):
         nonlocal destination
         check_destination(path, interaction.channel_id)
-        destination = await send(content=part, **kw)
+        if send is None:
+            destination = await changes.followup(interaction, content=part, **kw)
+        else:
+            destination = await send(content=part, **kw)
         return destination
 
     async def more(part, **kw):
         check_destination(path, interaction.channel_id)
-        return await interaction.followup.send(content=part, wait=True, **kw)
+        return await changes.followup(interaction, content=part, **kw)
 
     changes = announcer.Receipt()
     text = changes.with_text(text)
