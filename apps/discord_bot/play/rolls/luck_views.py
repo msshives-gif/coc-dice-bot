@@ -8,7 +8,7 @@ import discord
 from engine.table.test_sets import run_set
 
 from engine.discord.post_views import hold
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, delivery, replies, roll_posts
 from engine.discord.controls import bare
 from apps.discord_bot.posts.questions import QuestionView, restoring
 from apps.discord_bot.play.rolls.check_post import roll_embed
@@ -75,12 +75,10 @@ async def tell_luck_unseen(interaction: discord.Interaction, roll, who: str, lan
             if (isinstance(item, discord.ui.Button) and item.custom_id and ":" not in item.custom_id
                     and not getattr(item, "question", None)):
                 item.custom_id = f"roll:{roll.id}:{bare(item.custom_id)}"
-    try:
-        await announcer.post(interaction, text, view)
-        return
-    except discord.HTTPException:
-        log.warning("Could not post the Luck correction for roll %s", roll.id)
-    await replies.private(interaction, render("nb_luck_correction_failed", lang))
+    status = await announcer.post(interaction, text, view, fallback=False)
+    if status is delivery.Status.SAVED:
+        await replies.private(interaction, render("nb_luck_correction_failed", lang))
+    return status
 
 
 class LuckConfirmView(QuestionView):
@@ -141,6 +139,10 @@ class LuckConfirmView(QuestionView):
                     return result, settle_change(tx, interaction, self.db_path, result.roll, J.LUCK, self.lang, reduce)
 
             async def post(interaction, written, note):
+                return await replies.committed(interaction, show(interaction, written, note),
+                                               number=self.roll.id, path=self.db_path)
+
+            async def show(interaction, written, note):
                 result, (undone, int_now, rec, psy, follow) = written
                 r = result.roll
                 done = render("luck_spent_done", self.lang, cost=r.luck_spent, natural=shown_numbers(r, True),
@@ -154,20 +156,21 @@ class LuckConfirmView(QuestionView):
                     done += "\n" + withdrawn_line(self.db_path, result.tick_withdrawn, self.lang)
                 if note:
                     done += "\n" + note
-                embed = roll_embed(self.db_path, r, self.display_name, self.lang, self.extra_lines)
-                # the roll redrawn with the next-step buttons its new result earns (Heal, Pay the cost, ...)
-                view = roll_view(self.db_path, r, self.display_name, self.lang)
+                view = None
                 from apps.discord_bot.play.rolls.judged_undo import post_undone
                 from apps.discord_bot.play.rolls.psychic_costs import post_psychic_luck
                 from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
                 private = r.private and self.after is None
                 try:
                     if private:
+                        embed = roll_embed(self.db_path, r, self.display_name, self.lang, self.extra_lines)
+                        view = roll_view(self.db_path, r, self.display_name, self.lang)
                         await interaction.response.edit_message(content=done, embed=embed, view=view)
                     else:
                         await interaction.response.edit_message(content=done, embed=None, view=None)
-                except discord.HTTPException:       # what was settled stands; pressing again shows it
+                except Exception:       # what was settled stands; pressing again shows it
                     log.warning("Could not confirm the Luck spent on roll %s", r.id)
+                    await replies.delivery_problem(interaction, r.id, stage="private", path=self.db_path)
                 await post_undone(interaction, self.db_path, undone, self.lang, private=private)
                 await post_recovery_luck(interaction, rec, self.lang)          # a week's recovery roll
                 await post_psychic_luck(interaction, self.db_path, psy, r, self.lang)   # a psychic cost's CON
@@ -186,18 +189,32 @@ class LuckConfirmView(QuestionView):
                     return
                 if private:
                     return
-                if self.public_message is not None:
-                    try:
-                        changes = announcer.Receipt(message=self.public_message)
-                        changes.attach(embed)
-                        await self.public_message.edit(content=None, embed=embed, view=view,
-                                                       allowed_mentions=discord.AllowedMentions.none())
-                        delivery.shown(interaction)   # the roll's own post shows the spend
-                        changes.claim()
-                        hold(view, self.public_message)
-                        return
-                    except discord.HTTPException:
-                        log.warning("Could not update public roll message for roll %s", r.id)
+                try:
+                    message = self.public_message
+                    if message is None:
+                        with get_conn(self.db_path) as conn:
+                            message = roll_posts.original(interaction, conn, r.id)
+                    if message is not None:
+                        async with delivery.edit_lock(self.db_path, r.channel_id, getattr(message, "id", None)):
+                            from apps.discord_bot.play.rolls.roll_actions import current_card
+                            embed, view = current_card(self.db_path, r.id, self.display_name, self.lang, self.extra_lines, original=True)
+                            content = None
+                            if rec is not None:
+                                from apps.discord_bot.play.wounds.rest_recovery_views import recovery_change
+                                content = recovery_change(rec, self.lang)
+                            changes = announcer.Receipt(message=message)
+                            changes.attach(embed)
+                            await message.edit(content=content, embed=embed, view=view,
+                                               allowed_mentions=discord.AllowedMentions.none())
+                            delivery.shown(interaction)
+                            changes.claim()
+                            hold(view, message)
+                            return
+                except Exception:
+                    log.exception("Could not update public roll message for roll %s", r.id)
+                    await replies.delivery_problem(interaction, r.id, partial=True, path=self.db_path)
+                if view is None:
+                    view = roll_view(self.db_path, r, self.display_name, self.lang)
                 await tell_luck_unseen(interaction, r, actor_name(r, self.display_name), self.lang, view)
 
             try:

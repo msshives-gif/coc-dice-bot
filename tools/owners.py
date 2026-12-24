@@ -5,8 +5,9 @@ import re
 import sys
 
 OWNERS = {
-    "tests": ("engine/table/journal.py", "engine/table/test_sets.py", "engine/table/results.py"),
-    "contests": ("engine/table/journal.py", "engine/table/test_sets.py", "engine/table/results.py"),
+    "posts": ("engine/table/results.py", "engine/storage/migrate.py"),
+    "tests": ("engine/table/journal.py", "engine/table/test_sets.py"),
+    "contests": ("engine/table/journal.py", "engine/table/test_sets.py"),
     "test_versions": ("engine/table/journal.py", "engine/table/test_sets.py"),
     "payments": "engine/table/test_sets.py",
     "question_records": "engine/storage/questions.py",
@@ -31,6 +32,15 @@ def check(root):
                 for match in WRITE.finditer(node.value):
                     table = match[1].lower()
                     owner = OWNERS.get(table)
+                    if path.relative_to(root).as_posix() == "engine/table/results.py" and table in ("tests", "contests"):
+                        # Only the compatibility mirrors belong to the post writer.
+                        sql = " ".join(node.value.lower().split())
+                        if sql in (
+                            "update tests set post=? where test_id=? and permanent=0",
+                            "update contests set first_post=case when first_test_id=? then ? else first_post end, "
+                            "second_post=case when second_test_id=? then ? else second_post end where contest_id=?",
+                        ):
+                            continue
                     if owner and path.relative_to(root).as_posix() not in ((owner,) if isinstance(owner, str) else owner):
                         yield f"{path}:{node.lineno}: write {table} through {OWNERS[table]}"
 

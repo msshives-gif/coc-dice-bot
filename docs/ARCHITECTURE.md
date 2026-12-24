@@ -288,7 +288,10 @@ in the exception's `available` field and indicate that some choices are
 unavailable. Only the ambiguous choices are withheld for this error.
 
 `engine/table/results.py::note_post` saves a successful public send separately
-without advancing the contest version.
+in `posts` without advancing the contest version. The address is read through
+`engine/table/results.py::post_id`. The three delivery paths use `engine/discord/replies.py::committed`
+after a write. A refusal before saving, a missing delivery and a partial delivery are distinct outcomes.
+A failed edit gives the presser a private way back to the roll.
 
 A contest may name who answers it (`engine/table/journal.py::Journal.open_contest` with a sheet or a user): only
 that sheet's owner (or the user; `gm` is stored but no GM path answers through it yet) may answer, checked with
@@ -434,10 +437,13 @@ tests fail) a card of more than 25 fields; a card is one embed and is never page
 `engine/discord/roll_posts.py` passes an anonymous viewer to the public
 formatter. Each public message has its own roller's channel-safe labels. An
 open invitation also has a button for other people. More choices than one
-message holds go a page at a time, with Previous and Next redrawing that message under the channel's
+message holds go a page at a time, with Previous and Next redrawing that message under the message's
 redraw lock; nothing is written by turning a page. A later redraw keeps the page a post was turned to while
 the process runs, and a private copy keeps its text. The runner checks who
-pressed each button. Private history lists the viewer's latest ten rolls here.
+pressed each button. Private history lists the viewer's latest ten rolls. Both games use
+`engine/discord/rolls.py::register_history`. The game supplies the number option, channel scope and
+the projection. CoC lists across channels and limits actions to the original channel.
+Imperium Maledictum lists and opens rolls only in this channel.
 Either side's number opens the comparison. Only a participant gets full
 detail, limited by the game to that viewer's side. Other viewers get the
 public rendering. The channel check applies even after a restart.

@@ -63,54 +63,69 @@ def controls(conn, roll, db_path, lang, opposed=None):
                 except CharacterError as e:
                     await replies.reply_error(interaction, e, db_path)
                     return
-                if hit is None:
-                    await interaction.response.send_message(render("fx17b2_over", lang, hero=hero),
-                                                            allowed_mentions=discord.AllowedMentions.none())
-                    return
-                line = render("fx17b2_ruled", lang, id=now.id, choice=Msg(key)) + "\n" + status
-                if getattr(view, "recovery", False):
-                    # /rolls is private. Send the ruling and next steps back to the table.
-                    with get_conn(db_path) as c:
-                        group = set_of(c, now.id)
-                    if group:
-                        from apps.discord_bot.play.combat.damage_text import damage_text
-                        from apps.discord_bot.play.combat.damage_views import damage_view
-                        from apps.discord_bot.play.combat.combat_views import luck_on
-                        damage = group[0]
-                        fresh = damage_view(db_path, damage, lang)
-                        text = line + "\n" + damage_text(damage, lang, db_path=db_path, luck=luck_on(fresh))
-                        await replies.send_parts(interaction.response.send_message, interaction.followup.send,
-                                                 text, fresh, allowed_mentions=discord.AllowedMentions.none())
-                    elif now.opposed_of is not None:
-                        first = comparison.first if comparison else now
-                        original = OpposedView(db_path, first, first.investigator_name, lang)
-                        if comparison:
-                            await post_outcome(original, interaction, comparison, interaction.response.send_message, line)
+                from engine.discord import delivery
+                from apps.discord_bot.play.rolls.roll_actions import sent_roll
+
+                async def publish():
+                    if hit is None:
+                        await interaction.response.send_message(render("fx17b2_over", lang, hero=hero),
+                                                                allowed_mentions=discord.AllowedMentions.none())
+                        return
+                    line = render("fx17b2_ruled", lang, id=now.id, choice=Msg(key)) + "\n" + status
+                    if getattr(view, "recovery", False):
+                        # /rolls is private. Send the ruling and next steps back to the table.
+                        with get_conn(db_path) as c:
+                            group = set_of(c, now.id)
+                        if group:
+                            from apps.discord_bot.play.combat.damage_text import damage_text
+                            from apps.discord_bot.play.combat.damage_views import damage_view
+                            from apps.discord_bot.play.combat.combat_views import luck_on
+                            damage = group[0]
+                            fresh = damage_view(db_path, damage, lang)
+                            text = line + "\n" + damage_text(damage, lang, db_path=db_path, luck=luck_on(fresh))
+                            await replies.send_parts(interaction.response.send_message, interaction.followup.send,
+                                                     text, fresh, allowed_mentions=discord.AllowedMentions.none())
+                        elif now.opposed_of is not None:
+                            first = comparison.first if comparison else now
+                            original = OpposedView(db_path, first, first.investigator_name, lang)
+                            if comparison:
+                                await post_outcome(original, interaction, comparison, interaction.response.send_message, line)
+                            else:
+                                sent = await interaction.response.send_message(line, embed=original.embed(now, started=True),
+                                                                        view=original)
+                                await sent_roll(interaction, db_path, now, original, sent)
                         else:
-                            await interaction.response.send_message(line, embed=original.embed(now, started=True),
-                                                                    view=original)
+                            name = getattr(view, "display_name", None) or now.investigator_name   # a host may have none
+                            fresh = roll_view(db_path, now, name, lang)
+                            sent = await interaction.response.send_message(
+                                line, embed=roll_embed(db_path, now, name, lang), view=fresh)
+                            await sent_roll(interaction, db_path, now, fresh, sent)
+                        return
+                    if comparison is not None:
+                        await post_outcome(opposed, interaction, comparison, interaction.response.send_message, line)
+                    elif hasattr(view, "damage_id"):
+                        from apps.discord_bot.play.combat.combat_luck_views import redraw_fresh
+                        await interaction.response.send_message(line)
+                        await redraw_fresh(view, interaction.message, interaction.followup.send, interaction)
                     else:
-                        name = getattr(view, "display_name", None) or now.investigator_name   # a host may have none
-                        fresh = roll_view(db_path, now, name, lang)
-                        sent = await interaction.response.send_message(
-                            line, embed=roll_embed(db_path, now, name, lang), view=fresh)
-                        hold(fresh, sent)
-                    return
-                if comparison is not None:
-                    await post_outcome(opposed, interaction, comparison, interaction.response.send_message, line)
-                elif opposed is not None:
-                    await interaction.response.edit_message(content=line, embed=opposed.embed(now, started=True),
-                                                            view=type(opposed)(db_path, now, opposed.names[now.id], lang))
-                elif hasattr(view, "damage_id"):
-                    from apps.discord_bot.play.combat.combat_luck_views import redraw_fresh
-                    await interaction.response.send_message(line)
-                    await redraw_fresh(view, interaction.message, interaction.followup.send)
-                else:
-                    name = getattr(view, "display_name", None) or now.investigator_name
-                    fresh = roll_view(db_path, now, name, lang)
-                    hold(fresh, getattr(interaction, "message", None))
-                    await interaction.response.edit_message(content=line, embed=roll_embed(db_path, now, name, lang),
-                                                            view=fresh)
+                        message = getattr(interaction, "message", None)
+                        async with delivery.card_edit(interaction, db_path, now.channel_id) as edit:
+                            with get_conn(db_path) as c:
+                                latest = RollService(c)._get(roll.id)
+                                updated = runs.ruling_status(c, latest, lang)
+                            text = render("fx17b2_ruled", lang, id=latest.id, choice=Msg(key)) + "\n" + updated
+                            if opposed is not None:
+                                fresh = type(opposed)(db_path, latest, opposed.names[latest.id], lang)
+                                embed = opposed.embed(latest, started=not latest.opposed_by)
+                                if latest.opposed_by:
+                                    fresh = None
+                            else:
+                                from apps.discord_bot.play.rolls.roll_actions import current_card
+                                name = getattr(view, "display_name", None) or latest.investigator_name
+                                embed, fresh = current_card(db_path, latest.id, name, lang)
+                            await edit(content=text, embed=embed, view=fresh)
+                            hold(fresh, message)
+                await replies.committed(interaction, publish(), number=roll.id, path=db_path)
             b.callback = callback
             view.add_item(b)
             view.__dict__.setdefault("run_buttons", []).append(b)

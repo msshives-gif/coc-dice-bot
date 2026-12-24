@@ -9,14 +9,14 @@ from typing import Dict
 from weakref import WeakValueDictionary
 from functools import partial
 
-from engine.discord.post_views import drop_buttons, hold
-from engine.discord import announcer, replies
+from engine.discord.post_views import current_view, drop_buttons, hold
+from engine.discord import announcer, delivery, replies
 import discord
 
 from apps.discord_bot.posts.questions import QuestionView, restoring
 from apps.discord_bot.play.combat.damage_views import opposed_damage
 
-from apps.discord_bot.play.rolls.roll_views import public_rolls
+from apps.discord_bot.play.rolls.roll_actions import sent_roll
 from apps.discord_bot.play.rolls.check_post import roll_embed
 from cocbot.campaigns.standing import refusal, roll_campaign
 from cocbot.rolls.outcome import outcome
@@ -84,12 +84,17 @@ async def start_opposed(db_path: str, interaction: discord.Interaction, args: Ch
         if not await empty_reply(db_path, interaction, e, lang):
             await replies.reply_error(interaction, e, db_path)
         return
-    view = OpposedView(db_path, roll, interaction.user.display_name, lang)
-    from apps.discord_bot.play.rolls.after_roll import after_augment
-    hold(view, await interaction.response.send_message(embed=view.embed(roll, started=True), view=view))
-    _watch_deletion(interaction, view)
-    if args.declare:
-        await after_augment(db_path, interaction, roll, lang)
+
+    async def publish():
+        view = OpposedView(db_path, roll, interaction.user.display_name, lang)
+        sent = await interaction.response.send_message(embed=view.embed(roll, started=True), view=view)
+        await sent_roll(interaction, db_path, roll, view, sent)
+        _watch_deletion(interaction, view)
+        if args.declare:
+            from apps.discord_bot.play.rolls.after_roll import after_augment
+            await after_augment(db_path, interaction, roll, lang)
+
+    await replies.committed(interaction, publish(), number=roll.id, path=db_path)
 
 
 class OpposedView(QuestionView):
@@ -110,8 +115,6 @@ class OpposedView(QuestionView):
         self.original = None
         if recovery:  # Do not register fresh talent questions just to resume one control.
             return
-        if not roll.opposed_by and roll.opposed_of == roll.id:
-            public_rolls["opposed", db_path, roll.id] = self
         with get_conn(db_path) as conn:             # the starter's Luck, before the answer too
             luck = roll.investigator_id is not None and RollService(conn)._status(roll).eligible
             from apps.discord_bot.play.combat.talent_run_controls import controls
@@ -285,18 +288,28 @@ class OpposedModal(announcer.Modal):
         await self.post_answer(interaction, args, out, interaction.response.send_message)
 
     async def post_answer(self, interaction, args, out, send):
-        p, lang = self.parent, self.lang
+        await replies.committed(interaction, self._show_answer(interaction, args, out, send),
+                                number=out.second.id, path=self.parent.db_path)
+
+    async def _show_answer(self, interaction, args, out, send):
+        p = self.parent
         p.names[out.second.id] = interaction.user.display_name
         await post_outcome(p, interaction, out, send)
         if args.declare:
             from apps.discord_bot.play.rolls.after_roll import after_augment
-            await after_augment(p.db_path, interaction, out.second, lang)
+            await after_augment(p.db_path, interaction, out.second, self.lang)
         p.stop()
         if self.roll_message is not None:
-            try:                                    # the first side's message: no button; names its answer
-                await self.roll_message.edit(embed=p.embed(out.first), view=None)
-            except discord.HTTPException:           # pragma: no cover - message gone
-                log.warning("Could not update opposed roll %s after it was answered", out.first.id)
+            async with delivery.edit_lock(p.db_path, out.first.channel_id, getattr(self.roll_message, "id", None)):
+                with get_conn(p.db_path) as conn:
+                    first = RollService(conn)._get(out.first.id)
+                try:
+                    await self.roll_message.edit(embed=p.embed(first), view=None)
+                    delivery.shown(interaction)
+                    hold(None, self.roll_message)
+                except Exception:
+                    log.exception("Could not close the invitation on roll %s", first.id)
+                    await replies.delivery_problem(interaction, first.id, partial=True, path=p.db_path)
 
 
 async def _already(interaction, key, lang, text):
@@ -323,9 +336,18 @@ async def _comparison_parts(interaction, send, text, view, tick=None):
     if not parts:
         return
     if tick is not None:
-        tick.text = parts[-1]  # Tick redraws the message holding the button, including any receipt.
-    await replies.send_parts(first, more, text, view, parts=parts, allowed_mentions=discord.AllowedMentions.none())
+        tick.receipt = changes.text if len(parts) == 1 else ""
+    sent = await replies.send_parts(first, more, text, view, parts=parts, allowed_mentions=discord.AllowedMentions.none())
     changes.claim(message=destination)
+    return sent
+
+
+def _comparison_body(p, out, view, lead, tail):
+    """Rebuild the result, keeping the notices specific to this posting."""
+    lines = [lead, p.text(out, p.lang), *tail]
+    if getattr(view, "side_luck_buttons", None):
+        lines.append(render("tr1_luck_damage" if out.by == "ask" or out.combat else "tr1_luck", p.lang))
+    return "\n".join(filter(None, lines))
 
 
 async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Opposed, send, lead: str = "") -> None:
@@ -335,16 +357,14 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     Luck changed what, above the comparison posted again."""
     from apps.discord_bot.play.combat.combat_luck_views import side_buttons
     from apps.discord_bot.play.rolls.improvement_views import opposed_tick_view, withdrawn_line
-    text = (f"{lead}\n" if lead else "") + p.text(out, p.lang)
-    for key in out.ticks_back:                  # the tie's Luck changed who succeeded: the old tick goes
-        text += "\n" + withdrawn_line(p.db_path, key, p.lang)
-    for b in getattr(out, "hh_back", ()):       # a Heavy Hitter payment whose hit was taken away
-        text += "\n" + render("fx13y_hh_back_failed" if b.get("failed") else "fx13y_hh_back", p.lang, **b)
+    tail = [withdrawn_line(p.db_path, key, p.lang) for key in out.ticks_back]
+    for b in getattr(out, "hh_back", ()):
+        tail.append(render("fx13y_hh_back_failed" if b.get("failed") else "fx13y_hh_back", p.lang, **b))
     if out.by == "ask":
         view = side_buttons(DefenceView(p, out), p, out)
-        if getattr(view, "side_luck_buttons", None):
-            text += "\n" + render("tr1_luck_damage", p.lang)
-        await _comparison_parts(interaction, send, text, view)
+        text = _comparison_body(p, out, view, lead, tail)
+        sent = await _comparison_parts(interaction, send, text, view)
+        await sent_roll(interaction, p.db_path, out.second, None, sent)
         _watch_deletion(interaction, view)
         _shown(p, out, view)
         return
@@ -358,13 +378,12 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
             from apps.discord_bot.play.combat.combat_luck_views import resync
             await resync(p, interaction, first_id)
         damage.resync = again                   # a refused press posts a comparison never posted
-    tick = opposed_tick_view(p.db_path, out, text, p.lang)     # the side that earns a tick
+    tick = opposed_tick_view(p.db_path, out, p.lang)     # the side that earns a tick
     below = damage is not None and tick is not None             # one view a message: the damage goes just below
     if extra and not below:
-        text = f"{text}\n{extra}"
+        tail.append(extra)
     view = side_buttons(tick if tick is not None else damage, p, out)
-    if getattr(view, "side_luck_buttons", None):
-        text += "\n" + render("tr1_luck_damage" if out.combat else "tr1_luck", p.lang)
+    text = _comparison_body(p, out, view, lead, tail)
     from apps.discord_bot.play.combat.talent_run_controls import controls
     with get_conn(p.db_path) as conn:
         for side in (out.first, out.second):
@@ -375,7 +394,11 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     if out.assumed == "started":                # a Keeper can say the other side attacked, once
         view = view if view is not None else ComparisonView()
         add_swap_button(view, p, out)
-    await _comparison_parts(interaction, send, text, view, tick)
+    if tick is not None:
+        tick.comparison_parent = p
+        tick.lead, tick.tail = lead, tail
+    sent = await _comparison_parts(interaction, send, text, view, tick)
+    await sent_roll(interaction, p.db_path, out.second, None, sent)
     if below:
         await _comparison_parts(interaction, partial(interaction.followup.send, wait=True), extra, damage)
     _watch_deletion(interaction, view)
@@ -383,14 +406,53 @@ async def post_outcome(p: OpposedView, interaction: discord.Interaction, out: Op
     await _offer_tie_luck(p, interaction, out)
 
 
+async def refresh_tick(view, interaction, roll, edit):
+    """Rebuild the comparison under the message lock. The previous winners may have changed."""
+    from engine.table import results
+    from apps.discord_bot.play.combat.combat_luck_views import shown_sig
+    p = getattr(view, "comparison_parent", None)
+    message = getattr(interaction, "message", None)
+    with get_conn(view.db_path) as conn:
+        out = answered(RollService(conn), roll.opposed_of)
+        target = results.post_id(conn, out.second.id, roll.channel_id) if out else None
+    if (not p or not out or (target and str(getattr(message, "id", None)) != target)
+            or p.shown.get(out.first.id) != shown_sig(out)):
+        await replies.private(interaction, render("b3_ticked_line", view.lang, skill=roll.subject_label))
+        return
+    view.remove_item(view.buttons.pop(roll.id))
+    body = _comparison_body(p, out, view, view.lead, view.tail)
+    text = "\n".join(filter(None, (view.receipt, body)))
+    changes = announcer.Receipt(message=message)
+    parts = split_message(text)
+    body = "\n".join(filter(None, (parts[-1], changes.text)))
+    parts = split_message(body)
+    await edit(content=parts[0], view=view if view.children else None)
+    for part in parts[1:]:
+        await interaction.followup.send(part, allowed_mentions=discord.AllowedMentions.none())
+    changes.claim()
+    if not view.children:
+        view.stop()
+
+
+async def retire(view, interaction, path, number, **fields):
+    message = getattr(interaction, "message", None)
+    if message is None:
+        return
+    async with delivery.edit_lock(path, interaction.channel_id, getattr(message, "id", None)):
+        if not current_view(view, message):
+            return
+        try:
+            await message.edit(view=None, **fields)
+            delivery.shown(interaction)
+            hold(None, message)
+        except Exception:
+            log.exception("Could not retire the controls for roll %s", number)
+            await replies.delivery_problem(interaction, number, partial=delivery.seen(interaction), path=path)
+
+
 def _shown(p: OpposedView, out: Opposed, view) -> None:
     """The comparison as last posted (combat_luck_views.resync posts it again when it differs)."""
     from apps.discord_bot.play.combat.combat_luck_views import shown_sig
-    key = ("opposed", p.db_path, out.first.id)
-    if getattr(view, "side_luck_buttons", None) and getattr(view, "message", None) is not None:
-        public_rolls[key] = view
-    else:
-        public_rolls.pop(key, None)
     p.__dict__.setdefault("shown", {})[out.first.id] = shown_sig(out)
 
 
@@ -445,12 +507,7 @@ class TieLuckView(QuestionView):
             await replies.private(interaction, f"⚠️ {render('fx15l_post_failed', lang)}")
             return
         self.stop()
-        message = getattr(interaction, "message", None)
-        if message is not None:
-            try:
-                await message.edit(view=None)
-            except discord.HTTPException:           # pragma: no cover - message gone
-                log.warning("Could not remove the tie Luck button of opposed roll %s", self.first_id)
+        await retire(self, interaction, self.parent.db_path, self.first_id)
 
     async def on_timeout(self) -> None:
         await drop_buttons(self)
@@ -496,13 +553,10 @@ class DefenceView(QuestionView):
                 await _already(interaction, "sw_c_ask_done", lang, self.parent.text(out, lang))
                 return
             self.stop()
-            message = getattr(interaction, "message", None)
-            if message is not None:
-                try:
-                    await message.edit(view=None)
-                except discord.HTTPException:       # pragma: no cover - message gone
-                    log.warning("Could not remove the defence buttons of opposed roll %s", self.first_id)
-            await post_outcome(self.parent, interaction, out, interaction.response.send_message)
+            await retire(self, interaction, self.parent.db_path, self.first_id)
+            await replies.committed(interaction, post_outcome(self.parent, interaction, out,
+                                                               interaction.response.send_message),
+                                    number=out.second.id, path=self.parent.db_path)
         return cb
 
     async def on_timeout(self) -> None:
@@ -557,15 +611,10 @@ def add_swap_button(view: discord.ui.View, p: OpposedView, out: Opposed) -> None
         if old is not None and old is not view:   # the old winner's damage buttons posted below the comparison
             old.stop()
             await drop_buttons(old)
-        message = getattr(interaction, "message", None)
-        lead = ""
-        if message is not None:                 # the old judgement's buttons go: its damage and tick no longer stand
-            try:
-                tail = render("fx12b_swap_old", p.lang)
-                await message.edit(content=tail, view=None, allowed_mentions=discord.AllowedMentions.none())
-            except discord.HTTPException:       # pragma: no cover - message gone
-                log.warning("Could not update opposed roll %s after its attacker was swapped", first_id)
-        await post_outcome(p, interaction, new, interaction.response.send_message, lead=lead)
+        await retire(view, interaction, p.db_path, first_id, content=render("fx12b_swap_old", p.lang),
+                     allowed_mentions=discord.AllowedMentions.none())
+        await replies.committed(interaction, post_outcome(p, interaction, new, interaction.response.send_message),
+                                number=new.second.id, path=p.db_path)
     b.callback = cb  # type: ignore[assignment]
     view.add_item(b)
     view.swap_button = b  # type: ignore[attr-defined]

@@ -126,7 +126,7 @@ async def press_heal(parent, interaction: discord.Interaction, lang: str) -> Non
         return
     from apps.discord_bot.play.luck.pulp_cog import send_result
     await send_result(interaction, text, public=res.campaign_id is not None)
-    await redraw_roll(parent, getattr(interaction, "message", None))
+    await redraw_roll(parent, getattr(interaction, "message", None), interaction)
 
 
 def heal_other(conn, user_id: object, channel_id: object, roll_id: int, target_id: int, rng):
@@ -311,13 +311,8 @@ class HealPickView(Question, OwnedView):
             text += "\n" + render("b16s_heal_unconscious", self.lang, name=res.investigator.name)
             view = wake if view is None else join_views(view, wake)
         await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
-        try:
-            extra = {"view": view} if view is not None else {}
-            await announcer.post(interaction, text, view)
-        except discord.HTTPException:
-            log.warning("Could not post the healing of roll %s", self.roll_id)
-            await replies.private(interaction, f"{render('pp_post_failed', self.lang)}\n{text}")
-        await redraw_roll(self.parent, self.roll_message)
+        await announcer.post(interaction, text, view)
+        await redraw_roll(self.parent, self.roll_message, interaction)
 
 
 class HealAgainView(Question, OwnedView):

@@ -16,7 +16,7 @@ from dataclasses import asdict
 
 import discord
 
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 
 from apps.discord_bot.play.wounds.wound_followups import SanityRollView
 from apps.discord_bot.posts.questions import Question
@@ -57,12 +57,8 @@ async def post_public(interaction: discord.Interaction, text: str, view: Optiona
     """A table event: non-ephemeral follow-ups in the channel, every part of ``text``. False when
     Discord refused a part (channel gone, no permission), so the caller can say so. ``view``: buttons on the
     last part."""
-    try:
-        await announcer.post(interaction, text, view, fallback=False)
-    except discord.HTTPException:
-        log.warning("Could not post a Pulp outcome publicly")
-        return False
-    return True
+    status = await announcer.post(interaction, text, view, fallback=False)
+    return status is delivery.Status.DELIVERED
 
 
 def close_confirmation(view: discord.ui.View) -> None:

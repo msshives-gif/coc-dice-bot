@@ -623,12 +623,12 @@ async def delivery_errors(bot, log):
         faults["tell"] = bad
         it = interaction(bot)
         result = await interactions.perform(it, Action("weave", 2), weave, public=True)
-        assert answer(it)[0] == f"Saved roll #{result.tests[0]}."
+        assert f"/rolls number:{result.tests[0]}" in answer(it)[0]
         assert str(it.id) in log.seen[-1]
     faults["tell"] = "  "
     it = interaction(bot)
     await sheets.copy(it, 2, "Blank", limit=20)
-    assert answer(it)[0] == "Saved." and str(it.id) in log.seen[-1]
+    assert answer(it)[0].startswith("Saved") and str(it.id) in log.seen[-1]
     faults["tell"] = "One line"
     it = interaction(bot)
     await interactions.perform(it, Action("weave", 2), weave)
@@ -645,13 +645,12 @@ async def delivery_errors(bot, log):
 
         it.response.send_message = reject
         outcome = await interactions.perform(it, Action("weave", 2), weave, public=True)
-        assert answer(it)[0] == f"Saved roll #{outcome.tests[0]}."
-        assert str(it.id) in log.seen[-1]
+        assert f"private copy of roll #{outcome.tests[0]}" in answer(it)[0]
     for bad in ("broken", "malformed"):
         faults["page"] = bad
         it = interaction(bot)
         await sheets.copy(it, 2, bad, limit=20)
-        assert answer(it)[0] == "Saved." and str(it.id) in log.seen[-1]
+        assert answer(it)[0].startswith("Saved") and str(it.id) in log.seen[-1]
     faults.clear()
     _, prompt = await command(bot, "tack", 2)
     it = interaction(bot)
@@ -1128,7 +1127,7 @@ async def check():
     assert "limit" in (await command(bot, "unfold"))[0]
     assert len(saved()[0]) == 2
     await refused(bot, both=True)
-    assert log.seen == [f"Display failed for committed request {draws[-1]}"], log.seen
+    assert any(f"committed request {draws[-1]}" in line for line in log.seen), log.seen
     _, reopened = await stale(bot, edited.children[0].custom_id)
     text, decision = await press(bot, reopened, "Delete")
     assert "Batiste" in text
@@ -1704,7 +1703,7 @@ def limits():
         lang = language_from_locale(locale)
         for key, default in neutral.ENGLISH.items():
             if key.startswith(("sheets_", "action_", "jr_")):
-                params = dict(name="Flax", id=381, value=-4, low=2, high=9)
+                params = dict(name="Flax", option="number", id=381, value=-4, low=2, high=9)
                 expected = "Thread" if key == "sheets_value" else default.format(**params)
                 assert render(key, lang, **params) == expected
 

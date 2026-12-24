@@ -142,6 +142,8 @@ class Commands:
     # () -> engine/discord/decisions.py::Kind for each kind of stored decision the game moved onto the shared
     # decision post (its screen opt-in is "decisions")
     decisions: tuple[str, ...] = ()
+    roll_number: str = "number"  # slash option, also named in the way back after a failed delivery
+    rolls_per_channel: bool = True
 
 
 @dataclass(frozen=True)

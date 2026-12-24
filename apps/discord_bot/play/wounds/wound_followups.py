@@ -234,10 +234,7 @@ async def drop_stale(interaction, view):
     if not keys:
         return True
     text = unfit_line(name, hp, keys, lang)
-    try:
-        await announcer.post(interaction, text)
-    except discord.HTTPException:
-        log.warning("Could not post a removed mark")
+    await announcer.post(interaction, text)
     return True
 
 

@@ -401,7 +401,12 @@ class Actions(screens.Screens):
                 self.hits.add(("called", "listener:" + self.bot.on_ready.__module__ + ".on_ready"))
         else:
             mode = next(k for k in ("press", "submit", "dead") if k in action)
-            view, msg, item = self.locate(action[mode], normalize)
+            address = action[mode]
+            source = address["post"], address["edition"]
+            if source in self.input_addresses:
+                post, edition = self.input_addresses[source]
+                address = dict(address, post=post, edition=edition)
+            view, msg, item = self.locate(address, normalize)
             self.last_target = self.identify(item, {"press": "pressed", "submit": "submitted", "dead": "retried"}[mode])
             if self.recording and self.game.ACTIONS:
                 self.hits.add(("attempted", "action:" + action_of(view, item)))
@@ -412,7 +417,6 @@ class Actions(screens.Screens):
 
             async def invoke(i):
                 if r.wire:
-                    address = action[mode]
                     custom = self.posted_ids[address["post"], address["edition"], address.get("index")]
                     if custom != item.custom_id and mode != "dead":
                         raise ValueError("live dispatch key changed since publication")
@@ -427,7 +431,7 @@ class Actions(screens.Screens):
                     i.data = {"custom_id": custom if r.wire else item.custom_id,
                               "component_type": item.type.value if r.restart_case and not modal else 2}
                     if "legacy" in action:
-                        i.data["custom_id"] = self.game.LEGACY[action["legacy"]](i.data["custom_id"])
+                        i.data["custom_id"] = self.game.LEGACY[action["legacy"]](i.data["custom_id"], view)
                     if "choose" in action:
                         i.data["values"] = screens.select(item, action["choose"], normalize)
                     if modal and "fields" in action:     # the answers typed into the old form travel with it
@@ -464,6 +468,8 @@ class Actions(screens.Screens):
                     await r.as_discord(view.on_submit if mode == "submit" else item.callback, i)
 
         async def dispatch(i):
+            if not hasattr(i, "client"):
+                i.client = self.bot
             # The replay clock normally advances one second per step. Keep an explicit wait across restarts.
             self.elapsed = getattr(self, "elapsed", 0) + action.get("elapsed", 0)
             if self.elapsed:
@@ -578,6 +584,7 @@ class World:
             g.channels, g.suggestions, g.grants, g.place = {}, {}, {}, None
             g.r, g.game, g.sites, g.recording, g.deliver = r, self.game, self.sites, self.recording, self.deliver
             g.interactions = {}
+            g.input_addresses = {}
             g.scenario, g.emit, g.setup = spec["scenario"], emit, []
             r.Game.__init__(g, await r.offline_bot(uri), db, fixtures, spec["standard"], spec["language"] == "zh", g.finish)
             g.previous = g.bot

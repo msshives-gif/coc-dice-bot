@@ -204,7 +204,18 @@ async def one_screen_page(g):
     await g.press(prompt, "Cancel")
 
 
+async def replay_copy(g):
+    """The settled question answers twice. A second question remains usable after replay."""
+    prompt = await g.cmd("test", sheet=g.number("Amber"), subject="Spark", choose=13)
+    await g.press(prompt, "Confirm")
+    await g.restart(prompt, "Confirm")
+    ask = await private_burn(g)
+    await g.dead(prompt, "Confirm", "hero", True)
+    await g.press(ask, "Cancel")
+
+
 def register(add):
+    add("roll.replay-copy", replay_copy)
     for name, reach, who in KINDS:
         add(f"{name}.cancel-restart-confirm", cancel_restart_confirm(reach, who))
         add(f"{name}.restart-confirm", restart_confirm(reach, who))

@@ -1,18 +1,16 @@
 """Public journal messages, private copies and recent rolls."""
 from __future__ import annotations
 
-import asyncio
 import logging
 import re
 import time
 from dataclasses import replace
 from functools import partial
-from weakref import WeakValueDictionary
 
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, cards, confirm as confirmation, interactions, replies
+from engine.discord import announcer, cards, confirm as confirmation, delivery, interactions, replies
 from engine.text import limits
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -76,6 +74,29 @@ def _viewer(tx, record):
     owned = tx.execute("SELECT character_id FROM characters WHERE character_id=? AND owner=?",
                        (record.character, record.roller)).fetchone()
     return Viewer(record.roller, owned[0] if owned else None)
+
+
+def original(it, tx, number):
+    """Only the public address in this channel can ever become an edit target."""
+    channel = getattr(it, "channel", None)
+    dest = str(it.channel_id)
+    mid = results.post_id(tx, number, dest)
+    if mid is None:
+        return None
+    if not hasattr(channel, "get_partial_message"):
+        lookup = getattr(getattr(it, "client", None), "get_partial_messageable", None)
+        channel = lookup(it.channel_id) if lookup else None
+    if not hasattr(channel, "get_partial_message") or str(channel.id) != dest:
+        raise LookupError("Unavailable roll channel")
+    return channel.get_partial_message(int(mid))
+
+
+def remember(path, channel, number, message, match=None, **metadata):
+    """Called only for the result of a public send, never a copy or a recovery."""
+    dest = getattr(getattr(message, "channel", None), "id", None) or getattr(message, "channel_id", channel)
+    if (getattr(getattr(message, "flags", None), "ephemeral", False) or str(dest) != str(channel)
+            or not results.note_post(path, match, number, str(channel), str(message.id), **metadata)):
+        raise RuntimeError("Could not associate the roll message")
 
 
 class Posts:
@@ -215,12 +236,8 @@ class Posts:
                 return notice
         return None
 
-    def _lock(self):
-        """One per channel: a read and the edit it makes finish before another read of that channel's rolls."""
-        bot = self.it.client
-        if not hasattr(bot, "roll_edits"):
-            bot.roll_edits = WeakValueDictionary()
-        return bot.roll_edits.setdefault(self.channel, asyncio.Lock())
+    def _lock(self, post):
+        return delivery.edit_lock(self.path, self.channel, post)
 
     def _pages(self):
         """The page each turned public post shows, so that a redraw keeps it (kept in memory only)."""
@@ -236,7 +253,17 @@ class Posts:
         if not match:
             return await replies.private(self.it, render("jr_denied", self.lang))
         public, number, page = match[1] == "c", int(match[2]), int(match[3])
-        async with self._lock():
+        message = getattr(self.it, "message", None)
+        mid = getattr(message, "id", None)
+        private = getattr(getattr(message, "flags", None), "ephemeral", None)
+        if private is not (not public):
+            return await replies.refuse(self.it, "not_yours", self.path, audience=audience.ACTOR)
+        async with delivery.card_edit(self.it, self.path, self.channel) as edit:
+            if public:
+                with get_conn(self.path) as tx:
+                    target = results.post_id(tx, number, self.channel)
+                if not target or target != str(mid):
+                    return await replies.refuse(self.it, "not_yours", self.path, audience=audience.ACTOR)
             data = self.draw(number, public=public, page=page)
             if data is None:
                 with get_conn(self.path) as tx:
@@ -252,7 +279,11 @@ class Posts:
                     shown = text if not fresh or fresh in text else limits.fit(text + "\n" + fresh, limits.MESSAGE)
                 if shown != text:
                     data["content"] = shown or None
-            sent = await self.it.response.edit_message(**data)
+            try:
+                sent = await edit(**data)
+            except Exception:
+                log.exception("Could not turn roll %s", number)
+                return await replies.delivery_problem(self.it, number, saved=False, path=self.path)
             if public:                      # the page a redraw keeps, once the post shows it
                 pages = self._pages()
                 pages.pop((self.channel, getattr(message, "id", None)), None)
@@ -263,11 +294,10 @@ class Posts:
 
     async def recent(self):
         with get_conn(self.path) as tx, one_tx(tx, dry=True):
-            rows = tx.execute("SELECT test_id FROM tests WHERE roller=? AND channel=? "
-                              "ORDER BY test_id DESC LIMIT 10", (self.user, self.channel)).fetchall()
+            rows = results.recent(tx, self.user, self.channel, per_channel=GAME.commands.rolls_per_channel)
             lines = [render("jr_recent", self.lang) if rows else render("jr_empty", self.lang)]
             now = int(time.time())
-            for number, in rows:
+            for number in rows:
                 try:
                     state = results.position(tx, About("test", number), now)
                     if not state.histories:
@@ -340,15 +370,15 @@ class Posts:
             notice = render("jr_private", self.lang, id=number)
             if await self.private(number, notice, saved=True) is None:
                 raise RuntimeError("Private roll delivery failed")
-            return
-        message = getattr(sent, "resource", sent)
-        if message is None:
-            message = await it.original_response()
-        if (getattr(getattr(message, "flags", None), "ephemeral", False)
-                or str(getattr(message, "channel_id", it.channel_id)) != self.channel):
-            raise RuntimeError("Unexpected roll destination")
-        if not results.note_post(self.path, match, number, self.channel, str(message.id)):
-            raise RuntimeError("Could not associate the roll message")
+            return delivery.Status.SAVED
+        try:
+            message = getattr(sent, "resource", sent)
+            if message is None:
+                message = await it.original_response()
+            remember(self.path, self.channel, number, message, match)
+        except Exception:
+            log.exception("Could not record message for roll %s request %s", number, it.id)
+            await replies.delivery_problem(it, number, partial=True, stage="address", path=self.path)
         if match is not None:
             # A maker answering for a record needs the private details before acting on the result.
             with get_conn(self.path) as tx:
@@ -358,8 +388,7 @@ class Posts:
                     WHERE c.contest_id=? AND t.test_id=? AND r.owner=?
                 """, (match, number, self.user)).fetchone()
             if row and contracts.made(row[0]):
-                if await self.private(number, saved=True) is None:
-                    raise RuntimeError("Private answer delivery failed")
+                await self._private_result(number, False)
         else:
             # A private press can advance or replace the initial reading while
             # we wait for Discord, before any redraw can find this message.
@@ -369,23 +398,22 @@ class Posts:
                     UNION ALL SELECT 1 FROM tests WHERE replaces=? LIMIT 1
                 """, (number, number)).fetchone()
             if moved:
-                await self.redraw(number, saved=True)
+                return await self.redraw(number, saved=True)
 
     async def redraw(self, number, *, saved=False, controls_only=False):
-        # Serialize edits so a slow edit of an earlier reading cannot finish last.
-        async with self._lock():
-            with get_conn(self.path) as tx:
-                row = tx.execute("SELECT contest_id, post FROM tests WHERE test_id=? AND channel=?",
-                                 (number, self.channel)).fetchone()
-                if not row:
-                    return
-                match = results.contest(tx, row[0], int(time.time())) if row[0] else None
-                targets = ((match.first, match.first_post), (match.second, match.second_post)) if match else (
-                    (number, row[1]),)
-            failed = False
-            for side, post in targets:
-                if not post or (controls_only and side != number):
-                    continue
+        with get_conn(self.path) as tx:
+            row = tx.execute("SELECT contest_id FROM tests WHERE test_id=? AND channel=?",
+                             (number, self.channel)).fetchone()
+            if not row:
+                return
+            match = results.contest(tx, row[0], int(time.time())) if row[0] else None
+            targets = ((match.first, match.first_post), (match.second, match.second_post)) if match else (
+                (number, results.post_id(tx, number, self.channel)),)
+        failed = edited = False
+        for side, post in targets:
+            if not post or (controls_only and side != number):
+                continue
+            async with self._lock(post):
                 try:
                     data = self.draw(side, public=True, page=self._pages().get((self.channel, int(post)), 0))
                 except Exception:
@@ -398,6 +426,8 @@ class Posts:
                         if controls_only:
                             data = {"view": data["view"]}
                         await channel.get_partial_message(int(post)).edit(**data)
+                        delivery.shown(self.it)
+                        edited = True
                     else:
                         failed = True
                 except (discord.HTTPException, OSError, LookupError):
@@ -405,36 +435,56 @@ class Posts:
                 except Exception:
                     log.exception("Could not edit post %s for request %s", post, self.it.id)
                     failed = True
-        if failed and saved:
-            await replies.private(self.it, render("jr_update_failed", self.lang, id=number))
+        if failed:
+            partial = edited or delivery.record(self.it).shown
+            return await replies.delivery_problem(self.it, number, saved=saved, partial=partial, path=self.path)
+
+    async def _private_result(self, number, here, *, late=False):
+        try:
+            if await (self.here(number, late=late) if here else self.private(number, saved=True)) is not None:
+                return
+        except Exception:
+            log.exception("Could not send private answer for roll %s", number)
+        await replies.delivery_problem(self.it, number, partial=delivery.seen(self.it),
+                                       path=self.path, stage="private")
 
     async def committed(self, outcome, *, new, confirm, place, about=None):
-        """A confirmed answer on a roll ends as one private message: its question becomes the private copy. A follow-up
-        offer that wrote only events (an attack's Fumble roll, an Apply) shows the test it was on, redrawn."""
+        """Event-only actions reopen the test that hosted them."""
         number = outcome.tests[0] if outcome.tests else about.id if about and about.kind == "test" else None
+        return await replies.committed(self.it, self._show(outcome, number, new, confirm, place),
+                                       number=number, path=self.path)
+
+    async def _show(self, outcome, number, new, confirm, place):
         if number is None:
             raise ValueError("Missing committed result")
         if outcome.status == "replayed":
-            if await (self.here(number, late=True) if confirm else self.private(number, saved=True)) is None:
-                raise RuntimeError("Private roll reply failed")
+            await self._private_result(number, confirm, late=True)
             return
         with get_conn(self.path) as tx:
             previous, = tx.execute("SELECT CASE WHEN request=? THEN replaces END FROM tests WHERE test_id=?",
                                    (str(self.it.id), number)).fetchone()
         if new or previous:
             if confirm:
-                await interactions._dismiss(self.it, interactions._saved(outcome, self.lang))
+                try:
+                    shown = await interactions._dismiss(self.it, interactions._saved(outcome, self.lang))
+                except Exception:
+                    log.exception("Could not dismiss the question for roll %s", number)
+                    shown = None
+                if shown is None:
+                    await replies.delivery_problem(self.it, number, stage="private", path=self.path)
             match = outcome.contests[0] if outcome.contests else None
+            failed = None
             try:
-                await self.publish(number, match, from_private=bool(confirm) or place == "private")
+                status = await self.publish(number, match, from_private=bool(confirm) or place == "private")
             finally:
                 if match:
-                    await self.redraw(number, saved=True)
+                    failed = await self.redraw(number, saved=True)
                 if previous:
-                    await self.redraw(previous, saved=True)
+                    failed = await self.redraw(previous, saved=True)
+            return failed or status
         else:
             try:
-                if await (self.here(number) if confirm else self.private(number, saved=True)) is None:
-                    raise RuntimeError("Private roll reply failed")
+                await self._private_result(number, confirm)
             finally:
-                await self.redraw(number, saved=True)
+                failed = await self.redraw(number, saved=True)
+            return failed

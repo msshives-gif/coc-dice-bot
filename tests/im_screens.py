@@ -12,7 +12,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
+mixed = sys.argv[1:2] == ["mixed"]
+tree = Path(sys.argv[2]) if mixed else Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(tree / "tests"), str(tree)]
 sys.modules["cocbot"] = sys.modules["apps.discord_bot"] = None
 from helpers import fixed_database_path
 from imbot import game
@@ -39,8 +41,8 @@ def temporary_connection(conn, path):
 
 
 folder = tempfile.TemporaryDirectory()
-root = Path(folder.name)
-mode = sys.argv[1] if sys.argv[1:] else "screens"
+root = Path(sys.argv[3]) if mixed else Path(folder.name)
+mode = sys.argv[1] if sys.argv[1:] and not mixed else "screens"
 settings = root / "settings"
 data = root / ("alternate.json" if mode == "reserved" else "im-content.json")
 DB = str(root / "bot.db")
@@ -82,7 +84,7 @@ import im_gear
 import im_wounds
 from roll_screen_game import A, B, C, HERE, body, click, interaction as message, key, names, reply, restart, submit
 
-requests = count(10001)
+requests = count(20001 if mixed and sys.argv[4] == "press" else 10001)
 missed = []
 now = 2000000000
 
@@ -128,7 +130,8 @@ async def command(bot, path, user=A, channel=HERE, block=None, **options):
     for word in path.split():
         target = target.get_command(word)
     args = (target.binding, it) if target.binding else (it,)
-    await target.callback(*args, **options)
+    names = {p.display_name: p.name for p in target.parameters}
+    await target.callback(*args, **{names.get(k, k): v for k, v in options.items()})
     return it
 
 
@@ -176,9 +179,30 @@ def post(it):
     return msg
 
 
+async def mixed_post(bot, phase):
+    """A real public offer is pressed once after switching the engine on the same database."""
+    from roll_screen_game import Message
+    transfer = root / "offer.json"
+    if phase == "make":
+        await make_sheet(bot, "Amber", A)
+        initial = post(await command(bot, "test", subject="Spark"))
+        transfer.write_text(json.dumps([initial.id, key(initial.data, ADD)]))
+    else:
+        mid, offer = json.loads(transfer.read_text())
+        original = Message({}, "channel")
+        assert original.id == mid
+        before = pool()
+        press = await click(bot, offer, message=mid)
+        assert pool() == (before[0], before[1] - 1, before[2]) and "bought +1" in body(reply(press))
+        assert original.edits == 1 and "bought +1" in body(original.data), original.data
+    await bot.close()
+
+
 async def check():
     global now
     bot = await boot()
+    if mixed:
+        return await mixed_post(bot, sys.argv[4])
     if mode in ("wounds", "treatment", "gear", "attacks"):
         # Wounds (in two halves), gear and attacks each run in their own interpreter, beside the rest.
         bot = await (im_gear.check(bot) if mode == "gear" else im_attacks.check(bot) if mode == "attacks"
@@ -400,7 +424,26 @@ async def outside(bot):
 
     question = reply(await command(bot, "test", subject="Drumming", choose=12, no_spend=True))
     assert "Guild only." in question["body"] and "Burn one Fate" in question["body"]
-    one = await confirmed(question)
+    from engine.discord import replies
+    ready, finish = asyncio.Event(), asyncio.Event()
+    edit = replies.edit_private
+
+    async def delay(*args, **kwargs):
+        if not ready.is_set():
+            ready.set()
+            await finish.wait()
+        return await edit(*args, **kwargs)
+
+    with patch.object(replies, "edit_private", delay):
+        first = asyncio.create_task(confirmed(question))
+        await asyncio.wait_for(ready.wait(), 3)
+        try:
+            again = await asyncio.wait_for(press(bot, question, "Confirm"), 3)
+        finally:
+            finish.set()
+            one = await first
+    kind, _, kw = again.response.calls[0]
+    assert kind == "send_message" and kw["ephemeral"] and not again.sent, again.response.calls
     assert "Chosen 12" in body(one.data) and names(one.data) == ["Set added SL"]
     assert "spending disabled" in body(one.data)
     assert pool() == (7, 3, 3)
@@ -413,7 +456,7 @@ async def outside(bot):
     await button(question["view"], "Confirm").callback(fallback)
     public = post(fallback)
     assert fallback.attempts == [False, False] and public.delivery == "followup"
-    assert query("SELECT post FROM tests ORDER BY test_id DESC LIMIT 1") == [(str(public.id),)]
+    assert query("SELECT message_id FROM posts WHERE about_kind='test' ORDER BY about_id DESC LIMIT 1") == [(str(public.id),)]
     blocked = message(bot, block="public")
     blocked.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
     question = reply(await command(bot, "test", subject="Drumming"))
@@ -596,7 +639,7 @@ async def cross_roll_spending(bot):
         await click(bot, key(first.data, ADD))
     assert pool(3) == (5, 1, 0)
     a, b = [post(await command(bot, "test", sheet=3, subject="Spark")) for _ in range(2)]
-    number = query(f"SELECT test_id FROM tests WHERE post='{a.id}'")[0][0]
+    number = query(f"SELECT about_id FROM posts WHERE about_kind='test' AND message_id='{a.id}'")[0][0]
     await click(bot, key(b.data, ADD))
     assert pool(3) == (5, 0, 0)
     assert a.edits == 0 and {ADD, BURN, "Reroll · 1 ordinary Fate"} <= set(names(a.data))

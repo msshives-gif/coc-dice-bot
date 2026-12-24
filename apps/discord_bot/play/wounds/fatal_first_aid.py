@@ -179,7 +179,7 @@ class FatalPickView(Question, OwnedView):
             receipt = announcer.Receipt(message=getattr(interaction, "message", None))
             await interaction.response.edit_message(content=receipt.with_text(text), view=view, allowed_mentions=discord.AllowedMentions.none())
             receipt.claim()
-        await redraw_roll(self.parent, self.roll_message)
+        await redraw_roll(self.parent, self.roll_message, interaction)
         return True
 
 

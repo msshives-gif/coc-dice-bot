@@ -70,8 +70,7 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
                 picker = recover_set_luck(conn, db_path, q["user_id"], q["channel_id"], lang, roll.id)
                 if picker:
                     return LuckConfirmView(db_path, status, data["display"], lang, after=set_after(picker))
-                return LuckConfirmView(db_path, status, data["display"], lang, extra_lines=data["extra"],
-                                             public_message=rolls.public_post(db_path, roll))
+                return LuckConfirmView(db_path, status, data["display"], lang, extra_lines=data["extra"])
             return None
         if kind in ("tie", "defence", "swap"):
             from apps.discord_bot.play.rolls import opposed_views as opposed
@@ -127,7 +126,7 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
             except AlreadyPaid:
                 return None
         if kind == "push":
-            return rolls.PushModal(parent, lang, rolls.public_post(db_path, roll))
+            return rolls.PushModal(parent, lang)
         if kind in ("npc", "bonus"):
             from apps.discord_bot.play.combat.damage_views import NpcDamageModal, BonusModal
             parent.opposed = data["opposed"]

@@ -56,7 +56,4 @@ async def post_undone(interaction: discord.Interaction, db_path: str, u, lang: s
         await replies.private(interaction, undone_text(u, lang), allowed_mentions=discord.AllowedMentions.none(),
                               track=True, **extra)
         return
-    try:
-        await announcer.post(interaction, undone_text(u, lang), extra.get("view"))
-    except discord.HTTPException:
-        log.warning("Could not post an undone judgement (roll %s)", u.roll_id)
+    await announcer.post(interaction, undone_text(u, lang), extra.get("view"))

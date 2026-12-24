@@ -117,10 +117,14 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
-    name = interaction.user.display_name
-    embed = _embed(db_path, roll, name, ctx.lang, "ks_concealed_line", interaction.user.id, difficulty)
-    view = PostConcealedView(db_path, roll.id, camp.id, name, ctx.lang)
-    await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+    async def publish():
+        name = interaction.user.display_name
+        embed = _embed(db_path, roll, name, ctx.lang, "ks_concealed_line", interaction.user.id, difficulty)
+        view = PostConcealedView(db_path, roll.id, camp.id, name, ctx.lang)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+    await replies.committed(interaction, publish(), number=roll.id, path=db_path, stage="private")
 
 
 def recover_post(conn, db_path, user, channel, roll_id, name, lang):
@@ -232,10 +236,12 @@ class PostConcealedView(announcer.View):
         hold(buttons.get("view"), sent)
         self.stop()
         try:
-            await interaction.edit_original_response(content=render("ks_posted_done", ctx.lang), view=None,
-                                                     **_posted_card(getattr(interaction, "message", None), roll,
-                                                                    self.lang))
-        except discord.HTTPException:                   # posted: say that, not a failure; the card stays as it was
+            async with replies.host_lock(interaction):
+                message = getattr(interaction, "message", None)
+                await interaction.edit_original_response(content=render("ks_posted_done", ctx.lang), view=None,
+                                                         **_posted_card(message, roll, self.lang))
+                hold(None, message)
+        except (discord.HTTPException, OSError):                   # posted: say that, not a failure; the card stays as it was
             log.warning("campaign %s: could not update the Keeper's concealed check", self.campaign_id)
             await replies.private(interaction, render("ks_posted_done", ctx.lang))
 

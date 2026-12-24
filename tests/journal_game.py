@@ -1135,7 +1135,20 @@ class ContestTests(unittest.TestCase):
         self.assertTrue(results.note_post(self.db, match.id, paid.tests[0], CHANNEL, "952"))
         self.assertFalse(results.note_post(self.db, match.id, first.id, "away", "123"))
         self.assertFalse(results.note_post(self.db, match.id, 742, CHANNEL, "123"))
-        self.assertEqual(self.rows("SELECT first_post, second_post, version FROM contests"), [("738", "952", 2)])
+        self.assertEqual(self.rows("SELECT a.message_id,b.message_id,c.version FROM contests c "
+                                   "JOIN posts a ON a.about_id=c.contest_id AND a.side=1 "
+                                   "JOIN posts b ON b.about_id=c.contest_id AND b.side=2"), [("738", "952", 2)])
+
+        self.assertEqual(self.rows("SELECT first_post,second_post FROM contests"), [("738", "952")])
+        with get_conn(self.db) as db:
+            with db:
+                db.execute("DELETE FROM posts WHERE side=1")
+                db.execute("UPDATE contests SET first_post='741',second_post='954'")
+            self.assertEqual(results.post_id(db, first.id, CHANNEL), "741")
+            self.assertEqual(results.post_id(db, paid.tests[0], CHANNEL), "954")
+            from engine.storage.migrate import reconcile_posts
+            reconcile_posts(db)
+            self.assertEqual(self.rows("SELECT message_id FROM posts ORDER BY side"), [("741",), ("954",)])
 
     def test_direct_and_rollback(self):
         match, first = self.open()

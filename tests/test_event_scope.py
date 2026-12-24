@@ -65,7 +65,8 @@ def workshop_image():
             migrate._atomic_batch(conn, (schema / "013_campaigns.sql").read_text("utf8") +
                                   (schema / "014_history.sql").read_text("utf8") +
                                   (schema / "015_questions.sql").read_text("utf8") +
-                                  (schema / "016_tests.sql").read_text("utf8"))
+                                  (schema / "016_tests.sql").read_text("utf8") +
+                                  (schema / "017_posts.sql").read_text("utf8"))
         conn.execute("PRAGMA foreign_keys=ON")
         with conn:
             conn.execute("INSERT INTO question_records(question_id,kind,audience,snapshot) "

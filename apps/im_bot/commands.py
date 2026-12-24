@@ -169,10 +169,8 @@ def register(bot):
                     modifier=modifier, advantage=advantage, disadvantage=disadvantage, added=added,
                     buy=buy, buy_extra=buy_extra, choose=choose, no_spend=no_spend)
 
-    @bot.tree.command(name="rolls", description="Privately review a roll or your recent rolls in this channel.")
-    @app_commands.describe(number="Roll number. Either side opens the comparison.")
-    async def recent(interaction, number: PositiveID = None):
-        await rolls.history(interaction, number)
+    rolls.register_history(bot, "Privately review a roll or your recent rolls in this channel.",
+                           "Roll number. Either side opens the comparison.")
 
     @bot.tree.command(name="fumble", description="Roll the Fumble table and post the result here.")
     @app_commands.describe(sheet="Whose Fumble it is. Leave it out for none.")

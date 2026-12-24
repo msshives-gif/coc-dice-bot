@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from engine.storage.one_tx import one_tx
-from apps.discord_bot.play.rolls import check_command, roll_history
+from apps.discord_bot.play.rolls import check_command
 from engine.discord import announcer
 # Load the whole restart path during setup so a broken import fails before the first press.
 from apps.discord_bot.recovery import question_recovery, screen_recovery  # noqa: F401
-from apps.discord_bot.recovery.dead_buttons import recover_roll_controls
+from apps.discord_bot.recovery.roll_controls import project
+from engine.discord import rolls
 from cocbot.campaigns.questions import expire
 from engine.storage.connection import get_conn
 from engine.discord.help import Guide, Section
@@ -18,7 +19,8 @@ def register_check(bot) -> None:
 
 
 def register_rolls(bot) -> None:
-    roll_history.register_rolls(bot, recover_roll_controls)
+    rolls.register_history(bot, "Your recent checks (private)", "Show one roll in detail (its number, e.g. 12)",
+                           project=project)
 
 
 async def expire_questions(bot) -> None:

@@ -67,6 +67,7 @@ GAME = Game(
               "apps.discord_bot.coc_commands:register_check",
               "apps.discord_bot.coc_commands:register_rolls",
               "apps.discord_bot.keeper.adjust_commands:register_adjust"),
+        roll_number="roll", rolls_per_channel=False,
         posted="apps.discord_bot.posts.questions:posted",
         has_open_question="apps.discord_bot.posts.questions:has_open_question",
         dead_press="apps.discord_bot.recovery.dead_buttons:catch",

@@ -169,7 +169,9 @@ class RollFollowupsTests(rs.KeeperAdjustBase):
         opened = self.press(view.luck_button, Message(fail=True)).response.calls[0]
         press = play.it(ALICE, TABLE)
         self.arun(opened[2]["view"].option_buttons[0].callback(press))
-        (args, kw), = press.followup.calls
+        (notice, private), (args, kw) = press.followup.calls
+        self.assertTrue(private["ephemeral"])
+        self.assertIn("/rolls roll:", notice[0])
         self.assertFalse(kw.get("ephemeral", False))
         self.assertIn("Correction", args[0])
         self.assertIn("Regular success", args[0])

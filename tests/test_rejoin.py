@@ -205,7 +205,8 @@ class Returns(KeeperAdjustBase):
             view = self.apply(button, LAMP_CH)[2]["view"]
             menu = self.click(self.find(view, "Bob"), BOB, LAMP_CH).response.calls[0][2]["view"]
             menu.select._values = ["none"]
-            rolled.append(play.text_of(("f", *self.click(menu.select, BOB, LAMP_CH, (8, 8)).followup.calls[-1])))
+            # the roll is the first follow-up; "Done" comes after it
+            rolled.append(play.text_of(("f", *self.click(menu.select, BOB, LAMP_CH, (8, 8)).followup.calls[0])))
         self.assertEqual(len(rolled), 2)
         self.assertTrue(all("recovery roll" in t for t in rolled), rolled)
 

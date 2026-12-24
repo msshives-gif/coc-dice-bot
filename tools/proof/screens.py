@@ -256,6 +256,7 @@ def install(r, sites, ui):
             self.attachments = []
             self.handle = "m" + str(len(game.messages) + 1)
             game.messages[str(self.id)] = self.handle
+            game.deliveries[str(self.id)] = self
 
         def record(self, kind, args, kw):
             self.options = kw
@@ -281,6 +282,7 @@ def install(r, sites, ui):
 class Screens:
     def __init__(self):
         self.messages = {}
+        self.deliveries = {}
         self.views = {}
         self.posted_ids = {}
         self.bindings = {}

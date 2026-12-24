@@ -59,6 +59,38 @@ def _archive(path):
 
 
 class MigrationTests(unittest.TestCase):
+    def test_post_upgrade_is_atomic_and_preserves_addresses(self):
+        with closing(connect(":memory:")) as db:
+            migrate(db, through=16)
+            with db:
+                for n, post in enumerate(("001", None, None, None), 1):
+                    db.execute("""INSERT INTO tests(test_id,request,roller,typed_name,subject,label,channel,
+                                  rules_version,created_at,post) VALUES(?,?,'22','name','numeric','A','999',1,1,?)""",
+                               (n, str(n), post))
+                db.execute("""INSERT INTO contests(contest_id,version,state,first_test_id,second_test_id,starter,
+                              channel,may,until,first_post,second_post) VALUES
+                              (9,2,'answered',2,3,'22','999','others',3,'82','83'),
+                              (10,1,'open',4,NULL,'22','999','others',3,'84',NULL)""")
+            db.execute("""CREATE TEMP TRIGGER halt BEFORE INSERT ON schema_migrations WHEN NEW.version=17
+                          BEGIN SELECT RAISE(ABORT,'interrupted'); END""")
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "interrupted"):
+                migrate(db, through=17)
+            self.assertNotIn("posts", _tables(db))
+            db.execute("DROP TRIGGER halt")
+            self.assertEqual(migrate(db, through=17), ["017_posts.sql"])
+            self.assertEqual(migrate(db, through=17), [])
+            self.assertCountEqual(list(map(tuple, db.execute("SELECT about_kind,about_id,side,destination,part,message_id,private FROM posts"))), [
+                ("test", 1, 0, "999", 0, "001", 0), ("contest", 9, 1, "999", 0, "82", 0),
+                ("contest", 9, 2, "999", 0, "83", 0), ("contest", 10, 1, "999", 0, "84", 0)])
+
+            # Model a pre-existing import with legacy addresses but no destination.
+            from engine.storage.migrate import reconcile_posts
+            db.execute("CREATE TEMP VIEW contests AS SELECT 11 AS contest_id, NULL AS channel, "
+                       "'85' AS first_post, '86' AS second_post")
+            reconcile_posts(db)
+            reconcile_posts(db)
+            self.assertFalse(db.execute("SELECT 1 FROM posts WHERE destination IS NULL").fetchone())
+
     def test_old_orphan_does_not_block_roll_detail_upgrade(self):
         with closing(connect(":memory:")) as db:
             migrate(db, through=100)

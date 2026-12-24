@@ -175,12 +175,16 @@ class SanityLossModal(QuestionModal):
             await bout._close(interaction, "fx13z_bout_over_closed")
         await announcer.post(interaction, "\n".join(filter(None, (said, text))), view)
         if self.roll_message is not None and self.refresh is not None:
-            try:                                    # the roll's message loses its "Sanity loss" button
-                view = self.refresh()
-                await self.roll_message.edit(view=view)
-                hold(view, self.roll_message)
-            except discord.HTTPException:           # pragma: no cover - message gone
-                log.warning("Could not update the roll message after its Sanity loss")
+            from engine.discord import delivery
+            async with delivery.edit_lock(self.db_path, interaction.channel_id, getattr(self.roll_message, "id", None)):
+                try:
+                    view = self.refresh()
+                    await self.roll_message.edit(view=view)
+                    delivery.shown(interaction)
+                    hold(view, self.roll_message)
+                except Exception:
+                    log.exception("Could not update the roll message after its Sanity loss")
+                    await replies.delivery_problem(interaction, self.roll_id, partial=True, path=self.db_path)
 
 
 def write_loss(db_path: str, actor: object, roll_id: int, typed: object, creature: Optional[str], lang: str, *, bout=None, question=None, interaction=None):

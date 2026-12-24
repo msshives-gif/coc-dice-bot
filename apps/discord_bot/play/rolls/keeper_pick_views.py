@@ -9,7 +9,6 @@ from dataclasses import asdict
 
 import discord
 
-from engine.discord.post_views import hold
 from engine.discord import replies
 from apps.discord_bot.posts.questions import QuestionView
 from apps.discord_bot.play.rolls.check_post import roll_embed
@@ -367,17 +366,21 @@ class KeeperPickView(QuestionView):
             roll = out.roll
             if roll is None:                                            # cannot happen: the pick is in the value
                 raise RuntimeError("the roll press stored no roll")
-            embed = roll_embed(self.db_path, roll, self.display_name, self.lang)
-            view = roll_view(self.db_path, roll, self.display_name, self.lang)
-            hold(view, await post_request_roll(interaction, self.lang, None, embed=embed, view=view))
-            from apps.discord_bot.play.rolls.after_roll import after_read
-            # Follow up if the bot judged this roll.
-            await after_read(self.db_path, interaction, roll, self.lang)
-            try:                                                        # a list weapon
-                from apps.discord_bot.play.combat.weapon_pick_views import offer_add
-                await offer_add(self.db_path, interaction, roll.id - 1, lang)
-            except Exception:                                           # noqa: BLE001 - the roll is posted
-                log.warning("Keeper request: the add-to-sheet question failed", exc_info=True)
+            async def publish():
+                embed = roll_embed(self.db_path, roll, self.display_name, self.lang)
+                view = roll_view(self.db_path, roll, self.display_name, self.lang)
+                from apps.discord_bot.play.rolls.roll_actions import sent_roll
+                sent = await post_request_roll(interaction, self.lang, None, embed=embed, view=view)
+                await sent_roll(interaction, self.db_path, roll, view, sent)
+                from apps.discord_bot.play.rolls.after_roll import after_read
+                # Follow up if the bot judged this roll.
+                await after_read(self.db_path, interaction, roll, self.lang)
+                try:                                                        # a list weapon
+                    from apps.discord_bot.play.combat.weapon_pick_views import offer_add
+                    await offer_add(self.db_path, interaction, roll.id - 1, lang)
+                except Exception:                                           # noqa: BLE001 - the roll is posted
+                    log.warning("Keeper request: the add-to-sheet question failed", exc_info=True)
+            await replies.committed(interaction, publish(), number=roll.id, path=self.db_path)
         except Exception:
             if stated:
                 raise                                                   # open as it stands, nothing written

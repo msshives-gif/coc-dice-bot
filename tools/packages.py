@@ -119,6 +119,7 @@ INTENDED = {
     "cocbot/rolls/__init__.py": "play/rolls",
     "cocbot/rolls/check_run.py": "play/rolls",
     "cocbot/rolls/combined.py": "play/rolls",
+    "cocbot/rolls/history.py": "play/rolls",
     "cocbot/rolls/improvement.py": "play/rolls",
     "cocbot/rolls/luck_pow.py": "play/rolls",
     "cocbot/rolls/opposed.py": "play/rolls",

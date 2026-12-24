@@ -640,7 +640,7 @@ async def roll_copy(bot):
     into the result: one private message, the public post redrawn."""
     kit.roll(8, 6)
     roll = kit.post(await kit.command(bot, "test", sheet=sheet(), subject="Chiming"))
-    number = one(f"SELECT test_id FROM tests WHERE post='{roll.id}'")
+    number = one(f"SELECT about_id FROM posts WHERE about_kind='test' AND message_id='{roll.id}'")
     copy = reply(await kit.command(bot, "rolls", number=number))
     for label in ("Cancel", "Confirm"):
         form = await kit.press(bot, copy, "Burn 1 Fate · choose 1–100")

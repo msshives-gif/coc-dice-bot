@@ -9,9 +9,9 @@ from typing import Dict, Optional
 
 import discord
 
-from engine.discord.post_views import drop_buttons, hold
+from engine.discord.post_views import current_view, drop_buttons, hold
 from engine.rolling.dice import current_rng
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 
 from apps.discord_bot.posts.questions import Decision, QuestionView
 
@@ -56,11 +56,12 @@ def pow_button(db_path, roll_id, lang, private):
             await announcer.post(interaction, text)
         view = button.view
         if view is not None and getattr(interaction, "message", None) is not None:
-            view.remove_item(button)
-            try:
-                await interaction.message.edit(view=view if view.children else None)
-            except discord.HTTPException:
-                log.warning("Could not remove the POW button for roll %s", roll_id)
+            from apps.discord_bot.play.rolls.roll_actions import redraw_roll, remove_spent
+            from apps.discord_bot.play.rolls.roll_views import RollActionsView
+            if isinstance(view, RollActionsView):
+                await redraw_roll(view, interaction.message, interaction)
+            else:  # The Keeper's concealed check and its reveal have their own presentation.
+                await remove_spent(view, db_path, roll_id, interaction, button, interaction.message)
 
     button.callback = press
     return button
@@ -162,25 +163,26 @@ async def apply_tick(db_path: str, interaction, roll_id: int, question):
 
 async def press_tick(view, interaction) -> None:
     """The Tick button on a roll's message (RollActionsView): the message is redrawn with its line and without it."""
-    from apps.discord_bot.play.rolls.check_post import roll_embed
-    from apps.discord_bot.play.rolls.roll_views import roll_view
+    from apps.discord_bot.play.rolls.roll_actions import current_card
     roll = await apply_tick(view.db_path, interaction, view.roll_id, view.tick_button.question)
     if roll is None:
         return
-    with get_conn(view.db_path) as conn:
-        roll = RollService(conn)._get(roll.id)
-    embed = roll_embed(view.db_path, roll, view.display_name, view.lang, view.extra_lines)
-    new_view = roll_view(view.db_path, roll, view.display_name, view.lang)
     message = getattr(interaction, "message", None)
-    content = getattr(message, "content", None) or None          # the text above the embed stays as it was
-    changes = announcer.Receipt(message=message)
-    if not roll.private:
-        changes.attach(embed)
-    await interaction.response.edit_message(content=content, embed=embed, view=new_view)
-    if not roll.private:
-        changes.claim()
-    hold(new_view, message)
-    view.stop()
+
+    async def show():
+        async with delivery.card_edit(interaction, view.db_path, roll.channel_id) as edit:
+            embed, new_view = current_card(view.db_path, roll.id, view.display_name, view.lang, view.extra_lines)
+            changes = announcer.Receipt(message=message)
+            if not roll.private:
+                changes.attach(embed)
+            await edit(content=getattr(message, "content", None) or None, embed=embed, view=new_view)
+            if not roll.private:
+                changes.claim()
+            hold(new_view, message)
+            view.stop()
+
+    await replies.committed(interaction, show(), number=roll.id, path=view.db_path,
+                            stage="private" if roll.private else "update")
     lines = _unheld_lines(view.db_path, roll.id, replies.language(view.db_path, interaction))     # a skill the press could not tick
     if lines:
         await replies.private(interaction, "\n".join(f"⚠️ {x}" for x in lines))
@@ -189,9 +191,9 @@ async def press_tick(view, interaction) -> None:
 class OpposedTickView(QuestionView):
     """The comparison message of an opposed roll carries the Tick for the side that earns it."""
 
-    def __init__(self, db_path: str, rolls, text: str, lang: str):
+    def __init__(self, db_path: str, rolls, lang: str):
         super().__init__(timeout=imp.TICK_WINDOW_SECONDS)
-        self.db_path, self.text, self.lang = db_path, text, lang
+        self.db_path, self.lang = db_path, lang
         self.message = None                 # held by the sender (post_views.hold): the buttons go when time is up
         self.buttons: Dict[int, discord.ui.Button] = {}
         for roll in rolls:
@@ -205,29 +207,28 @@ class OpposedTickView(QuestionView):
             roll = await apply_tick(self.db_path, interaction, roll_id, self.buttons[roll_id].question)
             if roll is None:
                 return
-            self.remove_item(self.buttons.pop(roll_id))
-            changes = announcer.Receipt(message=getattr(interaction, "message", None))
-            line = changes.text
-            fits = len(self.text) + 1 + len(line) <= 2000
-            if fits and line:
-                self.text += "\n" + line
-            # the comparison's other buttons (the attacker swap) stay
-            await interaction.response.edit_message(content=self.text, view=self if self.children else None)
-            if line and not fits:
-                await interaction.followup.send(line, allowed_mentions=discord.AllowedMentions.none())
-            changes.claim()
-            if not self.children:
-                self.stop()
+            message = getattr(interaction, "message", None)
+
+            async def show():
+                from apps.discord_bot.play.rolls.opposed_views import refresh_tick
+                async with delivery.card_edit(interaction, self.db_path, roll.channel_id) as edit:
+                    if not current_view(self, message):
+                        await replies.private(interaction, render("b3_ticked_line", self.lang,
+                                                                  skill=roll.subject_label))
+                        return
+                    await refresh_tick(self, interaction, roll, edit)
+
+            await replies.committed(interaction, show(), number=roll_id, path=self.db_path, stage="update")
         return cb
 
     async def on_timeout(self) -> None:
         await drop_buttons(self)
 
 
-def opposed_tick_view(db_path: str, out, text: str, lang: str) -> Optional[OpposedTickView]:
+def opposed_tick_view(db_path: str, out, lang: str) -> Optional[OpposedTickView]:
     with get_conn(db_path) as conn:
         rolls = [r for r in (out.first, out.second) if imp.offer(conn, r)]
-    return OpposedTickView(db_path, rolls, text, lang) if rolls else None
+    return OpposedTickView(db_path, rolls, lang) if rolls else None
 
 
 # --- the development phase ---------------------------------------------------------------------------------------

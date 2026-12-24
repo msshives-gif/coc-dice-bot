@@ -7,7 +7,7 @@ from typing import List, Optional
 import discord
 
 from engine.discord.post_views import drop_buttons, hold, join_views
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from apps.discord_bot.play.wounds.wake_views import wake_view
 from apps.discord_bot.posts.questions import Decision, QuestionView
@@ -183,13 +183,15 @@ async def post_recovery_luck(interaction: discord.Interaction, rec, lang: str, p
     WD.luck_resettle wrote, in the Luck spend's own transaction (luck_views.LuckConfirmView); None: nothing to say."""
     if rec is None:
         return
+    await announcer.post(interaction, recovery_change(rec, lang, pushed),
+                         receipt=announcer.Receipt(interaction, fields={"hp", "condition"}))
+
+
+def recovery_change(rec, lang, pushed=False):
     text = render("b15j_rec_push" if pushed else "b14l_rec_luck", lang, name=rec.name, level=render(f"lvl_{rec.after.name}", lang),
                   dice=" + ".join(str(d) for d in rec.dice) or "0", gain=sum(rec.dice), old=rec.old, new=rec.new,
                   max=rec.maximum) + state_lines(rec.states, lang)
-    try:
-        await announcer.post(interaction, text, receipt=announcer.Receipt(interaction, fields={"hp", "condition"}))
-    except discord.HTTPException:
-        log.warning("Could not post a recovery's Luck line")
+    return text
 
 
 def result_text(res: WD.Recovery, lang: str) -> str:
@@ -260,21 +262,35 @@ class RecoveryDiceView(QuestionView):
                 await replies.private(interaction, render("b14l_rec_channel", p.lang))
             return
         self.stop()
-        await interaction.response.edit_message(content=render("pp_posted", p.lang), view=None)
         roll = out.roll
-        name = interaction.user.display_name
-        view = roll_view(p.db_path, roll, name, p.lang)
-        try:
+
+        async def publish():
+            from apps.discord_bot.play.rolls.roll_actions import sent_roll
+            await interaction.response.edit_message(content=render("pp_posting_recovery", p.lang), view=None)
+            name = interaction.user.display_name
+            view = roll_view(p.db_path, roll, name, p.lang)
             kwargs = {"embed": roll_embed(p.db_path, roll, name, p.lang), "allowed_mentions": discord.AllowedMentions.none()}
             if view is not None:
                 kwargs["view"] = view
             changes = announcer.Receipt(interaction)
             kwargs["content"] = changes.with_text(result_text(res, p.lang))
-            hold(view, await interaction.followup.send(**kwargs))
+            sent = await interaction.followup.send(wait=True, **kwargs)
+            await sent_roll(interaction, p.db_path, roll, view, sent, context=dict(name=name))
             changes.claim()
-        except discord.HTTPException:
-            log.warning("Could not post a recovery roll")
-        await p.spent(self.investigator_id, res)
+
+        try:
+            status = await replies.committed(interaction, publish(), number=roll.id, path=p.db_path, stage="player")
+        finally:
+            try:
+                await p.spent(self.investigator_id, res)
+            except Exception:
+                log.exception("Could not refresh recovery panel for roll %s", roll.id)
+        if status is delivery.Status.DELIVERED:
+            done = render("pp_posted", p.lang)
+            try:
+                await interaction.edit_original_response(content=done, view=None)
+            except (AttributeError, discord.HTTPException, OSError):
+                await replies.private(interaction, done)
 
 
 class RecoveryView(QuestionView):

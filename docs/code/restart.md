@@ -38,7 +38,7 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   of "The bot restarted". `apps/discord_bot/recovery/dead_buttons.py::_why` tells the two apart by comparing the post's
   time with `GameBot.started_at`, set when the process starts.
 - **In-memory state.** Module-level registries of live posts, used to edit a post again later:
-  `apps/discord_bot/play/rolls/roll_views.py::public_rolls`, `apps/discord_bot/play/combat/combat_views.py::damage_posts`,
+  `apps/discord_bot/play/combat/combat_views.py::damage_posts`,
   `apps/discord_bot/play/wounds/wound_followups.py::wound_posts`, `apps/discord_bot/play/sanity/sanity_day_views.py::int_posts`. After a
   restart a later change cannot redraw those old posts. A view's `message` (set by
   `engine/discord/post_views.py::hold`) is gone too, so an old post's buttons are not removed when their time
@@ -46,8 +46,11 @@ roll, a loss or a screen, it gets that control or screen rebuilt from the databa
   choices (`apps/discord_bot/creation/point_forms.py::_SHOW_ALL`, `apps/discord_bot/creation/point_forms.py::_MODE`) reset.
   `engine/discord/announcer.py::_active` (sheet deliveries in progress) is empty again; their rows are still
   `pending` in the database and the start-up sweep retries them.
-- **Other process state.** `public_rolls` uses `(db_path, roll_id)` for ordinary posts and
-  `("opposed", db_path, first_roll_id)` for contests. `opposed_views._watch_deletion` installs the client's
+- **Roll messages.** A public roll keeps its message ID in `posts` after a restart.
+  On a Luck spend the bot looks up the original message in that channel and redraws it.
+  An inaccessible message gets a private pointer to `/rolls`. The hunt for an address
+  never uses the private copy, including a concealed check or a fallback.
+- **Other process state.** `opposed_views._watch_deletion` installs the client's
   `_opposed_posts` and deletion listeners on demand. Concealed publication locks (`sheet_and_check._posting`),
   recovery tasks (`dead_buttons._TASKS`) and timing counters (`response_watch._late_count` and `_next_late`) reset.
   Per-request context also ends, including `questions.restoring_question` and `_parent`, `engine/storage/requests.py::current`
@@ -488,13 +491,13 @@ offered.
 ### `/rolls roll:N`
 
 `apps/discord_bot/coc_commands.py::register_rolls` passes the recovery function to
-`apps/discord_bot/play/rolls/roll_history.py::register_rolls`. With a roll number, `/rolls` calls
-`apps/discord_bot/recovery/dead_buttons.py::recover_roll_controls` and shows the roll's detail privately with whatever controls
+`engine/discord/rolls.py::register_history`. With a roll number, `/rolls` calls
+`apps/discord_bot/recovery/roll_controls.py::recover_roll_controls` and shows the roll's detail privately with whatever controls
 come back. The reply is private; a control pressed from it posts as the original would have. Controls come
 back only in the roll's own channel, and only to someone allowed to press them: the roller, a Keeper of the
 campaign, or a question's own audience. Only the roller sees the roll's detail embed. Anyone else who gets
 controls gets a line in its place (`fx16a_rolls_keeper` for a Keeper, `con1c_on_roll` otherwise); anyone
-with no controls gets the ordinary "not found" refusal.
+with no controls gets a permitted finished damage receipt or the ordinary "not found" refusal.
 
 What it gathers, in this order:
 
@@ -607,7 +610,12 @@ says, until 60 days after update 10 and a read-only check on a copy of the live 
 old button could address. A stored question of a shape this version cannot read (a newer version asked it) gets
 `control_newer`.
 
-**Known limit of a roll-back.** A Cancel recorded by this version, then the Confirm of the same question pressed on
+**Known limit of a roll-back.** The previous CoC bot kept ordinary public roll addresses in memory.
+Permanent tests cannot take a legacy address. After a restart on that version, or for a roll it made
+before upgrading, a Luck spend can post a correction instead of editing the original. Contest sides
+and writable journal tests retain addresses in both versions.
+
+A Cancel recorded by this version, then the Confirm of the same question pressed on
 an older version within its 30 minutes: the older version cannot read the cancelled receipt (`KeyError('made')`),
 writes nothing and answers with its generic error line. A Cancel pressed while an older version runs is kept only in
 its memory: if this version then comes back, the stored question is still open and its Confirm can act.

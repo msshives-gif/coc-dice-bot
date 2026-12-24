@@ -145,6 +145,49 @@ async def admit(interaction: discord.Interaction, rule: str, about: audience.Abo
     return False
 
 
+async def delivery_problem(it, number=None, *, partial=False, saved=True, path=None, stage="update"):
+    """One private way back, even if another part already answered the interaction."""
+    rec = delivery.record(it)
+    partial = partial or rec.status is delivery.Status.PARTIAL
+    rec.status = (delivery.Status.PARTIAL if partial else delivery.Status.SAVED) if saved else delivery.Status.REFUSED
+    if rec.noted:
+        return rec.status
+    rec.noted = rec.notifying = True
+    try:
+        lang = presser_language(path, it)
+        if number is not None:
+            text = render(f"jr_{stage}_failed" if saved else "jr_refresh_failed", lang,
+                          option=GAME.commands.roll_number, id=number)
+        else:
+            text = render("delivery_partial" if partial else "delivery_failed", lang)
+        if await private(it, text, log_failure=False, allowed_mentions=discord.AllowedMentions.none()) is None:
+            log.warning("Delivery notice refused for request %s", it.id)
+    except Exception as error:
+        delivery.refused(it, error)
+        log.exception("Delivery notice failed for request %s", getattr(it, "id", None))
+        return rec.status
+    finally:
+        rec.notifying = False
+    return rec.status
+
+
+async def committed(it, send, *, number=None, path=None, stage="send"):
+    """Guard the whole presentation, including rendering and remembering the address after sending.
+    A private fallback can report the failure itself by returning SAVED or PARTIAL."""
+    rec = delivery.watch(it)
+    start = rec.sent
+    try:
+        status = await send
+        if not delivery.seen(it) and not rec.noted:
+            return await delivery_problem(it, number, path=path, stage=stage)
+    except Exception:
+        log.exception("Display failed for committed request %s", getattr(it, "id", None))
+        return await delivery_problem(it, number, partial=rec.sent > start, path=path, stage=stage)
+    if not rec.noted and rec.status is not delivery.Status.PARTIAL:
+        rec.status = status if isinstance(status, delivery.Status) else delivery.Status.DELIVERED
+    return rec.status
+
+
 async def settle(interaction: discord.Interaction, where: object = None, db_path: PathLike | None = None):
     """The end of a press. If nothing was shown (delivery.seen), and it was no deliberate selection, log it with
     the interaction id and send ONE private note that claims no outcome: check before trying again, it may already
@@ -176,6 +219,12 @@ async def private(interaction: discord.Interaction, text: str, view: discord.ui.
     return sent
 
 
+def host_lock(it):
+    """Serialize replacing a private question with the next use of its message, including modal answers."""
+    return delivery.edit_lock(getattr(getattr(it, "client", None), "db_path", None),
+                              getattr(it, "channel_id", None), getattr(getattr(it, "message", None), "id", None))
+
+
 async def in_place(interaction, text: str, view: discord.ui.View | None = None, *, log_failure: bool = True,
                    tries: int = 1, **fields):
     """In place of the private message pressed (a prompt, a screen), else (or when Discord refuses the edit, or it
@@ -186,7 +235,8 @@ async def in_place(interaction, text: str, view: discord.ui.View | None = None, 
     if getattr(flags, "ephemeral", False) and delivery.record(interaction).original != "message":
         for _ in range(tries):
             try:
-                sent = await edit_private(interaction, text, view, log_failure=log_failure, **fields)
+                async with host_lock(interaction):
+                    sent = await edit_private(interaction, text, view, log_failure=log_failure, **fields)
             except (TimeoutError, OSError):
                 log.warning("Interaction %s: editing the private message timed out", getattr(interaction, "id", None))
                 sent = None

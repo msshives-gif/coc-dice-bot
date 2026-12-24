@@ -9,8 +9,11 @@ press is over and sends the one private note when nothing was shown.
 """
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from weakref import WeakKeyDictionary
+from enum import Enum, auto
+from weakref import WeakKeyDictionary, WeakValueDictionary
 
 import discord
 
@@ -19,11 +22,42 @@ _FIRST_ANSWERS = {discord.InteractionResponseType.channel_message, discord.Inter
                   discord.InteractionResponseType.modal}
 
 
+class Status(Enum):
+    """What happened to a request. Only REFUSED is safe to submit again."""
+    REFUSED = auto()
+    SAVED = auto()       # nothing delivered to the intended destination
+    PARTIAL = auto()
+    DELIVERED = auto()
+
+
+_EDITS = WeakValueDictionary()
+
+
+def edit_lock(path, channel, message_id):
+    """Take before reading the current state and keep through the edit. No database lock across Discord."""
+    # A Discord message ID is globally unique, including when a timeout has no channel or DB.
+    key = str(message_id) if message_id is not None else (str(path), str(channel))
+    return _EDITS.setdefault(key, asyncio.Lock())
+
+
+@asynccontextmanager
+async def card_edit(it, path, channel):
+    """Acknowledge a queued component press before waiting. Both edits target the pressed card."""
+    lock = edit_lock(path, channel, getattr(getattr(it, "message", None), "id", None))
+    if lock.locked() and not it.response.is_done():
+        await it.response.defer()
+    async with lock:
+        yield it.edit_original_response if it.response.is_done() else it.response.edit_message
+
+
 @dataclass
 class Record:
+    status: Status | None = None
+    sent: int = 0
     shown: bool = False          # the person saw a result of this press
     selection: bool = False      # a deliberate defer that only remembers a choice on the screen
     control: bool = False        # a button, menu or form (a slash command is not settled here)
+    notifying: bool = False
     noted: bool = False          # the one delivery note was sent (or tried)
     watched: bool = False        # the recorder is installed, so the record alone says what was shown
     refused: list = field(default_factory=list)   # sends and edits Discord refused, in order
@@ -52,7 +86,11 @@ def record(it) -> Record:
 
 
 def shown(it) -> None:
-    record(it).shown = True
+    rec = record(it)
+    rec.shown = True
+    rec.sent += 1
+    if rec.noted and not rec.notifying and rec.status is Status.SAVED:
+        rec.status = Status.PARTIAL
 
 
 def selection_only(it) -> None:

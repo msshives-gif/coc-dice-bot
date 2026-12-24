@@ -58,6 +58,16 @@ class WeaponDamagePostsTests(rs.KeeperAdjustBase):
             line = c.execute("SELECT event_id FROM campaign_events WHERE investigator_id=? AND field='hp'",
                              (self.erin_id,)).fetchone()[0]
             CampaignService(c).revert(KEEPER, self.cid, line)
+        from unittest.mock import AsyncMock
+        from apps.discord_bot.play.combat.combat_views import damage_posts, show_revert
+        view.message = Message()
+        view.message.edit = AsyncMock(side_effect=OSError())
+        damage_posts[self.db, line] = view
+        keeper = play.it(KEEPER, TABLE)
+        self.arun(show_revert(self.db, line, keeper))
+        _, args, flags = keeper.response.calls[0]
+        self.assertTrue(flags["ephemeral"])
+        self.assertIn("/rolls roll:", args[0])
         chooser = apply().response.calls[0][2]["view"]       # the same post's Apply opens the chooser again
         chooser.select._values = [str(self.erin_id)]
         self.arun(chooser.select.callback(play.it(KEEPER, TABLE)))

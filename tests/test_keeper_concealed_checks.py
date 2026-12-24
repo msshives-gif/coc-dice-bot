@@ -60,6 +60,27 @@ class KeeperConcealedChecksTests(unittest.TestCase):
             self.assertNotIn("embed", kw)
             self.assertTrue(kw.get("ephemeral"))
 
+    def test_failed_private_check_delivers_only_the_keepers_recovery_route(self):
+        made = it(KEEPER, TABLE)
+        made.client = self.bot
+        send = made.response.send_message
+
+        async def fail_card(*args, **kw):
+            if "embed" in kw:
+                raise TimeoutError()
+            return await send(*args, **kw)
+
+        made.response.send_message = fail_card
+        d100(10)
+        check = self.keeper_cog.app_command.get_command("check")
+        self.arun(check.callback(self.keeper_cog, made, str(self.ada_id), "Psychology"))
+        (_, args, kw), = made.response.calls
+        self.assertTrue(kw["ephemeral"])
+        self.assertIn("private reply", args[0])
+        self.assertIn("/rolls roll:1", args[0])
+        with self.conn() as c:
+            self.assertFalse(c.execute("SELECT 1 FROM posts").fetchone())
+
     def test_concealed_check_is_private_stored_logged_and_offers_no_luck_or_push(self):
         kind, args, kw = self.concealed()
         self.assertTrue(kw["ephemeral"])
@@ -78,13 +99,17 @@ class KeeperConcealedChecksTests(unittest.TestCase):
             svc = RollService(c)
             roll = svc.get(KEEPER, row[0])
             self.assertFalse(svc.luck_status(KEEPER, roll.id).eligible)
+            self.assertIsNone(c.execute("SELECT 1 FROM posts").fetchone())
             self.assertFalse(can_push(svc, roll))
             from cocbot.campaigns.service import CampaignService
             self.assertIn("concealed check: #1 Psychology 60",
                           __import__("cocbot.ui.keeper_text", fromlist=["x"]).event_line(
                               CampaignService(c).history(KEEPER, self.camp.id, limit=1)[0], "en"))
-        from apps.discord_bot.play.rolls.roll_history import recent_embed
-        self.assertNotIn("Psychology", recent_embed(self.db, ALICE, "en").description or "")
+        from cocbot.rolls import history as roll_history
+        from engine.discord import cards
+        from engine.table import results
+        self.assertFalse(results.note_post(self.db, None, roll.id, str(TABLE), "901"))
+        self.assertNotIn("Psychology", cards.draw(roll_history.recent(self.db, ALICE, "en"), "en").description or "")
 
     def test_waiting_verifies_a_concealed_source_across_channels_and_campaigns(self):
         from apps.discord_bot.posts.questions import Decision, posted

@@ -58,8 +58,9 @@ class PushedRollsTests(unittest.TestCase):
         self.arun(modal.on_submit(resend))
         self.assertIn("already been pushed", resend.response.calls[0][1][0])
         self.assertEqual(len(self.rows()), 2)
-        from apps.discord_bot.play.rolls.roll_history import recent_embed
-        listing = recent_embed(self.db, ALICE, "en").description
+        from cocbot.rolls import history as roll_history
+        from engine.discord import cards
+        listing = cards.draw(roll_history.recent(self.db, ALICE, "en"), "en").description
         self.assertIn("pushed from #1", listing)
         self.assertIn("pushed as #2", listing)
 

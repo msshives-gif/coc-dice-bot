@@ -126,4 +126,4 @@ async def press_bout(parent, interaction: discord.Interaction, lang: str, table_
     if am_view is not None:
         view = join_views(view, am_view)
     await announcer.post(interaction, "\n".join(lines), view)
-    await redraw_roll(parent, getattr(interaction, "message", None))
+    await redraw_roll(parent, getattr(interaction, "message", None), interaction)

@@ -192,7 +192,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         """The stored question's roll is a hint only for its roller in its channel: a damage question carries the
         attacker's roll (here the Keeper's), which the injured player is never told."""
         from types import SimpleNamespace
-        from apps.discord_bot.recovery.dead_buttons import _roll_hint
+        from apps.discord_bot.recovery.roll_controls import roll_hint
         play.feed(1, 1)
         keeper_roll = play.it(KEEPER, TABLE)
         self.arun(self.bot.tree.get_command("check").callback(keeper_roll, "50"))
@@ -201,7 +201,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
 
         def press(who, channel):
             it = SimpleNamespace(message=None, user=SimpleNamespace(id=who), channel_id=channel)
-            return _roll_hint(self.db, it, ["question", "1", "x"], q)
+            return roll_hint(self.db, it, ["question", "1", "x"], q)
         self.assertEqual(press(ALICE, TABLE), (None, True))
         self.assertEqual(press(KEEPER, TABLE), (str(number), True))
         self.assertEqual(press(KEEPER, TABLE + 1), (None, True))

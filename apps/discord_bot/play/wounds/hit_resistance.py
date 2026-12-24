@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import discord
 
-from engine.discord.post_views import hold
 from apps.discord_bot.play.wounds.adjust_post import post_result
 from apps.discord_bot.posts.panels import ctx_for
 from engine.discord import replies
@@ -216,7 +215,7 @@ def injury_choice(parent, live, actor, request, damage, inv, tx, message):
             await it.response.send_message(note + "\n" + render("fx18p_zero", parent.lang))
         else:
             await post_result(parent.db_path, it, result, parent.lang, said=note, first_hit=True)
-        await redraw_roll(parent, message)
+        await redraw_roll(parent, message, it)
 
     choice = HitChoice(parent.db_path, parent.lang, inv, cid, request, write, post)
     choice.ask(parent.db_path, "injury", "either", user=inv.owner_user_id, campaign=cid,
@@ -270,7 +269,7 @@ def injury_button(parent, roll, damage):
                                 res, parent.lang)
         else:
             await post_result(parent.db_path, interaction, res, parent.lang, first_hit=True)
-        await redraw_roll(parent, interaction.message)
+        await redraw_roll(parent, interaction.message, interaction)
     button.callback = press
     return button
 
@@ -305,11 +304,15 @@ def con_view(db_path, hero, damage, lang, preview_id, *, guild=None, channel=Non
             await replies.private(interaction, localize(e.args[0], lang))
             return
         view.stop()
-        name = roll.investigator_name
-        after = roll_view(db_path, roll, name, lang)
-        kwargs = {"view": after} if after else {}
-        hold(after, await interaction.response.send_message(embed=roll_embed(db_path, roll, name, lang),
-                                                            ephemeral=cid is None, **kwargs))
+        async def publish():
+            name = roll.investigator_name
+            after = roll_view(db_path, roll, name, lang)
+            kwargs = {"view": after} if after else {}
+            from apps.discord_bot.play.rolls.roll_actions import sent_roll
+            sent = await interaction.response.send_message(embed=roll_embed(db_path, roll, name, lang),
+                                                           ephemeral=cid is None, **kwargs)
+            await sent_roll(interaction, db_path, roll, after, sent)
+        await replies.committed(interaction, publish(), number=roll.id, path=db_path)
     button.callback = press
     view.add_item(button)
     return view.ask(db_path, "preview", "either", user=hero.inv.owner_user_id, campaign=cid, investigator=iid,

@@ -109,7 +109,7 @@ class RollDiscordTests(unittest.TestCase):
         self.assertIn("Roll #1", kw["embed"].footer.text)
         self.assertIn("view", kw)                       # 13 Luck lowers 25 to 12: Extreme reachable
         # The engine places the number; a press on an old post still finds it there, in either language.
-        from apps.discord_bot.recovery.dead_buttons import _roll_number
+        from apps.discord_bot.recovery.roll_controls import _roll_number
         from engine.discord.cards import footer_text
         from engine.table.records import Footer
         for footer in (kw["embed"].footer.text, footer_text(Footer("检定者 Ada", "", 1), "zh"),
@@ -167,6 +167,150 @@ class RollDiscordTests(unittest.TestCase):
         self.arun(confirm.option_buttons[1].callback(again))
         self.assertIn("Luck was already spent on roll #1", again.response.calls[0][1][0])
         self.assertEqual(self.luck(), 48)
+
+    def test_failed_private_receipt_does_not_cancel_the_public_redraw(self):
+        from engine.discord import delivery
+        from unittest.mock import AsyncMock
+        public = FakeMessage()
+        public.id = 666
+        opened = it(ALICE, message=public)
+        self.arun(self.check(ALICE, "STR", 62)["view"].luck_button.callback(opened))
+        buy = it(ALICE)
+        buy.response.edit_message = AsyncMock(side_effect=TimeoutError())
+        self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(buy))
+        _, args, flags = buy.response.calls[0]
+        self.assertTrue(flags["ephemeral"])
+        self.assertIn("private reply", args[0])
+        self.assertIn("62 → **60**", public.edits[-1]["embed"].description)
+        self.assertIs(delivery.record(buy).status, delivery.Status.PARTIAL)
+
+    def test_push_from_history_links_the_original_card(self):
+        from unittest.mock import AsyncMock
+        from tests.fakes import set_input
+        made, first, private = it(ALICE), FakeMessage(), FakeMessage()
+        first.id = 666
+        private.id, private.flags = 998, SimpleNamespace(ephemeral=True)
+        made.original_response = AsyncMock(return_value=first)
+        d100(62)
+        self.arun(self.bot.tree.get_command("check").callback(made, "STR", 0, None))
+        opened = it(ALICE, message=private)
+        self.arun(self.rolls_cmd(ALICE, 1)[2]["view"].push_button.callback(opened))
+        modal = opened.response.calls[0][1][0]
+        set_input(modal.line, "I lift again")
+        push = it(ALICE)
+        push.channel = SimpleNamespace(id=LOUNGE, get_partial_message={666: first}.__getitem__)
+        d100(30)
+        self.arun(modal.on_submit(push))
+        self.assertFalse(private.edits)
+        self.assertIn("#2", first.edits[0]["embed"].description)
+
+    def test_restart_spends_from_private_copy_on_the_original_post(self):
+        from engine.table import results
+        post = FakeMessage()
+        post.id = 813
+        made = it(ALICE)
+
+        async def original():
+            with self.conn() as db:
+                self.assertIsNone(results.post_id(db, 1, str(LOUNGE)))
+            return post
+
+        made.original_response = original
+        d100(62)
+        self.arun(self.bot.tree.get_command("check").callback(made, "STR", 0, None))
+        with self.conn() as db:
+            self.assertEqual(tuple(db.execute("SELECT permanent, post FROM tests").fetchone()), (1, None))
+            self.assertEqual(results.post_id(db, 1, str(LOUNGE)), "813")
+        self.arun(self.bot.close())
+        self.bot = GameBot(db_path=self.db)
+        register_commands(self.bot)
+        copy = self.rolls_cmd(ALICE, 1)[2]["view"]
+        private = FakeMessage()
+        private.id, private.flags = 814, SimpleNamespace(ephemeral=True)
+        opened = it(ALICE, message=private)
+        self.arun(copy.luck_button.callback(opened))
+        spend = it(ALICE, message=private)
+        spend.channel = SimpleNamespace(id=LOUNGE, get_partial_message={813: post}.__getitem__)
+        self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(spend))
+        self.assertIn("62 → **60**", post.edits[0]["embed"].description)
+        self.assertFalse(private.edits or spend.followup.calls)
+        with self.conn() as db:
+            self.assertEqual(results.post_id(db, 1, str(LOUNGE)), "813")
+
+    def test_missing_address_reports_partial_and_runs_all_followups(self):
+        from unittest.mock import AsyncMock, patch
+        from engine.discord import delivery
+        from engine.discord import roll_posts
+        from apps.discord_bot.play.rolls import check_command
+        made = it(ALICE)
+        made.original_response = AsyncMock(return_value=SimpleNamespace(id=927))
+        d100(62)
+        steps = {name: AsyncMock() for name in ("after_check", "after_read", "after_augment")}
+        with patch.multiple(check_command, **steps), patch.object(roll_posts, "remember", side_effect=OSError()):
+            self.arun(self.bot.tree.get_command("check").callback(made, "STR", 0, None))
+        for step in steps.values():
+            step.assert_awaited_once()
+        self.assertIs(delivery.record(made).status, delivery.Status.PARTIAL)
+        (args, flags), = made.followup.calls
+        self.assertTrue(flags["ephemeral"])
+        self.assertIn("message address", args[0])
+
+    def test_missing_private_original_gives_only_the_saved_roll_route(self):
+        from unittest.mock import AsyncMock
+        from apps.discord_bot.play.rolls.roll_actions import sent_roll
+        for private, visibility in ((True, "private"), (False, "concealed")):
+            made = it(ALICE)
+            made.original_response = AsyncMock(side_effect=OSError())
+            roll = SimpleNamespace(id=41, private=private, visibility=visibility)
+            self.arun(sent_roll(made, self.db, roll, None, None))
+            _, args, flags = made.response.calls[0]
+            self.assertTrue(flags["ephemeral"])
+            self.assertEqual(args[0], "Saved. See /rolls roll:41.")
+
+    def test_saved_send_and_partial_delivery_give_private_receipts(self):
+        from engine.discord import announcer, delivery
+        made = it(ALICE)
+        send = made.response.send_message
+
+        async def refuse_public(*args, **kw):
+            if not kw.get("ephemeral"):
+                raise PermissionError()
+            return await send(*args, **kw)
+
+        made.response.send_message = refuse_public
+        d100(62)
+        self.arun(self.bot.tree.get_command("check").callback(made, "STR", 0, None))
+        self.assertIs(delivery.record(made).status, delivery.Status.SAVED)
+        self.assertIn("/rolls roll:1", made.response.calls[0][1][0])
+        self.assertIn("couldn’t deliver the result", made.response.calls[0][1][0])
+        self.assertTrue(made.response.calls[0][2]["ephemeral"])
+        with self.conn() as db:
+            self.assertFalse(db.execute("SELECT 1 FROM posts").fetchone())
+            self.assertEqual(db.execute("SELECT natural FROM rolls").fetchone()[0], 62)
+        press = it(ALICE)
+        followup = press.followup.send
+
+        async def refuse_second(*args, **kw):
+            if not kw.get("ephemeral"):
+                raise OSError()
+            return await followup(*args, **kw)
+
+        press.followup.send = refuse_second
+        status = self.arun(announcer.post(press, "line\n" * 500))
+        self.assertIs(status, delivery.Status.PARTIAL)
+        (notice, flags), = press.followup.calls
+        self.assertTrue(flags["ephemeral"])
+        self.assertIn("Only part", notice[0])
+        from engine.discord import replies
+        self.assertIs(self.arun(replies.delivery_problem(press, 1)), delivery.Status.PARTIAL)
+        denied = it(ALICE)
+        send = denied.response.send_message
+        denied.response.send_message = refuse_public
+        self.arun(announcer.post(denied, "Posted result", announcer.View()))
+        _, args, kw = denied.response.calls[0]
+        self.assertTrue(kw["ephemeral"])
+        self.assertIsNone(kw.get("view"))
+        self.assertIn("Posted result", args[0])
 
     def test_stale_button_after_a_newer_roll(self):
         kw = self.check(ALICE, "STR", 62)

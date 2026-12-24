@@ -192,7 +192,8 @@ async def deliver(it, text, view=None, *, late=False, mine=None, host=None, stan
     if alone and delivery.record(it).original != "message":
         for _ in range(2 if cancelled else 1):
             try:
-                sent = await replies.edit_private(it, text, view, log_failure=False, **fields)
+                async with replies.host_lock(it):
+                    sent = await replies.edit_private(it, text, view, log_failure=False, **fields)
                 if sent is not None:
                     return sent
             except Exception:

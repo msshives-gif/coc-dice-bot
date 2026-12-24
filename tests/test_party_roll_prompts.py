@@ -41,6 +41,49 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         self.arun(post.roll_button.callback(i))
         return i
 
+    def test_keeper_roll_keeps_the_presenter_and_reports_a_failed_post(self):
+        from tests.test_roll_discord import FakeMessage, GameBot, register_commands
+        for failed in (True, False):
+            prompt = play.it(KEEPER, TABLE)
+            self.arun(self.readout("STR")._prompt_all(prompt))
+            item = prompt.response.calls[0][2]["view"].roll_button
+            made = play.it(KEEPER, TABLE, message=Message())
+            made.user.display_name = "Other Person"
+            post = FakeMessage()
+            post.id = 193
+            made.original_response = AsyncMock(return_value=post)
+            send = made.response.send_message
+
+            async def attempt(*args, **kw):
+                if failed and kw.get("embed"):
+                    raise TimeoutError()
+                return await send(*args, **kw)
+
+            made.response.send_message = attempt
+            play.feed(2, 6)
+            self.arun(item.callback(made))
+            if failed:
+                _, args, kw = made.response.calls[0]
+                self.assertTrue(kw["ephemeral"])
+                self.assertIn("/rolls roll:1", args[0])
+                self.assertEqual(self.q("SELECT natural FROM rolls"), [(62,)])
+        original = made.response.calls[0][2]["embed"]
+        self.arun(self.bot.close())
+        self.bot = GameBot(db_path=self.db)
+        register_commands(self.bot)
+        copy = play.it(ALICE, TABLE)
+        self.arun(self.bot.tree.get_command("rolls").callback(copy, 2))
+        opened = play.it(ALICE, TABLE)
+        self.arun(copy.response.calls[0][2]["view"].luck_button.callback(opened))
+        buy = play.it(ALICE, TABLE)
+        buy.channel = SimpleNamespace(id=TABLE, get_partial_message={193: post}.__getitem__)
+        self.arun(opened.response.calls[0][2]["view"].option_buttons[0].callback(buy))
+        edited = post.edits[-1]["embed"]
+        self.assertIn("Other Person", original.footer.text)
+        self.assertEqual(edited.footer.text, original.footer.text)
+        self.assertIn(str(KEEPER), edited.description)
+        self.assertIn("62 → **60**", edited.description)
+
     def test_refused_prompt_leaves_the_previous_post_answerable(self):
         import discord
         from cocbot.campaigns.waiting import keeper_waiting
@@ -255,9 +298,11 @@ class PartyPromptTests(rs.KeeperAdjustBase):
 
         async def fails(*a, **k):
             raise discord.HTTPException(SimpleNamespace(status=500, reason="Server Error"), "send failed")
+        from engine.discord import delivery
         i.response.send_message = fails
-        with self.assertRaises(discord.HTTPException):
-            self.arun(post.roll_button.callback(i))
+        self.arun(post.roll_button.callback(i))
+        self.assertTrue(delivery.record(i).noted)
+        self.assertTrue(delivery.record(i).refused)
         self.assertEqual(self.q("SELECT san_current FROM investigators WHERE investigator_id=?", self.ada_id), [(39,)])
         self.assertEqual(self.q("SELECT actor_user_id FROM campaign_events WHERE field='san' ORDER BY event_id DESC LIMIT 1"),
                          [(str(KEEPER),)])

@@ -403,7 +403,7 @@ async def from_history(bot):
         result = kit.post(await answer(bot, post, "Oppose: Brolly", 2, 2, user=owner))
         assert text(result).count("ends Fate") == 1
         second = latest()
-        execute(f"UPDATE contests SET second_post=NULL WHERE second_test_id={second}")
+        execute(f"DELETE FROM posts WHERE about_kind='contest' AND side=2 AND about_id=(SELECT contest_id FROM contests WHERE second_test_id={second})")
         prefix = "Pear · " if owner == A else ""
         target = "Plum · " if owner == A else ""
         for number in (second, second - 1):

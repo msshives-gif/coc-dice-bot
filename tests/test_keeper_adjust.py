@@ -577,7 +577,8 @@ class NothingLostTests(KeeperAdjustBase):
 class RecordTests(KeeperAdjustBase):
     def test_legacy_times_in_roll_detail_and_mixed_waiting_list(self):
         from datetime import datetime, timezone
-        from apps.discord_bot.play.rolls.roll_history import detail_embed
+        from cocbot.rolls import history as roll_history
+        from engine.discord import cards
         from cocbot.campaigns import questions
         from engine.discord import waiting as queue
         from engine.table.console_text import Waiting
@@ -594,7 +595,7 @@ class RecordTests(KeeperAdjustBase):
             play.feed(3, 7)
             roll = rolls.roll_check(plan_check(self.reader, ALICE, GUILD, TABLE, "DEX"), ALICE,
                                     guild_id=GUILD, channel_id=TABLE)
-            return detail_embed(self.db, ALICE, roll.id, "en").description, rolls.luck_status(ALICE, roll.id)
+            return cards.draw(roll_history.detail(self.db, ALICE, roll.id, "en"), "en").description, rolls.luck_status(ALICE, roll.id)
 
         text, status = posted_at("2026-01-15 07:00:00-05:00")
         self.assertIn("<t:1768478400:f>", text)
@@ -616,7 +617,8 @@ class RecordTests(KeeperAdjustBase):
     def test_history_and_roll_times_render_in_the_readers_zone(self):
         from apps.discord_bot.keeper.console_history import render_history
         from apps.discord_bot.keeper.keeper_views import render_detail
-        from apps.discord_bot.play.rolls.roll_history import detail_embed, recent_embed
+        from cocbot.rolls import history as roll_history
+        from engine.discord import cards
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.checks import plan_check
         from cocbot.rolls.service import RollService
@@ -635,8 +637,8 @@ class RecordTests(KeeperAdjustBase):
         self.assertNotRegex(option.label, r"<t:|\d\d:\d\d")
         click = self.it(KEEPER, TABLE)
         self.arun(view._confirm_revert(click, int(option.value)))
-        check = detail_embed(self.db, ALICE, roll.id, "en")
-        for text in (history.description, detail.fields[-1].value, recent_embed(self.db, ALICE, "en").description):
+        check = cards.draw(roll_history.detail(self.db, ALICE, roll.id, "en"), "en")
+        for text in (history.description, detail.fields[-1].value, cards.draw(roll_history.recent(self.db, ALICE, "en"), "en").description):
             self.assertRegex(text, r"<t:\d+:R>")
             self.assertNotRegex(text, r"\d\d:\d\d")
         for text in (click.response.calls[0][2]["embed"].description, check.description,

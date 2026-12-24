@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import Optional, Sequence
+from typing import Sequence
 
 import discord
 
@@ -11,6 +11,7 @@ from engine.discord import cards
 from engine.text import limits
 from engine.table.records import Display, Section
 
+from cocbot.rolls.history import campaign_name, outsider_line
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import rules_note
 from cocbot.campaigns.sanity_loss import can_offer, standing_loss
@@ -29,42 +30,8 @@ from cocbot.pulp.table_effects import bout_done
 from cocbot.pulp.augment import lines as augment_lines
 from cocbot.campaigns.concealed import concealed_campaign
 from cocbot.pulp.psychoanalysis import as_psy
-from cocbot.pulp.roll_actions import heal_roll
 from cocbot.campaigns.sanity_bouts import trigger_line
 from cocbot.rolls.luck_pow import available
-from engine.table import audience
-
-
-def campaign_name(conn, roll: Roll) -> Optional[str]:
-    if roll.campaign_id is None:
-        return None
-    camp = CampaignService(conn)._campaign(roll.campaign_id)
-    return camp.name if camp else None
-
-
-def outsider_line(conn, roll: Roll, display_name: str, lang: str) -> Optional[str]:
-    """Explain a nonparticipant's options in a campaign channel. A Keeper who
-    passed a healing check needs the adjustment command instead of join advice."""
-    if roll.campaign_id is None or roll.luck_scope != "none":
-        return None
-    svc = CampaignService(conn)
-    camp = svc._campaign(roll.campaign_id)
-    if camp is None:
-        return None
-    if audience.is_gm(svc.conn, camp.id, roll.user_id):
-        skill = heal_roll(roll)
-        if skill and outcome(skill).passed and not roll.replaced_by and not concealed_campaign(conn, roll.id):
-            return render("check_keeper_heal", lang)
-        return None
-    member = svc._member(camp.id, roll.user_id)
-    # the hint (how to join, or the waiting request) only while it is still true when drawn
-    if svc._active_participant_of_user(camp.id, roll.user_id) is not None:
-        code = "un_check_outsider_was"
-    elif member is not None and member.status == "requested":
-        code = "un_check_pending"
-    else:
-        code = "un_check_outsider"
-    return render(code, lang, name=roll.investigator_name or display_name, campaign=camp.name)
 
 
 def luck_and_talent_display(conn, roll: Roll, push: int = 0):

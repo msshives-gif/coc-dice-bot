@@ -8,6 +8,7 @@ import re
 import sqlite3
 
 if __package__:
+    from . import journal_facts
     from . import roll_records_coc as roll_records
     from .handles_coc import Handles
     from .schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
@@ -15,6 +16,7 @@ if __package__:
                              IDENTITY, JOURNAL, RETIRED_COLUMNS, RETIRED_TABLES,
                              ROLL_COLUMNS, ROLL_DETAILS, SEPARATE_DETAILS, SHEETS, SHEETS_WITH_DETAILS)
 else:
+    import journal_facts
     import roll_records_coc as roll_records
     from handles_coc import Handles
     from schema_coc import (ARCHIVE, CAMPAIGNS, CAMPAIGNS_WITH_DETAILS, CAMPAIGN_TABLES, EMPTY,
@@ -130,6 +132,8 @@ def schema(db):
         declared = SEPARATE_DETAILS
     if "question_records" in names:
         declared = with_questions(declared)
+    if "posts" in names:
+        declared = declared | {"posts": (None, journal_facts.POST_COLUMNS)}
     logical = declared
     if "event_reversals" in names:
         declared = with_history(logical)
@@ -460,6 +464,14 @@ class Reader:
             revisions = self.check_journal()
         dirty = set()
         for table, (group, columns, pk) in self.layout.items():
+            if table == "posts":
+                # CoC had no addresses on the reference. Check them against actual public deliveries.
+                for test, mid in journal_facts.addresses(self.db).items():
+                    message = self.game.deliveries.get(str(mid))
+                    channel, = self.db.execute("SELECT channel FROM tests WHERE test_id=?", (test,)).fetchone()
+                    if not message or message.to != "everyone" or str(message.place) != channel:
+                        raise ValueError(f"not a public post for roll {test} in {channel}")
+                continue
             if table in ROLL_DETAILS:
                 continue  # consumed with rolls, including the seed and every intermediate read
             if split and table in ("characters", "receipts"):

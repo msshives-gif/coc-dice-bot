@@ -221,3 +221,17 @@ def _apply(conn, migrations, done, log):
             applied.append(m.name)
             log(f"[migrate] applied {m.name}")
     return applied
+
+
+def reconcile_posts(conn: sqlite3.Connection) -> None:
+    """Backfill addresses recorded during rollback without replacing a newer target."""
+    from engine.storage.one_tx import one_tx
+    with one_tx(conn) as tx:
+        tx.execute("""
+            INSERT OR IGNORE INTO posts(about_kind, about_id, side, destination, part, message_id, private)
+            SELECT 'test',test_id,0,channel,0,post,0 FROM tests WHERE post IS NOT NULL AND channel IS NOT NULL
+            UNION ALL SELECT 'contest',contest_id,1,channel,0,first_post,0 FROM contests
+              WHERE first_post IS NOT NULL AND channel IS NOT NULL
+            UNION ALL SELECT 'contest',contest_id,2,channel,0,second_post,0 FROM contests
+              WHERE second_post IS NOT NULL AND channel IS NOT NULL
+        """)

@@ -1593,7 +1593,9 @@ class SheetGame(Game):
             self.live.clear()
             for module, name in ((combat_views, "damage_posts"), (wound_followups, "wound_posts"),
                                  (roll_views, "public_rolls"), (sanity_day_views, "int_posts")):
-                getattr(module, bot_attribute(module, name)).clear()
+                registry = getattr(module, bot_attribute(module, name), None)
+                if registry is not None:  # older trees kept the roll addresses in memory
+                    registry.clear()
         self.bot = await offline_bot(uri)
         await self.characters()
         if old is not None:

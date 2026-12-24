@@ -137,14 +137,16 @@ async def press_damage(parent, interaction: discord.Interaction, key: str, bonus
     if not new:
         await replies.private(interaction, f"{render('cb_already', lang)}\n{damage_text(dmg, lang, luck=False, db_path=parent.db_path)}")
         return
-    view = damage_view(parent.db_path, dmg, lang, private)
-    text = damage_text(dmg, lang, luck=luck_on(view), db_path=parent.db_path)
-    kw = {"allowed_mentions": discord.AllowedMentions.none()}
-    if private:
-        await replies.private(interaction, text, view, track=True, **kw)
-    else:
-        await replies.send_parts(interaction.response.send_message, interaction.followup.send, text, view,
-                                 ephemeral=False, **kw)
+    async def post():
+        view = damage_view(parent.db_path, dmg, lang, private)
+        text = damage_text(dmg, lang, luck=luck_on(view), db_path=parent.db_path)
+        kw = {"allowed_mentions": discord.AllowedMentions.none()}
+        if private:
+            await replies.private(interaction, text, view, track=True, **kw)
+        else:
+            await replies.send_parts(interaction.response.send_message, interaction.followup.send, text, view,
+                                     ephemeral=False, **kw)
+    await replies.committed(interaction, post(), number=parent.roll_id, path=parent.db_path)
 
 
 # --- the damage post's buttons ------------------------------------------------------------------------------------

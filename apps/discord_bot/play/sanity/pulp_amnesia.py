@@ -148,11 +148,8 @@ class AmnesiaView(QuestionView):
             text = render("am_crisis_success", self.lang, name=self.name, roll=roll.id)
         else:
             text = render("am_crisis_fail", self.lang, name=self.name, roll=roll.id, rounds=int(rng().randint(1, 10)))
-        try:
-            retry = AmnesiaView(self.db_path, self.lang, self.s, self.name, self.player_id) if removed is False else None
-            await announcer.post(interaction, text, retry)
-        except discord.HTTPException:
-            log.warning("Could not post the crisis Luck roll's reading")
+        retry = AmnesiaView(self.db_path, self.lang, self.s, self.name, self.player_id) if removed is False else None
+        await announcer.post(interaction, text, retry)
         if removed is not False:
             await self._close(interaction)
 

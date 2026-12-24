@@ -130,7 +130,8 @@ class StoredRowTests(unittest.TestCase):
     """Legacy rows (made here by hand) keep reading as before."""
     def test_an_old_private_roll_keeps_its_private_luck_flow_its_tag_and_its_keeper_line(self):
         from apps.discord_bot.keeper.console_history import render_history
-        from apps.discord_bot.play.rolls.roll_history import recent_embed
+        from cocbot.rolls import history as roll_history
+        from engine.discord import cards
         from apps.discord_bot.posts.panels import Ctx
         cid = self.campaign()
         self.give("power_lifter")
@@ -153,7 +154,7 @@ class StoredRowTests(unittest.TestCase):
         with self.conn() as c:
             self.assertEqual([r[0] for r in c.execute("SELECT visibility FROM rolls ORDER BY roll_id")],
                              ["private", "private"])
-        self.assertIn("private", recent_embed(self.db, ALICE, "en").description)
+        self.assertIn("private", cards.draw(roll_history.recent(self.db, ALICE, "en"), "en").description)
         embed, view = self.arun(_async(lambda: render_history(Ctx(self.db, KEEPER, GUILD, "en"), cid, None)))
         lines = [line for line in view.lines.values() if "private roll" in line]
         self.assertEqual(len(lines), 2)

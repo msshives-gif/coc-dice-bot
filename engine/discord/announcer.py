@@ -17,6 +17,7 @@ from engine.discord.response_watch import watch_response
 from engine.storage.channel_links import current_channel, in_thread
 from engine.storage.connection import get_conn
 from engine.storage.requests import current, prune, request
+from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import split_message
 
@@ -87,34 +88,50 @@ def _sender(it):
 
 async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None, signed=False):
     """Attach the change to a ruling or button. Plain changes can wait for finish()."""
+    req = current.get()
+    send = _post(it, text, view, receipt, fallback, attack, signed)
+    return await replies.committed(it, send, number=req.roll_id if req else None, path=req.path if req else None)
+
+
+async def _post(it, text, view, receipt, fallback, attack, signed):
     # A post with its own first line (a hit applied, a heal, a ruling) says what was done. A bare change is signed,
     # and so is a post from the Keeper's private panels (signed=True), where nothing else names the Keeper.
     receipt = receipt or Receipt(it if signed or not text.strip() else None)
     body = receipt.with_text(text)
     if not body:
-        return
+        return delivery.Status.DELIVERED
     quiet = bool(receipt.req and receipt.req.quiet)
+    before = delivery.record(it).sent
     try:
-        await replies.send_parts(_sender(it), it.followup.send, body, view, ephemeral=quiet,
+        sent = await replies.send_parts(_sender(it), it.followup.send, body, view, ephemeral=quiet,
                          allowed_mentions=discord.AllowedMentions.none())
-    except (discord.HTTPException, PermissionError):
-        if fallback and not quiet and not GAME.facilities.outbox:
+        if sent is None:
+            raise OSError("No post delivered")
+    except (discord.HTTPException, OSError):
+        if delivery.record(it).sent != before:
+            raise
+        if fallback and not quiet and (not GAME.facilities.outbox or not receipt.ids):
             lang = replies.language(receipt.req.path if receipt.req else None, it)
-            return await replies.private(it, render("post_private", lang) + "\n" + body, view,
-                                         allowed_mentions=discord.AllowedMentions.none())
+            if await replies.private(it, render("post_private", lang) + "\n" + body,
+                                     allowed_mentions=discord.AllowedMentions.none()) is None:
+                raise
+            return delivery.Status.SAVED
         if not fallback or quiet or not receipt.ids:
             raise
         # The actor can still see the ruling if the channel refused the post.
         with get_conn(receipt.req.path) as conn:
             row = conn.execute("SELECT language FROM sheet_outbox WHERE id=?", (receipt.ids[0],)).fetchone()
         notice = render("change_private", row[0])
-        sent = await replies.private(it, notice + "\n" + body, view, track=True,
+        sent = await replies.private(it, notice + "\n" + body,
                                      allowed_mentions=discord.AllowedMentions.none())
-        if sent is not None:
-            receipt.claim(private=True)
+        if sent is None:
+            raise
+        receipt.claim(private=True)
+        return delivery.Status.SAVED
     else:
         if not quiet:
             receipt.claim(attack=attack)
+        return delivery.Status.DELIVERED
 
 
 async def deliver(path, rows, *, it=None, channel=None, late=False):
@@ -126,7 +143,7 @@ async def deliver(path, rows, *, it=None, channel=None, late=False):
         if not line:
             _mark(path, ids, "unchanged", late)
             continue
-        if groups and len(groups[-1][0]) + 1 + len(line) <= 2000:
+        if groups and len(groups[-1][0]) + 1 + len(line) <= limits.MESSAGE:
             groups[-1][0] += "\n" + line
             groups[-1][1].extend(ids)
         else:

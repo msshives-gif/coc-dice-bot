@@ -145,7 +145,7 @@ Its identifying filename at version 001 belongs to the game. The engine owns
 - `tests` has `test_id`, `request`, `roller`, `character_id`, `typed_name`, `subject`,
   `label`, `channel`, `rules_version`, `replaces`, `contest_id`, `post`, `last_roll_or_choice_at`,
   `created_at`. Both sides link to the same contest. Each keeps its own input time.
-  Only a standalone test can have a public message ID in `post`.
+  The legacy post column is frozen after migration 017.
   `tests_replaces` indexes `replaces`. `tests_roller_latest` orders each `roller`'s
   records by descending `test_id`.
 - `contests` has `contest_id`, `version`, `state` (`open` or `answered`),
@@ -153,6 +153,12 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   starter), `until`, `first_post`, `second_post`. The two test references are each
   unique and must differ. Only an answered contest has a second test. A post
   reference identifies a message in that channel and requires its side to exist.
+- Migration 017 copies the three old message columns into `posts` and leaves them in place.
+  `about_kind` and `about_id` name a `test` (side 0) or `contest` (side 1 or 2).
+  `destination` is the channel ID, `part` starts at zero, and `message_id` preserves the original
+  text. Only a public send is recorded (`private` is zero). A private fallback has no row.
+  The optional `context` holds the game's attribution for a redraw. In the first game this can
+  include the display name, the Keeper's ID and the key for the delegation line. Older rows have none.
 - `test_versions` has `test_id`, `version`, `request`, `kind` (`reading` or `adjust`),
   `record`, `source`, `rereads`, `throws`, `chosen`, `price`, `paid_by`, `created_at`. The latest
   version is the highest number for that test. The game owns the JSON in `record`.
@@ -616,7 +622,7 @@ Private delivery can record the `recipient`. Older snapshots without this field 
 
 ### Posted text read back
 
-`apps/discord_bot/recovery/dead_buttons.py::_roll_number` reads the roll number from an embed footer that ends with the
+`apps/discord_bot/recovery/roll_controls.py::_roll_number` reads the roll number from an embed footer that ends with the
 English or Chinese text of `b16p1_w_roll_no` (`Roll #<id>` / `检定 #<id>`). Rewording that key breaks the hint for
 old posts; it only drives a hint, never permission.
 

@@ -243,30 +243,58 @@ class WoundRecoveryTests(rs.KeeperAdjustBase):
         self.assertEqual((self.marks(self.bob_id), self.values(self.bob_id)[3]), (["major_wound"], 49))
         self.assertTrue(paid.followup.calls)
 
-    def test_luck_on_the_weeks_recovery_roll_heals_by_its_final_result(self):
-        """(Keeper Rulebook p. 121): K presses Roll recovery for Bob (Major Wound, 6 of 12): 60 fails, nothing
-        healed; Bob's player buys an Extreme success (11, 49 Luck): 2D3 [2, 3] come now, HP 11, the Major Wound gone."""
+    def _week(self, *, fail=False):
         from tests.helpers import store_rules
         with self.conn() as c:
             store_rules(c, self.lamp, KEEPER, luck_spending=True)
 
-        def week(ones, tens):
-            self.reader.execute("UPDATE campaign_conditions SET removed_at='cleared by the test'")
-            self.reader.commit()
-            self.put(iid=self.bob_id, hp=12, luck=50)
-            view = self.kadjust("Bob", channel=LAMP_CH, hp="-6")[2]["view"]
-            play.feed(0, 1)
-            self.press(view.con_button, BOB, LAMP_CH)                       # 10: stays conscious
-            post = self.keeper_cmd("recovery", play.it(KEEPER, LAMP_CH))
-            asked = self.press(post[2]["view"].buttons[self.bob_id], KEEPER, LAMP_CH)
-            dice = asked.response.calls[0][2]["view"]
-            dice.select._values = ["none"]
-            picked = play.it(KEEPER, LAMP_CH, message=Message())
-            play.feed(ones, tens, 2, 3)
-            self.arun(dice._picked(picked))
-            return next(k["view"] for _, k in picked.followup.calls if k.get("view"))
+        from unittest.mock import AsyncMock
+        from tests.test_roll_discord import FakeMessage
+        self.reader.execute("UPDATE campaign_conditions SET removed_at='cleared by the test'")
+        self.reader.commit()
+        self.put(iid=self.bob_id, hp=12, luck=50)
+        view = self.kadjust("Bob", channel=LAMP_CH, hp="-6")[2]["view"]
+        play.feed(0, 1)
+        self.press(view.con_button, BOB, LAMP_CH)                       # 10: stays conscious
+        post = self.keeper_cmd("recovery", play.it(KEEPER, LAMP_CH))
+        button = post[2]["view"].buttons[self.bob_id]
+        asked = self.press(button, KEEPER, LAMP_CH)
+        dice = asked.response.calls[0][2]["view"]
+        dice.select._values = ["none"]
+        picked = play.it(KEEPER, LAMP_CH, message=Message())
+        post = FakeMessage()
+        post.id = 899
+        picked.edit_original_response = AsyncMock()
+        send = picked.followup.send
+        async def publish(*args, **kw):
+            if kw.get("embed"):
+                picked.edit_original_response.assert_not_awaited()
+                if fail:
+                    raise TimeoutError()
+            await send(*args, **kw)
+            return post
+        picked.followup.send = publish
+        play.feed(0, 6, 2, 3)
+        self.arun(dice._picked(picked))
+        self.assertTrue(button.disabled)
+        if fail:
+            picked.edit_original_response.assert_not_awaited()
+            args, flags = picked.followup.calls[-1]
+            self.assertTrue(flags["ephemeral"])
+            self.assertIn("player can open /rolls roll:", args[0])
+            self.assertNotIn("Done", str(picked.response.calls))
+            return
+        picked.edit_original_response.assert_awaited_once()
+        self.assertEqual(self.q("SELECT message_id FROM posts WHERE about_id=(SELECT max(roll_id) FROM rolls)"),
+                         [("899",)])
+        return next(k["view"] for _, k in picked.followup.calls if k.get("view"))
+    def test_failed_weekly_post_reports_the_players_route(self):
+        self._week(fail=True)
 
-        roll_view = week(0, 6)
+    def test_luck_on_the_weeks_recovery_roll_heals_by_its_final_result(self):
+        """(Keeper Rulebook p. 121): K presses Roll recovery for Bob (Major Wound, 6 of 12): 60 fails, nothing
+        healed; Bob's player buys an Extreme success (11, 49 Luck): 2D3 [2, 3] come now, HP 11, the Major Wound gone."""
+        roll_view = self._week()
         self.assertEqual(self.values(self.bob_id)[0], 6)
         opened = self.press(roll_view.luck_button, BOB, LAMP_CH)
         spend = play.it(BOB, LAMP_CH)

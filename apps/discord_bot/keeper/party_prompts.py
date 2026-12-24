@@ -466,10 +466,7 @@ class PromptView(QuestionView):
             if note is None:
                 continue
             text, view = note
-            try:
-                await announcer.post(interaction, text, view)
-            except discord.HTTPException:
-                log.warning("campaign %s: could not post a prompt's Sanity loss", self.ro.campaign_id)
+            await announcer.post(interaction, text, view)
 
 
 class AwardPromptView(PromptView):
@@ -564,10 +561,7 @@ class AwardPromptView(PromptView):
         by = None if str(actor) == uid else mention(actor)
         self.results[uid] = award_line(got, self.lang, by)
         text = award_line(got, lang, by)
-        try:
-            await announcer.post(interaction, text)
-        except discord.HTTPException:                   # written already: the post below still shows it
-            log.warning("campaign %s: could not post a party award", self.ro.campaign_id)
+        await announcer.post(interaction, text)
         await self._redraw(prompt, interaction.followup.send)     # a part past the post is sent too
 
 

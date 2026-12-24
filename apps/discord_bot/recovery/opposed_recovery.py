@@ -5,7 +5,7 @@ import discord
 
 from apps.discord_bot.play.combat.damage_views import opposed_damage
 from apps.discord_bot.play.rolls.opposed_views import ComparisonView, OpposedView
-from apps.discord_bot.play.rolls.roll_views import public_rolls
+from engine.table import results
 from apps.discord_bot.posts.questions import Receipt
 from cocbot import combat
 from cocbot.campaigns.standing import may_roll_damage, refusal, roll_campaign
@@ -28,7 +28,7 @@ def open_contests(conn, channel, user, lang):
         return Receipt(render("opposed_old_weapon", lang, rolls=", ".join(choices)))
 
 
-def recover_control(conn, db_path, roll, user, channel, lang, *, action=None, message=None):
+def recover_control(conn, db_path, roll, user, channel, lang, *, action=None, message=None, bot=None):
     """Private copy of just the requested action, never the other roller's detail."""
     from apps.discord_bot.play.combat.combat_luck_views import open_luck, recovered_after
     if (not roll or not roll.opposed_of or roll.private or channel is None
@@ -48,7 +48,11 @@ def recover_control(conn, db_path, roll, user, channel, lang, *, action=None, me
         except CharacterError:
             return None
         return opposed_damage(conn, db_path, out, lang)[1]
-    live = public_rolls.get(("opposed", db_path, roll.opposed_of))
+    first = svc._get(roll.opposed_of)
+    post = results.post_id(conn, first.opposed_by or first.id, str(channel))
+    live = getattr(bot, "_opposed_posts", {}).get(int(post)) if post else None
+    if first.opposed_by and not getattr(live, "side_luck_buttons", None):
+        live = None
     if live is not None:
         if action is None and roll.user_id == str(user) and not live.is_finished():
             return None  # Spend from the starter or comparison while its buttons are live.

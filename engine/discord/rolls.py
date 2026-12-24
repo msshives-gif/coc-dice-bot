@@ -13,7 +13,8 @@ import discord
 from discord import app_commands
 
 from engine.config import GAME
-from engine.discord import announcer, confirm as confirmation, interactions, replies, roll_posts
+from engine.errors import CharacterError
+from engine.discord import announcer, cards, confirm as confirmation, delivery, interactions, replies, roll_posts
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import actions, audience, contracts, prompts, results
@@ -49,13 +50,38 @@ async def suggestions(interaction, text, character=None):
             f" · {item.shown}" if item.shown is not None else ""))[:100], value=item.key) for item in items]
 
 
-async def history(it, number=None):
-    """Show recent numbers or privately reopen either side in its original channel."""
+def register_history(bot, description, option, *, project=None):
+    """One private command. A game hosting its own follow-ups returns the viewer's card and controls together."""
+    @bot.tree.command(name="rolls", description=description)
+    @app_commands.rename(roll=GAME.commands.roll_number)
+    @app_commands.describe(roll=option)
+    async def rolls(interaction: discord.Interaction, roll: app_commands.Range[int, 1] = None):
+        return await history(interaction, roll, bot=bot, project=project)
+
+
+async def history(it, number=None, *, bot=None, project=None):
+    """Use the game's one projection. Never fall back to another viewer's result."""
+    path = (bot or it.client).db_path
+    if number is not None and (type(number) is not int or not 0 < number < 2**63):
+        return await replies.private(it, render("jr_missing", replies.language(path, it)))
+    if project is not None:
+        lang = replies.language(path, it)
+        try:
+            display, line, view = project(bot, it, number, lang)
+        except CharacterError as error:
+            return await replies.reply_error(it, error, path)
+        if display is None:
+            return await replies.private(it, line, view)
+        embed = cards.draw(display, lang)
+        if not display.footer:
+            embed.remove_footer()
+        fields = {"view": view} if view is not None else {}
+        if line is not None:
+            fields["content"] = line
+        return await it.response.send_message(embed=embed, ephemeral=True, **fields)
     posts = roll_posts.Posts(it, press)
     if number is None:
         return await posts.recent()
-    if type(number) is not int or not 0 < number < 2**63:
-        return await replies.private(it, render("jr_missing", posts.lang))
     return await posts.private(number)
 
 
@@ -80,6 +106,7 @@ def _target(it, about):
 
 async def _refused(it, result, about, *, here=False, named=None):
     """With `here` (a question's Confirm refused), the refusal and the roll as it is now replace the question."""
+    delivery.record(it).status = delivery.Status.REFUSED
     posts = roll_posts.Posts(it, press)
     text = interactions.reason(result.why, posts.lang, roll=True)
     if about and about.kind == "contest" and result.why == "not_found":
@@ -102,14 +129,12 @@ async def _refused(it, result, about, *, here=False, named=None):
 
 async def _saved(it, result, new, confirm, place="channel", about=None):
     try:
-        await roll_posts.Posts(it, press).committed(result, new=new, confirm=confirm, place=place, about=about)
+        posts = roll_posts.Posts(it, press)
+        return await posts.committed(result, new=new, confirm=confirm, place=place, about=about)
     except Exception:
-        log.exception("Display failed for saved roll request %s", it.id)
-        try:
-            lang = replies.presser_language(None, it)
-            await replies.private(it, interactions._saved(result, lang), log_failure=False)
-        except Exception:
-            pass
+        log.exception("Could not prepare committed roll for request %s", it.id)
+        number = result.tests[0] if result.tests else about.id if about and about.kind == "test" else None
+        return await replies.delivery_problem(it, number, partial=delivery.seen(it))
 
 
 async def _run(it, operation, resume, about, *, new, confirm, place, terms, replacing=None):
@@ -119,6 +144,7 @@ async def _run(it, operation, resume, about, *, new, confirm, place, terms, repl
     try:
         result = operation()
     except Exception as error:
+        delivery.record(it).status = delivery.Status.REFUSED
         if not isinstance(error, TooLate):
             log.exception("Roll failed before commit for request %s", it.id)
         await replies.private(it, render("jr_failed", replies.language(it.client.db_path, it)))

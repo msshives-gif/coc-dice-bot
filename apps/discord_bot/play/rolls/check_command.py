@@ -10,7 +10,6 @@ from discord import app_commands
 
 from engine.discord import announcer, replies
 from engine.discord.channels import at_channel
-from engine.discord.post_views import hold
 from apps.discord_bot.play.rolls.after_roll import (after_read,
                                                     after_augment)
 from apps.discord_bot.play.rolls.check_subjects import subject_choices
@@ -32,7 +31,7 @@ from cocbot.characters.check_target import (
 )
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import playing_campaign
-from engine.storage.channel_links import thread_parent
+from apps.discord_bot.play.rolls.roll_actions import sent_roll
 from engine.errors import CharacterError
 from cocbot.characters.sheet_values import load_weapons
 from cocbot.combat_dual import with_args
@@ -202,7 +201,9 @@ def register_check(bot) -> app_commands.Command:
             return
         except RollStored:                      # the roll is stored; reading it back failed
             log.exception("/check: the roll is stored, but reading it back failed")
-            await replies.private(interaction, f"⚠️ {render('roll_stored', lang)}")
+            from engine.storage.requests import current
+            request = current.get()
+            await replies.delivery_problem(interaction, request.roll_id if request else None, path=bot.db_path, stage="send")
             return
         if out.ask is not None:
             # a Keeper picks the declared part's effect first; the request is public, nothing is rolled
@@ -217,35 +218,30 @@ def register_check(bot) -> app_commands.Command:
         if stored is not None and not question:
             stored(roll)
 
-        judged_now = out.wound
-        embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang,
-                           extra_lines=difficulty_dropped_line(args, roll, lang))
-        kwargs = {"embed": embed}
-        view = roll_view(bot.db_path, roll, interaction.user.display_name, lang)
-        if view is not None:
-            kwargs["view"] = view
-        if roll.private:
-            kwargs["ephemeral"] = True
-        changes = announcer.Receipt()
-        if not roll.private:
-            changes.attach(embed)
-        # Keep the public post so its buttons can be removed on timeout.
-        try:
+        async def show():
+            judged_now = out.wound
+            embed = roll_embed(bot.db_path, roll, interaction.user.display_name, lang,
+                               extra_lines=difficulty_dropped_line(args, roll, lang))
+            kwargs = {"embed": embed}
+            view = roll_view(bot.db_path, roll, interaction.user.display_name, lang)
+            if view is not None:
+                kwargs["view"] = view
+            if roll.private:
+                kwargs["ephemeral"] = True
+            changes = announcer.Receipt()
+            if not roll.private:
+                changes.attach(embed)
             sent = await interaction.response.send_message(**kwargs)
-        except (discord.HTTPException, PermissionError):
-            if not thread_parent(channel_id):
-                raise
-            log.warning("Thread refused the saved check", exc_info=True)
-            await replies.private(interaction, f"⚠️ {render('roll_stored', lang)}")
-            return
-        hold(view, sent)
-        if not roll.private:
-            changes.claim(attack=f"roll:{roll.id}")
-        await after_check(bot.db_path, interaction, roll, lang, judged_now)
-        # A check judged by the bot gets one follow-up.
-        await after_read(bot.db_path, interaction, roll, lang)
-        # Account for the Sanity cost of an augmented skill.
-        await after_augment(bot.db_path, interaction, roll, lang)
+            await sent_roll(interaction, bot.db_path, roll, view, sent)
+            if not roll.private:
+                changes.claim(attack=f"roll:{roll.id}")
+            await after_check(bot.db_path, interaction, roll, lang, judged_now)
+            # A check judged by the bot gets one follow-up.
+            await after_read(bot.db_path, interaction, roll, lang)
+            # Account for the Sanity cost of an augmented skill.
+            await after_augment(bot.db_path, interaction, roll, lang)
+
+        await replies.committed(interaction, show(), number=roll.id, path=bot.db_path)
 
     check.extras["plain_check"] = plain_check      # a party prompt's roll (party_prompts.PromptView)
     return check

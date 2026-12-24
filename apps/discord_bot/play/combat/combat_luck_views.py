@@ -12,6 +12,7 @@ from typing import Awaitable, Callable, List, Optional
 from dataclasses import replace
 
 from engine.discord.post_views import drop_buttons, hold
+from apps.discord_bot.play.rolls.roll_actions import remove_spent
 from apps.discord_bot.posts.panels import ctx_for
 from engine.discord import announcer, delivery, replies
 import discord
@@ -151,18 +152,8 @@ def side_buttons(view: Optional[discord.ui.View], p, out) -> Optional[discord.ui
         view.add_item(b)
         view.__dict__.setdefault("side_luck_buttons", []).append(b)
     for roll, text in fumbles:
-        fumble_button(view, p.db_path, roll, text, lambda _it, button, message: _drop_one(view, button, message))
+        fumble_button(view, p.db_path, roll, text, partial(remove_spent, view, p.db_path, roll.id))
     return view
-
-
-async def _drop_one(view: discord.ui.View, button, message) -> None:
-    """A paid offer's button goes from the post it was on."""
-    view.remove_item(button)
-    if message is not None:
-        try:
-            await message.edit(view=view if view.children else None)
-        except discord.HTTPException:       # pragma: no cover - message gone
-            log.warning("Could not remove a paid fumble button")
 
 
 def recovered_after(svc, db_path, roll, lang, message=None) -> After:
@@ -175,6 +166,10 @@ def recovered_after(svc, db_path, roll, lang, message=None) -> After:
 
 def _comparison_message(conn, interaction, out, original):
     """Tick and Keeper rulings are posted on the comparison. Never edit a private recovery reply."""
+    from engine.discord.roll_posts import original as public_post
+    current = public_post(interaction, conn, out.second.id)
+    if current:
+        return current
     row = conn.execute(
         "SELECT message_id FROM questions WHERE roll_id IN (?,?) AND channel_id=? "
         "AND kind IN ('tick','defence','swap') AND message_id IS NOT NULL ORDER BY question_id DESC LIMIT 1",
@@ -201,15 +196,27 @@ def side_after(p, first_id: int, message, *, recovering=False, comparison=False)
             p.drop_luck()
             from apps.discord_bot.play.rolls.opposed_views import OpposedView
             p_new = OpposedView(p.db_path, roll, p.names[roll.id], p.lang)
-            if message is not None:
-                try:
-                    await message.edit(embed=p_new.embed(roll, started=True), view=p_new)
-                    delivery.shown(interaction)
+            from engine.discord.roll_posts import original
+            from apps.discord_bot.play.rolls.roll_actions import sent_roll
+            try:
+                target = message
+                if recovering:
+                    with get_conn(p.db_path) as conn:
+                        target = original(interaction, conn, first_id) or message
+                if target is not None:
+                    async with delivery.edit_lock(p.db_path, roll.channel_id, getattr(target, "id", None)):
+                        with get_conn(p.db_path) as conn:
+                            first = RollService(conn)._get(first_id)
+                        await target.edit(embed=p_new.embed(first, started=not first.opposed_by),
+                                          view=None if first.opposed_by else p_new)
+                        delivery.shown(interaction)
+                        hold(None if first.opposed_by else p_new, target)
                     return
-                except discord.HTTPException:       # pragma: no cover - message gone
-                    log.warning("Could not redraw opposed roll %s after its Luck", first_id)
+            except (discord.HTTPException, OSError, LookupError):
+                await replies.delivery_problem(interaction, first_id, partial=True, path=p.db_path)
             if recovering:
-                await interaction.followup.send(embed=p_new.embed(roll, started=True), view=p_new)
+                sent = await interaction.followup.send(embed=p_new.embed(roll, started=True), view=p_new, wait=True)
+                await sent_roll(interaction, p.db_path, roll, p_new, sent)
             return
         opp = (follow or {}).get("opposed") or {}
         out = replace(out, ticks_back=tuple(opp.get("ticks_back") or ()), hh_back=tuple(opp.get("hh_back") or ()))
@@ -220,21 +227,30 @@ def side_after(p, first_id: int, message, *, recovering=False, comparison=False)
                         sent = await target.edit(**{"view": None, **kw})  # clear the old controls too
                         delivery.shown(interaction)
                         return sent
-                    except discord.HTTPException:
-                        log.warning("Could not edit comparison for roll %s", first_id)
+                    except (discord.HTTPException, OSError):
+                        await replies.delivery_problem(interaction, roll.id, partial=True, path=p.db_path)
                 return await interaction.followup.send(wait=True, **kw)
 
-            if not await repost(p, interaction, out, correct, lead=lead):
-                await replies.private(interaction, render("nb_luck_correction_failed", p.lang))
+            async with delivery.edit_lock(p.db_path, roll.channel_id, getattr(target, "id", None)):
+                with get_conn(p.db_path) as conn:
+                    fresh = answered(RollService(conn), first_id)
+                fresh = replace(fresh, ticks_back=out.ticks_back, hh_back=out.hh_back)
+                if not await repost(p, interaction, fresh, correct, lead=lead, editing=target):
+                    await replies.delivery_problem(interaction, roll.id, path=p.db_path)
             return
         # the new comparison first; the old one's buttons go only once it is up
         if not await repost(p, interaction, out, partial(interaction.followup.send, wait=True), lead=lead):
+            await replies.delivery_problem(interaction, roll.id, path=p.db_path)
             return
         if message is not None:
-            try:
-                await message.edit(view=None)
-            except discord.HTTPException:   # pragma: no cover - message gone
-                log.warning("Could not clear the old comparison of opposed roll %s", first_id)
+            async with delivery.edit_lock(p.db_path, roll.channel_id, getattr(message, "id", None)):
+                try:
+                    await message.edit(view=None)
+                    delivery.shown(interaction)
+                    hold(None, message)
+                except Exception:
+                    log.exception("Could not retire comparison %s", first_id)
+                    await replies.delivery_problem(interaction, roll.id, partial=True, path=p.db_path)
     return after
 
 
@@ -244,7 +260,7 @@ def shown_sig(out) -> tuple:
             out.winner.id if out.winner is not None else None, out.by)
 
 
-async def repost(p, interaction: discord.Interaction, out, send, lead: str = "") -> bool:
+async def repost(p, interaction: discord.Interaction, out, send, lead: str = "", *, editing=None) -> bool:
     """The comparison posted again (opposed_views.post_outcome); the old winner's damage buttons are
     taken away only once it is up. False: Discord refused the post; the old buttons stay and a later press on them
     (resync) posts it."""
@@ -260,9 +276,12 @@ async def repost(p, interaction: discord.Interaction, out, send, lead: str = "")
         else:
             views.pop(out.first.id, None)
         return False
-    if old is not None and views.get(out.first.id) is not old:  # the old winner's damage buttons below the old one
+    if old is not None and views.get(out.first.id) is not old:
         old.stop()
-        await drop_buttons(old)
+        # A separate damage post still needs retiring. The comparison we
+        # just replaced is already locked and now has its new controls.
+        if editing is None or getattr(getattr(old, "message", None), "id", None) != getattr(editing, "id", None):
+            await drop_buttons(old)
     return True
 
 
@@ -301,7 +320,7 @@ def set_buttons(db_path: str, d, lang: str):
             _add_set_luck(view, d.roll_id, lang)
         for roll, text in fumbles:
             fumble_button(view, db_path, roll, text,
-                          lambda it, _b, message: redraw_fresh(view, message, it.followup.send))
+                          lambda it, _b, message: redraw_fresh(view, message, it.followup.send, it))
     return add
 
 
@@ -341,7 +360,7 @@ def recover_set_luck(conn, db_path, user, channel, lang, roll_id, message=None):
 
 def set_after(view, message=None):
     async def after(it, _roll, _follow):
-        await redraw_fresh(view, message or view.public_message(it), it.followup.send)
+        await redraw_fresh(view, message or view.public_message(it), it.followup.send, it)
     return after
 
 
@@ -381,7 +400,7 @@ async def _press_set_luck(view, interaction: discord.Interaction) -> None:
             # The post is behind the set. Show the current damage, then redraw the post with Apply.
             now = f"{render('fx15y_set_now', lang)}\n{damage_text(d, lang, db_path=view.db_path, luck=False)}"
             await replies.private(interaction, f"{settled}\n{now}" if settled else now)
-            await redraw_fresh(view, message, interaction.followup.send)
+            await redraw_fresh(view, message, interaction.followup.send, interaction)
             return
         await replies.private(interaction, settled or f"⚠️ {render(why, lang)}")
         return
@@ -413,7 +432,13 @@ class _SetPick(announcer.View):
         await open_luck(interaction, self.db_path, int(self.select.values[0]), self.after, edit=True)
 
 
-async def redraw_fresh(view, message, send) -> None:
+async def redraw_fresh(view, message, send, interaction=None) -> None:
+    async with delivery.edit_lock(view.db_path, view.post_channel_id, getattr(message, "id", None)):
+        await redraw_locked(view, message, send, interaction)
+
+
+async def redraw_locked(view, message, send, interaction):
+
     """The set's post drawn again as it now stands, with the buttons it now earns (Apply may appear with a first hit;
     a Luck or jam button goes once nothing is left for it)."""
     from apps.discord_bot.play.combat.damage_views import damage_view
@@ -433,7 +458,7 @@ async def redraw_fresh(view, message, send) -> None:
     fresh.reverted = dict(view.reverted)
     fresh.drawn_version = version
     # the old buttons go only once the new ones are up: on this post, else on a new one below it
-    if await fresh.redraw(message, send):
+    if await fresh._redraw(message, send, interaction=interaction):
         view.stop()
         hold(fresh, fresh.message)
         return

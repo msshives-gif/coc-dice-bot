@@ -15,41 +15,18 @@ from apps.discord_bot.play.combat.damage_text import target_hits, damage_text
 from cocbot import combat as C
 from cocbot.combat_apply import BLAST_RINGS, PendingHit, ZeroHits, apply_damage, menu_expect
 from engine.errors import CharacterError, InvalidState
-from engine.storage.connection import get_conn
 from engine.text import limits
 from engine.text.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from cocbot.campaigns.service import CampaignService
-from cocbot.campaigns import questions
 
 log = logging.getLogger(__name__)
 
 
-def _shared_damage(d):
-    return d.detail.get("blast_yards") or d.detail.get("shots") or d.detail.get("targets", 1) > 1
-
-
 def finished_damage(db_path, user, channel, lang, *, roll=None, question=None):
-    """A Keeper can still see the final distribution when no picker remains."""
-    with get_conn(db_path) as conn:
-        if question is None:
-            row = conn.execute("SELECT question_id FROM questions WHERE roll_id=? AND channel_id=? "
-                               "AND kind='damage.post' ORDER BY question_id DESC LIMIT 1",
-                               (roll, str(channel))).fetchone()
-            question = questions.get(conn, row[0]) if row else None
-        if not question or not questions.allowed(conn, question, user, channel):
-            return None
-        try:
-            questions.check_subject(conn, question)
-        except CharacterError:
-            return None
-        d = C.damage_by_id(conn, question["damage_id"])
-        if not d or d.campaign_id != question["campaign_id"] or not _shared_damage(d):
-            return None
-        d, _ = C.standing_damage(conn, d)
-        if C.damage_complete(conn, d):
-            return Receipt(damage_text(d, lang, luck=False, db_path=db_path))
-    return None
+    from cocbot.rolls import history
+    d = history.finished_damage(db_path, user, channel, roll=roll, question=question)
+    return Receipt(damage_text(d, lang, luck=False, db_path=db_path)) if d else None
 
 
 def restore_damage(conn, db_path, q, lang):
@@ -311,11 +288,7 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
     picker.stop()
     text, view = applied_post(parent.db_path, outcome, lang, str(interaction.id))
     await interaction.response.edit_message(content=render("pp_posted", lang), view=None)
-    try:
-        await announcer.post(interaction, text, view)
-    except discord.HTTPException:
-        log.warning("Could not post applied damage %s", parent.damage_id)
-        await replies.private(interaction, f"{render('pp_post_failed', lang)}\n{text}")
+    await announcer.post(interaction, text, view)
     # Apply stays on the post once every hit is applied: a hit whose hit-point line the History
     # reverts can be applied again from it (a press while nothing is free is refused in words)
     await parent.refresh_distribution(interaction)

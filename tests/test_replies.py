@@ -81,7 +81,7 @@ class Replies(unittest.IsolatedAsyncioTestCase):
             with patch.object(rolls, "roll_posts", broken), self.assertLogs(rolls.log, "ERROR"):
                 await rolls._saved(it, SimpleNamespace(tests=[47]), True, None)
             said = [call[0][0] for call in it.followup.calls[1:]]
-            self.assertEqual(said, ["⚠️ 出了点问题，请重试。", "已保存检定 #47。"])
+            self.assertEqual(said, ["⚠️ 出了点问题，请重试。", "已保存，但无法更新频道中的帖子。请用 /rolls roll:47 查看当前结果。"])
             del it.followup.calls[1:]
             it.locale = "zh-CN"
             with patch.object(replies, "get_conn", side_effect=sqlite3.OperationalError("locked")), \

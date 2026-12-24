@@ -216,7 +216,7 @@ def prepare(g, instructions):
             raise ValueError(f"unknown fixture {op}")
 
 
-def _old_catalogue(custom):
+def _old_catalogue(custom, view):
     """The weapons list before update 12 tagged every control and its search form screen:catalogue:<channel>:<hero>::
     (docs/code/stored-names.md). The candidate's picker ID gives the channel, the hero and the random suffix."""
     controls = importlib.import_module("engine.discord.controls")
@@ -224,7 +224,13 @@ def _old_catalogue(custom):
     return controls.stamped(f"screen:catalogue:{channel}:{hero}::{suffix}")
 
 
-def _old_console(custom):
+def _old_roll(custom, view):
+    """The text-only Luck correction had no footer and put the number on plain buttons."""
+    controls = importlib.import_module("engine.discord.controls")
+    return controls.stamped(f"roll:{view.roll_id}:{controls.bare(custom)}")
+
+
+def _old_console(custom, view=None):
     """Before the range was stored, a waiting button had the same tag as its panel."""
     from uuid import uuid4
     controls = importlib.import_module("engine.discord.controls")
@@ -233,25 +239,36 @@ def _old_console(custom):
     return controls.stamped(address[:controls.BARE_LIMIT])
 
 
-def _old_collection(custom, detail=""):
+def _old_collection(custom, view, detail=""):
     controls = importlib.import_module("engine.discord.controls")
     _, _, channel, _, _, suffix = controls.bare(custom).split(":")
     return controls.stamped(f"screen:list:{channel}:0:{detail}:{suffix}")
 
 
-def _old_delete(custom):
+def _old_delete(custom, view):
     controls = importlib.import_module("engine.discord.controls")
     button = importlib.import_module("engine.table.confirmation").Button.decode("c" + controls.bare(custom)[1:])
     return controls.stamped(f"screen:delete:{button.channel}:{button.target}::abcd1234")
 
 
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
-LEGACY = {"catalogue": _old_catalogue, "console": _old_console, "collection.live": _old_collection,
-          "collection.all": lambda custom: _old_collection(custom, "archived"), "collection.delete": _old_delete}
+LEGACY = {"roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
+          "collection.live": _old_collection,
+          "collection.all": lambda custom, view: _old_collection(custom, view, "archived"),
+          "collection.delete": _old_delete}
 
 
 class Mixin:
     """The CoC casebook's fixture helpers and the old adjustment flow's confirmation inside one interaction."""
+    def _partial_channel(self, cid, **kwargs):
+        # Resolve persisted addresses without adding channel capabilities to unrelated screens.
+        def partial(mid):
+            post = self.deliveries[str(mid)]
+            if post.to != "everyone" or str(post.place) != str(cid):
+                raise LookupError(mid)
+            return post
+        return SimpleNamespace(id=cid, get_partial_message=partial)
+
     async def characters(self):
         await super().characters()
 
@@ -309,6 +326,7 @@ class Mixin:
         """A press is a component interaction and a form a modal submission, as Discord delivers them: the shared
         screens answer a press on a private screen in place of that screen only then (replies.on_private_screen)."""
         import discord
+        self.bot.get_partial_messageable = self._partial_channel
         i.type = discord.InteractionType.modal_submit if mode == "submit" else discord.InteractionType.component
 
     def compound(self, command_name, kw, action):

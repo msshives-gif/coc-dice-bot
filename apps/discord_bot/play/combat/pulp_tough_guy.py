@@ -26,7 +26,7 @@ from typing import Awaitable, Callable, List, Optional
 
 from engine.discord.post_views import drop_buttons, shown_view
 from apps.discord_bot.play.wounds.adjust_post import post_result
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 import discord
 
 from apps.discord_bot.posts.questions import QuestionView
@@ -100,7 +100,7 @@ def _cost(key: str) -> int:
     return int(getattr(t, "luck_cost", 0) or 10) if t is not None else 10
 
 
-Changed = Callable[[object, Callable], Awaitable[None]]       # (the post's message, send): draw the post again
+Changed = Callable[[object, Callable, discord.Interaction], Awaitable[object]]
 
 
 class ToughGuyButtons:
@@ -177,9 +177,10 @@ class ToughGuyButtons:
     async def _redraw(self, interaction) -> None:
         message = self.post_message or getattr(interaction, "message", None)
         try:
-            await self.changed(message, interaction.followup.send)
-        except discord.HTTPException:
+            await self.changed(message, interaction.followup.send, interaction)
+        except (discord.HTTPException, OSError):
             log.warning("Could not redraw a post's Tough Guy buttons")
+            await replies.delivery_problem(interaction, path=self.db_path, partial=delivery.seen(interaction))
 
     # --- who presses --------------------------------------------------------------------------------------------
     def _who(self, conn, interaction):
@@ -371,10 +372,7 @@ class ToughGuyButtons:
         return f"{line}\n{text}", view
 
     async def _send(self, interaction, text: str, view) -> None:
-        try:
-            await announcer.post(interaction, text, view)
-        except discord.HTTPException:
-            log.warning("Could not post a hit taken again with Tough Guy")
+        await announcer.post(interaction, text, view)
 
 
 class ToughGuyView(QuestionView):
@@ -390,11 +388,13 @@ class ToughGuyView(QuestionView):
     async def on_timeout(self) -> None:
         await drop_buttons(self)
 
-    async def _changed(self, message, send) -> None:
+    async def _changed(self, message, send, interaction) -> None:
         host = shown_view(self)
-        self.tough.place(host)
         if message is not None:
-            await message.edit(view=host if host.children else None)
+            async with delivery.edit_lock(self.tough.db_path, interaction.channel_id, getattr(message, "id", None)):
+                self.tough.place(host)
+                await message.edit(view=host if host.children else None)
+                delivery.shown(interaction)
 
 
 def typed_view(db_path: str, res, lang: str) -> Optional[ToughGuyView]:

@@ -8,7 +8,7 @@ from typing import List, Optional, Sequence
 import discord
 
 from engine.discord.post_views import drop_buttons, hold, join_views
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
 from apps.discord_bot.posts.questions import QuestionView, QuestionModal
 from apps.discord_bot.play.combat.damage_text import blast_lines, damage_weapon, damage_text, per_lang
 from cocbot import combat as C
@@ -79,10 +79,10 @@ def damage_message_id(conn, damage_id, channel):
 damage_posts = WeakValueDictionary()
 
 
-async def show_revert(db_path, event_id):
+async def show_revert(db_path, event_id, interaction):
     view = damage_posts.get((db_path, event_id))
     if view and view.message and not view.is_finished():
-        await view.redraw(view.message, history=True)
+        await view.redraw(view.message, interaction=interaction, history=True)
 
 
 class DamageView(QuestionView):
@@ -200,7 +200,7 @@ class DamageView(QuestionView):
             name = skill_name(conn, roll.subject_key or "", plang)
         await replies.private(interaction, render("b3_ticked_line", plang, skill=name))
         self.remove_item(self.tick_button)
-        await self.redraw(getattr(interaction, "message", None), interaction.followup.send)
+        await self.redraw(getattr(interaction, "message", None), interaction.followup.send, interaction=interaction)
 
     def _display_damage(self, d, conn):
         d, reverted = C.standing_damage(conn, d)
@@ -223,33 +223,40 @@ class DamageView(QuestionView):
         """A recovered Keeper view is private. Preserve the public Tick and shooter controls."""
         original = self.public_message(interaction)
         if not hasattr(self, "original_id"):
-            await self.redraw(message or original, interaction.followup.send)
+            await self.redraw(message or original, interaction.followup.send, interaction=interaction)
             return
         if original is None:
             return
-        with get_conn(self.db_path) as conn:
-            ammo = earlier_ammo(conn, f"damage:{self.damage_id}")
-            damage = self._display_damage(C.damage_by_id(conn, self.damage_id), conn)
-        body = damage_text(damage, self.lang, luck=False, db_path=self.db_path, reverted=self.reverted.values())
-        text = "\n".join(filter(None, (ammo, body)))
-        try:
-            # The controls and the distribution are on the last part of a long post.
-            parts = split_message(text)
-            if parts:
-                await original.edit(content=parts[-1])
-        except discord.HTTPException:
-            log.warning("Could not update recovered damage post %s", self.damage_id)
+        async with delivery.edit_lock(self.db_path, interaction.channel_id, original.id):
+            with get_conn(self.db_path) as conn:
+                ammo = earlier_ammo(conn, f"damage:{self.damage_id}")
+                damage = self._display_damage(C.damage_by_id(conn, self.damage_id), conn)
+            body = damage_text(damage, self.lang, luck=False, db_path=self.db_path, reverted=self.reverted.values())
+            try:
+                parts = split_message("\n".join(filter(None, (ammo, body))))
+                if parts:
+                    await original.edit(content=parts[-1])
+                    delivery.shown(interaction)
+            except Exception:
+                log.exception("Could not update recovered damage post %s", self.damage_id)
+                await replies.delivery_problem(interaction, damage.roll_id, path=self.db_path,
+                                               partial=delivery.seen(interaction))
 
-    async def redraw(self, message, send=None, *, history=False) -> bool:
+    async def redraw(self, message, send=None, interaction=None, *, history=False) -> bool:
+        if message is None:
+            return False
+        async with delivery.edit_lock(self.db_path, self.post_channel_id, getattr(message, "id", None)):
+            if self.is_finished():
+                from apps.discord_bot.play.combat.combat_luck_views import redraw_locked
+                await redraw_locked(self, message, send, interaction)
+                return True
+            return await self._redraw(message, send, history=history, interaction=interaction)
+
+    async def _redraw(self, message, send=None, *, history=False, interaction=None) -> bool:
         """The post drawn again (armour typed, damage applied, a button gone) through redraw_post: every line kept,
         the parts past the messages it has sent as further messages with ``send`` (the buttons on the last)."""
         if message is None:
             return False
-        if self.is_finished():
-            from apps.discord_bot.play.combat.combat_luck_views import redraw_fresh
-            # Build a live view from the current post. Never put a stopped view back.
-            await redraw_fresh(self, message, send)
-            return True
         d = self._damage()
         if d is None:
             return False
@@ -271,16 +278,19 @@ class DamageView(QuestionView):
             self.message, self.earlier_messages = await redraw_post(
                 message, self.earlier_messages, changes.with_text(text) if changes else text,
                 self if self.children else None, send,
-                self.lang)
+                self.lang, interaction)
             if changes:
                 changes.claim()
-        except discord.HTTPException:
-            log.warning("Could not redraw damage post %s", self.damage_id)
+        except Exception:
+            log.exception("Could not redraw damage post %s", self.damage_id)
+            if interaction is not None:
+                await replies.delivery_problem(interaction, d.roll_id, path=self.db_path,
+                                               partial=delivery.seen(interaction))
             return False
         return True
 
 
-async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: str):
+async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: str, interaction=None):
     """The one redraw of a post that may be in several messages (``earlier``: the ones before ``message``, which holds
     the buttons; None: one that cannot be edited). The text is split at line ends (split_message: nothing cut) and
     laid over the messages in order; parts past them go out with ``send`` (text, **kw) as further messages, the
@@ -294,9 +304,14 @@ async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: s
         parts = [render("cb_part_moved", lang)] * (len(held) - len(parts)) + parts
     for m, part in zip(held[:-1], parts):
         if m is not None:
-            await m.edit(content=part)
+            async with delivery.edit_lock(None, None, getattr(m, "id", None)):
+                await m.edit(content=part)
+                if interaction is not None:
+                    delivery.shown(interaction)
     rest = parts[len(held):]
     await message.edit(content=parts[len(held) - 1], view=None if rest else view)
+    if interaction is not None:
+        delivery.shown(interaction)
     if not rest:
         return message, list(earlier)
     out_earlier = [*earlier, message]

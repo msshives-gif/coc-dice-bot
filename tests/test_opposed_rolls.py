@@ -41,6 +41,13 @@ class OpposedRollsTests(unittest.TestCase):
     def start(self, uid, text, natural, channel=LOUNGE, weapon=None):
         d100(natural)
         interaction = it(uid, channel)
+        interaction.client = self.bot
+        post = FakeMessage()
+        post.id = 845
+
+        async def original():
+            return post
+        interaction.original_response = original
         self.arun(self.bot.tree.get_command("check").callback(interaction, text, 0, None, opposed=True,
                                                               **({"weapon": weapon} if weapon else {})))
         return interaction.response.calls[0][2]
@@ -193,7 +200,9 @@ class OpposedRollsTests(unittest.TestCase):
         self.arun(menu.option_buttons[-1].callback(spend))
         spend.channel.get_partial_message.assert_called_once_with(846)
         missing.edit.assert_awaited_once()
-        (_, correction), = spend.followup.calls
+        (notice, private), (_, correction) = spend.followup.calls
+        self.assertTrue(private["ephemeral"])
+        self.assertIn("/rolls roll:1", notice[0])
         self.assertFalse(correction.get("ephemeral"))
         self.assertIn("41 → 12", correction["content"])
         self.assertIn("🏆 **Ada", correction["content"])
@@ -231,9 +240,10 @@ class OpposedRollsTests(unittest.TestCase):
         self.assertIn("already been answered", again.response.calls[0][1][0])
         self.assertIn("wins: Hard success beats Regular success", again.response.calls[0][1][0])
         self.assertEqual(len(self.rows()), 2)
-        from apps.discord_bot.play.rolls.roll_history import recent_embed
-        self.assertIn("opposed, answered by #2", recent_embed(self.db, ALICE, "en").description)
-        self.assertIn("opposes #1", recent_embed(self.db, BOB, "en").description)
+        from cocbot.rolls import history as roll_history
+        from engine.discord import cards
+        self.assertIn("opposed, answered by #2", cards.draw(roll_history.recent(self.db, ALICE, "en"), "en").description)
+        self.assertIn("opposes #1", cards.draw(roll_history.recent(self.db, BOB, "en"), "en").description)
         # (Keeper Rulebook p. 99, Pulp Cthulhu p. 60): Bob buys his 40 up to Extreme (14) for 26 Luck
         # on the comparison: judged again and posted again, the old comparison's buttons gone
         side = next(b for b in reply["view"].side_luck_buttons if "Bob" in b.label)
@@ -246,6 +256,18 @@ class OpposedRollsTests(unittest.TestCase):
         self.assertIn("**Bob · User**: DEX (characteristic) 70, rolled 40 → 14 🍀26 → **Extreme success**", again)
         self.assertIn("🏆 **Bob · User** wins: Extreme success beats Hard success.", again)
         self.assertIsNone(opened.message.edits[-1]["view"])
+
+    def test_tick_keeps_the_no_weapon_line(self):
+        from tests.helpers import posted
+        start = it(ALICE)
+        d100(3)
+        self.arun(self.bot.tree.get_command("check").callback(start, "Brawl", 0, None, opposed=True))
+        view = posted(self.arun, start, lambda: it(ALICE))[2]["view"]
+        reply, _ = self.against(view, BOB, "Dodge", 80)
+        self.assertIn("no damage is offered", reply["content"])
+        tick = it(ALICE, message=FakeMessage())
+        self.arun(reply["view"].buttons[1].callback(tick))
+        self.assertIn(reply["content"], tick.response.calls[0][2]["content"])
 
     def test_tick_keeps_the_other_players_luck_receipt(self):
         first = self.start(ALICE, "Spot Hidden", 3)["view"]

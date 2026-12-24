@@ -61,7 +61,7 @@ async def treat_recorded(parent, interaction, lang, patient_id):
         await replies.reply_error(interaction, exc, parent.db_path)
         return
     await announcer.post(interaction, treat_text(done, lang, parent.db_path))
-    await redraw_roll(parent, interaction.message)
+    await redraw_roll(parent, interaction.message, interaction)
 
 
 async def press_treat(parent, interaction: discord.Interaction, lang: str) -> None:
@@ -216,12 +216,8 @@ class PatientPickView(Question, OwnedView):
                 text = render("fx13z_bout_over_said", self.lang, name=question.name) + "\n" + text
         else:
             await interaction.response.edit_message(content=render("pp_posted", self.lang), view=None)
-        try:
-            await announcer.post(interaction, text, view)
-        except discord.HTTPException:
-            log.warning("Could not post the Psychoanalysis result of roll %s", self.roll_id)
-            await replies.private(interaction, f"{render('pp_post_failed', self.lang)}\n{text}")
-        await redraw_roll(self.parent, self.roll_message)
+        await announcer.post(interaction, text, view)
+        await redraw_roll(self.parent, self.roll_message, interaction)
 
 
 class TreatAgainView(Question, OwnedView):

@@ -95,7 +95,7 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
                     text = panel_text(ctx, "con1d_revert", event=data["event"]) + text
                 await announcer.post(it, text, *post[2:], signed=True)
                 from apps.discord_bot.play.combat.combat_views import show_revert
-                await show_revert(ctx.db_path, data["event"])
+                await show_revert(ctx.db_path, data["event"], it)
             else:
                 await announce(it, ctx.db_path, post[0], post[1], ctx.lang, *post[2:])
 

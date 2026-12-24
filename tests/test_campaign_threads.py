@@ -256,6 +256,7 @@ class ThreadTests(rs.KeeperAdjustBase):
         play.feed(15)
         self.press(view.children[0], play.it(ALICE, TABLE, message=msg))
         self.assertEqual(self.q("SELECT percentile FROM luck_pow_checks"), [(15,)])
+        self.assertEqual(self.q("SELECT message_id FROM posts"), [])
 
     def test_no_retry_after_a_saved_day(self):
         from cocbot.campaigns.sanity_day import current_day

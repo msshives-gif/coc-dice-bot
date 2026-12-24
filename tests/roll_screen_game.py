@@ -420,7 +420,10 @@ async def history(bot, number=None, **kw):
 
 
 def refs():
-    return kit.query("SELECT first_post,second_post,version FROM contests ORDER BY contest_id")
+    return kit.query("SELECT a.message_id,b.message_id,c.version FROM contests c "
+                     "LEFT JOIN posts a ON a.about_kind='contest' AND a.about_id=c.contest_id AND a.side=1 "
+                     "LEFT JOIN posts b ON b.about_kind='contest' AND b.about_id=c.contest_id AND b.side=2 "
+                     "ORDER BY c.contest_id")
 
 
 def count():
@@ -462,11 +465,11 @@ async def check():
         first, = initial.sent
         assert body(first.data) == "TUFT #1 v1" and names(first.data) == ["Respin", "Lift", "Turn", "Pick"]
         assert first.data["embed"].fields[0].value == "post"
-        assert kit.query("SELECT post FROM tests") == [(str(first.id),)]
+        assert kit.query("SELECT message_id FROM tests LEFT JOIN posts ON about_id=test_id AND about_kind='test'") == [(str(first.id),)]
         bot = await restart(bot)
         retry = await spool(bot, request=initial.id)
         assert retry.attempts == [True] and "TUFT #1" in body(reply(retry))
-        assert kit.query("SELECT post FROM tests") == [(str(first.id),)]
+        assert kit.query("SELECT message_id FROM tests LEFT JOIN posts ON about_id=test_id AND about_kind='test'") == [(str(first.id),)]
         assert "#1" in (await history(bot))["body"]
         assert "inside 1" in body(await history(bot, 1))
         assert not names(await history(bot, 1, user=B))
@@ -632,15 +635,16 @@ async def delivery(bot, log):
     public, = it.sent
     assert public.delivery == "channel" and public.reference is None
     assert kit.query(f"SELECT post FROM tests WHERE request='{it.id}'") == [(str(public.id),)]
+    assert kit.query(f"SELECT message_id FROM tests LEFT JOIN posts ON about_id=test_id AND about_kind='test' WHERE request='{it.id}'") == [(str(public.id),)]
     log.seen.clear()
 
     for reason in ("embed", "ephemeral", "elsewhere"):
         failed = await spool(bot, user=B, sheet=2, block=reason)
-        n, post = kit.query("SELECT test_id, post FROM tests ORDER BY test_id DESC LIMIT 1")[0]
+        n, post = kit.query("SELECT test_id, message_id FROM tests LEFT JOIN posts ON about_id=test_id AND about_kind='test' ORDER BY test_id DESC LIMIT 1")[0]
         assert post is None and str(failed.id) in log.seen[-1]
         if reason == "embed":
             assert failed.attempts == [False, True, True]
-            assert reply(failed)["body"] == f"Saved roll #{n}."
+            assert f"/rolls number:{n}" in reply(failed)["body"]
             for failure in ("embed", "denied"):
                 lookup = await history(bot, n, user=B, block=failure)
                 assert lookup["body"] == "I couldn’t read this roll." and "embed" not in lookup
@@ -665,7 +669,11 @@ async def delivery(bot, log):
         faults[fault] = True
         unreadable = await click(bot, old, user=B)
         assert reply(unreadable)["body"] == "I couldn’t read this roll."
-        assert unreadable.attempts == [True] and not unreadable.followup.calls
+        if fault == "waiting":      # the noted message could not be redrawn
+            text, options = unreadable.followup.calls[0]
+            assert options["ephemeral"] and f"/rolls number:{old_id}" in text[0] and "Saved" not in text[0]
+        else:                       # no edit requested
+            assert not unreadable.followup.calls
         assert log.seen and all("Unhandled Discord error" not in line for line in log.seen)
         faults.clear()
         log.seen.clear()
@@ -678,9 +686,12 @@ async def delivery(bot, log):
     new_id = roll_posts.decode(key(second.data, "Lift"))[0].about.id
     assert second.data["content"] == "Weather: rain"
     assert new_id != old_id and f"TWINE #{new_id}" in body(second.data)
-    assert kit.query(f"SELECT post FROM tests WHERE replaces={old_id}") == [(str(second.id),)]
+    assert kit.query(f"SELECT message_id FROM tests LEFT JOIN posts ON about_id=test_id AND about_kind='test' WHERE replaces={old_id}") == [(str(second.id),)]
     assert not names(first.data) and first.data["content"] == f"Weather: rain\nReplaced by roll #{new_id}."
-    updated = await click(bot, key(second.data, "Lift"), user=B)
+    from engine.discord import delivery as deliveries
+    updated = await click(bot, key(second.data, "Lift"), user=B, block="embed")
+    assert deliveries.record(updated).status is deliveries.Status.PARTIAL
+    assert "private reply" in reply(updated)["body"]
     assert not updated.sent and "v2" in body(second.data)
     stale = reply(await click(bot, old, user=B))
     assert "out of date" in stale["body"] and f"TWINE #{new_id} v2" in body(stale)
@@ -856,13 +867,14 @@ async def pages(bot):
         number = int(kit.query("SELECT max(test_id) FROM tests")[0][0])
         assert len(post.data["view"].children) == 24 and names(post.data)[-2:] == ["Tag 22", "Next"]
         # A turn waits for the channel's redraws: its read and its edit can't land between another's.
-        async with roll_posts.Posts(interaction(bot), rolls.press)._lock():
+        async with roll_posts.Posts(interaction(bot), rolls.press)._lock(post.id):
             waiting = asyncio.ensure_future(click(bot, key(post.data, "Next"), message=post.id))
             await asyncio.sleep(0.05)
             assert not waiting.done()
         turned = await waiting
-        kind, _, data = turned.response.calls[0]
-        assert kind == "edit_message" and names(data) == [f"Tag {n}" for n in range(23, 30)] + ["Previous"]
+        assert turned.response.calls[0][0] == "defer"
+        data, = turned.edited
+        assert names(data) == [f"Tag {n}" for n in range(23, 30)] + ["Previous"]
         # A redraw (a spend, a refresh) keeps the page the post was turned to.
         await roll_posts.Posts(interaction(bot), rolls.press).redraw(number)
         assert names(post.data)[-1] == "Previous"
@@ -885,7 +897,13 @@ async def pages(bot):
         del faults["content"]
         assert "belongs to another" not in reply(await click(bot, "jr:n:c:999999:1"))["body"]   # no such roll
         bot = await restart(bot)
-        again = await click(bot, key(data, "Previous"))
+        for code, mid, text in ((key(data, "Previous"), post.id + 1, None),
+                                (key(own, "Next"), post.id, None), (key(data, "Previous"), 478, "private")):
+            refused = interaction(bot, user=C)
+            refused.message = SimpleNamespace(id=mid, flags=SimpleNamespace(ephemeral=text is not None))
+            await rolls.press(refused, code)
+            assert refused.response.calls[0][0] == "send_message" and refused.response.calls[0][2]["ephemeral"]
+        again = await click(bot, key(data, "Previous"), message=post.id)
         assert names(again.response.calls[0][2])[:2] == ["Tag 0", "Tag 1"]
     finally:
         faults.clear()
@@ -1226,7 +1244,7 @@ async def failures(bot, log):
     lost = await spool(bot, opposed=0, block="both")
     assert lost.attempts == [False, True, True]
     assert len(draws) == n+1 and refs()[-1] == (None, None, 1)
-    assert len(log.seen) == 1 and str(lost.id) in log.seen[0]
+    assert log.seen and all(str(lost.id) in line for line in log.seen), log.seen
     bot = await restart(bot)
     assert "#11" in (await history(bot))["body"]
     assert "inside 11" in body(await history(bot, 11))
@@ -1240,7 +1258,7 @@ async def failures(bot, log):
             done = await spool(bot)
             faults.clear()
             saved = reply(done)
-            assert saved["body"].startswith("Saved roll #") and "try again" not in saved["body"]
+            assert "/rolls number:" in saved["body"] and "try again" not in saved["body"]
             assert str(done.id) in log.seen[-1] and len(kit.query(f"SELECT * FROM receipts WHERE request='{done.id}'")) == 1
     log.seen.clear()
     assert "haven’t" in (await history(bot, user=C))["body"]

@@ -90,32 +90,86 @@ def _snapshot(tx):
 def contest(tx: Reader, number: int, now: int) -> Contest | None:
     row = tx.execute("""
         SELECT contest_id, version, state, first_test_id, second_test_id, starter, channel,
-               may, until, first_post, second_post FROM contests WHERE contest_id=?
+               may, until FROM contests WHERE contest_id=?
     """, (number,)).fetchone()
     if row is None:
         return None
-    item = Contest(*row)
+    item = Contest(*row, post_id(tx, row[3], row[6]), post_id(tx, row[4], row[6]) if row[4] else None)
     if item.state == "open" and not in_time(now, item.until):
         return replace(item, state="expired")
     return item
 
 
-def note_post(path: PathLike, number: int | None, test: int, channel: str, post: str) -> bool:
-    """Record a successful channel send for the given side in its own transaction."""
+def recent(tx: Reader, user: object, channel: object, *, per_channel: bool) -> list[int]:
+    """The viewer's own ten latest rolls in the scope the game offers."""
+    rows = tx.execute("""SELECT test_id FROM tests WHERE roller=? AND (? OR channel=?)
+                         ORDER BY test_id DESC LIMIT 10""", (str(user), not per_channel, str(channel)))
+    return [number for number, in rows]
+
+
+def _address(tx, test, channel, part):
+    return tx.execute("""
+        SELECT coalesce(p.message_id, CASE WHEN ?=0 THEN
+               CASE WHEN t.contest_id IS NULL THEN t.post WHEN c.first_test_id=t.test_id THEN c.first_post
+                    WHEN c.second_test_id=t.test_id THEN c.second_post END END), p.context
+        FROM tests t LEFT JOIN contests c ON c.contest_id=t.contest_id AND c.channel=t.channel
+        LEFT JOIN posts p ON p.about_kind=CASE WHEN t.contest_id IS NULL THEN 'test' ELSE 'contest' END
+          AND p.about_id=coalesce(t.contest_id,t.test_id)
+          AND p.side=CASE WHEN t.contest_id IS NULL THEN 0 WHEN c.first_test_id=t.test_id THEN 1
+                          WHEN c.second_test_id=t.test_id THEN 2 END
+          AND p.destination=t.channel AND p.private=0 AND p.part=?
+        WHERE t.test_id=? AND t.visibility='public' AND t.channel=?
+    """, (part, part, test, channel)).fetchone()
+
+
+def post_id(tx: Reader, test: int, channel: str, part: int = 0) -> str | None:
+    """The public message for this test in its own channel, including either side of a contest."""
+    row = _address(tx, test, channel, part)
+    return row[0] if row else None
+
+
+def post_context(tx, test, channel):
+    """Game-supplied attribution on this public card, independent of the current viewer."""
+    row = _address(tx, test, channel, 0)
+    return json.loads(row[1]) if row and row[1] else {}
+
+
+def note_post(path: PathLike, number: int | None, test: int, channel: str, post: str, *,
+              part=0, context=None, replaces=None) -> bool:
+    """Record a successful public send after commit. Private copies are never targets."""
     with get_conn(path) as conn:
         if isinstance(conn, Shared):
             raise RuntimeError("Post references belong after commit")
         with one_tx(conn) as tx:
-            if number is None:
-                return tx.execute("UPDATE tests SET post=? WHERE test_id=? AND channel=? AND contest_id IS NULL",
-                                  (post, test, channel)).rowcount == 1
+            if replaces is not None:
+                if not tx.execute("SELECT 1 FROM tests WHERE test_id=? AND replaces=? AND contest_id IS NULL",
+                                  (test, replaces)).fetchone():
+                    return False
+                context = post_context(tx, replaces, channel) or context
             changed = tx.execute("""
-                UPDATE contests SET
-                    first_post=CASE WHEN first_test_id=? THEN ? ELSE first_post END,
-                    second_post=CASE WHEN second_test_id=? THEN ? ELSE second_post END
-                WHERE contest_id=? AND channel=? AND ? IN (first_test_id, second_test_id)
-            """, (test, post, test, post, number, channel, test))
-            return changed.rowcount == 1
+                INSERT INTO posts(about_kind, about_id, side, destination, part, message_id, private, context)
+                SELECT CASE WHEN t.contest_id IS NULL THEN 'test' ELSE 'contest' END,
+                       coalesce(t.contest_id,t.test_id),
+                       CASE WHEN t.contest_id IS NULL THEN 0 WHEN t.test_id=c.first_test_id THEN 1 ELSE 2 END,
+                       t.channel, ?, ?, 0, ?
+                FROM tests t LEFT JOIN contests c ON c.contest_id=t.contest_id
+                WHERE t.test_id=? AND t.channel=? AND t.visibility='public' AND t.contest_id IS ?
+                  AND (t.contest_id IS NULL OR (c.channel=t.channel AND t.test_id IN (c.first_test_id,c.second_test_id)))
+                ON CONFLICT DO UPDATE SET message_id=excluded.message_id, context=excluded.context
+            """, (part, post, json.dumps(context) if context else None, test, channel, number))
+            if changed.rowcount != 1:
+                return False
+            if replaces is not None:
+                tx.execute("""DELETE FROM posts WHERE about_kind='test' AND about_id=? AND destination=?
+                              AND message_id=? AND part=0 AND private=0""", (replaces, channel, post))
+            if part == 0:
+                if number is None:
+                    tx.execute("UPDATE tests SET post=? WHERE test_id=? AND permanent=0", (post, test))
+                else:
+                    tx.execute("""UPDATE contests SET first_post=CASE WHEN first_test_id=? THEN ? ELSE first_post END,
+                                  second_post=CASE WHEN second_test_id=? THEN ? ELSE second_post END
+                                  WHERE contest_id=?""", (test, post, test, post, number))
+            return True
 
 
 def _test(tx, number, *, imported=False):

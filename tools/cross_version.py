@@ -38,6 +38,12 @@ def main():
             subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), "--worker", mode, tmp],
                            cwd=tree, check=True)
         results = json.loads((folder / "results.json").read_text(encoding="utf8"))
+        if all((tree / "tests/im_screens.py").is_file() for tree in (args.old, args.new)):
+            fixture = Path(__file__).resolve().parents[1] / "tests/im_screens.py"
+            for mode, tree in (("make", args.old), ("press", args.new)):
+                subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(fixture), "mixed",
+                                str(tree.resolve()), str(folder), mode], check=True)
+            results["IM public offer edit"] = {"failures": []}
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf8")

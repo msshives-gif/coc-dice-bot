@@ -95,9 +95,34 @@ def readonly(uri, r):
         db.close()
 
 
+POST_COLUMNS = "about_kind about_id side destination part message_id private context"
+
+
+def addresses(db):
+    """One public first part per current roll side, in the channel where that test was made."""
+    found = {}
+    for kind, number, side, channel, part, message, private, context in db.execute("SELECT * FROM posts"):
+        if kind == "test" and side == 0:
+            test = number
+        elif kind == "contest" and side in (1, 2):
+            row = db.execute("SELECT first_test_id,second_test_id FROM contests "
+                             "WHERE contest_id=? AND channel=?", (number, channel)).fetchone()
+            test = row[side - 1] if row else None
+        else:
+            raise ValueError("unknown post target")
+        if private or part or test in found or not db.execute(
+                "SELECT 1 FROM tests WHERE test_id=? AND contest_id IS ? AND channel=? AND visibility='public'",
+                (test, number if side else None, channel)).fetchone():
+            raise ValueError(f"invalid post for {kind} {number}, side {side}")
+        found[test] = message
+    return found
+
+
 def schema(db, declared):
     """Every table classified, every column named in order; anything else stops the reader."""
     names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not t.startswith("sqlite_")}
+    if "posts" in names:
+        declared = declared | {"posts": (None, POST_COLUMNS)}
     if names != declared.keys():
         raise ValueError(f"unclassified or missing tables {sorted(names ^ declared.keys())}")
     result = {}
@@ -241,13 +266,29 @@ class Reader:
             self.version = version
         changes = {}
         dirty = set()
+        posts = addresses(self.db) if "posts" in self.layout else None
         for table, (group, columns, pk) in self.layout.items():
+            if table == "posts":
+                continue  # mapped back onto each test and contest below
             order = ", ".join(f'"{columns[j]}"' for j in pk) or "rowid"   # some tables have no rowid
             cursor = self.db.execute(f'SELECT * FROM main."{table}" ORDER BY {order}')
             cursor.row_factory = None
             if len(cursor.description) != len(columns):
                 raise ValueError(f"{table} has {len(cursor.description)} columns, classified {len(columns)}")
             data = cursor.fetchall()
+            if posts is not None and table in ("tests", "contests"):
+                # Keep the original fact paths and the message handle checks. No dual writes.
+                pairs = (("post", "test_id"),) if table == "tests" else (
+                    ("first_post", "first_test_id"), ("second_post", "second_test_id"))
+                for i, row in enumerate(data):
+                    values = list(row)
+                    for name, target in pairs:
+                        expected = posts.get(row[columns.index(target)])
+                        if table == "tests" and row[columns.index("contest_id")] is not None:
+                            expected = None
+                        if row[columns.index(name)] != expected:
+                            raise ValueError("legacy address disagrees with public delivery")
+                    data[i] = tuple(values)
             if group is None:
                 previous = self.rows.get(table)
                 if previous is not None and previous != data:

@@ -142,7 +142,4 @@ class PlayFollowupView(Question, OwnedView):
 
 async def post_followup(interaction: discord.Interaction, text: str, view=None) -> None:
     """A public line after a button's own answer (its view held, so its buttons go when it times out)."""
-    try:
-        await announcer.post(interaction, text, view)
-    except discord.HTTPException:
-        log.warning("Could not post a state line")
+    await announcer.post(interaction, text, view)

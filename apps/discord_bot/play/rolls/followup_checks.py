@@ -6,7 +6,7 @@ from typing import Optional
 import discord
 
 from engine.discord import announcer, replies
-from engine.discord.post_views import hold
+from apps.discord_bot.play.rolls.roll_actions import sent_roll
 
 from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError
@@ -46,6 +46,12 @@ async def post_check_roll(interaction: discord.Interaction, db_path: str, subjec
 
 async def post_stored_check(interaction, db_path, roll, lang, bare_line=None, *, near_death=False):
     """Draw the stored roll after its judgement commits."""
+    await replies.committed(interaction, _stored(interaction, db_path, roll, lang, bare_line, near_death),
+                            number=roll.id, path=db_path)
+    return roll
+
+
+async def _stored(interaction, db_path, roll, lang, bare_line, near_death):
     from apps.discord_bot.play.rolls.check_post import roll_embed
     from apps.discord_bot.play.rolls.roll_views import roll_view
     if near_death and outcome(roll).passed:
@@ -55,7 +61,7 @@ async def post_stored_check(interaction, db_path, roll, lang, bare_line=None, *,
                                       buttons=False)}
         if roll.private:
             kwargs["ephemeral"] = True
-        await interaction.response.send_message(**kwargs)
+        await sent_roll(interaction, db_path, roll, None, await interaction.response.send_message(**kwargs))
         return roll
     kwargs = {"embed": roll_embed(db_path, roll, interaction.user.display_name, lang)}
     view = roll_view(db_path, roll, interaction.user.display_name, lang)
@@ -65,7 +71,7 @@ async def post_stored_check(interaction, db_path, roll, lang, bare_line=None, *,
         kwargs["view"] = view
     if roll.private:
         kwargs["ephemeral"] = True
-    hold(view, await interaction.response.send_message(**kwargs))
+    await sent_roll(interaction, db_path, roll, view, await interaction.response.send_message(**kwargs))
     return roll
 
 
@@ -122,28 +128,37 @@ async def keeper_roll_for_player(interaction: discord.Interaction, db_path: str,
             await replies.reply_error(interaction, e, db_path)
         return None
     roll = out.roll
-    view = roll_view(db_path, roll, interaction.user.display_name, lang)
+    async def show():
+        view = roll_view(db_path, roll, interaction.user.display_name, lang)
+        context = dict(name=interaction.user.display_name, keeper=str(interaction.user.id),
+                       family=line_code or ("party" if args is not None else "con"))
+        line = delegation(roll, view, lang, context)
+        embed = roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[line])
+        kwargs = {"embed": embed, "allowed_mentions": discord.AllowedMentions.none()}
+        if view is not None:
+            kwargs["view"] = view
+        changes = announcer.Receipt()
+        changes.attach(embed)
+        await sent_roll(interaction, db_path, roll, view, await interaction.response.send_message(**kwargs), context=context)
+        changes.claim()
+        if args is not None:            # a list weapon not on the player's sheet: asked of the Keeper
+            from apps.discord_bot.play.combat.weapon_pick_views import offer_add_for
+            await offer_add_for(db_path, interaction, roll, lang, player=roll.user_id, campaign_id=int(campaign_id))
+    await replies.committed(interaction, show(), number=roll.id, path=db_path, stage="player")
+    return roll
+
+
+def delegation(roll, view, lang, context):
     # every line names only the Luck and Push buttons this post carries (the party
     # prompt's, the CON buttons', and the line of the caller's own for the INT roll)
     kids = list(getattr(view, "children", None) or [])
     luck = getattr(view, "luck_button", None) in kids if kids else False
     push = getattr(view, "push_button", None) in kids if kids else False
-    family = _KEEPER_LINES.get(line_code or ("party" if args is not None else "con"))
+    line_code = context["family"]
+    family = _KEEPER_LINES.get(line_code)
     code = family[(luck, push)] if family is not None else line_code
-    line = render(code, lang, name=roll.investigator_name or "?", keeper=mention(interaction.user.id),
-                  player=mention(r[0]))
-    embed = roll_embed(db_path, roll, interaction.user.display_name, lang, extra_lines=[line])
-    kwargs = {"embed": embed, "allowed_mentions": discord.AllowedMentions.none()}
-    if view is not None:
-        kwargs["view"] = view
-    changes = announcer.Receipt()
-    changes.attach(embed)
-    hold(view, await interaction.response.send_message(**kwargs))
-    changes.claim()
-    if args is not None:            # a list weapon not on the player's sheet: asked of the Keeper
-        from apps.discord_bot.play.combat.weapon_pick_views import offer_add_for
-        await offer_add_for(db_path, interaction, roll, lang, player=r[0], campaign_id=int(campaign_id))
-    return roll
+    return render(code, lang, name=roll.investigator_name or "?", keeper=mention(context["keeper"]),
+                  player=mention(roll.user_id))
 
 
 async def con_roll_for(view, interaction: discord.Interaction, campaign_id: Optional[int],

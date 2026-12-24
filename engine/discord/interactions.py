@@ -71,14 +71,16 @@ def _channel_lines(it, outcome, viewer, lang):
 
 async def _publish(it, outcome, viewer, lang, *, confirmed, body=None):
     body = body or _lines(it, outcome, viewer, "channel", lang)
+    before = delivery.record(it).sent
     send = partial(send_public, it, from_private=confirmed)
     try:
         sent = await replies.send_parts(send, send, body, None, allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
             raise RuntimeError("No public response")
         return
-    except (discord.HTTPException, PermissionError):
-        pass
+    except (discord.HTTPException, OSError):
+        if delivery.record(it).sent != before:
+            raise  # don't send an entire second copy after an earlier part succeeded
     notice = (render("action_private", lang, id=outcome.tests[0]) if outcome.tests
               else render("post_private", lang))
     private = _lines(it, outcome, viewer, "private", lang)
@@ -87,6 +89,7 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None):
                                  log_failure=False)
     if sent is None:
         raise RuntimeError("Private delivery failed")
+    return delivery.Status.SAVED
 
 
 async def _answer(it, body, view=None, *, replace_prompt=False, log_failure=True, tries=1, **fields):
@@ -148,26 +151,30 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
     With announce, the table sees what the game tells the channel about the change, whoever pressed what:
     the post goes out first, and the presser still gets the private answer with the screen.
     """
-    lang = "en"
-    try:
+    if result.status not in ("done", "replayed"):
+        delivery.record(it).status = delivery.Status.REFUSED
+        await replies.private(it, reason(result.why, replies.presser_language(None, it)))
+        return delivery.Status.REFUSED
+
+    async def send():
         path = it.client.db_path
         lang = replies.language(path, it)
         viewer = _viewer(path, str(it.user.id), result.made.character or character)
         if public and result.status == "done":
             if confirm:
                 await _dismiss(it, _saved(result, lang))
-            await _publish(it, result, viewer, lang, confirmed=bool(confirm))
-            return
+            return await _publish(it, result, viewer, lang, confirmed=bool(confirm))
         posted = False
+        status = delivery.Status.DELIVERED
         channel = _channel_lines(it, result, viewer, lang) if announce and result.status == "done" else ""
         if channel and confirm and redraw:
             return await _confirmed(it, result, viewer, lang, redraw, channel)
         if channel:
             if confirm:
                 await _dismiss(it, _saved(result, lang))
-            await _publish(it, result, viewer, lang, confirmed=bool(confirm), body=channel)
+            status = await _publish(it, result, viewer, lang, confirmed=bool(confirm), body=channel)
             if redraw is None:
-                return  # a command: the post is its answer
+                return status  # a command: the post is its answer
             posted = True
         text = _lines(it, result, viewer, "private", lang)
         screen, view = redraw(it, result) if redraw else ("", None)
@@ -179,19 +186,17 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
         if posted and not here:
             if await replies.private(it, body, view, log_failure=False) is None:
                 raise RuntimeError("No private response")
-            return
+            return status
         if confirm:
-            return await confirmation.deliver(it, body, view, late=result.status == "replayed")
+            if await confirmation.deliver(it, body, view, late=result.status == "replayed") is None:
+                raise RuntimeError("Private confirmation failed")
+            return status
         if await _answer(it, body, view, replace_prompt=here, log_failure=False) is None:
             raise RuntimeError("No private response")
-    except Exception:
-        log.exception("Display failed for committed request %s", it.id)
-        try:
-            await replies.private(it, _saved(result, lang), log_failure=False,
-                                  allowed_mentions=discord.AllowedMentions.none())
-        except Exception:
-            # The original failure is already logged. The receipt remains available.
-            pass
+        return status
+
+    return await replies.committed(it, send(), number=result.tests[0] if result.tests else None,
+                                   stage="send" if public or announce else "private")
 
 
 async def _confirmed(it, result, viewer, lang, redraw, channel):
@@ -206,10 +211,10 @@ async def _confirmed(it, result, viewer, lang, redraw, channel):
         shown = await confirmation.deliver(it, body, view) is not None
     except Exception:
         log.exception("Private answer failed for committed request %s", it.id)
-    await _publish(it, result, viewer, lang, confirmed=True, body=channel)
+    status = await _publish(it, result, viewer, lang, confirmed=True, body=channel)
     if not shown:
-        await replies.private(it, _saved(result, lang), log_failure=False,
-                              allowed_mentions=discord.AllowedMentions.none())
+        raise RuntimeError("Private confirmation failed")
+    return status
 
 
 async def perform(it: discord.Interaction, action: Action, write: Writer, *, expect: Expect = Expect(),
@@ -253,6 +258,7 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
                          public=public, redraw=redraw, announce=announce, ask=ask)
         await ask_confirmation(it, result, lang, resume, ask=ask, confirm=confirm)
     else:  # "refused", the runner's only other status
+        delivery.record(it).status = delivery.Status.REFUSED
         if confirm and confirmation.already_dismissed(it, confirm, result):
             await confirmation.report_end(it, confirm, fallback=result)
             return result

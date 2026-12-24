@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from typing import Optional
+from weakref import WeakValueDictionary
 
 import discord
 
@@ -31,7 +32,8 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
         channel = await destination(interaction, post_channels(db_path, campaign_id, here))
         # a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
         if channel is None:
-            await announcer.post(interaction, text, view, signed=True)
+            status = await announcer.post(interaction, text, view, signed=True)
+            return status is delivery.Status.DELIVERED
         else:
             await replies.send_parts(channel.send, channel.send, text, view)
             delivery.shown(interaction)   # the public line is what the press shows
@@ -96,13 +98,31 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
     return False
 
 
+_held = WeakValueDictionary()
+
+
+def current_view(view, message):
+    """A timeout from a superseded view cannot retire the new controls."""
+    # A recovered host can have a freshly reconstructed view that was never
+    # held. Only a view actually displaced on this message is stale.
+    held = getattr(view, "message", None)
+    return (not getattr(view, "_superseded", False)
+            and getattr(held, "id", None) in (None, getattr(message, "id", None)))
+
+
 def hold(view, sent) -> None:
     """Keep the posted message on its view (``view.message``), so the buttons can be removed when the view times out.
     ``sent``: what sending returned (a message, or an interaction callback holding one); a private message is not
     held (it cannot be edited once its interaction has expired)."""
     msg = getattr(sent, "resource", sent)
-    if view is None or msg is None or not hasattr(msg, "edit") or not hasattr(msg, "id"):
+    if msg is None or not hasattr(msg, "edit") or not hasattr(msg, "id"):
         return
+    prior = _held.pop(msg.id, None)
+    if prior is not None and prior is not view:
+        prior._superseded = True
+    if view is None:
+        return
+    _held[msg.id] = view
     channel = getattr(msg, "channel", None)
     if isinstance(view, announcer.View) and getattr(channel, "id", None) is not None:
         if str(channel.id) != str(view.post_channel_id):
@@ -129,7 +149,13 @@ async def drop_buttons(view) -> None:
     message = getattr(view, "message", None)
     if message is None:
         return
-    if keeps_controls(view.children):
+    async with delivery.edit_lock(None, None, getattr(message, "id", None)):
+        await drop_current(view, message)
+
+
+async def drop_current(view, message, *, interaction=None):
+    """Caller holds the target lock."""
+    if not current_view(view, message) or keeps_controls(view.children):
         return
     if GAME.commands.has_open_question and resolve(GAME.commands.has_open_question)(view):
         return
@@ -143,7 +169,12 @@ async def drop_buttons(view) -> None:
                 keep.add_item(button)
     try:
         await message.edit(view=keep)
-    except discord.HTTPException:
+        hold(keep, message)
+        if interaction is not None:
+            delivery.shown(interaction)
+    except (discord.HTTPException, OSError):
+        if interaction is not None:
+            raise
         log.warning("Could not remove expired next-step buttons")
 
 
@@ -191,6 +222,11 @@ class JoinedView(announcer.View):
 
     async def expire(self, part) -> None:
         """One part's time is up: its buttons leave the post, the others' stay (none left: the post has none)."""
+        async with delivery.edit_lock(None, None, getattr(self.message, "id", None)):
+            if current_view(self, self.message):
+                await self._expire(part)
+
+    async def _expire(self, part):
         if self.is_finished():
             return
         mine = [i for i in self.children if self._part_of.get(id(i)) is part]

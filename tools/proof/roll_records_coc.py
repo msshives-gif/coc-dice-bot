@@ -31,11 +31,15 @@ def decode(db):
         versions[n, k] = v
 
     matches = {}
+    stored = {}
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='posts'").fetchone():
+        stored = {(n, side): mid for n, side, mid in db.execute(
+            "SELECT about_id,side,message_id FROM posts WHERE about_kind='contest' AND private=0 AND part=0")}
     for c in db.execute("SELECT * FROM contests"):
         n, k, state, first, second, starter, channel, may, until, a, b, origin = c
         _check(n == first and k == 1 + (second is not None) and may == "others"
                and state == ("open" if second is None else "answered")
-               and a is b is None and (until is None if origin == "import" else type(until) is int), tuple(c))
+               and (a, b) == (stored.get((n, 1)), stored.get((n, 2))) and (until is None if origin == "import" else type(until) is int), tuple(c))
         for side in (first, second):
             if side is not None:
                 _check(side not in matches, side)

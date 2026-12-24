@@ -65,6 +65,16 @@ async def replay(g, steps, check):
             # Every press, submission and dead-control attempt answers (plan 2.8). No intention excuses this.
             check.check({"answered": True}, {"answered": False}, row)
         check.check(result(row), actual[0])
+        # An edit instead of a new public post can move the same controls and shift later handles.
+        # Compare every output first. Only the next input's address follows the unchanged controls.
+        for old, new in zip(row["messages"], actual[0]["messages"]):
+            if ("edition" in old and "edition" in new and old.get("controls")
+                    and all(old.get(k) == new.get(k) for k in ("controls", "channel", "to", "private"))
+                    and (g.input_addresses or (old["kind"] == "followup" and new["kind"] == "edit"
+                                                and not old["private"])
+                         or (old["kind"] == "edit_message" and new["kind"] == "send_message"
+                             and old["private"]))):
+                g.input_addresses[old["post"], old["edition"]] = new["post"], new["edition"]
         try:
             g.audit.check(actual[0])
         except (KeyError, ValueError) as exc:

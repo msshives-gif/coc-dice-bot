@@ -1488,6 +1488,7 @@ CATALOG: Dict[str, tuple] = {
         "此操作会更改你的调查员的角色卡。"),
     "pp_campaign_tag": ("(in **{campaign}**)",
         "（在 **{campaign}** 中）"),
+    "pp_posting_recovery": ("Saved. Posting the recovery roll…", "已保存。正在发布恢复检定…"),
     "pp_posted": ("✅ Done — the result is posted in the channel.",
         "✅ 已完成——结果已发布在频道中。"),
     "pp_replayed": ("This was already done; nothing changed a second time.",

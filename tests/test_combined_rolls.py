@@ -33,6 +33,64 @@ class CombinedRollTests(rs.KeeperAdjustBase):
         self.arun(self.bot.tree.get_command("check").callback(i, first, 0, None, True, **kw))
         return i.response.calls[0][2]
 
+    def test_tick_acknowledges_before_waiting_for_a_slow_edit(self):
+        import asyncio
+        from engine.discord import delivery
+        view = self.roll(BOB, LAMP_CH, 20, also="Psychology")["view"]
+        post = FakeMessage()
+        post.id = 806
+        tick = play.it(BOB, LAMP_CH, message=post)
+        tick.edit_original_response = post.edit
+
+        async def race():
+            async with delivery.edit_lock(self.db, LAMP_CH, post.id):
+                press = asyncio.create_task(view.tick_button.callback(tick))
+                await asyncio.sleep(0)
+                self.assertFalse(press.done())
+                self.assertEqual([kind for kind, _, _ in tick.response.calls], ["defer"])
+                self.assertFalse(post.edits)
+            await press
+
+        self.arun(race())
+        self.assertIsNone(getattr(post.edits[-1]["view"], "tick_button", None))
+        self.assertEqual(len(self.q("SELECT skill_key FROM investigator_ticks")), 2)
+
+    def test_slow_tick_cannot_overwrite_luck(self):
+        import asyncio
+        from engine.discord.post_views import hold
+        view = self.roll(BOB, LAMP_CH, 20, also="Psychology")["view"]
+        post = FakeMessage()
+        post.id = 805
+        hold(view, post)
+
+        async def race():
+            started, release = asyncio.Event(), asyncio.Event()
+            tick = play.it(BOB, LAMP_CH, message=post)
+            actual = tick.response.edit_message
+
+            async def slow(**kw):
+                started.set()
+                await release.wait()
+                await post.edit(**kw)
+                return await actual(**kw)
+
+            tick.response.edit_message = slow
+            first = asyncio.create_task(view.tick_button.callback(tick))
+            await started.wait()
+            opened = play.it(BOB, LAMP_CH, message=post)
+            await view.luck_button.callback(opened)
+            menu = opened.response.calls[0][2]["view"]
+            second = asyncio.create_task(menu.option_buttons[0].callback(play.it(BOB, LAMP_CH)))
+            await asyncio.sleep(0)
+            release.set()
+            await asyncio.gather(first, second)
+            await view.on_timeout()
+
+        self.arun(asyncio.wait_for(race(), 5))
+        self.assertIn("15", post.edits[-1]["embed"].description)
+        self.assertIn("Luck spent", post.edits[-1]["embed"].description)
+        self.assertEqual(self.q("SELECT skill_key FROM investigator_ticks"), [])
+
     def test_recent_and_numbered_rolls_keep_the_roller_after_deletion(self):
         import re
         from cocbot.campaigns.checks import plan_check

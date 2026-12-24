@@ -323,10 +323,7 @@ class SanityButtons:
         res = box["res"]
         await _close_int_posts(self.db_path, news.event_id, interaction, self)
         text, view = int_text(self.db_path, news, res, self.lang)
-        try:
-            await announcer.post(interaction, text, view)
-        except discord.HTTPException:
-            log.warning("Could not post the INT roll's reading")
+        await announcer.post(interaction, text, view)
 
     # --- The Mythos caused it -------------------------------------------------------------------------------------
     async def _mythos(self, interaction: discord.Interaction, b: discord.ui.Button) -> None:

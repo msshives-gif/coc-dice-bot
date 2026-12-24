@@ -304,6 +304,30 @@ class TalentRollTests(_Helpers):
 
 
     # --- applied after the roll -------------------------------------------------------------------------------
+    def test_luck_follows_the_extra_die_to_the_original_card(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from tests.test_roll_discord import FakeMessage
+        self.give("power_lifter")
+        self.set_res(luck=50)
+        made = play.it(ALICE, play.LOUNGE)
+        post = FakeMessage()
+        post.id = 812
+        made.original_response = AsyncMock(return_value=post)
+        play.feed(9, 9)
+        self.arun(self.bot.tree.get_command("check").callback(made, "STR", 0, None))
+        play.feed(7)
+        self.arun(self.kw(made)["view"].apply_buttons[0].callback(play.it(ALICE, play.LOUNGE, message=post)))
+        detail = play.it(ALICE, play.LOUNGE)
+        self.arun(self.bot.tree.get_command("rolls").callback(detail, 2))
+        opened = play.it(ALICE, play.LOUNGE)
+        self.arun(self.kw(detail)["view"].luck_button.callback(opened))
+        buy = play.it(ALICE, play.LOUNGE)
+        buy.channel = SimpleNamespace(id=play.LOUNGE, get_partial_message={812: post}.__getitem__)
+        self.arun(self.kw(opened)["view"].option_buttons[0].callback(buy))
+        self.assertFalse(buy.followup.calls)
+        self.assertIn("79 → **60**", post.edits[-1]["embed"].description)
+
     def test_bonus_die_after_the_roll_writes_a_new_roll_and_the_message_follows_it(self):
         self.give("power_lifter")
         i = self.roll("STR", (9, 9))                                           # 99 against STR 60: fails

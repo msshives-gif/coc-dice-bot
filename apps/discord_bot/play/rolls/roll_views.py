@@ -11,14 +11,14 @@ from __future__ import annotations
 import dataclasses
 import logging
 from typing import Optional, Sequence, Tuple
-from weakref import WeakValueDictionary
 from dataclasses import asdict
 
 import discord
 from engine.table.test_sets import run_set
 
 from engine.discord.post_views import drop_buttons, hold
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies, roll_posts
+from apps.discord_bot.play.rolls.roll_actions import current_card, sent_roll
 from apps.discord_bot.posts.questions import Decision, QuestionView, QuestionModal
 from apps.discord_bot.play.post_gate import gate
 from apps.discord_bot.play.rolls.check_post import luck_and_talent_display, campaign_name, roll_embed
@@ -55,18 +55,12 @@ from cocbot.campaigns.standing import roll_campaign
 log = logging.getLogger(__name__)
 
 
-# Discord owns a live view. After restart there may be no editable original,
-# even though the roll itself is public.
-public_rolls = WeakValueDictionary()
-
-
-def public_post(db_path, roll, message=None):
+def public_post(roll, message):
     if roll.private:
         return None
     if message is not None and not getattr(getattr(message, "flags", None), "ephemeral", False):
         return message
-    live = public_rolls.get((db_path, roll.id))
-    return live.message if live else None
+    return None
 
 
 def roll_view(db_path: str, roll: Roll, display_name: str, lang: str, *, recovery=False) -> Optional["RollActionsView"]:
@@ -300,10 +294,6 @@ class RollActionsView(QuestionView):
         about = (roll_campaign(roll), roll.investigator_id)
         gate(self, db_path, lambda: about)
 
-    def on_held(self) -> None:
-        if not self.private:
-            public_rolls[self.db_path, self.roll_id] = self
-
     async def on_timeout(self) -> None:
         await drop_buttons(self)
 
@@ -364,7 +354,7 @@ class RollActionsView(QuestionView):
             await replies.private(interaction, f"⚠️ {localize(why, lang)}")
             return
         source = None if getattr(self, "recovery", False) else getattr(interaction, "message", None)
-        await interaction.response.send_modal(PushModal(self, lang, public_post(self.db_path, roll, source)))
+        await interaction.response.send_modal(PushModal(self, lang, public_post(roll, source)))
 
     async def _sanity(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.play.sanity.sanity_loss_views import press_loss
@@ -388,29 +378,36 @@ class RollActionsView(QuestionView):
                     return out, settle_change(tx, interaction, self.db_path, out.roll, judged.TALENT, lang, reduce)
 
             async def post(interaction, written, note):
+                await replies.committed(interaction, show(interaction, written, note),
+                                        number=written[0].roll.id, path=self.db_path)
+
+            async def show(interaction, written, note):
                 out, (undone, int_now, rec, psy, _) = written
                 new = out.roll
-                embed = roll_embed(self.db_path, new, self.display_name, self.lang, self.extra_lines)
-                view = roll_view(self.db_path, new, self.display_name, self.lang)
-                # Preserve the description of a push through a replacement.
-                message = getattr(interaction, "message", None)
-                content = (getattr(message, "content", None) or None) if new.attempt == "pushed" else None
-                if out.tick_withdrawn:
-                    from apps.discord_bot.play.rolls.improvement_views import withdrawn_line
-                    content = "\n".join(x for x in (content, withdrawn_line(self.db_path, out.tick_withdrawn, self.lang))
-                                        if x)
-                if note:
-                    content = "\n".join(filter(None, (content, note)))
-                changes = announcer.Receipt(message=message, fields={"weapon_ammo", "weapon_loaded_one", "tick"})
-                if not new.private:
-                    changes.attach(embed)
-                await interaction.response.edit_message(content=content, embed=embed, view=view,
-                                                        allowed_mentions=discord.AllowedMentions.none())
-                if not new.private:
-                    changes.claim(attack=f"roll:{new.id}")
+                async with delivery.card_edit(interaction, self.db_path, self.post_channel_id) as edit:
+                    embed, view = current_card(self.db_path, new.id, self.display_name, self.lang, self.extra_lines)
+                    # Preserve the description of a push through a replacement.
+                    message = getattr(interaction, "message", None)
+                    content = (getattr(message, "content", None) or None) if new.attempt == "pushed" else None
+                    if out.tick_withdrawn:
+                        from apps.discord_bot.play.rolls.improvement_views import withdrawn_line
+                        content = "\n".join(x for x in (content, withdrawn_line(self.db_path, out.tick_withdrawn, self.lang))
+                                            if x)
+                    if note:
+                        content = "\n".join(filter(None, (content, note)))
+                    changes = announcer.Receipt(message=message, fields={"weapon_ammo", "weapon_loaded_one", "tick"})
+                    if not new.private:
+                        changes.attach(embed)
+                    await edit(content=content, embed=embed, view=view,
+                               allowed_mentions=discord.AllowedMentions.none())
+                    if not new.private:
+                        changes.claim(attack=f"roll:{new.id}")
+                    if new.id != self.roll_id and not getattr(self, "recovery", False) and message is not None:
+                        await sent_roll(interaction, self.db_path, new, view, message, replaces=self.roll_id)
+                    else:
+                        hold(view, message)
+                    self.stop()
                 from apps.discord_bot.play.rolls.judged_undo import post_undone
-                hold(view, message)
-                self.stop()
                 await post_undone(interaction, self.db_path, undone, lang, private=bool(new.private))
                 from apps.discord_bot.play.rolls.psychic_costs import post_psychic_luck
                 from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
@@ -470,7 +467,7 @@ class RollActionsView(QuestionView):
             return
         source = None if getattr(self, "recovery", False) else getattr(interaction, "message", None)
         view = LuckConfirmView(self.db_path, status, self.display_name, lang,
-                               public_message=public_post(self.db_path, status.roll, source),
+                               public_message=public_post(status.roll, source),
                                extra_lines=self.extra_lines)
         prompt = luck_prompt(status, lang, name) + ("\n" + render("cb_luck_before_damage", lang) if damage else "")
         embed = discord.Embed(description=prompt[:4000], color=discord.Color.green())
@@ -514,6 +511,9 @@ class PushModal(QuestionModal):
                 return out, settle_change(tx, interaction, p.db_path, out.roll, judged.PUSH, p.lang, reduce)
 
         async def post(interaction, written, note):
+            await replies.committed(interaction, show(interaction, written, note), number=written[0].roll.id, path=p.db_path)
+
+        async def show(interaction, written, note):
             out, (undone, int_now, rec, psy, _) = written
             new, first = out.roll, out.first
             who = actor_name(new, interaction.user.display_name)
@@ -531,19 +531,25 @@ class PushModal(QuestionModal):
             changes = announcer.Receipt()
             if not new.private:
                 changes.attach(kwargs["embed"])
-            hold(view, await interaction.response.send_message(**kwargs))
+            await sent_roll(interaction, p.db_path, new, view, await interaction.response.send_message(**kwargs))
             if not new.private:
                 changes.claim(attack=f"roll:{new.id}")
-            if self.roll_message is not None and not first.private:
+            if not first.private:
                 p.stop()
-                try:                                    # the first roll's message: no Push, no Luck; says where it went
-                    first_view = roll_view(p.db_path, first, p.display_name, p.lang)
-                    await self.roll_message.edit(content=None,
-                                                 embed=roll_embed(p.db_path, first, p.display_name, p.lang, p.extra_lines),
-                                                 view=first_view)
-                    hold(first_view, self.roll_message)
-                except discord.HTTPException:           # pragma: no cover - message gone
-                    log.warning("Could not update roll %s after it was pushed", first.id)
+                try:
+                    target = self.roll_message
+                    if target is None:
+                        with get_conn(p.db_path) as conn:
+                            target = roll_posts.original(interaction, conn, first.id)
+                    if target is not None:
+                        async with delivery.edit_lock(p.db_path, first.channel_id, getattr(target, "id", None)):
+                            embed, first_view = current_card(p.db_path, first.id, p.display_name, p.lang, p.extra_lines, original=True)
+                            await target.edit(content=None, embed=embed, view=first_view)
+                            delivery.shown(interaction)
+                            hold(first_view, target)
+                except Exception:
+                    log.exception("Could not update roll %s after it was pushed", first.id)
+                    await replies.delivery_problem(interaction, first.id, partial=True, path=p.db_path)
             from apps.discord_bot.play.rolls.judged_undo import post_undone
             from apps.discord_bot.play.rolls.psychic_costs import post_psychic_luck
             from apps.discord_bot.play.wounds.rest_recovery_views import post_recovery_luck
@@ -564,4 +570,4 @@ class PushModal(QuestionModal):
             return
 
 
-__all__ = ["RollActionsView", "roll_view", "PushModal", "public_post", "public_rolls", "settle_change"]
+__all__ = ["RollActionsView", "roll_view", "PushModal", "public_post", "settle_change"]

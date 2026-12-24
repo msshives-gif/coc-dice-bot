@@ -71,7 +71,7 @@ async def press_fumble(parent, interaction: discord.Interaction, lang: str) -> N
     message = getattr(interaction, "message", None)
 
     async def then(_result) -> None:
-        await redraw_roll(parent, message)
+        await redraw_roll(parent, message, interaction)
     with get_conn(parent.db_path) as conn:
         key = fumble_chain_key(conn, roll.id)
     await start_spend(interaction, ctx_for(parent.db_path, interaction, lang), "ignore_fumble",

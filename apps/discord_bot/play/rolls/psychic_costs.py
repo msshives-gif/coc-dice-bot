@@ -20,6 +20,7 @@ from apps.discord_bot.play.rolls.roll_actions import redraw_roll
 from apps.discord_bot.posts.questions import Question, QuestionModal
 
 from apps.discord_bot.posts.panels import Ctx, OwnedView, ctx_for
+from cocbot.rolls.history import cost_line
 from cocbot.rolls.outcome import outcome
 from engine.errors import CharacterError, InvalidState
 from cocbot.rolls.check_run import CheckArgs, run_check
@@ -39,7 +40,7 @@ from cocbot.db import repo_investigators as repo
 from cocbot.pulp.service import PulpService
 from cocbot.ui.wound_text import state_lines, wound_text
 from cocbot.pulp.states import UNCONSCIOUS_CON, held
-from cocbot.campaigns.hits import dead, plan
+from cocbot.campaigns.hits import plan
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.questions import check
 from cocbot.characters.check_target import CheckTargetError
@@ -121,7 +122,7 @@ async def _psychic_pay(parent, interaction: discord.Interaction, lang: str, amou
         await show_pending(parent, interaction, p, lang, bool(roll.private))
     else:
         await _send(interaction, payment_text(p, lang), bool(roll.private))
-    await redraw_roll(parent, parent_message(parent, interaction))
+    await redraw_roll(parent, parent_message(parent, interaction), interaction)
 
 
 async def _already(parent, interaction: discord.Interaction, p, lang: str) -> None:
@@ -218,31 +219,6 @@ def con_text(p, how: str, lang: str, hp_now: Optional[int] = None, hp_max: Optio
     return "\n".join(lines)
 
 
-def cost_line(p, lang: str, *, posted=False) -> str:
-    """One line for the roll's message and its /rolls detail: what the cost took (or that it waits for CON)."""
-    if p.con == CLOSED:
-        return render("fxca_cost_closed", lang, cost=p.cost, name=p.investigator_name)
-    if p.con == PENDING:
-        if p.investigator_id is None:
-            return render("fx18g_unpaid", lang, cost=p.cost)
-        if not p.hp_part:
-            return render("fx18f4_covered", lang, cost=p.cost, mp=p.old, name=p.investigator_name)
-        return render("ps_line_pending", lang, cost=p.cost, mp=p.cost - p.hp_part, name=p.investigator_name)
-    if p.con == PASSED:
-        code = "ps_line_passed_zero" if p.hp_old is not None and p.hp_old <= 0 else "ps_line_passed"
-        return render(code, lang, cost=p.cost, mp=p.spent, old=p.old, new=p.new, hp=p.hp_part,
-                      hp_old=p.hp_old, hp_new=p.hp_new, con=p.con_roll)
-    if p.con:
-        # A later Luck spend or push can replace the failure. Only /rolls reads the live settlement.
-        if posted:
-            return render("sfb_cost_result", lang, cost=p.cost, name=p.investigator_name, con=p.con_roll)
-        return render("ps_line_failed", lang, cost=p.cost, con=p.con_roll, name=p.investigator_name, old=p.old,
-                      new=p.new)
-    if p.owed:
-        return render("np_line_paid_owed", lang, cost=p.cost, spent=p.spent, owed=p.owed, old=p.old, new=p.new)
-    return render("np_line_paid", lang, cost=p.cost, old=p.old, new=p.new)
-
-
 def roll_lines(conn, roll, lang: str) -> List[str]:
     """The roll message's psychic lines: the cost as it stands, or, while it is offered after a failed skill roll,
     that the power did not work and its cost is still owed."""
@@ -254,35 +230,12 @@ def roll_lines(conn, roll, lang: str) -> List[str]:
     return []
 
 
-def detail_line(db_path: str, roll_id: int, lang: str) -> Optional[str]:
-    """/rolls roll:N: a stored cost, or how to pay after the button has expired."""
-    with get_conn(db_path) as conn:
-        p = stored(conn, roll_id)
-        if p is not None:
-            return cost_line(p, lang)
-        question = conn.execute("SELECT user_id, campaign_id, investigator_id FROM questions "
-                                "WHERE roll_id=? AND kind='psychic.pay' AND status='open' ORDER BY channel_id, question_id LIMIT 1",
-                                (roll_id,)).fetchone()
-        if question and not dead(conn, question["campaign_id"], question["investigator_id"]):
-            try:
-                needs_amount(conn, question["user_id"], roll_id)
-            except AlreadyPaid:
-                pass
-            except CharacterError as exc:
-                if getattr(exc.args[0], "code", None) == "np_expired":
-                    return localize(exc.args[0], lang)
-    return None
-
-
 async def _send(interaction: discord.Interaction, text: str, private: bool, view=None) -> None:
     """The post, split at a line when long (replies.send_parts: nothing cut), the buttons on its last part."""
     if private:
         await replies.private(interaction, text, view, track=True, allowed_mentions=discord.AllowedMentions.none())
         return
-    try:
-        await announcer.post(interaction, text, view)
-    except discord.HTTPException:
-        log.warning("Could not post a psychic cost")
+    await announcer.post(interaction, text, view)
 
 
 def _hp_max(db_path: str, p) -> Optional[int]:
@@ -466,7 +419,7 @@ class PsychicConView(Question, OwnedView):
             nxt = _hit_view(db, interaction, lang, s, hit, f"ps:{self.roll_id}")
             await _send(interaction, payment_text(s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra + ("\n" + note if note else ""),
                         bool(roll.private), nxt)
-            await redraw_roll(self.parent, self.roll_message)
+            await redraw_roll(self.parent, self.roll_message, interaction)
 
         try:
             await with_cost(db, interaction, lang, self.roll_id, write, post, question=self)
@@ -524,6 +477,6 @@ async def post_psychic_luck(interaction: discord.Interaction, db: str, s, con_ro
     await _send(interaction, text, bool(getattr(con_roll, "private", False)), nxt)
 
 
-__all__ = ["PsychicAmountModal", "PsychicConView", "con_text", "cost_line", "detail_line", "offer_psychic",
+__all__ = ["PsychicAmountModal", "PsychicConView", "con_text", "cost_line", "offer_psychic",
            "payment_text", "post_psychic_luck", "press_psychic", "psychic_label", "roll_lines", "show_pending",
            "psychic_warnings", "with_cost"]
