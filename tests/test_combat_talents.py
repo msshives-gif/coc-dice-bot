@@ -3,6 +3,7 @@
 Ada (Pulp, 24 HP, Luck 50, Brawl 60 with a kitchen knife) and Erin (Pulp, 24 HP) in Masks; Bob (standard 7e) is not
 in Masks. Expected values are worked out by hand from the dice fed in.
 """
+from tests.fakes import press_offer
 import unittest
 
 from tests import test_keeper_adjust as rs
@@ -276,7 +277,7 @@ class CombatTalentsTests(rs.KeeperAdjustBase):
 
         def apply(view):
             i = play.it(KEEPER, TABLE)
-            self.arun(view.apply_button.callback(i))
+            self.arun(press_offer(view.apply_button, i))
             chooser = i.response.calls[0][2]["view"]
             chooser.select._values = [str(self.ada_id)]
             i = play.it(KEEPER, TABLE)

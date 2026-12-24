@@ -5,7 +5,7 @@ import discord
 
 from apps.discord_bot.play.wounds.adjust_post import post_result
 from apps.discord_bot.posts.panels import ctx_for
-from engine.discord import replies
+from engine.discord import announcer, decision_posts, delivery, replies
 
 from apps.discord_bot.posts.questions import QuestionView
 
@@ -106,12 +106,32 @@ class HitChoice(QuestionView):
         if replies.on_private_control(interaction):
             prompt = self.private_prompt
             message = prompt if prompt and prompt.id == getattr(message, "id", None) else None
+            if caption := getattr(self, "answered_caption", None):
+                post = decision_posts.public_original(interaction, self.db_path, self.question_id)
+                if post:
+                    try:
+                        async with delivery.edit_lock(self.db_path, interaction.channel_id, post):
+                            original = decision_posts.public_message(interaction, interaction.channel_id, post)
+                            if not original:
+                                raise announcer.DestinationChanged
+                            with get_conn(self.db_path) as tx:
+                                announcer.guard_link(tx, interaction.channel_id, campaign=self.cid, require_link=True)
+                            await original.edit(content=caption, view=None)
+                    except (discord.HTTPException, OSError):
+                        await replies.delivery_problem(interaction, result.damage.roll_id, partial=True, path=self.db_path)
         if not self.owner_only and message:
             async with replies.host_lock(interaction):
                 try:
-                    await message.edit(view=None)
-                except discord.HTTPException:
-                    pass  # The database claim still prevents a second press.
+                    caption = getattr(self, "answered_caption", None)
+                    if caption:
+                        with get_conn(self.db_path) as tx:
+                            announcer.guard_link(tx, interaction.channel_id, campaign=self.cid, require_link=True)
+                        await message.edit(content=caption, view=None)
+                    else:
+                        await message.edit(view=None)
+                except (discord.HTTPException, OSError, announcer.DestinationChanged):
+                    if getattr(self, "answered_caption", None):
+                        await replies.delivery_problem(interaction, result.damage.roll_id, partial=True, path=self.db_path)
 
 
 async def personal_post(db_path, interaction, iid, name, result, lang, note="", source="wound"):

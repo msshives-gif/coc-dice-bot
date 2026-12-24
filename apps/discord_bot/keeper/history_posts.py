@@ -136,7 +136,7 @@ def _still(tx, ask, presser):
         raise InvalidState(Msg("action_changed"))
 
 
-async def _complete(it, path, ask, lang, done):
+async def _complete(it, path, ask, lang, done, host):
     data = ask.snapshot["data"]
     await history.complete(it, path, ask, lang, done, start=data["start"], previous=data["prev"])
 

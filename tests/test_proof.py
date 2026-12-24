@@ -189,6 +189,21 @@ class ProofTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "who can see|someone else"):
                 compare.Compare([change])
 
+    def test_public_edit_cannot_hide_an_audience_change(self):
+        base = dict(scenario="answer", actor="player", language="en", input={"channel": 17})
+        edit = dict(post="m1", channel=17, kind="edit", private=False, to="everyone", content="Done")
+        private = dict(edit, post="m2", private=True, to="player", content="Saved")
+        change = dict(scenario="answer", actor="player", language="en", step=2, field="/messages/edit",
+                      occurrence=[1], before={"missing": True}, after=edit)
+        expected = dict(base, step=2, messages=[private])
+        for original, reply, valid in ((edit, private, True), (private, private, False),
+                                       (edit, dict(private, private=False, to="everyone"), False)):
+            check = compare.Compare([change], lambda line: None)
+            first = dict(base, step=1, messages=[dict(original, kind="channel")])
+            check.check(first, first)
+            check.check(expected, dict(expected, messages=[edit, reply]))
+            self.assertEqual(check.finish(), not valid)
+
     def test_event_kinds_come_from_a_check_or_a_refusing_trigger(self):
         # A moved table once left the recorder with no list to read. A missing list must stop it.
         trigger = ("CREATE TRIGGER roll_payment BEFORE INSERT ON payments BEGIN SELECT RAISE(ABORT,'x') WHERE "

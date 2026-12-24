@@ -622,15 +622,28 @@ class Recovery:
                 i.type = D.discord.InteractionType.component
                 i.data["component_type"] = item["type"]
                 if item.get("options"):
-                    i.data["values"] = [item["options"][0]["value"]]
-            await D.dispatch_dead(g.bot, i)
+                    option = item["options"][0]
+                    if self.kind == "fight picker" and D.bare_id(cid).startswith("ja:"):
+                        option = next(o for o in item["options"] if o["value"] == "unarmed")
+                    i.data["values"] = [option["value"]]
+            if self.kind == "shooter luck" and label in ("Armour (Keeper)", "Apply to… (Keeper)"):
+                # The queued press carries the components visible at click time, before the Luck edit.
+                before = msg.components
+                msg.components = [D.discord.ActionRow(row) for row in self.saved["messages"][str(mid)]["components"]]
+                try:
+                    await D.dispatch_dead(g.bot, i)
+                finally:
+                    if msg.components and any(child.custom_id == cid for row in msg.components for child in row.children):
+                        msg.components = before
+            else:
+                await D.dispatch_dead(g.bot, i)
 
         feed = D.dice(21) if D.bare_id(cid).startswith("ja:") else ()
         result = await g.act(who, "old " + label, invoke, feed, msg=msg, message=mid, custom_id=D.bare_id(cid))
         # On a sheet page, a tab turned in place with its controls answers too (the sheet sequences check which).
         if not any(m["kind"] in ("send_message", "followup", "send_modal") and
                    (m.get("content") or m.get("embeds") or m.get("controls"))
-                   or self.kind in ("tick", "price", "starter price", "roll buttons") and m["kind"] == "edit_message"
+                   or self.kind in ("tick", "price", "starter price", "roll buttons", "fight search") and m["kind"] == "edit_message"
                    and m["message"] == mid
                    and (m.get("embeds") or m.get("content"))
                    or self.kind == "history" and m["kind"] == "edit_original" and m.get("controls")
@@ -686,6 +699,9 @@ class Recovery:
     async def get(self, key, *alternatives):
         mid, cid, who = self.saved["targets"][key]
         page = await self.press(mid, cid, who)
+        if (self.kind in ("single", "shots", "shooter luck") and key in ("armour_button", "apply_button")
+                and Path("apps/discord_bot/play/combat/damage_offers.py").exists()):
+            return page
         if Path("apps/discord_bot/play/rolls/luck_offers.py").exists():
             if key == "luck_button" and self.kind in ("luck", "psychic resist"):
                 if not page.has("option_buttons.0"):
@@ -793,6 +809,13 @@ async def finish(g, kind, live=None, recovery=None):
             key = "select" if kind == "fight picker" else "form"
             page = await recovery.press(*recovery.saved["targets"][key])
             messages = g.line["messages"]
+            if kind != "answer form" and D.bare_id(recovery.saved["targets"][key][1]).startswith("ja:"):
+                # The attack picker survives. Compare the same selection against uninterrupted play.
+                if (not messages or not messages[0].get("private") or messages[0]["kind"] != "edit_message"
+                        or kind == "fight search" and (not messages[0].get("controls")
+                                                       or "club" not in messages[0]["content"].lower())):
+                    recovery.problems.append("the stored weapon choice did not update its private menu")
+                return
             if not messages or any(not m.get("private") for m in messages if m["kind"] != "defer"):
                 recovery.problems.append("lost answer or weapon choice did not reply privately")
             if page.has("select"):
@@ -851,8 +874,12 @@ async def finish(g, kind, live=None, recovery=None):
             menu = await g.press(page, "set_luck_button", E)
             price = await g.press(menu, "select", E, 2)
             await g.press(price, "option_buttons.0", E)
-        await D.armour(g, await get("armour_button"), 2)
-        menu = await D.pick(g, await get("apply_button"))
+        if recovery and Path("apps/discord_bot/play/combat/damage_offers.py").exists():
+            await g.submit(await get("armour_button"), K, points="2")
+            menu = await g.press(await get("apply_button"), "select", K, g.iid[P])
+        else:
+            await D.armour(g, await get("armour_button"), 2)
+            menu = await D.pick(g, await get("apply_button"))
         if kind != "single" and menu.has("select"):
             hits = ("2",) if kind == "shots" else ("1", "2")
             await g.press(menu, "select", K, hits)
@@ -1358,6 +1385,17 @@ async def press(file, kind, std, zh, result, *, rollback=False):
         try:
             with patch.object(D.play, "it", g.interaction):
                 await g.restart()
+                if (kind in ("single", "shots", "shooter luck")
+                        and not Path("apps/discord_bot/play/combat/damage_offers.py").exists()
+                        and D.bare_id(saved["targets"]["apply_button"][1]).startswith("jd:")):
+                    from engine.text.i18n import render
+                    for key in ("armour_button", "apply_button"):
+                        await recovery.press(*saved["targets"][key])
+                        messages = g.line["messages"]
+                        if (effects(start) != effects(g.state()) or len(messages) != 1 or not messages[0]["private"]
+                                or messages[0]["content"] != render("control_newer", g.lang)):
+                            failures.append(f"{key} must explain rollback privately without writing")
+                    return
                 if kind in TABLE_POSTS:
                     (mid, cid, who), = saved["targets"].values()
                     before = effects(start)

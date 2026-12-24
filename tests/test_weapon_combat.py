@@ -4,6 +4,7 @@ cocbot.combat_sets and the checks, damage posts and Apply menus in apps/discord_
 Expected values are worked out by hand from the dice fed in and the Keeper Rulebook (pp. 103-116, docs/ROLLS.md
 "Combat"): Ada (Pulp, STR 60 + SIZ 65 = 125: damage bonus +1D4) and Erin (Pulp, 24 hit points) in Masks.
 """
+from tests.fakes import press_offer, submit_offer
 import unittest
 
 from tests import test_keeper_adjust as rs
@@ -121,14 +122,13 @@ class CombatTests(rs.KeeperAdjustBase):
             self.assertIn(line, text)
         view = i.response.calls[0][2]["view"]
         press = play.it(KEEPER, TABLE)
-        self.arun(view.armour_button.callback(press))
+        self.arun(press_offer(view.armour_button, press))
         modal = press.response.calls[0][1][0]
-        set_input(modal.points, "1")
-        modal.message = Message()
-        self.arun(modal.on_submit(play.it(KEEPER, TABLE)))
-        self.assertIn("**59** gets through", modal.message.edits[-1]["content"])      # 65 less 1 from each of 6
+        view.message = Message()
+        self.arun(submit_offer(modal, play.it(KEEPER, TABLE), points="1"))
+        self.assertIn("**59** gets through", view.message.edits[-1]["content"])      # 65 less 1 from each of 6
         press = play.it(KEEPER, TABLE)
-        self.arun(view.apply_button.callback(press))
+        self.arun(press_offer(view.apply_button, press))
         chooser = press.response.calls[0][2]["view"]
         chooser.select._values = [str(self.erin_id)]
         self.arun(chooser.select.callback(play.it(KEEPER, TABLE)))
@@ -154,16 +154,15 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertEqual(len(i.response.calls) + len(i.followup.calls), 1)
         view = i.response.calls[0][2]["view"]
         press = play.it(KEEPER, TABLE)
-        self.arun(view.armour_button.callback(press))
+        self.arun(press_offer(view.armour_button, press))
         modal = press.response.calls[0][1][0]
-        set_input(modal.points, "1")
-        modal.message = Message()
+        original = view.message = Message()
         typed = play.it(KEEPER, TABLE)
-        self.arun(modal.on_submit(typed))
-        shown = [modal.message.edits[-1]["content"]] + [a[0] for a, _ in typed.followup.calls]
+        self.arun(submit_offer(modal, typed, points="1"))
+        shown = [original.edits[-1]["content"]] + [a[0] for a, _ in typed.followup.calls]
         self.assertEqual(len(shown), 2)
         self.assertIs(typed.followup.calls[-1][1]["view"], view)
-        self.assertIsNone(modal.message.edits[-1]["view"])
+        self.assertIsNone(original.edits[-1]["view"])
         from apps.discord_bot.play.combat.combat_views import luck_on       # the Luck line only with its button
         self.assertEqual("\n".join(shown), "**Ada** · Tommy gun Ammo 100 → 70\n" +
                          damage_text(view._damage(), "en", luck=luck_on(view)))
@@ -308,16 +307,15 @@ class CombatTests(rs.KeeperAdjustBase):
         shot = self.check("Handgun", 1, 3, weapon=".38 revolver")
         view = self.damage(shot, "revolver", 9).response.calls[0][2]["view"]
         press = play.it(KEEPER, TABLE)
-        self.arun(view.apply_button.callback(press))
+        self.arun(press_offer(view.apply_button, press))
         menu = press.response.calls[0][2]["view"].select
         menu._values = [str(self.ada_id)]
         pick = play.it(KEEPER, TABLE)
         self.arun(menu.callback(pick))
         armour = play.it(KEEPER, TABLE)
-        self.arun(view.armour_button.callback(armour))
+        self.arun(press_offer(view.armour_button, armour))
         modal = armour.response.calls[0][1][0]
-        set_input(modal.points, "1")
-        self.arun(modal.on_submit(play.it(KEEPER, TABLE)))
+        self.arun(submit_offer(modal, play.it(KEEPER, TABLE), points="1"))
         self.arun(pick.followup.calls[-1][1]["view"].take.callback(play.it(ALICE, TABLE)))
         self.assertEqual(self.values()[0], 16)
 
@@ -337,7 +335,7 @@ class CombatTests(rs.KeeperAdjustBase):
                 with self.conn() as c:
                     PulpService(c).talent_spend(ALICE, "tough_guy", guild_id=GUILD, channel_id=TABLE, request_id="tg")
             press = play.it(KEEPER, TABLE)
-            self.arun(post.response.calls[0][2]["view"].apply_button.callback(press))
+            self.arun(press_offer(post.response.calls[0][2]["view"].apply_button, press))
             chooser = press.response.calls[0][2]["view"]
             last = chooser.select.options[-1]
             self.assertEqual((last.value, last.description), (str(self.erin_id), "Attacker"))
@@ -366,7 +364,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIn("Ammo 30 → 12", play.text_of(shot.response.calls[0]))
         self.assertEqual(self.q("SELECT bonus_penalty FROM rolls ORDER BY roll_id"), [(0,), (-1,), (-2,)])
         press = play.it(KEEPER, TABLE)
-        self.arun(shot.response.calls[0][2]["view"].apply_button.callback(press))
+        self.arun(press_offer(shot.response.calls[0][2]["view"].apply_button, press))
         for value in (self.erin_id, 2):
             select = press.response.calls[0][2]["view"].select
             select._values = [str(value)]
@@ -578,7 +576,7 @@ class CombatTests(rs.KeeperAdjustBase):
 
         def hits_for(uid, iid):
             press = play.it(uid, TABLE)
-            self.arun(view.apply_button.callback(press))
+            self.arun(press_offer(view.apply_button, press))
             chooser = press.response.calls[0][2]["view"]
             chooser.select._values = [str(iid)]
             picked = play.it(uid, TABLE)
@@ -590,7 +588,7 @@ class CombatTests(rs.KeeperAdjustBase):
         late.select._values = ["1"]
         refused = play.it(CAROL, TABLE)
         self.arun(late.select.callback(refused))
-        self.assertIn("Already applied: hit 1 (to Erin)", play.text_of(refused.response.calls[0]))
+        self.assertIn("Press **Apply to…** again", play.text_of(refused.response.calls[0]))
         self.assertEqual(self.q("SELECT investigator_id, old_value, new_value FROM campaign_events WHERE kind='resource' "
                                 "AND field='hp' ORDER BY event_id"), [(self.erin_id, "24", "19"), (self.erin_id, "19", "12")])
 
@@ -603,7 +601,7 @@ class CombatTests(rs.KeeperAdjustBase):
         # shot 1: 90, a miss; shot 2: 35, its 1D10 [3]; shot 3: 21, its 1D10 [4]
         view = self.check("Handgun", 0, 9, 9, 5, 0, 3, 3, 1, 2, 0, 4, shots=3, weapon=".38 revolver").response.calls[0][2]["view"]
         press = play.it(KEEPER, TABLE)
-        self.arun(view.apply_button.callback(press))
+        self.arun(press_offer(view.apply_button, press))
         people = press.response.calls[0][2]["view"]
         people.select._values = [str(self.erin_id)]
         picked = play.it(KEEPER, TABLE)
@@ -890,6 +888,41 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIn("炸药", play.text_of(retry.response.calls[0]))
         self.assertEqual(self.q("SELECT COUNT(*) FROM rolls"), [(1,)])
 
+    def test_waiting_volley_cannot_expand_after_two_reversals(self):
+        from apps.discord_bot.play.combat.combat_views import show_revert
+        from cocbot.campaigns.service import CampaignService
+        from tests.test_keeper_adjust import CAROL
+
+        post = self.check("Submachine Gun", 3, 2, 5, 6, bullets=4, weapon="Tommy gun").response.calls[0][2]["view"]
+        post.message = Message()
+
+        def menu(who):
+            it = play.it(who, TABLE)
+            self.arun(press_offer(post.apply_button, it))
+            return it.response.calls[0][2]["view"].select
+
+        def undo(event):
+            CampaignService(self.reader).revert(KEEPER, self.cid, event)
+            self.arun(show_revert(self.db, event, play.it(KEEPER, TABLE)))
+
+        unchanged = menu(KEEPER)
+        unchanged._values = [str(self.ada_id)]
+        self.arun(unchanged.callback(play.it(KEEPER, TABLE)))
+        self.assertEqual(self.values()[0], 9)  # both hits in the unchanged volley
+        first, second = self.q("SELECT event_id FROM campaign_events WHERE field='hp' ORDER BY event_id")
+        undo(second[0])
+        self.assertEqual(self.values()[0], 17)
+        waiting = menu(CAROL)
+        undo(first[0])
+        claims = self.q("SELECT applied_to, applied_by, applied_at, detail_json FROM combat_damage")
+        waiting._values = [str(self.erin_id)]
+        pick = play.it(CAROL, TABLE)
+        self.arun(waiting.callback(pick))
+        self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (24, 24))
+        self.assertEqual(self.q("SELECT applied_to, applied_by, applied_at, detail_json FROM combat_damage"), claims)
+        self.assertTrue(pick.response.calls[0][2]["ephemeral"])
+        self.assertIn("Press **Apply to…** again", play.text_of(pick.response.calls[0]))
+
     def test_reverting_the_first_shot_leaves_the_second_to_assign(self):
         from cocbot.campaigns.waiting import keeper_waiting
         from cocbot.campaigns.service import CampaignService
@@ -897,16 +930,27 @@ class CombatTests(rs.KeeperAdjustBase):
         with self.reader as conn:
             conn.execute("UPDATE investigator_weapons SET attacks='1 (3)' WHERE name='.38 revolver'")
         shot = self.check("Handgun", 1, 2, 0, 5, 5, 0, 3, 7, shots=2, weapon=".38 revolver")
-        damage = shot.response.calls[0][2]["view"].damage_id
+        from tests.test_keeper_adjust import CAROL
+        post = shot.response.calls[0][2]["view"]
+        damage = post.damage_id
         apply_damage(self.reader, KEEPER, damage, self.ada_id, hit_numbers=[1])
+        opener = play.it(CAROL, TABLE)
+        self.arun(press_offer(post.apply_button, opener))
+        waiting = opener.response.calls[0][2]["view"].select
         CampaignService(self.reader).revert(KEEPER, self.cid, self.last_event())
+        waiting._values = [str(self.erin_id)]
+        pick = play.it(CAROL, TABLE)
+        self.arun(waiting.callback(pick))
+        self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (24, 24))
+        self.assertTrue(pick.response.calls[0][2]["ephemeral"])
+        self.assertIn("Nothing applied", play.text_of(pick.response.calls[0]))
         self.assertIn("hits_left", [q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)])
         apply_damage(self.reader, KEEPER, damage, self.erin_id, hit_numbers=[2])
         self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (24, 17))
 
     def grenade_distance(self, view, iid, *, last=False):
         press = play.it(KEEPER, TABLE)
-        self.arun(view.apply_button.callback(press))
+        self.arun(press_offer(view.apply_button, press))
         menu = press.response.calls[0][2]["view"]
         if last:
             self.assertEqual([o.value for o in menu.select.options], [str(iid)])
@@ -914,6 +958,32 @@ class CombatTests(rs.KeeperAdjustBase):
         pick = play.it(KEEPER, TABLE)
         self.arun(menu.select.callback(pick))
         return pick.response.calls[0][2]["view"]
+
+    def test_waiting_blast_distance_after_a_share_is_freed(self):
+        from cocbot.campaigns.service import CampaignService
+        post = self.damage(self.check("Throw", 5, 1, weapon="list:grenade"),
+                           "grenade", 5, 6, 6, 6).response.calls[0][2]["view"]
+        ada = self.grenade_distance(post, self.ada_id)
+        self.arun(ada.children[2].callback(play.it(KEEPER, TABLE)))
+        erin = self.grenade_distance(post, self.erin_id)
+        CampaignService(self.reader).revert(KEEPER, self.cid, self.last_event())
+        it = play.it(KEEPER, TABLE)
+        self.arun(erin.children[2].callback(it))
+        self.assertEqual(self.values(self.erin_id)[0], 24)
+        self.assertTrue(it.response.calls[0][2]["ephemeral"])
+        self.assertIn("Nothing applied", play.text_of(it.response.calls[0]))
+
+    def test_a_lost_blast_share_cannot_cost_hp(self):
+        post = self.damage(self.check("Throw", 5, 1, weapon="list:grenade"),
+                           "grenade", 5, 6, 6, 6).response.calls[0][2]["view"]
+        ring = self.grenade_distance(post, self.ada_id)
+        self.reader.execute("CREATE TRIGGER lost_share BEFORE UPDATE OF detail_json ON combat_damage "
+                            "WHEN json_extract(NEW.detail_json,'$.applied_hits') IS NOT NULL "
+                            "BEGIN SELECT RAISE(IGNORE); END")
+        it = play.it(KEEPER, TABLE)
+        self.arun(ring.children[2].callback(it))
+        self.assertEqual(self.values()[0], 24)
+        self.assertTrue(it.response.calls[0][2]["ephemeral"])
 
     def test_distance_for_a_departed_target_leaves_the_console(self):
         from cocbot.campaigns.waiting import keeper_waiting
@@ -961,7 +1031,7 @@ class CombatTests(rs.KeeperAdjustBase):
         erin = self.grenade_distance(view, self.erin_id, last=True)
         self.arun(erin.children[1].callback(play.it(KEEPER, TABLE)))  # 11 less armour 2
         done = play.it(KEEPER, TABLE)
-        self.arun(view.apply_button.callback(done))
+        self.arun(press_offer(view.apply_button, done))
         self.assertNotIn("view", done.response.calls[0][2])
         self.assertEqual((self.values()[0], self.values(self.erin_id)[0]), (19, 15))
 
@@ -1024,7 +1094,7 @@ class CombatTests(rs.KeeperAdjustBase):
         self.assertIn("**NPC**", text)
         self.assertIn("1D8 [5] + DB 1D4 [3] = **8**", text)
         press = play.it(KEEPER, TABLE)
-        self.arun(done.response.calls[0][2]["view"].apply_button.callback(press))
+        self.arun(press_offer(done.response.calls[0][2]["view"].apply_button, press))
         chooser = press.response.calls[0][2]["view"]
         chooser.select._values = [str(self.erin_id)]
         self.arun(chooser.select.callback(play.it(KEEPER, TABLE)))

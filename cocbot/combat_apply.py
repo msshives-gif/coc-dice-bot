@@ -35,8 +35,10 @@ def free_reverted(conn, damage_id: int) -> Optional[C.Damage]:
     d, reverted = C.standing_damage(conn, d)
     if not reverted:
         return d
-    conn.execute("UPDATE combat_damage SET applied_to=NULL, applied_by=NULL, applied_at=NULL, detail_json=? "
-                 "WHERE damage_id=?", (json.dumps(d.detail, ensure_ascii=False, sort_keys=True), d.id))
+    changed = conn.execute("UPDATE combat_damage SET applied_to=NULL, applied_by=NULL, applied_at=NULL, detail_json=? "
+                           "WHERE damage_id=?", (json.dumps(d.detail, ensure_ascii=False, sort_keys=True), d.id))
+    if changed.rowcount != 1:
+        raise InvalidState(Msg("pts_cancelled"))
     return C.damage_by_id(conn, d.id)
 
 
@@ -99,9 +101,21 @@ def _hit_id(d: C.Damage, n: int):
     return [h.get("shot"), h.get("volley"), h.get("total")]
 
 
+def remaining_shots(d):
+    applied = d.detail.get("applied_hits") or {}
+    return [] if d.applied_to is not None else [n for n in range(1, len(d.hits) + 1) if str(n) not in applied]
+
+
 def menu_expect(d: C.Damage, hit_numbers: Sequence[int] = ()) -> dict:
     """What an Apply menu was drawn for: the set's Luck version and the hits it names."""
     return {"version": int(d.detail.get("luck_version") or 0), "hits": {int(n): _hit_id(d, n) for n in hit_numbers}}
+
+
+def _save_claims(conn, d, applied):
+    detail = json.dumps(dict(d.detail, applied_hits=applied), ensure_ascii=False, sort_keys=True)
+    changed = conn.execute("UPDATE combat_damage SET detail_json=? WHERE damage_id=?", (detail, d.id))
+    if changed.rowcount != 1:
+        raise InvalidState(Msg("pts_cancelled"))
 
 
 def _claim_hits(conn, d, actor_id, investigator_id, name, hit_numbers, ring, split=False):
@@ -114,8 +128,7 @@ def _claim_hits(conn, d, actor_id, investigator_id, name, hit_numbers, ring, spl
         if str(investigator_id) in applied:
             raise InvalidState(Msg("fx18x_already", name=name))
         applied[str(investigator_id)] = [int(investigator_id), name, d.armour, ring]
-        conn.execute("UPDATE combat_damage SET detail_json=? WHERE damage_id=?",
-                     (json.dumps(dict(d.detail, applied_hits=applied), ensure_ascii=False, sort_keys=True), d.id))
+        _save_claims(conn, d, applied)
         return [1], [dict(d.hits[0], total=d.hits[0]["total"] // ring)]
     if ring is not None:
         raise InvalidState(Msg("fx15l_hits_changed"))
@@ -139,8 +152,7 @@ def _claim_hits(conn, d, actor_id, investigator_id, name, hit_numbers, ring, spl
     if chosen != remaining or applied:               # hit by hit; the post is done with its last hit
         for n in chosen:        # with the armour typed at this Apply, kept for the hit
             applied[str(n)] = [int(investigator_id), name, d.armour]
-        conn.execute("UPDATE combat_damage SET detail_json=? WHERE damage_id=?",
-                     (json.dumps(dict(d.detail, applied_hits=applied), ensure_ascii=False, sort_keys=True), d.id))
+        _save_claims(conn, d, applied)
     if chosen == remaining and not C.claim_apply(conn, d.id, investigator_id, actor_id):
         raise InvalidState(Msg("cb_applied_already", name=_name_of_conn(conn, d.applied_to or investigator_id)))
     return chosen, d.hits
@@ -184,6 +196,11 @@ def _apply_damage(conn, actor_id: object, damage_id: int, investigator_id: int,
     if expect is not None and (int(d.detail.get("luck_version") or 0) != int(expect.get("version") or 0) or any(
             _hit_id(d, n) != want for n, want in (expect.get("hits") or {}).items())):
         raise InvalidState(Msg("fx18f1_changed" if amounts is not None else "fx15l_hits_changed"))
+    if expect is not None and "remaining" in expect:
+        left = C.remaining_blast(conn, d) if d.detail.get("blast_yards") else remaining_shots(d)
+        independent = d.detail.get("shots") and not d.detail.get("barrels")
+        if left != expect["remaining"] or (independent and not hit_numbers and len(left) > 1):
+            raise InvalidState(Msg("fx18f1_changed"))
     chosen, hits = _claim_hits(conn, d, actor_id, investigator_id, target.name, hit_numbers, ring, split)
     soak = _paid_soak(conn, d, investigator_id)       # a paid Tough Guy, drawn on here
     left = 0

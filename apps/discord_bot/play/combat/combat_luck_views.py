@@ -275,9 +275,6 @@ async def redraw_locked(view, message, send, interaction):
     if fresh is None:
         from apps.discord_bot.play.combat.combat_views import DamageView
         fresh = DamageView(view.db_path, d.id, view.lang, keeper=False)
-    if d.applied_to is not None and fresh.apply_button is not None:     # nothing left to apply
-        fresh.remove_item(fresh.apply_button)
-        fresh.apply_button = None
     fresh.earlier_messages = list(getattr(view, "earlier_messages", []))
     fresh.reverted = dict(view.reverted)
     fresh.drawn_version = version

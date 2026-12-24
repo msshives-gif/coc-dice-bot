@@ -324,6 +324,13 @@ def _old_contest(custom, view):
     return controls.stamped(f"{kind}:{number}:" + "a5" * 16)
 
 
+def _old_damage(custom, view):
+    controls = importlib.import_module("engine.discord.controls")
+    _, key, choice = controls.bare(custom).split(":")
+    suffix = f"{2 * int(key) + int(choice == 'apply'):032x}"
+    return controls.stamped(f"question:{key}:{suffix}")
+
+
 def _old_table(custom, view):
     controls = importlib.import_module("engine.discord.controls")
     _, key, choice = controls.bare(custom).split(":")
@@ -340,7 +347,7 @@ LEGACY = {"attack.menu": lambda custom, view: importlib.import_module("engine.di
           "contest": _old_contest, **{"check." + kind: (lambda custom, view, k=kind: _old_check(custom, view, kind=k))
              for kind in ("plain", "numbered", *OLD_ROLL_QUESTIONS, "luck")},
           "editor": _old_editor, "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
-          "table": _old_table, "history": _old_history,
+          "damage": _old_damage, "table": _old_table, "history": _old_history,
           "weapons": _old_weapons, "collection.live": _old_collection,
           "collection.all": lambda custom, view: _old_collection(custom, view, "archived"),
           "collection.delete": _old_delete}

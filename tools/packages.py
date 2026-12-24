@@ -60,6 +60,7 @@ INTENDED = {
     "cocbot/characters/sheet_edit.py": "sheet",
     "cocbot/combat.py": "play/combat",
     "cocbot/combat_ammo.py": "play/combat",
+    "cocbot/damage_offers.py": "play/combat",
     "cocbot/combat_apply.py": "play/combat",
     "cocbot/combat_attacks.py": "play/combat",
     "cocbot/combat_damage.py": "play/combat",

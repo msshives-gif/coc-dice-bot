@@ -15,6 +15,10 @@ from cocbot.characters.models import STATUS_READY
 def event_scope(tx, request):
     kind, data = request.action.kind, request.action.data
     cid = request.campaign
+    if kind == "campaign.damage":
+        return EventScope("anyone", (), characters=(data["hero"],), question=data["question"])
+    if kind == "damage.armour":
+        return EventScope("anyone", (), question=data["question"])
     if kind in ("table", "table.mark", "table.hit", "amnesia"):
         return EventScope("anyone", (), characters=(data["hero"],), question=data["question"])
     if kind in ("campaign.join", "campaign.approve", "campaign.invite"):
@@ -41,7 +45,8 @@ def event_scope(tx, request):
     return EventScope("anyone", (), characters=ids, question=data["question"])
 
 
-def perform(path, key, actor, channel, cid, kind, writer, *, target=None, hero=None, question=None, answer=None):
+def perform(path, key, actor, channel, cid, kind, writer, *, target=None, hero=None, question=None, answer=None,
+            selected=None):
     """Keep the game's refusal order and only deliver a new reply after commit."""
     data = dict(target=None if target is None else str(target), hero=hero, question=question)
     action = Action("campaign." + kind, data=data)
@@ -54,7 +59,7 @@ def perform(path, key, actor, channel, cid, kind, writer, *, target=None, hero=N
             reply = writer(call.tx)
         else:
             try:
-                with questions.answering(call.tx, question, actor, channel, answer, defer_stale=True) as tx:
+                with questions.answering(call.tx, question, actor, channel, answer, selected=selected, defer_stale=True) as tx:
                     tx.presser = actor
                     with using_connection(path, tx):
                         reply = writer(tx)

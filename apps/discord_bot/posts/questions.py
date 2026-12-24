@@ -107,10 +107,14 @@ class Question:
         self.tag()
         return self
 
-    async def present(self, interaction, text, *, edit=False, followup=False, **options):
+    async def present(self, interaction, text, *, edit=False, followup=False, check=None, **options):
         """Keep the exact question, including the channel of a private or edited reply."""
         private = options.get("ephemeral") or edit and replies.on_private_control(interaction)
-        if edit:
+        if check:
+            check()
+            sent = await announcer.announce(interaction, str(interaction.channel_id), text, view=self,
+                                             check=check, wait=True, **options)
+        elif edit:
             sent = await interaction.response.edit_message(content=text, view=self, **options)
         elif options.get("ephemeral"):
             options.pop("ephemeral")

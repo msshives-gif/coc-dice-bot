@@ -184,8 +184,8 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `swap` | the other side was the attacker | keeper, or rollers | `apps/discord_bot/play/rolls/comparisons.py::ruling` | the same function |
 | `npc` | the dice of a non-player character's damage | keeper | `apps/discord_bot/play/combat/damage_views.py::damage_form` | `apps/discord_bot/play/combat/damage_views.py::NpcDamageModal` |
 | `bonus` | a non-player character's damage bonus | either | `apps/discord_bot/play/combat/damage_views.py::damage_form` | `apps/discord_bot/play/combat/damage_views.py::BonusModal` |
-| `damage.post` | the damage post's Apply | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (a `DamageView`) |
-| `damage.armour` | the Armour form on a damage post | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (an `ArmourModal`) |
+| `damage.post` | Apply and Armour on a damage post | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/damage_offers.py::decision_kinds` |
+| `damage.armour` | the Armour form on a damage post | keeper | `cocbot/damage_offers.py::open_armour` | `apps/discord_bot/play/combat/damage_offers.py::decision_kinds` |
 | `damage.target` | whom the damage is applied to | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (an `ApplyPickView`) |
 | `damage.ring` | a blast target's distance | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (a `BlastPickView`) |
 | `damage.auto` | the target of an automatic-fire group | keeper | `apps/discord_bot/play/combat/combat_views.py::damage_question` | `apps/discord_bot/play/combat/apply_views.py::restore_damage` (an `AutoTargetPickView`) |

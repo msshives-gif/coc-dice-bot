@@ -146,7 +146,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                             return None, notice
                     continue
             # History can undo an application after the original post closed.
-            # restore_damage checks the standing claims before offering Apply.
+            # The offer checks the standing claims before showing Apply.
             if q["status"] != "open" and not (q["kind"] == "damage.post" and
                                                q["status"] == "answered" and q["answer"] == "applied"):
                 continue
@@ -175,7 +175,10 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 if q["kind"] in ("tick", "run.end", "run.verdict"):
                     from apps.discord_bot.play.rolls.comparisons import validate_question
                     validate_question(conn, q, writing=False)
-                if q["kind"] in RULINGS:
+                if q["kind"] in ("damage.post", "damage.armour"):
+                    from apps.discord_bot.play.combat.damage_offers import recovered
+                    view = recovered(conn, db_path, q, lang)
+                elif q["kind"] in RULINGS:
                     view = stored_ruling(conn, db_path, q, lang)
                 else:
                     token = restoring_question.set(q)

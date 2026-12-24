@@ -517,6 +517,12 @@ Links can outlive their subjects. An answered `damage.post` can matter after an 
 A stored question is a decision posted with buttons that must still work after a restart (see
 [restart](restart.md)).
 
+The `damage.post` choices are `armour` and `apply`. The former opens `damage.armour` with one
+`points` field, where blank clears the post's protection. The latter opens a target picker.
+The final distribution answers the post with `applied`. The game keeps earlier `question:` controls
+readable in `apps/discord_bot/play/combat/damage_offers.py`. Only an unambiguous old button identifies
+a choice. Armour and target receipts use `damage.armour` and `campaign.damage` respectively.
+
 The `rejoin` question holds the join event and the condition the prompt is for. Its data names the action, the
 original question and its source event (a week's recovery post); a question answered `rejoin` was closed by a return.
 

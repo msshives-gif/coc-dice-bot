@@ -2,20 +2,28 @@
 from __future__ import annotations
 
 import logging
+from functools import partial
 from typing import List, Optional, Sequence
 
 import discord
 
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, replies
+from engine.table import audience
+from apps.discord_bot.play.combat import damage_offers
+from cocbot import damage_offers as rules
 from apps.discord_bot.posts.questions import QuestionView, Receipt
 from apps.discord_bot.play.combat.combat_views import (
-    DAMAGE_WINDOW, ArmourModal, DamageView, applied_post, damage_message_id, damage_question,
+    DAMAGE_WINDOW, DamageView, applied_post, damage_message_id, damage_question,
 )
 from apps.discord_bot.play.combat.damage_text import target_hits, damage_text
 from cocbot import combat as C
-from cocbot.combat_apply import BLAST_RINGS, PendingHit, ZeroHits, apply_damage, menu_expect
+from cocbot.combat_apply import BLAST_RINGS, PendingHit, ZeroHits, apply_damage, menu_expect, remaining_shots
+from cocbot.campaigns import journal, questions
 from engine.errors import CharacterError, InvalidState
-from engine.text import limits
+from engine.storage.connection import get_conn
+from engine.storage.requests import current
+from engine.storage.one_tx import one_tx
+from engine.text import limits, refusals
 from engine.text.i18n import Msg, label, render
 from cocbot.rulesets import PULP
 from cocbot.campaigns.service import CampaignService
@@ -38,13 +46,9 @@ def restore_damage(conn, db_path, q, lang):
     d, reverted = C.standing_damage(conn, d)
     if C.damage_complete(conn, d):
         return None
-    parent = DamageView(db_path, d.id, lang, recovery=True)
+    parent = DamageView(db_path, d.id, lang, keeper=False)
     parent.reverted.update(reverted)
     parent.original_id = damage_message_id(conn, d.id, q["channel_id"])
-    if kind == "post":
-        return parent
-    if kind == "armour":
-        return ArmourModal(parent, lang, data["armour"])
     if kind in ("zero", "resist"):
         svc = CampaignService(conn)
         p = svc._participant(d.campaign_id, iid)
@@ -68,10 +72,10 @@ def restore_damage(conn, db_path, q, lang):
     if kind == "ring":
         return BlastPickView(picker, d, iid)
     if kind == "auto":
-        groups = target_hits(d, _hits_left(d))
+        groups = target_hits(d, remaining_shots(d))
         return AutoTargetPickView(picker, d, iid, groups) if groups else None
     if kind == "hits":
-        left = [n for n in _hits_left(d) if n in data["left"]]
+        left = [n for n in remaining_shots(d) if n in data["left"]]
         return HitPickView(parent, d, left, iid, lang, people) if left else None
 
 
@@ -105,32 +109,61 @@ def _armour_options(people, lang: str, limit: int = 100):
             for short, (_, a) in zip(names, people)]
 
 
+def _current(tx, picker, interaction):
+    q = questions.get(tx, picker.question_id)
+    if not q:
+        raise InvalidState(Msg("action_gone"))
+    if q["answer"] == "campaign.end":
+        raise InvalidState(Msg("fxcc_ended"))
+    if why := questions.refusal(tx, q, interaction.user.id, interaction.channel_id):
+        raise InvalidState(refusals.message(why, audience.GM, private=True))
+    d = rules.active(tx, picker.question_id)
+    damage_offers.bind(tx, d.campaign_id, interaction.channel_id)
+    return d
+
+
+async def _replace(picker, interaction, content, view):
+    async with delivery.card_edit(interaction, picker.parent.db_path, interaction.channel_id) as edit:
+        await edit(content=limits.fit(content, limits.MESSAGE), view=view)
+
+
 class ApplyPickView(QuestionView):
     """A Keeper picks the participant the damage goes to (private)."""
 
     def __init__(self, parent: DamageView, people, lang: str, offset: int = 0):
         super().__init__(timeout=DAMAGE_WINDOW)
         self.parent, self.lang, self.used, self.people = parent, lang, False, list(people)
-        d = parent._damage()                            # the set as this menu was opened on
+        with get_conn(parent.db_path) as conn:
+            d = C.damage_by_id(conn, parent.damage_id)
+            if d:
+                d, _ = C.standing_damage(conn, d)
+                self.remaining = C.remaining_blast(conn, d) if d.detail.get("blast_yards") else remaining_shots(d)
         self.expect = menu_expect(d) if d is not None else None
         attacker = d.investigator_id if d is not None else None
         others = [p for p in self.people if p[0] != attacker]
         own = [p for p in self.people if p[0] == attacker]
-        size = 25 - len(own)
+        size = limits.OPTIONS - len(own)
         if offset >= len(others):
             offset = 0
         listed = others[offset:offset + size] + own
         armoured = [(name, a) for _, name, a in listed if a]
         lines = iter(_armour_options(armoured, lang))
-        opts = [discord.SelectOption(label=next(lines) if a else name[:100], value=str(iid),
-                                     description=label("fx18t_attacker", lang, 100) if iid == attacker else None)
+        opts = [discord.SelectOption(label=next(lines) if a else limits.fit(name, limits.OPTION_TEXT), value=str(iid),
+                                     description=label("fx18t_attacker", lang, limits.OPTION_TEXT) if iid == attacker else None)
                 for iid, name, a in listed]
-        self.select = discord.ui.Select(placeholder=label("cb_apply_pick", lang, 150), options=opts, row=0)
+        self.select = discord.ui.Select(placeholder=label("cb_apply_pick", lang, limits.PLACEHOLDER), options=opts, row=0)
         self.select.callback = self._picked  # type: ignore[assignment]
         self.add_item(self.select)
         if len(others) > size:
             async def more(interaction):
-                await parent._apply(interaction, offset + size)
+                try:
+                    with get_conn(parent.db_path) as conn, one_tx(conn) as tx:
+                        _current(tx, self, interaction)
+                        people = rules.targets(tx, d.id, interaction.user.id)
+                    view = ApplyPickView(parent, people, lang, offset + size)
+                except CharacterError as exc:
+                    return await replies.reply_error(interaction, exc, parent.db_path)
+                await _replace(self, interaction, render("cb_apply_pick", lang), view)
             button = discord.ui.Button(label=label("fx18t_more_targets", lang, 80), row=1)
             button.callback = more
             self.add_item(button)
@@ -139,48 +172,51 @@ class ApplyPickView(QuestionView):
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         values = getattr(self.select, "values", None) or []
-        if not values or self.used:
-            if self.used:
-                await replies.refuse(interaction, "used", self.parent.db_path)
-                return
+        if not values or values[0] not in {opt.value for opt in self.select.options}:
             return await replies.refuse(interaction, "gone", self.parent.db_path)
-        d = self.parent._damage()
+        receipt = None
+        try:
+            with get_conn(self.parent.db_path) as conn:
+                d = _current(conn, self, interaction)
+                if d.applied_to and not (d.detail.get("shots") or d.detail.get("auto")):
+                    standing, _, done = rules.standing(conn, d)
+                    if done:
+                        receipt = damage_text(standing, self.lang, luck=False, db_path=self.parent.db_path)
+            if receipt:
+                return await replies.private(interaction, receipt, allowed_mentions=discord.AllowedMentions.none())
+        except CharacterError as exc:
+            return await replies.reply_error(interaction, exc, self.parent.db_path)
+        if self.used:
+            return await replies.refuse(interaction, "used", self.parent.db_path)
         if d is not None and d.detail.get("blast_yards"):
             iid = int(values[0])
             name = next((n for i, n, _ in self.people if i == iid), "?")
             self.stop()
-            await interaction.response.edit_message(content=render("fx18x_pick", self.lang, name=name),
-                                                    view=BlastPickView(self, d, iid))
+            await _replace(self, interaction, render("fx18x_pick", self.lang, name=name), BlastPickView(self, d, iid))
             return
         if d is not None and d.detail.get("targets", 1) > 1:
             iid = int(values[0])
             if self.expect != menu_expect(d):
                 await _menu_again(self, interaction, iid, render("fx15l_hits_changed", self.lang))
                 return
-            groups = target_hits(d, _hits_left(d))
+            groups = target_hits(d, self.remaining)
             if not groups:
                 await replies.reply_error(interaction, InvalidState(Msg("fx13c_hits_taken")), self.parent.db_path)
                 return
             name = next((n for i, n, _ in self.people if i == iid), "?")
-            await interaction.response.edit_message(content=render("fx18a_pick", self.lang, name=name),
-                                                    view=AutoTargetPickView(self, d, iid, groups))
+            await _replace(self, interaction, render("fx18a_pick", self.lang, name=name),
+                           AutoTargetPickView(self, d, iid, groups))
             return
-        left = _hits_left(d) if d is not None and d.detail.get("shots") and not d.detail.get("barrels") else []
+        left = self.remaining if d is not None and d.detail.get("shots") and not d.detail.get("barrels") else []
         if len(left) > 1:                                # several shots: which hits go to this participant
             name = next((n for i, n, _ in self.people if str(i) == str(values[0])), "?")
             if self.expect is not None and menu_expect(d) != self.expect:
                 await _menu_again(self, interaction, int(values[0]), f"⚠️ {render('fx15l_hits_changed', self.lang)}")
                 return
-            await interaction.response.edit_message(content=render("fx13c_pick_hits", self.lang, name=name),
-                                                    view=HitPickView(self.parent, d, left, int(values[0]), self.lang,
-                                                                     self.people))
+            await _replace(self, interaction, render("fx13c_pick_hits", self.lang, name=name),
+                           HitPickView(self.parent, d, left, int(values[0]), self.lang, self.people))
             return
         await apply_and_post(self, interaction, int(values[0]), expect=self.expect)
-
-
-def _hits_left(d: C.Damage) -> List[int]:
-    applied = d.detail.get("applied_hits") or {}
-    return [] if d.applied_to is not None else [n for n in range(1, len(d.hits) + 1) if str(n) not in applied]
 
 
 def pending_choice(parent, lang, request, pending, ring):
@@ -207,8 +243,10 @@ def pending_choice(parent, lang, request, pending, ring):
         if result.changed:
             old, new = result.changed
             note = "\n".join(filter(None, (render("fx18f1_amount", lang, old=old, new=new), note)))
-        await announcer.post(it, "\n".join(filter(None, (note, text))), view)
-        await parent.refresh_distribution(it)
+        check = partial(damage_offers.check, parent.db_path, pending.cid, it.channel_id)
+        status = await announcer.post(it, "\n".join(filter(None, (note, text))), view, check=check, standalone=True)
+        if status is delivery.Status.DELIVERED:
+            await parent.refresh_distribution(it)
 
     if isinstance(pending, ZeroHits):
         from apps.discord_bot.play.wounds.zero_hit import ZeroChoice
@@ -231,11 +269,26 @@ def pending_choice(parent, lang, request, pending, ring):
     zero = isinstance(pending, ZeroHits)
     data = dict(chosen=pending.chosen, amounts=pending.amounts, expect=pending.expect, request=request, ring=ring,
                 hits=getattr(pending, "hits", None), seen=getattr(pending, "seen", None))
+    choice.validate_press = partial(validate_damage, campaign=pending.cid)
+    if not zero:
+        choice.answered_caption = f"**{pending.inv.name}** · {render('damage_applied', lang)}"
     choice.ask(parent.db_path, "damage.zero" if zero else "damage.resist", "keeper" if zero else "either",
                campaign=pending.cid, user=pending.inv.owner_user_id, investigator=investigator_id, damage=d.id,
                roll=d.roll_id, data=data, premises={"hp": 0} if zero else None,
                amounts={"hp": pending.inv.hp}, prompt=text)
     return choice, text
+
+
+def validate_damage(tx, q, *, campaign):
+    d = rules.active(tx, q["question_id"])
+    if req := current.get():
+        req.roll_id = d.roll_id
+    damage_offers.bind(tx, campaign, q["channel_id"])
+
+
+async def _dismiss(picker, interaction):
+    async with delivery.card_edit(interaction, picker.parent.db_path, interaction.channel_id) as edit:
+        await edit(content=render("action_saved", picker.lang), view=None)
 
 
 async def apply_and_post(picker, interaction: discord.Interaction, investigator_id: int,
@@ -244,40 +297,39 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
     parent, lang = picker.parent, picker.lang
     picker.used = True
     actor = interaction.user.id
-    prefix = question = None
+    d = parent._damage()
+    if not d:
+        return await replies.refuse(interaction, "gone", parent.db_path)
+    check = partial(damage_offers.check, parent.db_path, d.campaign_id, interaction.channel_id)
+
+    def write(conn):
+        rules.active(conn, picker.question_id)
+        damage_offers.bind(conn, d.campaign_id, interaction.channel_id)
+        prefix = None
+        try:
+            terms = dict(expect, remaining=picker.remaining)
+            return apply_damage(conn, actor, parent.damage_id, investigator_id, hit_numbers, terms,
+                                offer=True, ring=ring), None
+        except ZeroHits as zero:
+            # The provisional claim rolled back. Write through the hit that reached zero now.
+            first = zero.chosen.index(zero.hits[0][0])
+            question = zero
+            if first:
+                from cocbot.campaigns.hits import zero_stamp
+                prefix = apply_damage(conn, actor, parent.damage_id, investigator_id, zero.chosen[:first],
+                                      zero.expect, split=True)
+                live = CampaignService(conn).entry(actor, zero.cid, investigator_id).investigator
+                question = ZeroHits(live, prefix.damage, zero.chosen[first:], zero.amounts[first:], zero.hits,
+                                    zero_stamp(conn, zero.cid, investigator_id))
+        except PendingHit as hit:
+            question = hit
+        return prefix, pending_choice(parent, lang, interaction.id, question, ring)
+
     try:
-        with picker.answering(interaction, (investigator_id, hit_numbers, ring), selected=investigator_id) as conn:
-            try:
-                outcome = apply_damage(conn, actor, parent.damage_id, investigator_id, hit_numbers, expect,
-                                       offer=True, ring=ring)
-            except ZeroHits as zero:
-                # The provisional claim rolled back. Write through the hit that reached zero now.
-                first = zero.chosen.index(zero.hits[0][0])
-                question = zero
-                if first:
-                    from cocbot.campaigns.hits import zero_stamp
-                    prefix = apply_damage(conn, actor, parent.damage_id, investigator_id, zero.chosen[:first],
-                                          zero.expect, split=True)
-                    live = CampaignService(conn).entry(actor, zero.cid, investigator_id).investigator
-                    question = ZeroHits(live, prefix.damage, zero.chosen[first:], zero.amounts[first:], zero.hits,
-                                        zero_stamp(conn, zero.cid, investigator_id))
-            except PendingHit as hit:
-                question = hit
-            if question:
-                from engine.storage.connection import using_connection
-                with using_connection(parent.db_path, conn):
-                    choice, text = pending_choice(parent, lang, interaction.id, question, ring)
-        if question:
-            raise question
-    except PendingHit as pending:
-        picker.stop()
-        await interaction.response.edit_message(content=render("pp_posted", lang), view=None)
-        if prefix:
-            text_so_far, view = applied_post(parent.db_path, prefix, lang, str(interaction.id))
-            await announcer.post(interaction, text_so_far, view)
-            await parent.refresh_distribution(interaction)
-        await choice.present(interaction, text, followup=True, allowed_mentions=discord.AllowedMentions.none())
-        return
+        outcome, pending = journal.perform(
+            parent.db_path, interaction.id, actor, interaction.channel_id, d.campaign_id, "damage", write,
+            hero=investigator_id, question=picker.question_id, selected=investigator_id,
+            answer=(investigator_id, hit_numbers, ring))
     except CharacterError as e:
         picker.used = False
         if getattr(e.args[0] if e.args else None, "code", None) == "fx15l_hits_changed":
@@ -286,12 +338,32 @@ async def apply_and_post(picker, interaction: discord.Interaction, investigator_
         await replies.reply_error(interaction, e, parent.db_path)
         return
     picker.stop()
-    text, view = applied_post(parent.db_path, outcome, lang, str(interaction.id))
-    await interaction.response.edit_message(content=render("pp_posted", lang), view=None)
-    await announcer.post(interaction, text, view)
-    # Apply stays on the post once every hit is applied: a hit whose hit-point line the History
-    # reverts can be applied again from it (a press while nothing is free is refused in words)
-    await parent.refresh_distribution(interaction)
+
+    async def show():
+        if req := current.get():
+            req.roll_id = d.roll_id
+        try:
+            await _dismiss(picker, interaction)
+        except (discord.HTTPException, OSError):
+            if not outcome:
+                raise
+            # The write stands. Give the Keeper the result here, even for a roll owned by another player.
+            receipt = announcer.Receipt()
+            receipt.claim(private=True)
+            text, _ = applied_post(parent.db_path, outcome, lang, str(interaction.id))
+            await replies.private(interaction, receipt.with_text(text), allowed_mentions=discord.AllowedMentions.none())
+            return delivery.Status.SAVED
+        if outcome:
+            text, view = applied_post(parent.db_path, outcome, lang, str(interaction.id))
+            status = await announcer.post(interaction, text, view, check=check, standalone=True)
+            if status is delivery.Status.DELIVERED:
+                await parent.refresh_distribution(interaction)
+        if pending:
+            choice, prompt = pending
+            await choice.present(interaction, prompt, followup=True, check=check,
+                                 allowed_mentions=discord.AllowedMentions.none())
+
+    await replies.committed(interaction, show(), number=d.roll_id, path=parent.db_path)
 
 
 async def _menu_again(picker, interaction: discord.Interaction, investigator_id: int, refusal: str) -> None:
@@ -300,7 +372,7 @@ async def _menu_again(picker, interaction: discord.Interaction, investigator_id:
     parent, lang = picker.parent, picker.lang
     d = parent._damage()
     people = list(getattr(picker, "people", ()))
-    left = _hits_left(d) if d is not None and d.detail.get("shots") and not d.detail.get("barrels") else []
+    left = remaining_shots(d) if d is not None and d.detail.get("shots") and not d.detail.get("barrels") else []
     picker.stop()
     if d is not None and len(left) > 1:
         name = next((n for i, n, _ in people if str(i) == str(investigator_id)), "?")
@@ -310,7 +382,7 @@ async def _menu_again(picker, interaction: discord.Interaction, investigator_id:
         content, view = f"{refusal}\n{render('cb_apply_pick', lang)}", ApplyPickView(parent, people, lang)
     else:
         content, view = refusal, None
-    await interaction.response.edit_message(content=content[:2000], view=view)
+    await _replace(picker, interaction, content, view)
 
 
 class BlastPickView(QuestionView):
@@ -319,6 +391,7 @@ class BlastPickView(QuestionView):
     def __init__(self, picker, d, iid):
         super().__init__(timeout=DAMAGE_WINDOW)
         self.parent, self.lang, self.people = picker.parent, picker.lang, picker.people
+        self.remaining = picker.remaining
         self.used = False
         expect = menu_expect(d, [1])
         for divisor, key in BLAST_RINGS.items():
@@ -343,6 +416,7 @@ class AutoTargetPickView(QuestionView):
     def __init__(self, picker: ApplyPickView, d: C.Damage, investigator_id: int, groups: dict):
         super().__init__(timeout=DAMAGE_WINDOW)
         self.parent, self.lang, self.people = picker.parent, picker.lang, picker.people
+        self.remaining = picker.remaining
         self.used, self.investigator_id = False, investigator_id
         self.groups, self.damage = groups, d
         hits = d.hits
@@ -374,6 +448,7 @@ class HitPickView(QuestionView):
         super().__init__(timeout=DAMAGE_WINDOW)
         self.parent, self.lang, self.used, self.investigator_id = parent, lang, False, investigator_id
         self.people, self.d = list(people), d
+        self.remaining = list(left)
         opts = [discord.SelectOption(label=label("fx13c_hit_option", lang, 100, shot=d.hits[n - 1].get("shot", n),
                                                  total=d.hits[n - 1]["total"]), value=str(n), default=True)
                 for n in left[:25]]

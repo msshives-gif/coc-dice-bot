@@ -1,4 +1,5 @@
 """Scene posts belong to their thread, and play follows the current campaign link."""
+from tests.fakes import press_offer
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -34,7 +35,7 @@ class ThreadTests(rs.KeeperAdjustBase):
         return self.command("check", it or self.scene(), subject, **options)[2]
 
     def press(self, button, it):
-        self.arun(button.callback(it))
+        self.arun(press_offer(button, it))
         return it.response.calls[0]
 
     def restart(self):

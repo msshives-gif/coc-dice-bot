@@ -124,6 +124,9 @@ async def reply(client, interaction) -> None:
                     stale = stale_bout(tx, question["question_id"], interaction.user.id, interaction.channel_id)
                 if stale:
                     return await replies.in_place(interaction, replies.error_text(stale, lang, client.db_path))
+    if question and question["kind"] == "damage.armour" and interaction.type is discord.InteractionType.modal_submit:
+        from apps.discord_bot.play.combat.damage_offers import old_form
+        return await old_form(interaction, client.db_path, raw, question)
     if await sheet_ids.old_question(client, interaction, question):
         return
     from apps.discord_bot.recovery.roll_controls import old_offer

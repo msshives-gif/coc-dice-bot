@@ -324,12 +324,26 @@ class Reader:
                                          ("campaign", "actor", "role", "action", "characters", "question"))
         if (type(cid) is not int or not isinstance(actor, str) or not actor
                 or role not in (None, "keeper", "assistant", "player")
-                or not offer and kind not in ("console", "table", "table.hit", "table.mark", "amnesia")
+                or not offer and kind not in ("campaign.damage", "damage.armour", "console", "table", "table.hit", "table.mark", "amnesia")
                 and kind not in ("campaign." + k for k in ("join", "approve", "invite", "leave", "remove", "end"))
                 or not isinstance(ids, list) or len(ids) != len(set(ids))
                 or any(type(i) is not int or i <= 0 for i in ids)
                 or (q is not None and type(q) is not int)):
             raise ValueError("unexpected campaign receipt")
+        if kind == "campaign.damage":
+            row = self.db.execute("SELECT kind, answer FROM questions WHERE question_id=? AND campaign_id=? "
+                                  "AND audience='keeper' AND damage_id IS NOT NULL", (q, cid)).fetchone()
+            if (not row or row[0] not in ("damage.target", "damage.ring", "damage.auto", "damage.hits")
+                    or role not in ("keeper", "assistant") or len(ids) != 1
+                    or saved["status"] == "done" and not row[1].startswith(f"({ids[0]},")):
+                raise ValueError("wrong damage target receipt")
+        if kind == "damage.armour":
+            if ids or role not in ("keeper", "assistant") or not self.db.execute(
+                    "SELECT 1 FROM questions q JOIN combat_damage d USING(damage_id,campaign_id) "
+                    "WHERE q.question_id=? AND q.campaign_id=? AND q.kind=? AND q.audience='keeper' "
+                    "AND (q.status='stale' OR (q.answer=coalesce(CAST(d.armour AS TEXT),'None') AND d.armour_by=?))",
+                    (q, cid, kind, actor)).fetchone():
+                raise ValueError("wrong protection receipt")
         if kind == "console":
             row = self.db.execute(
                 "SELECT e.character_id FROM questions q JOIN events e ON e.event_id=q.event_id "

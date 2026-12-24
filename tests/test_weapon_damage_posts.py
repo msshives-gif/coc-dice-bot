@@ -7,6 +7,7 @@ its post, a chainsaw judged at its malfunction number below its doubled fumble r
 opposed roll too). Dice as in
 tests/test_weapon_combat.py (units, then tens).
 """
+from tests.fakes import press_offer, submit_offer
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
 from tests import test_weapon_combat as cb
@@ -41,6 +42,206 @@ class WeaponDamagePostsTests(rs.KeeperAdjustBase):
         pair = _armour_options([("Professor Archibald Montgomery", 2), ("Professor Archibald Montague", 2)], "both")
         self.assertEqual(len(set(pair)), 2, pair)
 
+    def ready_hit(self):
+        roll = self.check("Brawl", 1, 4, weapon="Club")
+        post = self.damage(roll, "Club", 3, 2).response.calls[0][2]["view"]
+        it = play.it(KEEPER, TABLE)
+        self.arun(press_offer(post.apply_button, it))
+        menu = it.response.calls[0][2]["view"].select
+        menu._values = [str(self.erin_id)]
+        return post, menu
+
+    def test_undo_reopens_the_public_buttons_and_armour(self):
+        from apps.discord_bot.play.combat.combat_views import show_revert
+        from cocbot.campaigns.service import CampaignService
+        post, menu = self.ready_hit()
+        post.message = Message()
+        self.arun(menu.callback(play.it(KEEPER, TABLE)))
+        self.assertTrue(post.apply_button.disabled)
+        with self.conn() as tx:
+            event = tx.execute("SELECT max(event_id) FROM campaign_events WHERE field='hp'").fetchone()[0]
+            CampaignService(tx).revert(KEEPER, self.cid, event)
+        self.arun(show_revert(self.db, event, play.it(KEEPER, TABLE)))
+        self.assertFalse(post.apply_button.disabled or post.armour_button.disabled)
+        self.assertIn("Apply to", post.apply_button.label)
+        it = play.it(KEEPER, TABLE)
+        self.arun(press_offer(post.armour_button, it))
+        self.arun(submit_offer(it.response.calls[0][1][0], play.it(KEEPER, TABLE), points="2"))
+        self.assertEqual(post._damage().armour, 2)
+        with self.conn() as tx:
+            tx.execute("UPDATE question_records SET asked_at='2001-01-01T12:00:00.000Z' WHERE kind='damage.post'")
+            tx.commit()
+        it = play.it(KEEPER, TABLE)
+        self.arun(press_offer(post.apply_button, it))
+        self.assertIn("expired", play.text_of(it.response.calls[0]))
+
+    def test_lost_armour_update_cannot_confirm_the_form(self):
+        post, _ = self.ready_hit()
+        opener = play.it(KEEPER, TABLE)
+        self.arun(press_offer(post.armour_button, opener))
+        form = opener.response.calls[0][1][0]
+        with self.conn() as tx:
+            tx.execute("CREATE TRIGGER lost_armour BEFORE UPDATE OF armour ON combat_damage "
+                       "BEGIN SELECT RAISE(IGNORE); END")
+        submit = play.it(KEEPER, TABLE)
+        self.arun(submit_offer(form, submit, points="2"))
+        self.assertTrue(submit.response.calls[0][2]["ephemeral"])
+        self.assertIn("Nothing was saved", play.text_of(submit.response.calls[0]))
+        self.assertIsNone(post._damage().armour)
+        with self.conn() as tx:
+            self.assertEqual(tx.execute("SELECT status FROM questions WHERE question_id=?",
+                                        (form.key,)).fetchone()[0], "open")
+
+    def test_missing_damage_during_refresh_answers_privately(self):
+        from apps.discord_bot.play.combat.combat_views import DamageView
+        post = DamageView(self.db, 999999, "en", keeper=False)
+        it = play.it(KEEPER, TABLE)
+        self.arun(post.refresh_distribution(it))
+        self.assertTrue(it.response.calls[0][2]["ephemeral"])
+
+    def test_lost_picker_edit_returns_the_hit_to_the_keeper(self):
+        post, menu = self.ready_hit()
+        it = play.it(KEEPER, TABLE)
+
+        async def fail(**kwargs):
+            raise OSError("lost picker")
+
+        it.response.edit_message = fail
+        self.arun(menu.callback(it))
+        self.assertEqual(self.values(self.erin_id)[0], 19)
+        call, = it.response.calls
+        self.assertTrue(call[2]["ephemeral"])
+        self.assertIn("Erin", play.text_of(call))
+        self.assertIn("19", play.text_of(call))
+        self.assertFalse(it.followup.calls)
+
+    def test_absorbed_damage_is_a_channel_post(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from engine.storage.requests import request
+        post, menu = self.ready_hit()
+        it = play.it(KEEPER, TABLE)
+        self.arun(press_offer(post.armour_button, it))
+        self.arun(submit_offer(it.response.calls[0][1][0], play.it(KEEPER, TABLE), points="9"))
+        it = play.it(KEEPER, TABLE, message=SimpleNamespace(id=101, flags=SimpleNamespace(ephemeral=True)))
+        it.channel = SimpleNamespace(id=TABLE, send=AsyncMock())
+        with request(KEEPER, TABLE, None, it.id, self.db):
+            self.arun(menu.callback(it))
+        it.channel.send.assert_awaited_once()
+        self.assertFalse(it.followup.calls)
+
+    def test_reverted_damage_after_timeout_and_restart(self):
+        from types import SimpleNamespace
+        from apps.discord_bot.play.combat.combat_views import damage_posts, show_revert
+        from cocbot.campaigns.service import CampaignService
+        from engine.discord import post_views
+        post, menu = self.ready_hit()
+        message = Message()
+        message.id, message.channel = 999999, SimpleNamespace(id=TABLE)
+        message.flags, message.components = SimpleNamespace(ephemeral=False), []
+        post_views.hold(post, message)
+        self.arun(menu.callback(play.it(KEEPER, TABLE)))
+        post.stop()
+        self.arun(post.on_timeout())
+        self.assertIsNone(message.edits[-1]["view"])
+        with self.conn() as tx:
+            event = tx.execute("SELECT max(event_id) FROM campaign_events WHERE field='hp'").fetchone()[0]
+            damage_posts.pop((self.db, event), None)
+            CampaignService(tx).revert(KEEPER, self.cid, event)
+        it = play.it(KEEPER, TABLE)
+        it.channel = SimpleNamespace(id=TABLE, get_partial_message=lambda _: message)
+        self.arun(show_revert(self.db, event, it))
+        self.assertEqual(self.values(self.erin_id)[0], 24)
+        self.assertIn("Erin (reverted)", message.edits[-1]["content"])
+        self.assertIsNone(message.edits[-1].get("view"))
+        self.assertTrue(it.response.calls[0][2]["ephemeral"])
+        self.assertIn("/keeper adjust", play.text_of(it.response.calls[0]))
+
+    def test_ended_campaign_after_undo_answers_both_people(self):
+        from cocbot.campaigns import lifecycle
+        from cocbot.campaigns.service import CampaignService
+        post, menu = self.ready_hit()
+        post.message = Message()
+        self.arun(menu.callback(play.it(KEEPER, TABLE)))
+        with self.conn() as tx:
+            event = tx.execute("SELECT max(event_id) FROM campaign_events WHERE field='hp'").fetchone()[0]
+            CampaignService(tx).revert(KEEPER, self.cid, event)
+            lifecycle.end(tx, KEEPER, self.cid)
+        for who in (KEEPER, ALICE):
+            for button in (post.apply_button, post.armour_button):
+                it = play.it(who, TABLE)
+                self.arun(press_offer(button, it))
+                self.assertTrue(it.response.calls[0][2]["ephemeral"])
+                self.assertIn("ended", play.text_of(it.response.calls[0]))
+
+    def test_damage_after_unlink_and_end(self):
+        from cocbot.campaigns import lifecycle
+        from engine.storage import campaigns
+        post, menu = self.ready_hit()
+        with self.conn() as tx:
+            campaigns.unlink(tx, self.cid, TABLE)
+            tx.commit()
+        it = play.it(KEEPER, TABLE)
+        self.arun(press_offer(post.apply_button, it))
+        self.assertIn("not linked", play.text_of(it.response.calls[0]))
+        with self.conn() as tx:
+            lifecycle.end(tx, KEEPER, self.cid)
+        for callback in (post.apply_button, post.armour_button, menu):
+            it = play.it(KEEPER, TABLE)
+            self.arun(menu.callback(it) if callback is menu else press_offer(callback, it))
+            self.assertTrue(it.response.calls[0][2]["ephemeral"])
+            self.assertIn("ended", play.text_of(it.response.calls[0]))
+
+    def test_lost_damage_claim_rolls_back_the_hit(self):
+        post, menu = self.ready_hit()
+        with self.conn() as tx:
+            tx.execute("CREATE TRIGGER lost_damage BEFORE UPDATE OF status ON question_records "
+                       "WHEN OLD.kind='damage.post' BEGIN SELECT RAISE(IGNORE); END")
+        press = play.it(KEEPER, TABLE)
+        self.arun(menu.callback(press))
+        self.assertEqual(self.values(self.erin_id)[0], 24)
+        self.assertTrue(press.response.calls[0][2]["ephemeral"])
+        self.assertIsNone(post._damage().applied_to)
+        with self.conn() as tx:
+            self.assertFalse(tx.execute("SELECT 1 FROM questions WHERE damage_id=? AND status!='open'",
+                                        (post.damage_id,)).fetchone())
+            tx.execute("DROP TRIGGER lost_damage")
+        self.arun(menu.callback(play.it(KEEPER, TABLE)))
+        self.assertEqual(self.values(self.erin_id)[0], 19)
+
+    def test_damage_delivery(self):
+        import asyncio
+        from types import SimpleNamespace
+        from engine.discord import delivery
+        from engine.storage import campaigns, requests
+        post, menu = self.ready_hit()
+        post.message = Message()
+        it = play.it(KEEPER, TABLE, message=SimpleNamespace(id=567890))
+
+        async def edit(**kw):
+            self.assertEqual(self.values(self.erin_id)[0], 19)
+            with self.conn() as tx:
+                campaigns.unlink(tx, self.cid, TABLE)
+                tx.commit()
+
+        async def wait_for_edit():
+            it.edit_original_response = edit
+            with requests.request(KEEPER, TABLE, None, it.id, self.db):
+                async with delivery.edit_lock(self.db, TABLE, it.message.id):
+                    task = asyncio.create_task(menu.callback(it))
+                    await asyncio.sleep(0)
+                    self.assertEqual(it.response.calls[0][0], "defer")
+                await task
+
+        self.arun(wait_for_edit())
+        self.assertFalse(post.message.edits)
+        (args, options), = it.followup.calls
+        self.assertTrue(options["ephemeral"])
+        self.assertIn("Erin", args[0])
+        self.assertIn("19", args[0])
+        self.assertNotIn("/rolls", args[0])
+        self.assertEqual(self.values(self.erin_id)[0], 19)
+
     def test_a_hit_whose_line_is_reverted_can_be_applied_again_from_its_post(self):
         from cocbot.campaigns.service import CampaignService
         roll = self.check("Brawl", 1, 4, weapon="Club")
@@ -48,12 +249,12 @@ class WeaponDamagePostsTests(rs.KeeperAdjustBase):
 
         def apply():
             press = play.it(KEEPER, TABLE, message=Message())
-            self.arun(view.apply_button.callback(press))
+            self.arun(press_offer(view.apply_button, press))
             return press
         chooser = apply().response.calls[0][2]["view"]
         chooser.select._values = [str(self.erin_id)]
         self.arun(chooser.select.callback(play.it(KEEPER, TABLE)))
-        self.assertIn("already applied", play.text_of(apply().response.calls[0]))
+        self.assertIn("Erin", play.text_of(apply().response.calls[0]))
         with self.conn() as c:
             line = c.execute("SELECT event_id FROM campaign_events WHERE investigator_id=? AND field='hp'",
                              (self.erin_id,)).fetchone()[0]

@@ -4,6 +4,7 @@ Presses go in through discord.py's own ConnectionState.parse_interaction_create,
 HTTP calls are replaced by recorders."""
 from __future__ import annotations
 
+from tests.fakes import press_offer, submit_offer
 import asyncio
 import datetime
 import unittest
@@ -190,8 +191,13 @@ class DeadButtonTests(unittest.TestCase):
         def dead(actor, button):
             press = play.it(actor, TABLE, message=message)
             press.type = discord.InteractionType.component
-            press.data = {"custom_id": bare(button.custom_id)}
-            self.t.arun(reply(self.bot, press))
+            press.data = {"custom_id": bare(button.custom_id), "component_type": 2}
+            if button is post.apply_button:
+                from engine.discord import decisions
+                press.client = self.bot
+                self.t.arun(decisions.restore(press, press.data["custom_id"]))
+            else:
+                self.t.arun(reply(self.bot, press))
             self.assertEqual(press.response.calls[0][0], "send_message")
             return press.response.calls[0][2].get("view")
 
@@ -200,7 +206,7 @@ class DeadButtonTests(unittest.TestCase):
 
         def pick(view, iid):
             press = play.it(KEEPER, TABLE)
-            self.t.arun(view.apply_button.callback(press))
+            self.t.arun(press_offer(view.apply_button, press))
             menu = press.response.calls[0][2]["view"]
             menu.select._values = [str(iid)]
             who = play.it(KEEPER, TABLE)
@@ -212,7 +218,10 @@ class DeadButtonTests(unittest.TestCase):
             self.t.arun(self.bot.tree.get_command("rolls").callback(i, rid))
             return i.response.calls[0]
 
-        hits = pick(recovered, self.t.ada_id)
+        recovered.select._values = [str(self.t.ada_id)]
+        target = play.it(KEEPER, TABLE)
+        self.t.arun(recovered.select.callback(target))
+        hits = target.response.calls[0][2]["view"]
         hits.select._values = ["1"]
         self.t.arun(hits.select.callback(play.it(KEEPER, TABLE)))
         with self.t.reader as conn:
@@ -226,10 +235,9 @@ class DeadButtonTests(unittest.TestCase):
         self.assertNotIn("hits left to apply", panel)
         recovered = reopen()[2]["view"]
         press = play.it(KEEPER, TABLE)
-        self.t.arun(recovered.armour_button.callback(press))
+        self.t.arun(press_offer(recovered.armour_button, press))
         form = press.response.calls[0][1][0]
-        set_input(form.points, "2")
-        self.t.arun(form.on_submit(play.it(KEEPER, TABLE)))
+        self.t.arun(submit_offer(form, play.it(KEEPER, TABLE), points="2"))
         pick(recovered, self.t.erin_id)
         self.assertEqual(self.t.values(self.t.erin_id)[0], 19)  # 7 less 2
         finished = reopen()

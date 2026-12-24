@@ -2,32 +2,29 @@
 from __future__ import annotations
 
 import logging
+from functools import partial
 from weakref import WeakValueDictionary
 from typing import List, Optional, Sequence
 
 import discord
 
-from engine.discord.post_views import drop_buttons, hold, join_views
-from engine.discord import announcer, delivery, replies
-from apps.discord_bot.posts.questions import QuestionView, QuestionModal
+from engine.discord.post_views import drop_buttons, held as held_view, hold, join_views
+from engine.discord import announcer, decision_posts, decisions, delivery, replies
+from apps.discord_bot.play.combat import damage_offers
+from apps.discord_bot.posts.questions import QuestionView
 from apps.discord_bot.play.combat.damage_text import blast_lines, damage_weapon, damage_text, per_lang
 from cocbot import combat as C
-from cocbot.combat_apply import Applied, free_reverted
-from cocbot.combat_damage import _investigator
-from engine.errors import CharacterError, InvalidState
+from cocbot.combat_apply import Applied
 from cocbot.combat_sets import _with_run
 from cocbot.ui.sheet_changes import earlier_ammo
 from engine.storage.connection import get_conn
-from engine.text.i18n import Msg, label, localize, render
+from engine.text.i18n import localize, render
 from cocbot.rulesets import PULP
 from engine.text.post_text import split_message
 from cocbot.ui.quick_adjust_text import result_text, format_hit
 from cocbot.rolls.service import RollService
-from cocbot.campaigns.service import CampaignService
 from cocbot.skill_names import skill_name
 from cocbot.pulp.states import DEAD, DYING, UNCONSCIOUS_CON, UNCONSCIOUS_ZERO, held, MAJOR_WOUND, STABILISED
-from engine.storage.one_tx import one_tx
-from engine.table import audience
 
 log = logging.getLogger(__name__)
 
@@ -40,20 +37,6 @@ def luck_on(view) -> bool:
     return view is not None and b is not None and b in view.children
 
 
-def ended_refusal(db_path: str, interaction, campaign_id: Optional[int]) -> Optional[str]:
-    """What stops the damage post's Keeper buttons (Armour, Apply) before the Keeper check: only the
-    campaign having ended. The attacker having left the campaign does not: applying is the
-    Keeper's act on a target still in it (apply_damage checks the target)."""
-    if campaign_id is None:
-        return None
-    with get_conn(db_path) as conn:
-        camp = conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
-        if camp is None or camp[1] == "active":
-            return None
-        lang = replies.language(conn, interaction)
-    return f"⚠️ {render('fx13x_ended', lang, campaign=camp[0])}"
-
-
 def damage_question(view, parent, d, kind, *, iid=None, data=None, prompt=None):
     if d and d.campaign_id:
         view.ask(parent.db_path, "damage." + kind, "keeper", amounts=("hp",), campaign=d.campaign_id, damage=d.id,
@@ -62,14 +45,12 @@ def damage_question(view, parent, d, kind, *, iid=None, data=None, prompt=None):
     return view
 
 
-def armour_snapshot(d):
-    return dict(armour=d.armour, applied=d.applied_to, claims=d.detail.get("applied_hits"),
-                version=d.detail.get("luck_version"), hits=d.hits)
-
-
 def damage_message_id(conn, damage_id, channel):
     row = conn.execute("SELECT message_id FROM questions WHERE kind='damage.post' AND damage_id=? "
-                       "AND channel_id=? AND message_id IS NOT NULL ORDER BY question_id DESC LIMIT 1",
+                       "AND channel_id=? AND message_id IS NOT NULL "
+                       "AND json_extract(snapshot,'$.delivery.visibility')='public' "
+                       "AND json_extract(snapshot,'$.delivery.message')=message_id "
+                       "AND json_extract(snapshot,'$.delivery.channel')=channel_id ORDER BY question_id DESC LIMIT 1",
                        (damage_id, str(channel))).fetchone()
     return row[0] if row else None
 
@@ -82,14 +63,21 @@ damage_posts = WeakValueDictionary()
 async def show_revert(db_path, event_id, interaction, *, check=None):
     view = damage_posts.get((db_path, event_id))
     if view and view.message and not view.is_finished():
-        await view.redraw(view.message, interaction=interaction, history=True, check=check)
+        return await view.redraw(view.message, interaction=interaction, history=True, check=check)
+    with get_conn(db_path) as tx:
+        row = tx.execute("SELECT d.damage_id FROM combat_damage d, json_each(d.detail_json, '$.tough') hit "
+                         "WHERE json_extract(hit.value, '$[0]')=?", (event_id,)).fetchone()
+        post = damage_message_id(tx, row[0], interaction.channel_id) if row else None
+    if post:
+        parent = DamageView(db_path, row[0], replies.language(db_path, interaction), keeper=False)
+        parent.original_id = post
+        await parent.refresh_distribution(interaction, history=True, history_check=check)
 
 
 class DamageView(QuestionView):
     """The damage post's buttons: anyone sees them; each press decides who may act."""
 
-    def __init__(self, db_path: str, damage_id: int, lang: str, keeper: bool = True, tick_roll: Optional[int] = None,
-                 *, recovery=False):
+    def __init__(self, db_path: str, damage_id: int, lang: str, keeper: bool = True, tick_roll: Optional[int] = None):
         super().__init__(timeout=DAMAGE_WINDOW)
         self.db_path, self.damage_id, self.lang = db_path, damage_id, lang
         self.tick_roll = tick_roll
@@ -97,15 +85,6 @@ class DamageView(QuestionView):
         self.earlier_messages: list = []
         self.reverted = {}
         self.armour_button = self.apply_button = self.tick_button = None
-        if keeper:
-            self.armour_button = discord.ui.Button(label=label("cb_btn_armour", lang, 80), emoji="🛡️",
-                                                   style=discord.ButtonStyle.secondary, row=0)
-            self.armour_button.callback = self._armour  # type: ignore[assignment]
-            self.add_item(self.armour_button)
-            self.apply_button = discord.ui.Button(label=label("cb_btn_apply", lang, 80), emoji="🩸",
-                                                  style=discord.ButtonStyle.danger, row=0)
-            self.apply_button.callback = self._apply  # type: ignore[assignment]
-            self.add_item(self.apply_button)
         self.tough = None                   # Tough Guy on the hit's own post (row 1)
         if keeper:
             from apps.discord_bot.play.combat.pulp_tough_guy import About, ToughGuyButtons
@@ -113,8 +92,9 @@ class DamageView(QuestionView):
             if d:
                 damage_question(self, self, d, "post", prompt=blast_lines(d, lang)[0]
                                 if d.detail.get("blast_yards") else None)
-            if recovery:
-                return
+                if getattr(self, "question_id", None):
+                    self.shared_questions = (self,)
+                    decisions.attach(self, db_path, decisions.read(db_path, self.question_id), lang, row=0)
             if d is not None and d.campaign_id is not None:
                 self.tough = ToughGuyButtons(db_path, lang, About(d.campaign_id, damage_id=damage_id), self.redraw,
                                              row=1)
@@ -139,57 +119,6 @@ class DamageView(QuestionView):
                 _with_run(conn, d.detail)  # another post's Keeper ruling may have settled this set
             return d
 
-    async def _keeper_only(self, interaction) -> Optional[C.Damage]:
-        d = self._damage()
-        closed = None if d is None else ended_refusal(self.db_path, interaction, d.campaign_id)
-        if closed is not None:
-            await replies.private(interaction, closed)
-            return None
-        if d is None or not audience.is_gm(self.db_path, d.campaign_id, interaction.user.id):
-            await replies.refuse(interaction, "gm_only", self.db_path)
-            return None
-        return d
-
-    async def _armour(self, interaction: discord.Interaction) -> None:
-        d = await self._keeper_only(interaction)
-        if d is None:
-            return
-        await interaction.response.send_modal(ArmourModal(self, replies.language(self.db_path, interaction), d.armour,
-                                                          getattr(interaction, "message", None)))
-
-    async def _apply(self, interaction: discord.Interaction, offset: int = 0) -> None:
-        from apps.discord_bot.play.combat.apply_views import ApplyPickView
-        d = await self._keeper_only(interaction)
-        if d is None:
-            return
-        plang = replies.language(self.db_path, interaction)
-        with get_conn(self.db_path) as conn:
-            with one_tx(conn) as tx:
-                # A hit whose History entry was reverted can be applied again.
-                d = free_reverted(tx, d.id) or d
-        if d.applied_to is not None:
-            await replies.private(interaction, f"⚠️ {render('cb_applied_already', plang, name=_name_of(self.db_path, d.applied_to))}")
-            return
-        try:
-            with get_conn(self.db_path) as conn:
-                roster = CampaignService(conn).roster(interaction.user.id, d.campaign_id)
-                from cocbot.characters.sheet_values import load
-                people = [(e.investigator.id, e.investigator.name, load(conn, e.investigator.id).armour) for e in roster]
-                if d.detail.get("blast_yards"):
-                    people = [p for p in people if str(p[0]) not in d.detail.get("applied_hits", {})]
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.db_path)
-            return
-        if not people:
-            code = "fx18f1_complete" if d.detail.get("blast_yards") else "cb_apply_nobody"
-            await replies.private(interaction, f"⚠️ {render(code, plang)}")
-            return
-        view = ApplyPickView(self, people, plang, offset)
-        if offset:
-            await interaction.response.edit_message(content=render("cb_apply_pick", plang), view=view)
-        else:
-            await replies.private(interaction, render("cb_apply_pick", plang), view=view)
-
     async def _tick(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.play.rolls.improvement_views import apply_tick
         roll = await apply_tick(self.db_path, interaction, self.tick_roll, self.tick_button.question)
@@ -213,41 +142,70 @@ class DamageView(QuestionView):
     def public_message(self, interaction):
         if not hasattr(self, "original_id"):
             return self.message
-        original = getattr(self, "original_post", None)
-        partial = getattr(getattr(interaction, "channel", None), "get_partial_message", None)
-        if original is None and partial and self.original_id:
-            return partial(int(self.original_id))
-        return original
+        return getattr(self, "original_post", None) or decision_posts.public_message(
+            interaction, interaction.channel_id, self.original_id)
 
-    async def refresh_distribution(self, interaction, message=None):
-        """A recovered Keeper view is private. Preserve the public Tick and shooter controls."""
-        original = self.public_message(interaction)
-        if not hasattr(self, "original_id"):
-            await self.redraw(message or original, interaction.followup.send, interaction=interaction)
-            return
-        if original is None:
-            return
-        async with delivery.edit_lock(self.db_path, interaction.channel_id, original.id):
-            with get_conn(self.db_path) as conn:
-                ammo = earlier_ammo(conn, f"damage:{self.damage_id}")
-                damage = self._display_damage(C.damage_by_id(conn, self.damage_id), conn)
-            body = damage_text(damage, self.lang, luck=False, db_path=self.db_path, reverted=self.reverted.values())
-            try:
+    async def refresh_distribution(self, interaction, *, history=False, history_check=None):
+        """Refresh only a public destination. A private copy never supplies the address."""
+        d = None
+        try:
+            d = self._damage()
+            if d is None:
+                raise announcer.DestinationChanged
+
+            def check():
+                damage_offers.check(self.db_path, d.campaign_id, interaction.channel_id)
+                if history_check:
+                    history_check()
+
+            check()
+            original = self.public_message(interaction)
+            if original is None:
+                if getattr(self, "original_id", None):
+                    raise announcer.DestinationChanged
+                return
+            if (getattr(getattr(original, "flags", None), "ephemeral", False)
+                    or str(getattr(getattr(original, "channel", None), "id", interaction.channel_id))
+                    != str(interaction.channel_id)):
+                raise announcer.DestinationChanged
+            host = held_view(original.id) if hasattr(original, "id") else None
+            if host is None and not hasattr(self, "original_id"):
+                host = self
+            if isinstance(host, DamageView) and not host.is_finished() and host.damage_id == self.damage_id:
+                async def send(*args, **kw):
+                    check()
+                    return await announcer.announce(interaction, str(interaction.channel_id), *args, check=check, **kw)
+                if await host.redraw(original, send, interaction=interaction, history=history,
+                                     check=lambda message: check()):
+                    return
+                raise announcer.DestinationChanged
+            async with delivery.edit_lock(self.db_path, interaction.channel_id, original.id):
+                check()
+                if hasattr(original, "fetch"):
+                    original = await original.fetch()
+                with get_conn(self.db_path) as conn:
+                    ammo = earlier_ammo(conn, f"damage:{self.damage_id}")
+                    damage = self._display_damage(C.damage_by_id(conn, self.damage_id), conn)
+                body = damage_text(damage, self.lang, luck=False, db_path=self.db_path, reverted=self.reverted.values())
                 parts = split_message("\n".join(filter(None, (ammo, body))))
-                if parts:
-                    await original.edit(content=parts[-1])
-                    delivery.shown(interaction)
-            except Exception:
-                log.exception("Could not update recovered damage post %s", self.damage_id)
-                await replies.delivery_problem(interaction, damage.roll_id, path=self.db_path,
-                                               partial=delivery.seen(interaction))
+                view = decision_posts.serialized(original, timeout=None)
+                check()
+                with decision_posts.refreshed(self.db_path, view, interaction.channel_id, original,
+                                              subject=("damage.post", self.damage_id), lang=self.lang):
+                    await original.edit(content=parts[-1], **({"view": view} if view else {}))
+                delivery.shown(interaction)
+            if history and view is None:
+                await replies.private(interaction, render("damage_reverted_expired", self.lang))
+        except Exception:
+            log.exception("Could not update damage post %s", self.damage_id)
+            await replies.delivery_problem(interaction, d and d.roll_id, path=self.db_path, partial=delivery.seen(interaction))
 
     async def redraw(self, message, send=None, interaction=None, *, history=False, check=None) -> bool:
         if message is None:
             return False
         async with delivery.edit_lock(self.db_path, self.post_channel_id, getattr(message, "id", None)):
             if self.is_finished():
-                if history:
+                if history or check:
                     return False
                 from apps.discord_bot.play.combat.combat_luck_views import redraw_locked
                 await redraw_locked(self, message, send, interaction)
@@ -277,10 +235,11 @@ class DamageView(QuestionView):
                 # A private Console interaction must never move the post to a different channel.
                 send = getattr(getattr(message, "channel", None), "send", None)
             text = "\n".join(filter(None, (ammo, body)))
-            self.message, self.earlier_messages = await redraw_post(
-                message, self.earlier_messages, changes.with_text(text) if changes else text,
-                self if self.children else None, send,
-                self.lang, interaction, check=check)
+            with decision_posts.refreshed(self.db_path, self, self.post_channel_id, message,
+                                          subject=("damage.post", self.damage_id), lang=self.lang):
+                self.message, self.earlier_messages = await redraw_post(
+                    message, self.earlier_messages, changes.with_text(text) if changes else text,
+                    self if self.children else None, send, self.lang, interaction, check=check)
             if changes:
                 changes.claim()
         except announcer.DestinationChanged:
@@ -335,59 +294,6 @@ async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: s
         hold(view, sent)
         last = replies.editable(sent)
     return last, out_earlier
-
-
-def _name_of(db_path: str, investigator_id: int) -> str:
-    inv = None
-    with get_conn(db_path) as conn:
-        inv = _investigator(conn, investigator_id)
-    return inv.name if inv is not None else f"#{investigator_id}"
-
-
-class ArmourModal(QuestionModal):
-    """The armour points a Keeper types for the damage post (0-99; blank: none)."""
-
-    def __init__(self, parent: DamageView, lang: str, current: Optional[int], message=None):
-        super().__init__(title=label("cb_armour_title", lang, 45))
-        self.parent, self.lang, self.message = parent, lang, message
-        self.points = self.add_text(label("cb_armour_field", lang, 45), max_length=2,
-                                    placeholder=label("cb_armour_ph", lang, 100),
-                                    description=label("hint_damage_armour", lang, 100),
-                                    default=None if current is None else str(current))
-        d = parent._damage()
-        if d:
-            damage_question(self, parent, d, "armour", data=armour_snapshot(d))
-
-    def validate(self, conn, q):
-        d = C.damage_by_id(conn, q["damage_id"])
-        if not d or armour_snapshot(d) != q["snapshot"]["data"]:
-            raise InvalidState(Msg("con1c_armour"))
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        d = self.parent._damage()
-        closed = None if d is None else ended_refusal(self.parent.db_path, interaction, d.campaign_id)
-        if closed is not None:
-            await replies.private(interaction, closed)
-            return
-        if d is None or not audience.is_gm(self.parent.db_path, d.campaign_id, interaction.user.id):
-            await replies.refuse(interaction, "gm_only", self.parent.db_path)
-            return
-        if d.applied_to is not None:
-            await replies.reply_error(interaction, InvalidState(Msg("cb_armour_after_apply")), self.parent.db_path)
-            return
-        try:
-            n = C.clean_armour(self.points.value)
-        except ValueError:
-            await replies.reply_error(interaction, InvalidState(Msg("cb_armour_bad", text=str(self.points.value)[:20])), self.parent.db_path)
-            return
-        try:
-            with self.answering(interaction, n, validate=self.validate) as conn:
-                C.set_armour(conn, d.id, n, interaction.user.id)
-        except CharacterError as exc:
-            await replies.reply_error(interaction, exc, self.parent.db_path)
-            return
-        await replies.private(interaction, render("cb_armour_set", self.lang, armour="—" if n is None else n))
-        await self.parent.refresh_distribution(interaction, self.message)
 
 
 def applied_post(db_path: str, a: Applied, lang: str, key: str):
@@ -500,5 +406,5 @@ def _tail_line(tail: Optional[str], kept, name: str, lang: str) -> str:
     return render("cb_applied_end", lang)
 
 
-__all__ = ["DamageView", "applied_post", "redraw_post", "ArmourModal", "DAMAGE_WINDOW",
+__all__ = ["DamageView", "applied_post", "redraw_post", "DAMAGE_WINDOW",
            "damage_message_id", "damage_posts", "damage_question", "luck_on", "show_revert"]

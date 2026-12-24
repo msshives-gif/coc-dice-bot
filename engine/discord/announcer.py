@@ -138,7 +138,16 @@ def _announcement_channel(it, channel_id):
     return channel
 
 
-async def _announce(it, channel_id, *args, check=None, **options):
+async def announce(it, channel_id, *args, check, **options):
+    """A public result of a control, including one with no sheet receipt."""
+    check()
+    if not it.response.is_done() and hasattr(it, "channel"):
+        await it.response.defer()
+        check()
+    return await _announce(it, channel_id, *args, check=check, standalone=True, **options)
+
+
+async def _announce(it, channel_id, *args, check=None, standalone=False, **options):
     """Prefer a standalone post. Only an explicit HTTP refusal is safe to send again."""
     if not it.response.is_done():
         if channel_id is not None and str(getattr(it, "channel_id", None)) != channel_id:
@@ -153,7 +162,7 @@ async def _announce(it, channel_id, *args, check=None, **options):
     except discord.HTTPException:
         # The failed await can outlive the link or the presser's authority.
         req = current.get()
-        if delivery.record(it).reserved or (req and (req.quiet or req.private_only)):
+        if standalone or delivery.record(it).reserved or (req and (req.quiet or req.private_only)):
             raise
         if _announcement_channel(it, channel_id) is None:
             raise DestinationChanged
@@ -170,14 +179,14 @@ async def _announce(it, channel_id, *args, check=None, **options):
 
 
 async def post(it, text="", view=None, *, receipt=None, fallback=True, attack=None, signed=False,
-               fallback_view=False, check=None, parts=None):
+               fallback_view=False, check=None, parts=None, standalone=False):
     """Attach the change to a ruling or button. Plain changes can wait for finish()."""
     req = current.get()
-    send = _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts)
+    send = _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts, standalone)
     return await replies.committed(it, send, number=req.roll_id if req else None, path=req.path if req else None)
 
 
-async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts):
+async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view, check, parts, standalone):
     # A post with its own first line (a hit applied, a heal, a ruling) says what was done. A bare change is signed,
     # and so is a post from the Keeper's private panels (signed=True), where nothing else names the Keeper.
     receipt = receipt or Receipt(it if signed or not text.strip() else None)
@@ -193,6 +202,9 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
                 check()
             elif receipt.req and receipt.req.guarded_link is not None:
                 raise DestinationChanged
+            if standalone:
+                channel = receipt.req.channel if receipt.req else str(it.channel_id)
+                return await announce(it, channel, *args, check=check, **kwargs)
             if receipt.text:
                 return await _announce(it, receipt.req.channel, *args, check=check, **kwargs)
         return await _sender(it)(*args, **kwargs)

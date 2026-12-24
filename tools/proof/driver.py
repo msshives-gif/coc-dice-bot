@@ -278,9 +278,11 @@ class Actions(screens.Screens):
             action["interrupt"] = True
         return await self.perform(who, action, feed)
 
-    async def click(self, button, key, who, value=None, feed=(), *, elapsed=0, fail_edit=False, expire_group=False):
+    async def click(self, button, key, who, value=None, feed=(), *, elapsed=0, fail_edit=False, expire_group=False, fail_card=False):
         view, msg, item = button
         action = dict(press=self.address(view, msg, item))
+        if fail_card:
+            action["fail_card"] = True
         if fail_edit:
             action["fail_edit"] = True
         if expire_group:
@@ -465,6 +467,8 @@ class Actions(screens.Screens):
                         i.data["components"] = screens.submitted(item, [
                             dict(e, value=str(self.reader.ids.raw[e.pop("handle")])) if "handle" in e else e
                             for e in map(dict, action["fields"])], normalize)
+                        if action.get("legacy") == "damage":
+                            i.data["components"][0]["component"]["custom_id"] = "ab" * 16
                     if msg:
                         msg.created_at = self.bot.started_at + dt.timedelta(seconds=-1 if action["old"] else 1)
                     supplied = None
@@ -530,6 +534,10 @@ class Actions(screens.Screens):
                     raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Post refused")
 
                 setattr(target, method, refuse_once)
+            if action.get("fail_card"):
+                async def lost_card(**kw):
+                    raise discord.NotFound(SimpleNamespace(status=404, reason="Gone"), "Private card gone")
+                i.response.edit_message = lost_card
             if action.get("fail_edit"):
                 async def fail(**kw):
                     raise discord.NotFound(SimpleNamespace(status=404, reason="Gone"), "Post gone")

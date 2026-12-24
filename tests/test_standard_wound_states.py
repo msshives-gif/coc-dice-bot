@@ -3,6 +3,7 @@ standard 7e investigator in Lamp: HP (CON 55 + SIZ 65) / 10 = 12, so half the ma
 regular damage; 6 is a Major Wound; 13 (more than 12) is death; 12 on an uninjured Bob is a Major Wound that reaches 0,
 so dying; regular damage to 0 is Unconscious only, and to 0 with a Major Wound already marked is dying.
 """
+from tests.fakes import press_offer
 import unittest
 from tests.test_event_kinds import record_event
 
@@ -162,7 +163,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
         shot = play.it(BOB, LAMP_CH)
         self.arun(self.bot.tree.get_command("check").callback(shot, "Submachine Gun", bullets=6, weapon="list:thompson"))
         press = play.it(KEEPER, LAMP_CH)
-        self.arun(shot.response.calls[0][2]["view"].apply_button.callback(press))
+        self.arun(press_offer(shot.response.calls[0][2]["view"].apply_button, press))
         menu = press.response.calls[0][2]["view"].select
         menu._values = [str(self.bob_id)]
         pick = play.it(KEEPER, LAMP_CH)
@@ -180,7 +181,7 @@ class StandardWoundStatesTests(rs.KeeperAdjustBase):
 
         def press(button, uid=KEEPER):
             i = play.it(uid, LAMP_CH, message=Message())
-            self.arun(button.callback(i))
+            self.arun(press_offer(button, i))
             return i
 
         post = press(shot.response.calls[0][2]["view"].damage_buttons[0], BOB)

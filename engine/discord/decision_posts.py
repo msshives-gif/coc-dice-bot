@@ -1,6 +1,8 @@
 """Deliver settled decisions and update each public or private copy independently."""
+from contextlib import contextmanager
+
 from engine.discord import announcer, controls, delivery, post_views, replies
-from engine.discord.decisions import TIMEOUT, _ID, kind_for, legacy, read, read_in
+from engine.discord.decisions import TIMEOUT, _ID, available, kind_for, legacy, read, read_in
 from engine.storage.connection import get_conn
 
 
@@ -61,6 +63,63 @@ def _address(code):
             return reader(code)
 
 
+def serialized(message, *, timeout=TIMEOUT):
+    """An edit from wire components must leave future presses to the router."""
+    if getattr(message, "components", None):
+        view = announcer.View.from_message(message, timeout=timeout)
+        view.stop()
+        return view
+
+
+def _states(tx, view, channel, message, private, expected, subject, lang, refresh):
+    for item in getattr(view, "all_controls", view.children):
+        code = controls.bare(getattr(item, "custom_id", "") or "")
+        key = _address(code)
+        if not key or expected and key != expected:
+            continue
+        row = read_in(tx, key)
+        kind = kind_for(row)
+        if not kind or subject and (row.kind, row.subject) != subject:
+            continue
+        if channel is not None and str(row.channel) != str(channel):
+            continue
+        if kind.revisited and lang:
+            match = _ID.fullmatch(code)
+            name = match[2] if match else None
+            if not match and kind.old:
+                name = (kind.old.identify or kind.old.choice)(code, message, row)
+            choice = next((c for c in kind.draw(row, None, lang).choices if c.key == name), None)
+            if not choice:
+                continue
+            closed = not available(tx, kind, row)
+            label = (choice.settled_label if closed else None) or choice.label
+            disabled = choice.disabled or closed or bool(kind.expired and kind.expired(tx, row))
+        else:
+            if row.status == "open":
+                continue
+            if not private and kind.validate:
+                kind.validate(tx, row, channel)
+            label = kind.read_label(row) if kind.read_label else None
+            disabled, label = not label, label or item.label
+        if refresh or (item.label, item.disabled) != (label, disabled):
+            yield item, item.label, item.disabled, label, disabled
+
+
+@contextmanager
+def refreshed(path, view, channel, message, *, private=False, expected=None, subject=None, lang=None, refresh=False):
+    """Under the post lock, reconcile just its decisions. Restore live controls on edit failure."""
+    with get_conn(path) as tx:
+        changes = list(_states(tx, view, channel, message, private, expected, subject, lang, refresh)) if view else []
+    try:
+        for item, _, _, label, disabled in changes:
+            item.label, item.disabled = label, disabled
+        yield bool(changes)
+    except BaseException:
+        for item, label, disabled, _, _ in changes:
+            item.label, item.disabled = label, disabled
+        raise
+
+
 async def grey(it, path, view, *, message=None, expected=None, private=False, refresh=False):
     """Only change controls. Read every decision on this copy after any competing edit."""
     message = message or getattr(it, "message", None)
@@ -72,46 +131,21 @@ async def grey(it, path, view, *, message=None, expected=None, private=False, re
         if view is None:
             if not getattr(message, "components", None) and hasattr(message, "fetch"):
                 message = await message.fetch()
-            if not getattr(message, "components", None):
-                return
-            view = announcer.View.from_message(message, timeout=TIMEOUT)
-            view.stop()  # serialize only. Future presses must reach the router.
-        view = post_views.shown_view(view)
-        changes = []
-        with get_conn(path) as tx:
-            for item in getattr(view, "all_controls", view.children):
-                key = _address(controls.bare(getattr(item, "custom_id", "") or ""))
-                if not key or expected and key != expected:
-                    continue
-                row = read_in(tx, key)
-                kind = kind_for(row)
-                if not kind or row.status == "open" or str(row.channel) != str(it.channel_id):
-                    continue
-                if not private and kind.validate:
-                    try:
-                        kind.validate(tx, row, it.channel_id)
-                    except announcer.DestinationChanged:
-                        return  # The result went privately. Leave this public copy alone.
-                label = kind.read_label(row) if kind.read_label else None
-                if refresh or (label and item.label != label) or (not label and not item.disabled):
-                    changes.append((item, item.label, item.disabled, label))
-        if changes:
-            for item, _, _, label in changes:
-                item.disabled = not label
-                if label:
-                    item.label = label
-            try:
-                if private:
-                    await edit(view=view)
-                else:
-                    await message.edit(view=view)
-            except BaseException:
-                for item, label, disabled, _ in changes:
-                    item.label, item.disabled = label, disabled
-                raise
+            view = serialized(message)
+        try:
+            view = post_views.shown_view(view)
+            with refreshed(path, view, it.channel_id, message, private=private, expected=expected,
+                           refresh=refresh) as changed:
+                if changed:
+                    if private:
+                        await edit(view=view)
+                    else:
+                        await message.edit(view=view)
+        except announcer.DestinationChanged:
+            return
 
 
-async def grey_original(it, path, key):
+def public_original(it, path, key):
     """A related answer can close a decision on another verified public post."""
     ask = read(path, key)
     if not ask or not ask.message or str(ask.channel) != str(it.channel_id):
@@ -120,13 +154,27 @@ async def grey_original(it, path, key):
     if (where.get("visibility"), where.get("channel"), where.get("message")) != (
             "public", ask.channel, ask.message):
         return
-    await grey_public(it, path, key, ask.channel, ask.message)
+    return ask.message
+
+
+async def grey_original(it, path, key):
+    if post := public_original(it, path, key):
+        await grey_public(it, path, key, it.channel_id, post)
 
 
 async def grey_public(it, path, key, channel, post):
     """A game can also have recorded a second public copy in the same channel."""
     if (str(channel) != str(it.channel_id)
             or str(getattr(getattr(it, "message", None), "id", None)) == str(post)):
+        return
+    message = public_message(it, channel, post)
+    if message:
+        await grey(it, path, post_views.held(int(post)), message=message, expected=key)
+
+
+def public_message(it, channel, post):
+    """Resolve an already verified public address, with or without a live view."""
+    if not post or str(channel) != str(it.channel_id):
         return
     view = post_views.held(int(post))
     if view and getattr(view, "message", None):
@@ -139,5 +187,7 @@ async def grey_public(it, path, key, channel, post):
                 return
             partial = resolve_channel(int(channel)).get_partial_message
         message = partial(int(post))
-        view = None
-    await grey(it, path, view, message=message, expected=key)
+    if (str(getattr(message, "id", None)) == str(post)
+            and str(getattr(getattr(message, "channel", None), "id", channel)) == str(channel)
+            and not getattr(getattr(message, "flags", None), "ephemeral", False)):
+        return message

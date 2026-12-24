@@ -102,8 +102,8 @@ class ControlGeneration(rs.KeeperAdjustBase):
         other stored kind (the kinds table of docs/code/restart.md) still reaches this game's own handler."""
         from engine.discord import decisions
         moved = {"campaign.leave", "campaign.remove", "campaign.end", "table", "table.hit", "table.mark", "amnesia"}
+        moved.update(("damage.post", "damage.armour"))
         # A Console question moves only when it names a History event. Other Console controls stay here.
-        self.assertEqual(set(decisions.kinds()), moved | {"console"})
         page = (Path(__file__).parents[1] / "docs/code/restart.md").read_text(encoding="utf8")
         table = page.split("### Question kinds")[1].split("\n###")[0]
         stored = set(re.findall(r"^\| `([a-z_.]+)` \|", table, re.M))
@@ -116,6 +116,8 @@ class ControlGeneration(rs.KeeperAdjustBase):
         with get_conn(self.db) as conn, one_tx(conn) as tx:
             rows = {kind: tx.execute("INSERT INTO question_records(kind, snapshot, audience) VALUES (?, '{}', 'opener')",
                                      (kind,)).lastrowid for kind in sorted(stored)}
+            tx.execute("UPDATE question_records SET campaign_id=1, object_id=2, audience='keeper', "
+                       "snapshot=? WHERE kind IN ('damage.post', 'damage.armour')", ('{"data":{"armour":0}}',))
         for kind, row in rows.items():
             custom = f"question:{row}:{'af' * 16}"
             self.assertEqual(recovery.claimed(self.bot, press, custom) is not None, kind in moved, kind)

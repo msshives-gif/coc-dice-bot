@@ -566,9 +566,14 @@ def damage_complete(conn, d: Damage) -> bool:
         return True
     if not d.detail.get("blast_yards"):
         return False
+    return not remaining_blast(conn, d)
+
+
+def remaining_blast(conn, d):
+    """A blast's hits are numbered by participant, not by shot."""
     people = conn.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "
-                          "AND status='active'", (d.campaign_id,))
-    return all(str(p[0]) in d.detail.get("applied_hits", {}) for p in people)
+                          "AND status='active' ORDER BY investigator_id", (d.campaign_id,))
+    return [iid for iid, in people if str(iid) not in d.detail.get("applied_hits", {})]
 
 
 def damage_by_key(conn: sqlite3.Connection, key: str) -> Optional[Damage]:
@@ -596,7 +601,10 @@ def store_damage(conn: sqlite3.Connection, key: str, roll_id: Optional[int], use
 
 def set_armour(conn: sqlite3.Connection, damage_id: int, armour: Optional[int], actor: object) -> None:
     with one_tx(conn):
-        conn.execute("UPDATE combat_damage SET armour=?, armour_by=? WHERE damage_id=?", (armour, str(actor), int(damage_id)))
+        changed = conn.execute("UPDATE combat_damage SET armour=?, armour_by=? WHERE damage_id=?",
+                               (armour, str(actor), int(damage_id)))
+        if changed.rowcount != 1:
+            raise InvalidState(Msg("pts_cancelled"))
 
 
 def claim_apply(conn: sqlite3.Connection, damage_id: int, investigator_id: int, actor: object) -> bool:

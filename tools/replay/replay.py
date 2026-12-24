@@ -602,6 +602,9 @@ class Game:
     async def click(self, button, key, who, value=None, feed=()):
         view, msg, item = button
         async def invoke(i):
+            if bare_id(getattr(item, "custom_id", "") or "").startswith("jd:"):
+                i.type = discord.InteractionType.component
+                i.data = {"custom_id": item.custom_id, "component_type": item.type.value}
             if wire and sheet_tab(item):
                 i.data = {"custom_id": item.custom_id, "component_type": 2}
             if value is not None:
@@ -613,6 +616,11 @@ class Game:
     async def submit(self, posts, who=P, feed=(), **fields):
         form, msg = posts.form()
         async def invoke(i):
+            if bare_id(form.custom_id).startswith("jd:") and "points" in fields:
+                i.type = discord.InteractionType.modal_submit
+                i.data = dict(custom_id=form.custom_id, components=[
+                    dict(type=4, custom_id=k, value=v) for k, v in fields.items()])
+                return await as_discord(form.on_submit, i)
             for key, val in fields.items():
                 if key.startswith("#") and key[1:].isdecimal():
                     item = form.children[int(key[1:])].component
@@ -1125,6 +1133,9 @@ async def waiting(g, kind, change, key):
             reopened = await g.dead(cache["post"], "apply_button", K, True)
             if reopened.has("apply_button"):
                 await apply(g, "blast", reopened, P, 2)
+            elif reopened.has("select"):
+                rings = await g.press(reopened, "select", K, g.iid[P])
+                await g.press(rings, 2, K)
         if change == "restart":
             detail = await g.detail(owner, 1 if kind in ("ring","set-luck") else None)
             if kind in ("aid","medicine") and detail.has("fatal_button"):
@@ -2646,6 +2657,15 @@ async def r_fight(g, what, route):
             await g.press(live, 0, K, value)
         elif what == "blast-ring":
             await g.press(live, key, K)
+        elif key == "apply_button" and live.has("select") and not live.has(key):
+            target = T if kind in ("shots", "sweep", "blast") else P
+            chosen = await g.press(live, "select", K, g.iid[target])
+            if kind == "blast":
+                await g.press(chosen, 1, K)
+            elif kind == "sweep":
+                await g.press(chosen, "select", K, 2)
+            elif kind == "shots" and chosen.has("select"):
+                await g.press(chosen, "select", K, (1, 2))
         elif kind in ("shots", "sweep", "blast"):
             await apply(g, kind, live, T, 1)
         else:

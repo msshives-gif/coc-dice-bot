@@ -121,7 +121,7 @@ def rebuild_roll(conn, db_path, q, lang, kind, data, cid, iid):
                     parent.remove_item(item)
             return parent if parent.children else None
         return None
-    if kind.startswith("damage."):
+    if kind in ("damage.target", "damage.ring", "damage.auto", "damage.hits", "damage.zero", "damage.resist"):
         from apps.discord_bot.play.combat.apply_views import restore_damage
         return restore_damage(conn, db_path, q, lang)
     return None

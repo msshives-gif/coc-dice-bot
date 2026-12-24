@@ -923,7 +923,11 @@ confirmations) keeps its stored row and its game checks but has no view of its o
 declares the kind (`engine/game.py::Commands.decisions`), the engine draws it, answers each press under the lock,
 live or after a restart, and routes its older `question:` ids through a claim
 ([restart](code/restart.md#the-decision-post)).
-The Apply button stays visible in case History reverts a hit.
+The two Keeper controls on a damage post use that same decision mechanism. Apply hands off to the
+game's target picker. Armour opens a stored form. Their declarations live in
+`apps/discord_bot/play/combat/damage_offers.py`. The final hit and its decisions settle together.
+Completed controls stay visible and greyed. History can free a hit, so a redraw checks the standing
+claims again. The ammunition charge belongs to the attack and is never repeated by Apply.
 
 When fight controls share a post with shorter actions,
 `apps/discord_bot/play/combat/talent_run_controls.py::controls` supplies their lifetime

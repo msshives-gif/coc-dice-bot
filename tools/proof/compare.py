@@ -42,7 +42,17 @@ SEEN_BY = ("/messages/to", "/messages/private", "/messages/channel")
 
 def secrecy(change):
     """An intention never changes who can see a message (plan 2.6). It may add or remove a whole message only when
-    that message is a private one to the step's own actor, such as a refusal to the presser."""
+    that message is a private one to the step's own actor. Exact edits to an existing public post and
+    empty acknowledgements are checked separately under the original channel."""
+    if change["field"] in ("/messages/edit", "/messages/ack"):
+        m = change["after"]
+        pos = change["occurrence"]
+        if (change["before"] != MISSING or not isinstance(m, dict) or m.get("private") is not False
+                or m.get("to") != "everyone" or len(pos) != 1 or type(pos[0]) is not int or pos[0] < 1
+                or (change["field"] == "/messages/edit" and (m.get("kind") != "edit" or not m.get("post")))
+                or (change["field"] == "/messages/ack" and
+                    (m.get("kind") != "defer" or set(m) != {"kind", "private", "channel", "to"}))):
+            raise ValueError(f"invalid in-place edit or acknowledgement: {change}")
     if change["field"] in SEEN_BY:
         raise ValueError(f"intention changes who can see a message: {change}")
     if change["field"] == "/messages":
@@ -56,6 +66,8 @@ class Compare:
         self.report = report
         self.normalize = normalize
         self.unused = set()
+        self.insertions = {}
+        self.public = {}
         self.count = self.accepted = 0
         for change in intended:
             missing = any(encode(change.get(k)) == encode(MISSING) for k in ("before", "after"))
@@ -68,19 +80,52 @@ class Compare:
                 raise ValueError(f"invalid or duplicate intention {change}")
             secrecy(change)
             self.unused.add(encode(change))
+            if change["field"] in ("/messages/edit", "/messages/ack"):
+                self.insertions.setdefault(tuple(change[k] for k in CONTEXT), []).append(change)
+
+    def align(self, expected, actual):
+        """Account for exact extra edits of earlier public posts and empty acknowledgements.
+        Keep every original message in order, including its channel and recipient checks."""
+        context = tuple(expected[k] for k in CONTEXT)
+        channel = expected.get("input", {}).get("channel")
+        public = self.public.setdefault(context[0], set())
+        messages = actual["messages"]
+        for change in sorted(self.insertions.get(context, ()), key=lambda c: c["occurrence"], reverse=True):
+            i = change["occurrence"][0] - 1
+            m = change["after"]
+            if (len(messages) <= len(expected["messages"]) or i >= len(messages)
+                    or channel is None or m.get("channel") != channel or encode(messages[i]) != encode(m)
+                    or m["kind"] == "edit" and (channel, m["post"]) not in public):
+                continue
+            messages.pop(i)
+            self.accept(encode(change))
+        def addresses(rows):
+            return {(m["channel"], m["post"]) for m in rows if m.get("post")
+                    and m.get("private") is False and m.get("to") == "everyone"}
+        public.update(addresses(expected["messages"]) & addresses(messages))
+
+    def accept(self, key):
+        self.unused.remove(key)
+        self.accepted += 1
+        self.report("intended " + key)
 
     def check(self, expected, actual, context=None):
         left, right = encode(expected), self.normalize(encode(actual))
+        if self.insertions and "messages" in expected and "input" in expected:
+            if tuple(expected[k] for k in CONTEXT) in self.insertions:
+                row = json.loads(right)
+                self.align(expected, row)
+                right = encode(row)
+            else:
+                self.align(expected, actual)
         if left == right:
             return
         for path, pos, a, b in differences(json.loads(left), json.loads(right)):
             change = {k: (context or expected)[k] for k in CONTEXT}
             change.update(field=path, occurrence=list(pos), before=a, after=b)
             key = encode(change)
-            if key in self.unused:
-                self.unused.remove(key)
-                self.accepted += 1
-                self.report("intended " + key)
+            if key in self.unused and path not in ("/messages/edit", "/messages/ack"):
+                self.accept(key)
             else:
                 self.count += 1
                 self.report(key)

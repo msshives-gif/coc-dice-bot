@@ -148,6 +148,19 @@ def editor_press(it, callback, path, channel=900):
 _editor_ids = iter(range(7000000, 8000000))
 
 
+async def press_offer(button, it):
+    it.type = discord.InteractionType.component
+    it.data = dict(custom_id=button.custom_id, component_type=2)
+    await button.callback(it)
+
+
+async def submit_offer(modal, it, **values):
+    it.type = discord.InteractionType.modal_submit
+    it.data = dict(custom_id=modal.custom_id, components=[
+        dict(type=4, custom_id=k, value=v) for k, v in values.items()])
+    await modal.on_submit(it)
+
+
 def on_private_button(it, button):
     """A live press on a private question, including the components Discord returns with it."""
     it.type = discord.InteractionType.component

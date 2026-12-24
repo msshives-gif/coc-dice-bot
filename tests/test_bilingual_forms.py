@@ -7,7 +7,7 @@ from apps.discord_bot.creation import (age_views, allocation_views, archetype_po
                                        choices_form, creation_views, experience_views, occupation_views, point_forms,
                                        points_views, pulp_talent_choice, skill_picker_views, specialization_views)
 from apps.discord_bot.keeper import keeper_views, party_views
-from apps.discord_bot.play.combat import ammo_views, combat_views, damage_views, soak_views
+from apps.discord_bot.play.combat import ammo_views, damage_views, soak_views
 from apps.discord_bot.play.rolls import contest, psychic_costs, roll_views
 from apps.discord_bot.play.sanity import sanity_loss_views, sanity_reduce_views, table_views
 from apps.discord_bot.posts.panels import Ctx
@@ -86,7 +86,10 @@ class BilingualForms(KeeperAdjustBase):
         parent = SimpleNamespace(ctx=ctx, db_path=self.db, lang="both", roll_id=roll, uses=False, sheet=None, prompt=None,
                                  name=inv.name, contest=None, allowance=10, allow_declare=True, _damage=lambda: None)
         yield ammo_views.SizeModal(parent)
-        yield combat_views.ArmourModal(parent, "both", 1)
+        from engine.discord import decisions
+        ask = SimpleNamespace(kind="damage.armour", key=1, subject=1, campaign=1, audience="keeper",
+                              snapshot={"data": {"armour": 1}})
+        yield decisions.form(self.db, ask, "armour", "both")
         yield damage_views.NpcDamageModal(parent, "both")
         yield damage_views.BonusModal(parent, "club", "both")
         yield soak_views.SoakModal(parent)

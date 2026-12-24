@@ -32,7 +32,7 @@ from engine.config import GAME
 from engine.discord import announcer, confirm, controls, delivery, post_views, replies
 from engine.errors import CharacterError
 from engine.game import resolve
-from engine.storage import questions
+from engine.storage import campaigns, questions
 from engine.storage.connection import get_conn, using_connection
 from engine.storage.one_tx import one_tx
 from engine.table import actions, audience
@@ -56,6 +56,8 @@ class Field:
     long: bool = False
     max_length: int | None = None
     default: str = ""
+    placeholder: str | None = None
+    description: str | None = None
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,7 @@ class Form:
     title: str
     fields: tuple[Field, ...]
     timeout: int | None = TIMEOUT
+    missing: str | None = None  # submission lost its fields; offer this form again
 
 
 @dataclass(frozen=True)
@@ -75,6 +78,7 @@ class Choice:
     disabled: bool = False          # the decision has it, but not now: shown greyed, and refused if pressed
     form: Form | None = None        # pressing it opens this form; the answer carries what was typed
     withdraws: bool = False         # a Cancel: closes the decision for good and writes nothing else
+    settled_label: str | None = None
 
 
 def confirmation(yes: str, no: str, *, danger: bool = False, emoji: str | None = None) -> tuple[Choice, Choice]:
@@ -107,6 +111,8 @@ class Ask:
     character: int | None = None
     name: str | None = None
     event: int | None = None
+    subject: int | None = None
+    test: int | None = None
 
 
 @dataclass(frozen=True)
@@ -145,6 +151,7 @@ class Legacy:
     choice: Callable    # (bare id, message, ask) -> choice key, (key, fields) or None
     language: Callable | None = None
     opening_form: Callable | None = None
+    identify: Callable | None = None  # as choice, for redraws including disabled controls
 
 
 @dataclass(frozen=True)
@@ -179,13 +186,14 @@ class Kind:
     action: Callable | None = None  # (ask) -> dict: the runner's action data; None answers outside the runner
     about: Callable | None = None   # (ask) -> audience.About; by default its channel, campaign and asker
     accepts: Callable | None = None  # (ask) -> bool for a stored kind shared with other screens
-    complete: Callable | None = None  # async (it, path, ask, lang, outcome or None for Cancel)
+    complete: Callable | None = None  # async (it, path, ask, lang, outcome or None for Cancel, host)
+    revisited: Callable | None = None  # (tx, ask) an undo made a follow-up available again
     expired: Callable | None = None  # (tx, ask) -> bool, also checked on Cancel
     summary: Callable | None = None  # (tx, ask, lang) -> private text for a repeated answer
     audiences: dict[str, str] | None = None  # when the stored audience varies by question
     present: Callable | None = None   # (interaction, path, ask, outcome, lang) after the write
     validate: Callable | None = None  # (tx, ask, channel) before a form, write or public delivery
-    replay: Callable | None = None  # (it, path, ask) privately show a saved result
+    replay: Callable | None = None  # (it, path, ask, host) privately show a saved result
     read_label: Callable | None = None  # (ask) caption for a saved result, or None
     address: Callable | None = None  # (ask, choice, message) an additional public copy
     ended: Callable | None = None   # (ask, lang) -> why a closed one can no longer be answered, or None
@@ -214,7 +222,7 @@ def kinds() -> dict[str, Kind]:
 def read_in(tx, key) -> Ask | None:
     row = tx.execute("SELECT question_id, kind, snapshot, status, answer, user_id, campaign_id, channel_id, message_id, "
                      "audience, character_id, (SELECT name FROM characters c WHERE c.character_id=q.character_id "
-                     "AND c.owner=q.user_id), event_id "
+                     "AND c.owner=q.user_id), event_id, object_id, test_id "
                      "FROM question_records q WHERE question_id=?", (key,)).fetchone()
     if row is None:
         return None
@@ -223,7 +231,7 @@ def read_in(tx, key) -> Ask | None:
     except (TypeError, ValueError):
         snapshot = None
     return Ask(row[0], row[1], snapshot if isinstance(snapshot, dict) else None, row[3], row[4], row[5], row[6],
-               row[7], row[8], row[9], row[10], row[11], row[12])
+               row[7], row[8], row[9], row[10], row[11], row[12], row[13], row[14])
 
 
 def kind_for(ask):
@@ -239,6 +247,13 @@ def kind_for(ask):
 def read(path, key) -> Ask | None:
     with get_conn(path) as tx:
         return read_in(tx, key)
+
+
+def available(tx, kind, ask):
+    """An undo can free another choice without changing the original settlement."""
+    if kind.revisited and ask.status in ("open", "answered"):
+        return kind.revisited(tx, ask)
+    return ask.status == "open"
 
 
 def _about(kind: Kind, ask: Ask) -> audience.About:
@@ -268,10 +283,16 @@ def attach(view: discord.ui.View, path, ask: Ask, lang: str, *, viewer=None, row
     """Add one decision's choices to a view: a post of its own, or a host post's view with its own controls. Each
     button is named ``<choice>_button`` on the view."""
     kind = kind_for(ask)
+    disabled = ask.status != "open"
+    if kind.revisited:
+        with get_conn(path) as tx:
+            disabled = not available(tx, kind, ask)
     for choice in kind.draw(ask, viewer, lang).choices:
         press = partial(_live, path=path, key=ask.key, choice=choice.key, view=view)
         button = choice_button(choice, custom_id(ask.key, choice.key), lang, kind.audience, press, row)
-        button.disabled |= ask.status != "open"
+        button.disabled |= disabled
+        if disabled and choice.settled_label:
+            button.label = choice.settled_label
         view.add_item(button)
         setattr(view, f"{choice.key}_button", button)
     return view
@@ -305,7 +326,7 @@ async def _live(it, *, path, key, choice, view, custom):
     return await press(it, path, key, choice, view=view)
 
 
-def _typed(data) -> dict[str, str]:
+def form_values(data) -> dict[str, str]:
     """What a submitted form carries, by field (a bare input, or one wrapped in a label)."""
     found = {}
 
@@ -324,6 +345,15 @@ def _typed(data) -> dict[str, str]:
     return found
 
 
+def form(path, ask, choice, lang, host=None):
+    """Open a stored form from another decision or a private list of offers."""
+    drawn = kind_for(ask).draw(ask, None, lang)
+    return _Form(path, ask, next(c for c in drawn.choices if c.key == choice and c.form), host)
+
+
+_typed = form_values
+
+
 class _Form(announcer.Modal):
     def __init__(self, path, ask: Ask, choice: Choice, host):
         self.host = host
@@ -334,14 +364,15 @@ class _Form(announcer.Modal):
         for item in choice.form.fields:
             style = discord.TextStyle.paragraph if item.long else discord.TextStyle.short
             field = self.add_text(limits.fit(item.label, limits.FORM_LABEL), item.default or None,
-                                  required=item.required, max_length=item.max_length, style=style)
+                                  required=item.required, max_length=item.max_length, style=style,
+                                  placeholder=item.placeholder, description=item.description)
             field.custom_id = item.key
             self.inputs[item.key] = field
 
     async def on_submit(self, interaction):
         if interaction.type is not discord.InteractionType.modal_submit:
             return await replies.private(interaction, render("action_gone", replies.language(self.path, interaction)))
-        await press(interaction, self.path, self.key, self.choice, typed=_typed(interaction.data), view=self.host)
+        await press(interaction, self.path, self.key, self.choice, typed=form_values(interaction.data), view=self.host)
 
 
 def _button(it):
@@ -358,7 +389,7 @@ async def restore(it, custom: str):
     modal = it.type is discord.InteractionType.modal_submit
     if not modal and not _button(it):      # only a button presses a choice
         return await replies.private(it, render("action_gone", replies.language(path, it)))
-    return await press(it, path, int(found[1]), found[2], typed=_typed(it.data) if modal else None)
+    return await press(it, path, int(found[1]), found[2], typed=form_values(it.data) if modal else None)
 
 
 def legacy():
@@ -447,12 +478,22 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
             return await replies.private(it, render("action_gone", lang))
     if legacy_id and kind.old and kind.old.language:
         lang = kind.old.language(it, ask, lang)
-    if ask.status != "open":
+    open_now = ask.status == "open"
+    if kind.revisited:
+        with get_conn(path) as tx:
+            # Archiving only closes open rows. Undo can leave an answered row actionable.
+            campaign = campaigns.record(tx, ask.campaign) if ask.campaign else None
+            ended = campaign and campaign[2] == "archived"
+            open_now = not ended and available(tx, kind, ask)
+        if ended and kind.ended and str(it.channel_id) == str(ask.channel):
+            if reason := kind.ended(replace(ask, answer="campaign.end"), lang):
+                return await replies.private(it, reason)
+    if not open_now:
         # who it was asked of hears how it was settled, even after leaving the campaign it settled
         rule = audience.ACTOR if kind.audience == audience.ACTOR_IF_GM else kind.audience
         if not await replies.admit(it, rule, replace(about, in_play=False), path, channel=True):
             return None
-        if ask.status == "answered" and kind.replay and kind.read_label(ask):
+        if ask.status == "answered" and kind.replay and (not kind.read_label or kind.read_label(ask)):
             if not await replies.admit(it, kind.audience, about, path, channel=True):
                 return None
             try:
@@ -472,7 +513,7 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
     if chosen.key == "confirm" and chosen.style == "danger":
         if not controls.on_message(it, legacy_id or custom_id(key, choice)):
             return await replies.private(it, render("action_gone", lang))
-    if chosen.form is not None and typed is None:
+    if chosen.form is not None and (typed is None or (not typed and chosen.form.missing)):
         if kind.validate:
             try:
                 with get_conn(path) as conn, one_tx(conn) as tx:
@@ -481,6 +522,8 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
                         kind.old.opening_form(tx, ask, lang)
             except CharacterError as exc:
                 return await replies.reply_error(it, exc, path)
+        if typed is not None:
+            return await replies.private(it, chosen.form.missing, View(path, [ask], lang))
         return await it.response.send_modal(_Form(path, ask, chosen, view))
     if typed is not None:
         fields = {f.key: f for f in chosen.form.fields} if chosen.form else {}
@@ -530,7 +573,7 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
 
     def write(tx):
         current = read_in(tx, ask.key)
-        if current is None or current.status != "open" or kind_for(current) != kind:
+        if current is None or kind_for(current) != kind or not available(tx, kind, current):
             return _SKIP
         if kind.accepts and current != ask:
             return _SKIP
@@ -539,7 +582,7 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
             return "refused:" + why if not kind.present and _terminal(kind, why) else _SKIP
         if kind.expired and kind.expired(tx, current):
             said["gone"] = render("action_expired", lang)
-            return "expired"
+            return "expired" if current.status == "open" else _SKIP
         if kind.present and (not current.snapshot or chosen not in kind.draw(current, presser, lang).choices):
             said["refused"] = "gone"
             return _SKIP
@@ -586,7 +629,7 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
     if "refused" in said:
         return await replies.refuse(it, said["refused"], path, audience=kind.audience, hidden=True)
     if kind.complete and ("done" in said or "withdrawn" in said):
-        return await kind.complete(it, path, ask, lang, said.get("done"))
+        return await kind.complete(it, path, ask, lang, said.get("done"), view)
     if "withdrawn" in said:
         return await _show(it, ask, view, render("action_cancelled", lang), cancelled=lang)
     if "gone" in said:
