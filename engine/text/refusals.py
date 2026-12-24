@@ -34,8 +34,9 @@ NOT_IN = {
     "member": ("refuse_member", None),
     "sides": ("refuse_sides", None),
     "others": ("refuse_member", None),      # an outsider; the actor themself is refused as "starter"
-    "named": ("refuse_named", None),
+    "named": ("refuse_named", "refuse_player_named"),
     "named_or_gm": ("refuse_named_or_gm", None),
+    "made": ("refuse_named", "refuse_maker_named"),  # named, for a record its maker answers for (Game.made_variants)
 }
 # Someone else's private control, or a record the presser may not see: who can use such a control, nothing more.
 PRIVATE = "refuse_private"
@@ -54,6 +55,8 @@ RUNNER = {
     "unsupported_authority": "action_gone",
     "expired": "action_expired",
     "out_of_date": "action_changed",
+    # an audience refusal under the lock (a contest that names its answerer); the press is refused in words first
+    "not_yours": "refuse_not_yours",
 }
 RUNNER_ON_ROLL = {
     "unavailable": "jr_unavailable",

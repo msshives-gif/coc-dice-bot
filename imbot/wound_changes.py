@@ -14,10 +14,11 @@ from engine.text.post_text import escape_markdown
 from imbot.content import content
 from imbot.payments import revise
 from imbot.sheet import (
-    CONDITION, CRITICAL, FACTS, condition_label, conditions, criticals, derived, fact_text, grade_label,
+    CONDITION, CRITICAL, condition_label, conditions, criticals, derived, grade_label,
     missing_scores, wound_facts,
 )
 from imbot.subjects import find_name
+from imbot.wound_text import sheet_name
 from imbot.wounds import gain, heal, severity, suffer
 
 AMOUNT_LIMIT = 1000
@@ -123,19 +124,20 @@ def _unchanged(tx, character, name, grade, source, until):
     return condition_label(name, grade)
 
 
-def _critical(call, location, excess):
+def _critical(call, location, excess, character=None):
     """Roll the Severity, find the row for the location, record it untreated (pp. 214–215, 358–361)."""
+    character = call.character if character is None else character
     face, = call.dice(1, 10)
     level = severity(face, excess)
     table = content().hit_locations[location]["table"]
     entry = content().critical_for(table, level)
     row = call.tx.execute("INSERT INTO im_critical_wounds(character_id,location,severity,entry) VALUES (?,?,?,?)",
-                          (call.character, location, level, entry["id"])).lastrowid
+                          (character, location, level, entry["id"])).lastrowid
     lines = [Line("severity_roll", None, face, excess),
              Line("critical", None, entry["id"], level, row), Line("location", None, location, row=row)]
     source = render("critical_source", id=row)
     for given in entry["conditions"]:
-        lines += _apply_condition(call.tx, call.character, given["name"], None, source, given["until"],
+        lines += _apply_condition(call.tx, character, given["name"], None, source, given["until"],
                                   least=given["grade"])[1]
     return row, lines
 
@@ -195,14 +197,30 @@ def damage(call, data):
     location = find_name(content().hit_locations, str(typed)) if typed else None
     if typed and not location:
         return _refuse("wound_location")
-    old, highest = _wounds(tx, character), derived(tx, character)["maximum"]
-    if highest is None:
+    if derived(tx, character)["maximum"] is None:
         # Whether this brings a Critical Wound cannot be known, so do not record half of it.
         return _refuse("wound_unknown", which=missing_scores(tx, character, ("strength", "toughness", "willpower")))
-    hit = suffer(old, highest, amount, critical_hit=bool(data.get("critical")))
+    lines, rows = take_hit(call, character, amount, location, bool(data.get("critical")))
+    _record(call, "damage", lines, rows)
+    return _done(call, rows[0] if rows else None)
+
+
+def take_hit(call, character, amount, location, critical_hit, *, pulled=False):
+    """Damage already through Armour on ``character``: the Wounds, the excess, the Critical Wound with its Severity
+    and conditions (pp. 214–215). Returns the History lines and the Critical Wound rows; the caller records them.
+    The location is rolled only when a Critical Wound needs one and none is given. ``pulled``: a pulled blow (p. 215)
+    makes no Critical Wound at all, from the excess either; a target at its maximum takes none of it and tests
+    Fortitude (Pain) instead, or falls Unconscious."""
+    tx = call.tx
+    old, highest = _wounds(tx, character), derived(tx, character)["maximum"]
+    hit = suffer(old, highest, amount, critical_hit=critical_hit)
+    if pulled:
+        hit = hit._replace(critical=False, excess=0)
     lines = [Line("settled", old, highest)] if old > highest else []
     lines.append(Line("wounds", min(old, highest), hit.wounds, amount))
     lines.append(Line("maximum", None, highest))
+    if pulled and amount and hit.wounds >= highest:
+        lines.append(Line("pulled_pain", None, 1))
     if hit.excess:
         lines.append(Line("excess", None, hit.excess))
     rows, present = (), conditions(tx, character)  # before this hit's own Critical Wound adds any
@@ -214,7 +232,7 @@ def damage(call, data):
         # The wound there says what this Damage does. An ordinary Severity Roll would be wrong.
         lines += [Line("further", None, row["entry"], row["location"], row["critical_id"]) for row in further]
     elif hit.critical:
-        row, more = _critical(call, location, hit.excess)
+        row, more = _critical(call, location, hit.excess, character)
         lines += more
         rows = (row,)
     lines += [Line("further_if", None, row["entry"], row["location"], row["critical_id"]) for row in further
@@ -224,8 +242,7 @@ def damage(call, data):
         lines += [Line("cause", None, name, row=cid) for cid, name, *_ in present
                   if content().conditions[name]["at_maximum"]]
     tx.execute("UPDATE im_sheets SET wounds=? WHERE character_id=?", (hit.wounds, character))
-    _record(call, "damage", lines, rows)
-    return _done(call, rows[0] if rows else None)
+    return lines, rows
 
 
 def critical(call, data):
@@ -260,7 +277,7 @@ def healing(call, data):
                   for _, name, grade, *_ in conditions(call.tx, call.character)
                   if content().conditions[name]["at_maximum"]]
         if barred:
-            text = render("wound_heal_ask_if", name=_name(call.tx, call.character),
+            text = render("wound_heal_ask_if", name=sheet_name(call.tx, call.character),
                           conditions=escape_markdown(", ".join(label for label, _ in barred)),
                           note=escape_markdown(" ".join(note for _, note in barred)), amount=amount)
             return Outcome("needs", need=Need(("heal",), text, {"wounds": old, "amount": amount}))
@@ -562,136 +579,3 @@ def fumble(call):
     face, = call.dice(1, 10)
     call.journal.event("fumble", call.character, lines=(Line("fumble", None, face),))
     return Outcome("done")
-
-
-def _name(tx, character):
-    """The sheet's name, with its number when the player has another of that name."""
-    row = tx.execute("SELECT name, (SELECT count(*) FROM characters o WHERE o.owner=c.owner AND o.name=c.name) "
-                     "FROM characters c WHERE character_id=?", (character,)).fetchone()
-    if not row:
-        return render("wound_sheet_gone", id=character)
-    name = escape_markdown(row[0])
-    return render("wound_sheet_twin", name=name, id=character) if row[1] > 1 else name
-
-
-def _about(line, entry, location):
-    return dict(id=line["row"], location=escape_markdown(location),
-                name=escape_markdown(content().critical_wounds[entry]["name"]))
-
-
-def _critical_lines(tx, line, lines, typed):
-    entry = content().critical_wounds[line["new"]]
-    location = next((item["new"] for item in lines if item["key"] == "location" and item["row"] == line["row"]), "")
-    out = [render("critical_post", id=line["row"], location=escape_markdown(location),
-                  name=escape_markdown(entry["name"]), severity=line["asked"])]
-    out.append(escape_markdown(entry["effects"]))
-    if entry["needs_treatment"]:
-        out.append(render("critical_treatment", treatment=escape_markdown(entry["treatment"]),
-                          note=content().wound_notes["treatment"]))
-    elif not entry["deadly"]:
-        out.append(render("critical_no_treatment"))
-    if entry["further"]:
-        out.append(escape_markdown(entry["further"]))
-    if typed and entry["conditions"]:
-        listed = ", ".join(condition_label(g["name"], g["grade"]) for g in entry["conditions"])
-        out.append(render("critical_conditions_listed", conditions=escape_markdown(listed)))
-    if entry["deadly"]:
-        out.append(render("critical_deadly", note=content().wound_notes["deadly"]))
-    return out
-
-
-def _condition_line(line):
-    name, old, new = line["asked"], line["old"], line["new"]
-    if new is None:
-        return render("condition_removed", name=escape_markdown(condition_label(name, old)))
-    label = escape_markdown(condition_label(name, new))
-    if old == new:
-        top = new == len(content().conditions[name]["steps"])
-        return render("condition_top" if top else "condition_same", name=label)  # W25: no further step
-    if old is not None and new < old:
-        return render("condition_lowered", name=label)
-    return render("condition_gained", name=label)
-
-
-def tell_event(tx, kind, owner, changes, viewer, place):
-    """Lines for one wound, condition or Fumble event, from its saved lines and the content file.
-
-    Startup checks the rows still on sheets. An old event may name an entry a newer file dropped.
-    """
-    try:
-        return _tell_event(tx, kind, owner, changes)
-    except KeyError:
-        return [render("wound_event_unlisted", kind=kind)]
-
-
-def _tell_event(tx, kind, owner, changes):
-    if kind == "fumble":
-        face = changes[0]["new"]
-        row = content().fumble_for(face)
-        out = [render("fumble_post", roll=face, name=escape_markdown(row["name"])), escape_markdown(row["effect"])]
-        # Whose Fumble it is: the sheet named, or nobody's.
-        out[0] = render("wound_whose", name=_name(tx, owner), line=out[0]) if owner else render("fumble_no_sheet",
-                                                                                                 line=out[0])
-        # The table takes no sheet, so nothing it gives is recorded.
-        named = [name for name in content().conditions if name in row["effect"]]
-        return out + ([render("fumble_conditions", which=escape_markdown(", ".join(named)))] if named else [])
-    out = []
-    name = _name(tx, owner)
-    typed = any(item["key"] == "typed" for item in changes)
-    about = next((_about(item, item["new"], item["asked"]) for item in changes if item["key"] == "about"), None)
-    remains = [item for item in changes if item["key"] == "remains"]
-    highest = next((item["new"] for item in changes if item["key"] == "maximum"), None)
-    for line in changes:
-        key = line["key"]
-        if key == "wounds":
-            healed = line["old"] - line["new"]
-            word = "wound_taken" if kind != "heal" else "wound_healed" if healed == line["asked"] else "wound_healed_part"
-            out.append(render(word, name=name, amount=line["asked"], healed=healed, old=line["old"], new=line["new"]))
-            if highest is not None:  # the table sees how close the maximum is
-                out[-1] += render("wound_of_maximum", maximum=highest)
-        elif key == "settled":
-            out.append(render("wounds_settled", name=name, wounds=line["old"], maximum=line["new"]))
-        elif key == "excess":
-            out.append(render("wound_excess", excess=line["new"]))
-        elif key == "location_roll":
-            out.append(render("wound_location_roll", roll=line["new"]))
-        elif key == "severity_roll":
-            out.append(render("wound_severity_roll", roll=line["new"], excess=line["asked"]))
-        elif key == "critical" and line["new"] is not None:
-            out += _critical_lines(tx, line, changes, typed)
-        elif key == "critical":
-            out.append(render("critical_removed", **about))
-        elif key == "treated":
-            out.append(render("critical_marked_treated" if line["new"] else "critical_marked_untreated", **about))
-        elif key in ("further", "further_if", "further_here"):
-            note = escape_markdown(content().critical_wounds[line["new"]]["further"])
-            out.append(render("wound_"+key, note=note, **_about(line, line["new"], line["asked"])))
-        elif key == "cause":
-            out.append(render("wound_cause", name=escape_markdown(line["new"]),
-                              note=escape_markdown(content().conditions[line["new"]]["at_maximum"])))
-        elif key == "durations":
-            out.append(render("condition_durations", name=escape_markdown(line["asked"]),
-                              until=escape_markdown(line["new"])))
-        elif key == "ending":
-            out.append(render("condition_lasts", until=escape_markdown(line["new"]),
-                              removal=escape_markdown(content().conditions[line["asked"]]["removal"])))
-        elif key == "condition":
-            out.append(_condition_line(line))
-        elif key in (*CRITICAL, *CONDITION):
-            value = line["new"]
-            if key == "cw_treated":
-                value = render("answer_yes" if value else "answer_no")
-            out.append(render("sheet_changed", field=render("field_"+key), row=f" #{line['row']}",
-                              value=escape_markdown(str(value)) or "—"))
-        elif key == "remains" and line is remains[0]:
-            out.append(render("critical_remains", conditions=escape_markdown(", ".join(
-                condition_label(item["asked"], item["new"]) + (f" [{item['old']}]" if item["old"] else "")
-                for item in remains))))
-        elif key == "also_from":
-            out.append(render("critical_also_from", name=escape_markdown(line["asked"]),
-                              wounds=", ".join(f"#{n}" for n in line["new"].split(", "))))
-        elif key in FACTS:
-            out.append(fact_text(key, line["new"], line["asked"]))
-    if kind not in ("damage", "heal") and out:
-        out[0] = render("wound_whose", name=name, line=out[0])  # those two already name the character
-    return out

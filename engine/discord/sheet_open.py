@@ -182,7 +182,7 @@ async def _again(it, button, asked):
             revision, command = terms["revision"], terms["command"]
             screen = sheets.Place(**terms["screen"]) if terms["screen"] else None
         elif do == "start":
-            name, variant, limit = terms["name"], terms["variant"], terms["limit"]
+            name, variant, limit, data = terms["name"], terms["variant"], terms["limit"], terms.get("data")
         elif do == "copy":
             name, limit = terms["name"], terms["limit"]
         else:
@@ -194,7 +194,7 @@ async def _again(it, button, asked):
     if do == "delete":
         return await sheets.delete(it, character, confirm=button, index=page, asked=asked)
     if do == "start":
-        return await sheets.start(it, name, variant, limit=limit, confirm=button, asked=asked)
+        return await sheets.start(it, name, variant, limit=limit, data=data, confirm=button, asked=asked)
     if do == "copy":
         return await sheets.copy(it, character, name, limit=limit, confirm=button, asked=asked)
     return await sheets.change(it, change_, revision=revision, confirm=button, screen=screen, command=command, asked=asked)

@@ -148,8 +148,8 @@ async def weapons(bot):
     # and the weight its table prints already counts it (W30). Its usual ammunition comes loaded (W42).
     _, kazoo = await take(bot, n, "weapons", "kazoo")
     z = last("im_weapons", "weapon_id", n)
-    for part in (f"▸ #{z} Kazoo · Kiting (Tails) · Dam 5 · Horizon · Mag 2/2, 0 spare", "Feathered: Lighter",
-                 "Encumbrance 3", "Glitter Pellets: Hard to sweep up."):
+    for part in (f"▸ #{z} Kazoo · Kiting (Tails) · Dam 5 · Horizon · Charge 2/2", "Feathered: Lighter",
+                 "Encumbrance 3", "Glitter Pellets: Hard to sweep up.", "Clockwork weapons: Wind it up"):
         assert part in kazoo["body"], (part, kazoo["body"])
     assert kit.button(kazoo["view"], "Mark recharged").disabled  # taken full: shown greyed, nothing to recharge
     # PG 89: a table rolled for each use is posted every time, and nothing is kept on the weapon.
@@ -223,23 +223,40 @@ async def load(bot):
 
 
 async def armour(bot):
-    """Armour by location (p. 125, W15); a powered suit's Strength (p. 140); one force field (p. 142)."""
+    """Armour by location (p. 125, W15: every piece worn there adds up); a powered suit's Strength (p. 140, G7);
+    one force field (p. 142)."""
     n = sheet()
     for entry in ("tea-cosy", "woolly-hat", "boiler-suit", "tray", "soap-bubble"):
         _, section = await take(bot, n, "armour", entry)
     page = await page_of(bot, n, "Armour")
-    for part in ("Banner · 7", "Drum · 5", "Lantern · 7", "Spool · 5", "Sticky: Leaves a mark",
+    for part in ("Banner · 7", "Drum · 8", "Lantern · 7", "Spool · 8", "Sticky: Leaves a mark",  # W15: all add
                  "Hisses while the boiler is lit.", "Tray · Brim 3 when braced",
                  "Soap Bubble · Protection 2d6+1, Overload 7 · on"):
         assert part in page["body"], (part, page["body"])
     gear_page = await page_of(bot, n, "Gear")
+    # G7 (pp. 140, 214): the suit's Strength counts for Maximum Wounds too: StrB 7 + 2 x TB 4 + WilB 6 = 21, said so.
+    it = kit.message(bot)
+    await sheets.show(it, n, key="page", place=sheets.Place("wounds", ""))
+    assert "0 / 21 (with Boiler Suit on: +20 Strength)" in whole(it)["body"], whole(it)["body"]
     # Worn: 2 + 1 + 0 (the suit, switched on) + 1 + 1. Tide 52 + 20 while the suit is on: StrB 7, limit 7 + 4 = 11.
     assert "Encumbrance · 5 / 11" in gear_page["body"] and "+20 Strength from Boiler Suit" in gear_page["body"], gear_page["body"]
     suit = one(f"SELECT armour_id FROM im_armour WHERE character_id={n} AND entry='boiler-suit'")
     selected = await kit.choose(bot, section, suit)
-    assert "Strength tests and Maximum Wounds do not count it" in selected["body"]
+    assert "weapon Damage and Maximum Wounds. Strength tests do not count it" in selected["body"]
     off = await press(bot, selected, "Switch off")
     assert "Boiler Suit (#%d) switched off." % suit in off["body"]
+    assert "Maximum Wounds 21 → 19: Boiler Suit switched off" in off["body"]
+    on = await press(bot, off, "Switch on")
+    assert "Maximum Wounds 19 → 21: Boiler Suit switched on" in on["body"]
+    execute(f"UPDATE im_sheets SET wounds=20 WHERE character_id={n}")
+    carried = await press(bot, on, "Take off")
+    assert "Maximum Wounds 21 → 19: Boiler Suit taken off" in carried["body"]
+    worn = await press(bot, carried, "Wear")
+    assert "Maximum Wounds 19 → 21: Boiler Suit put on" in worn["body"]
+    off = await press(bot, worn, "Switch off")
+    it = kit.message(bot)
+    await sheets.show(it, n, key="page", place=sheets.Place("wounds", ""))
+    assert "Boiler Suit switched off" in whole(it)["body"], whole(it)["body"]
     # A typed force field is a row of its own, and waits off while another is on.
     assert "type it on a row of its own" in (await form(bot, await kit.choose(bot, off, one(
         f"SELECT armour_id FROM im_armour WHERE character_id={n} AND entry='tea-cosy'")), "Fittings and damage",
@@ -255,13 +272,23 @@ async def armour(bot):
     assert "separated by semicolons, such as Banner 2; Drum 1. Nothing on this form was saved." in torn, torn
     await form(bot, await kit.choose(bot, lit, hat), "Fittings and damage", "Creaky", "Banner 1", "", "")
     page = await page_of(bot, n, "Armour")
-    # Creaky: −3 to a minimum of 1, and it no longer adds to other armour; 1 more lost on the Banner.
-    assert "Banner · 5" in page["body"] and "Lantern · 5" in page["body"], page["body"]
+    # Creaky: −3 to a minimum of 1 (it still adds, W15); 1 more lost on the Banner.
+    assert "Banner · 5" in page["body"] and "Lantern · 6" in page["body"], page["body"]
     assert f"#{hat} Woolly Hat · Top · 1 · worn · Enc 3\n" in page["body"]
-    # A copy carries the gear; deleting it leaves nothing behind.
+    # Astra 12. Copying a collapsed field still requires the repair decision.
+    execute(f"UPDATE im_armour SET powered=0,collapsed=1 WHERE character_id={n} AND entry='soap-bubble'")
     await kit.command(bot, "sheet", sheet=n, name="Hazel’s twin")
     twin = one("SELECT max(character_id) FROM characters")
-    assert one(f"SELECT count(*) FROM im_armour WHERE character_id={twin}") == 6
+    field = one(f"SELECT armour_id FROM im_armour WHERE character_id={twin} AND entry='soap-bubble' AND collapsed")
+    copy = await kit.choose(bot, await section_of(bot, twin, "armour"), field)
+    question = await press(bot, copy, "Repaired: switch on")
+    assert "repair" in question["body"].lower() and "Confirm" in kit.names(question), question
+    copy = await section_of(bot, twin, "armour")
+    twin_suit = one(f"SELECT armour_id FROM im_armour WHERE character_id={twin} AND entry='boiler-suit'")
+    on = await press(bot, await kit.choose(bot, copy, twin_suit), "Switch on")
+    removal = await press(bot, on, "Remove")
+    removed = await press(bot, removal, "Confirm")
+    assert "Maximum Wounds 21 → 19: Boiler Suit removed" in removed["body"], removed
     execute(f"DELETE FROM characters WHERE character_id={twin}")
     assert one(f"SELECT count(*) FROM im_armour WHERE character_id={twin}") == 0
     print("Armour page", page["body"], sep="\n")

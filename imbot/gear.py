@@ -32,13 +32,17 @@ def _rating(text):
     return int(parameter) if parameter.isdecimal() else None
 
 
-def merge(traits, more):
-    """Add traits. A trait already there keeps the higher rating (W36); nothing else is replaced (W37)."""
+def merge(traits, more, adding=()):
+    """Add traits. A trait already there keeps the higher rating, except one named in ``adding`` whose ratings add
+    (W36: a weapon's Penetrating and its ammunition's); nothing else is replaced (W37)."""
     out = list(traits)
+    adds = {name.casefold() for name in adding}
     for text in more:
         found = next((i for i, have in enumerate(out) if _key(have) == _key(text)), None)
         if found is None:
             out.append(text)
+        elif _rating(text) is not None and _rating(out[found]) is not None and _name(text) in adds:
+            out[found] = f"{parse_trait(out[found])[0]} ({_rating(out[found]) + _rating(text)})"
         elif _rating(text) is not None and _rating(out[found]) is not None and _rating(text) > _rating(out[found]):
             out[found] = text
     return out
@@ -141,19 +145,20 @@ def profile(weapon, scores, data):
         band = ammo["range"] or band
         if magazine is not None and ammo["magazine"] == "half":
             magazine = ceil(magazine / 2)  # p. 134; halves are rounded up, as prices are (p. 121)
-        traits = merge(traits, ammo["traits"])
+        traits = merge(traits, ammo["traits"], data.get("adding", ()))  # W36
         traits = without(traits, [item["trait"] for item in ammo["removes"]
                                   if not item["weapons"] or weapon["entry"] in item["weapons"]])
     band = step(data["ranges"], band, steps)
-    written = damage_text(damage, weapon["bonus"])
+    bonuses = (payload or weapon)["bonus"]
+    written = damage_text(damage, bonuses)
     blank = ""
-    if damage is not None and weapon["bonus"]:
+    if damage is not None and bonuses:
         # PG 79: where the wielder may choose the bonus, the higher one is the one they would use.
-        known = [bonus(scores.get(short)) for short in weapon["bonus"] if scores.get(short) is not None]
+        known = [bonus(scores.get(short)) for short in bonuses if scores.get(short) is not None]
         if known:
             damage += max(known)
         else:
-            blank, damage = weapon["bonus"][0], None
+            blank, damage = bonuses[0], None
     return Profile(damage, written, band, magazine, tuple(traits), sl, max(0, encumbrance), blank)
 
 
@@ -199,30 +204,30 @@ def covers(piece, data):
 
 
 def by_location(pieces, locations, data):
-    """Armour on each hit location from the worn pieces (pp. 125, 139, 141; W15, W16).
-
-    The highest piece that does not stack counts, plus the highest one that does. Wear losses lower a piece
-    where they were taken, never below 0.
-    """
+    """Armour on each hit location from the worn pieces (pp. 125, 139, 141; W15: the book is silent on two pieces
+    that do not stack, so the licensed reading, every piece worn there adds up). Wear losses lower a piece where
+    they were taken, never below 0. The pieces counted are listed pieces that do not stack first."""
     out = {}
     for place in locations:
-        plain, quiet = [], []
+        counted = []
         for piece in pieces:
             if piece["armour"] is None or not piece["worn"] or place not in covers(piece, data):
                 continue
             value = quality_armour(piece["armour"], piece["qualities"], data)
             value = max(0, value - rend_losses(piece["rend"]).get(place, 0))
-            (quiet if stacks(piece, data) else plain).append((value, piece["armour_id"]))
-        chosen = [max(group) for group in (plain, quiet) if group]
-        out[place] = Cover(sum(value for value, _ in chosen), tuple(row for _, row in chosen))
+            counted.append((stacks(piece, data), piece["armour_id"], value))
+        counted.sort()
+        out[place] = Cover(sum(value for *_, value in counted), tuple(row for _, row, _ in counted))
     return out
 
 
-def outermost(piece_ids, pieces):
-    """The piece wear would lower first (W16): the one that does not stack, unless one that does is marked as over it."""
-    counted = [next(piece for piece in pieces if piece["armour_id"] == row) for row in piece_ids]  # plain first
-    marked = [piece for piece in counted[1:] if piece["outer"]]  # a mark counts only on the piece that stacks
-    return (marked or counted or [None])[0]
+def outer_choices(piece_ids, pieces):
+    """The pieces wear could lower first (W16, p. 125: the outermost one): a piece marked as worn over the others,
+    when exactly one is; else every piece counted there, for the player to pick from when there is more than one."""
+    counted = [next(piece for piece in pieces if piece["armour_id"] == row) for row in piece_ids
+               if any(piece["armour_id"] == row for piece in pieces)]
+    marked = [piece["armour_id"] for piece in counted if piece["outer"]]
+    return tuple(marked) if len(marked) == 1 else tuple(piece["armour_id"] for piece in counted)
 
 
 def weight(piece, data):

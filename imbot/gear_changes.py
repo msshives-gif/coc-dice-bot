@@ -16,7 +16,9 @@ from imbot import gear, gear_sheet as gs
 from imbot.content import content
 from imbot.gear_forms import PARSE, UNKNOWN, FormError, _typed, _whole
 from imbot.payments import revise
-from imbot.wound_changes import _condition_line, _name, unsaved
+from imbot.sheet import derived, suit_change, suit_text
+from imbot.wound_changes import unsaved
+from imbot.wound_text import condition_line, sheet_name
 
 
 def _refuse(code, **params):
@@ -73,7 +75,23 @@ def settle(call):
     return lines
 
 
-def _record(call, lines, row=None, *, load=True):
+def _maximum(call, section):
+    return derived(call.tx, call.character)["maximum"] if section == "armour" else None
+
+
+def _record(call, lines, row=None, *, load=True, before=None):
+    if before is not None:
+        item = next(line for line in lines if line.key in ("added", "removed", "about", "power", "worn"))
+        cause, name = item.key, item.new
+        if cause == "power":
+            cause, name = ("on" if item.new else "off"), item.asked
+        elif cause == "worn":
+            cause, name = ("worn" if item.new else "carried"), item.asked
+        elif cause == "removed":
+            name = item.old
+        elif cause == "about":
+            cause = "changed"
+        lines += suit_change(call.tx, call.character, before, name, cause)
     if load:
         lines = [*lines, *settle(call)]
     call.journal.event("gear", call.character, lines=tuple(lines))
@@ -89,6 +107,7 @@ def take(call, data):
         return Outcome("refused", "unavailable")
     if _count(call, section) >= gs.ROW_LIMIT:
         return _refuse("gear_full", limit=gs.ROW_LIMIT)
+    before = _maximum(call, section)
     armoury, tx, character = gs.armoury(), call.tx, call.character
     if section == "weapons" and entry in armoury["weapons"]:
         found = armoury["weapons"][entry]
@@ -133,7 +152,7 @@ def take(call, data):
         name = found["name"]
     else:
         return _refuse("gear_gone")
-    return _record(call, [Line("added", None, name, section, row)], row)
+    return _record(call, [Line("added", None, name, section, row)], row, before=before)
 
 
 # --- buttons on a row ---------------------------------------------------------------------------------------------
@@ -173,11 +192,20 @@ def power(call, data):
     field = section == "armour" and found["protection"]
     if not field and not (kind and kind["powered"]):
         return _refuse("gear_no_power", name=escape_markdown(found["name"]))
+    before = _maximum(call, section)
     now = 1 - found["powered"]
+    repaired = bool(field and now and found["collapsed"])
+    if repaired and not call.confirmed:  # p. 142: a collapsed field works again only once repaired
+        return Outcome("needs", need=Need(("repaired",), render("gear_field_repair_ask",
+                                                                name=escape_markdown(found["name"])), {"row": found[key]}))
     lines = fields_off(call, found[key]) if field and now else []
     call.tx.execute(f"UPDATE {table} SET powered=? WHERE {key}=?", (now, found[key]))
+    if repaired:
+        call.tx.execute("UPDATE im_armour SET collapsed=0 WHERE armour_id=?", (found[key],))
     lines.insert(0, Line("power", found["powered"], now, found["name"], found[key]))
-    return _record(call, lines, found[key], load=section == "armour")
+    if repaired:
+        lines.insert(1, Line("repaired", 1, 0, found["name"], found[key]))
+    return _record(call, lines, found[key], load=section == "armour", before=before)
 
 
 def fields_off(call, keep):
@@ -198,17 +226,17 @@ def wear(call, data):
     if not found or (section == "armour" and found["protection"]):
         return _refuse("gear_missing")
     table, key = gs.TABLES[section]
+    before = _maximum(call, section)
     now = 1 - found["worn"]
     call.tx.execute(f"UPDATE {table} SET worn=? WHERE {key}=?", (now, found[key]))
-    return _record(call, [Line("worn", found["worn"], now, found["name"], found[key])], found[key])
+    return _record(call, [Line("worn", found["worn"], now, found["name"], found[key])], found[key], before=before)
 
 
 def outer(call, data):
     found = _find(call, "armour", data) if data.get("section") == "armour" else None
     if not found:
         return _refuse("gear_missing")
-    piece = next(p for p in gs.armour(call.tx, call.character) if p["armour_id"] == found["armour_id"])
-    if not gear.stacks(piece, gs.armoury()):
+    if found["armour"] is None:  # a shield or a field: never the outermost armour (W16)
         return _refuse("gear_not_stacking", name=escape_markdown(found["name"]))
     now = 1 - found["outer"]
     call.tx.execute("UPDATE im_armour SET outer=? WHERE armour_id=?", (now, found["armour_id"]))
@@ -255,8 +283,9 @@ def remove(call, data):
     if not call.confirmed:
         return Outcome("needs", need=Need(("remove",), render("gear_remove_ask", id=found[key],
                                                               name=escape_markdown(found["name"])), {"row": found[key]}))
+    before = _maximum(call, section)
     call.tx.execute(f"DELETE FROM {table} WHERE {key}=?", (found[key],))
-    return _record(call, [Line("removed", found["name"], None, section, found[key])])
+    return _record(call, [Line("removed", found["name"], None, section, found[key])], before=before)
 
 
 # --- typed forms --------------------------------------------------------------------------------------------------
@@ -277,6 +306,7 @@ def section_form(call, change, form):
             or len({e.row for e in change.fields}) != 1):
         return Outcome("refused", Msg("sheet_invalid"))
     section, row = SECTION[form], change.fields[0].row
+    before = _maximum(call, section)
     table, key = gs.TABLES[section]
     old = None
     if row is not None:
@@ -307,7 +337,7 @@ def section_form(call, change, form):
         row = call.tx.execute(f"INSERT INTO {table}(character_id,{names}) VALUES (?{',?' * len(values)})",
                               (call.character, *values.values())).lastrowid
         lines = [Line("added", None, values["name"], section, row), Line("typed", None, 1, row=row)]
-        return _record(call, lines + [replace(line, row=row) for line in notes], row)
+        return _record(call, lines + [replace(line, row=row) for line in notes], row, before=before)
     changed = {column: value for column, value in values.items() if old[column] != value}
     if not changed:
         return _done(call, row)
@@ -317,7 +347,7 @@ def section_form(call, change, form):
              if any(column in changed for column in (PARSE[name][0] if isinstance(PARSE[name][0], tuple)
                                                      else (PARSE[name][0],)))]
     lines.append(Line("about", None, old["name"] if "name" not in changed else changed["name"], section, row))
-    return _record(call, lines + notes, row)
+    return _record(call, lines + notes, row, before=before)
 
 
 def _merged(old, values, blank):
@@ -425,7 +455,9 @@ def tell_event(tx, owner, changes, *, public=False):
     about = next((item for item in changes if item["key"] in ("added", "removed", "about")), None)
     for line in changes:
         key, new = line["key"], line["new"]
-        if key == "added":
+        if key.startswith("suit_"):
+            out.append(suit_text(line))
+        elif key == "added":
             out.append(render("gear_added", section=render(f"gear_{line['asked']}_title"), name=escape_markdown(new),
                               id=line["row"]))
         elif key == "removed":
@@ -440,6 +472,8 @@ def tell_event(tx, owner, changes, *, public=False):
         elif key == "power":
             out.append(render("gear_now_on" if new else "gear_now_off", name=escape_markdown(line["asked"]),
                               id=line["row"]))
+        elif key == "repaired":
+            out.append(render("gear_repaired", name=escape_markdown(line["asked"]), id=line["row"]))
         elif key == "worn":
             out.append(render("gear_now_worn" if new else "gear_now_carried", name=escape_markdown(line["asked"]),
                               id=line["row"]))
@@ -461,7 +495,7 @@ def tell_event(tx, owner, changes, *, public=False):
             out.append(render("gear_load", total=new, limit=line["asked"]) if line["asked"] is not None
                        else render("gear_load_unknown", total=new, which=escape_markdown(line["old"] or gs.missing_limit(tx, owner))))
         elif key == "condition":
-            out.append(_condition_line(line))
+            out.append(condition_line(line))
         elif key == "load_held":
             out.append(render("gear_load_held", name=escape_markdown(new)))
         elif key == "load_released":
@@ -476,5 +510,5 @@ def tell_event(tx, owner, changes, *, public=False):
             out.append(render("sheet_changed", field=render("field_" + key),
                               row=f" #{line['row']}" if line["row"] else "", value=escape_markdown(str(new)) or "—"))
     if out:
-        out[0] = render("wound_whose", name=_name(tx, owner), line=out[0])
+        out[0] = render("wound_whose", name=sheet_name(tx, owner), line=out[0])
     return out or ([] if public else [render("action_saved")])

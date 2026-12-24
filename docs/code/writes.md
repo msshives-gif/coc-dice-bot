@@ -57,7 +57,11 @@ transaction, and raises `characters.revision` on each. Conditions there have two
 only the `im_conditions.load` flag: it adds an encumbrance condition at grade 1 with the flag at 1, sets it to 2 on
 one already there, and on release removes a 1 and clears a 2. Every other writer of a condition the load alone
 holds (gaining it again, raising it, editing it) turns its 1 into a 2. A condition the
-load holds cannot be removed or renamed by hand (`imbot/wound_changes.py::uncondition`). Weapons, armour and gear rows are written only by `imbot/gear_changes.py`.
+load holds cannot be removed or renamed by hand (`imbot/wound_changes.py::uncondition`). An attack's own write
+takes the attacker's rounds, charge or grenade (`imbot/attack_changes.py::_fire`); an Apply writes the Wounds,
+Critical Wounds and conditions through `imbot/wound_changes.py::take_hit` and `_apply_condition`, the armour's wear,
+a shield's loss and a field's collapse on the one record it lands on (`imbot/attack_apply.py::apply`, the same
+writes the post runs in a rolled-back savepoint to show the pending result); a combatant card's values only in `imbot/combatants.py`. Weapons, armour and gear rows are written only by `imbot/gear_changes.py`.
 
 ### Roll storage boundaries
 

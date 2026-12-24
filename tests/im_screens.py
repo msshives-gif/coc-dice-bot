@@ -57,7 +57,7 @@ elif mode != "content":
     populate(data)
 if mode == "reserved":
     os.environ["COC_DB_PATH"] = str(data)
-if mode not in ("screens", "wounds", "treatment", "gear"):
+if mode not in ("screens", "wounds", "treatment", "gear", "attacks"):
     isolate(read_settings=True)
     try:
         runpy.run_module("apps.im_bot.main", run_name="__main__")
@@ -77,6 +77,7 @@ import discord
 from engine.rolling import dice
 from engine.storage.connection import get_conn
 from fakes import fake_interaction, fake_thread
+import im_attacks
 import im_gear
 import im_wounds
 from roll_screen_game import A, B, C, HERE, body, click, interaction as message, key, names, reply, restart, submit
@@ -176,13 +177,15 @@ def post(it):
 async def check():
     global now
     bot = await boot()
-    if mode in ("wounds", "treatment", "gear"):
-        # Wounds (in two halves) and gear each run in their own interpreter, beside the rest.
-        bot = await (im_gear.check(bot) if mode == "gear" else im_wounds.check(bot, mode == "treatment"))
+    if mode in ("wounds", "treatment", "gear", "attacks"):
+        # Wounds (in two halves), gear and attacks each run in their own interpreter, beside the rest.
+        bot = await (im_gear.check(bot) if mode == "gear" else im_attacks.check(bot) if mode == "attacks"
+                     else im_wounds.check(bot, mode == "treatment"))
         return await bot.close()
     entries = {c.name: c.to_dict(bot.tree) for c in bot.tree.get_commands()}
     tree_limits(entries.values())
-    assert set(entries) == {"sheet", "test", "answer", "rolls", "fate", "help", "wound", "condition", "fumble", "reload"}
+    assert set(entries) == {"sheet", "test", "answer", "rolls", "fate", "help", "wound", "condition", "fumble", "reload",
+                            "attack", "combatant"}
     for name in ("test", "answer"):
         opts = {o["name"]: o for o in entries[name]["options"]}
         for field in ("buy", "buy_extra", "advantage", "disadvantage"):
@@ -194,10 +197,11 @@ async def check():
     assert opts["contest"]["autocomplete"] and "opposed" not in opts
     other = next(o for o in entries["fate"]["options"] if o["name"] == "other")
     assert len(next(o for o in other["options"] if o["name"] == "use")["choices"]) == 18
-    guide = body(reply(await command(bot, "help")))
+    shown = reply(await command(bot, "help"))  # the guide takes two cards now that it explains attacks
+    guide = "\n".join(str(card.to_dict()) for card in shown.get("embeds") or [shown["embed"]])
     for part in ("Note 4", "Ask the guild", "/fate other", "restart", "GM", "30 minutes", "/answer", "newly available"):
         assert part in guide
-    assert len(guide) <= 4096
+    assert all(len(card.description or "") <= 4096 for card in shown.get("embeds") or [shown["embed"]])
     await make_sheet(bot, "Amber", A)
     await make_sheet(bot, "Birch", B)
     for path in ("sheet", "fate session", "fate other"):

@@ -87,8 +87,10 @@ LEADS = {
 ASKERS = ("sheet_view", "roll_post")
 # A picker can be declared on its own or as part of the sheet picker family.
 PICKERS = FAMILIES["pick_screens"]
-# The runner consults event_scope only when a game supplies it.
-_CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope")
+# The runner consults event_scope and touches only when a game supplies them; answer_with answers a contest with a
+# kind of answer the game offered (an "answer:<kind>" offer).
+_CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope", "touches",
+              "answer_with")
 
 
 def is_engine_schema(folder: str) -> bool:
@@ -191,6 +193,9 @@ class Game:
     campaign_gm_role: str | None = None  # opt in to links and locked role lookup on scoped actions
     # Stored campaign roles that count as the audience "gm" (engine/table/audience.py); campaign_gm_role alone if empty.
     gm_roles: tuple[str, ...] = ()
+    # Variants of a record its maker answers for rather than a player (a combatant card): never anyone's "only
+    # sheet", outside the sheet limit, marked where records are listed, and refusals name its maker.
+    made_variants: tuple[str, ...] = ()
     held_sheet: str | None = None  # (connection, user, character, campaign) -> past GM access shown by game records
     sheet_lines: str | None = None  # (connection, rows, *, late, asked, standalone) -> (text, ids) pairs
     mark_changes: str | None = None  # (path, ids, delivery, late, attack)
@@ -225,6 +230,8 @@ class Game:
     pick_list: str | None = None
     pick_card: str | None = None
     event_scope: str | None = None
+    touches: str | None = None
+    answer_with: str | None = None
 
     def screens(self) -> set[str]:
         """The shared screens the game switched on, alone or with their family."""

@@ -130,17 +130,18 @@ async def refuse(interaction: discord.Interaction, reason: str, db_path: PathLik
 
 
 async def admit(interaction: discord.Interaction, rule: str, about: audience.About, db_path: PathLike | None = None,
-                *, channel: bool = False) -> bool:
+                *, channel: bool = False, words: str | None = None) -> bool:
     """Whether the presser is in the audience ``rule`` of the record ``about`` (engine/table/audience.py); if not,
     the typed refusal is sent. ``channel``: the press must come from the record's channel. A form or a private
-    message is a private control: its refusal names no one."""
+    message is a private control: its refusal names no one. ``words``: the refusal's wording when it is not the
+    audience's own (engine/text/refusals.py NOT_IN, such as a record its maker answers for)."""
     db = db_path if db_path is not None else getattr(getattr(interaction, "client", None), "db_path", None)
     why = audience.refusal(db, rule, about, interaction.user.id,
                            channel=getattr(interaction, "channel_id", None) if channel else audience.ANYWHERE)
     if why is None:
         return True
     hidden = about.private or on_private_control(interaction)
-    await refuse(interaction, why, db, audience=rule, name=None if hidden else about.name, hidden=hidden)
+    await refuse(interaction, why, db, audience=words or rule, name=None if hidden else about.name, hidden=hidden)
     return False
 
 

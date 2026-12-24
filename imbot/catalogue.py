@@ -1,4 +1,5 @@
 """English messages. List entries come from the installation's content file."""
+from imbot.catalogue_attacks import ATTACKS
 
 RECENT = "Use /rolls to spend newly available Fate on a roll made within 30 minutes."
 
@@ -47,7 +48,9 @@ ENGLISH = {
     ),
     "help_wounds": "Wounds",
     "help_wounds_text": (
-        "/wound damage records damage after Armour. Wounds stop at the maximum and the rest is excess. "
+        "/wound damage records damage after Armour and after any force field (roll the field's Protection "
+        "first and take it off: the bot does not take it off again). Wounds stop at the maximum and the rest is "
+        "excess. "
         "Excess, or a Critical Hit, brings one Critical Wound: the bot rolls the location if you leave it "
         "out, rolls the severity, adds the conditions its row gives and marks it untreated. /wound critical "
         "rolls one directly, /wound heal and /wound treat record healing and treatment. The Wounds page on "
@@ -65,6 +68,35 @@ ENGLISH = {
         " as one fill takes, or marks an item that recharges. Armour is worked out by location; a shield and "
         "a force field are shown beside it. The Gear page counts Encumbrance against your limit and adds or "
         "removes the conditions it brings. Type solars and a sundries figure for small items."
+    ),
+    "help_attacks": "Attacks and combatant cards",
+    "help_attacks_text": (
+        "/attack names your weapon and a target: a sheet that has rolled in this channel or "
+        "a card made here. Tick the situation (distance, aim, cover, a chosen location and whether the GM rules it "
+        "exposed, a charge, a burst, a volley, an overcharge, an unaware target, a pulled blow). The attack's own "
+        "write takes the rounds, the charge or the grenade it uses; an empty weapon, or one short of a volley, is "
+        "refused. The target's player answers with the buttons on the post: dodge, oppose with a weapon or unarmed, "
+        "with or without a shield, brace a shield against fire from outside their Zone, or no defence. The answer "
+        "writes only their own test. The result is then pending on the newest post: who wins, where it strikes, the "
+        "Damage after the field and Armour, the Critical Wound and conditions that follow, the wear, the shield, a "
+        "blow struck back. Either side may still use Fate on their own test, and the result is worked out again. "
+        "Then the record’s player or maker presses Apply or Decline; a blow struck back is the "
+        "attacker's to apply on their own record. An Apply on a result that has changed since is redrawn, not "
+        "applied. An unaware target makes no answer: its result is pending at once, for its own player to apply. "
+        "Nobody answering in time: the attacker records no answer (/rolls number), and the target's player "
+        "applies it.\nOnce a sheet makes a test in a channel, people there can attack it and see its defence "
+        "choices and the pending result."
+    ),
+    "help_byhand": "What the GM settles by hand",
+    "help_byhand_text": (
+        "The bot names these steps and computes nothing final for them: Blast (a test against a whole Zone), the "
+        "others near a Spread hit, Flak armour's +1 against explosives, two weapons at once (two attacks, each with "
+        "Disadvantage, ticked by hand), hazards, a tie at equal skill, split protection and a "
+        "weapon's own entry where it says it decides. Fields count as switched at the attack roll. Whoever made a combatant card answers and applies for it; if "
+        "they leave, the attacker can still record no answer, but only the card's maker can apply it. A weapon a "
+        "Fumble destroys costs one item. A throw or fired payload is spent only once. /combatant new makes a card (Wounds, role, Armour, Toughness "
+        "Bonus, the targets it opposes and dodges with, a weapon), /combatant edit changes it and /combatant list "
+        "shows yours. A card is counted apart from your sheets and is never your only sheet."
     ),
     "help_reminders": "Table reminders",
     "help_reminders_text": "{reminders}",
@@ -126,6 +158,8 @@ ENGLISH = {
     "sheet_finished": "Sheet finished.",
     "sheet_removed": "Removed specialisation #{row}.",
     "sheet_added": "Added specialisation #{row}: {name}, advances {advances}.",
+    "sheet_special_changed": "Changed specialisation #{row}: {name}, {changes}.",
+    "sheet_special_change": "{field} {old} → {new}",
     "special_remove_ask": "Remove specialisation #{id} {name}?",
     "sheet_cleared": "{field} cleared.",
     "sheet_unlisted": "Row #{row} saved as a custom specialisation. It isn’t on the list.",
@@ -205,6 +239,7 @@ ENGLISH = {
     "roll_double": "Double",
     "roll_ordinary": "{result}",
     "roll_attack": "Attack · {result}",
+    "roll_defence": "Defence · {result}",
     "roll_manifesting": "If manifesting a power · {result}",
     "remark_critical": "Critical",
     "remark_fumble": "Fumble",
@@ -254,6 +289,7 @@ ENGLISH = {
     "hint_cn_source": "Optional: what caused it.",
     "hint_cn_until": "Optional: when it ends. Empty shows the usual duration.",
     "wounds_of": "{wounds} / {maximum}",
+    "wounds_suit": " (with {name} on: +{strength} Strength)",
     "wounds_allowance": "Critical Wounds",
     "wounds_untreated": "{count} untreated · allowance {allowance}: more untreated than that is Dying",
     "wounds_bonus": "{name} Bonus",
@@ -307,6 +343,7 @@ ENGLISH = {
     "row_remove": "Remove",
     "critical_label": "{location} · {name} ({severity})",
     "critical_post": "**Critical Wound #{id} · {location} · {name} ({severity})**",
+    "critical_post_pending": "**Critical Wound · {location} · {name} ({severity})**",
     "critical_treatment": "Treatment: {treatment} {note}",
     "critical_remains": "Still on the sheet: {conditions}. Remove any that the treatment ended.",
     "critical_no_treatment": "No treatment needed.",
@@ -441,6 +478,8 @@ ENGLISH = {
     "gear_no_traits": "no traits",
     "gear_trait": "{trait}: {summary}",
     "gear_magazine": "Mag {loaded}/{size}, {spares} spare",
+    "gear_charge": "Charge {loaded}/{size}",
+    "gear_type_note": "{type} weapons: {note}",
     "gear_size": "Mag {size}",
     "gear_damage": "Dam {written}{total}",
     "gear_damage_total": " = {total}",
@@ -505,6 +544,11 @@ ENGLISH = {
     "gear_now_under": "{name} (#{id}) worn under the rest.",
     "gear_rolled": "{name} (#{id}) · {table} · rolled {roll}",
     "gear_remove_ask": "Remove #{id} {name}?",
+    "gear_field_repair_ask": "{name} collapsed and stays off until it is repaired (by the book a Very Hard (−30) "
+                             "Tech test, 8 hours or more). Switch it on as repaired?",
+    "gear_collapsed": "collapsed",
+    "gear_switch_repaired": "Repaired: switch on",
+    "gear_repaired": "{name} (#{id}) is repaired.",
     "gear_gone": "That entry is no longer on the list.",
     "gear_missing": "That row is no longer on this sheet.",
     "gear_reload_no_magazine": "{name} has no magazine to reload.",
@@ -513,7 +557,7 @@ ENGLISH = {
     "gear_reload_none_carried": "{name}: none carried. Set How many under Ammunition.",
     "gear_reload_full": "{name} is already full.",
     "gear_no_power": "{name} has no power to switch.",
-    "gear_not_stacking": "Only armour that adds to other armour can be worn over it. {name} cannot.",
+    "gear_not_stacking": "Only a piece of armour can be worn over the others: {name} is not one.",
     "gear_text": "Keep {field} to one line. Nothing on this form was saved.",
     "gear_number": "Enter {field} as a whole number from {low} to {high}. Nothing on this form was saved.",
     "gear_name": "Enter a name of 1–70 characters without colons. Nothing on this form was saved.",
@@ -555,8 +599,8 @@ ENGLISH = {
     "gear_recharged_done": "{name} (#{id}) marked recharged: {size} loaded.",
     "gear_unroll": "Clear the roll",
     "gear_no_value": "no armour value yet",
-    "gear_strength_counted": "+{strength} Strength while on: counted for Encumbrance and weapon Damage. Strength "
-                             "tests and Maximum Wounds do not count it; the GM adds it there.",
+    "gear_strength_counted": "+{strength} Strength while on: counted for Encumbrance, weapon Damage and Maximum "
+                             "Wounds. Strength tests do not count it; the GM adds it there.",
     "gear_adds_not": "+{value} to the limit while worn, but only one worn bag counts",
     "gear_limit_strength": "The limit and weapon Damage count +{strength} Strength from {name}, switched on.",
     "gear_state_held": "{name}, from the load: {effect}",
@@ -573,5 +617,9 @@ ENGLISH = {
     "gear_field_waits": "{name} stays off while {other} is on: one force field at a time.",
     "reload_none": "Choose a weapon with a magazine. See the Weapons page of /sheet.",
 }
+# The attack and combatant cards' text lives beside this file; no key is in both.
+if ENGLISH.keys() & ATTACKS.keys():
+    raise RuntimeError("Text keys in both catalogues: " + ", ".join(sorted(ENGLISH.keys() & ATTACKS.keys())))
+ENGLISH.update(ATTACKS)
 
 ENTRIES = {key: (text,) for key, text in ENGLISH.items()}

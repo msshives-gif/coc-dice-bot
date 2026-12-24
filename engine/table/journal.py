@@ -9,8 +9,27 @@ from functools import wraps
 
 from engine.storage import history
 from engine.storage.one_tx import Shared
+from engine.table import audience
 from engine.table.contracts import EventScope, Reader, Values, allocate
 from engine.table.records import Price, Request, Scalar, Source, Throw, Version
+
+
+# A contest's kinds of answer are offers keyed KIND + the game's name for the kind; the form answer stays "answer".
+# UNANSWERED is the engine's own kind: the starter settles a contest that names its answerer once it has expired.
+KIND = "answer_"
+UNANSWERED = KIND + "unanswered"
+# contests.may: "others", or who is named: "<audience>:sheet:<character>" (the sheet's owner, resolved under the
+# lock when pressed) or "<audience>:user:<id>", the audience engine/table/audience.py's named or named_or_gm (the
+# second stored only: no GM path answers through it yet, see Journal.open_contest).
+NAMED_AUDIENCES = (audience.NAMED, audience.NAMED_OR_GM)
+
+
+def answerer_text(*, sheet: int | None = None, user: str | None = None, gm: bool = False) -> str:
+    """The stored ``may`` of a contest that names who answers it."""
+    if (sheet is None) == (user is None):
+        raise ValueError("Name a sheet or a user")
+    rule = audience.NAMED_OR_GM if gm else audience.NAMED
+    return f"{rule}:sheet:{int(sheet)}" if sheet is not None else f"{rule}:user:{user}"
 
 
 class JournalError(ValueError):
@@ -79,11 +98,23 @@ class UnauthorizedRecord(JournalError):
 
 @dataclass(frozen=True)
 class Line:
+    """One value an event changed. ``character`` names the record the line changes when it is not the event's own:
+    one change across two records (an attack lowers the attacker's magazine and raises the target's wounds) is one
+    event whose lines name both. Only a record the action may touch (engine/table/contracts.py::touches)."""
     key: str
     old: Scalar
     new: Scalar
     asked: Scalar = None
     row: int | None = None
+    character: int | None = None
+
+
+def _stored(item):
+    """Lines are stored as they were before ``character`` existed unless they name another record."""
+    data = asdict(item)
+    if isinstance(item, Line) and data["character"] is None:
+        del data["character"]
+    return data
 
 
 @dataclass(frozen=True)
@@ -162,6 +193,7 @@ class Journal:
     rules_version: int
     _dice: Callable[[], tuple[Throw, ...]] = tuple
     scope: EventScope | None = None
+    touches: tuple[int, ...] = ()  # other records this action may change (contracts.touches)
 
     @property
     def throws(self) -> tuple[Throw, ...]:
@@ -185,7 +217,7 @@ class Journal:
         return replace(self, request=bound)
 
     def _authorize(self, character, kind=None):
-        allowed = character == self.request.action.character
+        allowed = character == self.request.action.character or (character is not None and character in self.touches)
         if self.scope:
             allowed = kind is not None and any(
                 (p.kind, p.character) == (kind, character) for p in self.scope.required + self.scope.optional)
@@ -219,15 +251,24 @@ class Journal:
             raise InvalidContest("A side must be a fresh test with a reading")
 
     @_operation
-    def open_contest(self, test_id: int, until: int) -> int:
-        """Attach an invitation to the first test in this transaction."""
-        if self.request.action.contest != "open" or type(until) is not int or until < self.now:
+    def open_contest(self, test_id: int, until: int, *, sheet: int | None = None, user: str | None = None,
+                     gm: bool = False) -> int:
+        """Attach an invitation to the first test in this transaction: open to anyone but the starter, or named, to
+        the owner of ``sheet`` (or to ``user``). The starter may settle a named contest as unanswered once it
+        expires (engine/table/results.py::UNANSWERED). ``gm`` stores the audience named_or_gm, but no GM can answer
+        through it yet: the runner refuses any request in a campaign and an answer on a sheet the presser does not
+        own (engine/table/authority.py::authorize). A GM answering for a record is work still to do, not a promise
+        of this method."""
+        named = sheet is not None or user is not None
+        if (self.request.action.contest not in ("open", "named") or (self.request.action.contest == "named") != named
+                or type(until) is not int or until < self.now):
             raise InvalidContest("Invalid invitation")
         self._side(test_id)
+        may = "others" if sheet is None and user is None else answerer_text(sheet=sheet, user=user, gm=gm)
         number = self.tx.execute("""
             INSERT INTO contests(version, state, first_test_id, starter, channel, may, until)
-            VALUES (1, 'open', ?, ?, ?, 'others', ?)
-        """, (test_id, self.request.actor, self.request.channel, until)).lastrowid
+            VALUES (1, 'open', ?, ?, ?, ?, ?)
+        """, (test_id, self.request.actor, self.request.channel, may, until)).lastrowid
         self.tx.execute("UPDATE tests SET contest_id=? WHERE test_id=?", (number, test_id))
         return number
 
@@ -252,6 +293,9 @@ class Journal:
               reverts: int | None = None, pays: Pays | None = None) -> int:
         req = self.request
         self._authorize(character_id, kind)
+        allowed = {character_id, req.action.character, *self.touches}  # the event's record, the action's, the touched
+        if any(line.character is not None and line.character not in allowed for line in lines):
+            raise UnauthorizedRecord("No authority for this character")
         authority = self.scope.authority if self.scope else req.authority
         first, = self.tx.execute("SELECT min(event_id) FROM events WHERE request=?", (req.request,)).fetchone()
         if follows is not None and self.tx.execute(
@@ -279,7 +323,7 @@ class Journal:
                                follows, reads, reverts, pays, paid_test_id, paid_version, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (req.request, first, kind, character_id, req.actor, authority, reason,
-              json.dumps(lines, default=asdict), follows, json.dumps(reads, default=asdict), reverts,
+              json.dumps(lines, default=_stored), follows, json.dumps(reads, default=asdict), reverts,
               json.dumps(metadata) if pays else None, test, version, self.now)).lastrowid
         if reverts is not None:
             history.reverse(self.tx, number, reverts)
@@ -368,7 +412,9 @@ class Journal:
         if len(rows) != 1:
             raise InvalidContest("Expected one new side")
         test, number, first, second = rows[0]
-        if expected == "open":
+        if expected == "named" and number is None:
+            return ()  # settled at once: no one could answer
+        if expected in ("open", "named"):
             if first != test or second is not None:
                 raise InvalidContest("Missing invitation")
         elif number != expected or second != test:
@@ -457,7 +503,9 @@ class Journal:
         if self.request.action.kind == "start_test" and (
                 len(versions) != 1 or next(iter(versions.values()))[0] != 1):
             raise JournalError("start_test must create exactly one test")
-        if offered is not None and target is not None:
+        # An unpriced offer may also leave its test as it is: a follow-up that writes only events (an attack's
+        # Fumble roll on a settled side). Any other offer writes exactly one version of its test, at its price.
+        if offered is not None and target is not None and (offered or versions):
             answers = [target] if target in versions else []
             answers.extend(row[0] for row in self.tx.execute(
                 "SELECT test_id FROM tests WHERE request=? AND replaces=?", (self.request.request, target)))
@@ -504,6 +552,8 @@ class Journal:
             if owner != character:
                 continue
             for line in lines:
+                if line.character not in (None, owner):
+                    continue  # a line about another record the action touched
                 key = (line.key, line.row)
                 if key not in paid:
                     if line.key in protected:

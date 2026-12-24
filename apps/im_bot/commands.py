@@ -4,13 +4,18 @@ import time
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
-from engine.discord import announcer, interactions, replies, rolls, sheets
+from engine.discord import announcer, attacks, interactions, replies, rolls, sheets
 from engine.discord.help import Guide, Section
 from engine.storage.connection import get_conn
 from engine.table.contracts import Change
 from engine.table.records import Action
 from engine.text.i18n import render
+from engine.text.limits import MESSAGE, fit
+from engine.text.post_text import escape_markdown
+from imbot.attack_changes import VOLLEYS, subject_key
+from imbot.combatants import NUMBER_LIMIT, VARIANT
 from imbot.content import content
+from imbot.gear_sheet import recharges
 from imbot.rolls import COUNT_LIMIT, KINDS, MODIFIER_LIMIT, SL_LIMIT
 from imbot.subjects import VALUE_LIMIT, finished_sheets, split_selection
 from imbot.wound_changes import AMOUNT_LIMIT, fumble
@@ -32,20 +37,27 @@ def _owned(it, sheet):
 
 
 def _only_sheet(it):
+    """The person's one sheet, when they have exactly one; a combatant card is never it."""
     with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("SELECT character_id FROM characters WHERE owner=? LIMIT 2",
-                          (str(it.user.id),)).fetchall()
+        rows = tx.execute("SELECT character_id FROM characters WHERE owner=? AND variant<>? LIMIT 2",
+                          (str(it.user.id), VARIANT)).fetchall()
         return rows[0][0] if len(rows) == 1 else None
 
 
 def _sheet_choices(rows, current):
-    return [app_commands.Choice(name=f"#{n} · {name}", value=n)
-            for n, name in rows if current.casefold() in f"{n} {name}".casefold()][:25]
+    return [app_commands.Choice(name=_listed(n, name, variant), value=n)
+            for n, name, *variant in rows if current.casefold() in f"{n} {name}".casefold()][:25]
+
+
+def _listed(number, name, variant=()):
+    """A record as a list names it: a card says it is one."""
+    mark = f" · {render('variant_combatant')}" if variant and variant[0] == VARIANT else ""
+    return f"#{number} · {name}{mark}"[:100]
 
 
 async def _sheets(it, current: str):
     with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("SELECT character_id, name FROM characters WHERE owner=? ORDER BY character_id",
+        rows = tx.execute("SELECT character_id, name, variant FROM characters WHERE owner=? ORDER BY character_id",
                           (str(it.user.id),))
         return _sheet_choices(rows, current)
 
@@ -170,12 +182,84 @@ def register(bot):
             return await replies.private(interaction, render("jr_sheet_denied"))
         await interactions.perform(interaction, Action("fumble", sheet), fumble, public=True)
 
+    attack_options = {
+        "weapon": "The weapon number on your sheet.",
+        "target": "A sheet that tested here or a combatant card made here.",
+        "sheet": SHEET_HINT,
+        "distance": "How far the target is, for a ranged weapon: beyond its range gives Disadvantage.",
+        "aim": "You took the Aim Action: one more range step, and a chosen location without Disadvantage.",
+        "cover": "The cover the target is behind, against a ranged attack.",
+        "exposed": "With a chosen location and cover: the GM rules that location exposed, so the cover gives none.",
+        "charge": "You charged into melee: Advantage, then Disadvantage on your own defence until your next turn.",
+        "location": "The hit location you aim for (Disadvantage unless you aimed).",
+        "burst": "Fire a burst: +1 SL, one more round.",
+        "volley": "Fire a volley: Advantage and more Damage, or the spread.",
+        "overcharge": "Overcharge the weapon: more Damage, twice the rounds.",
+        "unaware": "The target hasn't noticed you: it makes no answer, and a success is a Critical Hit.",
+        "pull": "Pull your blow: no Critical Wound (ask the GM whether this weapon can).",
+        "difficulty": options["difficulty"], "modifier": options["modifier"],
+        "advantage": options["advantage"], "disadvantage": options["disadvantage"], "added": options["added"],
+    }
+
+    @bot.tree.command(name="attack",
+                      description="Attack a sheet or combatant card with a weapon; its player answers and applies it.")
+    @app_commands.describe(**attack_options)
+    @app_commands.choices(distance=_choices(content().armoury["ranges"]), cover=_choices(content().combat["cover"]),
+                          location=_choices(data.hit_locations), difficulty=_choices(data.difficulties),
+                          volley=[app_commands.Choice(name=render("attack_volley_" + v), value=v) for v in VOLLEYS])
+    @app_commands.autocomplete(weapon=_attack_weapons, target=_targets, sheet=_roll_sheets)
+    async def attack(interaction, weapon: PositiveID, target: PositiveID, sheet: PositiveID = None, distance: str = None,
+                     aim: bool = False, cover: str = None, exposed: bool = False, charge: bool = False,
+                     location: str = None,
+                     burst: bool = False, volley: str = None, overcharge: bool = False, unaware: bool = False,
+                     pull: bool = False, difficulty: str = data.default, modifier: Modifier = 0,
+                     advantage: SourceCount = 0, disadvantage: SourceCount = 0, added: Levels = 0):
+        sheet = sheet if sheet is not None else _weapon_sheet(interaction, weapon)
+        if sheet is None or not _owned(interaction, sheet):
+            return await replies.private(interaction, render("attack_weapon"))
+        with get_conn(interaction.client.db_path) as tx:
+            subject = subject_key(tx, sheet, weapon)
+        if subject is None:
+            return await replies.private(interaction, render("attack_weapon"))
+        await attacks.start(interaction, subject, dict(
+            weapon=weapon, distance=distance, aim=aim, cover=cover, exposed=exposed, charge=charge, location=location,
+            burst=burst,
+            volley=volley, overcharge=overcharge, unaware=unaware, pull=pull, difficulty=difficulty,
+            modifier=modifier, advantage=advantage, disadvantage=disadvantage, added=added), character=sheet,
+            target=target)
+
     @bot.tree.command(name="reload", description="Reload a weapon from its spare magazines, or mark one that recharges.")
     @app_commands.describe(weapon="The weapon number on your sheet.", sheet=SHEET_HINT)
     @app_commands.autocomplete(weapon=_weapons, sheet=_sheets)
     async def reload_command(interaction, weapon: PositiveID, sheet: PositiveID = None):
         await _public(interaction, sheet if sheet is not None else _weapon_sheet(interaction, weapon),
                       "reload", section="weapons", row=weapon)
+
+
+async def _attack_weapons(it, current: str):
+    """The weapons an attack may use: the options of the chosen sheet, or of each of the player's sheets
+    (engine/discord/rolls.py::options, which offers a character's own weapons), named."""
+    sheet = it.namespace.sheet
+    with get_conn(it.client.db_path) as tx:
+        sheets_shown = [sheet] if sheet is not None else [n for n, _ in finished_sheets(tx, str(it.user.id))]
+        names = dict(tx.execute("SELECT w.weapon_id, w.name || ' · ' || c.name FROM im_weapons w JOIN characters c "
+                                "USING(character_id) WHERE c.owner=?", (str(it.user.id),)).fetchall())
+    found = []
+    for number in sheets_shown:
+        if not _owned(it, number):
+            continue
+        weapon = next((o for o in rolls.options(number, db=it.client.db_path) if o.key == "weapon"), None)
+        found += [n for n in (weapon.choices if weapon else ()) if n in names]
+    return [app_commands.Choice(name=f"#{n} · {names[n]}"[:100], value=n)
+            for n in found if current.casefold() in f"{n} {names[n]}".casefold()][:25]
+
+
+async def _targets(it, current: str):
+    """Sheets that rolled here, then the combatant cards made in this channel."""
+    with get_conn(it.client.db_path) as tx:
+        cards = tx.execute("SELECT c.character_id, c.name FROM characters c JOIN im_combatants USING(character_id) "
+                           "WHERE im_combatants.channel=? ORDER BY c.character_id", (str(it.channel_id),)).fetchall()
+    return attacks.targets(it, current, tuple(map(tuple, cards)))
 
 
 def fate_commands(bot, db_path):
@@ -258,14 +342,14 @@ async def _weapons(it, current: str):
     player has, named. Weapon numbers count across sheets, so the number alone finds the sheet (_weapon_sheet)."""
     sheet = it.namespace.sheet
     with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("SELECT w.weapon_id, w.name, w.loaded, w.spares, c.name FROM im_weapons w "
+        rows = tx.execute("SELECT w.weapon_id, w.name, w.loaded, w.spares, c.name, w.entry FROM im_weapons w "
                           "JOIN characters c USING(character_id) WHERE c.owner=? AND (? IS NULL OR w.character_id=?) "
                           "AND w.magazine IS NOT NULL ORDER BY w.weapon_id", (str(it.user.id), sheet, sheet)).fetchall()
-    named = len({who for *_, who in rows}) > 1 and sheet is None
+    named = len({row[4] for row in rows}) > 1 and sheet is None
     return [app_commands.Choice(name=(f"#{n} · " + (f"{who} · " if named else "") +
-                                      f"{name} · {'—' if loaded is None else loaded} loaded · {spares} spare")[:100],
-                                value=n)
-            for n, name, loaded, spares, who in rows if current.casefold() in f"{n} {who} {name}".casefold()][:25]
+                                      f"{name} · {'—' if loaded is None else loaded} loaded" +
+                                      ("" if recharges({"entry": entry}) else f" · {spares} spare"))[:100], value=n)
+            for n, name, loaded, spares, who, entry in rows if current.casefold() in f"{n} {who} {name}".casefold()][:25]
 
 
 def _weapon_sheet(it, weapon):
@@ -283,7 +367,8 @@ def wound_commands(bot, db_path):
 
     class Wound(GroupCog, group_name="wound", group_description="Record damage, Critical Wounds and healing."):
         @announcer.command(name="damage", description="Apply damage that has already been through Armour.")
-        @app_commands.describe(amount="Damage left after Armour.", sheet=SHEET_HINT,
+        @app_commands.describe(amount="Damage left after Armour and any force field: roll the field first.",
+                               sheet=SHEET_HINT,
                                location="Where it struck. Left out, the bot rolls it if a Critical Wound follows.",
                                critical_hit="The attack was a Critical Hit: one Critical Wound even below the maximum.")
         @app_commands.choices(location=locations)
@@ -340,7 +425,72 @@ def condition_commands(bot, db_path):
     return Condition()
 
 
-HELP = ("sheets", "tests", "opposed", "fate", "wounds", "gear")
+async def _cards(it, current: str):
+    with get_conn(it.client.db_path) as tx:
+        rows = tx.execute("SELECT character_id, name FROM characters WHERE owner=? AND variant=? ORDER BY character_id",
+                          (str(it.user.id), VARIANT))
+        return _sheet_choices(rows, current)
+
+
+def combatant_commands(bot, db_path):
+    """Combatant cards (W13): opponents the GM makes with a few typed numbers, to attack and to answer for."""
+    roles = _choices(content().combat["npc_roles"])
+    Number = app_commands.Range[int, 0, NUMBER_LIMIT]
+    Target = app_commands.Range[int, 1, NUMBER_LIMIT]
+    described = dict(wounds="Maximum Wounds.", role="Its role: how many Critical Wounds defeat it.",
+                     armour="Armour: one number everywhere, or by location, such as \"Head 2; Body 4\".",
+                     toughness="Its Toughness Bonus.", melee="The target it opposes melee attacks with.",
+                     dodge="The target it dodges with.", weapon="Its weapon's name.",
+                     damage="Its weapon's Damage, Strength Bonus included.",
+                     allowance="Critical Wounds it takes before it is defeated, if not its role's.")
+
+    class Combatant(GroupCog, group_name="combatant", group_description="Make and list cards for opponents."):
+        @announcer.command(name="new", description="Make a combatant card: an opponent to attack and answer for.")
+        @app_commands.describe(name="The card's name.", **described)
+        @app_commands.choices(role=roles)
+        async def new(self, interaction, name: str, wounds: Target, role: str, armour: str = "0", toughness: Number = 0,
+                      melee: Target = None, dodge: Target = None, weapon: str = None, damage: Number = None,
+                      allowance: Number = None):
+            await sheets.start(interaction, name, VARIANT, limit=100, data=dict(
+                maximum=wounds, role=role, armour=armour, toughness=toughness, melee=melee, dodge=dodge,
+                weapon=weapon or "", damage=damage, allowance=allowance))
+
+        @announcer.command(name="edit", description="Change a combatant card's numbers. Leave out what stays.")
+        @app_commands.describe(card="The card's number.", **described)
+        @app_commands.choices(role=roles)
+        @app_commands.autocomplete(card=_cards)
+        async def edit(self, interaction, card: PositiveID, wounds: Target = None, role: str = None,
+                       armour: str = None, toughness: Number = None, melee: Target = None, dodge: Target = None,
+                       weapon: str = None, damage: Number = None, allowance: Number = None):
+            if not _owned(interaction, card):
+                return await replies.private(interaction, render("card_not_yours"))
+            await sheets.change(interaction, Change("card", card, (), "", dict(
+                maximum=wounds, role=role, armour=armour, toughness=toughness, melee=melee, dodge=dodge,
+                weapon=weapon, damage=damage, allowance=allowance)))
+
+        @announcer.command(name="list", description="List your combatant cards and their Wounds.")
+        async def list_cards(self, interaction):
+            with get_conn(interaction.client.db_path) as tx:
+                rows = tx.execute("SELECT c.character_id, c.name, s.wounds, k.maximum FROM characters c "
+                                  "JOIN im_sheets s USING(character_id) JOIN im_combatants k USING(character_id) "
+                                  "WHERE c.owner=? ORDER BY c.character_id", (str(interaction.user.id),)).fetchall()
+            if not rows:
+                return await replies.private(interaction, render("card_none"))
+            lines = [render("card_list_title")] + [render("card_list_line", id=n, name=escape_markdown(name),
+                                                          wounds=w, maximum=m) for n, name, w, m in rows]
+            shown = fit("\n".join(lines), MESSAGE, lines_only=True)
+            if shown != "\n".join(lines):
+                while len(lines) > 1:
+                    lines.pop()
+                    shown = "\n".join([*lines, render("card_cut", count=len(rows) + 1 - len(lines))])
+                    if len(shown) <= MESSAGE:
+                        break
+            await replies.private(interaction, shown)
+
+    return Combatant()
+
+
+HELP = ("sheets", "tests", "opposed", "fate", "wounds", "gear", "attacks", "byhand")
 
 
 def _reminders():

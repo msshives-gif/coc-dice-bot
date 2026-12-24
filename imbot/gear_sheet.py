@@ -186,10 +186,23 @@ def _summaries(traits):
     return out
 
 
+def recharges(row):
+    """A weapon that recharges instead of reloading (PG 85): no magazines to buy and no spares to count."""
+    entry = armoury()["weapons"].get(row["entry"])
+    return bool(entry) and entry["reload"] == "recharge"
+
+
+def type_note(kind):
+    """A weapon type's note, said to be about the type, not this one weapon."""
+    return render("gear_type_note", type=escape_markdown(kind["name"]), note=escape_markdown(kind["note"]))
+
+
 def _mag_text(row, shown):
     if shown.magazine is None:
         return ""
     loaded = "—" if row["loaded"] is None else row["loaded"]
+    if recharges(row):
+        return render("gear_charge", loaded=loaded, size=shown.magazine)
     return render("gear_magazine", loaded=loaded, size=shown.magazine, spares=row["spares"])
 
 
@@ -242,7 +255,7 @@ def weapon_row(row, stats):
     detail += _summaries(shown.traits)
     kind = data["weapon_types"].get(row["type"])
     if kind and kind["note"]:
-        detail.append(escape_markdown(kind["note"]))
+        detail.append(type_note(kind))
     if kind and kind["powered"] and not row["powered"]:
         detail.append(render("gear_switched_off", traits=escape_markdown(", ".join(kind["traits"]))))
     if entry and entry["note"]:
@@ -282,9 +295,10 @@ def armour_row(piece):
     parts, actions, detail = [], [], []
     if piece["protection"]:
         parts.append(render("gear_field", protection=piece["protection"], overload=piece["overload"]))
-        parts.append(render("gear_on" if piece["powered"] else "gear_off"))
-        actions.append(("power", render("gear_switch_off" if piece["powered"] else "gear_switch_on")))
-        detail.append(escape_markdown(data["gear_notes"]["field"]))  # the bot does not track the failure (p. 142)
+        parts.append(render("gear_on" if piece["powered"] else "gear_collapsed" if piece["collapsed"] else "gear_off"))
+        actions.append(("power", render("gear_switch_off" if piece["powered"] else "gear_switch_repaired"
+                                        if piece["collapsed"] else "gear_switch_on")))
+        detail.append(escape_markdown(data["gear_notes"]["field"]))
     elif piece["armour"] is None and gear.has(piece["traits"], data["trait_roles"]["shield"]):
         shield = gear.rating(piece["traits"], data["trait_roles"]["shield"])
         parts.append(render("gear_shield", trait=escape_markdown(data["trait_roles"]["shield"]),
@@ -298,7 +312,7 @@ def armour_row(piece):
                         weight=gear.weight(piece, data)))
     if not piece["protection"]:
         actions.append(("wear", render("gear_take_off" if piece["worn"] else "gear_put_on")))
-    if gear.stacks(piece, data) and piece["armour"] is not None:
+    if piece["armour"] is not None:  # W16: the piece worn over the others is the one wear takes
         actions.append(("outer", render("gear_under" if piece["outer"] else "gear_over")))
         if piece["outer"]:
             parts.append(render("gear_outer"))
@@ -493,11 +507,11 @@ def pick_card(tx, key, entry, character, viewer):
         kind = data["weapon_types"][found["type"]]
         lines = [f"**{escape_markdown(found['name'])}** · {escape_markdown(found['type'])}",
                  escape_markdown(_weapon_line(found))]
-        if found["magazine_cost"] is not None:
+        if found["magazine_cost"] is not None and found["reload"] != "recharge":
             lines.append(render("gear_magazine_cost", cost=found["magazine_cost"]))
         lines.append(render("gear_encumbrance_each", value=found["encumbrance"]))
         lines += _summaries(found["traits"])
-        lines += [escape_markdown(t) for t in (kind["note"], found["note"]) if t]
+        lines += ([type_note(kind)] if kind["note"] else []) + ([escape_markdown(found["note"])] if found["note"] else [])
         for name in found["qualities"]:
             lines.append(render("gear_part", name=escape_markdown(name),
                                 note=escape_markdown(data["qualities"][name]["summary"])))

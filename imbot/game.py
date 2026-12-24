@@ -5,13 +5,14 @@ from engine.game import Commands, Game, Schema, Texts
 GAME = Game(
     key="im", title="Imperium Maledictum", env_prefix="IM_", env_file="im.settings",
     data_dir="im-data", db_default="im-data/im.sqlite3", first_migration="001_im_sheet.sql",
-    variants={"im": "im_title"}, default_variant="im",
+    variants={"im": "im_title", "combatant": "variant_combatant"}, default_variant="im", made_variants=("combatant",),
     roles={"keeper": "role_gm", "assistant": "role_assistant", "player": "role_player"},
     schema=Schema(("imbot/schema", "engine/schema")), first_install=False,
     operations=("sheet_screens", "sheet_storage", "roll_screens", "pick_screens"),
     load_content="imbot.content:load_content",
     commands=Commands(("apps.im_bot.commands:fate_commands", "apps.im_bot.commands:wound_commands",
-                       "apps.im_bot.commands:condition_commands"), ("apps.im_bot.commands:register",),
+                       "apps.im_bot.commands:condition_commands", "apps.im_bot.commands:combatant_commands"),
+                      ("apps.im_bot.commands:register",),
                       quick_answer=True),
     texts=Texts({"en": "English"}, "imbot.catalogue:ENTRIES"), adjust_digits=9, help="apps.im_bot.commands:guide",
     value_list="imbot.sheet:value_list", sheet_storage="imbot.sheet:sheet_storage",
@@ -26,4 +27,5 @@ GAME = Game(
     start_test="imbot.rolls:start_test", read_result="imbot.history:read_result",
     show_result="imbot.history:show_result", offers_for="imbot.rolls:offers_for",
     answer="imbot.rolls:answer", pick_list="imbot.gear_sheet:pick_list", pick_card="imbot.gear_sheet:pick_card",
+    answer_with="imbot.rolls:answer_with",
 )

@@ -1,13 +1,15 @@
 """Editable inputs, calculated scores and pages for an IM character."""
 from __future__ import annotations
 
+import json
+
 from engine.table import contracts as c
 from engine.table.journal import Line
 from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from imbot import gear_sheet
+from imbot import combatants, gear_sheet
 from imbot.content import content
 from imbot.rules import Fate, advanced
 from imbot.wounds import allowance, bonus, dying, initiative, maximum, untreated
@@ -37,8 +39,9 @@ def sheet_storage():
                                                  "ammunition", "traits", "qualities", "modifications", "powered"),
                   True, True),
         c.Storage("im_armour", "character_id", ("entry", "name", "armour", "traits", "qualities", "rend", "worn",
-                                                "outer", "powered"), True, True),
+                                                "outer", "powered", "collapsed"), True, True),
         c.Storage("im_gear", "character_id", ("entry", "name", "quantity", "encumbrance", "worn"), True, True),
+        c.Storage("im_combatants", "character_id", combatants.FIELDS, True, False),
     )
 
 
@@ -47,12 +50,44 @@ def scores(tx, character):
 
 
 def derived(tx, character):
-    """Maximum Wounds, the Critical Wound allowance and Initiative from the current scores."""
-    stats, roles = scores(tx, character), content().wound_scores
+    """Maximum Wounds, the Critical Wound allowance and Initiative from the current scores; a combatant card's are
+    typed (W13, W27)."""
+    found = combatants.card(tx, character)
+    if found:
+        return dict(maximum=found["maximum"], allowance=combatants.allowance(found), toughness=found["toughness"],
+                    initiative=None)
+    # G7 (pp. 140, 214): a switched-on powered suit's Strength counts, so its StrB raises Maximum Wounds. Wounds
+    # taken stay as they are when it comes off: a sheet then above its maximum says so (wound_facts).
+    stats, roles = gear_sheet.scores(tx, character), content().wound_scores
     score = {role: stats.get(short) for role, short in roles.items()}
     return dict(maximum=maximum(score["strength"], score["toughness"], score["willpower"]),
                 allowance=allowance(score["toughness"]), toughness=bonus(score["toughness"]),
                 initiative=initiative(score["perception"], score["agility"]))
+
+
+def suit_change(tx, character, before, name, cause):
+    """A change in the worn Strength bonus moves the maximum, never Wounds already taken (pp. 140, 214)."""
+    if before is not None and (after := derived(tx, character)["maximum"]) != before:
+        return [Line("suit_" + cause, before, after, name)]
+    return []
+
+
+def suit_text(line):
+    return render("suit_max", old=line["old"], new=line["new"], name=escape_markdown(line["asked"]),
+                  cause=render(line["key"]))
+
+
+def _over_reason(tx, character, wounds, highest):
+    """Only attribute an excess to the most recent maximum change. A score edit breaks that link."""
+    rows = tx.execute("SELECT lines FROM events WHERE character_id=? AND "
+                      "(lines LIKE '%suit_%' OR kind='correct') ORDER BY event_id DESC", (character,))
+    for raw, in rows:
+        for line in reversed(json.loads(raw)):
+            if line["key"].startswith("stat:") and line["key"][5:] in content().wound_scores.values():
+                return ""
+            if line["key"].startswith("suit_"):
+                return suit_text(line) if line["old"] >= wounds > line["new"] == highest else ""
+    return ""
 
 
 def criticals(tx, character):
@@ -88,7 +123,7 @@ def missing_scores(tx, character, roles):
                      if stats.get(short) is None)
 
 
-FACTS = ("unknown_maximum", "over_maximum", "at_maximum", "unknown_allowance", "dying")
+FACTS = ("unknown_maximum", "over_maximum", "at_maximum", "unknown_allowance", "dying", "defeated")
 
 
 def wound_facts(tx, character):
@@ -108,7 +143,13 @@ def wound_facts(tx, character):
         facts.append(Line("over_maximum", None, wounds, highest))
     elif wounds == highest:
         facts.append(Line("at_maximum", None, wounds, highest))
-    if limit is None and count:
+    found = combatants.card(tx, character)
+    if found and combatants.defeat_by_count(found):
+        # p. 317, W26: a Troop is defeated by any Critical Wound, an Elite by the second, treated or not.
+        suffered = len(criticals(tx, character))
+        if suffered > limit:
+            facts.append(Line("defeated", None, suffered, limit))
+    elif limit is None and count:
         facts.append(Line("unknown_allowance", None, count, missing_scores(tx, character, ("toughness",))))
     elif dying(count, limit):
         facts.append(Line("dying", None, count, limit))
@@ -123,6 +164,8 @@ def fact_text(key, new, asked):
         return render("wounds_over", wounds=new, maximum=asked)
     if key == "at_maximum":
         return render("wounds_at_maximum", note=notes["maximum"])
+    if key == "defeated":
+        return render("wounds_defeated", count=new, allowance=asked)
     if key == "unknown_allowance":
         return render("wounds_allowance_unknown_one" if new == 1 else "wounds_allowance_unknown", count=new,
                       which=escape_markdown(asked))
@@ -272,6 +315,8 @@ def read_values(tx, character, keys, viewer, place, purpose):
 
 
 def creation_state(tx, character):
+    if combatants.card(tx, character):  # a card is made whole by /combatant; on its page only its sections' forms
+        return c.Creation(("entry",), None, forms=("critical", "condition"))
     finished, = tx.execute("SELECT finished FROM im_sheets WHERE character_id=?", (character,)).fetchone()
     scores = dict(tx.execute("SELECT short_name,score FROM im_characteristics WHERE character_id=?", (character,)))
     missing = len(content().characteristics) - len(scores)
@@ -284,6 +329,9 @@ def creation_state(tx, character):
 
 
 def sheet_view(tx, character, page, viewer, place):
+    found = combatants.card(tx, character)
+    if found:
+        return card_view(tx, character, page, found)
     items = read_values(tx, character, None, viewer, place, "show").items
     fields = {v.key: v.now for v in items if v.row is None}
     scores, skills, special = [], [], []
@@ -326,6 +374,21 @@ def sheet_view(tx, character, page, viewer, place):
     return c.Page(title, tuple(sections[page]), (), footer, pages)
 
 
+def card_view(tx, character, page, found):
+    """A combatant card: its typed values, then the Wounds page it shares with sheets."""
+    name, = tx.execute("SELECT name FROM characters WHERE character_id=?", (character,)).fetchone()
+    title = render("card_title", name=escape_markdown(name), id=character)
+    pages = ("", WOUNDS_PAGE)
+    footer = f"{pages.index(page)+1}/{len(pages)}"
+    if page == WOUNDS_PAGE:
+        return wounds_page(tx, character, title, footer, pages)
+    wounds, = tx.execute("SELECT wounds FROM im_sheets WHERE character_id=?", (character,)).fetchone()
+    hints = (render("card_edit_hint", id=character),)
+    if found["melee"] and found["damage"] is None:
+        hints += (render("card_no_weapon"),)
+    return c.Page(title, combatants.fields(found, wounds), hints, footer, pages)
+
+
 def _shown(value):
     return "—" if value is None else str(value)
 
@@ -363,18 +426,29 @@ def condition_row(row):
     if held:
         parts.append(render("condition_from_load"))
     parts.append(render("condition_until", until=escape_markdown(until or found["until"])))
-    actions = (("gain", render("condition_gain")),) if grade < len(found["steps"]) else ()
+    # A condition always has Gain again; at its top step there is no further step, so it is shown greyed (W25).
+    actions = (("gain", render("condition_gain")),)
+    greyed = ("gain",) if grade >= len(found["steps"]) else ()
     detail = [render("condition_ending", removal=escape_markdown(found["removal"]))]
     if found["at_maximum"]:
         detail.append(escape_markdown(found["at_maximum"]))
-    return c.Row(rid, escape_markdown(condition_label(name, grade)), " · ".join(parts), actions, tuple(detail))
+    return c.Row(rid, escape_markdown(condition_label(name, grade)), " · ".join(parts), actions, tuple(detail),
+                 greyed=greyed)
 
 
 def wounds_page(tx, character, title, footer, pages):
     wounds, values, count, facts = wound_facts(tx, character)
     lines = tuple(fact_text(fact.key, fact.new, fact.asked) for fact in facts)
+    if any(f.key == "over_maximum" for f in facts):
+        if reason := _over_reason(tx, character, wounds, values["maximum"]):
+            lines = tuple(render("wounds_over_suit", wounds=wounds, maximum=values["maximum"], reason=reason)
+                          if fact.key == "over_maximum" else line for fact, line in zip(facts, lines))
     toughness = content().characteristics[content().wound_scores["toughness"]]
-    fields = ((render("field_wounds"), render("wounds_of", wounds=wounds, maximum=_shown(values["maximum"]))),
+    extra, suit = gear_sheet.strength_bonus(tx, character)
+    shown = render("wounds_of", wounds=wounds, maximum=_shown(values["maximum"]))
+    if extra and values["maximum"] is not None:
+        shown += render("wounds_suit", name=escape_markdown(suit), strength=extra)
+    fields = ((render("field_wounds"), shown),
               (render("wounds_allowance"), render("wounds_untreated", count=count,
                                                    allowance=_shown(values["allowance"]))),
               (render("wounds_bonus", name=escape_markdown(toughness)), _shown(values["toughness"])),

@@ -207,7 +207,7 @@ faults = {}
 starts = []
 
 
-def check_options():
+def check_options(tx=None, character=None):
     return (r.Option("stiffen", "Stiffen", "toggle", False, conflicts=("lace",)),
             r.Option("lace", "Lace", "number", None, range=(1, 43)))
 

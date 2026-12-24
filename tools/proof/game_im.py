@@ -20,7 +20,8 @@ CASE_PREFIX = "im_"
 UI = ("apps.im_bot.", "engine.discord.")                 # where controls are built
 PACKAGES = ("engine.", "imbot.", "apps.im_bot.")          # whose exceptions count as refusals
 # Command options that carry a stored number, by handle group.
-HANDLES = {"sheet": "sheet", "number": "roll", "contest": "contest", "critical": "critical", "weapon": "weapon"}
+HANDLES = {"sheet": "sheet", "number": "roll", "contest": "contest", "critical": "critical", "weapon": "weapon",
+           "target": "sheet", "card": "sheet"}   # an attack's target and a combatant card are sheets
 ACTIONS = True       # each press names its callback, so coverage can tell controls with one caption apart
 FOUR_WAYS = True     # coverage enforces that every control the tape shows is attempted every way (FOUR_WAYS_KINDS)
 # Every kind of question the game asks (tools/proof/driver.py::question): coverage fails on one not attempted every
@@ -33,6 +34,7 @@ QUESTIONS = (
     "roll/start_test//restricted/True/invitation channel",
     "sheet/delete//delete/False/delete:", "sheet/finish//blanks/False/finish:",
     "sheet/fate_other//burn/False/change:", "sheet/heal//heal/False/change:", "sheet/session//session/False/change:",
+    "sheet/power//repaired/False/change:armour",   # a collapsed force field switched on as repaired (W18)
     *(f"sheet/remove//remove/False/change:{section}"
       for section in ("armour", "conditions", "critical", "gear", "special", "weapons")),
 )
@@ -136,7 +138,8 @@ def randomness(r):
 
 def suggestion(ids, option, choice):
     label, value = choice.name, choice.value
-    group = {"sheet": "sheet", "contest": "contest", "critical": "critical", "weapon": "weapon"}.get(option)
+    group = {"sheet": "sheet", "contest": "contest", "critical": "critical", "weapon": "weapon", "target": "sheet",
+             "card": "sheet"}.get(option)
     if group and str(value).isdecimal():
         label = re.sub(r"^#(\d+) ·", lambda m: f"#⟨{ids.get(group, m[1])}⟩ ·", label)
         value = ids.get(group, value)
@@ -233,7 +236,7 @@ def _gear_rows(g, name, count):
                      [(_number(g, name), f"Spoon {i}") for i in range(count)])
 
 
-WEAPON_COLUMNS = {"loaded", "spares", "modifications"}
+WEAPON_COLUMNS = {"loaded", "spares", "modifications", "quantity", "traits"}
 
 
 def _weapon(g, name, entry, **values):
@@ -242,6 +245,32 @@ def _weapon(g, name, entry, **values):
         raise ValueError(f"unknown weapon columns {sorted(set(values) - WEAPON_COLUMNS)}")
     g.db.execute(f"UPDATE im_weapons SET {', '.join(k + '=?' for k in values)} WHERE character_id=? AND entry=?",
                  (*values.values(), _number(g, name), entry))
+
+
+def _armed(g, name, entry):
+    """A weapon from the invented list on a sheet, as tests/im_attacks.py::weapon puts one there, loaded full."""
+    row = importlib.import_module("imbot.content").content().armoury["weapons"][entry]  # the installed list
+    g.db.execute("INSERT INTO im_weapons(character_id,entry,name,type,skill,specialisation,damage,bonus,range,magazine,"
+                 "loaded,traits,encumbrance) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                 (_number(g, name), entry, row["name"], row["type"], row["skill"], row["specialisation"], row["damage"],
+                  ",".join(row["bonus"]), row["range"], row["magazine"], row["magazine"], ",".join(row["traits"]),
+                  row["encumbrance"]))
+
+
+def _armoured(g, name, piece, areas, value, traits=""):
+    """Armour (or a shield, with no areas) worn on a sheet, as tests/im_attacks.py::armour puts it there."""
+    g.db.execute("INSERT INTO im_armour(character_id,name,areas,armour,traits) VALUES (?,?,?,?,?)",
+                 (_number(g, name), piece, areas, value, traits))
+
+
+def _revised(g, name):
+    """A sheet changed since a post was drawn (an edit elsewhere): its revision, as every sheet change raises it."""
+    g.db.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (_number(g, name),))
+
+
+def _collapsed(g, name, entry):
+    """A force field that collapsed under its Overload, as an attack leaves it (imbot/attack_apply.py): off, marked."""
+    g.db.execute("UPDATE im_armour SET powered=0, collapsed=1 WHERE character_id=? AND entry=?", (_number(g, name), entry))
 
 
 def _later(g, seconds):
@@ -259,7 +288,8 @@ def _rules(g, version, *numbers):
 
 FIXTURES = {"sheet": _sheet, "rename": _rename, "score": _score, "finished": _finished, "fate": _fate,
             "wounds": _wounds, "specialisation": _specialisation, "later": _later, "rules": _rules,
-            "highest": _highest, "gear_rows": _gear_rows, "weapon": _weapon}
+            "highest": _highest, "gear_rows": _gear_rows, "weapon": _weapon, "armed": _armed, "armoured": _armoured,
+            "revised": _revised, "collapsed": _collapsed}
 
 
 class Mixin:
@@ -300,7 +330,9 @@ class Mixin:
         self.fixture("later", seconds)
 
     def person(self, item, msg):
-        """An opposed roll's invitation, on the roller's public post, is for anyone but the roller."""
+        """An opposed roll's invitation, on the roller's public post, is for anyone but the roller. An attack's
+        answers are for the player of the sheet it names (its maker for a combatant card), and its "no answer" for
+        the attacker."""
         import driver
         bound = driver._unwrap(getattr(item, "callback", None))        # the roll code the press is bound to
         custom = getattr(bound, "keywords", {}).get("custom") or ""
@@ -309,6 +341,21 @@ class Mixin:
             button, _ = posts.decode(custom)
             if button.key == "answer":
                 return "!" + msg.poster
+            if button.key == "answer_unanswered":
+                return msg.poster
+            if button.key.startswith(("apply", "decline", "manual")) and button.about.kind == "test":
+                # A result's Apply and Decline are for the player of the record each lands on.
+                attack = importlib.import_module("imbot.attack_records").of_test(self.db, button.about.id)
+                sheet = attack.attacker if button.key.endswith("_back") or button.key.startswith("apply_bw") else attack.target
+                found = self.db.execute("SELECT owner FROM characters WHERE character_id=?", (sheet,)).fetchone()
+                who = {str(ids[0]): name for name, ids in self.players.items()}
+                return who.get(found[0], msg.poster) if found else msg.poster
+            if button.key.startswith("answer_"):
+                found = self.db.execute("SELECT c.owner FROM contests k JOIN characters c ON k.may = "
+                                        "'named:sheet:' || c.character_id WHERE k.contest_id=?",
+                                        (button.about.id,)).fetchone()
+                who = {str(ids[0]): name for name, ids in self.players.items()}
+                return who.get(found[0], msg.poster) if found else msg.poster
         return super().person(item, msg)
 
     def typed(self, i, mode):

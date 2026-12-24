@@ -153,6 +153,7 @@ class Reading:
     combat_word: str | None
     chosen: int | None
     profile: dict
+    location: str = ""
 
     @property
     def added(self):

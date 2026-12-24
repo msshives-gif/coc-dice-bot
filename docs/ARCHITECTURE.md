@@ -290,6 +290,21 @@ unavailable. Only the ambiguous choices are withheld for this error.
 `engine/table/results.py::note_post` saves a successful public send separately
 without advancing the contest version.
 
+A contest may name who answers it (`engine/table/journal.py::Journal.open_contest` with a sheet or a user): only
+that sheet's owner (or the user; `gm` is stored but no GM path answers through it yet) may answer, checked with
+`engine/table/audience.py` under the lock (`engine/table/authority.py`) and before anything opens, in words that
+name who can act (`engine/discord/rolls.py::answerer`). The game offers the kinds of answer as offers keyed
+`answer_<kind>`; a press answers at once through the game's `answer_with`, which writes the answering side (a test,
+or a reading without dice for a plain choice). Once a named contest expires, its starter may settle it as
+unanswered (`answer_unanswered`). A request with the contest `named` may open such a contest or settle without
+one. A game's `touches` names the other records an action may change: one event's lines may then name them
+(`engine/table/journal.py::Line`), and the runner checks that each touched record's revision changed exactly when
+an event or a line names it (it compares revisions only, not the rows a writer changed). A test may also carry a
+named follow-up (`Offer.may` "named", `Offer.sheet`): shown to everyone on the post, pressed only by the person
+the record belongs to (`engine/table/authority.py::follow_up`, under the lock) and bound to that record's revision
+as shown, so it writes only on the presser's own record. The attack flow (`engine/discord/attacks.py`) is these
+together.
+
 ### Discord commands using the journal
 
 The game's command modules choose the command names and options. They call
@@ -473,6 +488,15 @@ arithmetic (Maximum Wounds, the excess, the severity, Dying, the next step of a 
 locations, the Critical Wound tables, the conditions and the Fumble table. A damage event
 saves the dice, the table row and whether the sheet was at its maximum or Dying, so a
 replay reads the same. The Wounds page follows the earlier pages, and the gear pages follow it.
+
+An attack (`imbot/attacks.py` the arithmetic, `imbot/attack_changes.py` the writes, `imbot/attack_text.py` the
+result, `imbot/attack_apply.py` the pending result and its Apply, `imbot/attack_records.py` the reads) is a test
+of the weapon's skill whose own write takes what it fires from the attacker's record and opens a contest naming the
+target's sheet (none for an unaware target). The target answers with the kinds
+`imbot/attack_changes.py::target_kinds` offers, writing its own test only. The result is then pending: computed as
+its Apply would write it, it is applied (or declined) by the player of the record each part lands on, through named
+follow-ups on the newest side's test, so a press writes only on the presser's own records. The attack's dice for
+the result are rolled with the attack, so an answer or an Apply throws none. Combatant cards (`imbot/combatants.py`) are `characters` rows of the variant `combatant` with typed values.
 
 Weapons, armour and gear follow it too. `imbot/gear.py` holds the arithmetic (a weapon's profile with its
 qualities, modifications and ammunition, armour by hit location, the load against the limit),

@@ -10,8 +10,10 @@ readonly = journal_facts.readonly
 
 SCHEMA = journal_facts.SCHEMA | {
     "im_armour": ("armour", "armour_id character_id entry name type areas armour worn_encumbrance carried_encumbrance "
-                            "traits qualities rend protection overload worn outer powered note"),
+                            "traits qualities rend protection overload worn outer powered note collapsed"),
     "im_characteristics": ("score", "character_id short_name score"),
+    "im_combatants": ("combatant", "character_id maximum armour toughness role allowance melee dodge weapon damage "
+                                   "channel"),
     "im_conditions": ("condition", "condition_id character_id name grade source until load"),
     "im_critical_wounds": ("critical", "critical_id character_id location severity entry treated event_id note"),
     "im_gear": ("gear", "gear_id character_id entry name quantity encumbrance adds worn note"),
@@ -34,8 +36,12 @@ def schema(db):
 
 SHOWN = ("sheet", "roll", "contest", "critical", "condition", "spec", "weapon", "armour", "gear")   # rows a person sees numbered
 SECTION = ("critical", "condition", "spec", "weapon", "armour", "gear")                         # rows a sheet section lists
-NUMBER = re.compile(r"(#|number:|contest:|critical:|sheet:|row:|@)(\d{4,})")
+NUMBER = re.compile(r"(#|number:|contest:|critical:|sheet:|card:|row:|@)(\d{4,})")
 CODE = re.compile(r"c:[A-Za-z0-9_-]+:[A-Za-z0-9_-]*:\S+|(?:test|contest):\d+:\d+:[A-Za-z0-9_-]{1,20}:[A-Za-z0-9_-]{16}")
+# Keys inside an attack's records and lines whose numbers name rows (imbot/attack_changes.py): the target, the tests
+# its settling line names, the record a line is about, and the kind of answer, "m" with the weapon's row.
+NAMED_KEYS = ("target", "new", "old", "character", "kind", "asked")
+ANSWER = re.compile(r"(m|us|b|db)(\d{4,})(?:s(\d{4,}))?")  # an answer's kind: its weapon or shield rows
 # The tables whose rows get handles before each read, in row order, so a line written in the same step can name them.
 KNOWN = (("characters", "character_id", "sheet"), ("tests", "test_id", "roll"), ("contests", "contest_id", "contest"),
          ("im_critical_wounds", "critical_id", "critical"), ("im_conditions", "condition_id", "condition"),
@@ -62,6 +68,8 @@ class Handles(journal_facts.Handles):
             return {k: self.text(v) for k, v in value.items()}
         if isinstance(value, (list, tuple)):
             return [self.text(x) for x in value]
+        if isinstance(value, str) and ANSWER.fullmatch(value):  # an answer's test is named for its kind and rows
+            return self.answer(value)
         if isinstance(value, str):
             def named(m):
                 handle = self.find(int(m[2]))
@@ -75,15 +83,28 @@ class Handles(journal_facts.Handles):
             return "row:" + (self.find(int(number), SECTION) or number)
         return super().tag(value)
 
+    def answer(self, value):
+        kind = ANSWER.fullmatch(value)
+        first = self.find(int(kind[2]), ("weapon",) if kind[1] == "m" else ("armour",))
+        shield = self.find(int(kind[3]), ("armour",)) if kind[3] else None
+        if not first or (kind[3] and not shield):
+            return value
+        return f"{kind[1]}⟨{first}⟩" + (f"s⟨{shield}⟩" if shield else "")
+
     def nested(self, obj, key="", table=""):
-        if key == "row" and type(obj) is int:      # a History line's row, or a stored question's: a section's row
-            return self.find(obj, SECTION) or obj
+        if key == "row" and type(obj) is int:
+            # A History line's row, or a stored question's: a section's row (an attack's line: a roll, a sheet)
+            return self.find(obj, SECTION) or self.find(obj) or obj
         if key in ("confirm_question", "copy") and type(obj) is int:
             # A receipt's stored question, and the roll a question's private copy shows (engine/table/prompts.py)
             return self.get("question" if key == "confirm_question" else "roll", obj)
         if key == "button" and isinstance(obj, str) and CODE.fullmatch(obj):
             # A stored question's button code (engine/table/prompts.py) is an ID: it stays out of the comparison.
             return "⟨offer⟩" if obj.startswith(("test:", "contest:")) else "⟨confirmation⟩"
+        if key in NAMED_KEYS and type(obj) is int and obj > 1000:   # an attack names its rolls and sheets by number
+            return self.find(obj) or obj
+        if key in NAMED_KEYS and isinstance(obj, str) and ANSWER.fullmatch(obj):
+            return self.answer(obj)
         return super().nested(obj, key, table)
 
 

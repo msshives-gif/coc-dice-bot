@@ -5,6 +5,7 @@ import asyncio
 import logging
 import re
 import time
+from dataclasses import replace
 from functools import partial
 from weakref import WeakValueDictionary
 
@@ -15,7 +16,7 @@ from engine.discord import announcer, cards, interactions, replies
 from engine.text import limits
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import contracts, results
+from engine.table import audience, contracts, results
 from engine.table.confirmation import OfferButton
 from engine.table.records import About, Viewer
 from engine.text.i18n import localize, render
@@ -38,9 +39,26 @@ def decode(custom):
     if prefix + ":" != PREFIX or mode not in ("c", "p"):
         raise ValueError("Invalid roll control")
     button = OfferButton.decode(value)
-    if button.about.kind == "contest" and button.key != "answer":
+    if button.about.kind == "contest" and button.key != "answer" and not button.key.startswith(results.KIND):
         raise ValueError("Invalid invitation")
     return button, "private" if mode == "p" else "channel"
+
+
+def _rows(items, *, arrows):
+    """Answers on rows of their own, apart from the roller's controls, when both fit on one message; else as
+    Discord lays them out."""
+    groups = [[i for i in items if getattr(i, "group", "own") == g] for g in ("answer", "own")]
+    if not all(groups):
+        return None
+    need = sum(-(-len(g) // limits.ROW_WIDTH) for g in groups) + bool(arrows)
+    if need > limits.ROWS:
+        return None
+    row = 0
+    for group in groups:
+        for n, item in enumerate(group):
+            item.row = row + n // limits.ROW_WIDTH
+        row += -(-len(group) // limits.ROW_WIDTH)
+    return row  # the next free row, for the page arrows
 
 
 class Controls(announcer.View):
@@ -69,7 +87,7 @@ class Posts:
         self.lang = replies.language(self.path, it)
         self.press = press
 
-    def _choices(self, tx, buttons, about, viewer, place, now):
+    def _choices(self, tx, buttons, about, viewer, place, now, *, group="own", named_only=False):
         warning = ""
         try:
             offers = results.offers_for(tx, about, viewer, place, now, self.channel)
@@ -78,9 +96,14 @@ class Posts:
             offers = exc.available
             warning = render("jr_choices", self.lang)
         for offer in offers:
+            if named_only and offer.may != "named":
+                continue
             custom = code(OfferButton.shown(about, offer), place)
             item = discord.ui.Button(label=localize(offer.label, self.lang), custom_id=custom)
             item.callback = partial(self.press, custom=custom)
+            # Another person's controls (a contest's answers, a named follow-up) keep rows apart from the roller's.
+            item.group = "answer" if offer.may == "named" else group
+            item.record = offer.sheet if offer.may == "named" else viewer.character
             buttons.append(item)
         return warning
 
@@ -92,12 +115,13 @@ class Posts:
         windows = (limits.pages(buttons, limits.CONTROLS) if len(buttons) <= limits.CONTROLS
                    else limits.pages(buttons, limits.CONTROLS - 2))
         page = min(page, len(windows) - 1)
+        free = _rows(windows[page], arrows=len(windows) > 1)
         for item in windows[page]:
             view.add_item(item)
         for key, to in (("sheets_previous", page - 1), ("sheets_next", page + 1)):
             if 0 <= to < len(windows):
                 custom = f"{TURN}{'p' if place == 'private' else 'c'}:{number}:{to}"
-                item = discord.ui.Button(label=render(key, self.lang), custom_id=custom)
+                item = discord.ui.Button(label=render(key, self.lang), custom_id=custom, row=free)
                 item.callback = partial(self.press, custom=custom)
                 view.add_item(item)
 
@@ -117,15 +141,18 @@ class Posts:
             if not state.histories:
                 raise results.Unreadable(number)
             match = state.contest
-            own = next((t for t in state.histories if t.roller == self.user), None)
+            owned = [t for t in state.histories if t.roller == self.user]
+            own = next((t for t in owned if t.id == number), owned[0] if owned else None)
             side = state.test if public else own
             place = "channel" if public else "private"
             viewer = _viewer(tx, side) if side else Viewer(self.user)
             if match:
                 state = results.position(tx, About("contest", match.id), now)
-            private = not public and own is not None
-            card = contracts.show_result(tx, state, viewer if private else PUBLIC, "private" if private else "channel",
-                                         "full" if private else "post")
+            # A private copy needs the full comparison, even for a viewer who rolled neither side.
+            state = replace(state, post=number if public else None)
+            # A private reader can be responsible for a record without having rolled either test.
+            size = "full" if not public and own is not None else "post"
+            card = contracts.show_result(tx, state, PUBLIC if public else viewer, place, size)
             embed = cards.draw(card, self.lang)
             line = localize(card.content, self.lang) if card.content else None
             if not state.reads:
@@ -137,9 +164,41 @@ class Posts:
                 warnings.append(render("jr_replaced", self.lang, id=replacement[0]))
             elif side:
                 warnings.append(self._choices(tx, buttons, About("test", side.id), viewer, place, now))
-            if match and match.state == "open" and (public or not own):
-                warnings.append(self._choices(tx, buttons, About("contest", match.id),
-                                              PUBLIC if public else viewer, place, now))
+            # An open contest's answers for those who are not a side; once a contest that names its answerer has
+            # expired, its settling for the starter alone (and on the public post, where anyone sees what it offers).
+            named = match is not None and match.may != audience.OTHERS
+            answerer = named and not public and self.user in results.answerer(tx, match)[1]  # also a side's roller
+            if match and ((match.state == "open" and (public or not own or answerer))
+                          or (match.state == "expired" and (public or match.starter == self.user))):
+                answers = []
+                warnings.append(self._choices(tx, answers, About("contest", match.id), PUBLIC if public else viewer,
+                                              place, now, group="answer" if named else "own"))
+                if named:  # a contest that names its answerer: its answers come first, on rows of their own
+                    buttons[:0] = answers
+                else:
+                    buttons.extend(answers)
+            if named and match.state == "open" and not public and match.starter == self.user:
+                # The starter's "no answer" exists but waits for time to run out: greyed on their private copy.
+                # On the public post it stays hidden, an exception to greying: beside the answerer's own buttons
+                # a greyed control of someone else's would read as theirs.
+                item = discord.ui.Button(label=render("jr_unanswered_wait", self.lang), disabled=True,
+                                         custom_id=f"{PREFIX}x:{match.id}")
+                item.group = "answer"
+                buttons.insert(0, item)
+            if not public and not replacement:
+                # Personal controls belong to one test. Named actions can sit on either side.
+                for other in state.histories:
+                    if other != side:
+                        warnings.append(self._choices(tx, buttons, About("test", other.id), viewer, place, now,
+                                                      named_only=True))
+                records = {t.character for t in owned if t.character is not None}
+                records.update(b.record for b in buttons if getattr(b, "record", None))
+                if named and len(records) > 1:
+                    for item in buttons:
+                        row = tx.execute("SELECT name FROM characters WHERE character_id=?",
+                                         (getattr(item, "record", None),)).fetchone()
+                        if row:
+                            item.label = f"{limits.fit(row[0], 16)} · {item.label}"
             self._paged(view, buttons, number, place, page)
             # The game's line and the first warning, as one message holds them.
             content = limits.fit("\n".join(filter(None, (line, next(filter(None, warnings), None)))), limits.MESSAGE)
@@ -290,7 +349,18 @@ class Posts:
             raise RuntimeError("Unexpected roll destination")
         if not results.note_post(self.path, match, number, self.channel, str(message.id)):
             raise RuntimeError("Could not associate the roll message")
-        if match is None:
+        if match is not None:
+            # A maker answering for a record needs the private details before acting on the result.
+            with get_conn(self.path) as tx:
+                row = tx.execute("""
+                    SELECT r.variant FROM contests c JOIN tests t ON c.second_test_id=t.test_id
+                    JOIN characters r ON r.character_id=t.character_id
+                    WHERE c.contest_id=? AND t.test_id=? AND r.owner=?
+                """, (match, number, self.user)).fetchone()
+            if row and contracts.made(row[0]):
+                if await self.private(number, saved=True) is None:
+                    raise RuntimeError("Private answer delivery failed")
+        else:
             # A private press can advance or replace the initial reading while
             # we wait for Discord, before any redraw can find this message.
             with get_conn(self.path) as tx:
@@ -338,9 +408,12 @@ class Posts:
         if failed and saved:
             await replies.private(self.it, render("jr_update_failed", self.lang, id=number))
 
-    async def committed(self, outcome, *, new, confirm, place):
-        """A confirmed answer on a roll ends as one private message: its question becomes the private copy."""
-        number = outcome.tests[0]
+    async def committed(self, outcome, *, new, confirm, place, about=None):
+        """A confirmed answer on a roll ends as one private message: its question becomes the private copy. A follow-up
+        offer that wrote only events (an attack's Fumble roll, an Apply) shows the test it was on, redrawn."""
+        number = outcome.tests[0] if outcome.tests else about.id if about and about.kind == "test" else None
+        if number is None:
+            raise ValueError("Missing committed result")
         if outcome.status == "replayed":
             if await (self.here(number) if confirm else self.private(number, saved=True)) is None:
                 raise RuntimeError("Private roll reply failed")

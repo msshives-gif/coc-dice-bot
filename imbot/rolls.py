@@ -6,7 +6,9 @@ from engine.table.results import position
 
 from engine.text.i18n import Msg, render
 
+from imbot import attack_apply, attack_changes, attack_records, combatants
 from imbot.content import content
+from imbot.gear_sheet import weapons
 from imbot.history import reconstruct
 from imbot.payments import confirm, pay, plan, price
 from imbot.rules import PROFILE, Inputs, allowed, can_buy, can_replace
@@ -20,10 +22,13 @@ COUNT_LIMIT = 100
 SL_LIMIT = 100
 
 
-def check_options(profile=PROFILE):
+def check_options(tx=None, character=None, profile=PROFILE):
     data = content()
     costs = ("buy", "buy_extra")
     selection = () if profile["R18"] else costs
+    # With a character, its own weapons too: an attack names one (imbot/attack_changes.py).
+    own = (Option("weapon", render("opt_weapon"), "choice", None,
+                  tuple(row["weapon_id"] for row in weapons(tx, character) if row["quantity"])),) if character else ()
     return (
         Option("difficulty", render("opt_difficulty"), "choice", data.default, tuple(data.difficulties)),
         Option("kind", render("opt_kind"), "choice", None, KINDS),
@@ -35,12 +40,13 @@ def check_options(profile=PROFILE):
                  conflicts=("no_spend", "choose") if selection else ("no_spend",)) for k in costs),
         Option("choose", render("opt_choose"), "number", None, range=(1, 100), conflicts=selection),
         Option("no_spend", render("opt_no_spend"), "toggle", False, conflicts=costs),
+        *own,
     )
 
 
 def _options(options, profile):
     # pp. 147, 188–189, 220. Opening or answering is the separate contest argument.
-    specs = {item.key: item for item in check_options(profile)}
+    specs = {item.key: item for item in check_options(profile=profile)}
     values = {key: item.default for key, item in specs.items()}
     if options.keys() - values.keys():
         return None
@@ -82,6 +88,14 @@ def _session_event(tx, character):
 
 def start_test(call, subject, options, contest, replaces):
     profile = call.rules.values
+    attack = extra = None
+    if "target" in options or "weapon" in options:
+        prepared = attack_changes.prepare(call, options)
+        if isinstance(prepared, Outcome):
+            return prepared
+        options, extra, attack, subject = prepared  # the weapon's subject, read again under the lock
+    elif contest == "named" or (isinstance(contest, int) and attack_records.attack_of(call.tx, contest)[1]):
+        return Outcome("refused", Msg("attack_answer_buttons"))
     if "difficulty" in options and not find_name(content().difficulties, str(options["difficulty"])):
         return Outcome("refused", Msg("roll_difficulty"))
     values = _options(options, profile)
@@ -100,16 +114,16 @@ def start_test(call, subject, options, contest, replaces):
     kind = values["kind"]
     if kind is not None and (call.character or kind not in KINDS):
         return Outcome("refused", Msg("roll_kind"))
-    choice, regular, extra = values["choose"], values["buy"], values["buy_extra"]
+    choice, regular, extra_fate = values["choose"], values["buy"], values["buy_extra"]
     fate = balance(call.tx, call.character)
-    if regular or extra or choice is not None:
+    if regular or extra_fate or choice is not None:
         if not fate:
             return Outcome("refused", Msg("fate_sheet"))
         if regular and not fate.now and fate.extra:
             return Outcome("refused", Msg("fate_extra_only"))
-        if regular > fate.now or extra > fate.extra:
+        if regular > fate.now or extra_fate > fate.extra:
             return Outcome("refused", Msg("fate_short"))
-    sources = (("burn",) if choice else ()) + ("now",)*regular + ("extra",)*extra
+    sources = (("burn",) if choice else ()) + ("now",)*regular + ("extra",)*extra_fate
     try:
         payments = plan(fate, sources, profile)
     except ValueError:
@@ -119,17 +133,22 @@ def start_test(call, subject, options, contest, replaces):
     if pending := confirm(call, payments, subject=subject, choice=choice):
         return pending
     difficulty = values["difficulty"]
+    more = extra or dict(advantage=0, disadvantage=0, sl=0)
     inputs = Inputs(subject.value, content().difficulties[difficulty], values["modifier"],
-                    values["advantage"]+regular+extra, values["disadvantage"],
+                    values["advantage"]+regular+extra_fate+more["advantage"], values["disadvantage"]+more["disadvantage"],
                     kind or subject.parts.get("kind", "ordinary"), values["no_spend"], difficulty)
     test = call.journal.reserve(subject.key, subject.label)
     ids = pay(call, payments, "choose" if choice else "advantage", test, 1)
-    data = {"inputs": asdict(inputs), "typed": values["added"], "profile": profile}
+    data = {"inputs": asdict(inputs), "typed": values["added"] + more["sl"], "profile": profile}
+    if attack:
+        data["attack"] = attack
     if call.character:
         data["session_event"] = _session_event(call.tx, call.character)
         data["character"], = call.tx.execute("SELECT name FROM characters WHERE character_id=?",
                                               (call.character,)).fetchone()
     _record(call, test, data, payments, ids, choice)
+    if attack:
+        return attack_changes.after_reading(call, test, attack, contest, call.now + profile["R25"]) or Outcome("done")
     if contest == "open":
         call.journal.open_contest(test, call.now + profile["R25"])
     elif contest is not None:
@@ -137,9 +156,46 @@ def start_test(call, subject, options, contest, replaces):
     return Outcome("done")
 
 
+def _automatic(test):
+    """SL an attack or its answer gets by itself (a weapon's quality, a burst): kept when SL is typed by hand."""
+    first = test.history[0].record
+    side = first.get("attack") or first.get("answer") or {}
+    return side.get("auto_sl", 0) if isinstance(side, dict) else 0
+
+
+def write_side(call, subject, favour, lacking, sl, more):
+    """An answering test written as the attack's target makes it (Challenging, p. 186): its record also says how it
+    answered. Returns the test's number."""
+    profile = call.rules.values
+    difficulty = content().default
+    inputs = Inputs(subject.value, content().difficulties[difficulty], 0, favour, lacking,
+                    subject.parts.get("kind", "ordinary"), False, difficulty)
+    test = call.journal.reserve(subject.key, subject.label)
+    data = {"inputs": asdict(inputs), "typed": sl, "profile": profile, **more}
+    if call.character:
+        data["session_event"] = _session_event(call.tx, call.character)
+        data["character"], = call.tx.execute("SELECT name FROM characters WHERE character_id=?",
+                                              (call.character,)).fetchone()
+    _record(call, test, data, (), (), None)
+    return test
+
+
+def answer_with(call, contest, kind):
+    return attack_changes.answer_with(call, contest, kind, write_side)
+
+
 def offers_for(tx, position, viewer, place, now):
     if not position.test:
+        if attack_records.of_contest(tx, position.contest.id):
+            return attack_changes.offers(tx, position, position.contest.until)
         return (Offer((), position.contest.until, position.reads, "answer", render("jr_answer"), "anyone"),)
+    visible = combatants.may_see_numbers(tx, position.test.character, viewer, place)
+    if attack_records.of_test(tx, position.test.id):
+        return attack_changes.test_offers(tx, position, viewer, place, visible, lambda: _fate_offers(tx, position))
+    return _fate_offers(tx, position) if visible else ()
+
+
+def _fate_offers(tx, position):
     test = position.test
     fate = balance(tx, test.character)
     if test.character is not None and fate is None:
@@ -191,10 +247,26 @@ def answer(call, about, key, typed):
     current = position(call.tx, about, call.now)
     test = current.test
     number = typed.number
+    attack = attack_records.of_test(call.tx, test.id)
+    if key == "fumble":
+        return attack_changes.roll_fumble(call, test)
+    if key.startswith(("apply", "decline", "manual")):
+        if attack is None:
+            return Outcome("refused", "unavailable")
+        first = next(t for t in current.histories if t.id == attack.first)
+        reading, answer = attack_records.readings(current)
+        return attack_apply.apply(call, attack, first, reading, answer, key)
+    if attack and (attack_records.closed(call.tx, attack) or attack_records.fumbles(call.tx, test.id, test.character)):
+        return Outcome("refused", Msg("attack_fate_closed"))  # as applied: no Fate on either test now
+    if attack and key.startswith("location_"):
+        location = tuple(content().hit_locations)[int(key.split("_")[1])]
+        call.journal.adjust(test.id, {"location": location}, (), ())
+        return Outcome("done")
+    automatic = _automatic(test)
     if key == "correct":
         if type(number) is not int or abs(number) > SL_LIMIT:
             return Outcome("refused", Msg("option_range", name="added", low=-SL_LIMIT, high=SL_LIMIT))
-        call.journal.adjust(test.id, {"typed": number}, (), ())
+        call.journal.adjust(test.id, {"typed": number + automatic}, (), ())  # the automatic SL stays
     elif key in ("keep", "reverse"):
         version = reconstruct(test).latest_throw
         call.journal.reading(test.id, {"keep": key == "keep"}, (), (), source="same", rereads=version)

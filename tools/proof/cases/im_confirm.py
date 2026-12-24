@@ -69,6 +69,16 @@ async def taken(g, title, entry):
     return await g.press(await g.pick(picker, entry), "Take")
 
 
+async def collapsed_field(g):
+    """A force field that collapsed under its Overload (p. 142): switching it on asks whether it was repaired."""
+    n = await hazel(g)
+    if not g.has("im_armour", character_id=n, entry="soap-bubble"):
+        await taken(g, "Armour", "e:soap-bubble")
+    g.fixture("collapsed", "Hazel", "soap-bubble")
+    row = g.last("im_armour", "armour_id", character_id=n, entry="soap-bubble")
+    return await g.press(await g.section(n, "Armour", row), "Repaired: switch on")
+
+
 async def private_burn(g):
     """The burn asked from the private /rolls copy of a roll: the question replaces that copy."""
     await g.cmd("test", sheet=g.number("Amber"), subject="Spark", feed=FACES)
@@ -81,6 +91,7 @@ KINDS = (
     ("weapon-remove", lambda g: _press(lambda g: taken(g, "Weapons", "e:pinwheel"), "Remove")(g), "hero"),
     ("armour-remove", lambda g: _press(lambda g: taken(g, "Armour", "e:tea-cosy"), "Remove")(g), "hero"),
     ("gear-remove", lambda g: _press(lambda g: taken(g, "Gear", "e:kettle"), "Remove")(g), "hero"),
+    ("field-repaired", collapsed_field, "hero"),
     ("chosen", lambda g: g.cmd("test", subject="Spark", choose=13), "hero"),
     ("restricted", lambda g: g.cmd("test", subject="Drumming", feed=FACES), "hero"),
     ("private-burn", private_burn, "hero"),

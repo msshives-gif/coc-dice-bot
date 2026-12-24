@@ -51,10 +51,13 @@ class Offer:
     reads: tuple[Version, ...]
     key: str = ""
     label: str = ""
-    may: Literal["owner", "roller", "anyone"] = "owner"
+    # "named": a follow-up for the person a record belongs to (``sheet``), who need not be the roller: it writes
+    # on that record alone (engine/table/authority.py::follow_up). Shown to everyone on the post.
+    may: Literal["owner", "roller", "anyone", "named"] = "owner"
     confirm: bool = False
     number: bool = False
     unavailable: str | None = None
+    sheet: int | None = None
 
     @property
     def immediate(self) -> bool:
@@ -77,7 +80,9 @@ class Action:
     number: int | None = None
     typed_name: str | None = None
     data: dict[str, object] = field(default_factory=dict)
-    contest: int | Literal["open"] | None = None
+    # "open": the test opens a contest; "named": it may open one that names its answerer, or settle at once (an
+    # attack on a target that cannot answer); a number: it answers that contest.
+    contest: int | Literal["open", "named"] | None = None
 
 
 @dataclass(frozen=True)
@@ -255,6 +260,7 @@ class Position:
     last_roll_or_choice_at: int | None
     histories: tuple[Test, ...]
     now: int
+    post: int | None = None  # the test whose post or private copy is being drawn, when a screen draws one
 
 
 @dataclass(frozen=True)

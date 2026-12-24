@@ -128,6 +128,11 @@ stores `status` set to `refused` with `why` and `close_question`.
 
 ### Optional journal
 
+`contests.may` is `others`, or names who answers: `named:sheet:<character_id>` (that sheet's owner when pressed),
+`named:user:<id>`, or the same with `named_or_gm` (engine/table/journal.py::answerer_text). The starter's settled
+"no answer" is a side with no sheet whose `typed_name` is `unanswered`. A line about another record than its event's
+carries `character` in the stored line (absent otherwise, so older lines read the same).
+
 `engine/schema/010_journal.sql` shares the game's migration ledger.
 Its identifying filename at version 001 belongs to the game. The engine owns
 002 through 099 and the game owns 100 and above.
@@ -223,8 +228,8 @@ and `start_test` identify public choices, private choices and new rolls respecti
 ### Imperium Maledictum
 
 `imbot/schema/001_im_sheet.sql` shares the journal's `characters.character_id`. All
-nine tables (four from 001, two from 100, three from 101) use `character_id` for ownership and follow deletion
-of that identity.
+ten tables (four from 001, two from 100, three from 101, one from 102) use `character_id` for ownership and follow
+deletion of that identity.
 Journal references survive deletion.
 
 | Table | Remaining columns and meaning |
@@ -239,6 +244,7 @@ Journal references survive deletion.
 | `im_weapons` | `weapon_id` is never reused. `entry` is the content weapon `id`, or empty when typed. `type` is a content weapon type name, `skill` and `specialisation` content names, `bonus` comma-separated characteristic short codes, `range` a content range name. `ammunition` is a content ammunition `id`, or a content explosive weapon `id` loaded in a launcher (empty for standard), `qualities` comma-separated quality names, `modifications` comma-separated modification `id`s, `traits` comma-separated trait texts. The numbers are copied from the list when taken. `powered` is 1 while switched on. `rolled` is the item table roll kept for it (`table face: row name`), empty until rolled or after Unroll. |
 | `im_armour` | `armour_id` is never reused. `entry` is a content armour or force field `id`, or empty. `type` a content armour type name, `areas` comma-separated area names, `traits` and `qualities` as for weapons. `rend` is `Location n` parts joined by `; `, with content hit location names. A row with `protection` is a force field. `worn`, `outer` (worn over the rest) and `powered` are 0 or 1. The index `im_one_field` allows one powered force field per sheet. |
 | `im_gear` | `gear_id` is never reused. `entry` is a content gear `id`, or empty. `adds` is what the row adds to the encumbrance limit while worn. |
+| `im_combatants` | A combatant card, from `imbot/schema/102_im_combatants.sql`: its `characters.variant` is `combatant`. `maximum`, `toughness` (the Toughness Bonus), `melee`, `dodge` and `damage` are typed numbers, `armour` one number or `Location n` parts joined by `; ` (content hit location names), `role` a content `npc_roles` name, `allowance` NULL for the role's, `weapon` typed text, `channel` the channel it was made in. |
 | `im_conditions` | One row per condition: `name` is the content condition name, `grade` its step from 1, `source` and `until` entered or written text, several joined by `; `. A source names a Critical Wound as `Critical Wound #<critical_id>`, which treatment and copying read back, so that wording (`critical_source`) is a stored name. `load` is 0 when the load does not hold the condition, 1 when the load alone added it and nothing else has gained, raised or edited it since, and 2 when the load holds it beside another cause (it was there first, or another writer touched a 1). The bot reads only this flag, never the source, to decide what the load may take away: on release a 1 goes and a 2 becomes 0. `gear_source` is no longer written. |
 
 Changing a content abbreviation or skill name requires migrating its references.
@@ -270,7 +276,29 @@ Change kinds are `damage`, `critical`, `heal`, `treat`, `untreat`, `remove`, `ga
 `condition` and `uncondition`; the section keys are `critical` and `conditions`. Sources are `now`, `extra` and `burn`. Effects are `advantage`, `add`,
 `reroll`, `choose` or the recorded external use, whose reminder travels in `also`.
 Offer keys are `answer`, `correct`, `keep`, `reverse`, `burn`, `add_now`, `add_extra`,
-`reroll_now` and `reroll_extra`.
+`reroll_now` and `reroll_extra`, `fumble` on an attack's side, an attack result's named follow-ups `apply`,
+`apply_w<armour_id>` (the piece worn down), `decline`, `apply_back` and `decline_back`, and the attack's kinds of
+answer `answer_m<weapon_id>` (`answer_m0` a card's own), `answer_m<weapon_id>s<shield_id>`, `answer_unarmed`,
+`answer_us<shield_id>`, `answer_dodge`, `answer_db<shield_id>`, `answer_b<shield_id>`, `answer_none` and the
+engine's `answer_unanswered`.
+
+An attack test's first reading also records `attack`: `weapon` (its `row`, `entry`, `name`, `group`, `damage`,
+`written`, `traits`, `range`, `magazine`, `skill`, `specialisation`, `sl`, `explosive`, `uses`, `volley`,
+`overcharge`, `thrown`), `target`, `target_name`, `situation` (`distance`, `cover`, `location`, `volley`, `aim`,
+`charge`, `burst`, `overcharge`, `unaware`, `pull`, `exposed`), `fields` (`target` and `attacker`: `row`,
+`protection`, `overload`, `name`, or null) and `auto_sl` (SL the weapon or a burst gives by itself, kept when SL is
+set by hand); its throws after the first are the dice its result uses, in
+`imbot/attack_changes.py::after_reading`'s order. The attack's own write records `attack_fired` on the attacker
+(`loaded`, `thrown` and the load's lines). An answering side records `answer` (`kind`, and for a test `weapon`,
+`shield` as row, name and rating, and `auto_sl`); one that made no test has no `inputs`. The applied result is the
+kind `attack` on the target, a blow struck back `attack_back` on the attacker, a declined part `attack_declined`
+(its first line's `asked` "target" or "back"); each first line is `attack` (the attack test, the kind, the answer),
+then `outcome`, `read`, `struck`, `damage`, `spread`, `flak`, `cover_bypassed`, `strike`, `field`, `field_unrolled`,
+`field_collapsed`, `armour`, `shield_broken`, `rend`, `card_armour`, `armour_destroyed`, `wear_pick`,
+`critical_ignored`, `inflict_manual`, `pulled`, `pulled_pain`, `dodged_critical`, `retaliation`, `gone`, `blank`,
+`blast`, the wound keys above and `defeated`. None of these events causes a test. A follow-up Fumble is the kind
+`attack_fumble` with `fumble_of` (its first line), `reliable`, `fumble`, `unstable`, `destroyed` and `removed`. A card's own event is `card`, its lines
+`card_` and the field. The command change kind is `card`.
 
 ### SQL functions that triggers call
 

@@ -95,6 +95,10 @@ class Creation:
     errors: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     need: Need | None = None
+    # The forms this record takes, when it is another kind of record than the game's sheet (a combatant card has
+    # no characteristics to edit): only these are offered, and a page offers Edit only if one of them is not a
+    # section's. None: every form its phase allows.
+    forms: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -383,10 +387,22 @@ class SheetWrite:
         return self.action.character
 
 
+def made(variant: str) -> bool:
+    """A record its maker answers for rather than a player (Game.made_variants)."""
+    return variant in current().made_variants
+
+
 def allocate(tx: Reader, actor: str, name: str, variant: str, limit: int | None) -> int | None:
-    """Use None when the game limits a subset of the collection itself."""
+    """Use None when the game limits a subset of the collection itself. Records a maker answers for are counted
+    apart from sheets, each against the same limit."""
     if limit is not None:
-        count, = tx.execute("SELECT count(*) FROM characters WHERE owner=?", (actor,)).fetchone()
+        kinds = tuple(current().made_variants)
+        if kinds:
+            test = "IN" if made(variant) else "NOT IN"
+            count, = tx.execute(f"SELECT count(*) FROM characters WHERE owner=? AND variant {test} "
+                                f"({','.join('?' * len(kinds))})", (actor, *kinds)).fetchone()
+        else:
+            count, = tx.execute("SELECT count(*) FROM characters WHERE owner=?", (actor,)).fetchone()
         if count >= limit:
             return None
     return tx.execute("INSERT INTO characters(owner, name, variant) VALUES (?, ?, ?)",
@@ -494,15 +510,40 @@ def announced_changes(tx: Reader, event: int, before: Values, after: Values,
     return _read("announced_changes", tx, event, before, after, viewer, place)
 
 
-def check_options() -> tuple[Option, ...]:
+def check_options(tx: Reader | None = None, character: int | None = None) -> tuple[Option, ...]:
     """Describe command inputs. Forms match displayed labels and choices
     literally, ignoring case. The longest matching label or choice wins.
+    With a character (and a reader), the options may be that character's own:
+    its weapons, the ammunition it has loaded. Without one, the options a command
+    signature is built from.
     """
-    return _function("check_options")()
+    return _function("check_options")(tx, character)
+
+
+def touches(tx: Reader, request: Request) -> tuple[int, ...]:
+    """Other records this action may change besides its own character, under the lock: one change across two
+    records (an attack lowers the attacker's magazine and raises the target's wounds) in one write, one receipt and
+    one event. The game decides who may; the runner checks that each record it names changed only with a line
+    naming it (engine/table/journal.py::Line). A game without the callback touches nothing else."""
+    if current().touches is None:
+        return ()
+    found = _read("touches", tx, request)
+    if not isinstance(found, tuple) or not all(type(i) is int for i in found):
+        raise ValueError("touches must return a tuple of character numbers")
+    return tuple(dict.fromkeys(i for i in found if i != request.action.character))
+
+
+def answer_with(call: Call, contest: int, kind: str) -> Outcome:
+    """Answer a contest with one of the kinds of answer the game offered on it (an offer keyed "answer:<kind>"): a
+    test on a subject the game names, a test it reads against the first without comparing, or a plain choice with
+    no test. The game writes the answering side (exactly one test, a reading without dice for a plain choice) and
+    answers the contest; the engine shows the kinds and records the choice, never interpreting it. The engine's
+    own kind ``unanswered`` comes from the starter once a contest that names its answerer has expired."""
+    return _function("answer_with")(call, contest, kind)
 
 
 def start_test(call: Call, subject: Subject, options: Options,
-               contest: int | Literal["open"] | None, replaces: int | None) -> Outcome:
+               contest: int | Literal["open", "named"] | None, replaces: int | None) -> Outcome:
     """Write a test or answer an invitation. Reroll a side with a new reading.
 
     Transferring a contest to a replacement awaits a game that needs it.

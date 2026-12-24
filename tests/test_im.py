@@ -91,6 +91,9 @@ def test_content():
             ("trait_roles.stacks", "Fizz", "takes none"),
             ("modifications.0.groups.0", "vehicle", "groups"),
             ("weapons.0.reload", "wind", "reload"),
+            ("npc_roles.0.allowance", -1, "allowance"),
+            ("attack_traits.blunted", "Fizz", "takes none"),
+            ("defence.dodge_specialisation", "Tune", "specialisation of that skill"),
         ):
             raw = json.loads(FIXTURE.read_text(encoding="utf8"))
             *parts, last = key.split(".")
@@ -118,6 +121,12 @@ def test_content():
             del raw[key]
         path.write_text(json.dumps(raw), encoding="utf8")
         with pytest.raises(SystemExit, match="earlier version of the bot"):
+            read_file(path)
+        raw = json.loads(FIXTURE.read_text(encoding="utf8"))  # a file made before the attack's lists
+        for key in ("cover", "npc_roles", "attack_traits", "defence"):
+            del raw[key]
+        path.write_text(json.dumps(raw), encoding="utf8")
+        with pytest.raises(SystemExit, match="top level — no cover, npc_roles, attack_traits or defence"):
             read_file(path)
 
         # Both pairs would produce spec:Wing:Tip:Arc.
@@ -166,9 +175,9 @@ def test_installations():
     }
     with ThreadPoolExecutor(max_workers=8) as workers:
         table = workers.submit(_table_installation, env)
-        screens, wounds, treatment, gear, *messages = workers.map(
-            run, ["screens", "wounds", "treatment", "gear", *stops])
+        screens, wounds, treatment, gear, attacks, *messages = workers.map(
+            run, ["screens", "wounds", "treatment", "gear", "attacks", *stops])
         table.result()
-    assert "Contest" in screens and wounds and "Treatment" in treatment and "Armour page" in gear
+    assert "Contest" in screens and wounds and "Treatment" in treatment and "Armour page" in gear and attacks
     for line, expected in zip(messages, stops.values()):
         assert len(line.splitlines()) == 1 and line.startswith(expected), line

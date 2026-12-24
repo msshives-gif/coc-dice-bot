@@ -61,7 +61,7 @@ if viewing:
     game = replace(game, operations=("sheet_view",), **dict.fromkeys(WRITERS, None))
 if rolling:
     names = ("read_values", "resolve_subject", "suggest_subjects", "check_options",
-             "start_test", "read_result", "show_result", "offers_for", "answer")
+             "start_test", "read_result", "show_result", "offers_for", "answer", "answer_with", "touches")
     game = replace(game, operations=(*game.operations, "roll_screens"),
                    commands=replace(game.commands, free=("roll_screen_game:register",)),
                    **{name: "roll_screen_game:" + name for name in names})

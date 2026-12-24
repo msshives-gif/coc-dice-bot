@@ -20,15 +20,20 @@ from engine.table import actions, audience, contracts, prompts, results
 from engine.table.confirmation import Button, OfferButton
 from engine.table.journal import TooLate
 from engine.table.records import About, Action, Answer, Expect, Offer, Outcome, Request, Subject, Version, Viewer
-from engine.text.i18n import localize, render
+from engine.text.i18n import CATALOG, localize, render
+from engine.text.post_text import escape_markdown
 
 log = logging.getLogger(GAME.logger_name(__name__))
 FORM = "jrf:"
 
 
-def options():
-    """The game's option descriptions, for building its command signature."""
-    return contracts.check_options()
+def options(character=None, *, db=None):
+    """The game's option descriptions: for building its command signature, or with a character (read from ``db``)
+    that character's own (its weapons, the ammunition it has loaded)."""
+    if character is None:
+        return contracts.check_options()
+    with get_conn(db) as tx:
+        return contracts.check_options(tx, character)
 
 
 async def suggestions(interaction, text, character=None):
@@ -73,7 +78,7 @@ def _target(it, about):
         return None, None
 
 
-async def _refused(it, result, about, *, here=False):
+async def _refused(it, result, about, *, here=False, named=None):
     """With `here` (a question's Confirm refused), the refusal and the roll as it is now replace the question."""
     posts = roll_posts.Posts(it, press)
     text = interactions.reason(result.why, posts.lang, roll=True)
@@ -81,6 +86,11 @@ async def _refused(it, result, about, *, here=False):
         text = render("jr_invitation_missing", posts.lang)
     if about and (result.why in roll_posts.NOTICE_WHYS or here):
         number, _ = _target(it, about)
+        if named is not None and about.kind == "test" and result.why == "out_of_date":
+            number = about.id
+            key = "jr_redrawn"
+            if key in CATALOG:
+                text = render(key, posts.lang)
         if number:
             await (posts.here if here else posts.private)(number, text, follow=result.why == "out_of_date")
             await posts.redraw(number)
@@ -90,9 +100,9 @@ async def _refused(it, result, about, *, here=False):
         await posts.redraw(about.id, controls_only=True)
 
 
-async def _saved(it, result, new, confirm, place="channel"):
+async def _saved(it, result, new, confirm, place="channel", about=None):
     try:
-        await roll_posts.Posts(it, press).committed(result, new=new, confirm=confirm, place=place)
+        await roll_posts.Posts(it, press).committed(result, new=new, confirm=confirm, place=place, about=about)
     except Exception:
         log.exception("Display failed for saved roll request %s", it.id)
         try:
@@ -114,7 +124,7 @@ async def _run(it, operation, resume, about, *, new, confirm, place, terms, repl
         await replies.private(it, render("jr_failed", replies.language(it.client.db_path, it)))
         return
     if result.status in ("done", "replayed"):
-        await _saved(it, result, new, confirm, place)
+        await _saved(it, result, new, confirm, place, about)
     elif result.status == "cancelled":
         await confirmation.closed(it, result, replies.language(it.client.db_path, it))
     elif result.status == "needs":
@@ -132,7 +142,8 @@ async def _run(it, operation, resume, about, *, new, confirm, place, terms, repl
     else:
         if replacing is not None:
             prompts.retire(it.client.db_path, replacing, str(it.user.id))
-        await _refused(it, result, about, here=confirm is not None or replacing is not None)
+        await _refused(it, result, about, here=confirm is not None or replacing is not None,
+                       named=terms.get("answer", {}).get("character"))
     return result
 
 
@@ -161,17 +172,102 @@ async def start(it, subject, options, *, character=None, number=None, contest=No
                       replacing=replacing)
 
 
-async def _answer(it, button, place, *, number=None, confirm=None, copy=None, replacing=None):
+async def _answer(it, button, place, *, number=None, confirm=None, character=None, copy=None, replacing=None):
     about = About("test", button.target) if isinstance(button, Button) else button.about
+    kind = about.kind == "contest"  # a kind of answer the game offered: the answering side is posted as new
     copy = _copy(it, about, place, confirm, copy)
-    _, character = _target(it, about)
+    named = character  # a named follow-up, or a contest's named answer, comes with the record it writes on
+    if not kind and character is None:
+        _, character = _target(it, about)
     request = _request(it, Action("answer", character))
     operation = partial(actions.answer, it.client.db_path, request, about, button, Answer(number=number),
                         place=place, confirm=confirm, clock=time.time, ask_only=replacing is not None)
-    resume = partial(_answer, button=button, place=place, number=number, copy=copy)
-    terms = {"answer": dict(button=button.encode(), place=place, number=number), "copy": copy}
-    return await _run(it, operation, resume, about, new=False, confirm=confirm, place=place, terms=terms,
+    resume = partial(_answer, button=button, place=place, number=number, character=named, copy=copy)
+    answer = dict(button=button.encode(), place=place, number=number)
+    if named is not None:
+        answer["character"] = named
+    terms = {"answer": answer, "copy": copy}
+    return await _run(it, operation, resume, about, new=kind, confirm=confirm, place=place, terms=terms,
                       replacing=replacing)
+
+
+async def answerer(it, button):
+    """Who may press a contest's answer, checked before anything is read or opened, in words that name who can act:
+    False when refused (the refusal is sent), else the sheet an answer for the named sheet is written on (None for
+    a contest open to others, a named person, or the starter settling it as unanswered)."""
+    with get_conn(it.client.db_path) as tx:
+        match = results.contest(tx, button.about.id, int(time.time()))
+        if match is None or match.channel != str(it.channel_id):
+            return None  # the runner says which
+        rule, people, sheet = results.answerer(tx, match)
+        if rule == audience.OTHERS:
+            return None
+        if button.key == results.UNANSWERED:  # the starter's: refused by the starter's sheet's name
+            found = tx.execute("SELECT c.character_id FROM tests t JOIN characters c ON c.character_id=t.character_id"
+                               " WHERE t.test_id=?", (match.first,)).fetchone()
+            name, words = _holder_words(tx, found[0], audience.ACTOR) if found else (None, None)
+            if str(it.user.id) != match.starter:
+                # This invitation and its starter are public even on a private copy.
+                await replies.refuse(it, "not_yours", it.client.db_path, audience=words or audience.ACTOR,
+                                     name=name or f"<@{match.starter}>")
+                return False
+            return None
+        name, words = (_holder_words(tx, sheet, rule) if sheet is not None else (None, None))
+        gone = sheet is not None and not people
+    if gone and button.key != results.UNANSWERED:  # nobody can answer for a deleted record: say so, and who can end it
+        await replies.private(it, render("jr_named_gone", replies.language(it.client.db_path, it)))
+        return False
+    about = audience.About(channel=match.channel, actor=match.starter, people=people, name=name)
+    return sheet if await replies.admit(it, rule, about, channel=True, words=words) else False
+
+
+def _holder_words(tx, sheet, rule):
+    """A named record's name as a refusal shows it, and the wording for one its maker answers for."""
+    found = tx.execute("SELECT name, variant FROM characters WHERE character_id=?", (sheet,)).fetchone()
+    if not found:
+        return None, None
+    made = found[1] in contracts.current().made_variants
+    return escape_markdown(found[0]), ("made" if made else None)
+
+
+async def follower(it, button, place):
+    """Who may press a test's named follow-up (Offer.may "named"), checked before anything is written, in words
+    that name who can act: False when refused (the refusal is sent), the record it writes on, or None when the
+    button is no named follow-up (the runner decides)."""
+    with get_conn(it.client.db_path) as tx:
+        try:
+            declined, withheld = [], set()
+            offers = results.offers_for(tx, button.about, Viewer(str(it.user.id)), place, int(time.time()),
+                                        str(it.channel_id), declined=declined, withheld=withheld)
+        except Exception:
+            return None  # the runner reads it again and says why
+        if button.key in withheld:
+            await replies.refuse(it, "not_yours", it.client.db_path, hidden=True)
+            return False
+        offer = next((o for o in offers if o.key == button.key and o.may == "named"), None)
+        if offer is None:
+            offer = results.unavailable_named(declined, button.key)
+            if offer and offer.unavailable != "out_of_date":
+                if actions.recorded(tx, str(it.id)):
+                    return None  # Same delivery, let the runner replay its receipt.
+                await replies.private(it, interactions.reason(offer.unavailable, replies.language(it.client.db_path, it)))
+                await roll_posts.Posts(it, press).redraw(button.about.id)
+                return False
+        if offer is None:
+            # The roller's own controls on a post that names someone else too (a contest naming its answerer):
+            # the other person is told whose they are. Elsewhere the runner's words stand.
+            found = tx.execute("SELECT t.roller, t.character_id FROM tests t JOIN contests c ON c.contest_id="
+                               "t.contest_id WHERE t.test_id=? AND c.may<>?", (button.about.id, audience.OTHERS)
+                               ).fetchone()
+            if not found or found[0] == str(it.user.id):
+                return None
+            name, words = _holder_words(tx, found[1], audience.ACTOR) if found[1] is not None else (None, None)
+            about = audience.About(channel=str(it.channel_id), actor=found[0], name=name)
+            return None if await replies.admit(it, audience.ACTOR, about, channel=True, words=words) else False
+        people, _ = results.holder(tx, offer.sheet)
+        name, words = _holder_words(tx, offer.sheet, audience.NAMED)
+    about = audience.About(channel=str(it.channel_id), people=people, name=name)
+    return offer.sheet if await replies.admit(it, audience.NAMED, about, channel=True, words=words) else False
 
 
 def _current(it, about, key, place):
@@ -194,7 +290,8 @@ async def _anew(it, old, terms, about, place):
         target = shown.about if isinstance(shown, OfferButton) else About("test", shown.target)
         fresh = _current(it, target, shown.key if isinstance(shown, OfferButton) else shown.offer, place)
         if fresh is not None:
-            return await _answer(it, fresh, place, number=saved["number"], copy=copy, replacing=old)
+            return await _answer(it, fresh, place, number=saved["number"], character=saved.get("character"), copy=copy,
+                                 replacing=old)
     else:
         saved = dict(terms["start"])
         contest = saved["contest"]
@@ -237,7 +334,8 @@ async def _again(it, button, asked):
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise prompts.Unreadable(button.kind) from exc
     if "answer" in terms:
-        return await _answer(it, shown, place, number=number, confirm=button, copy=copy)
+        return await _answer(it, shown, place, number=number, confirm=button, character=terms["answer"].get("character"),
+                             copy=copy)
     return await start(it, subject, options, expect=expect, button=shown, confirm=button, copy=copy, **keys)
 
 
@@ -277,6 +375,12 @@ async def press(it, custom):
     except ValueError:
         return await replies.private(it, render("jr_denied", replies.language(it.client.db_path, it)))
     _, character = _target(it, button.about)
+    # The record a contest's named answer or a named follow-up writes on; None for the roller's own controls.
+    named = await (answerer(it, button) if button.about.kind == "contest" else follower(it, button, place))
+    if named is False:
+        return None
+    if named is not None or button.about.kind == "contest":
+        character = named
     request = _request(it, Action("inspect", character))
     try:
         result = actions.inspect_button(it.client.db_path, request, button, place, clock=time.time)
@@ -284,15 +388,17 @@ async def press(it, custom):
         log.exception("Could not read roll control for request %s", it.id)
         return await replies.private(it, render("jr_unknown", replies.language(it.client.db_path, it)))
     if isinstance(result, Offer):
+        if button.about.kind == "contest" and button.key != "answer":
+            return await _answer(it, button, place, character=named)
         if result.number or button.about.kind == "contest":
-            form = Input(it, button, place, result.label)
+            form = Input(it, button, place, result.label, named=named)
             if form.overflow:
                 return await replies.private(it, form.overflow)
             return await it.response.send_modal(form)
-        return await _answer(it, button, place)
+        return await _answer(it, button, place, character=named)
     if result.status == "replayed":
-        return await _saved(it, result, False, None)
-    return await _refused(it, result, button.about)
+        return await _saved(it, result, False, None, place, about=button.about)
+    return await _refused(it, result, button.about, named=named)
 
 
 class _NotInteger(ValueError):
@@ -404,7 +510,8 @@ def _options(specs, text, lang):
 class Input(announcer.Modal):
     LABELS = True
 
-    def __init__(self, it, button, place, label=None):
+    def __init__(self, it, button, place, label=None, *, named=None):
+        self.named = named
         lang = replies.language(it.client.db_path, it)
         self.invitation = button.about.kind == "contest"
         title = render("jr_answer", lang) if self.invitation else localize(label, lang) if label else render("jr_number", lang)
@@ -416,9 +523,11 @@ class Input(announcer.Modal):
             self.number = self.add_text(title[:45], required=True, max_length=20)
             return
         with get_conn(it.client.db_path) as tx:
-            self.sheets = dict(tx.execute("SELECT character_id, revision FROM characters WHERE owner=?",
-                                          (str(self.owner),)))
-        default = next(iter(self.sheets)) if len(self.sheets) == 1 else None
+            rows = tx.execute("SELECT character_id, revision, variant FROM characters WHERE owner=?",
+                              (str(self.owner),)).fetchall()
+        self.sheets = {row[0]: row[1] for row in rows}
+        played = [row[0] for row in rows if not contracts.made(row[2])]  # a card is never anyone's only sheet
+        default = played[0] if len(played) == 1 else None
         if GAME.commands.quick_answer:
             self.sheet = None
             self.default_sheet = default
@@ -459,7 +568,10 @@ class Input(announcer.Modal):
                     selections = {}
                 else:
                     character = _integer(self.sheet.value) if self.sheet.value.strip() else None
-                    selections = _options(self.specs, self.settings.value, self.lang)
+                    specs = self.specs
+                    if character is not None and character in self.sheets:  # the answering sheet's own options
+                        specs = options(character, db=it.client.db_path)
+                    selections = _options(specs, self.settings.value, self.lang)
                 if not subject or (character is None) == (number is None) or (character is not None and character < 1):
                     raise ValueError("Choose a sheet or a value")
         except _OptionError as exc:
@@ -469,7 +581,7 @@ class Input(announcer.Modal):
         except ValueError:
             return await replies.private(it, render("jr_invalid", lang))
         if not self.invitation:
-            return await _answer(it, self.button, self.place, number=number)
+            return await _answer(it, self.button, self.place, number=number, character=self.named)
         expect = Expect((Version("sheet", character, self.sheets.get(character, -1)),)) if character else Expect()
         return await start(it, subject, selections, character=character, number=number, contest=self.button.about.id,
                            expect=expect, button=self.button, place=self.place)

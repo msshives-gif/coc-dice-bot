@@ -15,12 +15,13 @@ OTHER = 923
 async def five(g, reach, key, *, value=None, other="peer", owner="hero", feed=()):
     posts = await reach(g)
     value = value(g) if callable(value) else value      # a row's number, once the screen has made it
-    await g.press(posts, key, who=other, value=value, feed=feed)
-    await g.press(posts, key, who=owner, value=value, feed=feed)
-    await g.press(posts, key, who=owner, value=value, feed=feed)
-    await after_restart(g, posts, key, owner, value)
+    caption = key(g) if callable(key) else key           # a caption naming a row, once the screen has made it
+    await g.press(posts, caption, who=other, value=value, feed=feed)
+    await g.press(posts, caption, who=owner, value=value, feed=feed)
+    await g.press(posts, caption, who=owner, value=value, feed=feed)
+    await after_restart(g, posts, caption, owner, value)
     fresh = await reach(g)
-    await after_restart(g, fresh, key, owner, value)
+    await after_restart(g, fresh, key(g) if callable(key) else key, owner, value)
 
 
 async def after_restart(g, posts, key, owner, value):
@@ -281,6 +282,16 @@ async def suit(g):
     return await taken(g, "Armour", "e:boiler-suit")
 
 
+async def collapsed(g):
+    """A force field that collapsed under its Overload (p. 142), as an attack leaves it: its section offers to switch
+    it on as repaired, which asks first."""
+    n = await hazel(g)
+    if not g.has("im_armour", character_id=n, entry="soap-bubble"):
+        await taken(g, "Armour", "e:soap-bubble")
+    g.fixture("collapsed", "Hazel", "soap-bubble")
+    return await g.section(n, "Armour", g.last("im_armour", "armour_id", character_id=n, entry="soap-bubble"))
+
+
 async def full_list(g):
     """A list one row below its limit, drawn; the limit reached meanwhile; the copy drawn before still offers its
     controls (the new copy has them disabled): Type an item and Take, from a card drawn before."""
@@ -307,10 +318,165 @@ def press_then_form(reach, key, values, who="hero"):
 
 # --- the scenarios ----------------------------------------------------------------------------------------------
 
+# --- an attack (tools/proof/cases/im_attacks.py): the target's answers are for its player, "no answer" and a Fumble
+# roll for the attacker, a pending result's Apply and Decline for the player of the record each part lands on ---
+
+async def _fighters(g, entry, guard="brolly"):
+    if not g.has("characters", name="Striker"):
+        g.sheet("Striker", Sp=40)
+        g.fixture("armed", "Striker", entry)
+        g.sheet("Guard", who="peer", Sp=40)
+        g.fixture("armed", "Guard", guard)
+        await g.cmd("test", subject="Spark", sheet=g.number("Guard"), who="peer", feed=(5, 5))  # at this table
+    return g.number("Striker"), g.last("im_weapons", "weapon_id", character_id=g.number("Striker"))
+
+
+async def attack_post(g):
+    striker, weapon = await _fighters(g, "brolly")
+    return await g.cmd("attack", weapon=weapon, target=g.number("Guard"), sheet=striker, feed=(3, 5, 1, 1, 1, 1))
+
+
+async def shielded_post(g):
+    """An attack on a Guard who holds a shield: its answers with the shield (p. 142)."""
+    striker, weapon = await _fighters(g, "peashooter")
+    if not g.has("im_armour", name="Tray"):
+        g.fixture("armoured", "Guard", "Tray", "", None, "Brim (3)")
+    return await g.cmd("attack", weapon=weapon, target=g.number("Guard"), sheet=striker, distance="Hill",
+                       feed=(3, 5, 1, 1, 1, 1))
+
+
+async def shielded_melee(g):
+    striker, weapon = await _fighters(g, "brolly")
+    if not g.has("im_armour", name="Tray"):
+        g.fixture("armoured", "Guard", "Tray", "", None, "Brim (3)")
+    return await g.cmd("attack", weapon=weapon, target=g.number("Guard"), sheet=striker, feed=(3, 5, 1, 1, 1, 1))
+
+
+async def bare_post(g):
+    """A melee attack on Bare, the peer's sheet holding a shield but no weapon: unarmed, with or without it."""
+    striker, weapon = await _fighters(g, "brolly")
+    if not g.has("characters", name="Bare"):
+        g.sheet("Bare", who="peer", Sp=40)
+        g.fixture("armoured", "Bare", "Lid", "", None, "Brim (1)")
+        await g.cmd("test", subject="Spark", sheet=g.number("Bare"), who="peer", feed=(5, 5))
+    return await g.cmd("attack", weapon=weapon, target=g.number("Bare"), sheet=striker, feed=(3, 5, 1, 1, 1, 1))
+
+
+async def pending_result(g):
+    """A hit nobody defended: its result pending on the answer's post, with Apply and Decline for the Guard."""
+    posts = await attack_post(g)
+    return await g.press(posts, "No defence", who="peer")
+
+
+async def pending_private(g):
+    """The Guard's private copy of a pending result (its own answer): Apply and Decline there too."""
+    await pending_result(g)
+    return await g.cmd("rolls", number=g.last("tests", "test_id"), who="peer")
+
+
+async def struck_back(g):
+    """The Guard's Critical defence (22 with the Brolly's guard) against a 33: a blow struck back on the Striker,
+    pending with Apply and Decline for the Striker's player."""
+    striker, weapon = await _fighters(g, "brolly")
+    posts = await g.cmd("attack", weapon=weapon, target=g.number("Guard"), sheet=striker, feed=(3, 3, 5, 7, 3, 4))
+    return await g.press(posts, "Oppose: Brolly", who="peer", feed=(2, 2))
+
+
+async def worn_choice(g):
+    """A wearing hit where two pieces could be outermost: Apply names the piece the Guard's player picks (W16)."""
+    striker, _ = await _fighters(g, "peashooter")
+    if not g.has("im_weapons", name="Pinwheel"):
+        g.fixture("armed", "Striker", "pinwheel")
+    for piece in ("Vest", "Coat"):  # worn through by an earlier Apply: put on again
+        if not g.has("im_armour", name=piece):
+            g.fixture("armoured", "Guard", piece, "Everywhere", 2)
+    pin = g.last("im_weapons", "weapon_id", character_id=striker)
+    posts = await g.cmd("attack", weapon=pin, target=g.number("Guard"), sheet=striker, distance="Hill",
+                        feed=(2, 1, 1, 1, 1, 1))
+    return await g.press(posts, "No defence", who="peer")
+
+
+async def own_card(g):
+    """One person rolled both sides, so the maker's private buttons name the record."""
+    striker, weapon = await _fighters(g, "peashooter")
+    if not g.has("characters", name="Grub"):
+        await g.cmd("combatant new", name="Grub", wounds=30, role="Pawn")
+    posts = await g.cmd("attack", weapon=weapon, target=g.number("Grub"), sheet=striker, feed=(2, 3, 1, 1, 1, 1))
+    return (await g.press(posts, "No defence")).private()
+
+
+async def card_melee(g):
+    striker, weapon = await _fighters(g, "brolly")
+    if not g.has("characters", name="Moth"):
+        await g.cmd("combatant new", who="peer", name="Moth", wounds=9, role="Pawn", melee=40, weapon="Fan", damage=3)
+    return await g.cmd("attack", weapon=weapon, target=g.number("Moth"), sheet=striker, feed=(3, 5, 5, 7, 3, 4))
+
+
+async def card_counter(g):
+    """The attacker can settle the blow back on a private copy of the card's answer."""
+    await g.press(await card_melee(g), "Oppose: Fan", who="peer", feed=(2, 2))
+    return await g.cmd("rolls", number=g.last("tests", "test_id"))
+
+
+def vest(g):
+    return f"Apply: destroy Vest (#{g.last('im_armour', 'armour_id', name='Vest')})"
+
+
+def coat(g):
+    return f"Apply: destroy Coat (#{g.last('im_armour', 'armour_id', name='Coat')})"
+
+
+async def by_hand_result(g):
+    """+0 against +0 at equal skill (W7): the GM's, closed by the Guard's player."""
+    striker, weapon = await _fighters(g, "peashooter")
+    posts = await g.cmd("attack", weapon=weapon, target=g.number("Guard"), sheet=striker, feed=(4, 10, 1, 1, 1, 1))
+    return await g.press(posts, "Dodge", who="peer", feed=(4, 10))
+
+
+async def unaware_post(g):
+    """An unaware Guard: the result pending on the attack's own post."""
+    striker, weapon = await _fighters(g, "peashooter")
+    return await g.cmd("attack", weapon=weapon, target=g.number("Guard"), sheet=striker, unaware=True,
+                       feed=(2, 2, 4, 1, 5, 1))
+
+
+async def expired_attack(g):
+    """An attack nobody answered in time, its post redrawn by a late press: it offers "no answer"."""
+    posts = await attack_post(g)
+    g.later(1801)
+    return await g.press(posts, "Dodge", who="peer")
+
+
+async def expired_private(g):
+    """The attacker's private copy of an attack nobody answered in time: it offers "no answer" to them alone."""
+    await attack_post(g)
+    g.later(1801)
+    return await g.cmd("rolls", number=g.last("tests", "test_id"))
+
+
+async def fumbled_attack(g):
+    """An attack that fumbled (77 at Spark 40), answered: the attacker's private copy offers to roll the Fumble."""
+    striker, weapon = await _fighters(g, "brolly")
+    posts = await g.cmd("attack", weapon=weapon, target=g.number("Guard"), sheet=striker, feed=(7, 7, 1, 1, 1, 1))
+    await g.press(posts, "No defence", who="peer")
+    return await g.cmd("rolls", number=g.last("tests", "test_id") - 1)  # the attack: the answer came after it
+
+
+async def fumbled_post(g):
+    striker, weapon = await _fighters(g, "brolly")
+    posts = await g.cmd("attack", weapon=weapon, target=g.number("Guard"), sheet=striker, feed=(7, 7, 1, 1, 1, 1))
+    return await g.press(posts, "No defence", who="peer")     # the attack's post, redrawn with its follow-up
+
+
 def button(reach, key, **kw):
     async def scenario(g):
         await five(g, reach, key, **kw)
-    scenario.__doc__ = f"{key}: someone else, its person, again, after a restart, after a restart on a fresh copy."
+        if key == "Apply the blow back":
+            striker = g.number("Striker")
+            assert g.has("events", kind="attack_back", character_id=striker)
+            assert g.has("im_critical_wounds", character_id=striker)
+    caption = key if isinstance(key, str) else "A row's control"
+    scenario.__doc__ = f"{caption}: someone else, its person, again, after a restart, after a restart on a fresh copy."
     return scenario
 
 
@@ -556,6 +722,9 @@ def register(add):
     add("weapon.mark-recharged", button(spent_kazoo, "Mark recharged"))
     add("armour.switch-off", button(suit, "Switch off"))
     add("armour.switch-on", button(press_then(suit, "Switch off"), "Switch on"))
+    add("armour.repaired-switch-on", button(collapsed, "Repaired: switch on"))
+    add("prompt.field-repaired.confirm", confirm(press_then(collapsed, "Repaired: switch on")))
+    add("prompt.field-repaired.cancel", confirm(press_then(collapsed, "Repaired: switch on"), "Cancel"))
     add("private.reverse-again", button(private_kept, "Reverse again"))
     add("private.set-sl.submit", form(private_view, "Set added SL", ("2",)))
     add("private.burn.submit", form(private_view, "Burn 1 Fate · choose 1–100", ("7",)))
@@ -572,6 +741,32 @@ def register(add):
         add(f"prompt.{what}-remove.cancel", confirm(press_then(reach, "Remove"), "Cancel"))
     add("armour.wear-over", button(stacked, "Wear over"))
     add("armour.wear-under", button(press_then(stacked, "Wear over"), "Wear under"))
+    for key in ("Oppose: Brolly", "Dodge", "No defence"):
+        add("attack." + key.split(":")[0].lower().replace(" ", "-"), button(attack_post, key, other="third", owner="peer"))
+    add("attack.oppose-shield", button(shielded_melee, "Oppose: Brolly · Tray", other="third", owner="peer"))
+    add("attack.unarmed", button(bare_post, "Oppose unarmed", other="third", owner="peer"))
+    add("attack.unarmed-shield", button(bare_post, "Oppose unarmed · Lid", other="third", owner="peer"))
+    add("attack.brace", button(shielded_post, "Brace a shield · Tray", other="third", owner="peer"))
+    add("attack.dodge-brace", button(shielded_post, "Dodge, shield braced · Tray", other="third", owner="peer"))
+    add("attack.apply", button(pending_result, "Apply", other="hero", owner="peer"))
+    add("attack.decline", button(pending_result, "Decline", other="hero", owner="peer"))
+    add("attack.apply-private", button(pending_private, "Apply", other="hero", owner="peer"))
+    add("attack.decline-private", button(pending_private, "Decline", other="hero", owner="peer"))
+    add("attack.apply-back", button(struck_back, "Apply the blow back", other="peer", owner="hero"))
+    add("attack.decline-back", button(struck_back, "Decline the blow back", other="peer", owner="hero"))
+    add("attack.card-apply-back", button(card_counter, "Apply the blow back"))
+    add("attack.card-decline-back", button(card_counter, "Decline the blow back"))
+    add("attack.card-apply", button(own_card, "Grub · Apply"))
+    add("attack.card-decline", button(own_card, "Grub · Decline"))
+    add("attack.card-melee", button(card_melee, "Oppose: Fan", other="third", owner="peer", feed=(2, 2)))
+    add("attack.apply-vest", button(worn_choice, vest, other="hero", owner="peer"))
+    add("attack.apply-wear", button(worn_choice, coat, other="hero", owner="peer"))
+    add("attack.close-by-hand", button(by_hand_result, "Close: settled by hand", other="hero", owner="peer"))
+    add("attack.apply-unaware", button(unaware_post, "Apply", other="hero", owner="peer"))
+    add("attack.no-answer", button(expired_attack, "No answer", other="peer"))
+    add("attack.no-answer-private", button(expired_private, "No answer", other="peer"))
+    add("attack.fumble", button(fumbled_post, "Roll the Fumble", other="peer", feed=(6,)))
+    add("attack.fumble-private", button(fumbled_attack, "Roll the Fumble", other="peer", feed=(6,)))
     add("layers.elsewhere", screen_elsewhere)
     add("layers.sheet-gone", sheet_gone)
 

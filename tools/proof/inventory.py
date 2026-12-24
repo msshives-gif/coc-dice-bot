@@ -108,7 +108,7 @@ class Inventory:
     FOLDERS = ()            # source folders, scanned in this order
     UI_PATHS = ()           # files whose components, listeners and forms count
     FORM_MODULES = ()       # module prefixes of the files whose forms count
-    TEXT_STEMS = ("catalogue", "neutral")   # files whose dictionary keys are the text vocabulary
+    TEXT_STEMS = ("catalogue", "catalogue_attacks", "neutral")   # files whose dictionary keys are the text vocabulary
     SQL_WRITERS = {}        # table -> the only files that write rows naming a kind
     CALLS = ()              # outside the UI, the only calls a game hook reads
 

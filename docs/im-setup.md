@@ -110,6 +110,17 @@ condition, a range for one that takes a range. Use `null` where the book prints 
 - `item_tables`: a `name`, the `die`, `once` (true for a table rolled once for the item, false for one rolled for
   each use or target) and `rows` (`min`, `max`, `name`, `effect`) covering every roll once.
 - `encumbrance`: the conditions for a load `over` the limit and for one more than `double` it.
+- `cover`: a `name` and the `armour` it adds against a ranged attack. `npc_roles`: a combatant card's role, with the
+  `allowance` of Critical Wounds it takes before it is defeated (`null`: its Toughness Bonus, and Dying as a
+  character). `attack_traits`: which trait (by its name in `traits`) does each thing the attack applies:
+  `pierces` (rating), `blunted`, `overcharge` (rating), `burst`, `close`, `parry`, `heavy` (rating), `rapid` (rating),
+  `reliable`, `unstable`, `flame`, `inflicts` (condition), `spread` and `blast`. `defence`: the skill a target
+  opposes a melee attack with unarmed (`melee`), the skill and specialisation it dodges with (`dodge`,
+  `dodge_specialisation`), the weapons entry that is the unarmed profile (`unarmed`) and the armour types whose
+  wearer ignores a Critical Hit that does not Wound (`critical_exception`). `inflict_rules` (optional): for listed
+  `weapons`, a `condition` they give at its stronger step from a final SL (`major_from_sl`) or at a hit location
+  (`major_at`), or that their own entry's note governs (`manual`: the GM gives it). A file without cover,
+  npc_roles, attack_traits and defence is for an earlier version and is refused at start-up.
 
 ## Gear at the table
 
@@ -142,8 +153,9 @@ condition, a range for one that takes a range. Use `null` where the book prints 
   (W15). Losses to the `rend` role's trait are typed per location under **Fittings and damage**; a piece that adds to others can be
   marked as worn over the rest, so the GM knows which one that trait lowers first (W16). Shields show their braced
   bonus and force fields their protection; only one field is on at a time, and switching one on switches the
-  other off. Switched-on armour of a type with `strength` adds it to Strength for Encumbrance and weapon Damage; the row says that
-  Strength tests and Maximum Wounds do not count it, so the GM adds it there.
+  other off. Switched-on armour of a type with `strength` adds it to Strength for Encumbrance, weapon Damage and Maximum
+  Wounds (G7); the row says that Strength tests do not count it, so the GM adds it there. Wounds already taken stay
+  when the suit comes off: a sheet then above its maximum says so.
 - The Gear page counts Encumbrance: weapons, armour (worn or carried), gear (a worn item counts one less,
   p. 122) and the typed sundries (W45). The limit is the Strength and Toughness bonuses, plus one worn bag (W44).
   Above the limit the bot adds the first condition, above twice the limit the second (W43). A condition already
@@ -183,5 +195,39 @@ condition, a range for one that takes a range. Use `null` where the book prints 
   without adding them, since they may already be on the sheet.
 - The bot does the arithmetic and the bookkeeping. What a result means at the table, and
   when a Dying character dies, stays with the GM.
+
+## Attacks at the table
+
+- `/attack` names a weapon on your sheet and a target: your own sheet or card, a sheet that has rolled in this
+  channel, or a card made here; any other number gets one answer ("There is no sheet with that number at this
+  table."). Options tick the situation: the distance (beyond the weapon's range: Disadvantage), Aim, cover, a
+  chosen location and whether the GM rules it exposed (then the cover gives no Armour there), a charge, a burst, a
+  volley (Advantage and Damage, or the spread), an overcharge, an unaware target, a pulled blow (with the GM's
+  leave); with the usual difficulty, modifier, Advantage, Disadvantage and added SL. The attack's own write takes
+  the rounds, the charge or the grenade it uses; an empty weapon, or one short of a volley, is refused.
+- The post shows the target's answers as buttons on a row of their own: dodge, no defence, oppose with each melee
+  weapon (or unarmed), each with or without a held shield, and against fire from outside the target's Zone brace a
+  shield. Only the target's player may press them, and the maker of a combatant card answers for it; anyone else is
+  told privately who can. The answer writes only the answering test. When nobody answers in time, the attacker
+  records no answer from their private copy (`/rolls number:N`), where it shows greyed until then. An unaware
+  target makes no answer.
+- The result is then pending on the newest post: who won, where it struck, the Damage with the SL or the margin, a
+  force field, Armour with cover, a braced shield and the weapon's traits, the Wounds, a Critical Wound with its
+  conditions, the conditions the weapon gives, the wear on the armour, a shield's loss, and a defender's Critical
+  struck back. Either side may still use Fate on its own test; the result is worked out again. The player of the
+  record it lands on presses Apply (with several pieces of armour that could be worn down, Apply names the piece)
+  or No effect; a blow struck back is the attacker's to apply on their own record. An Apply on a result that has
+  changed since is redrawn instead. After an Apply neither test takes Fate. A miss needs no press. A side that
+  fumbled gets a button to roll the Fumble table; a weapon it destroys is removed from the sheet.
+- Named, not computed: Blast, others near a Spread hit, Flak's +1 against explosives, two weapons at once, hazards,
+  a tie at equal skill, a field switched on after the attack and a weapon whose entry governs its own condition.
+  Their posts say so and close with "Close: settled by hand".
+- `/combatant new` makes a card (Maximum Wounds, a role, Armour as one number or by location, the Toughness
+  Bonus, the targets it opposes melee and dodges with, a weapon and its Damage), `/combatant edit` changes it and
+  `/combatant list` lists yours. A card takes Wounds, Critical Wounds and conditions like a sheet; its role says
+  when it is defeated: by a count of Critical Wounds (which a typed number changes), or, for a role with the full
+  allowance, as a character by its Toughness Bonus (which it then needs). A card is counted apart from sheets
+  against the limit, is marked as a card where records are listed, is never anyone's only sheet, and is copied as
+  a fresh card offered as a target in the channel where the copy is made.
 
 Back up the database and content together. Existing sheets refer to codes and names.

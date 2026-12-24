@@ -365,6 +365,11 @@ address:
 | `screen:jtab:` | `sheet_view` | a button press: `sheet_open.restore` opens the page the tab names, in place, as the live tab does | a menu or a form goes on to the game's handler |
 | `c:`, `x:` | `confirm` | a button press (`_decision`); a menu gets `action_gone` | a form goes on to the game's handler |
 
+An attack's buttons are roll controls (`jr:`): the target's answers are offers on its contest (`answer_<kind>`), and
+the follow-ups on the result (a Fumble to roll, the named Apply and Decline) are offers on the sides' tests, all read
+again from the journal on a press, so a restart between the attack, the answer and the Apply changes nothing. The
+attacker's greyed "No answer" on a private copy (`jr:x:<contest>`) is disabled and never pressed.
+
 A press reaches a screen only when the game uses it, and a game cannot switch a screen on without the screens its
 controls open (`engine/game.py::LEADS`), so its own controls always come back. A sheet page goes further: it draws
 Edit, Finish, Delete, Your sheets, a section's forms, its changes and its picker only when the game uses the

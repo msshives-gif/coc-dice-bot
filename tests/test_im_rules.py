@@ -286,8 +286,8 @@ def test_gear():
     places = ("Banner", "Drum", "Lantern", "Spool")
     hat, suit, cosy = piece(1, "woolly-hat"), piece(2, "boiler-suit"), piece(3, "tea-cosy")
     cover = g.by_location([hat, suit, cosy], places, data)
-    # p. 125, W15: the highest plain piece, plus one that adds to it; two plain pieces do not add.
-    assert {p: c.total for p, c in cover.items()} == {"Banner": 7, "Drum": 5, "Lantern": 7, "Spool": 5}
+    # W15 (owner, 23 Dec): every piece worn at a location adds up, the plain ones listed first.
+    assert {p: c.total for p, c in cover.items()} == {"Banner": 7, "Drum": 8, "Lantern": 7, "Spool": 8}
     assert cover["Banner"].pieces == (2, 1)
     # pp. 121–122: a flaw lowers armour to no less than 1 and can take away the adding trait; W16: wear
     # losses count only where they were taken.
@@ -308,10 +308,10 @@ def test_gear():
     assert [g.reload(None, 0, 1), g.reload(3, 0, 0), g.reload(3, 3, 1), g.reload(3, 1, 1), g.reload(9, 0, 2, needs=3),
             g.reload(3, 0, 1, quantity=0)] == ["no_magazine", "no_spare", "full", None, "no_spare", "none_carried"]
     assert g.spares_needed(dict(modifications=["spare-spring"]), data) == 3
-    # W16: wear lowers the piece that does not stack, unless the stacking one is marked as worn over it.
-    assert g.outermost((2, 1), [hat, suit])["armour_id"] == 2
-    assert g.outermost((2, 1), [{**hat, "outer": 1}, suit])["armour_id"] == 1
-    assert g.outermost((2, 1), [hat, {**suit, "outer": 1}])["armour_id"] == 2  # a mark counts only on a stacking piece
+    # W16 (owner, 23 Dec): the piece marked as worn over the others; with no single mark, the player picks.
+    assert g.outer_choices((2, 1), [hat, suit]) == (2, 1)
+    assert g.outer_choices((2, 1), [{**hat, "outer": 1}, suit]) == (1,)
+    assert g.outer_choices((2, 1), [{**hat, "outer": 1}, {**suit, "outer": 1}]) == (2, 1)
     # p. 137: what a modification fits, by group, type and traits.
     paper = dict(type="Paper", magazine=None, range="")
     assert g.fitting_problem(paper, [], data["modifications"]["brass-funnel"], data) == "kind"
@@ -328,3 +328,75 @@ def test_gear():
     # p. 130: a launcher fires what it is loaded with; the thrown range of the load does not come with it.
     fired = weapon("catapult", ammunition="soda-bottle")
     assert (fired.damage, fired.range, fired.traits) == (None, "Horizon", ("Smudge (Damp)",))
+
+
+def test_attacks():
+    """The attack read on the book's worked examples, with invented hit locations (imbot/attacks.py)."""
+    from imbot import attacks as a
+    locate = {7: "Drum", 3: "Banner", 5: "Spool"}.get
+
+    def read(value, dice, advantage=0):
+        return r.evaluate(r.Inputs(value, kind="attack", advantage=advantage), dice)
+
+    # p. 211: Melee 42 rolls 17 (+3) against 60 rolling 78 (−1): the attack wins by 4, Damage 3 + StrB 3 + 4 = 10,
+    # the units digit 7 names the location, and Armour 2 there leaves 8 Wounds.
+    out = a.outcome("melee", read(42, 17), read(60, 78), "m1")
+    assert (out.hit, out.sl, out.winner, out.critical_hit, out.retaliation) == (True, 4, "first", False, False)
+    assert a.damage(3 + 3, out.sl) == 10 and a.location_for(17, "", False, None, locate) == ("Drum", "Drum", False)
+    assert 10 - a.effective_armour(2, 0, 0) == 8
+    # p. 212: Ranged 40 rolls 23 (+2), not opposed: 5 + 2 = 7 Damage at the units digit's location.
+    out = a.outcome("ranged", read(40, 23), None, a.NONE)
+    assert (out.hit, out.sl) == (True, 2) and a.damage(5, out.sl) == 7
+    # p. 212: a dodge that succeeds takes its SL off the attack's; an attack left at no positive SL has missed.
+    assert a.outcome("ranged", read(40, 23), read(40, 14), a.DODGE).why == "dodged"
+    assert a.outcome("ranged", read(40, 23), read(40, 34), a.DODGE)[:2] == (True, 1)
+    assert a.outcome("ranged", read(40, 23), read(30, 54), a.DODGE)[:2] == (True, 2)  # a failed dodge does nothing
+    # W7 (owner, 23 Dec): reduced to +0 misses; +0 against +0 reduced nothing, so the higher skill wins (a hit at
+    # +0) and equal skill is the GM's; a burned Fate point's number wins by at least 1 SL (p. 220).
+    assert a.dodge(2, 2, 40, 40) == ("miss", None) and a.dodge(0, 0, 50, 40) == ("hit", 0)
+    assert a.dodge(0, 0, 40, 50) == ("miss", None) and a.dodge(0, 0, 40, 40) == ("gm", None)
+    assert a.outcome("ranged", read(40, 40), read(40, 40), a.DODGE).why == "dodge_tie"
+    assert a.outcome("ranged", read(40, 23), read(40, 14), a.DODGE, promised=("first",))[:2] == (True, 1)
+    assert a.outcome("ranged", read(40, 23), read(40, 34), a.DODGE, promised=("second",)).why == "dodged"
+    assert not a.outcome("ranged", read(40, 33), read(40, 24), a.DODGE).critical_hit  # W5: dodged away entirely
+    # p. 213: a defender's Melee Critical (33, +1) against a winning attack (+2) deals a Critical Hit back, no
+    # Damage (W3); the attacker's own Critical on a lost contest is a Critical Wound alone (W4).
+    out = a.outcome("melee", read(45, 23), read(42, 33), "m1")
+    assert (out.winner, out.retaliation, out.defender_won, out.margin) == ("first", True, False, 1)
+    lost = a.outcome("melee", read(42, 33), read(45, 23), "m1")
+    assert (lost.hit, lost.critical_hit, lost.defender_won) == (False, True, True)
+    assert not a.outcome("melee", read(45, 23), read(42, 33), a.DODGE).retaliation  # only a Melee defence strikes back
+    # p. 213: 66 is a Fumble at −3 that still wins against −6.
+    attack = read(35, 66)
+    assert a.fumble(attack) and a.outcome("melee", attack, read(35, 91), "m1").winner == "first"
+    # p. 215: a Critical Hit's location is a fresh roll unless the attack chose one (W2).
+    assert a.location_for(17, "", True, lambda: 5, locate) == ("Spool", "Drum", True)
+    assert a.location_for(17, "Banner", True, lambda: 5, locate) == ("Banner", "Drum", False)
+    assert a.location_for(33, "", True, lambda: 5, locate) == ("Spool", "Banner", True)  # p. 220
+    # p. 213: a tie at equal skill keeps both independent Criticals for the GM's verdict.
+    tie = a.outcome("melee", read(40, 33), read(40, 33), "m1")
+    assert (tie.winner, tie.critical_hit, tie.retaliation, tie.hit) == ("gm", True, True, False)
+    # The answers, shields bound to the choice (p. 142, W17); Dodge and No defence first; no brace within the Zone.
+    kinds = [k for k, *_ in a.kinds("melee", True, melee_weapons=((7, "x"),), shields=((9, "Lid"),))]
+    assert kinds == ["dodge", "none", "m7", "m7s9"] and a.parse("m7s9") == ("melee", 7, 9)
+    assert [k for k, *_ in a.kinds("ranged", True, shields=((9, "Lid"),))] == ["dodge", "db9", "b9", "none"]
+    assert [k for k, *_ in a.kinds("ranged", True, shields=((9, "Lid"),), brace=False)] == ["dodge", "none"]
+    # p. 211, W6: no defence in melee reads like a ranged attack; W8: a tie on SL won on the skill is a hit for +0.
+    assert a.outcome("melee", read(42, 17), None, a.NONE)[:2] == (True, 3)
+    assert a.outcome("melee", read(49, 40), read(45, 40), "m1")[:3] == (True, 0, "won")
+    # W14 (owner, 23 Dec): piercing off the worn Armour and a braced shield (never below 0), then doubled, then
+    # Cover added untouched. Astra's case (4 worn, 2 shield, 3 piercing, doubled, 3 cover) is 9.
+    assert a.effective_armour(4, 3, 2, pierces=3, blunted=True) == 9 and a.effective_armour(1, 2, 0, pierces=5) == 2
+    # W18, W19: the rolled Protection still comes off at the Overload, and the field collapses; every source.
+    assert a.field_stops(4, 12, 10) == (8, True) and a.field_applies("attack") and a.field_applies("hazard")
+    # p. 125 (W16): wear only where the attack Wounded; p. 142 (W17): a used shield breaks, the blow goes on only
+    # past its rating.
+    assert a.wears(1, 1) and not a.wears(1, 0) and a.shield_breaks(True, 3, 2) == (True, True)
+    assert a.shield_breaks(True, 1, 2) == (True, False) and a.shield_breaks(False, 3, 2) == (False, True)
+    # pp. 123–125: rounds used; a Volley weapon fires a single shot for nothing; an overcharge doubles.
+    assert [a.rounds(6), a.rounds(6, volley_kind=True), a.rounds(6, rapid=2), a.rounds(6, burst=True, overcharge=True)] \
+        == [1, 0, 2, 2] and a.rounds(None) is None
+    # W9, W10: beyond the band is Disadvantage; Aim steps it up; the last band reaches any distance.
+    bands = ("Elbow", "Garden", "Hill", "Horizon")
+    assert a.beyond(bands, "Garden", "Hill", False) and not a.beyond(bands, "Garden", "Hill", True)
+    assert not a.beyond(bands, "Horizon", "Horizon", False) and a.half(7) == 4  # W21: half, rounded up

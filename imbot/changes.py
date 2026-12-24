@@ -15,7 +15,7 @@ from imbot.sheet import (
     read_values, skill_keys, special_label, stat_keys, wound_facts,
 )
 from imbot.subjects import find_name, specialisation
-from imbot import gear_changes, wound_changes
+from imbot import attack_text, combatants, gear_changes, wound_changes, wound_text
 
 
 WOUNDS_CAP = 10**6  # what a Wounds edit may hold while the maximum cannot be worked out
@@ -30,6 +30,8 @@ def _name(text):
 
 
 def start_sheet(call, name, variant):
+    if _name(name) and variant == combatants.VARIANT and isinstance(call.action.data.get("values"), dict):
+        return combatants.start(call, name, call.action.data["values"])
     if not _name(name) or variant != "im":
         return Outcome("refused", Msg("sheet_invalid_name"))
     fate = content().starting_fate  # pp. 88, 108
@@ -54,10 +56,16 @@ def copy_sheet(call, source, target):
     name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (target,)).fetchone()
     if not _name(name):
         return Outcome("refused", Msg("sheet_invalid_name"))
+    card = combatants.card(call.tx, source) is not None
     for table, fields in (("im_sheets", "finished,"+",".join(COLUMNS)),
-                          ("im_characteristics", "short_name,score"), ("im_skills", "name,advances")):
+                          ("im_characteristics", "short_name,score"), ("im_skills", "name,advances"),
+                          ("im_combatants", ",".join(combatants.FIELDS))):
         call.tx.execute(f"INSERT INTO {table}(character_id,{fields}) "
                         f"SELECT ?,{fields} FROM {table} WHERE character_id=?", (target, source))
+    if card:
+        # A copied card is a fresh one of the same kind, offered as a target where the copy was made.
+        call.tx.execute("UPDATE im_combatants SET channel=? WHERE character_id=?", (call.channel, target))
+        call.tx.execute("UPDATE im_sheets SET wounds=0 WHERE character_id=?", (target,))
     rows = {}
     for table, key, fields in (("im_specialisations", "specialisation_id", "skill,name,subject,advances"),
                                ("im_critical_wounds", "critical_id", "location,severity,entry,treated,event_id,note"),
@@ -66,9 +74,11 @@ def copy_sheet(call, source, target):
                                 "magazine,loaded,spares,quantity,ammunition,traits,qualities,modifications,"
                                 "encumbrance,powered,rolled,note"),
                                ("im_armour", "armour_id", "entry,name,type,areas,armour,worn_encumbrance,"
-                                "carried_encumbrance,traits,qualities,rend,protection,overload,worn,outer,powered,note"),
+                                "carried_encumbrance,traits,qualities,rend,protection,overload,worn,outer,powered,collapsed,note"),
                                ("im_gear", "gear_id", "entry,name,quantity,encumbrance,adds,worn,note")):
         mapping = rows[table] = {}
+        if card and table in ("im_critical_wounds", "im_conditions"):
+            continue
         marks = ",".join("?" * (fields.count(",") + 2))
         for old, *values in call.tx.execute(f"SELECT {key},{fields} FROM {table} WHERE character_id=? "
                                             f"ORDER BY {key}", (source,)).fetchall():
@@ -239,6 +249,8 @@ def make_change(call, change):
         return Outcome("refused", "unavailable")
     if change.kind == "session" and not change.fields:
         return _session(call)
+    if change.kind == "card" and not change.fields:
+        return combatants.change(call, change.data)
     if change.kind == "fate_other" and not change.fields:
         key = find_name(content().uses, str(change.data.get("use", "")))
         if not key:
@@ -333,11 +345,19 @@ def tell(tx, result, viewer, place):
         if not row:
             continue
         owner, kind, raw, payment = row
+        # The query above restricts the receipt to its actor.
+        correction = kind == "correct" and isinstance(result, Outcome) and result.status == "replayed"
+        if not combatants.may_see_numbers(tx, owner, viewer, place, own_correction=correction):
+            output.extend(attack_text.public_event(tx, kind, owner, json.loads(raw)))
+            continue
         if kind == "gear":
             output.extend(gear_changes.tell_event(tx, owner, json.loads(raw), public=public))
             continue
         if kind in wound_changes.EVENTS:
-            output.extend(wound_changes.tell_event(tx, kind, owner, json.loads(raw), viewer, place))
+            output.extend(wound_text.tell_event(tx, kind, owner, json.loads(raw), viewer, place))
+            continue
+        if kind in ("attack", "attack_back", "attack_declined", "attack_manual", "attack_fired", "attack_fumble", "card"):
+            output.extend(attack_text.tell_event(tx, kind, owner, json.loads(raw)))
             continue
         if public:
             # A score edit can move the load's conditions; the table sees those, not the edit.
@@ -363,6 +383,18 @@ def tell(tx, result, viewer, place):
             output.append(render("sheet_added", row=row_id, advances=new.get("advances") or 0, name=escape_markdown(
                 special_label(new["skill"], new.get("specialisation") or "", new.get("subject") or ""))))
         changes = [item for item in changes if item["row"] not in removed]
+        edited = {item["row"] for item in changes if item["key"] in SPECIAL and item["row"] and item["row"] not in added}
+        for row_id in edited:  # an edit of a specialisation reads as one sentence, as an addition does
+            saved = tx.execute("SELECT skill,name,subject FROM im_specialisations WHERE character_id=? AND "
+                               "specialisation_id=?", (owner, row_id)).fetchone()
+            parts = [render("sheet_special_change", field=render("field_" + item["key"]),
+                            old=escape_markdown(str(item["old"] if item["old"] not in (None, "") else "—")),
+                            new=escape_markdown(str(item["new"] if item["new"] not in (None, "") else "—")))
+                     for item in changes if item["row"] == row_id and item["key"] in SPECIAL]
+            if saved:
+                output.append(render("sheet_special_changed", row=row_id, name=escape_markdown(special_label(*saved)),
+                                     changes=", ".join(parts)))
+        changes = [item for item in changes if item["row"] not in edited or item["key"] not in SPECIAL]
         if kind == "session":
             output.append(render("fate_refilled"))
         if kind in ("session", "correct") and any(

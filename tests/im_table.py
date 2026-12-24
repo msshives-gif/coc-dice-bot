@@ -52,7 +52,7 @@ with get_conn() as db:
     assert bootstrap(db) == ["001_im_sheet.sql", "002_preferences.sql", "010_journal.sql",
                              "011_control_generation.sql", "012_active_characters.sql", "013_campaigns.sql",
                              "014_history.sql", "015_questions.sql", "016_tests.sql", "100_im_wounds.sql",
-                             "101_im_gear.sql"]
+                             "101_im_gear.sql", "102_im_combatants.sql"]
     assert bootstrap(db) == []
     assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='investigators'").fetchone()
 with get_conn(root / "other.db") as db:
@@ -639,7 +639,9 @@ class Table(unittest.TestCase):
             note = receipt(self.edit(a, skill="Piping", specialisation=name, subject=subject))
             assert "custom specialisation" in note and "Subject" not in note
         self.edit(a, row=1, subject="Oak")
-        assert "Subject cleared." in receipt(self.edit(a, row=1, subject="-"))
+        # An edit reads as one sentence, as an addition does (ui-im-6, finding 3).
+        changed = receipt(self.edit(a, row=1, subject="-"))
+        assert "Changed specialisation #1: Piping (Solo), Subject Oak → —." in changed, changed
         assert self.tx.execute("SELECT subject FROM im_specialisations").fetchone()[0] == ""
         assert "Removed specialisation #1." in receipt(self.remove(a, 1))
         row = self.tx.execute("SELECT * FROM im_characteristics").fetchone()

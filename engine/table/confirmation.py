@@ -37,7 +37,10 @@ class OfferButton:
         version, = (v.version for v in offer.reads if (v.kind, v.id) == (about.kind, about.id))
         terms = asdict(offer)
         terms.pop("unavailable")
-        if offer.immediate and not bind_revision:
+        if terms["sheet"] is None:
+            del terms["sheet"]
+        # A named follow-up is bound to the record as it was shown: a change to it redraws, never applies.
+        if offer.immediate and not bind_revision and offer.may != "named":
             # Keep the sheet identity. The writer checks and records its live revision.
             for read in terms["reads"]:
                 if read["kind"] == "sheet":

@@ -1,7 +1,7 @@
 """Interpret journal inputs without consulting the current sheet."""
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 import json
 
 from engine.table.records import Comparison, Display, Result, Test
@@ -10,6 +10,7 @@ from engine.text.i18n import render
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
+from imbot import attack_records, attack_text, combatants
 from imbot.changes import payment_text
 from imbot.content import content
 from imbot.rules import ORIGINAL, VERSION, Inputs, adjustments, compare, evaluate, may_replace_choice, percentile
@@ -25,14 +26,20 @@ class State:
     choice: int | None = None
     latest_throw: int | None = None
     kept: bool = False
+    automatic: int = 0  # SL an attack or answer gets by itself; a reroll keeps it (imbot/rolls.py::_automatic)
+
+    location: str = ""
 
     def reading(self):
-        return evaluate(self.inputs, self.thrown, chosen=self.choice, kept=self.kept,
+        value = evaluate(self.inputs, self.thrown, chosen=self.choice, kept=self.kept,
                         typed=self.typed, bought=self.bought, profile=self.profile)
+        return replace(value, location=self.location) if self.location else value
 
     def apply(self, entry):
         if entry.kind == "adjust":
-            if entry.record == {"buy": 1}:
+            if set(entry.record) == {"location"} and self.choice is not None:
+                self.location = entry.record["location"]
+            elif entry.record == {"buy": 1}:
                 self.bought += 1
             elif set(entry.record) == {"typed"} and type(entry.record["typed"]) is int:
                 self.typed = entry.record["typed"]
@@ -47,13 +54,19 @@ class State:
             self.kept = not self.kept
             return
         if entry.version > 1 and not self.profile["R14"]:
-            self.typed = self.bought = 0
+            self.typed, self.bought = self.automatic, 0
+        self.location = ""
         self.kept = False
         if entry.source == "chosen":
             self.choice = entry.chosen
             self.thrown = self.latest_throw = None
         elif entry.source == "thrown":
-            dice, = entry.throws
+            # An attack's first reading also holds the dice it rolled for its settling write, after its own two
+            # (imbot/attack_changes.py::after_reading); any other reading holds its own throw alone.
+            attack = entry.version == 1 and isinstance(entry.record, dict) and "attack" in entry.record
+            if not entry.throws or (len(entry.throws) > 1 and not attack):
+                raise Unreadable(entry.version)
+            dice = entry.throws[0]
             if dice.sides != 10 or len(dice.faces) != 2 or any(type(f) is not int or not 1 <= f <= 10 for f in dice.faces):
                 raise Unreadable(entry.version)
             self.choice = None
@@ -68,7 +81,7 @@ def reconstruct(test, history=None):
         first = test.history[0].record
         inputs = Inputs(**first["inputs"])
         if (test.rules_version != VERSION or type(first["typed"]) is not int
-                or set(first) - {"inputs", "typed", "profile", "character", "session_event"}
+                or set(first) - {"inputs", "typed", "profile", "character", "session_event", "attack", "answer"}
                 or set(first["inputs"]) != {f.name for f in fields(Inputs)}
                 or not isinstance(inputs.difficulty_name, str)
                 or any(type(v) is not int for v in (inputs.value, inputs.difficulty, inputs.modifier,
@@ -84,7 +97,11 @@ def reconstruct(test, history=None):
             types = (int, type(None)) if default is None else (type(default),)
             if type(profile[key]) not in types:
                 raise Unreadable(test.id)
-        state = State(inputs, first["typed"], profile)
+        side = first.get("attack") or first.get("answer") or {}
+        automatic = side.get("auto_sl", 0) if isinstance(side, dict) else 0
+        if type(automatic) is not int:
+            raise Unreadable(test.id)
+        state = State(inputs, first["typed"], profile, automatic=automatic)
         for version, entry in enumerate(test.history, 1):
             if (entry.version != version or (version == 1 and entry.source not in ("thrown", "chosen"))
                     or (version > 1 and entry.source in ("thrown", "chosen")
@@ -102,12 +119,22 @@ def read_result(tx, record, now, sides):
     if isinstance(record, Test):
         if record.rules_version != VERSION:
             raise UnknownVersion(record)
+        if "inputs" not in record.history[0].record and isinstance(record.history[0].record.get("answer"), dict):
+            return attack_text.answer_result(record)  # an answer that made no test
         try:
             detail = reconstruct(record).reading()
         except ValueError as exc:
             raise Unreadable(record.id) from exc
         passed = detail.final.passed
         return Result(record.id, record.version, passed, content().band_name(detail.final), not passed, (), detail)
+    found = attack_records.of_contest(tx, record.id)
+    if found is not None:
+        winner = by = margin = None
+        if sides[1] is not None:
+            winner, by, margin = attack_text.verdict(found.record, sides, found.kind)
+        promised = tuple(k for k, side in zip(("first", "second"), sides)
+                         if side and getattr(side.detail, "chosen", None) is not None)
+        return Comparison(record.id, record.state, record.version, record.until, sides, promised, winner, by, margin)
     promised = tuple(k for k, side in zip(("first", "second"), sides) if side and side.detail.chosen is not None)
     winner = by = margin = None
     if sides[1] is not None:
@@ -128,11 +155,25 @@ def _reading(d):
     return render("read_"+why, dice=_number(d.thrown) if d.thrown else "", number=_number(d.number))
 
 
-def _side(tx, test, result, full):
+def _side(tx, test, result, full, viewer, place):
+    visible = combatants.may_see_numbers(tx, test.character, viewer, place)
+    if isinstance(result.detail, attack_text.Answered):
+        label = escape_markdown(test.label) if visible else result.word
+        return [render("roll_title_bare", id=test.id, roller=test.roller, character="", name=label, value="—"),
+                attack_text.answer_line(test, visible=visible)]
     d = result.detail
     i = d.inputs
     name = test.history[0].record.get("character")
     owner = escape_markdown(name) if name else f"#{test.character}" if test.character else ""
+    if not visible:
+        lines = [render("card_roll", id=test.id, name=escape_markdown(test.label), character=owner, roller=test.roller)]
+        record = test.history[0].record
+        if "attack" in record:
+            lines.extend(attack_text.summary(record["attack"], visible=False))
+        elif "answer" in record:
+            lines.append(attack_text.answer_line(test, visible=False))
+        lines.extend((_reading(d), f"**{d.final} SL · {render('card_pass' if d.final.passed else 'card_fail')}**"))
+        return lines
     lines = [render("roll_title" if owner else "roll_title_bare", id=test.id, roller=test.roller, character=owner,
                     name=escape_markdown(test.label), value=i.value),
              render("roll_target", target=d.target, value=i.value, difficulty=i.difficulty_name,
@@ -149,7 +190,9 @@ def _side(tx, test, result, full):
     if d.double:
         lines.append(render("roll_double"))
         if d.combat_word:
-            lines.append(render("roll_"+i.kind, result=render("remark_"+d.combat_word)))
+            # An attack's answer is a defence, whatever kind of test the skill makes.
+            kind = "defence" if "answer" in test.history[0].record else i.kind
+            lines.append(render("roll_"+kind, result=render("remark_"+d.combat_word)))
     if i.no_spend:
         lines.append(render("roll_locked"))
     paid = [payment_text(json.loads(row[0])) for row in tx.execute(
@@ -164,6 +207,13 @@ def _side(tx, test, result, full):
     if sum(map(len, paid)) > 650:
         # Preserve the count and price for each kind even on a very long ledger.
         paid = [f"{paid.count(line)} × {line}" for line in dict.fromkeys(paid)]
+    record = test.history[0].record
+    if "attack" in record:
+        lines[1:1] = attack_text.summary(record["attack"])
+    elif "answer" in record:
+        lines.insert(1, attack_text.answer_line(test))
+    if "attack" in record or "answer" in record:
+        lines += attack_text.fumbles_of(tx, test, d)
     return [*lines, *paid]
 
 
@@ -173,25 +223,29 @@ def _footer(histories):
     return render("roll_footer", id=histories[0].id)
 
 
-def _unknown(histories, viewer, place, size):
+def _unknown(tx, histories, viewer, place, size):
     if size == "line":
         return Display(render("im_title"), 0, (render("roll_unknown_short"),), (), _footer(histories))
     lines = [render("roll_unavailable")]
     for test in histories:
         lines.append(f"#{test.id} · {escape_markdown(test.label)}")
         full = size == "full" and place == "private" and viewer.user == test.roller
+        visible = combatants.may_see_numbers(tx, test.character, viewer, place)
         # A rereading still uses the most recent physical or selected result.
         latest = max((e.version for e in test.history if e.throws or e.chosen is not None), default=0)
         current = {}
         for entry in test.history:
             if full or entry.version == latest:
-                faces = [str(face) for throw in entry.throws for face in throw.faces]
+                # An attack's first reading also holds the dice of its result: those are nobody's to see here.
+                kept = entry.throws[:1] if entry.version == 1 and isinstance(entry.record, dict) and \
+                    "attack" in entry.record else entry.throws
+                faces = [str(face) for throw in kept for face in throw.faces]
                 if faces:
                     lines.append(render("read_dice", dice=" / ".join(faces)))
                 if entry.chosen is not None:
                     lines.append(render("read_chosen", number=entry.chosen))
             data = entry.record
-            if not isinstance(data, dict):
+            if not visible or not isinstance(data, dict):
                 continue
             if "keep" in data and (full or entry.version >= latest):
                 current["order"] = render("offer_keep" if data["keep"] else "offer_reverse")
@@ -224,16 +278,23 @@ def show_result(tx, position, viewer, place, size):
     if not histories:
         return Display(render("jr_unknown"), 0, (), (), f"#{position.about.id}")
     if not position.reads:
-        return _unknown(histories, viewer, place, size)
+        return _unknown(tx, histories, viewer, place, size)
     sides = match.sides if match else (position.result,)
     if size == "line":
         test = position.test or histories[0]
         side = next(s for s in sides if s and s.test == test.id)
-        lines = [f"{escape_markdown(test.label)} · {side.detail.final} {side.word}"]
+        final = "" if isinstance(side.detail, attack_text.Answered) else f"{side.detail.final} "
+        lines = [f"{escape_markdown(test.label)} · {final}{side.word}"]
     else:
         lines = []
         for test, side in zip(histories, sides):
-            lines.extend(_side(tx, test, side, size == "full" and place == "private" and viewer.user == test.roller))
+            full = size == "full" and place == "private" and viewer.user == test.roller
+            lines.extend(_side(tx, test, side, full, viewer, place))
+        attack = attack_records.of_test(tx, histories[0].id)
+        if attack is not None:
+            reading, answer = attack_records.readings(position)
+            return Display(render("im_title"), 0x936C32, tuple(lines), (), _footer(histories), attack_text.sections(
+                tx, attack, histories[0], reading, answer, match, viewer, post=position.post, place=place))
         if match:
             if match.state == "open":
                 lines.append(render("contest_open", id=match.contest, until=match.until))

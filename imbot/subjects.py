@@ -8,7 +8,7 @@ from engine.text.i18n import Msg
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
-from imbot.content import content
+from imbot.content import content, find_name  # noqa: F401 (read from here too)
 from imbot.rules import PROFILE, VERSION
 from imbot.sheet import read_values, special_label
 
@@ -18,10 +18,6 @@ VALUE_LIMIT = 1000
 
 def rules_in_force(tx, campaign, character):
     return Rules(PROFILE.copy(), VERSION)
-
-
-def find_name(names, typed):
-    return next((name for name in names if name.casefold() == typed.strip().casefold()), None)
 
 
 def specialisation(skill, name):
@@ -100,7 +96,7 @@ def _choice_label(subject, sheet, value, number=None):
 def finished_sheets(tx, user):
     return tx.execute("""
         SELECT character_id, name FROM characters JOIN im_sheets USING(character_id)
-        WHERE owner=? AND finished=1 ORDER BY character_id
+        WHERE owner=? AND finished=1 AND variant<>'combatant' ORDER BY character_id
     """, (user,))
 
 
@@ -189,7 +185,30 @@ def _topic(item, text):
     return None
 
 
+def target_problem(call, character, target):
+    """Check before resolving the attacker's skill and again on a prepared start under the write lock."""
+    if character == target:
+        return Msg("attack_self")
+    if type(target) is int:
+        row = call.tx.execute("""
+            SELECT c.owner, c.name, k.character_id, k.channel, EXISTS (
+                SELECT 1 FROM tests WHERE character_id=c.character_id AND channel=?)
+            FROM characters c LEFT JOIN im_combatants k USING(character_id) WHERE c.character_id=?
+        """, (call.channel, target)).fetchone()
+        if row:
+            owner, name, card, channel, seated = row
+            if (card and channel == call.channel) or (not card and seated):
+                return None
+            if not card and owner == call.actor:
+                return Msg("attack_seat_sheet", name=escape_markdown(name))
+    return Msg("attack_no_target")
+
+
 def resolve_subject(call, text, character, number, purpose):
+    action = getattr(call, "action", None)
+    if action and action.contest == "named":
+        if why := target_problem(call, character, action.data["options"].get("target")):
+            return Outcome("refused", why)
     text = text.strip()
     if not text:
         return Outcome("refused", Msg("roll_subject"))

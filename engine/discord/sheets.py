@@ -208,15 +208,17 @@ def _arrows(view, count, index, key, character, lang, campaign=None):
 
 
 def _collection(tx, it, viewer, index, lang):
-    rows = tx.execute("SELECT character_id, name FROM characters WHERE owner=? ORDER BY character_id",
+    rows = tx.execute("SELECT character_id, name, variant FROM characters WHERE owner=? ORDER BY character_id",
                       (viewer.user,)).fetchall()
     if not rows:
         return render("sheets_empty", lang), None
     windows = limits.pages(rows, _BATCH)
     index = min(len(windows) - 1, index)
     controls = Controls(it)
-    for number, name in windows[index]:
-        controls.add(f"#{number} {name}", partial(show, character=number))
+    for number, name, variant in windows[index]:
+        # A record its maker answers for (a card) says so wherever records are listed.
+        mark = f" · {render(contracts.current().variants[variant], lang)}" if contracts.made(variant) else ""
+        controls.add(f"#{number} {name}{mark}", partial(show, character=number))
     _arrows(controls, len(windows), index, "list", None, lang)
     return render("sheets_list", lang), _tag(controls, it, "list", None, index)
 
@@ -224,7 +226,8 @@ def _collection(tx, it, viewer, index, lang):
 def _forms(state, *, section=False):
     phase = "draft" if state.next is not None else "ready"
     allowed = ("always", phase, state.next) + (("section",) if section else ())
-    return [form for form in contracts.sheet_forms() if form.fields and form.when in allowed]
+    return [form for form in contracts.sheet_forms() if form.fields and form.when in allowed
+            and (state.forms is None or form.key in state.forms)]
 
 
 def _editor(tx, it, viewer, index, state, lang):
@@ -493,12 +496,14 @@ def redraw(it, result, *, character=None, removed=False):
     return "\n".join(lines), view
 
 
-async def start(it, name, variant, *, limit, confirm=None, asked=None):
-    """Create a sheet with the command's collection limit and open it. A question the game asks first is stored
-    like every other, so its Confirm still answers after a restart."""
-    action = Action("start", data=dict(name=name, variant=variant, limit=limit))
+async def start(it, name, variant, *, limit, data=None, confirm=None, asked=None):
+    """Create a sheet with the command's collection limit and open it. ``data``: the new record's first values, for
+    the game's start_sheet to read from the action's data["values"] (a record its command makes whole). A question the
+    game asks first is stored like every other, so its Confirm still answers after a restart."""
+    action = Action("start", data=dict(name=name, variant=variant, limit=limit, **({"values": data} if data else {})))
     write = partial(contracts.start_sheet, name=name, variant=variant, limit=limit)
-    ask = _ask(it, {"do": "start", "character": None, "name": name, "variant": variant, "limit": limit}, asked=asked)
+    ask = _ask(it, {"do": "start", "character": None, "name": name, "variant": variant, "limit": limit,
+                    **({"data": data} if data else {})}, asked=asked)
     return await perform(it, action, write, redraw=redraw, confirm=confirm, ask=ask,
                          preview=lambda ctx: actions.preview_input(ctx, write, Expect()))
 

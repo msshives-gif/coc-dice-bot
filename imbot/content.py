@@ -7,7 +7,7 @@ from pathlib import Path
 
 from engine.config import checked_input_path, setting
 
-from imbot import gear_content
+from imbot import attack_content, gear_content
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,7 @@ class Content:
     fumbles: tuple = ()
     wound_notes: dict = None
     armoury: dict = None           # the lists of imbot/gear_content.py, by key
+    combat: dict = None            # the lists of imbot/attack_content.py, by key
 
     def band_name(self, level):
         return next(b["name"] for b in self.bands if b["passed"] == level.passed
@@ -53,6 +54,11 @@ class Content:
 
 
 _loaded = None
+
+
+def find_name(names, typed):
+    """The listed name a typed one matches, ignoring case and surrounding spaces."""
+    return next((name for name in names if name.casefold() == typed.strip().casefold()), None)
 
 
 def content() -> Content:
@@ -106,6 +112,7 @@ _FIELDS = {
     "steps": {"label", "effect"},
     "fumbles": {"min", "max", "name", "effect"},
     **gear_content.FIELDS,
+    **attack_content.FIELDS,
 }
 _PARTS = {"specialisations", "gives", "steps", "removes", "raises", "rows"}  # objects inside a list's rows
 WOUND_SCORES = ("strength", "toughness", "willpower", "perception", "agility")
@@ -252,7 +259,7 @@ def _access(row, field):
 
 def validate(data):
     _require(isinstance(data, dict), "root", "expected an object")
-    _known(data, (_FIELDS.keys() - _PARTS) | set(gear_content.KEYS)
+    _known(data, (_FIELDS.keys() - _PARTS) | set(gear_content.KEYS) | set(attack_content.KEYS)
            | {"starting_fate", "reminders", "wound_scores", "wound_notes"}, "root")
     stats, skills, difficulties, uses = {}, {}, {}, {}
     aliases = set()
@@ -310,8 +317,10 @@ def validate(data):
     _require(sum(len(line)+3 for line in reminders) <= 2200, "reminders", "too long for the help page")
     wounds = _wounds(data, stats)
     armoury = gear_content.validate(data, CHECK, stats, skills, wounds[3], wounds[1])
+    combat = attack_content.validate(data, CHECK, armoury, skills, wounds[3], wounds[1])
+    armoury["adding"] = (combat["attack_traits"]["pierces"],)  # W36: ammunition's piercing adds to the weapon's
     return Content(stats, skills, difficulties, defaults[0], tuple(data["bands"]), fate, uses, reminders,
-                   *wounds, armoury)
+                   *wounds, armoury, combat)
 
 
 CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named)
@@ -370,7 +379,7 @@ def load_content(conn, settings, log):
     for name, grade in conn.execute("SELECT name, max(grade) FROM im_conditions GROUP BY name"):
         if grade > len(data.conditions[name]["steps"]):
             raise _load_error(path, f"conditions ({name}).steps has fewer steps than im_conditions.grade {grade}")
-    problem = gear_content.stored_problem(conn, data)
+    problem = gear_content.stored_problem(conn, data) or attack_content.stored_problem(conn, data)
     if problem:
         raise _load_error(path, problem)
     _loaded = data

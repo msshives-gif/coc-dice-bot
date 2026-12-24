@@ -546,6 +546,71 @@
       "name": "Brim",
       "takes": "rating",
       "summary": "Held up, it turns aside that much more."
+    },
+    {
+      "name": "Prick",
+      "takes": "rating",
+      "summary": "Pokes through that much padding."
+    },
+    {
+      "name": "Mushy",
+      "takes": "none",
+      "summary": "Padding counts twice against it."
+    },
+    {
+      "name": "Zap",
+      "takes": "rating",
+      "summary": "Hits harder when wound tight, using twice the shots."
+    },
+    {
+      "name": "Spatter",
+      "takes": "none",
+      "summary": "A quick double shot, a little more accurate."
+    },
+    {
+      "name": "Snug",
+      "takes": "none",
+      "summary": "Fine at arm's length."
+    },
+    {
+      "name": "Guarded",
+      "takes": "none",
+      "summary": "Good for fending off."
+    },
+    {
+      "name": "Hefty",
+      "takes": "rating",
+      "summary": "Needs a strong arm."
+    },
+    {
+      "name": "Rattle",
+      "takes": "rating",
+      "summary": "Fires a flurry."
+    },
+    {
+      "name": "Trusty",
+      "takes": "none",
+      "summary": "Rarely goes wrong."
+    },
+    {
+      "name": "Rickety",
+      "takes": "none",
+      "summary": "May fall apart."
+    },
+    {
+      "name": "Steamy",
+      "takes": "none",
+      "summary": "Pours round any shelter."
+    },
+    {
+      "name": "Splash",
+      "takes": "none",
+      "summary": "Wets whoever stands close."
+    },
+    {
+      "name": "Boom",
+      "takes": "none",
+      "summary": "Shakes the whole garden."
     }
   ],
   "qualities": [
@@ -736,6 +801,90 @@
       "reload": "magazine",
       "ammunition": "",
       "fires": "Tails",
+      "also": []
+    },
+    {
+      "id": "peashooter",
+      "name": "Peashooter",
+      "type": "Clockwork",
+      "skill": "Kiting",
+      "specialisation": "Tails",
+      "damage": 4,
+      "bonus": [],
+      "range": "Hill",
+      "magazine": 6,
+      "encumbrance": 1,
+      "cost": 12,
+      "magazine_cost": 2,
+      "availability": "Dear",
+      "traits": [
+        "Prick (1)",
+        "Rattle (2)",
+        "Zap (3)",
+        "Trusty"
+      ],
+      "table": "",
+      "note": "",
+      "qualities": [],
+      "reload": "magazine",
+      "ammunition": "",
+      "fires": "",
+      "also": []
+    },
+    {
+      "name": "Brolly",
+      "id": "brolly",
+      "type": "Paper",
+      "skill": "Kiting",
+      "specialisation": "",
+      "damage": 2,
+      "bonus": [
+        "Ti"
+      ],
+      "range": "",
+      "magazine": null,
+      "encumbrance": 1,
+      "cost": 5,
+      "magazine_cost": null,
+      "availability": "Dear",
+      "traits": [
+        "Guarded",
+        "Smudge (Damp)",
+        "Mushy"
+      ],
+      "table": "",
+      "note": "",
+      "qualities": [],
+      "reload": "magazine",
+      "ammunition": "",
+      "fires": "",
+      "also": []
+    },
+    {
+      "name": "Mittens",
+      "id": "mittens",
+      "type": "Paper",
+      "skill": "Kiting",
+      "specialisation": "",
+      "damage": 0,
+      "bonus": [
+        "Ti"
+      ],
+      "range": "",
+      "magazine": null,
+      "encumbrance": 0,
+      "cost": null,
+      "magazine_cost": null,
+      "availability": "",
+      "traits": [
+        "Mushy"
+      ],
+      "table": "",
+      "note": "",
+      "qualities": [],
+      "reload": "magazine",
+      "ammunition": "",
+      "fires": "",
       "also": []
     }
   ],
@@ -1073,5 +1222,92 @@
   "gear_notes": {
     "fitting": "Fitting takes an afternoon and a steady hand.",
     "field": "When one blow reaches its overload it bursts and needs a fresh bar of soap."
-  }
+  },
+  "cover": [
+    {
+      "name": "Hedge",
+      "armour": 1
+    },
+    {
+      "name": "Garden Wall",
+      "armour": 3
+    },
+    {
+      "name": "Shed",
+      "armour": 7
+    },
+    {
+      "name": "Fog",
+      "armour": 0
+    }
+  ],
+  "npc_roles": [
+    {
+      "name": "Moth",
+      "allowance": 2
+    },
+    {
+      "name": "Pawn",
+      "allowance": 0
+    },
+    {
+      "name": "Rook",
+      "allowance": 4
+    },
+    {
+      "name": "Crown",
+      "allowance": null
+    }
+  ],
+  "attack_traits": {
+    "pierces": "Prick",
+    "blunted": "Mushy",
+    "overcharge": "Zap",
+    "burst": "Spatter",
+    "close": "Snug",
+    "parry": "Guarded",
+    "heavy": "Hefty",
+    "rapid": "Rattle",
+    "reliable": "Trusty",
+    "unstable": "Rickety",
+    "flame": "Steamy",
+    "inflicts": "Smudge",
+    "spread": "Splash",
+    "blast": "Boom"
+  },
+  "defence": {
+    "melee": "Kiting",
+    "dodge": "Whistling",
+    "dodge_specialisation": "Lilt",
+    "unarmed": "mittens",
+    "critical_exception": [
+      "Steam"
+    ],
+    "split_protection": [
+      "rolled-newspaper"
+    ],
+    "payload_only": [],
+    "placed": [],
+    "discharge_fields": [
+      "soap-bubble"
+    ],
+    "discharge_at": 4,
+    "flak_types": []
+  },
+  "inflict_rules": [
+    {
+      "weapons": [
+        "soda-bottle"
+      ],
+      "condition": "Damp",
+      "major_from_sl": 3
+    },
+    {
+      "weapons": [
+        "brolly"
+      ],
+      "condition": "Damp",
+      "major_at": "Lantern"
+    }
+  ]
 }

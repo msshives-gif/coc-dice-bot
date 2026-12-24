@@ -1,6 +1,7 @@
 """The offline Pleatworks command module and its channel."""
 import __main__ as kit
 import ast
+import json
 import asyncio
 import logging
 from pathlib import Path
@@ -9,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import discord
 
-from engine.discord import interactions, recovery, roll_posts, rolls
+from engine.discord import attacks, interactions, recovery, roll_posts, rolls
 from engine.discord.controls import bare, stamped
 from engine.storage.generation import BARE_LIMIT
 from engine.storage.connection import get_conn
@@ -48,10 +49,66 @@ def resolve_subject(call, text, character, number, purpose):
                      rollable="ask" if text == "loop" else "yes")
 
 
-def check_options():
+def check_options(tx=None, character=None):
     if "specs" in faults:
         return faults["specs"]
-    return (r.Option("curl", "Curl", "toggle", False), r.Option("fix", "Fix", "number", None))
+    base = (r.Option("curl", "Curl", "toggle", False), r.Option("fix", "Fix", "number", None))
+    if character is None:
+        return base
+    # Options that depend on the character: its own trim, offered as a choice.
+    trim, = tx.execute("SELECT trim FROM hems WHERE owner=?", (character,)).fetchone()
+    return (*base, r.Option("hem", "Hem", "choice", None, (f"trim {trim}",)))
+
+
+def _trim(tx, character):
+    return int(tx.execute("SELECT trim FROM hems WHERE owner=?", (character,)).fetchone()[0])
+
+
+def _cut(tx, character, by):
+    tx.execute("UPDATE hems SET trim=trim-? WHERE owner=?", (by, character))
+    tx.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (character,))
+
+
+def _snip(call, test, target, attacker, cut):
+    """One change across two records: the target loses trim and the attacker one spool, in one event."""
+    if faults.get("silent"):  # a touched record changed with no line naming it: the runner stops the write
+        _cut(call.tx, attacker, 1)
+        return call.journal.event("snip", target, lines=(j.Line("trim", 0, 0),))
+    lines = (j.Line("trim", _trim(call.tx, target), _trim(call.tx, target) - cut),
+             j.Line("trim", _trim(call.tx, attacker), _trim(call.tx, attacker) - 1, character=attacker))
+    _cut(call.tx, target, cut)
+    _cut(call.tx, attacker, 1)
+    return call.journal.event("snip", target, lines=lines)  # leaves the test open for its follow-up
+
+
+def touches(tx, request):
+    action = request.action
+    if action.kind == "start_test" and action.data.get("options", {}).get("target"):
+        target = action.data["options"]["target"]
+        return (target,) if tx.execute("SELECT 1 FROM characters WHERE character_id=?", (target,)).fetchone() else ()
+    if action.kind == "start_test" and isinstance(action.contest, int) and "answer" in action.data:
+        first, = tx.execute("SELECT first_test_id FROM contests WHERE contest_id=?", (action.contest,)).fetchone()
+        attacker, record = tx.execute("SELECT character_id, record FROM tests JOIN test_versions USING(test_id) "
+                                      "WHERE test_id=? AND version=1", (first,)).fetchone()
+        return (attacker, json.loads(record)["target"])
+    return ()
+
+
+def answer_with(call, contest, kind):
+    """The kinds of answer on a snip: Weave rolls, Brace is a choice with no roll, and the starter's unanswered."""
+    test = call.journal.reserve("weave" if kind == "weave" else kind, kind.upper())
+    if kind == "weave":
+        call.journal.reading(test, dict(face=throw(call), width=20), (), (), source="thrown")
+    elif kind in ("brace", "unanswered"):
+        call.journal.reading(test, dict(face=0, width=0, answer=kind), (), (), source="chosen", chosen=0)
+    else:
+        return r.Outcome("refused", Msg("no_trim"))
+    call.journal.answer_contest(contest, test)
+    first, = call.tx.execute("SELECT first_test_id FROM contests WHERE contest_id=?", (contest,)).fetchone()
+    attacker, record = call.tx.execute("SELECT character_id, record FROM tests JOIN test_versions USING(test_id) "
+                                       "WHERE test_id=? AND version=1", (first,)).fetchone()
+    _snip(call, first, json.loads(record)["target"], attacker, 0 if kind == "brace" else 2)
+    return r.Outcome("done")
 
 
 def pay(call, test, version):
@@ -70,6 +127,9 @@ def throw(call):
 
 
 def start_test(call, subject, options, contest, replaces):
+    if "target" in options and not call.tx.execute(
+            "SELECT 1 FROM characters WHERE character_id=?", (options["target"],)).fetchone():
+        return r.Outcome("refused", Msg("attack_no_target"))
     if "received" in faults:
         faults["received"].append(options)
     chosen = options.get("fix")
@@ -84,10 +144,14 @@ def start_test(call, subject, options, contest, replaces):
     if faults.get("snag"):
         raise ValueError("snag")
     face = chosen or throw(call)
-    call.journal.reading(test, dict(face=face, width=subject.value, curl=options.get("curl")),
-                         COST if chosen else (), paid, source="chosen" if chosen else "thrown", chosen=chosen or None)
-    if contest == "open":
-        call.journal.open_contest(test, call.now + 47)
+    target = options.get("target")
+    record = dict(face=face, width=subject.value, curl=options.get("curl"), **({"target": target} if target else {}))
+    call.journal.reading(test, record, COST if chosen else (), paid, source="chosen" if chosen else "thrown",
+                         chosen=chosen or None)
+    if target and options.get("curl"):  # an unaware target: settled at once
+        _snip(call, test, target, call.character, 2)
+    elif contest in ("open", "named"):
+        call.journal.open_contest(test, call.now + 47, sheet=target)
     elif contest:
         call.journal.answer_contest(contest, test)
     return r.Outcome("done")
@@ -128,10 +192,13 @@ def show_result(tx, position, viewer, place, size):
     lines = [f"{t.label} #{t.id} v{t.version}" for t in sides]
     if position.contest and size != "line":
         lines.append(f"{position.contest.state} {position.comparison.winner}")
-    if place == "private":
+    if place == "private" and size == "post":
+        assert viewer.user
+        if faults.get("reader") == viewer.user:
+            lines.append("reader copy")
+    if place == "private" and size == "full":
         own, = [t for t in sides if t.roller == viewer.user]
-        if size == "full":
-            lines.append(f"inside {own.id}")
+        lines.append(f"inside {own.id}")
     return r.Display("Loom", 730, tuple(lines), (("Stitch", size),), f"Swatch #{sides[0].id}",
                      content=faults.get("content"))
 
@@ -144,8 +211,24 @@ def offers_for(tx, position, viewer, place, now):
     if faults.get("choices"):
         return (None,)
     refs = position.reads
+    if position.contest and not position.test and position.contest.may != "others":
+        return (r.Offer((), position.contest.until, refs, "answer_weave", "Weave", "anyone"),
+                r.Offer((), position.contest.until, refs, "answer_brace", "Brace", "anyone"),
+                r.Offer((), None, refs, "answer_unanswered", "No answer", "anyone"))
     if position.contest and not position.test:
         return (r.Offer((), position.contest.until, refs, "answer", "Join", "anyone"),)
+    if position.contest and position.contest.may != "others" and position.contest.state == "answered":
+        tally = r.Offer((), None, refs, "tally", "Tally", "roller")  # a settled snip's follow-up: an event only
+        named = int(position.contest.may.rpartition(":")[2])
+        found = tx.execute("SELECT revision FROM characters WHERE character_id=?", (named,)).fetchone()
+        if position.test.id != position.contest.first or not found:
+            return (tally,)
+        done = tx.execute("SELECT 1 FROM events WHERE kind='nod' AND character_id=?", (named,)).fetchone()
+        reads = (*refs, r.Version("sheet", named, found[0]))
+        nod = r.Offer((), None, reads, "nod", "Nod", "named", sheet=named,
+                      unavailable=Msg("jr_closed") if done else None)
+        count = r.Offer((), None, reads, "count", "Count", "named", sheet=named, number=True)
+        return (tally, nod, count) if place == "private" else (tally, nod)
     end = position.last_roll_or_choice_at + 83
     if faults.get("many"):
         return tuple(r.Offer((), end, refs, f"tag{n}", f"Tag {n}", "roller") for n in range(30))
@@ -164,6 +247,17 @@ def offers_for(tx, position, viewer, place, now):
 
 def answer(call, about, key, typed):
     test = about.id
+    if key == "count":
+        _cut(call.tx, call.character, typed.number)
+        call.journal.event("count", call.character, lines=(j.Line("count", 0, typed.number),))
+        return r.Outcome("done")
+    if key == "nod":  # the named record's own event; it causes no test, so the roller's Tally stays
+        call.journal.event("nod", call.character, lines=(j.Line("nodded", 0, 1),))
+        return r.Outcome("done")
+    if key == "tally":  # writes no version of its test; its event closes the test to further offers
+        call.journal.event("tally", call.character, lines=(j.Line("tallied", 0, 1),),
+                           causes=(r.Version("test", test, j.version_of(call.tx, test)),))
+        return r.Outcome("done")
     if key == "redo" and faults.get("replace"):
         new = call.journal.reserve("twine", "TWINE", replaces=test)
         paid = pay(call, new, 1)
@@ -193,6 +287,10 @@ def register(bot):
                     opposed: int = None, curl: bool = False, fix: int = None):
         await rolls.start(interaction, subject, {"curl": curl, "fix": fix}, character=sheet,
                           number=value, contest="open" if opposed == 0 else opposed)
+
+    @bot.tree.command(name="snip", description="Snip at another sheet")
+    async def snip(interaction, subject: str, sheet: int, target: int, unaware: bool = False):
+        await attacks.start(interaction, subject, {"curl": unaware, "fix": None}, character=sheet, target=target)
 
     @spool.autocomplete("subject")
     async def suggest(interaction, current: str):
@@ -450,6 +548,7 @@ async def check():
         await redraws(bot)
         await last_payment(bot)
         bot = await pages(bot)
+        bot = await named(bot, log)
         assert not log.seen, log.seen
         await bot.close()
         limits()
@@ -839,7 +938,9 @@ async def invitations(log):
         assert word in reply(await submit(bot, form, "", "", "", "", **wrong))["body"]
     for sheet, value, opts in (("", "", ""), ("2", "9", ""), ("", "a", "")):
         assert ("whole number" if value == "a" else "Check") in reply(await submit(bot, form, sheet, "ply", value, opts, user=B))["body"]
-    for opts, expected in (("tuft=4", "I don’t recognize “tuft”. Use label=value with one of these labels.\nCurl\nFix"),
+    # The answering sheet's own options: sheet 2 also has its Hem.
+    for opts, expected in (("tuft=4", "I don’t recognize “tuft”. Use label=value with one of these labels.\nCurl\nFix\nHem"),
+                           ("Hem=trim 9", "For Hem, choose one of these values.\ntrim 37"),
                            ("Curl", "For Curl, enter yes or no."),
                            ("Curl=loose", "For Curl, enter yes or no.")):
         assert reply(await submit(bot, form, "2", "ply", "", opts, user=B))["body"] == expected
@@ -969,6 +1070,126 @@ async def invitations(log):
     expired = reply(await click(bot, late))
     assert "Time is up" in expired["body"] and not names(expired) and "expired" in body(expired)
     assert count() == before
+    return bot
+
+
+SNIP = ()
+
+
+async def snip(bot, sheet=None, target=None, unaware=False, **kw):
+    it = interaction(bot, **kw)
+    sheet, target = sheet or SNIP[0], target or SNIP[1]
+    await bot.tree.get_command("snip").callback(it, "tuft", sheet, target, unaware)
+    return it
+
+
+def trims():
+    return kit.query(f"SELECT owner, CAST(trim AS INTEGER) FROM hems WHERE owner IN {SNIP} ORDER BY owner")
+
+
+async def named(bot, log):
+    """A contest that names its answerer (an attack on sheet 2, B's): kinds of answer, who may press, expiry and
+    the starter's "no answer", one answer only, the same press twice, a restart between attack and answer, one
+    change across two records, and options that depend on the character."""
+    global now, SNIP
+    with get_conn(kit.DB) as tx, tx:  # fresh sheets: A's, B's (the target) and C's
+        SNIP = tuple(tx.execute("INSERT INTO characters(owner,name,variant) VALUES (?,'Net','tucked')",
+                                (str(owner),)).lastrowid for owner in (A, B, C))
+        for n in SNIP:
+            tx.execute("INSERT INTO hems(owner,trim) VALUES (?,37)", (n,))
+    assert [o.key for o in rolls.options()] == ["curl", "fix"]
+    assert rolls.options(SNIP[1], db=kit.DB)[-1].choices == ("trim 37",)
+    assert "no sheet" in reply(await snip(bot, target=99))["body"]
+    start = trims()
+    opening = await snip(bot)
+    assert opening.sent, (opening.response.calls, log.seen)
+    post, = opening.sent
+    assert names(post.data)[:2] == ["Weave", "Brace"] and "open" in body(post.data)  # answers first, own row
+    assert kit.query("SELECT may FROM contests ORDER BY contest_id DESC LIMIT 1") == [(f"named:sheet:{SNIP[1]}",)]
+    from unittest.mock import patch
+    from engine.discord import attacks
+    here = interaction(bot)
+    assert SNIP[0] in [item.value for item in attacks.targets(here, "Net")]
+    with patch.object(c, "made", return_value=True):
+        assert not attacks.targets(here, "Net")
+        assert [item.value for item in attacks.targets(here, "Net", [(SNIP[1], "Net")])] == [SNIP[1]]
+    before, weave, brace = count(), key(post.data, "Weave"), key(post.data, "Brace")
+    for who in (A, C):  # the starter and an outsider: refused privately, naming who can act
+        refused = reply(await click(bot, weave, user=who))
+        assert refused["body"] == "⚠️ Only Net’s player can use this." and refused["ephemeral"], refused
+    assert count() == before and trims() == start
+    bot = await restart(bot)  # a restart between the attack and the answer
+    with patch.object(c, "made", return_value=True):
+        answered = await click(bot, weave, user=B)
+    result, = answered.sent
+    assert "inside" not in body(result.data)
+    assert any(data.get("ephemeral") and "inside" in body(data) for _, data in answered.followup.calls)
+    assert "answered" in body(result.data) and "answered" in body(post.data) and "Weave" not in names(post.data)
+    after = trims()
+    assert after == [(SNIP[0], start[0][1] - 1), (SNIP[1], start[1][1] - 2), start[2]]
+    event, = kit.query("SELECT character_id, json_array_length(lines) FROM events ORDER BY event_id DESC LIMIT 1")
+    assert event == (SNIP[1], 2) and count()[2:] == (before[2] + 1, before[3] + 1)  # one event, one receipt
+    again = await click(bot, weave, user=B, request=answered.id)  # the same press delivered twice
+    assert not again.sent and trims() == after and count()[2:] == (before[2] + 1, before[3] + 1)
+    late = reply(await click(bot, brace, user=B))
+    assert late["body"] == "Someone already answered this roll." and trims() == after
+    nod = key(post.data, "Nod")  # a named follow-up: shown to everyone, pressed only by the named record's player
+    for who in (A, C):
+        assert reply(await click(bot, nod, user=who))["body"] == "⚠️ Only Net’s player can use this."
+    second, = kit.query("SELECT second_test_id FROM contests ORDER BY contest_id DESC LIMIT 1")[0]
+    with patch.dict(faults, reader=str(C)):
+        assert "reader copy" in body(await history(bot, second, user=C))
+    copy = await history(bot, second, user=B)
+    # Count is private to B but belongs to the first test, rolled by A.
+    assert "Count" not in names(post.data) and "Count" in names(copy)
+    wrong = reply(await click(bot, key(copy, "Count"), user=A))
+    assert wrong["ephemeral"] and wrong["body"] == "⚠️ Only the person who opened this can use it."
+    form = reply(await click(bot, key(copy, "Count"), user=B))
+    await submit(bot, form, "7", user=B)
+    assert kit.query("SELECT character_id, json_extract(lines,'$[0].new') FROM events WHERE kind='count'") == [
+        (SNIP[1], 7)]
+    stale = await click(bot, nod, user=B)
+    assert key(reply(stale), "Nod") == key(await history(bot, second, user=B), "Nod")
+    assert key(post.data, "Nod") != nod
+    nod = key(post.data, "Nod")
+    nodded = await click(bot, nod, user=B)
+    assert "can’t be changed" in reply(await click(bot, nod, user=C))["body"]
+    assert kit.query("SELECT character_id FROM events WHERE kind='nod'") == [(SNIP[1],)], nodded.response.calls
+    assert "Nod" not in names(post.data) and "Tally" in names(post.data)
+    await click(bot, nod, user=B, request=nodded.id)  # the same press twice: one event
+    assert kit.query("SELECT count(*) FROM events WHERE kind='nod'") == [(1,)]
+    before = count()  # a follow-up on the settled attack: an offer that writes only an event, after a restart too
+    tally = key(post.data, "Tally")
+    bot = await restart(bot)
+    assert (await click(bot, tally)).sent == [] and count()[:2] == before[:2] and count()[2] == before[2] + 1
+    assert "can’t be changed" in reply(await click(bot, tally))["body"] and count()[2] == before[2] + 1
+
+    post, = (await snip(bot)).sent  # nobody answers in time: the starter settles it as unanswered
+    now += 48
+    stale = reply(await click(bot, key(post.data, "Weave"), user=B))
+    assert "Time is up" in stale["body"] and names(post.data)[0] == "No answer" and "Weave" not in names(post.data)
+    refused = reply(await click(bot, key(post.data, "No answer"), user=B))
+    assert refused["body"] == "⚠️ Only Net’s player can use this."  # the starter's, named
+    before, start = count(), trims()
+    faults["silent"] = True  # a touched record that changed with no line naming it stops the write
+    failing = await click(bot, key(post.data, "No answer"))
+    failed, failed_id = reply(failing), failing.id
+    faults.clear()
+    assert "Nothing changed" in failed["body"] and count() == before and trims() == start
+    assert log.seen == [f"Roll failed before commit for request {failed_id}"]
+    log.seen.clear()
+    settling = await click(bot, key(post.data, "No answer"))
+    assert settling.sent, (settling.response.calls, log.seen)
+    settled, = settling.sent
+    assert "answered" in body(settled.data) and trims() == [(SNIP[0], start[0][1] - 1), (SNIP[1], start[1][1] - 2), start[2]]
+    assert kit.query("SELECT roller, character_id FROM tests ORDER BY test_id DESC LIMIT 1") == [(str(A), None)]
+
+    start = trims()
+    lone = await snip(bot, unaware=True)
+    assert lone.sent, (lone.response.calls, log.seen)
+    alone = lone.sent[0]  # an unaware target cannot answer: settled in the attack's write
+    assert "Weave" not in names(alone.data) and trims() == [(SNIP[0], start[0][1] - 1), (SNIP[1], start[1][1] - 2), start[2]]
+    assert not log.seen
     return bot
 
 
