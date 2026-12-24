@@ -27,7 +27,7 @@ from cocbot.pulp.condition_text import mark_sheet
 from cocbot.pulp.states import keys_of
 from cocbot.rolls.improvement import ticked
 from cocbot.skill_names import skill_name
-from cocbot import specializations as specs
+from cocbot import combat_ammo, specializations as specs
 from cocbot.specializations import OWN_LANGUAGE, names_for
 from cocbot.ui import sheet_rest_text as txt
 from cocbot.ui.creation_text import creation_notes_text, occupation_title
@@ -245,7 +245,8 @@ def sheet_view(tx, character, page, viewer, place) -> contracts.Page:
         return shown
     rest = sheet_values.load(tx, inv.id)
     names = skill_labels(tx, [w.skill_key for w in rest.weapons], lang)
-    rows = tuple(contracts.Row(w.id, w.name, line, brief=names.get(w.skill_key, w.skill_key))
+    rows = tuple(contracts.Row(w.id, w.name, line, brief=names.get(w.skill_key, w.skill_key),
+                               greyed=("reload",) if combat_ammo.reload_blocked(tx, w) else ())
                  for w, line in zip(rest.weapons, weapon_texts(tx, inv, rest, lang), strict=True))
     return dataclasses.replace(shown, sections=sections.sections(tx, inv, viewer, lang, rows))
 

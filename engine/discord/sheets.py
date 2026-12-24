@@ -594,20 +594,23 @@ class SheetForm(announcer.Modal):
             value = by_row[field.key, field.row]
             title = _name(tx, viewer, "value", field.key, lang)
             entry = definitions[field.key].entry
+            notice = localize(values.edit_notice, lang) if not self.inputs else ""
             if entry == "signed":
                 current = value.now if value.now is not None else "—"
                 hint = render("sheets_signed", lang, value=current)
                 control = self.add_text(limits.fit(title, limits.FORM_LABEL, separators=()), max_length=limits.TEXT_INPUT,
-                                        placeholder=limits.fit(hint, limits.FORM_HINT, separators=()))
+                                        placeholder=limits.fit(hint, limits.FORM_HINT, separators=()),
+                                        description=limits.fit(notice, limits.FORM_HINT, separators=()) or None)
             else:
                 hint = field.what_blank_does or (value.blank.text if value.blank else "")
+                description = "\n".join(filter(None, (notice, localize(hint, lang))))
                 control = self.add_text(limits.fit(title, limits.FORM_LABEL, separators=()), value.stored,
                                         max_length=min(field.maximum or limits.TEXT_INPUT, limits.TEXT_INPUT),
                                         required=field.required,
                                         style=discord.TextStyle.paragraph if field.paragraph else discord.TextStyle.short,
                                         placeholder=limits.fit(localize(field.placeholder, lang), limits.FORM_HINT,
                                                                separators=()) or None,
-                                        description=limits.fit(localize(hint, lang), limits.FORM_HINT, separators=()) or None)
+                                        description=limits.fit(description, limits.FORM_HINT, separators=()) or None)
             self.inputs.append((field, entry, control))
         screen = "sec" if place and form.token else "rows" if place else "form"
         _tag(self, it, screen, self.character, index, place, opened=self.revision if screen == "sec" else None)

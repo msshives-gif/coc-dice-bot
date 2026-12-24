@@ -132,7 +132,8 @@ def draw(tx, it, viewer, place, lang, opened=None):
             available = selected or not needs_row
             callback = (partial(_LINKS[key], character=character, place=here, revision=revision, row=selected)
                         if available else partial(move, place=here))
-            view.add(localize(title, lang), callback, disabled=not available)
+            greyed = needs_row and selected is not None and key in selected.greyed
+            view.add(localize(title, lang), callback, disabled=not available or greyed)
     if window:
         view.add(render("sheets_previous", lang), partial(move, place=here._replace(window=window-1, row=0)))
     if window + 1 < count:

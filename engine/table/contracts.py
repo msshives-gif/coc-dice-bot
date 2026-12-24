@@ -92,6 +92,7 @@ class Value:
 class Values:
     revision: int
     items: tuple[Value, ...]
+    edit_notice: str = ""  # above the first input when editing these values
 
 
 @dataclass(frozen=True)
@@ -116,7 +117,7 @@ class Row:
     actions: tuple[tuple[str, str], ...] = ()  # (change kind, button label) offered while it is selected
     detail: tuple[str, ...] = ()  # more lines, shown while it is selected
     brief: str = ""  # the row's description in the select, when it should differ from its line
-    # Kinds among its actions (or "remove") shown but not pressable right now. Display only: a press that still
+    # Actions, "remove" or row links shown but not pressable right now. Display only: a press that still
     # arrives (a copy drawn before, after a restart) reaches the game, whose own check answers it.
     greyed: tuple[str, ...] = ()
 

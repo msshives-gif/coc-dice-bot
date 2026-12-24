@@ -260,9 +260,11 @@ async def seed_rows(g, section):
         await g.form(await g.press(await story(g), "~" + section), "~Add", **{"#0": ROWS[section]})
 
 
-async def selected(g, section):
+async def selected(g, section, *, label=None):
     page = await g.press(await story(g), "~" + section)
-    which = next((i for i, o in enumerate(page.get(0)[2].options) if ROWS[section] in o.label), 0)
+    options = page.get(0)[2].options
+    which = (next(i for i, o in enumerate(options) if o.label == label) if label else
+             next((i for i, o in enumerate(options) if ROWS[section] in o.label), 0))
     return await g.option(page, 0, which)
 
 
@@ -289,7 +291,7 @@ async def row_control(g, section, key):
                     await g.form(page, "~Add", **{"#0": "Club", "#1": "Brawl"})
                 else:
                     await seed_rows(g, section)
-        page = await selected(g, section)
+        page = await selected(g, section, label=".38 revolver" if key == "~Reload" else None)
         return await g.press(page, "~Remove") if key in ("~Confirm", "~Cancel") else page
 
     await five(g, reach, key, (lambda posts: posts.get(0)[2].options[0].value) if key == 0 else None)
@@ -349,7 +351,11 @@ async def reload_offer(g, key):
     async def reach(g):
         page = await weapons_page(g)
         ruby = next(i for i, o in enumerate(page.get(0)[2].options) if o.label == "Ruby")
-        return await g.press(await g.option(page, 0, ruby), "~Reload")
+        selected_gun = await g.option(page, 0, ruby)
+        if key == "~Full" and selected_gun.get("~Reload")[2].disabled:
+            # The successful Full press filled this gun. Leave room for the expiry and restart probes.
+            selected_gun = await g.form(selected_gun, "~Edit", **{"#4": "1;2;99;;6"})
+        return await g.press(selected_gun, "~Reload")
 
     if key != "~Back":
         stale = await reach(g)
@@ -359,8 +365,10 @@ async def reload_offer(g, key):
 
 
 async def reload_size(g):
+    await g.form(await weapons_page(g), "~Add", **{"#0": "Darts", "#1": "Throw"})
+
     async def reach():
-        return await g.press(await selected(g, "Weapons"), "~Reload")
+        return await g.press(await selected(g, "Weapons", label="Darts"), "~Reload")
 
     size = {"#0": "3"}
     stale = await reach()

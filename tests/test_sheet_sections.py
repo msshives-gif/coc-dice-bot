@@ -249,6 +249,48 @@ class SectionTests(weapons.SheetControlsBase):
             last = self.send(self.opened(self.page(key), "Add"), "Compass")
             self.assertIn("Compass", self.said(last)[1].card.description)
 
+    def test_sheet_reload_checks_the_row_even_on_a_forced_press(self):
+        knife = self.svc.add_weapon(ALICE, self.ada_id, name="Knife", skill="Brawl")
+        gun = self.svc.add_weapon(ALICE, self.ada_id, name="Ruby", skill="Handgun", ammo="6", ammo_capacity=6)
+        for weapon, why in ((knife, "does not use ammunition"), (gun, "already full")):
+            with self.subTest(weapon.name):
+                view = self.page("weapons", weapon.id)
+                self.assertTrue(self.labelled(view, "Reload").disabled)
+                refused = self.press(view, "Reload")
+                self.assertIn(why, self.said(refused)[0])
+                self.assertTrue(refused.response.calls[-1][2]["ephemeral"])
+        self.assertEqual([(w.ammo, w.ammo_capacity) for w in sheet_values.load_weapons(self.reader, self.ada_id)],
+                         [(None, None), ("6", 6)])
+        # A custom weapon with counted uses can be refilled even with the same skill as the knife.
+        uses = self.svc.add_weapon(ALICE, self.ada_id, name="Charge", skill="Brawl", ammo="0", ammo_capacity=2)
+        self.assertFalse(self.labelled(self.page("weapons", uses.id), "Reload").disabled)
+
+    def test_section_notice_follows_public_edits_even_outside_a_campaign(self):
+        from tests.test_pulp_discord_play import FULL
+        en = "Edits to this finished sheet are posted in this channel."
+        zh = "修改这张已完成的角色卡会在本频道公布。"
+        for key in ("weapons", "gear", "possessions", "talents"):
+            page = self.page(key)
+            self.assertIn(en, page.card.description)
+            self.assertEqual(self.opened(page, "Add").children[0].description, en)
+        iid = self.inv.create(ALICE, "Sam", ruleset="coc7e").id
+        page = self.page("gear", iid=iid)
+        self.assertNotIn(en, page.card.description)
+        form = self.opened(page, "Add")
+        self.assertFalse(form.children[0].description)
+        self.send(form, "Rope")
+        deliveries = "SELECT delivery FROM sheet_outbox WHERE investigator_id=? AND field='gear'"
+        self.assertEqual(self.q(deliveries, iid), [])
+        self.inv.set_characteristics(ALICE, iid, FULL)
+        self.inv.finalize(ALICE, iid)
+        self.language("zh")
+        page = self.page("gear", 1, iid=iid)
+        self.assertIn(zh, page.card.description)
+        form = self.opened(page, "编辑")
+        self.assertEqual(form.children[0].description, zh)
+        self.send(form, "Cord")
+        self.assertEqual(self.q(deliveries, iid), [("public",)])
+
     def test_reload_and_weapon_edit_watch_the_ammunition_seen(self):
         from tests.test_weapon_combat import CombatTests
         gun = self.svc.add_weapon(ALICE, self.ada_id, name="Ruby", skill="Handgun", attacks="1", ammo="5",
@@ -258,6 +300,7 @@ class SectionTests(weapons.SheetControlsBase):
             return sheet_values.load_weapons(self.reader, self.ada_id)[0]
 
         page = self.page("weapons", gun.id)
+        self.assertFalse(self.labelled(page, "Reload").disabled)
         count, size, distance = [self.opened(page) for _ in range(3)]
         questions = [self.said(self.press(page, "Reload"))[1] for _ in range(3)]
         wrong = self.press(questions[0], "+1", uid=BOB)

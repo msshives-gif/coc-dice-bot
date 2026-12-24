@@ -5740,6 +5740,8 @@ CATALOG: Dict[str, tuple] = {
         "{weapon} 已经没有子弹（角色卡上为 0 发）：没有掷骰。请按 **装填**，再重新掷骰。"),
     "b15a_btn_reload": ("Reload {weapon}", "装填 {weapon}"),
     "b15a_btn_sheet_reload": ("Reload", "装填"),
+    "section_no_ammo": ("This weapon does not use ammunition.", "这件武器不使用弹药。"),
+    "section_already_full": ("This weapon is already full.", "这件武器已经装满了。"),
     "b15a_size_title": ("Magazine: {weapon}", "弹匣：{weapon}"),
     "b15a_size_field": ("Rounds a full magazine holds", "满弹匣的发数"),
     "b15a_size_ph": ("e.g. 6 (asked once, kept with the weapon)", "例如 6（只问一次，随武器保存）"),

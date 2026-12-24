@@ -23,6 +23,7 @@ from apps.discord_bot.sheet.sheet_view import owner_sheet
 from engine.discord.sheet_page import card
 
 from cocbot.characters import journal
+from cocbot.sheet.sections import edit_notice
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import check_current, playing_campaign
@@ -71,7 +72,7 @@ def selection_notice(svc, ctx, everywhere=False):
 def render_panel(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "EditorView"]:
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id)
-        notice = render("tr3_editor_public", ctx.lang) if inv.status != STATUS_DRAFT else None
+        notice = localize(edit_notice(inv), ctx.lang)
         page = owner_sheet(svc.conn, inv, ctx.guild_id, ctx.channel_id, ctx.lang, notice=notice)
         embed = card(page, page.lines)          # the sheet's first page, as the shared sheet draws it
         in_campaign = campaign_context_for(svc, inv, ctx.channel_id) is not None

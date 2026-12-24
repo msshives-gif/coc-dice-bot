@@ -83,8 +83,11 @@ def checked(page):
             or page.tone and page.tone not in contracts.TONES):
         raise TypeError("sheet_view must name every page once by tab, in order, and a known tone")
     # A greyed button names one the row or section offers: a misspelt kind would grey nothing.
-    offered = [(row.greyed, {kind for kind, _ in row.actions} | {"remove"}) for row in rows]
-    offered += [(s.greyed, {target for target, _ in s.buttons}) for s in page.sections]
+    offered = [(s.greyed, {target for target, _ in s.buttons}) for s in page.sections]
+    for section in page.sections:
+        links = {key for key, _, needs_row in section.links if needs_row}
+        offered.extend((row.greyed, {kind for kind, _ in row.actions} | {"remove"} | links)
+                       for row in section.rows)
     if not all(isinstance(greyed, tuple) and all(isinstance(k, str) and k in kinds for k in greyed)
                for greyed, kinds in offered):
         raise TypeError("sheet_view greys a button it does not offer")

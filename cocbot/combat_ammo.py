@@ -65,6 +65,18 @@ def reload_size(weapon) -> Optional[int]:
     return weapon.ammo_capacity
 
 
+def reload_blocked(conn, weapon) -> Optional[Msg]:
+    """Why this sheet row cannot be reloaded, both when drawn and under the lock at a press."""
+    from cocbot import combat as C
+    if not keeps_count(C.family(conn, weapon.skill_key), weapon.ammo_capacity, weapon.skill_key):
+        return Msg("section_no_ammo")
+    size = reload_size(weapon)
+    loaded = C.plain_ammo(weapon.ammo)
+    if size is not None and loaded is not None and loaded >= size:
+        return Msg("section_already_full")
+    return None
+
+
 def reload_mode(conn, weapon) -> str:
     """Sheet names are editable and have no list id. Prefer a catalogue match over custom gun hints."""
     from cocbot import combat as C, weapon_list as WL
@@ -322,4 +334,4 @@ def _volley(conn, roll_id: int):
 
 __all__ = ["EmptyGun", "ShortGun", "counted", "keeps_count", "lines", "newest", "record_fired", "refuse_empty", "replaced_round",
            "round_counted", "rounds_fired", "sheet_pick", "take_fired", "take_round", "reload_mode", "reload_size",
-           "spend_ammo"]
+           "reload_blocked", "spend_ammo"]

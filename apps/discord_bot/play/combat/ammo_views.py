@@ -90,10 +90,11 @@ class ReloadView(announcer.View):
                 raise InvalidState(Msg("fx17b3_changed"))
             if self.sheet:
                 current = (live.ammo, size)
+                blocked = A.reload_blocked(tx, live)
                 if self.ammunition is not None and current != self.ammunition:
                     # Never rebind a live button to new numbers. A missing size or a one-step
                     # refill goes back to the sheet, where the player can start again.
-                    if A.reload_mode(tx, live) == "refill" or size is None and capacity is None:
+                    if blocked or A.reload_mode(tx, live) == "refill" or size is None and capacity is None:
                         return render("action_changed", self.lang), None
                     fresh = ReloadView(self.db_path, self.owner, self.investigator_id, live.id, live.name,
                                        self.lang, sheet=self.sheet)
@@ -101,6 +102,8 @@ class ReloadView(announcer.View):
                     proposed = None if size is not None else capacity
                     text, view = fresh._offer(tx, live, proposed, size or sheet_edit.clean_capacity(proposed))
                     return render("action_changed", self.lang) + "\n" + text, view
+                if blocked:
+                    raise InvalidState(blocked)
                 self.ammunition = current
             if capacity is not None and size is not None:
                 raise InvalidState(Msg("fx17b3_changed"))

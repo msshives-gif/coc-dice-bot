@@ -89,6 +89,11 @@ def _weapon(tx, w):
     return dict(zip(WEAPON, (w.name, names.get(w.skill_key, w.skill_key), w.damage, w.range, tail or None)))
 
 
+def edit_notice(inv):
+    """Finished sheet edits are announced in the interaction's channel, even outside campaigns."""
+    return Msg("tr3_editor_public") if inv.status != STATUS_DRAFT else ""
+
+
 def read_values(tx, character, keys, viewer, place, purpose):
     values = creation.read_values(tx, character, keys, viewer, place, purpose)
     inv = repo.get(tx, character)
@@ -96,6 +101,7 @@ def read_values(tx, character, keys, viewer, place, purpose):
     if keys is None or TOKEN in keys:
         items.append(C.Value(TOKEN, inv.rev, inv.rev, inv.rev))
     if purpose == "edit" and viewer.user == str(inv.owner_user_id) and not inv.is_archived:
+        values = replace(values, edit_notice=edit_notice(inv))
         rest = sheet_values.load(tx, character)
         weapons = {w.id: _weapon(tx, w) for w in rest.weapons} if keys is None or set(WEAPON).intersection(keys) else {}
         for key in LABELS if keys is None else keys:
@@ -117,13 +123,16 @@ def sections(tx, inv, viewer, lang, weapons):
     rest = sheet_values.load(tx, inv.id)
     add, remove = render("section_add", lang), render("b1_btn_remove", lang)
     back = ("story", render("b1_btn_back", lang), False)
+    owner = getattr(viewer, "access", C.EDIT) == C.EDIT
+    notice = localize(edit_notice(inv), lang) if owner else ""
+    armour = render("cb_sheet_armour_line", lang, armour="—" if rest.armour is None else rest.armour)
     common = dict(token=TOKEN, revision=inv.rev, empty=render("b1_weapons_none", lang))
     full = (render("b1_weapons_full", lang, max=sheet_edit.WEAPONS_MAX)
             if len(rest.weapons) >= sheet_edit.WEAPONS_MAX else "")
     result = [C.Section("weapons", render("b1_btn_weapons", lang), weapons, "weapons", add=add, remove=remove,
                         host="weapons", pick_label=render("sw_d_btn_list", lang), full=full,
                         heading=render("b1_weapons_page_title", lang, name=inv.name),
-                        intro=render("cb_sheet_armour_line", lang, armour="—" if rest.armour is None else rest.armour),
+                        intro="\n".join(filter(None, (notice, armour))),
                         footer=render("b1_weapons_hint", lang),
                         buttons=(("form:armour", render("cb_btn_sheet_armour", lang)),),
                         links=(("reload", render("b15a_btn_sheet_reload", lang), True), back), **common)]
@@ -131,19 +140,19 @@ def sections(tx, inv, viewer, lang, weapons):
         title = render(LABELS[key], lang)
         rows = tuple(C.Row(i, line) for i, line in _visible(_lines(rest, key)))
         result.append(C.Section(key, title, rows, key, positional=True, add=add, remove=remove, links=(back,),
-                                heading=f"{inv.name} — {title}", **common))
+                                heading=f"{inv.name} — {title}", intro=notice, **common))
     if inv.is_pulp:
         title = render("pc_btn_talents", lang)
         rows = tuple(C.Row(i, talent_display(t) + choice_missing(t, lang)) for i, t in _held(inv).items())
         blocked = ""
-        if getattr(viewer, "access", C.EDIT) == C.EDIT:
+        if owner:
             try:
                 _acting(tx, inv, viewer.user, getattr(viewer, "guild", None), getattr(viewer, "channel", None))
             except CharacterError as error:
                 blocked = localize(error.args[0], lang)
         result.append(C.Section("talents", title, rows, "choice", positional=True, heading=f"{inv.name} — {title}",
                                 remove=remove, editable=tuple(_choices(inv)), links=(back,),
-                                buttons=(("form:talent", add),), blocked=blocked, **common))
+                                buttons=(("form:talent", add),), blocked=blocked, intro=notice, **common))
     return tuple(result)
 
 
