@@ -216,12 +216,20 @@ class Table(D.SheetGame):
 
 
 async def random_posts(g, kind):
-    """Save real stamped, colonless controls with the actor who will press each one."""
+    """Save real stamped controls, including the stored successors of random ones."""
     def mark(name, post, key, who=P):
         _, message, item = post.get(key)
         bare = D.bare_id(item.custom_id)
         if key == "push_button" and bare.startswith("jg:"):
             return  # covered by the dedicated Push sequence
+        if (name in ("targets", "weapon offer") and bare != item.custom_id
+                and re.fullmatch(r"weapon:(same|add):\d+:\d+", bare)):
+            g.targets[name] = message.id, item.custom_id, who
+            return
+        if (name in ("pick", "list", "reload") and bare != item.custom_id
+                and re.fullmatch(r"ja:[1-9]\d*:\d+\.(choose|entry|open)", bare)):
+            g.targets[name] = message.id, item.custom_id, who
+            return
         if name == "add" and re.fullmatch(r"jd:[1-9]\d*:talent", bare) and bare != item.custom_id:
             g.targets[name] = message.id, item.custom_id, who
             return
@@ -262,6 +270,7 @@ async def random_posts(g, kind):
         mark("targets", await g.cmd("check", "Rifle/Shotgun", shots=2, weapon=gun["name"]), "same_button")
         add(g.uid(P), g.iid[P], name="Empty", skill="Handgun", damage="1D10", ammo="0")
         mark("reload", await g.cmd("check", "Handgun", weapon="Empty"), "reload_button")
+        mark("weapon offer", await g.check("Handgun", 41, weapon="list:revolver_45"), "yes_button")
     elif kind == "choices":
         g.talent("insane_understanding")
         g.talent("fast_load")
@@ -296,10 +305,33 @@ async def random_posts(g, kind):
             svc.join(g.uid(P), g.cid, g.iid[P])
 
 
+def has_options():
+    from engine.discord import attacks
+    return getattr(attacks, "PREFIX", None) == "ja:"
+
+
 async def check_random_posts(g, kind, recovery):
     for name, (mid, cid, who) in recovery.saved["targets"].items():
+        live_only = D.bare_id(cid).startswith("weapon:")
+        before = effects(g.state()) if live_only or D.bare_id(cid).startswith("ja:") else None
         page = await recovery.press(mid, cid, who)
         g.line["post"] = g.messages[mid].save()
+        if before is not None and not has_options():
+            messages = g.line["messages"]
+            from engine.text.i18n import render
+            if live_only:
+                # The old game's dead-button handler strips the dead buttons, then gives its restart hint.
+                original = recovery.saved["messages"][str(mid)]
+                expected = "⚠️ " + render("b16b_dead_by_hand", g.lang) + "\n" + render("dead_button_restarted", g.lang)
+                answered = (len(messages) == 2 and [m["kind"] for m in messages] == ["edit_message", "followup"]
+                            and all(m["private"] and not m["controls"] and not m["embeds"] for m in messages)
+                            and messages[0]["message"] == mid and messages[0]["content"] == original["content"]
+                            and messages[1]["content"] == expected and g.line["post"] == dict(original, components=[]))
+            else:
+                answered = (len(messages) == 1 and messages[0].get("private")
+                            and messages[0].get("content") == render("control_newer", g.lang))
+            if not answered or g.line["dice"] or effects(g.state()) != before:
+                recovery.problems.append(f"{name} rollback did not explain the unavailable choice privately")
         if name == "add" and D.bare_id(cid).startswith("jd:"):
             newer = Path("cocbot/pulp/table_results.py").exists()
             if not newer:
@@ -593,11 +625,13 @@ class Recovery:
                     i.data["values"] = [item["options"][0]["value"]]
             await D.dispatch_dead(g.bot, i)
 
-        result = await g.act(who, "old " + label, invoke, msg=msg, message=mid, custom_id=D.bare_id(cid))
+        feed = D.dice(21) if D.bare_id(cid).startswith("ja:") else ()
+        result = await g.act(who, "old " + label, invoke, feed, msg=msg, message=mid, custom_id=D.bare_id(cid))
         # On a sheet page, a tab turned in place with its controls answers too (the sheet sequences check which).
         if not any(m["kind"] in ("send_message", "followup", "send_modal") and
                    (m.get("content") or m.get("embeds") or m.get("controls"))
-                   or self.kind in ("tick", "price", "roll buttons") and m["kind"] == "edit_message"
+                   or self.kind in ("tick", "price", "starter price", "roll buttons") and m["kind"] == "edit_message"
+                   and m["message"] == mid
                    and (m.get("embeds") or m.get("content"))
                    or self.kind == "history" and m["kind"] == "edit_original" and m.get("controls")
                    and str(m.get("message")) == str(mid)
@@ -657,8 +691,10 @@ class Recovery:
                 if not page.has("option_buttons.0"):
                     self.problems.append("opener did not return the price menu directly")
                 return page
-            if key == "option_buttons.0" and self.kind == "price":
-                if not any(m["kind"] == "edit_message" and "Spent 15 Luck" in (m.get("content") or "")
+            if key == "option_buttons.0" and self.kind in ("price", "starter price"):
+                # The private menu answers the press. A separate table receipt cannot acknowledge it.
+                if not any(m["kind"] == "edit_message" and m["message"] == mid and m["private"]
+                           and "Spent 15 Luck" in (m.get("content") or "")
                            for m in self.g.line["messages"]):
                     self.problems.append("price did not settle directly")
                 return page
@@ -667,6 +703,10 @@ class Recovery:
             if not any(m["kind"] == expected for m in self.g.line["messages"]):
                 self.problems.append(f"{key} did not answer the original press directly")
             return page
+        if self.kind in ("tie", "defence", "swap", "opposed") and any(
+                m["kind"] == "send_modal" or not m.get("private") and m.get("content")
+                for m in self.g.line["messages"]):
+            return page  # direct settlement is checked against uninterrupted effects and public text
         if key == "form" or any(page.has(k) for k in (key, *alternatives)):
             return page
         hint = answer(self.g.line)
@@ -734,14 +774,20 @@ async def finish(g, kind, live=None, recovery=None):
         else:
             await D.buy(g, page)
     elif kind == "starter price":
-        await g.press(await get("option_buttons.0"), "option_buttons.0")
+        page = await get("option_buttons.0")
+        if not recovery or page.has("option_buttons.0"):
+            await g.press(page, "option_buttons.0")
     elif kind == "opposed damage":
         await g.press(await get("damage_buttons.0"), "damage_buttons.0", feed=(4, 1))
     elif kind == "tie":
-        await g.press(await get("luck_button"), "luck_button", E)
+        page = await get("luck_button")
+        if not recovery or page.has("luck_button"):
+            await g.press(page, "luck_button", E)
     elif kind in ("defence", "swap"):
         key = "~Fought back" if kind == "defence" else "~The other side attacked"
-        await g.press(await get(key), key, K)
+        page = await get(key)
+        if not recovery or page.has(key):
+            await g.press(page, key, K)
     elif kind in ("answer form", "fight picker", "fight search"):
         if recovery:
             key = "select" if kind == "fight picker" else "form"
@@ -749,10 +795,13 @@ async def finish(g, kind, live=None, recovery=None):
             messages = g.line["messages"]
             if not messages or any(not m.get("private") for m in messages if m["kind"] != "defer"):
                 recovery.problems.append("lost answer or weapon choice did not reply privately")
-            if not page.has("against_button"):
-                page = await g.detail(E, 1)
-            form = await g.press(page, "against_button", E)
-            picker = await g.submit(form, E, subject="Brawl", dice="0")
+            if page.has("select"):
+                picker = page  # the still-addressed answer form went straight to the weapon question
+            else:
+                if not page.has("against_button"):
+                    page = await g.detail(E, 1)
+                form = await g.press(page, "against_button", E)
+                picker = await g.submit(form, E, subject="Brawl", dice="0")
         elif kind == "answer form":
             picker = await g.submit(live, E, subject="Brawl", dice="0")
         elif kind == "fight search":
@@ -766,7 +815,8 @@ async def finish(g, kind, live=None, recovery=None):
         else:
             await g.press(picker, "select", E, "unarmed", D.dice(21))
     elif kind == "opposed":
-        form = await g.press(await get("against_button"), "against_button", E)
+        page = await get("against_button")
+        form = await g.press(page, "against_button", E) if page.has("against_button") else page
         await g.submit(form, E, D.dice(21), subject="Spot Hidden", dice="0")
     elif kind in ("comparison", "defender luck"):
         who, side = (P, "0") if kind == "comparison" else (E, "1")
@@ -1123,6 +1173,8 @@ def verify(g, kind, state, failures):
         expect(hero["luck"] == 35 and rolls[0]["effective"] == 60, "expected one 15 Luck spend")
     elif kind == "starter price":
         expect(hero["luck"] == 35 and rolls[0]["effective"] == 60, "expected one starter spend")
+        expect(sum("Luck 50 → 35" in (m.get("content") or "") for m in public) == 1,
+               "expected one public starter Luck receipt")
     elif kind == "opposed damage":
         expect([r["roll_id"] for r in state.get("combat_damage", {}).values()] == [1], "expected winner damage")
     elif kind == "tie":
@@ -1490,6 +1542,13 @@ async def worker(mode, folder):
                             unchanged = [0] + [i for i, name in enumerate(targets, 1)
                                                if name not in ("retry luck", "luck", "offers", "hit luck", "heal luck")]
                             before, after = ([log[i] for i in unchanged] + log[len(targets)+1:]
+                                             for log in (before, after))
+                        if kind in ("roll buttons", "ammunition") and not has_options():
+                            # The older executable has no reader for the new private option. Its refusal
+                            # is checked above. Compare every other control, including untouched posts.
+                            skip = {i for i, target in enumerate(result["saved"]["targets"].values(), 1)
+                                    if D.bare_id(target[1]).startswith(("ja:", "weapon:"))}
+                            before, after = ([row for i, row in enumerate(log) if i not in skip]
                                              for log in (before, after))
                         if before != after:
                             result["failures"].append("reply or post differs from restarting the old bot")

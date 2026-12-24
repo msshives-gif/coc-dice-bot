@@ -141,14 +141,14 @@ def sheet_press(request, route):
         set_input(getattr(form.children[0], "component", form.children[0]), "Map; Rope")
         press = table.it(channel=thread.id, modal=True)
         press.channel = thread
-        return table, press, form.on_submit, "Gear: added Map; Rope", "public"
+        return table, press, form, "Gear: added Map; Rope", "public"
     if route == "set":
         table.put(mp=8)
         button = table.adjust(mp="2", confirm=False)[2]["view"].confirm_button
-        return table, it(ALICE, TABLE, message=private), button.callback, "MP 8 → 2", "public"
+        return table, it(ALICE, TABLE, message=private), button, "MP 8 → 2", "public"
     if route == "history":
         button = table.history_hp(table.setup_campaign())
-        return table, table.history_press(button), button.callback, "HP 9 → 12", "claimed"
+        return table, table.history_press(button), button, "HP 9 → 12", "claimed"
     if route == "contest":
         first = table.start(ALICE, "Spot Hidden", 3)["view"]
         reply, _ = table.against(first, play.BOB, "DEX", 80)
@@ -156,7 +156,7 @@ def sheet_press(request, route):
         opened = opposed.it(play.BOB, LOUNGE, message=opposed.FakeMessage())
         table.arun(side.callback(opened))
         button = opened.response.calls[0][2]["view"].option_buttons[0]
-        return table, opposed.it(play.BOB, LOUNGE, message=private), button.callback, "Luck 50 → 40", "claimed"
+        return table, opposed.it(play.BOB, LOUNGE, message=private), button, "Luck 50 → 40", "claimed"
     with table.conn() as db:
         store_rules(db, table.lamp, play.KEEPER, luck_spending=True)
     table.put(iid=table.bob_id, hp=12, luck=50)
@@ -170,7 +170,65 @@ def sheet_press(request, route):
     press = it(play.KEEPER, wounds.LAMP_CH, message=wounds.Message())
     press.edit_original_response = AsyncMock()
     play.feed(1, 1, 2, 3)
-    return table, press, dice.select.callback, "HP 6 → 11", "claimed"
+    return table, press, dice.select, "HP 6 → 11", "claimed"
+
+
+@pytest.mark.parametrize("route", ["gear", "set", "history", "recovery"])
+def test_sheet_press_after_restart(sheet_press, route):
+    import discord
+    from apps.discord_bot.recovery import dead_buttons
+    from engine.discord import recovery
+    from tests.fakes import source_message
+
+    table, press, control, change, _ = sheet_press
+    press.message.id = 10003
+    press.message.created_at = discord.utils.utcnow()
+    press.message.flags = SimpleNamespace(ephemeral=True)
+    press.channel = getattr(press, "channel", SimpleNamespace(id=press.channel_id))
+    press.channel.send = AsyncMock(return_value=SimpleNamespace(id=10007, channel=press.channel))
+    if route == "gear":
+        press.data = control.to_dict()
+    else:
+        press.type = discord.InteractionType.component
+        source_message(press, control.view, control.view.children.index(control))
+        if route == "recovery":
+            press.data["values"] = ["none"]
+
+    async def restart():
+        press.client = GameBot(db_path=table.db)
+        try:
+            register_commands(press.client)
+            press.client.dispatch("interaction", press)
+            await asyncio.gather(*dead_buttons._TASKS, *recovery._TASKS)
+            if route == "recovery":
+                # The old choice reopens the question. Make the choice on the restored picker.
+                _, args, kw = press.response.calls[0]
+                assert kw["ephemeral"] and "which dice?" in args[0]
+                picker = kw["view"].select
+                picker._values = ["none"]
+                choose = it(press.user.id, press.channel_id, message=press.message)
+                choose.client, choose.channel = press.client, press.channel
+                choose.edit_original_response = AsyncMock()
+                await picker.callback(choose)
+                assert "posted in the channel" in choose.edit_original_response.await_args.kwargs["content"]
+        finally:
+            await press.client.close()
+
+    table.arun(restart())
+    kind, args, kw = press.response.calls[0]
+    if route == "gear":
+        assert kw["ephemeral"] and "Nothing was saved" in args[0] and kw["view"]
+    elif route == "set":
+        (args, kw), = press.followup.calls
+        assert kw["ephemeral"] and "confirmation expired" in args[0]
+    elif route == "history":
+        assert kind == "edit_message" and "Change reverted" in kw["content"]
+    if route in ("history", "recovery"):
+        press.channel.send.assert_awaited_once()
+        sent = press.channel.send.await_args
+        assert change in (sent.args[0] if sent.args else sent.kwargs["content"])
+    else:
+        press.channel.send.assert_not_awaited()
 
 
 @pytest.mark.parametrize("status", [403, 404])
@@ -180,7 +238,8 @@ def test_refused_sheet_post_tries_the_same_part_once_before_private_delivery(she
     import discord
     from engine.discord import delivery
 
-    table, press, callback, change, success = sheet_press
+    table, press, control, change, success = sheet_press
+    callback = control.on_submit if route == "gear" else control.callback
     press.client = table.bot
     press.channel = getattr(press, "channel", SimpleNamespace(id=press.channel_id))
     error = discord.Forbidden if status == 403 else discord.NotFound
