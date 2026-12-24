@@ -358,5 +358,5 @@ def decision_kinds():
     answers = {"leave": _leave, "remove": _remove, "end": _end}
     return tuple(decisions.Kind(
         name="campaign." + kind, audience=store.AUDIENCES[AUDIENCE[kind]], draw=_draw, still=_still,
-        answer=answers[kind], waiting_label=lambda ask, lang: (ask.snapshot or {}).get("prompt") or "", again=_again,
+        answer=answers[kind], waiting_label=lambda ask, viewer, lang: None, again=_again,
         old=_LEGACY, action=_action, ended=_ended) for kind in ("leave", "remove", "end"))

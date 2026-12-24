@@ -353,6 +353,7 @@ address:
 
 | Older ID | Drawn before | Read by | Answer |
 |---|---|---|---|
+| `screen:console:<channel>:<investigator or 0>:<campaign>:<suffix>` on an older waiting button | update 25 | `apps/discord_bot/recovery/screen_recovery.py::recover` | reopens the roster or investigator at the first range privately. The suffix never identified a range. Other Console controls still use this shape. |
 | `screen:catalogue:<channel>:<investigator>::<suffix>`, on a button, a menu or the search form of the weapons list | update 12 | `apps/discord_bot/recovery/screen_recovery.py::recover`, which calls `apps/discord_bot/sheet/weapon_list_views.py::legacy` | "Recovered the saved sheet…" above the picker at the start of the list (a form adds that it saved nothing); an archived investigator gets `/character restore` |
 
 `engine/discord/recovery.py` registers each shared screen's prefix with its opt-in and the interactions it takes
@@ -362,6 +363,7 @@ address:
 |---|---|---|---|
 | `jr:` | `roll_post` | a button press (`rolls.press`) | a menu or a form gets `action_gone` |
 | `jrf:` | `roll_form` | a form (`rolls.recover`) | a press goes on to the game's handler |
+| `screen:jwait:` | `waiting` | a button press through `engine/discord/waiting.py::press` | — |
 | `screen:jpick:` | `picker` (part of `pick_screens`) | a press or a form; `picker.restore` checks which | — |
 | `screen:jlist:`, `jpage:`, `jrows:`, `jedit:`, `jform:` | `sheet_list`, `sheet_view`, `sheet_edit` | a press or a form; `sheet_open.restore` checks which | — |
 | `screen:jtab:` | `sheet_view` | a button press: `sheet_open.restore` opens the page the tab names, in place, as the live tab does | a menu or a form goes on to the game's handler |
@@ -536,9 +538,21 @@ pressing anything. It reads the database only and never rebuilds a view. The lis
   successful Sanity rolls while the Keeper can still enter the loss. Only the Keeper who rolled
   a private or concealed check sees its reminder.
 
-`cocbot/ui/keeper_text.py::waiting_text` names each item with the text key `wl_` plus the kind with dots
-turned into underscores. There is no fallback: a kind in the list without its `wl_` key raises and breaks the
-panel. `cocbot/campaigns/waiting.py::WaitingQuestion.player_roll` puts player rolls (`con.*`, `int`, `party`,
+`engine/discord/waiting.py::panel` draws six entries per group. A range press checks the opener, channel
+and current campaign role, then calls the game's `waiting_host` to draw the same panel from fresh data.
+If the range has emptied, it returns to the start. A failed feed says it is unavailable. An empty one
+leaves the host alone.
+
+`cocbot/ui/keeper_text.py::waiting_feed` supplies `wl_` plus the kind with dots turned into underscores.
+A registered decision uses its audience and viewer-specific `waiting_label` instead. A missing key gets
+a generic label. Keep private prompt text out of both. Check the source roll by id and campaign even
+when a question has moved to a different linked channel. A private or concealed roll is visible only
+to its roller. A local roll shortcut still requires the original channel.
+
+Only a confirmed public delivery to the same message in a linked channel can supply a jump target.
+Older rows without delivery evidence show the channel when known. A private delivery tells its recipient
+to review the prompt and directs another authorized viewer to check privately with the person asked.
+`cocbot/campaigns/waiting.py::WaitingQuestion.player_roll` puts player rolls (`con.*`, `int`, `party`,
 `week`, `develop`, `preview`) in a group of their own. `can_reopen` controls whether the Keeper sees
 `/rolls roll:N` or just the channel and roll number. Ending a fight and choosing a damage target
 remain possible after the roller leaves.
@@ -597,6 +611,10 @@ old button could address. A stored question of a shape this version cannot read 
 an older version within its 30 minutes: the older version cannot read the cancelled receipt (`KeyError('made')`),
 writes nothing and answers with its generic error line. A Cancel pressed while an older version runs is kept only in
 its memory: if this version then comes back, the stored question is still open and its Confirm can act.
+
+After a downgrade to the previous release, recovering copies of one offer with `/rolls` can show the same
+control twice. The older version compares the whole snapshot, including each copy's delivery record.
+Pressing one copy settles the offer.
 
 **Cancel is kept.** It writes, under the lock, a receipt whose `confirmation` is the button's code and whose outcome
 is cancelled (`engine/table/prompts.py::cancel`), so a Confirm after it, from any copy, before or after a restart,

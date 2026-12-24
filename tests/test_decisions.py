@@ -10,7 +10,8 @@ from unittest import mock
 import discord
 from discord.components import ActionRow
 
-from engine.discord import decisions
+from engine.discord import decisions, waiting
+from engine.table.console_text import Waiting
 from engine.discord.controls import bare
 from engine.errors import InvalidState
 from engine.storage import questions
@@ -40,7 +41,7 @@ def _answer(call):
 
 
 VOTE = decisions.Kind(name="test.vote", audience="actor", draw=_draw, still=_still, answer=_answer,
-                      waiting_label=lambda ask, lang: "vote " + ask.snapshot["text"])
+                      waiting_label=lambda ask, viewer, lang: f"vote {viewer}")
 
 
 _client = SimpleNamespace(db_path=None)
@@ -134,8 +135,15 @@ def test_decision_post():
         late = it(ASKER, None, press.data["custom_id"])
         run(decisions.restore(late, late.data["custom_id"]))
         assert post.status(gone) == "stale" and said(late) == [("send_message", "It is gone.")]
-        assert decisions.waiting(post.path, [first.key, second.key, fourth.key, (fifth := post.ask(text="Bell")).key],
-                                 "en") == ["vote Bell"]
+        fifth = post.ask(text="Bell")
+        with get_conn(post.path) as tx:
+            for ask in (first, second, fourth):
+                assert decisions.waiting(tx, ask.key, ASKER, "en", campaign=None) is None
+            item = Waiting("test.vote", "missing", decision=fifth.key)
+            feed = lambda *_: [item]
+            assert list(waiting.rows(tx, feed, None, None, ASKER, "en")) == [(item, f"vote {ASKER}")]
+            assert not list(waiting.rows(tx, feed, None, None, OTHER, "en"))
+            assert not list(waiting.rows(tx, feed, 1, None, ASKER, "en"))
 
 
 class _Host(decisions.announcer.View):

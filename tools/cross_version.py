@@ -88,6 +88,7 @@ def sequences():
     for kind in SHEET_PAGES:
         yield kind, False, False
     yield "keeper sheet", True, True
+    yield "waiting", False, False
     yield "damage", False, False
     yield "psychic cost", False, False
     yield "psychic resist", False, False
@@ -267,6 +268,13 @@ async def check_random_posts(g, kind, recovery):
 
 async def prepare(g, kind):
     """Stop just before the decision. Return the live posts for the uninterrupted play."""
+    if kind == "waiting":
+        for _ in range(7):
+            await g.press(await g.check("SAN", 45), "sanity_button", K)
+        for name, post in (("roster", await g.keep("panel")), ("detail", await g.panel())):
+            g.mark(post, "~Show items", K)
+            g.targets[name] = g.targets.pop("~Show items")
+        return
     if kind == "damage":
         return g.mark(await g.check("Handgun", 41, E, weapon=D.GUN), "damage_buttons.0", E)
     if kind in ("psychic cost", "psychic resist"):
@@ -435,7 +443,7 @@ class Recovery:
         # On a sheet page, a tab turned in place with its controls answers too (the sheet sequences check which).
         if not any(m["kind"] in ("send_message", "followup", "send_modal") and
                    (m.get("content") or m.get("embeds") or m.get("controls"))
-                   or self.kind in SHEET_PAGES and m["kind"] == "edit_message" and m.get("controls")
+                   or self.kind in (*SHEET_PAGES, "waiting") and m["kind"] == "edit_message" and m.get("controls")
                    for m in g.line["messages"]):
             self.problems.append(f"{label} on {mid} got no answer")
         return result
@@ -658,6 +666,22 @@ OLD_SHEET_IDS = ("screen:view:", "screen:keeper_sheet:")    # the previous relea
 NEWER = ("newer version", "较新版本")     # control_newer, the previous release's answer to a newer ID
 
 
+def check_waiting(line, name, cid, before, failures):
+    messages = line["messages"]
+    if any(not m["private"] for m in messages if m["kind"] != "defer"):
+        failures.append(f"{name} answered publicly")
+    ranged = D.bare_id(cid).startswith("screen:jwait:")
+    if ranged and not Path("engine/discord/waiting.py").is_file():
+        if not any(word in answer(line) for word in NEWER):
+            failures.append(f"{name} gave no rollback advice: {answer(line)}")
+        return
+    # The legacy reader first removes expired controls. Only the private follow-up carries the new panel.
+    cards = [card for m in messages if m.get("controls") for card in m.get("embeds", [])]
+    if (len(cards) != 1 or cards[0]["title"] != before["embeds"][0]["title"]
+            or cards[0]["description"].count("enter Sanity loss") != (1 if ranged else 6)):
+        failures.append(f"{name} did not reopen on the expected range")
+
+
 def turned(line, mid, before, tab, zh, problems):
     """The step turned the post ``mid`` itself to its tab ``tab`` (0 Sheet, 1 Backstory): its title, that tab
     greyed and the others not, its privacy and its line above the card as they were."""
@@ -846,7 +870,7 @@ async def make(file, kind, std, zh, result):
                              messages={str(mid): m.save() for mid, m in g.messages.items()},
                              forms=g.forms, targets=g.targets)
                 result["saved"] = saved
-                if kind in RANDOM_POSTS:
+                if kind in RANDOM_POSTS or kind == "waiting":
                     return
                 start = g.state()
                 if kind == "announcement" and not any(r["delivery"] == "pending"
@@ -877,6 +901,11 @@ async def press(file, kind, std, zh, result):
                 await g.restart()
                 if kind in RANDOM_POSTS:
                     await check_random_posts(g, kind, recovery)
+                    return
+                if kind == "waiting":
+                    for name, (mid, cid, who) in saved["targets"].items():
+                        await recovery.press(mid, cid, who)
+                        check_waiting(g.line, name, cid, saved["messages"][str(mid)], failures)
                     return
                 if kind == "concealed":
                     if any(m.get("embeds") and not m["private"] for m in saved["messages"].values()):

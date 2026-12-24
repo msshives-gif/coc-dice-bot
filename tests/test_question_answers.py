@@ -5,6 +5,7 @@ from threading import Barrier
 import pytest
 
 from cocbot import bug_reports
+from cocbot.db import question_records
 from cocbot.campaigns import questions, waiting
 from engine.errors import InvalidState
 from engine.storage.connection import get_conn
@@ -18,13 +19,15 @@ def test_two_copies_share_one_answer_and_one_successor():
     with prepared_db(_campaigns) as (path, (ada, _, cid, erin, _)), get_conn(path) as db:
         with one_tx(db) as tx:
             key = questions.ask(tx, "party", {"data": {"group": None, "readout": {"label": "A"}}},
-                                "either", campaign=cid, investigator=ada, user=ALICE, channel=TABLE, message=61)
+                                "either", campaign=cid, investigator=ada, user=ALICE, channel=TABLE)
+            question_records.posted(tx, key, 61, TABLE, delivery=("public", None))
             for kind, audience, hero, user, message in (
                 ("recovery", "keeper", erin, ERIN, 62), ("party", "either", erin, ERIN, 63),
                 ("belief.first", "either", ada, ALICE, 64), ("console", "opener_keeper", ada, KEEPER, 65),
             ):
-                questions.ask(tx, kind, {"data": {"group": key, "readout": {"label": "B"}}}, audience,
-                              campaign=cid, investigator=hero, user=user, channel=TABLE, message=message)
+                copy = questions.ask(tx, kind, {"data": {"group": key, "readout": {"label": "B"}}}, audience,
+                                     campaign=cid, investigator=hero, user=user, channel=TABLE)
+                question_records.posted(tx, copy, message, TABLE, delivery=("public", None))
         items = waiting.keeper_waiting(db, cid, keeper=KEEPER)
         assert [w.message_id for w in items if w.player_roll] == ["61", "63"]
         assert [w.message_id for w in items if not w.player_roll] == ["62", "64"]

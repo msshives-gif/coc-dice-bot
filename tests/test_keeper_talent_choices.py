@@ -241,9 +241,9 @@ class KeeperPickTests(_Helpers):
         self.table()
         _, _, request = self.request()
         from cocbot.campaigns.waiting import keeper_waiting
-        self.assertEqual([q.kind for q in keeper_waiting(self.reader(), self.cid)], ["talent"])
+        self.assertEqual([q.kind for q in keeper_waiting(self.reader(), self.cid, keeper=KEEPER)], ["talent"])
         self.press(request.pick_buttons["bonus_die"], KEEPER)
-        self.assertFalse(keeper_waiting(self.reader(), self.cid))
+        self.assertFalse(keeper_waiting(self.reader(), self.cid, keeper=KEEPER))
         custom = bare(request.roll_with_button.custom_id)
         player, _ = recover(self.db, ALICE, TABLE, "en", custom=custom)
         keeper, _ = recover(self.db, KEEPER, TABLE, "en", custom=custom)

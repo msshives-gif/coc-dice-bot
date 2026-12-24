@@ -30,7 +30,7 @@ TEXT = [
     ("condition", r"(?:End insanity #|解除疯狂 #|• #(?=\d+ \*\*))"),
     ("damage", r"(?:Damage post #|伤害记录 #)"),
     ("roll", r"(?:Roll against #|comparison with #|answered by #|opposes #|由 #|对抗 #|INT #|智力 #|"
-             r"Psychoanalysis #|精神分析 #|Luck #|幸运 #|(?:treatment|First Aid|roll|injury|today) \(#|治疗（#|"
+             r"Psychoanalysis #|精神分析 #|Luck #|幸运 #|reconsider treatment #|(?:treatment|First Aid|roll|injury|today) \(#|治疗（#|"
              r"(?:Auto|Manual|自动|手动) · #|#(?=\d+ (?:\[|\*\*\d))|> · #(?=\d+(?:\n|$)))"),
     ("roll", r"(?:pushed as #|pushed from #|孤注一掷为 #|孤注一掷自 #)"),
     ("roll", r"(?i)(?:rolls? #|/rolls roll:|检定 #|CON #|体质 #|SAN loss #|理智损失 #|push #|孤注一掷 #|"

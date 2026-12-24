@@ -127,6 +127,103 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("HP 12/12", embed.description)
         self.assertIsNotNone(cid)
 
+    def test_waiting_range_checks_the_viewer_and_keeps_public_links(self):
+        from apps.discord_bot.posts.questions import Decision, posted
+        from cocbot.campaigns import questions, waiting
+        from engine.storage.requests import request
+        cid = self.setup_campaign()
+        self.call(self.keeper_cog, "assistant", it(KEEPER), user(ASSIST), True)
+        for message in range(101, 107):
+            offer = Decision(SimpleNamespace()).ask(self.db, "int", "either", user=ALICE, campaign=cid,
+                                                   investigator=self.ada_id, channel=TABLE)
+            posted(offer, SimpleNamespace(id=message, flags=SimpleNamespace(ephemeral=False)))
+        with self.conn() as db:
+            self.assertFalse(waiting.keeper_waiting(db, cid, keeper=ALICE))
+        # A private delivery must never claim the jump target, even for a normally public kind.
+        offer = Decision(SimpleNamespace()).ask(self.db, "int", "either", user=ALICE, campaign=cid,
+                                               investigator=self.ada_id, channel=TABLE)
+
+        def seventh(who):
+            press = self.press_tab(who, self.panel(who)[1], "Show items 7–7")
+            return press.response.calls[0][2]["embed"].description
+
+        private = SimpleNamespace(id=999, flags=SimpleNamespace(ephemeral=True))
+        posted(offer, private)  # A private delivery outside a request has no known recipient.
+        unknown = seventh(KEEPER)
+        self.assertIn("Check privately with the person asked.", unknown)
+        self.assertNotIn("https:", unknown)
+        with request(KEEPER, TABLE, "en"):
+            posted(offer, private)
+        self.assertIn("Review the prompt shown privately to you.", seventh(KEEPER))
+        self.assertIn("Check privately with the person asked.", seventh(ASSIST))
+        with self.conn() as db:
+            self.assertIsNone(questions.get(db, offer.question_id)["message_id"])
+        posted(offer, SimpleNamespace(id=107, flags=SimpleNamespace(ephemeral=False)))
+        card, view, _ = self.panel(ASSIST)
+        prefix = f"https://discord.com/channels/{GUILD}/{TABLE}/"
+        self.assertIn(prefix + "106", card.description)
+        self.assertNotIn(prefix + "107", card.description)
+        last = self.press_tab(ASSIST, view, "Show items 7–7")
+        text = last.response.calls[0][2]["embed"].description
+        self.assertIn(prefix + "107", text)
+        self.assertNotIn(prefix + "101", text)
+        self.call(self.keeper_cog, "assistant", it(KEEPER), user(ASSIST), False)
+        denied = self.press_tab(ASSIST, view, "Show items 7–7").response.calls[0]
+        self.assertTrue(denied[2]["ephemeral"])
+        self.assertNotIn("embed", denied[2])
+        self.assertIn("no longer active in this campaign", self.text_of(denied))
+        # Moving the pointer without a new receipt cannot transfer proof of publicity.
+        from cocbot.db import question_records
+        from engine.storage.one_tx import one_tx
+        with self.conn() as db, one_tx(db) as tx:
+            question_records.move(tx, offer.question_id, 108)
+        self.assertNotIn("https:", seventh(KEEPER))
+
+    def test_waiting_old_message_id_alone_cannot_identify_a_public_post(self):
+        from cocbot.campaigns import questions
+        from engine.storage.one_tx import one_tx
+        cid = self.setup_campaign()
+        with self.conn() as db, one_tx(db) as tx:
+            questions.ask(tx, "int", {"data": {}, "prompt": "secret"}, "either", user=ALICE,
+                          campaign=cid, investigator=self.ada_id, channel=TABLE, message=10004)
+        text = self.panel()[0].description
+        self.assertIn("roll INT", text)
+        self.assertIn(f"<#{TABLE}>", text)
+        for forbidden in ("https:", "secret", "privately"):
+            self.assertNotIn(forbidden, text)
+
+    def test_waiting_bad_group_cannot_hide_one_or_all_entries(self):
+        from apps.discord_bot.keeper import roster_views
+        from engine.table.console_text import Waiting
+        self.setup_campaign()
+        good = Waiting("int", "wl_int", name="Ada")
+        for rows in ([replace(good, player_roll=None)], [good, replace(good, player_roll="yes")]):
+            with self.subTest(rows=rows), patch.object(roster_views, "waiting_feed", return_value=rows):
+                text = self.panel()[0].description
+                self.assertIn("The waiting list is unavailable.", text)
+                self.assertNotIn("roll INT", text)
+                self.assertIn("Ada", text)
+
+    def test_waiting_empty_missing_label_and_failed_feed_are_distinct(self):
+        from apps.discord_bot.keeper import roster_views
+        from cocbot.campaigns import questions
+        from engine.storage.one_tx import one_tx
+        cid = self.setup_campaign()
+        self.assertNotIn("waiting list", self.panel()[0].description)
+        with self.conn() as db, one_tx(db) as tx:
+            questions.ask(tx, "unknown.kind", {"data": {"text": "secret"}}, "keeper",
+                          campaign=cid, investigator=self.ada_id, channel=TABLE, message=301)
+        card = self.panel()[0].description
+        self.assertIn("Pending decision", card)
+        self.assertIn(f"<#{TABLE}>", card)
+        self.assertNotIn("secret", card)
+        self.assertNotIn("https:", card)
+        with patch.object(roster_views, "waiting_feed", side_effect=RuntimeError("secret")):
+            failed = self.panel()[0].description
+        self.assertIn("The waiting list is unavailable.", failed)
+        self.assertIn("Ada", failed)
+        self.assertNotIn("secret", failed)
+
     def test_non_keepers_cannot_open_the_console(self):
         self.setup_campaign()
         for uid in (ALICE, EVE):
@@ -335,6 +432,70 @@ class KeeperDiscordTests(unittest.TestCase):
         self.arun(click.response.calls[0][2]["view"].confirm_button.callback(confirm))
         self.assertIn("none", confirm.response.calls[0][2]["embed"].fields[1].value)
 
+    def test_join_note_audiences(self):
+        from cocbot.campaigns.service import CampaignService
+        from engine.text.i18n import Msg
+        zero = Msg("sw_p_join_san_zero", name="Ada", label="Permanent")
+        blaze = Msg("fx18z_blaze")
+        hp = Msg("cs_k_join_low_hp", name="Ada", hp=24, campaign="Masks")
+        experience = Msg("xp_join_note", name="Ada", package="Example")
+        # The last private warning must still arrive when the first message is full.
+        marks = Msg("b14m_join_note", lines="Carried mark " * 110 + "end")
+        imported = Msg("b16i_join_note", name="Ada", n=4)
+        notes = (zero, blaze, hp, experience, marks, imported)
+        public = [zero, hp, experience, marks]
+
+        def check_messages(press, reader):
+            call = press.response.calls[0]
+            kind, _, kw = call
+            self.assertEqual(press.user.id, reader)
+            if kind == "edit_message":
+                self.assertTrue(press.message.flags.ephemeral)
+            else:
+                self.assertTrue(kw["ephemeral"])
+            private = [self.text_of(call)]
+            posts = []
+            for args, kw in press.followup.calls:
+                (private if kw.get("ephemeral") else posts).append(args[0])
+            self.assertEqual("\n".join(private).split("\n• ")[1:], list(notes))
+            self.assertEqual("\n".join(posts).split("\n• ")[1:], public)
+
+        self.call(self.campaign_cog, "create", it(KEEPER), "Masks")
+        self.call(self.keeper_cog, "assistant", it(KEEPER), user(ASSIST), True)
+        with self.conn() as db:
+            cid = db.execute("SELECT campaign_id FROM campaigns").fetchone()[0]
+        for route in ("join", "invite", "approve"):
+            with self.subTest(route=route), patch.object(CampaignService, "join_warnings", return_value=notes):
+                if route == "join":
+                    self.call(self.keeper_cog, "invite", it(KEEPER), user(ALICE))
+                player = it(ALICE)
+                self.call(self.campaign_cog, "join", player, str(self.ada_id))
+                if route == "join":
+                    for viewer in (KEEPER, ASSIST):
+                        _, roster, options = self.panel(viewer)
+                        self.assertTrue(options["ephemeral"])
+                        roster.pick._values = [str(self.ada_id)]
+                        click = it(viewer)
+                        self.arun(roster.pick.callback(click))
+                        detail = click.response.calls[0][2]["embed"].description
+                        self.assertEqual(detail.split("\n• ")[1:], [blaze, imported])
+                else:
+                    keeper = it(KEEPER)
+                    if route == "invite":
+                        self.call(self.keeper_cog, "invite", keeper, user(ALICE))
+                    else:
+                        roster = self.panel()[1]
+                        roster.requests._values = [str(ALICE)]
+                        click = it(KEEPER)
+                        self.arun(roster.requests.callback(click))
+                        request = click.response.calls[0][2]["view"]
+                        on_private_button(keeper, request.children[0])
+                        self.arun(request._approve(keeper))
+                    check_messages(keeper, KEEPER)
+                check_messages(player, ALICE)
+            with self.conn() as db:
+                CampaignService(db).leave(ALICE, cid)
+
     def test_join_request_flow_through_panel(self):
         self.call(self.campaign_cog, "create", it(KEEPER), "Masks")
         _, args, _ = self.call(self.campaign_cog, "join", it(ALICE), str(self.ada_id))
@@ -496,11 +657,11 @@ class KeeperDiscordTests(unittest.TestCase):
         return [(bare(b.custom_id), b.label) for b in view.children]
 
     def press_tab(self, uid, view, label, *, channel=TABLE, private=True, message=None):
-        """A press on a sheet page's tab, as Discord delivers it; returns the interaction."""
+        """A press on a labelled button, as Discord delivers it; returns the interaction."""
         press = it(uid, channel)
         press.client = self.bot
         press.message = message or SimpleNamespace(flags=SimpleNamespace(ephemeral=private), embeds=[])
-        tab, = [b for b in view.children if b.label == label]
+        tab, = [b for b in view.children if getattr(b, "label", None) == label]
         press.data = {"component_type": 2, "custom_id": bare(tab.custom_id)}
         if self.arun(view.interaction_check(press)):
             self.arun(tab.callback(press))

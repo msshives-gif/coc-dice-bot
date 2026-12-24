@@ -35,21 +35,34 @@ def revise(tx, key, snapshot):
                       (snapshot, key)).rowcount
 
 
-def present(tx, key, prompt, channel, message):
-    tx.execute("UPDATE question_records SET snapshot=json_set(snapshot,'$.prompt',?), "
-               "channel_id=coalesce(?,channel_id), message_id=coalesce(?,message_id) "
-               "WHERE question_id=? AND status='open'", (prompt, channel, message, key))
+def present(tx, key, prompt, channel, message, *, delivery=None):
+    changed = tx.execute("UPDATE question_records SET snapshot=json_set(snapshot,'$.prompt',?), "
+                         "channel_id=coalesce(?,channel_id), message_id=coalesce(?,message_id) "
+                         "WHERE question_id=? AND status='open'", (prompt, channel, message, key)).rowcount
+    if delivery and changed:
+        _delivery(tx, key, delivery)
 
 
-def posted(tx, key, message, channel):
+def posted(tx, key, message, channel, *, delivery=None):
     # Acknowledgement of the first delivery can race the answer.
-    tx.execute("UPDATE question_records SET message_id=?, channel_id=coalesce(?,channel_id) "
-               "WHERE question_id=? AND message_id IS NULL", (message, channel, key))
+    changed = tx.execute("UPDATE question_records SET message_id=?, channel_id=coalesce(?,channel_id) "
+                         "WHERE question_id=? AND message_id IS NULL", (message, channel, key)).rowcount
+    if delivery and changed:
+        _delivery(tx, key, delivery)
 
 
-def move(tx, key, message):
-    tx.execute("UPDATE question_records SET message_id=? WHERE question_id=? AND status='open'",
-               (message, key))
+def move(tx, key, message, *, delivery=None):
+    changed = tx.execute("UPDATE question_records SET message_id=? WHERE question_id=? AND status='open'",
+                         (message, key)).rowcount
+    if delivery and changed:
+        _delivery(tx, key, delivery)
+
+
+def _delivery(tx, key, delivery):
+    """Bind a successful delivery to this exact destination in the same transaction as its address."""
+    tx.execute("UPDATE question_records SET snapshot=json_set(snapshot,'$.delivery', "
+               "json_object('visibility',?, 'recipient',?, 'channel',channel_id, 'message',message_id)) "
+               "WHERE question_id=?", (*delivery, key))
 
 
 def finish(tx, key, status, actor, answer):

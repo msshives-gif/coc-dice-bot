@@ -14,7 +14,7 @@ from apps.discord_bot.play.sanity.sanity_day_views import SanityButtons, origina
 from apps.discord_bot.play.sanity.sanity_news import onset_event
 from engine.discord import announcer, replies
 from apps.discord_bot.posts.panels import ConfirmView, ctx_for
-from apps.discord_bot.posts.questions import Decision, QuestionView
+from apps.discord_bot.posts.questions import Decision, QuestionView, delivery_of
 
 from cocbot import event_kinds as ek
 from cocbot.db import question_records
@@ -152,7 +152,7 @@ class ReduceView(QuestionView):
                     sent = await replies.send_parts(it.followup.send, it.followup.send, "\n".join(parts[1:]), keep,
                                             allowed_mentions=discord.AllowedMentions.none())
                     if keep and getattr(sent, "id", None):
-                        self._move_questions(sent.id)
+                        self._move_questions(sent, it.user.id)
                 await self._strike_earlier(it)
             else:
                 if not it.response.is_done():
@@ -161,7 +161,7 @@ class ReduceView(QuestionView):
                 sent = await replies.send_parts(it.followup.send, it.followup.send, correction, keep,
                                         allowed_mentions=discord.AllowedMentions.none())
                 if keep and getattr(sent, "id", None):
-                    self._move_questions(sent.id)
+                    self._move_questions(sent, it.user.id)
                 await it.edit_original_response(content=render("sanity_reduction_correction", lang, id=self.roll_id),
                                                 embed=None, view=None)
             changes.claim()
@@ -222,11 +222,12 @@ class ReduceView(QuestionView):
         text = loss_text(rec, self.lang, res, insanity_line=news is None)
         return "\n".join([text, *lines]), news
 
-    def _move_questions(self, message_id):
+    def _move_questions(self, sent, actor):
+        delivery = delivery_of(sent, actor=actor)
         with get_conn(self.db_path) as conn, one_tx(conn):
             for button in self.children:
                 if hasattr(button, "question"):
-                    question_records.move(conn, button.question.question_id, message_id)
+                    question_records.move(conn, button.question.question_id, sent.id, delivery=delivery)
 
     def _after_reduce(self, conn, actor, news) -> Optional[discord.ui.View]:
         """After the reduction, the post keeps its Sanity buttons (sanity_day_views) that still apply: Roll INT

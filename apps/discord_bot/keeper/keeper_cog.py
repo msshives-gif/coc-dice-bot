@@ -36,6 +36,7 @@ from cocbot.pulp.condition_text import unfit_line
 from cocbot.rulesets import PULP, default_ruleset
 from cocbot.ui.keeper_text import rules_summary
 from engine.table.console_text import mention
+from cocbot.campaigns.roster import public_join_notes
 from engine.text.variant_text import notes_text, variant_name
 from apps.discord_bot.play.sanity.game_day_views import day_command
 from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
@@ -104,9 +105,9 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         else:
             post = render("un_post_approved", ctx.lang, user=mention(user.id), name=inv.name if inv else "?",
                           campaign=camp.name)
-            low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]
-            if low:
-                post += "\n" + notes_text(low, ctx.lang)
+            public = public_join_notes(notes)
+            if public:
+                post += "\n" + notes_text(public, ctx.lang)
         await announce_join(interaction, ctx, camp.id, post, offers)
 
     @announcer.command(name="remove", description="Remove a player from a campaign")

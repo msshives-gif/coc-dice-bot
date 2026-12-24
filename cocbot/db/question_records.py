@@ -9,6 +9,15 @@ from engine.text.i18n import Msg
 
 def ask(tx, kind, snapshot, audience, user, campaign, investigator, roll, damage, event, condition,
         bout, channel, message):
+    # Submenus and replacements can point to an already delivered post. Carry only exact public evidence.
+    if message is not None and channel is not None and campaign is not None:
+        row = tx.execute("SELECT json_extract(snapshot, '$.delivery') FROM questions WHERE campaign_id=? "
+                         "AND channel_id=? AND message_id=? AND json_extract(snapshot,'$.delivery.visibility')='public' "
+                         "AND json_extract(snapshot,'$.delivery.channel')=channel_id "
+                         "AND json_extract(snapshot,'$.delivery.message')=message_id LIMIT 1",
+                         (campaign, channel, message)).fetchone()
+        if row:
+            snapshot = dict(snapshot, delivery=json.loads(row[0]))
     return questions.ask(tx, kind, json.dumps(snapshot, ensure_ascii=False), audience, user=user,
                          campaign=campaign, character=investigator, test=roll, subject=damage,
                          event=event, condition=condition, episode=bout, channel=channel, message=message)

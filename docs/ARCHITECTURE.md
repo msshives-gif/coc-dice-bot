@@ -864,6 +864,11 @@ maximum changes. Use `cocbot/ui/quick_adjust_text.py` for the hit lines.
 
 ### Questions awaiting an answer
 
+The shared waiting list (`engine/discord/waiting.py`) presents the game's visible reminders on its
+private campaign screen. The game owns eligibility, public source identification and the way back
+to a roll. Registered decisions supply a label for the viewer after the shared audience check.
+See `docs/code/restart.md` for the Console feed and range controls.
+
 `engine/storage/questions.py` owns the stored row, the lock, the check that the decision
 is still open and the single answer. A refused press can close its own stale question
 only if it made no other changes. `cocbot/campaigns/questions.py` decides who may

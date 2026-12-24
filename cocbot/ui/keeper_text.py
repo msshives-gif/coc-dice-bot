@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import List, Mapping, Optional, Sequence, Tuple
 
 from cocbot import event_kinds as ek
-from cocbot.campaigns.waiting import WaitingQuestion
+from cocbot.campaigns import waiting
 from cocbot.campaigns.rules import CampaignRules
 from cocbot.campaigns.records import RESOURCES, Event, ResourceChange, resource_max, resource_value
 from cocbot.campaigns.roster import RosterEntry
@@ -135,46 +135,22 @@ class Screen:
     footer: str = ""
 
 
-WAITING_PAGE = 6
-
-
-def waiting_text(items: Sequence[WaitingQuestion], lang: str, start: int = 0, *, channel_id=None) -> str:
-    """One group on this page, with its own total and overflow."""
-    if start >= len(items):
-        return ""
-    title = "wl_players" if items[0].player_roll else "wl_title"
-    lines = ["**" + render(title, lang, n=len(items)) + "**"]
-    page = items[start:start + WAITING_PAGE]
-    # Subjects and names are columns of names: two different ones never read the same once cut.
-    subjects = limits.distinct([" ".join(item.subject.split()).replace("`", "ʼ")
-                                if item.subject and item.kind != "payment" else ""
-                                for item in page], 28, separators=())
-    rows, rooms = [], []
-    for item, subject in zip(page, subjects):
-        code = "wl_" + item.kind.replace(".", "_")
-        phrase = render("sfa_payment", lang, left=item.subject) if item.kind == "payment" else render(code, lang)
-        if item.subject and item.kind != "payment":
-            phrase += " · `" + subject + "`"
-        age = timestamp(item.asked_at, "R")
-        roll = ""
-        if item.channel_id and (not item.can_reopen or str(channel_id) != str(item.channel_id)):
-            roll = f" · <#{item.channel_id}>"
-        if item.roll_id:
-            roll += " · " + (render("wl_roll", lang, n=item.roll_id) if item.can_reopen and item.channel_id
-                             else f"#{item.roll_id}")
-        rows.append((item, phrase, age, roll))
-        rooms.append(max(4, min(32, 82 - len(phrase + age + roll))))
-    names = limits.apart([" ".join(item.name.split()).replace("`", "ʼ") if item.name else "" for item in page], rooms,
-                         separators=())
-    for (item, phrase, age, roll), shown in zip(rows, names):
-        name = "`" + shown + "` · " if item.name else ""
-        if item.guild_id and item.channel_id and item.message_id:
-            phrase = f"[{phrase}](https://discord.com/channels/{item.guild_id}/{item.channel_id}/{item.message_id})"
-        lines.append(f"{name}{phrase} · {age}{roll}")
-    more = len(items) - start - WAITING_PAGE
-    if more > 0:
-        lines.append(render("wl_more", lang, n=more))
-    return "\n".join(lines)
+def waiting_feed(conn, campaign, character, viewer, lang):
+    """Present the visible reminders with this game's labels, amounts and recovery command."""
+    for item in waiting.keeper_waiting(conn, campaign, character, keeper=viewer):
+        payment = item.kind == "payment"
+        instruction = ""
+        if item.concealed:
+            instruction = "wl_own_roll"
+        elif item.private:
+            instruction = "wl_own_prompt" if item.private_to == str(viewer) else "waiting_private"
+        yield console_text.Waiting(
+            item.kind, "sfa_payment" if payment else "wl_" + item.kind.replace(".", "_"),
+            {"left": item.subject} if payment else {}, decision=item.question_id, asked_at=item.asked_at,
+            name=item.name, subject="" if payment else item.subject, player_roll=item.player_roll,
+            guild=item.guild_id, channel=item.channel_id, public_post=item.message_id, number=item.roll_id,
+            reopen=render("wl_roll", lang, n=item.roll_id) if item.roll_id and item.can_reopen else "",
+            instruction=instruction)
 
 
 def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_count: int, rules_version: int,

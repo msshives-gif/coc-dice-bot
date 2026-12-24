@@ -161,7 +161,7 @@ class Kind:
     # reason, said in place) when it can no longer be answered. Read only: it writes nothing.
     still: Callable
     answer: Callable        # (Call) -> Outcome, under the lock; may raise CharacterError
-    waiting_label: Callable  # (ask, lang) -> str: its line on a waiting list
+    waiting_label: Callable  # (ask, viewer, lang) -> safe label, or None to omit it
     again: Callable | None = None   # (ask, current terms, lang) -> replacement snapshot
     old: Legacy | None = None
     action: Callable | None = None  # (ask) -> dict: the runner's action data; None answers outside the runner
@@ -529,10 +529,16 @@ async def _show(it, ask, view, text, fresh=None, *, cancelled=None):
                                  cancelled=cancelled, embed=None)
 
 
-def waiting(path, keys, lang: str) -> list[str]:
-    """The waiting-list lines of stored decisions still open (a kind's waiting_label)."""
-    lines = []
-    for ask in map(partial(read, path), keys):
-        if ask is not None and ask.status == "open" and ask.kind in kinds():
-            lines.append(kinds()[ask.kind].waiting_label(ask, lang))
-    return lines
+def waiting(tx, key, viewer, lang: str, *, campaign) -> str | None:
+    """List an open decision only within its campaign and audience. Never fall back to its prompt."""
+    ask = _row(tx, key)
+    if ask is None or ask.status != "open" or ask.campaign != campaign:
+        return None
+    kind = kinds().get(ask.kind)
+    if kind is None or not audience.may(tx, kind.audience, _about(kind, ask), viewer):
+        return None
+    try:
+        return kind.waiting_label(ask, viewer, lang)
+    except KeyError:
+        log.warning("Missing waiting label for a decision")
+        return render("waiting_unknown", lang)

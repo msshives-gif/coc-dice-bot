@@ -224,6 +224,15 @@ def _old_catalogue(custom):
     return controls.stamped(f"screen:catalogue:{channel}:{hero}::{suffix}")
 
 
+def _old_console(custom):
+    """Before the range was stored, a waiting button had the same tag as its panel."""
+    from uuid import uuid4
+    controls = importlib.import_module("engine.discord.controls")
+    _, _, _, channel, campaign, hero, _ = controls.bare(custom).split(":")
+    address = f"screen:console:{int(channel, 16)}:{int(hero, 16)}:{int(campaign, 16)}:{uuid4().hex}"
+    return controls.stamped(address[:controls.BARE_LIMIT])
+
+
 def _old_collection(custom, detail=""):
     controls = importlib.import_module("engine.discord.controls")
     _, _, channel, _, _, suffix = controls.bare(custom).split(":")
@@ -237,7 +246,7 @@ def _old_delete(custom):
 
 
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
-LEGACY = {"catalogue": _old_catalogue, "collection.live": _old_collection,
+LEGACY = {"catalogue": _old_catalogue, "console": _old_console, "collection.live": _old_collection,
           "collection.all": lambda custom: _old_collection(custom, "archived"), "collection.delete": _old_delete}
 
 

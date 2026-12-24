@@ -95,6 +95,14 @@ def held_sheet(tx, user, character, campaign):
     return False
 
 
+_PUBLIC_JOIN_NOTES = frozenset(("cs_k_join_low_hp", "b14m_join_note", "xp_join_note", "sw_p_join_san_zero"))
+
+
+def public_join_notes(notes):
+    """Only these warnings go to the table. Keep the private list's order."""
+    return [note for note in notes if getattr(note, "code", None) in _PUBLIC_JOIN_NOTES]
+
+
 class CampaignRoster(Membership):
     """Manage the roster and log changes on the membership connection. No subclass methods are needed."""
 
@@ -242,8 +250,7 @@ class CampaignRoster(Membership):
         from cocbot.campaigns import rejoin
         previous = self._rejoin(rejoin.previous_stay, campaign_id, inv.id)
         # skills over the campaign's cap on starting skills, kept with the join in the campaign history
-        # (a direct join by an invited player tells the Keeper nothing else); its English text, like a reason
-        # composed to fit the reason's length: as many names as fit, then how many more (over_cap_list)
+        # in English, with as many names as fit and then how many more (over_cap_list)
         over = self._cap_over(campaign_id, inv)
         reason = None
         if over is not None:
@@ -333,7 +340,7 @@ class CampaignRoster(Membership):
     def join_warnings(self, campaign_id: int, inv: Investigator) -> Tuple[Msg, ...]:
         """Notes to show when ``inv`` joins (or a Keeper approves it); they never block. Internal read:
         the caller already holds the investigator through an authorized path (its owner, or
-        ``pending`` for a Keeper). A hero of another ruleset where the campaign allows it, and a Pulp
+        ``pending`` or ``entry`` for a Keeper). A hero of another ruleset where the campaign allows it, and a Pulp
         hero whose creation talents differ from the ``pulp_talents`` of a Pulp campaign (docs/PULP.md 1.20)."""
         _, rules = self._rules(campaign_id)
         out: List[Msg] = []

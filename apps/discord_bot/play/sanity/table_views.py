@@ -7,7 +7,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
-from engine.discord.post_views import drop_buttons, join_views
+from engine.discord.post_views import drop_buttons, hold, join_views
 from apps.discord_bot.play.sanity.table_changes import PendingBout, apply_changes
 from apps.discord_bot.play.sanity.table_targets import (
     Target, channel_linked, is_playing_in_campaign, amnesia_applies, no_pulp_talents, require_insane_offer,
@@ -256,7 +256,7 @@ class TableResultView(QuestionView):
             offer = self.hit_offer(interaction, b, damage) if damage else None
             if offer:
                 view, prompt = offer
-                await interaction.response.send_message(prompt, view=view, ephemeral=cid is None)
+                hold(view, await interaction.response.send_message(prompt, view=view, ephemeral=cid is None))
                 return
             decision = question or b.question
             with decision.answering(interaction, "apply" if not question else "over" if over else "still") as tx:

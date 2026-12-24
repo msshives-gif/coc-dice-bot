@@ -44,6 +44,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         from apps.discord_bot.recovery.dead_buttons import reply
         from apps.discord_bot.posts.questions import posted
         message = Message()
+        message.flags = discord.MessageFlags()
         message.id, message.created_at = 10004, discord.utils.utcnow()
         message.components = [discord.ActionRow(row) for row in view.to_components()]
         posted(view, message)
@@ -68,7 +69,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         gain = self.last_event()
         self.assertEqual(self.values()[2:], (43, 42))
         self.assertIn("spent 8 Luck", post.edits[-1]["content"])
-        waiting = keeper_waiting(self.reader, self.cid)
+        waiting = keeper_waiting(self.reader, self.cid, keeper=KEEPER)
         self.assertIn(("belief.first", str(post.id)), [(q.kind, q.message_id) for q in waiting])
         belief = next(b for b in post.edits[-1]["view"].children if "First-hand" in b.label and not b.disabled)
         live, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(belief.custom_id))
@@ -140,6 +141,7 @@ class SanityBoutTriggersTests(rs.KeeperAdjustBase):
         import discord
         from apps.discord_bot.recovery.dead_buttons import reply
         message = Message()
+        message.flags = discord.MessageFlags()
         message.id, message.created_at = 10004, discord.utils.utcnow()
         message.components = [discord.ActionRow(row) for row in view.to_components()]
         view.stop()

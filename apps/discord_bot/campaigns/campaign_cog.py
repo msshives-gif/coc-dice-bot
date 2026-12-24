@@ -20,6 +20,7 @@ from cocbot.db.repo_investigators import get as repo_get
 from engine.text.i18n import Msg, render
 from cocbot.ui.keeper_text import role_name, rules_summary
 from engine.table.console_text import mention
+from cocbot.campaigns.roster import public_join_notes
 from engine.text.variant_text import notes_text, variant_name
 
 
@@ -48,10 +49,9 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
                   user=mention(user_id), campaign=camp.name, keeper=gm_mention(conn, campaign_id))
     if replaced is not None:
         post += " " + render("cs_k_post_request_replaces", lang, old=replaced)
-    package = [n for n in notes if getattr(n, "code", None) in ("xp_join_note", "sw_p_join_san_zero", "fx18z_blaze",
-                                                                "cs_k_join_low_hp", "b14m_join_note", "b16i_join_note")]   # join notes, marks included: the table hears them too
-    if package:
-        post += "\n" + notes_text(package, lang)
+    public = public_join_notes(notes)
+    if public:
+        post += "\n" + notes_text(public, lang)
     return text, post, svc.last_rejoin
 
 

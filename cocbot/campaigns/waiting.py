@@ -10,10 +10,11 @@ from cocbot.campaigns import standing
 from cocbot.campaigns.membership import Membership
 from cocbot.campaigns.questions import (
     DAMAGE_OFFERS, KEEPER_AUDIENCES, OPEN_OR_APPLIED, PARTIAL_DAMAGE_HOURS, UNAPPLIED_DAMAGE_HOURS, _same_payment,
-    check_subject,
+    allowed, check_subject,
 )
 from cocbot.event_kinds import SANITY_MYTHOS
 from engine.errors import CharacterError, InvalidState
+from engine.table import audience
 from engine.text.i18n import stored_time
 from engine.storage.channel_links import linked_channel
 
@@ -29,6 +30,10 @@ class WaitingQuestion:
     roll_id: int | None
     subject: str = ""
     can_reopen: bool = True
+    question_id: int | None = None
+    private: bool = False
+    private_to: str | None = None
+    concealed: bool = False
 
     @property
     def player_roll(self) -> bool:
@@ -152,16 +157,32 @@ def _keeper_offer(conn, q, data, *, default=True):
     return default
 
 
-def _post_id(q, data):
-    """An ephemeral reply can carry a message id but has no channel permalink."""
-    if data.get("private"):
-        return None
-    if q["kind"] == "bout":
-        public = ("spend" in data or "belief" in data and not data.get("news")
-                  or "typed" in data and not (data.get("origin") or {}).get("keeper"))
-        if not public:
-            return None
-    return q["message_id"]
+# Kinds with a possible public target and kinds that must never supply one. A kind alone proves no delivery.
+PUBLIC_SOURCES = frozenset("""
+    party develop self_help int rest recovery week wake round con.major con.wound con.standard con.hourly con.dying
+    san.bout roll.bout mythos belief.first bout amnesia table table.mark table.hit typed.zero typed.resist wound injury
+    apply.injury tough defence swap fatal.rule run.verdict run.end damage.zero damage.resist
+""".split()) | frozenset(DAMAGE_OFFERS)
+PRIVATE_SOURCES = frozenset("""
+    sheet.step sheet.ruleset sheet.method sheet.undo_age sheet.characteristics sheet.skill sheet.resources sheet.finish
+    sheet.roll join.offer join rejoin console keeper.adjust keeper.change keeper.condition campaign.leave campaign.remove
+    campaign.end campaign.luck spend personal.luck magic personal undo luck push tick roll.effect personal.heal psychic.pay
+    therapy.recorded talent psychic.amount psychic psychic.hit tie npc bonus receipt preview conscious san.roll heal
+    heal.again fatal.pick therapy therapy.month loss reduce belief belief.luck san.talent san.add confirm
+""".split())
+
+
+def _destination(q, snapshot, link):
+    """A saved id without a matching delivery receipt may be an old private fallback."""
+    delivery = snapshot.get("delivery") or {}
+    if delivery.get("channel") != q["channel_id"] or delivery.get("message") != q["message_id"]:
+        return None, False, None
+    if delivery.get("visibility") == "private":
+        return None, True, delivery.get("recipient")
+    if (link and q["kind"] in PUBLIC_SOURCES and delivery.get("visibility") == "public"
+            and not (snapshot.get("data") or {}).get("private")):
+        return q["message_id"], False, None
+    return None, False, None
 
 
 def _damage_waiting(conn, q):
@@ -258,17 +279,22 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
                 continue        # its loss was reverted and can no longer be entered again
             kind, reopen = failed
         yield WaitingQuestion(kind, roll.investigator_name, stored_time(roll.created_at),
-                              roll.guild_id, roll.channel_id, None, roll.id, can_reopen=reopen)
+                              roll.guild_id, roll.channel_id, None, roll.id, can_reopen=reopen, concealed=roll.private)
 
 
-def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> list[WaitingQuestion]:
+def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[WaitingQuestion]:
     """Private Console items in posting order. Never rebuild a view here."""
     from cocbot.campaigns.sanity_loss import can_enter
+    if not audience.is_gm(conn, campaign_id, keeper):
+        return []
     rows = conn.execute(
-        "SELECT q.*, coalesce(i.name,json_extract(v.record,'$.investigator_name')) AS name, "
+        "SELECT q.*, src.visibility, src.roller, src.campaign_id AS roll_campaign, "
+        "coalesce(i.name,json_extract(v.record,'$.investigator_name')) AS name, "
         "json_extract(v.record,'$.guild_id') AS guild_id, t.test_id AS stored_roll, "
         "coalesce(q.investigator_id,t.character_id) AS subject_id "
-        "FROM questions q LEFT JOIN tests t ON t.test_id=q.roll_id AND t.local_channel=0 AND t.channel=q.channel_id "
+        "FROM questions q LEFT JOIN tests src ON src.test_id=q.roll_id "
+        # Only the original channel can supply a local roll shortcut and the historical subject fallback.
+        "LEFT JOIN tests t ON t.test_id=src.test_id AND t.local_channel=0 AND t.channel=q.channel_id "
         "LEFT JOIN test_versions v ON v.test_id=t.test_id AND v.version=1 "
         "LEFT JOIN characters i ON i.character_id=coalesce(q.investigator_id,t.character_id) "
         # A shared confirmation's stored terms (kind confirm, engine/table/prompts.py) wait on the person asked
@@ -286,6 +312,13 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
     repeats = set()
     latest = {}
     for q in rows:
+        concealed = q["roll_id"] is not None and q["visibility"] != "public"
+        if q["roll_id"] is not None and q["roll_campaign"] != campaign_id:
+            continue
+        if concealed and q["roller"] != str(keeper):
+            continue
+        if q["audience"] in KEEPER_AUDIENCES and not allowed(conn, q, keeper, q["channel_id"]):
+            continue
         if q["kind"] == "rejoin":
             continue  # Only the reissued question awaits an answer.
         try:
@@ -372,9 +405,11 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper=None) -> l
             roll = RollService(conn)._get(q["stored_roll"])
             reopen = reopen and may_roll_damage(conn, roll, keeper) and (
                 kind != "npc" or bool(damage_choices(conn, roll, opposed=True)))
+        post, private, recipient = _destination(q, snapshot, link)
         item = WaitingQuestion(kind, q["name"], stored_time(q["asked_at"]),
-                               (link and link[2]) or q["guild_id"], q["channel_id"], _post_id(q, data),
-                               q["stored_roll"], subject, reopen)
+                               (link and link[2]) or q["guild_id"], q["channel_id"], None if concealed else post,
+                               q["stored_roll"], subject, reopen, q["question_id"], private=private,
+                               private_to=recipient, concealed=concealed)
         if kind in ("develop", "self_help", "wake"):
             latest[kind, q["investigator_id"]] = item  # Eligible rows arrive oldest first.
         else:

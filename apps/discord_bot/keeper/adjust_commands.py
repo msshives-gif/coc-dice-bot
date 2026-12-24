@@ -11,6 +11,7 @@ import discord
 
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context
 from engine.discord import replies
+from engine.discord.post_views import hold
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
 from discord import app_commands
 
@@ -144,7 +145,7 @@ async def typed_hit(ctx, interaction, cid, inv, raw, reason, *, keeper=False, qu
     if console:
         await view.present(interaction, text, ephemeral=not public)
     else:
-        await interaction.response.send_message(text, view=view, ephemeral=not public)
+        hold(view, await interaction.response.send_message(text, view=view, ephemeral=not public))
     return True
 
 

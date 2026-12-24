@@ -579,10 +579,11 @@ class RecordTests(KeeperAdjustBase):
         from datetime import datetime, timezone
         from apps.discord_bot.play.rolls.roll_history import detail_embed
         from cocbot.campaigns import questions
-        from cocbot.campaigns.waiting import WaitingQuestion, keeper_waiting
+        from engine.discord import waiting as queue
+        from engine.table.console_text import Waiting
         from cocbot.campaigns.checks import plan_check
         from cocbot.rolls.service import RollService
-        from cocbot.ui.keeper_text import waiting_text
+        from cocbot.ui.keeper_text import waiting_feed
 
         rolls = RollService(self.reader, clock=lambda: datetime(2026, 1, 15, 12, 1, tzinfo=timezone.utc))
         def posted_at(stamp):
@@ -603,13 +604,13 @@ class RecordTests(KeeperAdjustBase):
         text, status = posted_at("bad")
         self.assertIn("—", text)
         self.assertFalse(status.eligible)
-        waiting = waiting_text(keeper_waiting(self.reader, self.cid), "en")
+        waiting = queue.group(list(queue.rows(self.reader, waiting_feed, self.cid, None, KEEPER, "en")), "en")
         self.assertEqual([line.split(" · ")[-1] for line in waiting.splitlines()[1:]],
                          ["<t:1768478280:R>", "<t:1768478340:R>", "<t:1768478400:R>", "—"])
         # Two names that one cut would make the same stay apart in the list.
-        two = [WaitingQuestion("int", f"Professor Archibald Fitzgerald {who}", None, None, None, None, None)
+        two = [(Waiting("int", "wl_int", name=f"Professor Archibald Fitzgerald {who}"), "roll INT")
                for who in ("Montgomery", "Montague")]
-        shown = [line.split("`")[1] for line in waiting_text(two, "en").splitlines()[1:]]
+        shown = [line.split("`")[1] for line in queue.group(two, "en").splitlines()[1:]]
         self.assertEqual(len(set(shown)), 2, shown)
 
     def test_history_and_roll_times_render_in_the_readers_zone(self):

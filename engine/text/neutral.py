@@ -3,6 +3,13 @@
 A game's catalogue may override a key only for its own vocabulary, and keeps its parameters."""
 
 ENGLISH = {
+    "waiting_title": "Waiting on you ({n})",
+    "waiting_players": "Players still to roll ({n})",
+    "waiting_more": "and {n} more",
+    "waiting_page": "Show items {first}–{last}",
+    "waiting_unknown": "Pending decision",
+    "waiting_unavailable": "The waiting list is unavailable. Please try again.",
+    "waiting_private": "Check privately with the person asked.",
     "control_failed": "I couldn’t process this control. Reopen it with the original command.",
     "control_expired": "This button predates an update and no longer works. Run the original command again.",
     "control_newer": ("This control may be from a newer version of the bot. Use the command that shows the "
@@ -165,6 +172,13 @@ ENGLISH = {
 }
 
 CHINESE = {
+    "waiting_title": "等你处理（{n}）",
+    "waiting_players": "玩家待检定（{n}）",
+    "waiting_more": "另有 {n} 项",
+    "waiting_page": "查看第 {first}–{last} 项",
+    "waiting_unknown": "待处理的决定",
+    "waiting_unavailable": "暂时无法读取待办列表，请稍后重试。",
+    "waiting_private": "请私下向当事人确认。",
     "control_failed": "无法处理此操作。请用原命令重新打开。",
     "control_expired": "这是更新前的按钮，已失效。请重新运行原命令。",
     "control_newer": "此按钮可能来自较新版本的机器人。请使用能显示已保存结果或界面的命令。请勿重复原操作。",

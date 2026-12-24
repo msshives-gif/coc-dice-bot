@@ -60,7 +60,7 @@ class ThreadTests(rs.KeeperAdjustBase):
         here = self.keeper_cmd("panel", self.scene(KEEPER))[2]
         self.assertIn("Masks", here["embed"].title)
         self.assertIn("Waiting on you", here["embed"].description)
-        self.assertNotIn(f"<#{SCENE}>", here["embed"].description)
+        self.assertIn(f"<#{SCENE}> · `/rolls roll:1`", here["embed"].description)
         self.assertNotIn("view", self.command("rolls", play.it(KEEPER, TABLE), 1)[2])
         again = self.command("rolls", self.scene(KEEPER), 1)[2]["view"]
         form = self.press(again.children[0], self.scene(KEEPER))[1][0]
@@ -145,6 +145,7 @@ class ThreadTests(rs.KeeperAdjustBase):
         panel.loss, panel.picked = "0/2", [self.ada_id]
         post = self.press(panel.picked_button, self.scene(KEEPER))[2]["view"]
         msg = Message()
+        msg.flags = discord.MessageFlags()
         msg.id, msg.channel, msg.created_at = 812, self.scene().channel, discord.utils.utcnow()
         msg.components = [discord.ActionRow(row) for row in post.to_components()]
         hold(post, msg)

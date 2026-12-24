@@ -5,21 +5,34 @@ from typing import List, Optional, Tuple
 
 import discord
 
-from engine.discord import replies
+from engine.discord import replies, waiting
 from apps.discord_bot.keeper.console_history import render_history
 from apps.discord_bot.keeper.keeper_views import ask_confirmation, render_detail
-from apps.discord_bot.keeper.console_panels import ROSTER_COLOR, with_waiting, campaigns, show, panel_text
+from apps.discord_bot.keeper.console_panels import ROSTER_COLOR, to_embed, campaigns, show, panel_text
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
+from apps.discord_bot.campaigns.campaign_context import campaign_command_context
 from apps.discord_bot.campaigns.rejoin import announce_join
 from apps.discord_bot.posts.questions import Question
-from cocbot.campaigns.waiting import keeper_waiting
+from engine.discord.screen_tags import tag
 from cocbot.campaigns.records import RESOURCES, resource_max, resource_value
-from cocbot.campaigns.roster import RosterEntry
+from cocbot.campaigns.roster import RosterEntry, public_join_notes
 from engine.errors import CharacterError, InvalidState, NotFound
 from engine.text.i18n import Msg, label, render
-from cocbot.ui.keeper_text import roster_screen
+from cocbot.ui.keeper_text import roster_screen, waiting_feed
 from engine.table.console_text import mention
+from engine.text.post_text import split_message
 from engine.text.variant_text import notes_text
+
+
+def waiting_host(interaction, campaign, character, start):
+    ctx = campaign_command_context(interaction.client.db_path, interaction)
+    return console(ctx, campaign, character, start)
+
+
+def console(ctx, campaign, character, start=0):
+    if character:
+        return render_detail(ctx, campaign, character, start)
+    return render_roster(ctx, campaign, start)
 
 
 def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.Embed, "RosterView"]:
@@ -28,11 +41,12 @@ def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.E
         entries = svc.roster(ctx.owner_id, campaign_id)          # Keeper roles only
         pending = svc.pending(ctx.owner_id, campaign_id)
         version, rules = svc.rules(ctx.owner_id, campaign_id)
-        waiting = keeper_waiting(svc.conn, campaign_id, keeper=ctx.owner_id)
     screen = roster_screen(camp.name, entries, len(pending), version, rules, member.role, ctx.lang,
                            ended=camp.status != "active")
-    return with_waiting(screen, RosterView(ctx, campaign_id, entries, pending), waiting, start,
-                         lambda offset: render_roster(ctx, campaign_id, offset))
+    view = tag(RosterView(ctx, campaign_id, entries, pending), "console", 0, campaign_id)
+    return waiting.panel(to_embed(screen), view, path=ctx.db_path, viewer=ctx.owner_id, channel=ctx.channel_id,
+                         lang=ctx.lang, campaign=campaign_id, start=start,
+                         feed=waiting_feed, row=2)
 
 
 # --- roster --------------------------------------------------------------------------------
@@ -156,12 +170,15 @@ class RequestView(Question, OwnedView):
         content = panel_text(self.ctx, "cs_k_approved", name=inv.name) if inv else panel_text(self.ctx, "kp_approved")
         if notes:
             content += "\n" + notes_text(notes, self.ctx.lang)
-        await show(interaction, self.ctx, self._roster, content=content[:2000])
+        first, *overflow = split_message(content)
+        await show(interaction, self.ctx, self._roster, content=first)
+        if overflow:
+            await replies.private(interaction, "\n".join(overflow))
         post = panel_text(self.ctx, "un_post_approved", user=mention(self.user_id), name=inv.name if inv else "?",
                  campaign=camp.name)
-        low = [n for n in notes if getattr(n, "code", None) in ("cs_k_join_low_hp", "b14m_join_note")]
-        if low:
-            post += "\n" + notes_text(low, self.ctx.lang)
+        public = public_join_notes(notes)
+        if public:
+            post += "\n" + notes_text(public, self.ctx.lang)
         await announce_join(interaction, self.ctx, self.campaign_id, post, offers)
 
     async def _deny(self, interaction: discord.Interaction) -> None:

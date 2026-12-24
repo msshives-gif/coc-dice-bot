@@ -86,6 +86,30 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         from apps.discord_bot.play.rolls.roll_history import recent_embed
         self.assertNotIn("Psychology", recent_embed(self.db, ALICE, "en").description or "")
 
+    def test_waiting_verifies_a_concealed_source_across_channels_and_campaigns(self):
+        from apps.discord_bot.posts.questions import Decision, posted
+        from cocbot.campaigns import waiting
+        from cocbot.campaigns.service import CampaignService
+        self.concealed()
+        cid = self.camp.id
+        with self.conn() as db:
+            svc = CampaignService(db)
+            svc.link_channel(KEEPER, cid, LOUNGE, GUILD)
+            svc.set_assistant(KEEPER, cid, BOB, True)
+            other = db.execute("SELECT campaign_id FROM campaigns WHERE name='Other'").fetchone()[0]
+            svc.set_assistant(BOB, other, KEEPER, True)
+            svc.link_channel(BOB, other, LOUNGE + 1, GUILD)
+            roll = db.execute("SELECT roll_id FROM rolls").fetchone()[0]
+            for campaign, channel in ((cid, LOUNGE), (other, LOUNGE + 1)):
+                prompt = Decision(SimpleNamespace()).ask(self.db, "int", "keeper", campaign=campaign,
+                                                         roll=roll, channel=channel)
+                posted(prompt, SimpleNamespace(id=10004 + campaign, flags=SimpleNamespace(ephemeral=False)))
+            own, = waiting.keeper_waiting(db, cid, keeper=KEEPER)
+            self.assertEqual((own.kind, own.roll_id, own.message_id), ("int", None, None))
+            self.assertTrue(own.concealed)
+            self.assertFalse(waiting.keeper_waiting(db, cid, keeper=BOB))
+            self.assertFalse(waiting.keeper_waiting(db, other, keeper=KEEPER))
+
     def press(self, view, channel=TABLE, embeds=()):
         """Post it; the Keeper's private message as edited after the post, if it was."""
         press = it(KEEPER, channel)

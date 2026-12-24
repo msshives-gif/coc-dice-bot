@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from apps.discord_bot.keeper.console_history import render_history
-from apps.discord_bot.keeper.roster_views import render_roster
+from apps.discord_bot.keeper.roster_views import console
 from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.sheet import editor_views, sheet_pages
 from engine.errors import CharacterError
+from engine.table import audience
+from engine.text import refusals
 from engine.text.i18n import render
 from cocbot.mechanics.derived import CHARACTERISTICS
 
@@ -57,24 +59,29 @@ def recover(db, interaction, parts, lang):
     user = interaction.user.id
     channel = getattr(interaction, "channel_id", None)
     ctx = Ctx(db, user, getattr(interaction, "guild_id", None), lang, channel)
-    if len(parts) != 6 or not parts[3].isdecimal() or len(parts[3]) > 18:
+    if len(parts) != 6 or not parts[3].isdecimal() or len(parts[3]) > (19 if parts[1] == "console" else 18):
         return render("screen_gone", lang), {}
     _, screen, here, number, detail, _ = parts
     iid = int(number)
-    if here != "0" and here != str(channel):
+    if screen == "console":
+        if not detail.isdecimal() or not 0 < int(detail) < 2**63 or iid >= 2**63:
+            return refusals.text("gone", lang), {}
+        about = audience.About(channel=here, campaign=int(detail), private=True)
+        why = audience.refusal(db, audience.GM, about, user, channel=channel if here != "0" else audience.ANYWHERE)
+        if why:
+            return refusals.text(why, lang, audience.GM, private=True), {}
+    elif here != "0" and here != str(channel):
         return render("screen_channel", lang), {}
     if screen in ("create", "party", "prompt"):
         return render("screen_" + screen, lang), {}
     try:
         if screen in ("console", "history"):
-            from apps.discord_bot.keeper import keeper_views as keeper
             cid = int(detail)
             if screen == "history":
                 embed, view = render_history(ctx, cid, iid or None)
-            elif iid:
-                embed, view = keeper.render_detail(ctx, cid, iid)
             else:
-                embed, view = render_roster(ctx, cid)
+                # Older range buttons have the host's random suffix, with no range. Reopen its first page.
+                embed, view = console(ctx, cid, iid)
             code = "screen_console"
         elif screen == "catalogue":
             # The weapons list drawn before the shared picker (plan 2.2, exception 1): the picker at its start.

@@ -14,9 +14,9 @@ import discord
 
 from engine.storage.requests import typed
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
-from engine.discord import announcer, replies, sheet_open
+from engine.discord import announcer, replies, sheet_open, waiting
 from engine.discord.controls import bare
-from apps.discord_bot.keeper.console_panels import with_waiting, campaigns, show, panel_text
+from apps.discord_bot.keeper.console_panels import to_embed, campaigns, show, panel_text
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView, ConfirmView, btn
 from engine.discord.post_views import announce
 from apps.discord_bot.posts.questions import QuestionModal
@@ -25,7 +25,7 @@ from engine.rolling.adjust import parse_adjust
 from cocbot.campaigns.hits import loss
 from cocbot.campaigns.keeper_sheet import change_snapshot, keeper_change
 from cocbot.campaigns.questions import absolute_values
-from cocbot.campaigns.waiting import keeper_waiting
+from engine.discord.screen_tags import tag
 from cocbot.campaigns.quick_adjust import refuse_if_changed, keeper_adjust
 from cocbot.campaigns.sanity_day import day_line
 from cocbot.campaigns.sanity_used import tally_line
@@ -35,10 +35,11 @@ from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text import limits
+from engine.text.variant_text import notes_text
 from engine.text.i18n import label, localized_names, render
 from engine.storage.one_tx import one_tx
 from engine.table import audience
-from cocbot.ui.keeper_text import change_lines, detail_screen, resource_name
+from cocbot.ui.keeper_text import change_lines, detail_screen, resource_name, waiting_feed
 from cocbot.ui.quick_adjust_text import armour_note
 
 
@@ -46,6 +47,8 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int =
     from apps.discord_bot.sheet.sheet_view import creation_notes_field
     with campaigns(ctx) as svc:
         entry = svc.entry(ctx.owner_id, campaign_id, investigator_id)
+        warnings = [note for note in svc.join_warnings(campaign_id, entry.investigator)
+                    if note.code in ("fx18z_blaze", "b16i_join_note")]
         recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5, recent=True)
         notes = creation_notes_field(svc.conn, entry.investigator, ctx.lang)   # the Keeper's language
         skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
@@ -54,10 +57,13 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int =
         # Progress towards getting used to each horror.
         used = tally_line(svc.conn, campaign_id, investigator_id, ctx.lang)
         day = f"{day}\n{used}" if used else day
-        waiting = keeper_waiting(svc.conn, campaign_id, investigator_id, keeper=ctx.owner_id)
     screen = detail_screen(entry, recent, ctx.lang, notes, skills, day)
-    return with_waiting(screen, DetailView(ctx, campaign_id, entry), waiting, start,
-                         lambda offset: render_detail(ctx, campaign_id, investigator_id, offset))
+    if warnings:
+        screen = replace(screen, description=screen.description + "\n" + notes_text(warnings, ctx.lang))
+    view = tag(DetailView(ctx, campaign_id, entry), "console", investigator_id, campaign_id)
+    return waiting.panel(to_embed(screen), view, path=ctx.db_path, viewer=ctx.owner_id, channel=ctx.channel_id,
+                         lang=ctx.lang, campaign=campaign_id, character=investigator_id, start=start,
+                         feed=waiting_feed, row=2)
 
 
 # --- generic confirmation ----------------------------------------------------------------

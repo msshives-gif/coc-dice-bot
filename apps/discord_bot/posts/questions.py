@@ -9,6 +9,7 @@ import discord
 from cocbot.db import question_records
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns import questions as store
+from cocbot.campaigns.waiting import PUBLIC_SOURCES
 from engine.discord import announcer, post_views, replies
 from engine.storage.connection import get_conn, using_connection
 from engine.storage.requests import current
@@ -45,6 +46,7 @@ class Question:
         self.question_data = replay["snapshot"]["data"] if replay and replay["kind"] == kind else data
         if kind in ("con.dying", "con.standard") and not data.get("dead"):
             self.dying_condition = ids.get("condition")
+        self.waiting_kind = kind if audience in store.KEEPER_AUDIENCES else None
         if replay is None:
             parent = _parent.get()
             forward = parent and kind in parent[2]
@@ -88,6 +90,7 @@ class Question:
 
     async def present(self, interaction, text, *, edit=False, followup=False, **options):
         """Keep the exact question, including the channel of a private or edited reply."""
+        private = options.get("ephemeral") or edit and replies.on_private_control(interaction)
         if edit:
             sent = await interaction.response.edit_message(content=text, view=self, **options)
         elif options.get("ephemeral"):
@@ -101,7 +104,8 @@ class Question:
         msg = getattr(sent, "resource", sent)
         channel = getattr(interaction, "channel_id", None)
         with get_conn(self.question_db) as conn, one_tx(conn):
-            question_records.present(conn, self.question_id, text, channel, getattr(msg, "id", None))
+            message, delivery = _address(self, msg, private=bool(private), actor=interaction.user.id)
+            question_records.present(conn, self.question_id, text, channel, message, delivery=delivery)
 
     def tag(self):
         for item in ([self] if isinstance(self, discord.ui.Modal) else self.children):
@@ -162,13 +166,38 @@ def has_open_question(view):
     return False
 
 
+def delivery_of(msg, *, private=False, actor=None):
+    """A returned message can be private even after an attempted public send."""
+    ephemeral = getattr(getattr(msg, "flags", None), "ephemeral", None)
+    if ephemeral or private:
+        request = current.get()
+        recipient = actor or (request.actor if request else None)
+        return "private", str(recipient) if recipient else None
+    if ephemeral is False and getattr(msg, "id", None):
+        return "public", None
+    return None
+
+
+def _address(offer, msg, *, private=False, actor=None):
+    message = getattr(msg, "id", None)
+    kind = getattr(offer, "waiting_kind", None)
+    if not kind:
+        return message, None
+    delivery = delivery_of(msg, private=private, actor=actor)
+    # Retain explicitly private ids for recovery. A fallback cannot claim the public pointer.
+    if not private and kind in PUBLIC_SOURCES and delivery and delivery[0] == "private":
+        message = None
+    return message, delivery
+
+
 def posted(view, msg):
     if not getattr(msg, "id", None) or not getattr(view, "children", None):
         return
+    channel = getattr(getattr(msg, "channel", None), "id", None)
     for key in _offers(view):
+        message, delivery = _address(key, msg)
         with get_conn(key.question_db) as conn, one_tx(conn):
-            question_records.posted(conn, key.question_id, str(msg.id),
-                                    getattr(getattr(msg, "channel", None), "id", None))
+            question_records.posted(conn, key.question_id, message, channel, delivery=delivery)
 
 
 class Receipt(str):

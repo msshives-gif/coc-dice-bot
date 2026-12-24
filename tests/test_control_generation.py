@@ -38,7 +38,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
             ("jr:", "roll_post"), ("jrf:", "roll_form"), ("screen:jpick:", "picker"),
             ("screen:jlist:", "sheet_list"), ("screen:jpage:", "sheet_view"), ("screen:jrows:", "sheet_view"),
             ("screen:jedit:", "sheet_edit"), ("screen:jform:", "sheet_edit"), ("c:", "confirm"), ("x:", "confirm"),
-            ("screen:jtab:", "sheet_view"), ("jd:", "decisions")])
+            ("screen:jtab:", "sheet_view"), ("jd:", "decisions"), ("screen:jwait:", "waiting")])
         # A claim is tried first and takes only what it says is its own: never an engine prefix, never a clash.
         self.assertEqual([(found.prefix, found.screen) for found in recovery.CLAIMS], [("question:", "decisions")])
         for clash in ("question:", "question:old", "jd:", "x:"):
@@ -106,6 +106,9 @@ class ControlGeneration(rs.KeeperAdjustBase):
         stored = set(re.findall(r"^\| `([a-z_.]+)` \|", table, re.M))
         stored.add("confirm")     # the shared screen question uses a different control
         self.assertLessEqual(moved, stored)
+        from cocbot.campaigns.waiting import PRIVATE_SOURCES, PUBLIC_SOURCES
+        self.assertFalse(stored - PUBLIC_SOURCES - PRIVATE_SOURCES)
+        self.assertFalse(PRIVATE_SOURCES & PUBLIC_SOURCES)
         press = SimpleNamespace(type=discord.InteractionType.component)
         with get_conn(self.db) as conn, one_tx(conn) as tx:
             rows = {kind: tx.execute("INSERT INTO question_records(kind, snapshot, audience) VALUES (?, '{}', 'opener')",

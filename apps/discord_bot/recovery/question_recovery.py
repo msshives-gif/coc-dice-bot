@@ -172,8 +172,10 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 return None, localize(problem, lang)
             if roll:
                 import json
+                # Copies of one offer may have reached different messages.
+                terms = {k: v for k, v in q["snapshot"].items() if k != "delivery"}
                 unique = (q["kind"], q["investigator_id"], q["damage_id"], q["event_id"], q["condition_id"],
-                          q["bout_id"], json.dumps(q["snapshot"], sort_keys=True))
+                          q["bout_id"], json.dumps(terms, sort_keys=True))
                 if unique in shown:
                     continue
                 shown.add(unique)

@@ -198,6 +198,11 @@ button or the form it opens. The choice keys are stored for good: the first game
 audience as the game stored them; a choice's answer is written as the row's answer (`leave`, `remove`, `end`,
 `cancel`), and a question asked again because its terms changed ends `stale` with answer `replaced`.
 
+The waiting list uses `screen:jwait:<viewer>:<channel>:<campaign>:<character>:<start>`. All five
+numbers are hexadecimal. A zero character means the roster and the range starts at a zero-based offset.
+`engine/discord/waiting.py::press` reads it live and after restart. Older waiting buttons share the
+Console's `screen:console:` tag and reopen the same host at the beginning.
+
 Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
 for sheet controls (`jlist`, `jpage`, `jtab`, `jedit`, `jform`, `jrows`, and `jpick` for the list picker). A `jrows`
 ID's position is `user.code.window.row`, a `jlist` menu or card uses `user.category.page.character` (zero for none,
@@ -477,9 +482,9 @@ original question and its source event (a week's recovery post); a question answ
 - **Read:** `apps/discord_bot/recovery/question_recovery.py::recover`, `apps/discord_bot/recovery/question_recovery.py::rebuild` and
   `apps/discord_bot/recovery/roll_question_recovery.py::rebuild_roll` dispatch on the
   kind, often with `startswith("con.")`, `"sheet."`, `"keeper."`, `"damage."`, `"fatal"`, `"heal"`, so a renamed
-  prefix silently changes the routing. `cocbot/ui/keeper_text.py::waiting_text` renders `"wl_" + kind` with dots
-  turned into underscores, unguarded: a kind with no `wl_` key crashes the Keeper Console waiting list while such a
-  question is open. Open questions expire after 60 days (`cocbot/db/question_records.py::expire`).
+  prefix silently changes the routing. `cocbot/ui/keeper_text.py::waiting_feed` builds `"wl_" + kind` with dots
+  turned into underscores. The shared list uses a generic label for a missing key.
+  Open questions expire after 60 days (`cocbot/db/question_records.py::expire`).
 - **Other columns:** `audience` (`opener`, `opener_keeper`, `keeper`, `either`, `member`, `rollers`; read by
   `cocbot/campaigns/questions.py::allowed`, where an unknown value falls to the owner-only branch); `status` CHECK
   (`open`, `answered`, `stale`, `withdrawn`); `answer` values read back: `applied`, `expired`, `next:<question id>`
@@ -605,7 +610,9 @@ In a `screen:` id the screen names (`list`, `view`, `edit`, `create`, `delete`, 
 `history`, `keeper_sheet`, `party`, `prompt` and the others passed to `tag`) and the form of `<detail>` are
 stored too: `recover` dispatches on them. `catalogue` (the weapons list before update 12) is no longer drawn and is still read
 ([older controls](restart.md#screens)). Every other component has the random id discord.py gives it.
-`questions.message_id` identifies the post for jump links and updates.
+`questions.message_id` identifies a post for updates. For a waiting link, the optional `delivery` in
+`questions.snapshot` must record public `visibility` and match both `channel` and `message`.
+Private delivery can record the `recipient`. Older snapshots without this field prove no delivery.
 
 ### Posted text read back
 

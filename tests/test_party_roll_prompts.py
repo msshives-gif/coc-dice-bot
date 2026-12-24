@@ -128,6 +128,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
         msg = Message()
         state = self.bot._connection
         state.user = discord.ClientUser(state=state, data=BOT)
+        msg.flags = discord.MessageFlags()
         msg.author, msg.id, msg.channel = state.user, 821, SimpleNamespace(id=TABLE)
 
         class Session:

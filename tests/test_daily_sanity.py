@@ -64,13 +64,13 @@ class DailySanityTests(rs.KeeperAdjustBase):
         from cocbot.campaigns.waiting import keeper_waiting
         earlier = self.keeper_cmd("day", self.it(KEEPER, TABLE))[2]["view"]
         latest = self.keeper_cmd("day", self.it(KEEPER, TABLE))[2]["view"]
-        posted(earlier, SimpleNamespace(id=91))
-        posted(latest, SimpleNamespace(id=92))
-        self.assertEqual([(q.kind, q.message_id) for q in keeper_waiting(self.reader, self.cid)], [("rest", "92")])
+        posted(earlier, SimpleNamespace(id=91, flags=SimpleNamespace(ephemeral=False)))
+        posted(latest, SimpleNamespace(id=92, flags=SimpleNamespace(ephemeral=False)))
+        self.assertEqual([(q.kind, q.message_id) for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)], [("rest", "92")])
         refusal = self.press(earlier.rest_button, KEEPER).response.calls[0]
         self.assertIn("A newer game day has begun", play.text_of(refusal))
         self.keeper_cmd("rest", self.it(KEEPER, TABLE))
-        self.assertFalse(keeper_waiting(self.reader, self.cid))
+        self.assertFalse(keeper_waiting(self.reader, self.cid, keeper=KEEPER))
 
     def test_development_copies_share_one_place_in_the_phase(self):
         from apps.discord_bot.posts.questions import posted
@@ -85,16 +85,16 @@ class DailySanityTests(rs.KeeperAdjustBase):
         repeat = self.it(KEEPER, TABLE)
         second = self.keeper_cmd("development", repeat)[2]["view"]
         helper = next(kw["view"] for _, kw in repeat.followup.calls if kw["view"].investigator_id == self.ada_id)
-        posted(first, SimpleNamespace(id=101))
-        posted(second, SimpleNamespace(id=102))
-        posted(helper, SimpleNamespace(id=103))
-        self.assertEqual([(q.kind, q.message_id) for q in keeper_waiting(self.reader, self.cid, self.ada_id)],
+        posted(first, SimpleNamespace(id=101, flags=SimpleNamespace(ephemeral=False)))
+        posted(second, SimpleNamespace(id=102, flags=SimpleNamespace(ephemeral=False)))
+        posted(helper, SimpleNamespace(id=103, flags=SimpleNamespace(ephemeral=False)))
+        self.assertEqual([(q.kind, q.message_id) for q in keeper_waiting(self.reader, self.cid, self.ada_id, keeper=KEEPER)],
                          [("develop", "102"), ("self_help", "103")])
         play.feed(90, 4)
         result = self.press(first.buttons[self.ada_id], ALICE)
-        posted(result.response.calls[0][2]["view"], SimpleNamespace(id=104))
+        posted(result.response.calls[0][2]["view"], SimpleNamespace(id=104, flags=SimpleNamespace(ephemeral=False)))
         self.assertFalse(ticks(self.reader, self.ada_id))
-        self.assertEqual([(q.kind, q.message_id) for q in keeper_waiting(self.reader, self.cid, self.ada_id)],
+        self.assertEqual([(q.kind, q.message_id) for q in keeper_waiting(self.reader, self.cid, self.ada_id, keeper=KEEPER)],
                          [("self_help", "104")])
         self.press(helper.children[2], ALICE)
         self.assertFalse(due())

@@ -237,7 +237,7 @@ class Returns(KeeperAdjustBase):
         for line in ("9 Sanity lost earlier today is no longer in the bot's total", "the threshold is 9, and 9 of it is lost already", "`/keeper change`",
                      "real-time or summary bout is closed", "`/pulp table table:Insane talent`"):
             self.assertIn(line, text)
-        self.assertFalse({"mythos", "san.bout"} & {q.kind for q in keeper_waiting(self.reader, self.cid)})
+        self.assertFalse({"mythos", "san.bout"} & {q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)})
         self.assertEqual(sanity_day.day_state(self.reader, self.cid, self.ada_id).lost, 0)
 
     def test_battered_already_rolled_is_named(self):
@@ -249,7 +249,7 @@ class Returns(KeeperAdjustBase):
         line = self.line(text, "Battered")
         self.assertIn("**Ada** should be at 12 HP (half of 24)", line)
         self.assertNotIn("`/", line)        # /keeper adjust would judge a wound
-        self.assertNotIn("table", [q.kind for q in keeper_waiting(self.reader, self.cid)])
+        self.assertNotIn("table", [q.kind for q in keeper_waiting(self.reader, self.cid, keeper=KEEPER)])
 
     def test_battered_line_only_where_it_lowers_hp(self):
         post = self.temporary()
