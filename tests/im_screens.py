@@ -225,7 +225,28 @@ async def check():
     bot = await offers(bot, first)
     bot = await contests(bot)
     bot = await outside(bot)
+    bot = await replay_deleted_form(bot)
     await bot.close()
+
+
+async def replay_deleted_form(bot):
+    page = reply(await command(bot, "sheet", name="Ada"))
+    number, = query("SELECT character_id FROM characters WHERE name='Ada'")[0]
+    menu = reply(await press(bot, page, "Edit"))
+    form = reply(await press(bot, menu, "Fate"))
+    saved = await submit(bot, form, "9", "9", "6")
+    assert pool(number) == (9, 9, 6)
+    page = reply(await command(bot, "sheet", sheet=number))
+    decision = reply(await press(bot, page, "Delete"))
+    await click(bot, key(decision, "Confirm"))
+    bot = await restart(bot)
+    events = query("SELECT event_id FROM events")
+    replay = reply(await click(bot, bare(form.custom_id), modal=True, request=saved.id))
+    assert replay["body"].splitlines()[-4:] == [
+        "Fate total → 9", "Fate available → 9", "Extra Fate → 6", "This is no longer available."], replay
+    assert not query(f"SELECT 1 FROM characters WHERE character_id={number}")
+    assert events == query("SELECT event_id FROM events")
+    return bot
 
 
 def roll(*faces):

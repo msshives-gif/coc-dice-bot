@@ -31,6 +31,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
 
     def keeper(self, name, uid, *args, **kw):
         interaction = it(uid, TABLE)
+        interaction.client = self.bot                      # as Discord gives it
         cmd = self.keeper_cog.app_command.get_command(name)
         self.arun(cmd.callback(self.keeper_cog, interaction, *args, **kw))
         return interaction.response.calls[0]
@@ -51,6 +52,7 @@ class KeeperConcealedChecksTests(unittest.TestCase):
         from apps.discord_bot.posts.panels import Ctx
         _, view = render_detail(Ctx(self.db, KEEPER, GUILD), self.camp.id, self.ada_id)   # the panel's Sheet button
         press = it(KEEPER, TABLE)
+        press.client = self.bot
         self.arun(view._sheet(press))
         self.assertEqual(press.response.calls[0][2]["embed"].title, embed.title)
         for uid in (ALICE, BOB):                           # the player; a Keeper of another campaign

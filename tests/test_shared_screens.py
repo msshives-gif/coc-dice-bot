@@ -22,10 +22,11 @@ def test_screens():
                                  cwd=ROOT, env=env, capture_output=True, encoding="utf8", timeout=30)
             assert run.returncode == 0, run.stdout + run.stderr
 
-    with ThreadPoolExecutor(max_workers=1) as worker:
-        private = worker.submit(exercise)
+    with ThreadPoolExecutor(max_workers=2) as worker:
+        private, viewing = worker.submit(exercise), worker.submit(exercise, "view")   # view: a game that only reads
         exercise("rolls")
         private.result()
+        viewing.result()
 
 
 def _params(template):

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from engine import launch
 from engine.storage import campaigns
@@ -138,3 +139,62 @@ def refusal(db, audience: str, about: About, presser, *, channel=ANYWHERE) -> st
 
 def may(db, audience: str, about: About, presser, *, channel=ANYWHERE) -> bool:
     return refusal(db, audience, about, presser, channel=channel) is None
+
+
+# What a viewer may do with a sheet: its owner edits it; a GM of the campaign it was opened for views it, read-only.
+EDIT, VIEW = "edit", "view"
+
+
+class Access(NamedTuple):
+    mode: str                    # EDIT or VIEW
+    campaign: int | None = None  # for VIEW, the campaign whose GM the viewer is
+
+
+def sheet_access(db, user, character, campaign=None) -> Access | None:
+    """The viewer policy for a sheet, to read again at every press: EDIT for its owner; VIEW for a GM of ``campaign``
+    (the one the screen was opened for) while that campaign is active and the character actively plays in it; None
+    for anyone else, for a GM with no campaign named, or for a sheet that is gone. Never another campaign than the
+    one named: a copy opened for one campaign does not follow the character into the next."""
+    with _conn(db) as tx:
+        row = tx.execute("SELECT owner FROM characters WHERE character_id=?", (character,)).fetchone()
+        if row is None:
+            return None
+        if may(tx, OWNER, About(owner=row[0]), user):
+            return Access(EDIT)
+        if campaign is None:
+            return None
+        playing = tx.execute("SELECT 1 FROM campaign_cast c JOIN campaign_records r USING(campaign_id) "
+                             "WHERE c.campaign_id=? AND c.character_id=? AND c.status='active' "
+                             "AND r.status='active'", (int(campaign), character)).fetchone()
+        if playing and may(tx, GM, About(campaign=campaign), user):
+            return Access(VIEW, int(campaign))
+        return None
+
+
+def sheet_lost(db, user, character, campaign, *, held=False) -> tuple[str, dict] | None:
+    """Why a GM who had a sheet's page for ``campaign`` may no longer see it: ("ended", {"campaign": its name}),
+    ("no_longer_gm", {}) or ("not_playing", {}), told only to someone who held a GM role there while the character
+    played there. None for anyone else (an address they have no claim on), so that nothing tells a sheet from a
+    number that names none."""
+    if campaign is None:
+        return None
+    with _conn(db) as tx:
+        person = campaigns.person(tx, campaign, user)
+        cast = tx.execute("SELECT status FROM campaign_cast WHERE campaign_id=? AND character_id=?",
+                          (int(campaign), character)).fetchone()
+        if cast is None:
+            return None
+        # A live page knows its opener. Two unrelated membership rows on a restart prove no overlap.
+        if not held:
+            game = launch.current()
+            if not game.held_sheet or not game.resolve_target("held_sheet", game.held_sheet)(
+                    tx, user, character, campaign):
+                return None
+        record = campaigns.record(tx, campaign)
+        if record[2] != "active":
+            return "ended", {"campaign": record[1]}
+        if person is None or person[2] not in gm_roles() or person[3] != "active":
+            return "no_longer_gm", {}
+        if cast[0] != "active":
+            return "not_playing", {}
+    return None

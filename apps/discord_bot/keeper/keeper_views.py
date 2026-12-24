@@ -14,8 +14,7 @@ import discord
 
 from engine.storage.requests import typed
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
-from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
-from engine.discord import announcer, replies
+from engine.discord import announcer, replies, sheet_open
 from engine.discord.controls import bare
 from apps.discord_bot.keeper.console_panels import with_waiting, campaigns, show, panel_text
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView, ConfirmView, btn
@@ -44,7 +43,7 @@ from cocbot.ui.quick_adjust_text import armour_note
 
 
 def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int = 0) -> Tuple[discord.Embed, "DetailView"]:
-    from apps.discord_bot.sheet.sheet_embed import creation_notes_field
+    from apps.discord_bot.sheet.sheet_view import creation_notes_field
     with campaigns(ctx) as svc:
         entry = svc.entry(ctx.owner_id, campaign_id, investigator_id)
         recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5, recent=True)
@@ -157,16 +156,11 @@ class DetailView(OwnedView):
     async def _sheet(self, interaction: discord.Interaction) -> None:
         try:
             with campaigns(self.ctx) as svc:
-                embed = keeper_sheet_embed(svc.conn, interaction.user.id, self.campaign_id, self.investigator_id,
-                                           self.ctx.lang)
+                svc.entry(interaction.user.id, self.campaign_id, self.investigator_id)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
-        from apps.discord_bot.sheet.sheet_pages import SheetPagesView, keeper_loader
-        view = SheetPagesView(interaction.user.id, self.ctx.lang, keeper_loader(
-            self.ctx.db_path, interaction.user.id, self.campaign_id, self.investigator_id, self.ctx.lang))
-        await interaction.response.send_message(panel_text(self.ctx, "ks_sheet_private"), embed=embed, view=view,
-                                                ephemeral=True)
+        await sheet_open.open_page(interaction, self.investigator_id, campaign=self.campaign_id)   # read-only
 
     async def _change(self, interaction: discord.Interaction) -> None:
         try:

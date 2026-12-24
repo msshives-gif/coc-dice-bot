@@ -52,6 +52,12 @@ game = Game(
     pick_list="__main__:shelf", pick_card="__main__:label",
 )
 rolling = sys.argv[2:] == ["rolls"]
+# A game that only shows its sheets: the page and nothing that writes, chosen like any game before anything loads.
+WRITERS = ("start_sheet", "copy_sheet", "forget_sheet", "make_change", "finish_sheet", "creation_state", "sheet_forms",
+           "value_list", "name_of", "tell", "pick_list", "pick_card", "sheet_storage", "read_result")
+viewing = sys.argv[2:] == ["view"]
+if viewing:
+    game = replace(game, operations=("sheet_view",), **dict.fromkeys(WRITERS, None))
 if rolling:
     names = ("read_values", "resolve_subject", "suggest_subjects", "check_options",
              "start_test", "read_result", "show_result", "offers_for", "answer")
@@ -68,7 +74,8 @@ from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.storage.requests import prune
 from engine.storage.migrate import migrate
-from engine.table import contracts as c, prompts
+from engine.table import audience, contracts as c, prompts
+from engine.storage import campaigns
 from engine.table.confirmation import Button
 from engine.table.journal import Line
 from engine.table.records import Action, Expect, Made, Need, Outcome, Result, Rules
@@ -104,7 +111,7 @@ def storage():
 
 
 def forms():
-    return (c.Form("pleat", "draft", (c.FormField("fringe", "Leave bare"), c.FormField("trim", "No trim"))),
+    return (c.Form("pleat", faults.get("pleat", "draft"), (c.FormField("fringe", "Leave bare"), c.FormField("trim", "No trim"))),
             c.Form("tuck", "section", (c.FormField("colour", "Undyed"),)))
 
 
@@ -289,12 +296,12 @@ def page(tx, character, key, viewer, place):
                               pick_label="From the shelf", full="The box is full." if faults.get("full") else "",
                               **(dict(buttons=(("tack", "Tack"),), greyed=("tack",)) if faults.get("flat") else {})),)
     return c.Page(f"Hem {row}", (("Fringe", fringe),), (trim, "Sewn" if sewn else "Loose"),
-                  key or "edge", pages, sections)
+                  key or "edge", pages, sections, tone=faults.get("tone", ""))
 
 
 def restore(tx, key, hint, viewer, place):
     restored.append((key, viewer.character, hint))
-    return c.Screen(key, {"index": int(hint)})
+    return c.Screen(faults.get("redirect", key), {"index": int(hint)})
 
 
 def weave(call):
@@ -489,9 +496,12 @@ async def boundaries(bot, view, listing, form):
         it = interaction(bot, user=753)
         if show is sheets.edit:
             await show(it, 1, "pleat")
-        else:
+            assert "available" in answer(it)[0]
+        else:       # someone else's sheet, and a number that names none: the same answer, nothing told apart
             await show(it, 1)
-        assert "available" in answer(it)[0]
+            other = interaction(bot, user=753)
+            await show(other, 999)
+            assert answer(it) == answer(other) == ("This is no longer available.", None), (answer(it), answer(other))
     for wrong, word in ((dict(user=753), "Only the person who opened this can use it."), (dict(channel=827), "channel")):
         live = interaction(bot, **wrong)
         assert not await view.interaction_check(live)
@@ -936,8 +946,7 @@ async def check():
     logging.getLogger("engine").addHandler(log)
     # A screen switched on without the screens its controls open would offer controls a restart cannot route.
     screens = ("sheet_list", "sheet_view", "sheet_edit", "confirm")
-    for alone, missing in ((("sheet_view",), "sheet_list"), (screens[:3], "confirm"),
-                           (("confirm",), "sheet_view or roll_post"), (screens, "pick_screens")):
+    for alone, missing in ((screens[:3], "confirm"), (("confirm",), "sheet_view or roll_post")):
         with raises(SystemExit, f"needs screen {missing} in operations"):
             replace(game, operations=alone).resolve_startup()
     bot = await boot()
@@ -966,6 +975,8 @@ async def check():
     _, listing = await command(bot, "folds")
     _, view = await press(bot, listing, "#1 Batiste")
     _, second = await press(bot, view, "Next")
+    # the full game's page; the game that only shows its sheets draws Previous and Tucks alone (view_check)
+    assert [b.label for b in second.children] == ["Previous", "Tucks", "Edit", "Finish", "Delete", "Your sheets"]
     _, editor = await press(bot, view, "Edit")
     form = await press(bot, editor, "Pleat")
     await boundaries(bot, view, listing, form)
@@ -1108,6 +1119,9 @@ async def check():
     await sections(bot, 2)
     await reels(bot, 2)
     await greyed(bot, 2)
+    await carded(bot, 2)
+    await declared(bot, 2)
+    await read_only(bot, 2)
     await delivery_errors(bot, log)
     await decision_orders(bot, log)
     await bot.close()
@@ -1272,6 +1286,157 @@ async def greyed(bot, number):
     await restart.close()
 
 
+async def pressed_after_restart(bot, custom, **kwargs):
+    """A dead press through the router, as Discord delivers it: the interaction, to read what was sent."""
+    it = interaction(bot, **kwargs)
+    it.type, it.data = discord.InteractionType.component, {"custom_id": stamped(custom), "component_type": 2}
+    bot.dispatch("interaction", it)
+    await asyncio.gather(*recovery._TASKS)
+    return it
+
+
+async def carded(bot, number):
+    """A page drawn as a card (it has a tone) that turns by arrows: its card goes with it, live and after a restart,
+    and a text screen replacing it clears it."""
+    faults["tone"] = "ready"
+    try:
+        text, view = sheets._draw(interaction(bot), number)
+        assert text == "" and view.card.title == "Hem 2" and [b.label for b in view.children][0] == "Next", text
+        live = interaction(bot)
+        await button(view, "Next").callback(live)
+        (_, _, sent), = live.response.calls
+        assert sent["embed"].title == "Hem 2" and sent["ephemeral"], sent
+        restart = await boot()
+        it = await pressed_after_restart(restart, bare(button(view, "Next").custom_id))
+        (_, _, sent), = it.response.calls
+        assert sent["embed"].title == "Hem 2" and sent["ephemeral"], sent
+        await restart.close()
+        # a text screen in place of the card clears it
+        faults.pop("tone")
+        replaced = interaction(bot)
+        replaced.type = discord.InteractionType.component
+        replaced.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True), embeds=[sent["embed"]])
+        await sheets.show(replaced, number)
+        (kind, _, sent), = replaced.response.calls
+        assert kind == "edit_message" and sent["embed"] is None, (kind, sent)
+    finally:
+        faults.pop("tone", None)
+
+
+def selected(candidate):
+    """Select another declaration, for the engine and the router alike."""
+    from engine import launch
+    return patch.object(launch, "_game", candidate), patch.object(recovery, "GAME", candidate)
+
+
+async def declared(bot, number):
+    """Controls of screens the game does not use are not drawn, and a redraw does not reach them either. A game that
+    reads lists (pick_list) without the screen that draws the picker does not start."""
+    with raises(SystemExit, "needs screen pick_screens( or picker)? in operations: pick_list is set"):
+        replace(game, operations=("sheet_list", "sheet_view", "sheet_edit", "confirm")).resolve_startup()
+    # the picker without the editor: its Type it, the section's form, is not offered
+    picking = replace(game, operations=("sheet_view", "confirm", "pick_screens"), creation_state=None)
+    picking.resolve_startup()
+    first, second = selected(picking)
+    with first, second:
+        _, view = picker._draw(interaction(bot), number, spot=picker.Spot(sheets.Place("seam", "tucks")))
+        assert "Type it" not in [getattr(b, "label", None) for b in view.children], view.children
+        # a deletion's redraw without the list: the receipt alone, never "Your sheets"
+        assert sheets.redraw(interaction(bot), SimpleNamespace(redraw=(), made=None), removed=True) == ("", None)
+        assert sheets.redraw(interaction(bot), SimpleNamespace(redraw=("edit:2",), made=None)) == ("", None)
+    with selected(game)[0]:
+        _, view = picker._draw(interaction(bot), number, spot=picker.Spot(sheets.Place("seam", "tucks")))
+        assert "Type it" in [getattr(b, "label", None) for b in view.children]
+
+
+GM = 971
+
+
+async def read_only(bot, number):
+    """A GM of the campaign a sheet plays in reads it, for that campaign only, and changes nothing: no writer is
+    drawn, a writer reached anyway refuses privately, live and after a restart, and the sheet is as it was."""
+    with get_conn(DB) as tx:
+        tx.executescript(f"""INSERT INTO campaign_records(name, created_by) VALUES ('Masks', '{GM}'), ('London', '{GM+1}');
+            INSERT INTO campaign_people(campaign_id, user_id, role, status) VALUES (1, '{GM}', 'gm', 'active'),
+                (2, '{GM+1}', 'gm', 'active'), (2, '{GM}', 'hand', 'active');
+            INSERT INTO campaign_cast(campaign_id, character_id, user_id) VALUES (1, {number}, '{USER}');""")
+    assert audience.sheet_access(DB, GM, number, 1) == (audience.VIEW, 1)
+    assert audience.sheet_access(DB, GM, number) is None                 # no campaign named
+    assert audience.sheet_access(DB, GM + 1, number, 1) is None          # a GM of another campaign
+    assert audience.sheet_access(DB, GM + 1, number, 2) is None          # ... which the sheet does not play in
+    tuck = query(f"SELECT id FROM tucks WHERE owner={number} ORDER BY id")[0][0]
+    snapshot = saved(), query("SELECT * FROM tucks")
+    note = "Only you see this sheet; it cannot be changed from here."
+    faults["pleat"] = "always"          # a form open to the owner now: the owner's page has Edit, the GM's never
+    assert "Edit" in [b.label for b in sheets._draw(interaction(bot), number, "page", 1)[1].children]
+    text, page = sheets._draw(interaction(bot, user=GM), number, "page", 1, campaign=1)
+    assert text.startswith(note) and [b.label for b in page.children] == ["Previous", "Tucks"], text
+    text, rows = sheets._draw(interaction(bot, user=GM), number, "rows", place=sheets.Place("seam", "tucks", row=tuck),
+                              campaign=1)
+    assert text.startswith(note) and [getattr(b, "label", None) for b in rows.children] == [None, "View sheet"]
+    for key in ("edit", "form"):
+        assert sheets._draw(interaction(bot, user=GM), number, key, campaign=1)[1] is None
+    assert sheets._draw(interaction(bot, user=GM), number, "page", 1, campaign=1, public=True)[1] is None
+    for write in (lambda it: sheets.edit(it, number, "tuck", place=sheets.Place("seam", "tucks")),
+                  lambda it: sheets.change(it, c.Change("press", number, (), "", {"section": "tucks", "row": tuck})),
+                  lambda it: sheets.finish(it, number), lambda it: sheets.delete(it, number)):
+        it = interaction(bot, user=GM)
+        await write(it)
+        (method, _, options), = it.response.calls
+        assert method == "send_message" and options["ephemeral"], (method, options)
+    restart = await boot()
+    it = await pressed_after_restart(restart, bare(button(page, "Previous").custom_id), user=GM)
+    (_, args, options), = it.response.calls
+    assert args[0].startswith(note) and [b.label for b in options["view"].children] == ["Previous", "Tucks"], args
+    owner = interaction(bot)
+    await sheets.edit(owner, number, "pleat")
+    assert await stale(restart, answer(owner).custom_id, modal=True, user=GM) == (
+        "⚠️ Only the person who opened this can use it.", None)
+    # A restored page redirected to the editor must still refuse a read-only viewer.
+    faults["redirect"] = "edit"
+    text, view = await stale(restart, bare(button(page, "Previous").custom_id), user=GM)
+    assert (text, view) == ("This is no longer available.", None), (text, view)
+    faults.pop("redirect")
+    assert (saved(), query("SELECT * FROM tucks")) == snapshot
+    # This game has no participation history. Only the live callback knows who held the page.
+    with get_conn(DB) as tx, tx:
+        campaigns.set_person(tx, 1, GM, "gm", "removed")
+    it = interaction(bot, user=GM)
+    await button(page, "Previous").callback(it)
+    assert "no longer one" in it.response.calls[0][1][0], it.response.calls
+    assert await stale(restart, bare(button(page, "Previous").custom_id), user=GM) == (
+        "This is no longer available.", None)
+    await restart.close()
+    faults.pop("pleat")
+    assert (saved(), query("SELECT * FROM tucks")) == snapshot
+
+
+async def view_check():
+    """A game that only shows its sheets: it starts with no writer, and its page and sections draw only what it
+    declares, so a restart answers every control drawn, through the router of that same declaration."""
+    assert game.operations == ("sheet_view",) and launch_game() is game
+    bot = await boot()
+    with get_conn(DB) as tx, tx:
+        tx.execute("INSERT INTO characters(character_id, owner, name, variant) VALUES (1, ?, 'Batiste', 'tucked')",
+                   (str(USER),))
+        tx.execute("INSERT INTO hems(owner, fringe, trim, sewn) VALUES (1, 'baste', 'tuft', 0)")
+    _, page = sheets._draw(interaction(bot), 1, "page", 1)
+    _, rows = sheets._draw(interaction(bot), 1, "rows", place=sheets.Place("seam", "tucks"))
+    assert [b.label for b in page.children] == ["Previous", "Tucks"], page.children
+    assert [b.label for b in rows.children] == ["View sheet"], rows.children
+    restart = await boot()          # an arrow's ID names the page it was on, which comes back as it is
+    it = await pressed_after_restart(restart, bare(button(page, "Previous").custom_id))
+    (_, args, options), = it.response.calls
+    assert "seam" in args[0] and [b.label for b in options["view"].children] == ["Previous", "Tucks"], args
+    await restart.close()
+    await bot.close()
+
+
+def launch_game():
+    from engine import launch
+    return launch.current()
+
+
 def limits():
     it = interaction(None)
     # The longest picker ID gives up the entry, then the page and category, and keeps the section and its search.
@@ -1311,6 +1476,7 @@ with get_conn(DB) as db:
     migrate(db)
     db.execute("DROP TABLE sheet_outbox")
 
-limits()
+if not viewing:
+    limits()
 with fixed_database_path(DB):
-    asyncio.run(roll_screen_game.check() if rolling else check())
+    asyncio.run(roll_screen_game.check() if rolling else view_check() if viewing else check())

@@ -4,10 +4,16 @@ Mocked interactions against a real temporary database (skipped without discord.p
 """
 import asyncio
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import discord
 
 from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, set_input
-from engine.discord.controls import bare
+from engine import launch
+from engine.discord.controls import bare, stamped
+from engine.table import contracts
 
 if HAVE_DISCORD:
     from engine.discord.bot import GameBot, register_commands
@@ -25,6 +31,15 @@ def it(user_id, channel_id=TABLE, guild_id=GUILD, name="User"):
 
 def user(uid):
     return SimpleNamespace(id=uid, mention=f"<@{uid}>")
+
+
+def different_order(tx, character, key, viewer, place):
+    pages = ("sheet", "extra", "backstory") if place == "channel" else ("sheet", "backstory")
+    return contracts.Page(key or "sheet", (), (), "", pages, tone="ready")
+
+
+def redirect_to_list(tx, key, hint, viewer, place):
+    return contracts.Screen("list", {})
 
 
 def _ada(conn):
@@ -68,6 +83,7 @@ class KeeperDiscordTests(unittest.TestCase):
 
     def call(self, cog, name, interaction, *args, **kwargs):
         cmd = cog.app_command.get_command(name)
+        interaction.client = getattr(interaction, "client", self.bot)     # as Discord gives it
         self.arun(cmd.callback(cog, interaction, *args, **kwargs))
         return interaction.response.calls[0]
 
@@ -465,6 +481,388 @@ class KeeperDiscordTests(unittest.TestCase):
             CampaignService(conn).add_condition(KEEPER, cid, self.ada_id, "Gloat")
         sheet = self.call(self.keeper_cog, "sheet", it(KEEPER), "Ada")[2]["embed"]
         self.assertIn("Conditions: Gloat", sheet.description)
+
+    # The two shapes of a sheet page posted before the sheet moved onto the shared sheet (docs/code/stored-names.md).
+    OLD_VIEW = "screen:view:{channel}:{iid}:sheet:" + "cd" * 16
+    OLD_KEEPER = "screen:keeper_sheet:0:{iid}:{cid}:" + "ab" * 16
+
+    def message(self, private, *buttons):
+        """A message as Discord delivers it with a press: private or not, and its own buttons (custom ID, label)."""
+        return SimpleNamespace(flags=SimpleNamespace(ephemeral=private), embeds=[], components=[SimpleNamespace(
+            children=[SimpleNamespace(custom_id=stamped(custom), label=label) for custom, label in buttons])])
+
+    def buttons(self, view):
+        from engine.discord.controls import bare
+        return [(bare(b.custom_id), b.label) for b in view.children]
+
+    def press_tab(self, uid, view, label, *, channel=TABLE, private=True, message=None):
+        """A press on a sheet page's tab, as Discord delivers it; returns the interaction."""
+        press = it(uid, channel)
+        press.client = self.bot
+        press.message = message or SimpleNamespace(flags=SimpleNamespace(ephemeral=private), embeds=[])
+        tab, = [b for b in view.children if b.label == label]
+        press.data = {"component_type": 2, "custom_id": bare(tab.custom_id)}
+        if self.arun(view.interaction_check(press)):
+            self.arun(tab.callback(press))
+        return press
+
+    def restored(self, uid, custom, message, channel=TABLE):
+        """A press after a restart on a shared sheet ID, as the router hands it on (bare)."""
+        from engine.discord import sheet_open
+        press = it(uid, channel)
+        press.client, press.message = self.bot, message
+        press.type, press.data = discord.InteractionType.component, {"component_type": 2, "custom_id": custom}
+        self.arun(sheet_open.restore(press, custom))
+        return press
+
+    def old(self, uid, custom, message, channel=TABLE):
+        """A press after a restart on an older sheet page's ID, through the old-ID reader."""
+        from apps.discord_bot.recovery import sheet_ids
+        press = it(uid, channel)
+        press.client, press.message = self.bot, message
+        press.data = {"component_type": 2, "custom_id": custom}
+        self.assertTrue(self.arun(sheet_ids.answer(self.bot, press, custom.split(":"))))
+        return press
+
+    def test_keeper_sheet_is_read_only_and_who_sees_it_is_asked_at_every_press(self):
+        cid = self.setup_campaign()
+        self.call(self.keeper_cog, "assistant", it(KEEPER), user(ASSIST), True)
+        _, args, kw = self.call(self.keeper_cog, "sheet", it(ASSIST), "Ada")
+        self.assertEqual(args[0], "Only you see this sheet; it cannot be changed from here.")
+        page = kw["view"]
+        self.assertEqual([(b.label, b.disabled) for b in page.children],
+                         [("Sheet", True), ("Backstory", False), ("Story, gear, weapons", False)])   # the tabs, no writer
+        self.assertTrue(all(custom.endswith(f".{cid}") or f".{cid}:" in custom for custom, _ in self.buttons(page)))
+        self.assertEqual(kw["embed"].fields[0].name, "🧠 Sanity today")                         # the Keeper's page
+        turned = self.press_tab(ASSIST, page, "Backstory")
+        (kind, _, edit), = turned.response.calls
+        self.assertEqual((kind, edit["content"]), ("edit_message", args[0]))
+        self.assertEqual([b.disabled for b in edit["view"].children], [False, True, False])
+        # someone else's private page; then the assistant, no longer one, on the live page and after a restart
+        self.assertEqual(self.press_tab(ALICE, page, "Backstory").response.calls[0][1][0],
+                         "⚠️ Only the person who opened this can use it.")
+        self.call(self.keeper_cog, "assistant", it(KEEPER), user(ASSIST), False)
+        told = ("⚠️ You opened this as a Keeper or assistant of this campaign, and you are no longer one, so you can't "
+                "use it.")
+        self.assertEqual(self.press_tab(ASSIST, page, "Backstory").response.calls[0][1][0], told)
+        story = next(custom for custom, label in self.buttons(page) if label == "Story, gear, weapons")
+        self.assertEqual(self.restored(ASSIST, story, self.message(True)).response.calls[0][1][0], told)
+
+    def test_sheet_access_is_for_the_campaign_a_page_was_opened_for(self):
+        from cocbot.campaigns.lifecycle import end
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        from engine.storage import campaigns
+        from engine.table.audience import EDIT, VIEW, sheet_access, sheet_lost
+        cid = self.setup_campaign()
+        self.call(self.keeper_cog, "assistant", it(KEEPER), user(ASSIST), True)
+        with self.conn() as conn:
+            svc = CampaignService(conn)
+            london = svc.create(BOB, "London", channel_id=LOUNGE, guild_id=GUILD).id
+            svc.set_assistant(BOB, london, ASSIST, True)       # a role elsewhere, kept when Masks's ends
+            with conn:
+                campaigns.set_person(conn, cid, EVE, "player", "active")
+        ada = self.ada_id
+
+        def access(who, campaign=cid):
+            return sheet_access(self.db, who, ada, campaign)
+
+        self.assertEqual([access(ALICE), access(ALICE, None)], [(EDIT, None)] * 2)       # the owner, anywhere
+        self.assertEqual([access(KEEPER), access(ASSIST)], [(VIEW, cid)] * 2)
+        self.assertEqual([access(KEEPER, None), access(BOB), access(BOB, london), access(EVE), access(888)],
+                         [None] * 5)    # no campaign named; another campaign's GM, here or there; a player; anyone
+        self.assertIsNone(sheet_lost(self.db, BOB, ada, cid))                 # never this page's: nothing to tell
+        self.call(self.keeper_cog, "assistant", it(KEEPER), user(ASSIST), False)
+        self.assertEqual((access(ASSIST), sheet_lost(self.db, ASSIST, ada, cid)), (None, ("no_longer_gm", {})))
+        with self.conn() as conn:                                         # the hero leaves for London
+            svc = CampaignService(conn)
+            svc.leave(ALICE, cid)
+            svc.invite(BOB, london, ALICE)
+            svc.join(ALICE, london, ada)
+        self.assertEqual((access(KEEPER), sheet_lost(self.db, KEEPER, ada, cid)), (None, ("not_playing", {})))
+        self.assertEqual([access(BOB, london), access(KEEPER, london)], [(VIEW, london), None])
+        with self.conn() as conn:
+            end(conn, KEEPER, cid)
+        self.assertEqual((access(KEEPER), sheet_lost(self.db, KEEPER, ada, cid)),
+                         (None, ("ended", {"campaign": "Masks"})))
+        self.assertEqual(access(ALICE), (EDIT, None))
+        with self.conn() as conn:
+            CampaignService(conn).leave(ALICE, london)
+            svc = InvestigatorService(conn)
+            svc.archive(ALICE, ada)
+            svc.delete(ALICE, ada)
+        self.assertEqual([access(ALICE), access(KEEPER), sheet_lost(self.db, KEEPER, ada, cid)], [None] * 3)
+
+    def test_a_public_post_turns_only_for_its_owner_and_by_its_own_buttons(self):
+        cid = self.setup_campaign()
+        _, _, kw = self.call(self.characters, "view", it(ALICE), None, True)
+        post, card = kw["view"], kw["embed"]
+        on_post = self.message(False, *self.buttons(post))
+        # the owner's own button: the post turns, and the view pressed stops (its time can no longer strip the post)
+        turned = self.press_tab(ALICE, post, "Backstory", message=on_post)
+        (kind, _, edit), = turned.response.calls
+        self.assertEqual((kind, edit["embed"].title), ("edit_message", "Ada — Backstory"))
+        self.assertTrue(post.is_finished())
+        self.assertFalse(edit["view"].is_finished())
+        backstory = next(custom for custom, label in self.buttons(post) if label == "Backstory")
+        self.assertEqual(self.restored(ALICE, backstory, on_post).response.calls[0][0], "edit_message")
+        # anything else gets its answer privately, and the post is never edited
+        sent = []
+        for who, custom in ((KEEPER, f"screen:jtab:{TABLE}:{self.ada_id}:{KEEPER}.0.{cid}:abcd"),   # a Keeper's
+                            (ALICE, f"screen:jtab:{TABLE}:{self.ada_id}:{ALICE}.1:abcd")):           # not on the post
+            (kind, args, options), = self.restored(who, custom, on_post).response.calls
+            sent.append((kind, options.get("ephemeral"), options["embed"].title, args[0] if args else ""))
+        self.assertEqual(sent, [("send_message", True, "Ada", "Only you see this sheet; it cannot be changed from here."),
+                                ("send_message", True, "Ada — Backstory", "")])
+        old = self.old(KEEPER, self.OLD_KEEPER.format(iid=self.ada_id, cid=cid), on_post)
+        self.assertEqual(old.response.calls, [("send_message", ("This is no longer available.",), {"ephemeral": True})])
+
+    def test_overlapping_public_turns_leave_only_the_last_view(self):
+        from engine.discord.post_views import hold
+        view = self.call(self.characters, "view", it(ALICE), None, True)[2]["view"]
+        msg = self.message(False, *self.buttons(view))
+        msg.id, msg.edit = 568, AsyncMock()
+        store = self.bot._connection
+
+        async def turns():
+            hold(view, msg)
+            store.store_view(view, msg.id)
+            pending = asyncio.Event()
+            first_done = asyncio.Event()
+
+            async def turn(page, tab, n):
+                press = it(ALICE)
+                press.id, press.client, press.message = 49001 + n, self.bot, msg
+                press.data = {"component_type": 2, "custom_id": bare(page.children[tab].custom_id)}
+                send = press.response.edit_message
+
+                async def edit(**kw):
+                    store.prevent_view_updates_for(msg.id)
+                    if n == 0:
+                        await pending.wait()
+                    if n == 1:
+                        pending.set()
+                        await first_done.wait()
+                    if n == 3:
+                        raise discord.HTTPException(SimpleNamespace(status=403, reason="Forbidden"), "refused")
+                    sent = await send(**kw)
+                    store.store_view(kw["view"], msg.id)
+                    return sent
+
+                press.response.edit_message = edit
+                self.assertTrue(await page.interaction_check(press))
+                await page.children[tab].callback(press)
+                first_done.set()
+                return press.response.calls[0]
+
+            a, b = await asyncio.gather(turn(view, 1, 0), turn(view, 2, 1))
+            first, second = a[2]["view"], b[2]["view"]
+            msg.components = self.message(False, *self.buttons(second)).components
+            latest = (await turn(second, 0, 2))[2]["view"]
+            msg.components = self.message(False, *self.buttons(latest)).components
+            await first.on_timeout()
+            msg.edit.assert_not_awaited()
+            self.assertTrue(first.is_finished() and second.is_finished())
+            self.assertEqual((await turn(first, 2, 4))[0], "send_message")
+            self.assertEqual((await turn(latest, 1, 3))[0], "send_message")
+            self.assertFalse(latest.is_finished())
+            self.assertEqual({item.view for item in store._view_store._views[msg.id].values()}, {latest})
+            final = await turn(latest, 1, 5)
+            self.assertEqual((final[0], final[2]["embed"].title), ("edit_message", "Ada — Backstory"))
+
+        try:
+            self.arun(turns())
+        finally:
+            for item in list(store._view_store._views.get(msg.id, {}).values()):
+                item.view.stop()
+
+    def test_a_former_assistant_cannot_identify_a_later_arrival(self):
+        from cocbot.campaigns.lifecycle import end
+        from cocbot.campaigns.service import CampaignService
+        with self.conn() as conn:
+            svc = CampaignService(conn)
+            cid = svc.create(KEEPER, "Masks", channel_id=TABLE, guild_id=GUILD).id
+            for visit in range(2):
+                for enabled in (True, False):
+                    svc.set_assistant(KEEPER, cid, ASSIST, enabled)
+                svc.invite(KEEPER, cid, ALICE)
+                svc.join(ALICE, cid, self.ada_id)
+                if not visit:
+                    svc.leave(ALICE, cid)
+        for ended in (False, True):
+            if ended:
+                with self.conn() as conn:
+                    end(conn, KEEPER, cid)
+            for number in (self.ada_id, 999):
+                for custom in (self.OLD_KEEPER.format(iid=number, cid=cid),
+                               *(f"screen:j{kind}:{TABLE}:{number}:{ASSIST}.1.{cid}:abcd" for kind in ("page", "tab")),
+                               self.OLD_VIEW.format(channel=TABLE, iid=number)):
+                    restore = self.restored if custom.startswith("screen:j") else self.old
+                    result = restore(ASSIST, custom, self.message(True, (custom, "Backstory")))
+                    self.assertEqual(result.response.calls, [
+                        ("send_message", ("This is no longer available.",), {"ephemeral": True})])
+
+    def test_a_turn_requires_the_stamp_on_the_post(self):
+        from engine.discord import controls
+        from engine.storage.generation import raise_generation
+        page = self.call(self.characters, "view", it(ALICE), None, True)[2]["view"]
+        tab = self.buttons(page)[1][0]
+        old = self.OLD_VIEW.format(channel=TABLE, iid=self.ada_id)
+        messages = [self.message(False, (key, "Backstory")) for key in (tab, old)]
+        with self.conn() as conn, conn:
+            generation = raise_generation(conn)
+        with patch.object(controls, "active", generation):
+            for restore, key, msg in zip((self.restored, self.old), (tab, old), messages):
+                kind, _, fields = restore(ALICE, key, msg).response.calls[0]
+                self.assertEqual((kind, fields.get("ephemeral")), ("send_message", True))
+
+    def test_a_keeper_address_cannot_open_an_owner_view_or_hint(self):
+        cid = self.setup_campaign()
+        for custom in (self.OLD_KEEPER.format(iid=self.ada_id, cid=cid),
+                       f"screen:jtab:{TABLE}:{self.ada_id}:{ALICE}.1.{cid+1}:abcd"):
+            restore = self.old if "keeper_sheet" in custom else self.restored
+            for label in ("Backstory", "cut"):
+                result = restore(ALICE, custom, self.message(True, (custom, label)))
+                self.assertEqual(result.response.calls, [
+                    ("send_message", ("This is no longer available.",), {"ephemeral": True})])
+
+    def test_a_sheet_edit_replaces_the_card_on_the_first_part(self):
+        from engine.discord import replies, sheets
+        card = discord.Embed(title="Before")
+
+        def component():
+            press = it(ALICE)
+            press.client, press.type, press.message = self.bot, discord.InteractionType.component, self.message(True)
+            press.message.embeds = [card]
+            return press
+
+        missing = component()
+        self.arun(sheets.show(missing, 999))
+        self.assertIsNone(missing.response.calls[0][2]["embed"])
+        for after in (None, discord.Embed(title="After")):
+            press = component()
+            view = sheets.Controls(press)
+            view.card = after
+            self.arun(replies.edit_private(press, "line " * 500, view))
+            first, last = press.response.calls[0][2], press.followup.calls[-1][1]
+            self.assertIsNone(first["embed"])
+            self.assertIsNone(first["view"])
+            self.assertIs(last["view"], view)
+            self.assertIs(last.get("embed"), after)
+        prompt = component()
+        self.arun(replies.edit_private(prompt, "Question"))
+        self.assertNotIn("embed", prompt.response.calls[0][2])
+
+    def test_named_public_pages_use_channel_order_and_restore_only_pages(self):
+        from engine.discord import sheet_open
+        old = self.OLD_VIEW.format(channel=TABLE, iid=self.ada_id)
+        game = replace(launch.current(), sheet_view=f"{__name__}:different_order")
+        with patch.object(launch, "_game", game):
+            owner = it(ALICE)
+            owner.client = self.bot
+            self.arun(sheet_open.open_page(owner, self.ada_id, page="backstory", public=True))
+            self.assertEqual(owner.response.calls[0][2]["embed"].title, "backstory")
+            msg = self.message(False, (old, "Backstory"))
+            self.assertEqual(self.old(ALICE, old, msg).response.calls[0][2]["embed"].title, "backstory")
+            fallback = it(ALICE)
+            fallback.client, fallback.message, fallback.data = self.bot, msg, {"custom_id": old}
+            fallback.response.edit_message = AsyncMock(side_effect=discord.HTTPException(
+                SimpleNamespace(status=403, reason="Forbidden"), "refused"))
+            self.arun(sheet_open.reopen(fallback, self.ada_id, "backstory"))
+            _, _, sent = fallback.response.calls[0]
+            self.assertEqual((sent["ephemeral"], sent["embed"].title), (True, "backstory"))
+        with patch.object(launch, "_game", replace(game, restore_screen=f"{__name__}:redirect_to_list")):
+            self.assertEqual(self.old(ALICE, old, msg).response.calls[0][0], "send_message")
+            self.assertEqual(self.old(ALICE, old, self.message(True, (old, "Backstory"))).response.calls[0][1],
+                             ("This is no longer available.",))
+
+    def test_sheet_card_fits_blank_text_and_checks_saved_portraits(self):
+        from cocbot.characters.sheet_edit import SheetRestService
+        from engine.discord import sheet_page
+        from engine.discord.limits import preflight
+        from engine.table.contracts import Page
+        card = sheet_page.card(Page("T", ((" ", " " * 1100 + "after"),), (), "", ("a",), tone="ready"), [])
+        preflight({"embeds": [card.to_dict()]})
+        self.assertEqual(card.fields[0].value, "—")
+        good = "HTTPS://example.org/a.jpg"
+        for url in (good, "https://a.example:bad/a.jpg", "https://bad..example/a.jpg", "https://[broken"):
+            with self.conn() as conn:
+                SheetRestService(conn).set_look(ALICE, self.ada_id, url, "")
+            embed = self.call(self.characters, "view", it(ALICE), None, True)[2]["embed"]
+            self.assertEqual(embed.thumbnail.url, good if url == good else None)
+
+    def test_a_deleted_sheet_leaves_its_public_post_as_it_was(self):
+        from cocbot.characters.service import InvestigatorService
+        _, _, kw = self.call(self.characters, "view", it(ALICE), None, True)
+        post = kw["view"]
+        on_post = self.message(False, *self.buttons(post))
+        with self.conn() as conn:
+            svc = InvestigatorService(conn)
+            svc.archive(ALICE, self.ada_id)
+            svc.delete(ALICE, self.ada_id)
+        backstory = next(custom for custom, label in self.buttons(post) if label == "Backstory")
+        gone = [("send_message", ("This is no longer available.",), {"ephemeral": True})]
+        self.assertEqual(self.press_tab(ALICE, post, "Backstory", message=on_post).response.calls, gone)
+        self.assertEqual(self.restored(ALICE, backstory, on_post).response.calls, gone)
+        self.assertFalse(post.is_finished())
+
+    def test_a_keepers_open_copy_stays_in_its_campaign(self):
+        from cocbot.campaigns.service import CampaignService
+        cid = self.setup_campaign()
+        with self.conn() as conn:
+            svc = CampaignService(conn)
+            london = svc.create(BOB, "London", channel_id=LOUNGE, guild_id=GUILD).id
+            svc.set_assistant(BOB, london, KEEPER, True)
+        _, _, kw = self.call(self.keeper_cog, "sheet", it(KEEPER), "Ada")
+        page = kw["view"]
+        with self.conn() as conn:
+            svc = CampaignService(conn)
+            svc.leave(ALICE, cid)
+            svc.invite(BOB, london, ALICE)
+            svc.join(ALICE, london, self.ada_id)
+        left = "⚠️ That investigator is not participating in this campaign."
+        self.assertEqual(self.press_tab(KEEPER, page, "Backstory").response.calls[0][1][0], left)
+        story = next(custom for custom, label in self.buttons(page) if label == "Story, gear, weapons")
+        self.assertEqual(self.restored(KEEPER, story, self.message(True)).response.calls[0][1][0], left)
+        _, args, kw = self.call(self.keeper_cog, "sheet", it(KEEPER, LOUNGE), "Ada", str(london))
+        self.assertTrue(all(f".{london}" in custom for custom, _ in self.buttons(kw["view"])))   # London's own copy
+
+    def test_a_keeper_is_told_the_campaign_ended(self):
+        from cocbot.campaigns.lifecycle import end
+        cid = self.setup_campaign()
+        _, _, kw = self.call(self.keeper_cog, "sheet", it(KEEPER), "Ada")
+        with self.conn() as conn:
+            end(conn, KEEPER, cid)
+        self.assertEqual(self.press_tab(KEEPER, kw["view"], "Backstory").response.calls[0][1][0],
+                         "⚠️ **Masks** has ended: nothing in it can be changed any more (its history stays readable).")
+
+    def test_older_sheet_pages_answer_through_the_shared_sheet(self):
+        cid = self.setup_campaign()
+        view = self.OLD_VIEW.format(channel=TABLE, iid=self.ada_id)
+        keeper = self.OLD_KEEPER.format(iid=self.ada_id, cid=cid)
+        # a tab read by its one label opens in place; a label cut, unknown or shared says how to reopen
+        (kind, _, edit), = self.old(ALICE, view, self.message(True, (view, "Backstory"))).response.calls
+        self.assertEqual((kind, edit["embed"].title), ("edit_message", "Ada — Backstory"))
+        reopen = f"Reopen the sheet with `/character view investigator:{self.ada_id}`."
+        for buttons in (((view, "Backst"),), ((view, "Backstory"), ("other", "Backstory")), ()):
+            self.assertEqual(self.old(ALICE, view, self.message(True, *buttons)).response.calls[0][1][0], reopen)
+        (kind, _, edit), = self.old(KEEPER, keeper, self.message(True, (keeper, "背景故事"))).response.calls
+        self.assertEqual((kind, edit["content"]), ("edit_message", "Only you see this sheet; it cannot be changed from here."))
+        self.assertEqual(self.old(KEEPER, keeper, self.message(True, (keeper, "Back"))).response.calls[0][1][0],
+                         f"Reopen this participant with `/keeper sheet investigator:{self.ada_id}`.")
+        # someone else, and a number that names no sheet: the same answer; another channel is refused as such
+        gone = self.old(BOB, view, self.message(False, (view, "Backstory"))).response.calls
+        nothing = self.old(BOB, self.OLD_VIEW.format(channel=TABLE, iid=999), self.message(False)).response.calls
+        self.assertEqual(gone, nothing)
+        self.assertEqual(self.old(ALICE, view, self.message(True), LOUNGE).response.calls[0][1][0],
+                         "⚠️ Reopen this screen in its original channel.")
+
+    def test_a_shared_sheet_id_with_no_claim_says_the_same_as_one_naming_nothing(self):
+        self.setup_campaign()
+        answers = [self.restored(BOB, f"screen:jtab:{TABLE}:{number}:{BOB}.1:abcd", self.message(True)).response.calls
+                   for number in (self.ada_id, 999)]
+        self.assertEqual(answers[0], answers[1])
+        self.assertEqual(answers[0], [("send_message", ("This is no longer available.",), {"ephemeral": True})])
 
     def test_sheet_in_campaign_channel_shows_campaign_values(self):
         from apps.discord_bot.posts.panels import Ctx

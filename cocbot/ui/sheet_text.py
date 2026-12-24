@@ -1,7 +1,7 @@
 """Discord-independent text layout for investigator sheets and lists.
 
-Kept free of ``discord`` imports so it can be unit-tested anywhere; the
-embed builders in ``sheet_embed`` only wrap these strings.
+Kept free of ``discord`` imports so it can be unit-tested anywhere; the sheet's pages
+(apps/discord_bot/sheet/sheet_view.py) hand these strings to the shared sheet.
 """
 from __future__ import annotations
 

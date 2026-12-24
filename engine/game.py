@@ -21,6 +21,9 @@ _COMMAND_ONLY = ("start_sheet", "copy_sheet", "suggest_subjects")  # a command c
 # What a press on one screen of the family can reach: the sheet's list, page and editor open one
 # another, as a roll post and its answer form do, so each screen needs its family's set less the commands.
 _SHEET_PRESS = tuple(name for name in _SHEET_SCREENS if name not in _COMMAND_ONLY)
+# A page alone only reads: it draws the controls of the screens and writers the game declares and no others
+# (engine/discord/sheets.py), so a game that only shows its sheets supplies no writer.
+_SHEET_READ = ("sheet_view", "restore_screen")
 _ROLL_PRESS = tuple(name for name in _ROLL_SCREENS if name not in _COMMAND_ONLY)
 OPERATIONS = {
     "run": _RUN,
@@ -44,7 +47,7 @@ OPERATIONS = {
     "sheet_storage": ("sheet_storage",),
     "announced_changes": ("announced_changes",),
     "sheet_list": _SHEET_PRESS,
-    "sheet_view": _SHEET_PRESS,
+    "sheet_view": _SHEET_READ,
     "sheet_edit": _SHEET_PRESS,
     "roll_post": _ROLL_PRESS,
     "roll_form": _ROLL_PRESS,
@@ -62,22 +65,23 @@ for _family, _members in FAMILIES.items():  # a family needs every callback its 
     if {name for screen in _members for name in OPERATIONS[screen]} - set(OPERATIONS[_family]):
         raise RuntimeError(f"{_family} lacks callbacks of its screens")
 # The screens each screen's controls open. A game that switches a screen on switches these on too, or
-# start-up stops, so every control a screen draws is routed after a restart: the page opens the list, the
-# editor and a confirmation; a form's edit can ask for one; the picker returns to its section.
+# start-up stops, so every control a screen draws is routed after a restart: a form's edit can ask for a
+# confirmation; the picker returns to its section. A page draws a control only when the game uses the screen it
+# opens (its list, its editor, a confirmation, the picker), so a page needs none of them.
 LEADS = {
     "sheet_list": ("sheet_view",),
-    "sheet_view": ("sheet_list", "sheet_edit", "confirm"),
+    "sheet_view": (),
     "sheet_edit": ("sheet_view", "confirm"),
     "pick_screens": ("sheet_view", "confirm"),
     "roll_post": ("roll_form", "confirm"),
     "roll_form": ("roll_post", "confirm"),
     "confirm": (),
 }
-# A page whose sections offer a picker (the game supplies pick_list) opens the picker too.
-LEADS_WITH = {"sheet_view": (("pick_list", "pick_screens"),)}
 # A confirmation is answered by the screen that asked for it (engine/discord/confirm.py::asks): these screens
 # ask. A game that switches confirm on needs one of them.
 ASKERS = ("sheet_view", "roll_post")
+# The screens that draw a section's list to pick from (one name now, another when the picker is its own family).
+PICKERS = ("pick_screens", "picker")
 # The runner consults event_scope only when a game supplies it.
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope")
 
@@ -182,6 +186,7 @@ class Game:
     campaign_gm_role: str | None = None  # opt in to links and locked role lookup on scoped actions
     # Stored campaign roles that count as the audience "gm" (engine/table/audience.py); campaign_gm_role alone if empty.
     gm_roles: tuple[str, ...] = ()
+    held_sheet: str | None = None  # (connection, user, character, campaign) -> past GM access shown by game records
     sheet_lines: str | None = None  # (connection, rows, *, late, asked, standalone) -> (text, ids) pairs
     mark_changes: str | None = None  # (path, ids, delivery, late, attack)
     loggers: str | None = None  # module name -> logger name
@@ -248,7 +253,8 @@ class Game:
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),
             ("commands.after_ready", commands.after_ready), ("commands.posted", commands.posted),
             ("commands.has_open_question", commands.has_open_question),
-            ("sheet_lines", self.sheet_lines), ("mark_changes", self.mark_changes), ("loggers", self.loggers),
+            ("held_sheet", self.held_sheet), ("sheet_lines", self.sheet_lines),
+            ("mark_changes", self.mark_changes), ("loggers", self.loggers),
         ):
             if isinstance(value, str) and path in ("schema.functions", "commands.groups", "commands.free",
                                                    "commands.after_ready"):
@@ -303,12 +309,18 @@ class Game:
                     raise SystemExit(f"{self.title} needs field {field_name} for {operation}.")
         screens = self.screens()
         for screen in sorted(screens, key=tuple(SCREENS).index):
-            leads = (*LEADS[screen], *(lead for need, lead in LEADS_WITH.get(screen, ()) if getattr(self, need)))
-            for lead in leads:
+            for lead in LEADS[screen]:
                 if lead not in screens:
                     raise SystemExit(f"{self.title} needs screen {lead} in operations: {screen}'s controls open it.")
         if "confirm" in screens and not screens.intersection(ASKERS):
             raise SystemExit(f"{self.title} needs screen {' or '.join(ASKERS)} in operations: they ask for confirm.")
+        # A section names a list to pick from only for a game that reads lists (pick_list); its button is drawn
+        # only where a screen that draws the picker is on, so a game that reads lists without one would show a
+        # section with its button missing. Either spelling of that screen counts.
+        pickers = [name for name in PICKERS if name in SCREENS]
+        if self.pick_list and not screens.intersection(pickers):
+            raise SystemExit(f"{self.title} needs screen {' or '.join(pickers)} in operations: pick_list is set, "
+                             "so a section can name a list, and only that screen draws it.")
         root = paths.dirname(paths.dirname(__file__))
         for folder, engine in zip(self.schema.folders, shared):
             try:

@@ -108,8 +108,8 @@ def presser_language(db_path: PathLike | None, interaction: discord.Interaction)
 
 
 def refusal(reason: str, lang: str, audience: str | None = None, *, name: str | None = None,
-            private: bool = False) -> str:
-    return refusals.text(reason, lang, audience, name=name, private=private)
+            private: bool = False, **facts) -> str:
+    return refusals.text(reason, lang, audience, name=name, private=private, **facts)
 
 
 def on_private_control(interaction) -> bool:
@@ -120,12 +120,12 @@ def on_private_control(interaction) -> bool:
 
 
 async def refuse(interaction: discord.Interaction, reason: str, db_path: PathLike | None = None, *,
-                 audience: str | None = None, name: str | None = None, hidden: bool = False):
+                 audience: str | None = None, name: str | None = None, hidden: bool = False, **facts):
     """The one answer for a press that goes no further: its own private message (never an edit of the pressed
     screen), marked once, in the presser's language (saved choice, then Discord's). A typed reason of
     engine/text/refusals.py; ``not_yours`` is worded by the ``audience`` the presser is not in, naming who can act
     when ``name`` is given, and saying only who can use such a control when ``hidden``."""
-    words = refusal(reason, presser_language(db_path, interaction), audience, name=name, private=hidden)
+    words = refusal(reason, presser_language(db_path, interaction), audience, name=name, private=hidden, **facts)
     return await private(interaction, f"⚠️ {words}")
 
 
@@ -164,8 +164,11 @@ async def settle(interaction: discord.Interaction, where: object = None, db_path
 
 async def private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
                   track: bool = False, **options):
-    """Answer only the presser. None means delivery failed, so leave any receipt unclaimed."""
+    """Answer only the presser. None means delivery failed, so leave any receipt unclaimed. A screen drawn as a card
+    carries it on its controls (``view.card``), and the card goes with it."""
     first = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+    if getattr(view, "card", None) is not None and "embed" not in options:
+        options["embed"] = view.card
     sent = await send_parts(first, interaction.followup.send, text, view, track=track, ephemeral=True, **options)
     if sent is None and options.get("log_failure", True) is not False:
         log.warning("Interaction %s: a private reply was refused", getattr(interaction, "id", None))
@@ -202,22 +205,31 @@ def on_private_screen(interaction) -> bool:
 
 async def screen(interaction, text: str, view: discord.ui.View | None = None):
     """Show a screen: in place of the private screen that was pressed, or as a new private message. An in-place
-    edit Discord refuses (the screen dismissed or too old) is sent as a new private message, not left to the note."""
+    edit Discord refuses (the screen dismissed or too old) is sent as a new private message, not left to the note.
+    A screen's card goes with it (``private``, ``edit_private``)."""
     if on_private_screen(interaction):
-        return await edit_private(interaction, text, view, fallback=True)
+        clear = view is None and bool(getattr(interaction.message, "embeds", None))
+        return await edit_private(interaction, text, view, fallback=True, clear_embed=clear)
     return await private(interaction, text, view)
 
 
 async def edit_private(interaction: discord.Interaction, text: str, view: discord.ui.View | None = None, *,
                        clear_embed: bool = False, log_failure: bool = True, fallback: bool = False, **fields):
     """Replace a private prompt, clearing its old controls. Send overflow privately. With `fallback`, a replacement
-    Discord refused (the prompt deleted or too old) is sent as a new private message instead. `fields` (a card, or
-    `embed=None`) go with the last part."""
+    Discord refused (the prompt deleted or too old) is sent as a new private message instead. A new card goes with
+    the controls on the last part. Clear an old sheet card on the original edit."""
     edit = interaction.edit_original_response if interaction.response.is_done() else interaction.response.edit_message
     if clear_embed:
-        fields = dict(fields, embed=None)
+        fields.pop("embed", None)
+    elif hasattr(view, "card"):
+        if view.card is not None:
+            fields.setdefault("embed", view.card)
+        clear_embed = bool(getattr(getattr(interaction, "message", None), "embeds", None))
 
     async def replace(part, *, ephemeral, view=None, **more):
+        # The first edit replaces the old card even when the controls and new card go on a followup.
+        if clear_embed and "embeds" not in more:
+            more.setdefault("embed", None)
         return await edit(content=part, view=view, **more)
 
     sent = await send_parts(replace, interaction.followup.send, text, view, track=False, ephemeral=True,
@@ -235,6 +247,8 @@ async def send_parts(first, rest, text: str, view: discord.ui.View | None, *, pa
     # Resolve before sending. JoinedView depends on the announcer, which also uses this sender.
     hold = resolve("engine.discord.post_views:hold")
     parts = [part for part in (parts or split_message(text)) if part.strip()]
+    if not parts and any(options.get(key) for key in ("embed", "embeds")):
+        parts = [""]    # a card with nothing above it
     if not parts:
         return None
     earlier = []

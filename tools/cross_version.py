@@ -85,9 +85,17 @@ def sequences():
         if kind not in ("keeper pick", "confirm reduction", "reduce alone", "already drawn"):
             yield kind, True, False
     yield "push", False, True
+    for kind in SHEET_PAGES:
+        yield kind, False, False
+    yield "keeper sheet", True, True
     yield "damage", False, False
     yield "psychic cost", False, False
     yield "psychic resist", False, False
+
+
+# A sheet page's tab: its old ID (screen:view:, screen:keeper_sheet:) or the shared sheet's (screen:jtab:) after a
+# restart of the other release. It writes nothing; the press must show the page it names, or say why not.
+SHEET_PAGES = ("sheet view", "public sheet", "keeper sheet")
 
 
 class Message(D.Message):
@@ -351,6 +359,10 @@ async def prepare(g, kind):
         return g.mark(await g.press(page, "chars1_button"), "form")
     if kind == "editor":
         return g.mark(await g.press(await g.edit(), "bio_button"), "form")
+    if kind in ("sheet view", "public sheet"):
+        return g.mark(await g.cmd("character view", g.name[P], kind == "public sheet"), BACKSTORY)
+    if kind == "keeper sheet":
+        return g.mark(await g.keep("sheet", g.name[P]), BACKSTORY, K)
     if kind == "announcement":
         async def interrupted(*args, **kwargs):
             pass
@@ -382,7 +394,7 @@ def actor(kind, saved, mid, item):
         if mid == message and cid == item["custom_id"]:
             return who
     label = item.get("label", "")
-    if "Keeper" in label or kind == "party" and saved["messages"][str(mid)]["private"]:
+    if "Keeper" in label or kind == "keeper sheet" or kind == "party" and saved["messages"][str(mid)]["private"]:
         return K
     if kind in ("single", "shots", "shooter luck", "comparison", "defender luck"):
         return E
@@ -420,8 +432,11 @@ class Recovery:
             await D.dispatch_dead(g.bot, i)
 
         result = await g.act(who, "old " + label, invoke, msg=msg, message=mid, custom_id=D.bare_id(cid))
+        # On a sheet page, a tab turned in place with its controls answers too (the sheet sequences check which).
         if not any(m["kind"] in ("send_message", "followup", "send_modal") and
-                   (m.get("content") or m.get("embeds") or m.get("controls")) for m in g.line["messages"]):
+                   (m.get("content") or m.get("embeds") or m.get("controls"))
+                   or self.kind in SHEET_PAGES and m["kind"] == "edit_message" and m.get("controls")
+                   for m in g.line["messages"]):
             self.problems.append(f"{label} on {mid} got no answer")
         return result
 
@@ -612,6 +627,60 @@ async def finish(g, kind, live=None, recovery=None):
             await g.restart()
         else:
             await g.cmd("character view", g.name[P])
+    elif kind in SHEET_PAGES:
+        who = K if kind == "keeper sheet" else P
+        if recovery is None:
+            await g.press(live, BACKSTORY, who)
+            return
+        mid, cid, _ = recovery.saved["targets"][BACKSTORY]
+        g.sheet_post, g.sheet_repost = mid, None
+        before = recovery.saved["messages"][str(mid)]
+        page = await recovery.press(mid, cid, who)          # the first press on the untouched post
+        problems, zh = recovery.problems, g.lang == "zh"
+        if D.bare_id(cid).startswith(OLD_SHEET_IDS):        # the candidate answers the previous release's post
+            turned(g.line, mid, before, 1, zh, problems)
+            await g.press(page, SHEET, who)                  # a control it returned works, on the same post
+            turned(g.line, mid, before, 0, zh, problems)
+        else:                                               # the previous release answers the candidate's post
+            if not any(word in (m.get("content") or "") for m in g.line["messages"] for word in NEWER):
+                problems.append("a newer tab on the previous release was not told it is newer: " + answer(g.line))
+                return
+            page = await (g.keep("sheet", g.name[P]) if who == K else
+                          g.cmd("character view", g.name[P], kind == "public sheet"))
+            if kind == "public sheet":
+                g.sheet_repost = page.get(BACKSTORY)[1].id
+            await g.press(page, BACKSTORY, who)
+
+
+SHEET, BACKSTORY = "children.0", "children.1"   # a sheet page's first two tabs, by position (either language)
+OLD_SHEET_IDS = ("screen:view:", "screen:keeper_sheet:")    # the previous release's sheet pages
+NEWER = ("newer version", "较新版本")     # control_newer, the previous release's answer to a newer ID
+
+
+def turned(line, mid, before, tab, zh, problems):
+    """The step turned the post ``mid`` itself to its tab ``tab`` (0 Sheet, 1 Backstory): its title, that tab
+    greyed and the others not, its privacy and its line above the card as they were."""
+    edits = [m for m in line["messages"] if m["kind"] == "edit_message" and str(m.get("message")) == str(mid)]
+    if not edits:
+        problems.append(f"tab {tab} did not turn post {mid}: {answer(line)}")
+        return
+    page = edits[-1]
+    original = (before.get("embeds") or [{}])[0].get("title")
+    expected = original if tab == 0 else f"{original} — {'背景故事' if zh else 'Backstory'}"
+    cards = page.get("embeds") or []
+    title = cards[0].get("title") if len(cards) == 1 else None
+    greyed = [c.get("disabled", False) for c in page.get("controls", [])]
+    if (not original or title != expected or greyed != [i == tab for i in range(3)]
+            or page.get("private") != before["private"]
+            or (page.get("content") or "") != (before.get("content") or "")):
+        problems.append(f"tab {tab} drew {title!r}, greyed {greyed}, private {page.get('private')} "
+                        f"(was {before['private']}), line {page.get('content')!r}")
+
+
+def shows(line, zh=False):
+    """Whether a step drew the Backstory page."""
+    title = "背景故事" if zh else "Backstory"
+    return any(e.get("title", "").endswith(title) for m in line["messages"] for e in m.get("embeds", []))
 
 
 def effects(state):
@@ -702,6 +771,17 @@ def verify(g, kind, state, failures):
                == [60 if g.standard else 85], "draft characteristics were not saved")
     elif kind == "editor":
         expect(hero["name"] == "Robin" and hero["age"] == 34, "biography was not saved")
+    elif kind in SHEET_PAGES:
+        expect(any(shows(line, g.lang == "zh") for line in g.log), "the Backstory page was never shown")
+        posted = [m for step in g.log for m in step["messages"] if m.get("embeds") and not m.get("private")]
+        if kind == "public sheet":      # the owner's post turned in place (turned() checks which), or reposted
+            expected = g.sheet_repost or g.sheet_post
+            expect(all(m.get("message") == expected and len(m["embeds"]) == 1
+                       and m["kind"] in ("edit_message", "send_message") for m in posted)
+                   and sum(m["kind"] == "send_message" for m in posted) == int(g.sheet_repost is not None),
+                   "unexpected public sheet post or edit")
+        else:
+            expect(not posted, "a private sheet was posted, or a post edited, in the channel")
     elif kind == "announcement":
         expect(sum("73" in (m.get("content") or "") for m in public) == 1 and
                not any(r["delivery"] == "pending" for r in state["sheet_outbox"].values()),

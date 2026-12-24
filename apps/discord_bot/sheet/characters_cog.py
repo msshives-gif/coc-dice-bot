@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from engine.discord import announcer, replies
+from engine.discord import announcer, replies, sheet_open
 from engine.discord.channels import at_channel
 import discord
 from discord import app_commands
@@ -33,8 +33,6 @@ from cocbot.campaigns.checks import roller_investigator
 from cocbot.rolls.improvement import set_tick
 from cocbot.skill_names import skill_name
 from cocbot.occupations import catalogue
-from apps.discord_bot.sheet.sheet_pages import SheetPagesView, player_loader
-from engine.discord.post_views import hold
 from apps.discord_bot.sheet.sheet_pdf_command import player_pdf
 from apps.discord_bot.sheet.sheet_import_command import import_command
 from apps.discord_bot.play.rolls.improvement_views import run_development
@@ -165,15 +163,11 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
                    public: bool = False) -> None:
         try:
             inv = self._resolve(interaction, investigator, include_archived=True)
-            ctx = self.ctx(interaction)
-            load = player_loader(ctx, inv.id, public=public)
-            embed = load("sheet")
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return
-        view = SheetPagesView(interaction.user.id, ctx.lang, load)
-        # Remove the page buttons from a public sheet on timeout.
-        hold(view, await interaction.response.send_message(embed=embed, view=view, ephemeral=not public))
+        # The shared sheet: its tabs answer only the person who asked; a public sheet's go when their time is up.
+        await sheet_open.open_page(interaction, inv.id, public=public)
 
     @announcer.command(name="pdf", description="Get an investigator's sheet as a filled PDF (only you see it)")
     @app_commands.describe(investigator=INVESTIGATOR_DESC + " — defaults to your active one")

@@ -185,7 +185,7 @@ def _list_screen(it, character, spot, section, picks, names, notes, title, lang)
         view.add(render("sheets_previous", lang), partial(move, spot=spot._replace(page=page-1)))
     if page + 1 < count:
         view.add(render("sheets_next", lang), partial(move, spot=spot._replace(page=page+1)))
-    if section.form and section.add:
+    if section.form and section.add and sheets._uses("sheet_edit"):   # "Type it" is the section's form
         view.add(render("browse_type", lang), partial(sheets.edit, character=character, form_key=section.form,
                                                        place=spot.place._replace(row=0)), disabled=bool(section.full))
     view.add(render("action_cancel", lang), partial(sheets.show, character=character, key="rows", place=spot.place))

@@ -598,7 +598,7 @@ class DiscordTests(unittest.TestCase):
     def test_a_bilingual_line_holds_each_languages_cap_text_once(self):
         from apps.discord_bot.creation.campaign_choice_views import render_campaign_choice
         from apps.discord_bot.creation.creation_views import render_step
-        from apps.discord_bot.sheet.sheet_embed import sheet_embed
+        from apps.discord_bot.sheet.sheet_view import owner_sheet
         en, zh = "starting skills capped at 80", "起始技能上限 80"
         cid = self.campaign("Alpha", 7001, ruleset="pulp")
         i = self.draft(cid, occupation="government_officials")               # a 7e draft for a Pulp campaign
@@ -607,8 +607,8 @@ class DiscordTests(unittest.TestCase):
         texts["now"] = next(line for line in embed.description.split("\n") if line.startswith("**Now:**"))
         with self.conn() as conn:
             svc = InvestigatorService(conn)
-            texts["sheet"] = next(f.value for f in sheet_embed(svc, svc.get(D_ALICE, i), None, None, "both").fields
-                                  if f.name.startswith("Made for"))
+            texts["sheet"] = next(value for name, value in owner_sheet(conn, svc.get(D_ALICE, i), None, None,
+                                                                       "both").fields if name.startswith("Made for"))
         self.lang(D_ALICE, "both")
         _, (_, _, kw) = self.create(None, str(cid), channel=7001, name="Bo")
         texts["created"] = kw["content"]

@@ -22,7 +22,7 @@ from engine.discord.controls import bare
 from engine.discord.channels import at_channel
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
 from apps.discord_bot.keeper.adjust_commands import ADJUST_CONFIRM_PREFIX
-from apps.discord_bot.recovery import opposed_recovery
+from apps.discord_bot.recovery import opposed_recovery, sheet_ids
 from apps.discord_bot.posts.questions import Receipt
 from cocbot.rolls.outcome import outcome
 from engine.storage.connection import get_conn
@@ -166,6 +166,8 @@ async def reply(client, interaction) -> None:
     why = _why(client, interaction)
     from apps.discord_bot.recovery.question_recovery import recover
     raw = str((interaction.data or {}).get("custom_id", ""))
+    if raw.startswith("screen:") and await sheet_ids.answer(client, interaction, raw.split(":")):
+        return                                  # an older sheet page, answered by the shared sheet
     message = interaction.message
     component = interaction.type is discord.InteractionType.component and message is not None
     private = getattr(getattr(message, "flags", None), "ephemeral", False)

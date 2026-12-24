@@ -13,15 +13,14 @@ def hp_tag(keys: Sequence[str], lang: str) -> str:
     return f" 🩸 {render('s1_sheet_states', lang, states=names_text(keys, lang))}" if keys else ""
 
 
-def mark_sheet(embed, keys: Sequence[str], lang: str) -> None:
-    """The sheet's Status field with the states beside HP (before MP)."""
+def mark_sheet(fields: List[List[str]], keys: Sequence[str], lang: str) -> None:
+    """The sheet's Status field, among its fields as [name, value], with the states beside HP (before MP)."""
     tag = hp_tag(keys, lang)
     if not tag:
         return
-    for n, f in enumerate(embed.fields):
-        if f.name == "Status" and " · **MP**" in (f.value or ""):
-            embed.set_field_at(n, name=f.name, value=f.value.replace(" · **MP**", tag + " · **MP**", 1),
-                               inline=f.inline)
+    for field in fields:
+        if field[0] == "Status" and " · **MP**" in (field[1] or ""):
+            field[1] = field[1].replace(" · **MP**", tag + " · **MP**", 1)
             return
 
 

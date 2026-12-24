@@ -187,8 +187,11 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   past its deadline).
 
 Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
-for sheet controls (`jlist`, `jpage`, `jedit`, `jform`, `jrows`, and `jpick` for the list picker). A `jrows` ID's
-position is `user.code.window.row`, the others' `user.index`. The code comes from the game's page and
+for sheet controls (`jlist`, `jpage`, `jtab`, `jedit`, `jform`, `jrows`, and `jpick` for the list picker). A `jrows`
+ID's position is `user.code.window.row`, the others' `user.index`; on a GM's read-only page a `jpage` or `jtab` ID
+adds the campaign it was opened for, `user.index.campaign` (left out only when the ID would not fit, and then a
+restart answers "no longer available"); a `jtab` ID's index is the page its tab opens, so
+reordering a game's pages (`Page.pages`) moves its old tabs to other pages. The code comes from the game's page and
 section keys (`engine/discord/sheets.py::Place`), so renaming either loses open screens. A `jpick` ID's position
 is `user.code.category.page.entry`, with 10000 added to the section code while a search is held
 (`engine/discord/picker.py::code`: the category and entry keys as short numbers), so renaming a list's category or entry keys loses open pickers. A section's Take is the change
@@ -552,6 +555,7 @@ engine's prefixes by `tests/test_control_generation.py`.
 | `san.resilient:<roll id>:<event id>:<suffix>` | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ResilientModal.__init__` | `apps/discord_bot/recovery/play_control_recovery.py::recover_table_control` |
 | `san.talent:<event id>:<roll id or 0>` | `apps/discord_bot/play/sanity/sanity_day_views.py::SanityButtons.__init__` | `apps/discord_bot/recovery/question_recovery.py::recover` |
 | `screen:<screen>:<channel id>:<investigator id>:<detail>:<suffix>` | `engine/discord/screen_tags.py::tag`, `engine/discord/screen_tags.py::tag_form`, `apps/discord_bot/creation/creation_views.py::tag_step` | `apps/discord_bot/recovery/screen_recovery.py::recover` |
+| `screen:view:<channel id>:<investigator id>:<page>:<suffix>`, `screen:keeper_sheet:0:<investigator id>:<campaign id>:<suffix>` | no longer made: a sheet page posted before the sheet moved onto the shared sheet | `apps/discord_bot/recovery/sheet_ids.py::answer` |
 | `tr3_adjust:<interaction id>:set` or `:cancel` | `apps/discord_bot/keeper/adjust_commands.py::player_command` | `apps/discord_bot/recovery/dead_buttons.py::reply` (an expiry reply only) |
 
 In a `screen:` id the screen names (`list`, `view`, `edit`, `create`, `delete`, the creation steps, `console`,
@@ -564,6 +568,10 @@ stored too: `recover` dispatches on them. Every other component has the random i
 `apps/discord_bot/recovery/dead_buttons.py::_roll_number` reads the roll number from an embed footer that ends with the
 English or Chinese text of `b16p1_w_roll_no` (`Roll #<id>` / `检定 #<id>`). Rewording that key breaks the hint for
 old posts; it only drives a hint, never permission.
+
+`apps/discord_bot/recovery/sheet_ids.py::answer` reads which tab of an older sheet page was pressed from the
+button's label: `b1_btn_sheet`, `b1_btn_backstory` or `b1_btn_story` in English, Chinese or both, cut to 20
+characters. Rewording one makes those old tabs open the page that was shown instead; it never grants a view.
 
 A current Sanity roll can still carry a plain loss button. Recovery matches its id on
 the post and checks the label (`rs3_btn_loss` or `tr2_loss_receipt`) and roll footer.
@@ -578,7 +586,7 @@ and requires a label. It reads the result from `pp_table_head` and the participa
   `[{"msg": key, "params": {...}, "text": English}]`, with nested messages stored the same way and dicts as
   `{"dict": {...}}`; `engine/text/i18n.py::decode_msgs` turns them back into messages. Columns that hold it:
   `investigators.creation_notes` (written at Finish by `cocbot/characters/service.py::InvestigatorService._finalize`
-  and by the sheet import, read by `apps/discord_bot/sheet/sheet_embed.py::creation_notes_field`), the `notes` of
+  and by the sheet import, read by `apps/discord_bot/sheet/sheet_view.py::creation_notes_field`), the `notes` of
   `investigators.imported_sheet` (`cocbot/export/sheet_import.py::stored_notes`), and `campaign_events.new_value`
   of `concealed_roll` (`cocbot/campaigns/concealed.py::concealed_check`, read in `event_line`). A key that is gone,
   or a parameter that no longer fits, does not crash: that message falls back to its stored English text, and loses

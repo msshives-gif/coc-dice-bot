@@ -10,13 +10,24 @@ from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, OwnedView, service
 from engine.discord.screen_tags import tag
 from apps.discord_bot.sheet.editor_views import render_panel
-from apps.discord_bot.sheet.sheet_embed import build_list_embed
 from cocbot.characters.models import Investigator
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import render
 from cocbot.ui.creation_text import occupation_title
-from cocbot.ui.sheet_text import build_list_page, selection_summary
+from cocbot.ui.sheet_text import ListPage, build_list_page, selection_summary
+
+
+def build_list_embed(page: ListPage, archived_hidden: int = 0) -> discord.Embed:
+    e = discord.Embed(title="Your investigators", description=page.description,
+                      color=discord.Color.dark_teal())
+    footer = "⭐ = active here · pick one below to open it"
+    if page.footer:
+        footer = f"{page.footer} · {footer}"
+    if archived_hidden:
+        footer += f" · {archived_hidden} archived hidden (show_archived:True)"
+    e.set_footer(text=footer)
+    return e
 
 
 def render_collection(ctx: Ctx, show_archived: bool = False, page: int = 0) -> Tuple[discord.Embed, "CollectionView"]:

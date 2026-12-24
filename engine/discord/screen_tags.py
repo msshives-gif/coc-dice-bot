@@ -28,6 +28,16 @@ def tag(view, screen, character_id=0, detail="", *, ctx=None):
     return view
 
 
+def tag_item(item, screen, character_id=0, detail="", *, ctx=None):
+    """One control with an ID of its own, for a control that opens another screen than the one it is on (a tab
+    names the page it opens). ``tag`` leaves it as it is afterwards."""
+    channel = getattr(ctx, "channel_id", None) or 0
+    if not fits(screen, channel, character_id, detail):
+        raise ValueError("A control's screen does not fit its ID")
+    item.custom_id = (f"screen:{screen}:{channel}:{character_id or 0}:{detail}:" + item.custom_id)[:BARE_LIMIT]
+    return item
+
+
 def tag_form(form, parent):
     prefix = getattr(parent, "recovery_prefix", None)
     if prefix:

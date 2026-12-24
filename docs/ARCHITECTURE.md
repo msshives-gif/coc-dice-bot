@@ -323,6 +323,26 @@ with the row a `row:<n>` redraw target names selected. Call of Cthulhu's weapons
 Edit and Remove are a section, and its list, armour and reload buttons are row or page
 actions.
 
+Who sees a page is the viewer policy (`engine/table/audience.py::sheet_access`), read again at every press,
+live or after a restart: the owner reads and edits; a GM reads it, read-only, for the campaign the page was opened
+for, while that campaign is active and the character still plays in it (the page says so, and draws no writer).
+The page, its tabs and their IDs keep that campaign: a copy never follows the character into another campaign. A
+GM who held the page and lost it is told why (`engine/table/audience.py::sheet_lost`: the campaign ended, the
+role ended, the character left), in the game's words where it gives them (`Texts.refusals`); anyone else gets
+"This is no longer available.", the same for a sheet that is gone as for one they never had. The game receives
+the viewer as `engine/table/contracts.py::Viewing`, with the language, channel, server, access (read-only unless
+said), for a GM the campaign, and the place ("channel" for a post everyone sees), and returns the page that viewer
+may see there. A page with `tabs` turns by named buttons in place of Previous and Next, each carrying the page it
+opens in its own ID (`screen:jtab:`), so after a restart a tab opens its page as it did before. A post in the
+channel is turned only for its owner, and only by one of its own buttons; anything else, and a page that cannot be
+drawn, is answered privately and the post is left as it was (`engine/discord/sheet_open.py::turn`). The view
+pressed stops when its page is replaced, so its time running out never takes the buttons now shown. A page with a `tone` (the sheet's state: draft, ready,
+archived) or an `image` is drawn as a card (`engine/discord/sheet_page.py::card`): its lines are the card's
+text and its fields are fitted to Discord's sizes, and when something had to be left out the page's `more`
+note takes the last place. A card page can be posted in the channel (`engine/discord/sheet_open.py::open_page`
+with `public`): it says when it was read, only its viewer turns it, and its buttons go when their time is up.
+Call of Cthulhu's sheet (Sheet, Backstory, Story & gear) is such a page.
+
 `engine/discord/interactions.py::perform` passes the interaction ID, user and
 channel to the runner. After it returns, `tell` renders the outcome for the
 audience. The private screen a press or a form came from is replaced by its new state, also when the
@@ -335,19 +355,21 @@ opt-in that switches the screen on (`engine/game.py::SCREENS`: `sheet_list`, `sh
 `sheet_edit`, `pick_screens`, `roll_post`, `roll_form`, `confirm`) and the interactions the route
 takes. A game declares the screens it uses in `Game.operations`, one by one or by family:
 `sheet_screens` and `roll_screens` name a family's screens together with the commands that open
-them. A screen's controls open other screens (`engine/game.py::LEADS`; a page whose sections offer
-a picker opens the picker too, `LEADS_WITH`), and start-up stops, naming the screen, when a game
-switches one on without them. A confirmation is answered by the screen that asked for it, named in its
+them. A screen's controls open other screens (`engine/game.py::LEADS`), and start-up stops, naming the
+screen, when a game switches one on without them. A sheet page needs none: it draws a control only when the
+game uses the screen the control opens and supplies its writer, so `sheet_view` alone reads sheets with
+`sheet_view` and `restore_screen` and nothing else. A confirmation is answered by the screen that asked for it, named in its
 stored question (`engine/discord/confirm.py`), so `confirm` needs `sheet_view` or `roll_post`; its Cancel needs
 neither ([restart](code/restart.md#confirmations)). A press on a screen
 the game uses reaches that screen. An ID in the engine's namespace
 (`engine/discord/recovery.py::ENGINE_SHAPE`) that the game does not route may come from a newer
 version, after a roll-back, and is answered with `control_newer`. A route's ID on an interaction
 the route does not take, and every other ID, goes to the game's `Commands.dead_press`, last, or
-gets `action_gone`. Call of Cthulhu declares no shared screen in `cocbot/coc.py::GAME`, so all
-its own dead controls reach its handler.
+gets `action_gone`. Call of Cthulhu declares only `sheet_view` in `cocbot/coc.py::GAME` (its sheet's
+pages), so every other dead control of its own reaches its handler.
 
-For shared sheets after a restart, `restore_screen` receives `list`, `page`, `edit`, `form` or `rows` and a decimal
+For shared sheets after a restart, `restore_screen` receives `list`, `page` (also for a tab, whose index is the page
+it opens), `edit`, `form` or `rows` and a decimal
 position starting at zero. It returns a screen with an optional `index` or
 reports that the screen is gone. A lost form reopens the editor for fresh input.
 A section screen's ID carries four digits worked out from the page and section keys, the

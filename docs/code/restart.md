@@ -320,15 +320,16 @@ roll itself.
 channel, the investigator and a detail such as the page, the occupation card or the arrangement being made.
 The creation-specific detail comes from `apps/discord_bot/creation/creation_views.py::tag_step`.
 Treat those details as private. `apps/discord_bot/recovery/screen_recovery.py::recover` draws the screen again from the
-database for the presser: a draft at its creation step, the editor, a sheet page, the list, the Console roster
-or one participant, History, a Keeper's view of a sheet. The reply names the command that reopens it, and for a
+database for the presser: a draft at its creation step, the editor, the list, the Console roster or one
+participant, History. The reply names the command that reopens it, and for a
 form says that what was typed must be entered again. A press from another channel is told to reopen the screen
 there. The `create`, `delete`, `party` and `prompt` screens are not drawn again; the reply says which command to
 run. A dead `sheet.*` question whose screen is gone gets the command that resumes the draft or the editor.
 For archived investigators the owner gets `/character restore` with the investigator number.
 
-A game on the shared screens (Imperium Maledictum) is routed by `engine/discord/recovery.py::catch` instead:
-`screen:jlist`, `jpage`, `jedit`, `jform` and `jrows` to `engine/discord/sheets.py::restore`, and `screen:jpick`
+A game on the shared screens (Imperium Maledictum; Call of Cthulhu's sheet pages) is routed by
+`engine/discord/recovery.py::catch` instead: `screen:jlist`, `jpage`, `jtab`, `jedit`, `jform` and `jrows` to
+`engine/discord/sheet_open.py::restore`, and `screen:jpick`
 (the list picker) to `engine/discord/picker.py::restore`. Both draw the same screen again from the database and
 never repeat a write: a pressed button or a submitted form is answered "This action is no longer available.
 Please start again." above the redrawn screen, a select is followed. The picker comes back on its section,
@@ -345,11 +346,26 @@ writes nothing.
 | `jr:` | `roll_post` | a button press (`rolls.press`) | a menu or a form gets `action_gone` |
 | `jrf:` | `roll_form` | a form (`rolls.recover`) | a press goes on to the game's handler |
 | `screen:jpick:` | `pick_screens` | a press or a form; `picker.restore` checks which | — |
-| `screen:jlist:`, `jpage:`, `jrows:`, `jedit:`, `jform:` | `sheet_list`, `sheet_view`, `sheet_edit` | a press or a form; `sheets.restore` checks which | — |
+| `screen:jlist:`, `jpage:`, `jrows:`, `jedit:`, `jform:` | `sheet_list`, `sheet_view`, `sheet_edit` | a press or a form; `sheet_open.restore` checks which | — |
+| `screen:jtab:` | `sheet_view` | a button press: `sheet_open.restore` opens the page the tab names, in place, as the live tab does | a menu or a form goes on to the game's handler |
 | `c:`, `x:` | `confirm` | a button press (`_decision`); a menu gets `action_gone` | a form goes on to the game's handler |
 
 A press reaches a screen only when the game uses it, and a game cannot switch a screen on without the screens its
-controls open (`engine/game.py::LEADS`), so its own controls always come back. A confirmation goes to the screen
+controls open (`engine/game.py::LEADS`), so its own controls always come back. A sheet page goes further: it draws
+Edit, Finish, Delete, Your sheets, a section's forms, its changes and its picker only when the game uses the
+screen each opens (and supplies its writer), so a game that only shows its sheets (`sheet_view` alone) needs no
+writer and offers nothing a restart could not answer. Who may see the sheet is read again at every press, live
+or after a restart (`engine/discord/sheets.py::_access`): the owner, or a GM of the active campaign the character
+plays in, who gets the page read-only; anyone else is refused in words.
+
+**Older sheet pages.** Call of Cthulhu's sheet pages posted before they moved onto the shared sheet carry
+`screen:view:` (the owner's, private or public) and `screen:keeper_sheet:` (a Keeper's) ids.
+`apps/discord_bot/recovery/sheet_ids.py::answer` reads them ahead of `screen_recovery` and answers through the
+shared sheet: the pressed tab, read from its label when that label is one tab's and no other button reads the same,
+opens in place, as it would on a new page; otherwise the presser is told privately how to reopen the sheet, and the
+post stays as it is. An owner's page turns only for its owner (anyone else, and a sheet that is gone, get the same
+answer); a Keeper's only on a private message, and only while the sheet still plays in the campaign it names. It goes by the clean-up
+rule for old ids: 60 days after the move, once no open post an old id could address remains. A confirmation goes to the screen
 that asked for it (below). Any other id of the engine's shape
 (`engine/discord/recovery.py::ENGINE_SHAPE`) may come from a newer version, after a roll-back: the presser gets
 `control_newer` (use the command that shows the saved result or screen, and don't repeat the action), never

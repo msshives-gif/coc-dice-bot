@@ -9,6 +9,7 @@ from typing import Literal
 
 from engine.launch import current
 from engine.storage.one_tx import Shared
+from engine.table import audience
 from engine.table.records import (
     About, Action, Answer, Call, Comparison, Contest, Display, Made, Need, Offer, Option,
     Options, Outcome, Place, Position, Request, Result, Rules, Scalar, Subject, Test, Viewer,
@@ -161,13 +162,52 @@ class Picks:
 
 
 @dataclass(frozen=True)
+class Tab:
+    """A page named by a button of its own: the page's key in Page.pages, its label and an optional emoji."""
+    key: str
+    label: str
+    emoji: str = ""
+
+
+# The tones a page may take, by the sheet's state; any other draws in the plain colour.
+TONES = ("draft", "ready", "archived")
+
+
+@dataclass(frozen=True)
 class Page:
+    """One page of a sheet for one viewer. A page with a tone or an image is drawn as a card: its lines are the
+    card's text and its fields the card's fields, fitted to Discord's sizes; when something had to be left out, the
+    card ends with `more` (a field's name and text) saying where the rest is. `tabs`, one per key of `pages` in the
+    same order, turn the pages by name instead of Previous and Next."""
     title: str
     fields: tuple[tuple[str, str], ...]
     lines: tuple[str, ...]
     footer: str
     pages: tuple[str, ...]
     sections: tuple[Section, ...] = ()
+    tabs: tuple[Tab, ...] = ()
+    tone: str = ""
+    image: str = ""  # a picture's link, shown beside the card's text
+    more: tuple[str, ...] = ()
+
+
+# What a viewer may do with a sheet (engine/table/audience.py::sheet_access): its owner edits it; a GM of the
+# campaign it plays in views it, read-only. Anyone else is refused before the game is asked for a page.
+EDIT, VIEW = audience.EDIT, audience.VIEW
+
+
+@dataclass(frozen=True)
+class Viewing(Viewer):
+    """The viewer of a sheet page and where they look from: the language to write in, the channel and server of the
+    screen, what they may do (EDIT or VIEW: read-only unless said), for VIEW the campaign whose GM they are, and
+    the place they read it in ("channel" for a post everyone sees, else "private"). The game draws the page that
+    viewer may see there (a GM's page may show what the owner's does not, and the reverse)."""
+    lang: str = ""
+    channel: object = None
+    guild: object = None
+    access: str = VIEW
+    campaign: int | None = None
+    place: str = "private"
 
 
 @dataclass(frozen=True)

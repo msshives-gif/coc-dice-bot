@@ -16,6 +16,8 @@ PRESS = {
     "left": "refuse_left",
     "no_longer_gm": "refuse_no_longer_gm",
     "starter": "refuse_others",
+    "ended": "refuse_ended",            # the campaign a GM's page was opened for has ended (takes campaign)
+    "not_playing": "refuse_not_playing",  # the character no longer plays in that campaign
     "used": "action_already",
     "gone": "control_failed",
     "expired": "action_expired",
@@ -87,9 +89,10 @@ def message(reason: str, audience: str | None = None, *, name: str | None = None
 
 
 def text(reason: str, lang: str, audience: str | None = None, *, name: str | None = None,
-         private: bool = False) -> str:
+         private: bool = False, **facts) -> str:
+    """``facts``: what the reason's own words name (the campaign that ended)."""
     code, params = msg(reason, audience, name=name, private=private)
-    return render(code, lang, **params)
+    return render(code, lang, **params, **facts)
 
 
 def runner_key(why: str, *, roll: bool = False) -> str:

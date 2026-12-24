@@ -1,104 +1,31 @@
-"""The rest of the sheet in Discord: the pages (Sheet, Backstory, Story & gear), their editors and the
-weapon list. The sheet's first page gains money, the first three weapons, the fellow investigators and the portrait
-(add_main_parts); the other two pages hold what does not fit beside the skills (cocbot.ui.sheet_rest_text).
+"""The sheet editor's other pages in Discord: Backstory and Story & gear with their forms, and the weapon list. What
+the pages show is apps/discord_bot/sheet/sheet_view.py's, drawn as the shared sheet draws it; reading them
+(/character view, the Keeper's sheet) is the shared sheet's (engine/discord/sheets.py).
 
 Nothing here changes HP, MP, Sanity or Luck, so a participant edits all of it from any channel.
 """
 from __future__ import annotations
 
-from engine.discord.post_views import drop_buttons, hold
 from engine.discord.screen_tags import tag
+from engine.discord.sheet_page import card
 
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
-from engine.discord import announcer, replies
-from engine.text import limits
+from engine.discord import replies
 import discord
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedModal, OwnedView
-from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
+from apps.discord_bot.posts.panels import Ctx, service, OwnedModal, OwnedView
 from apps.discord_bot.sheet.editor_views import render_panel
+from apps.discord_bot.sheet.sheet_view import LABEL_MAX, TABS as PAGES, skill_labels, story_page, weapon_texts
 from cocbot.characters import sheet_edit, sheet_values
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render, Msg
-from engine.table import audience
-from cocbot.db.repo_skill_defs import skill_names
-from cocbot.ui import sheet_rest_text as txt
-from cocbot.specializations import names_for
-from cocbot.ui.experience_text import sheet_fields
-from cocbot.campaigns.service import CampaignService
 from cocbot.characters.sheet_log import playing_campaign_id
-
-PAGES = (("sheet", "b1_btn_sheet", "📄"), ("backstory", "b1_btn_backstory", "📖"), ("story", "b1_btn_story", "🎒"))
-LABEL_MAX = 20
 
 
 # --- what the pages show ---------------------------------------------------------------------------------------
-
-def _names(conn, keys, lang: str) -> Dict[str, str]:
-    names = skill_names(conn, lang)
-    names.update(names_for(conn, list(keys), lang))
-    return names
-
-
-def weapon_texts(conn, inv: Investigator, rest: sheet_values.SheetRest, lang: str) -> List[str]:
-    keys = [w.skill_key for w in rest.weapons]
-    return txt.weapon_lines(rest, _names(conn, keys, lang), sheet_values.skill_values(conn, inv, keys), lang)
-
-
-def _add_fitting(embed: discord.Embed, fields, lang: str, *, note_key="b1_more_pages") -> None:
-    """Fit the whole page once, including fields already drawn. Make room for More only on overflow."""
-    fields = [(f.name, f.value) for f in embed.fields] + list(fields)
-    embed.clear_fields()
-    omitted = False
-    if embed.description and len(embed.description) > limits.DESCRIPTION:
-        embed.description = limits.fit(embed.description, limits.DESCRIPTION, mark="")   # More says the rest
-        omitted = True
-    for name, value in fields:
-        value = value or "—"
-        if len(name) > limits.FIELD_NAME or len(value) > limits.FIELD_VALUE:
-            name = limits.fit(name, limits.FIELD_NAME, separators=())
-            value = limits.fit(value, limits.FIELD_VALUE, mark="") or "—"     # a field is never empty
-            omitted = True
-        if len(embed.fields) == 25 or not txt.fits(len(embed), (name, value)):
-            omitted = True
-            break
-        embed.add_field(name=name, value=value, inline=False)
-    if omitted:
-        note = (label("b1_more_title", lang, 256), render(note_key, lang))
-        while embed.fields and (len(embed.fields) == 25 or not txt.fits(len(embed), note)):
-            embed.remove_field(len(embed.fields) - 1)
-        embed.add_field(name=note[0], value=note[1], inline=False)
-
-
-def add_main_parts(conn, embed: discord.Embed, inv: Investigator, lang: str) -> discord.Embed:
-    """The sheet's first page: money, the first weapons, the fellow investigators, and the portrait."""
-    rest = sheet_values.load(conn, inv.id)
-    # Include the experience package and its note.
-    _add_fitting(embed, [*sheet_fields(conn, inv, lang),
-                         *txt.main_fields(inv, rest, sheet_values.credit_rating(conn, inv), weapon_texts(conn, inv, rest, lang),
-                                          sheet_values.fellows(conn, inv.id), lang)], lang)
-    if rest.portrait_url:
-        embed.set_thumbnail(url=rest.portrait_url)
-    return embed
-
-
-def page_embed(conn, inv: Investigator, page: str, lang: str) -> discord.Embed:
-    """The Backstory or the Story & gear page."""
-    rest = sheet_values.load(conn, inv.id)
-    if page == "backstory":
-        title, desc, fields, footer = txt.backstory_page(inv, rest, lang)
-    else:
-        title, desc, fields, footer = txt.story_page(inv, rest, weapon_texts(conn, inv, rest, lang), lang)
-    e = discord.Embed(title=title, description=desc, color=discord.Color.dark_teal())
-    e.set_footer(text=footer)
-    _add_fitting(e, fields, lang, note_key="b1_cut")
-    if rest.portrait_url:
-        e.set_thumbnail(url=rest.portrait_url)
-    return e
-
 
 def weapons_embed(conn, inv: Investigator, lang: str) -> discord.Embed:
     rest = sheet_values.load(conn, inv.id)
@@ -111,91 +38,13 @@ def weapons_embed(conn, inv: Investigator, lang: str) -> discord.Embed:
     return e
 
 
-# --- reading the pages (/character view, the Keeper's sheet) -------------------------------------------------------
-
-Loader = Callable[[str], discord.Embed]
-
-
-def player_loader(ctx: Ctx, investigator_id: int, *, public: bool = False) -> Loader:
-    def load(page: str) -> discord.Embed:
-        from apps.discord_bot.sheet.sheet_embed import sheet_embed
-        with service(ctx) as svc:
-            inv = svc.get(ctx.owner_id, investigator_id)
-            if page == "sheet":
-                embed = sheet_embed(svc, inv, ctx.guild_id, ctx.channel_id, ctx.lang)
-            else:
-                embed = page_embed(svc.conn, inv, page, ctx.lang)
-        if public:
-            embed.timestamp = discord.utils.utcnow()
-        return embed
-    load.db_path = ctx.db_path              # type: ignore[attr-defined]
-    load.screen = ("view", investigator_id, ctx)
-    return load
-
-
-def keeper_loader(db_path: str, keeper_id: object, campaign_id: int, investigator_id: int, lang: str) -> Loader:
-    """Each page read again with the Keeper's authority (CampaignService.entry), as the Sheet button does."""
-    def load(page: str) -> discord.Embed:
-        with get_conn(db_path) as conn:
-            if page == "sheet":
-                return keeper_sheet_embed(conn, keeper_id, campaign_id, investigator_id, lang)
-            entry = CampaignService(conn).entry(keeper_id, campaign_id, investigator_id)
-            return page_embed(conn, entry.investigator, page, lang)
-    load.db_path = db_path                  # type: ignore[attr-defined]
-    load.screen = ("keeper_sheet", investigator_id, campaign_id)
-    return load
-
-
-class SheetPagesView(announcer.View):
-    """Read-only page buttons under a sheet: only the person it was shown to turns the pages."""
-
-    def __init__(self, viewer_id: object, lang: str, loader: Loader, page: str = "sheet"):
-        super().__init__(timeout=PANEL_TIMEOUT)
-        self.viewer_id, self.lang, self.loader, self.page = viewer_id, lang, loader, page
-        self.message = None         # a public sheet (post_views.hold): the page buttons go when their time is up
-        for key, code, emoji in PAGES:
-            b = discord.ui.Button(label=label(code, lang, LABEL_MAX), emoji=emoji, disabled=key == page,
-                                  style=discord.ButtonStyle.primary if key == page else discord.ButtonStyle.secondary)
-            b.callback = self._go(key)  # type: ignore[assignment]
-            self.add_item(b)
-        if hasattr(loader, "screen"):
-            screen, iid, arg = loader.screen
-            if screen == "view":
-                tag(self, screen, iid, page, ctx=arg)
-            else:
-                tag(self, screen, iid, arg)
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.viewer_id), self.db_path)
-
-    @property
-    def db_path(self) -> Optional[str]:
-        return getattr(self.loader, "db_path", None)
-
-    async def on_timeout(self) -> None:
-        await drop_buttons(self)
-
-    def _go(self, page: str):
-        async def go(interaction: discord.Interaction) -> None:
-            try:
-                embed = self.loader(page)
-            except CharacterError as e:
-                await replies.reply_error(interaction, e, self.db_path)
-                return
-            view = SheetPagesView(self.viewer_id, self.lang, self.loader, page)
-            await interaction.response.edit_message(embed=embed, view=view)
-            hold(view, getattr(interaction, "message", None))
-            self.stop()                             # the new view holds the message from now on
-        return go
-
-
 # --- editing (the sheet editor's Story & gear button) ---------------------------------------------------------------
 
 def render_story(ctx: Ctx, investigator_id: int, page: str = "backstory") -> Tuple[discord.Embed, "StoryView"]:
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id)
-        embed = page_embed(svc.conn, inv, page, ctx.lang)
-    return embed, tag(StoryView(ctx, inv, page), page, inv.id)
+        shown = story_page(svc.conn, inv, page, ctx.lang)
+    return card(shown, shown.lines), tag(StoryView(ctx, inv, page), page, inv.id)
 
 
 def render_weapons(ctx: Ctx, investigator_id: int, selected: Optional[int] = None) -> Tuple[discord.Embed, "WeaponsView"]:
@@ -203,7 +52,7 @@ def render_weapons(ctx: Ctx, investigator_id: int, selected: Optional[int] = Non
         inv = svc.get(ctx.owner_id, investigator_id)
         embed = weapons_embed(svc.conn, inv, ctx.lang)
         weapons = sheet_values.load_weapons(svc.conn, inv.id)
-        names = _names(svc.conn, [w.skill_key for w in weapons], ctx.lang)
+        names = skill_labels(svc.conn, [w.skill_key for w in weapons], ctx.lang)
     return embed, tag(WeaponsView(ctx, inv, weapons, names, selected), "weapons", inv.id, selected or "")
 
 
@@ -547,7 +396,7 @@ class WeaponModal(RestModal):
         skill_shown = None
         if w is not None:
             with get_conn(ctx.db_path) as conn:
-                skill_shown = _names(conn, [w.skill_key], "en").get(w.skill_key, w.skill_key)
+                skill_shown = skill_labels(conn, [w.skill_key], "en").get(w.skill_key, w.skill_key)
         tail = None
         imp = None if w is None or w.impales is None else render("cb_yes" if w.impales else "cb_no", "en")
         if w is not None and (w.attacks or w.ammo or w.malfunction is not None or imp or w.ammo_capacity):
@@ -608,6 +457,5 @@ class ArmourSheetModal(RestModal):
         svc.set_armour(self.ctx.owner_id, self.investigator_id, self.armour_input.value, expect_rev=self.rev)
 
 
-__all__ = ["SheetPagesView", "StoryView", "WeaponsView", "add_main_parts", "keeper_loader", "open_story",
-           "page_embed", "player_loader", "render_story", "render_weapons", "BackstoryModal", "PAGES", "TextModal",
-           "WeaponModal"]
+__all__ = ["StoryView", "WeaponsView", "open_story", "render_story", "render_weapons", "BackstoryModal", "PAGES",
+           "TextModal", "WeaponModal"]

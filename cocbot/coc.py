@@ -29,6 +29,7 @@ GAME = Game(
     default_variant="coc7e", variant_aliases={"coc7": "coc7e"},
     roles={"keeper": "kp_role_keeper", "assistant": "kp_role_assistant", "player": "kp_role_player"},
     gm_roles=("keeper", "assistant"),
+    held_sheet="cocbot.campaigns.roster:held_sheet",
     issues_url="https://github.com/msshives-gif/coc-dice-bot/issues/new",
     loggers="cocbot.coc:LOGGERS",
     sheet_lines="cocbot.ui.sheet_changes:lines",
@@ -38,7 +39,10 @@ GAME = Game(
                     snapshot="cocbot.bug_reports:snapshot"),
     schema=Schema(folders=("data/sql", "engine/schema"), functions=("cocbot.db.sheet_outbox:install",),
                   before_open="cocbot.db.startup:check_destination", apply_with={13: 102, 14: 103, 15: 104, 16: 105}),
-    operations=("run", "character", "copy_sheet", "forget_sheet", "write_test", "change_test"),
+    operations=("run", "character", "copy_sheet", "forget_sheet", "write_test", "change_test", "sheet_view"),
+    # The shared sheet draws the investigator's pages (/character view, the Keeper's read-only view).
+    sheet_view="apps.discord_bot.sheet.sheet_view:sheet_view",
+    restore_screen="apps.discord_bot.sheet.sheet_view:restore_screen",
     may_change="cocbot.rolls.service:may_change",
     read_result="cocbot.rolls.service:read_result",
     read_values="cocbot.campaigns.creation:read_values",
@@ -67,6 +71,6 @@ GAME = Game(
         names="cocbot.db.repo_skill_defs:skill_names_by_lang", name_params={"skill"},
         entries="cocbot.catalogue:CATALOG", defaults="cocbot.coc:PARAM_DEFAULTS",
         singular={"group_too_many": "fx18u_group_one", "ha_list_count": "fx18u_skill_one"},
-        refusals={"used": "nb_used"},
+        refusals={"used": "nb_used", "ended": "fx13k_ended", "not_playing": "not_in_campaign"},
     ),
 )

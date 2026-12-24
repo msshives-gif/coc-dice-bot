@@ -17,10 +17,6 @@ STEPS = ("age", "occupation", "choices", "allocation", "review", "archetype", "t
 def _sheet(ctx, screen, iid, detail):
     if screen == "list":
         return render_collection(ctx, show_archived=detail == "archived")
-    if screen == "view":
-        loader = sheet_pages.player_loader(ctx, iid)
-        page = detail if detail in {p for p, _, _ in sheet_pages.PAGES} else "sheet"
-        return loader(page), sheet_pages.SheetPagesView(ctx.owner_id, ctx.lang, loader, page)
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, iid)
     if inv.is_archived:
@@ -76,24 +72,21 @@ def recover(db, interaction, parts, lang):
     if screen in ("create", "party", "prompt", "delete"):
         return render("screen_" + screen, lang), {}
     try:
-        if screen in ("console", "history", "keeper_sheet"):
+        if screen in ("console", "history"):
             from apps.discord_bot.keeper import keeper_views as keeper
             cid = int(detail)
             if screen == "history":
                 embed, view = render_history(ctx, cid, iid or None)
-            elif screen == "keeper_sheet":
-                loader = sheet_pages.keeper_loader(db, user, cid, iid, lang)
-                embed, view = loader("sheet"), sheet_pages.SheetPagesView(user, lang, loader)
             elif iid:
                 embed, view = keeper.render_detail(ctx, cid, iid)
             else:
                 embed, view = render_roster(ctx, cid)
-            code = "screen_keeper_sheet" if screen == "keeper_sheet" else "screen_console"
+            code = "screen_console"
         else:
             embed, view = _sheet(ctx, screen, iid, detail)
             if view is None:
                 return render("screen_restore", lang, id=iid), {}
-            code = {"list": "screen_list", "view": "screen_view"}.get(screen, "screen_edit")
+            code = "screen_list" if screen == "list" else "screen_edit"
             if screen in STEPS and getattr(view, "drawn", None):
                 code = "screen_edit" if view.resume_in_editor else "screen_creation"
             if screen == "arrange" and hasattr(view, "pending"):

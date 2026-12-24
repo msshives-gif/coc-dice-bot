@@ -76,6 +76,25 @@ class CampaignContext:
     rules_version: int
 
 
+def held_sheet(tx, user, character, campaign):
+    """A Keeper or assistant and this investigator were present together, even across separate visits."""
+    role = playing = False
+    events = tx.execute(
+        "SELECT kind, investigator_id, actor_user_id, old_value, new_value FROM campaign_events "
+        "WHERE campaign_id=? AND kind IN (?,?,?,?,?,?) ORDER BY event_id",
+        (campaign, ek.CREATED, ek.ASSISTANT_ADD, ek.ASSISTANT_REMOVE, ek.JOIN, ek.LEAVE, ek.REMOVE))
+    for kind, iid, actor, old, new in events:
+        if (kind == ek.CREATED and str(actor) == str(user)) or (kind == ek.ASSISTANT_ADD and new == str(user)):
+            role = True
+        elif kind in (ek.ASSISTANT_REMOVE, ek.LEAVE) and old == str(user):
+            role = False
+        if iid == character and kind in (ek.JOIN, ek.LEAVE, ek.REMOVE):
+            playing = kind == ek.JOIN
+        if role and playing:
+            return True
+    return False
+
+
 class CampaignRoster(Membership):
     """Manage the roster and log changes on the membership connection. No subclass methods are needed."""
 

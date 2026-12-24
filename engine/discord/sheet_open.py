@@ -1,0 +1,210 @@
+"""Opening a sheet's page: from a command (private, or posted in the channel), by its tabs, and after a restart (the
+shared sheet's own IDs, and a game's older pages read as tabs). What a page shows and its controls are
+engine/discord/sheets.py's; who may see it is read again at every press (engine/table/audience.py::sheet_access).
+"""
+from __future__ import annotations
+
+from functools import partial
+
+import discord
+
+from engine.discord import replies, sheets
+from engine.discord.confirm import asks
+from engine.discord.controls import stamped
+from engine.discord.interactions import perform, present
+from engine.discord.post_views import hold
+from engine.storage.connection import get_conn
+from engine.storage.generation import BARE_LIMIT
+from engine.storage.one_tx import one_tx
+from engine.table import actions, audience, contracts, prompts
+from engine.table.records import Action
+from engine.text.i18n import render
+
+
+def _where(it):
+    """Where the pressed control is: "private" (a screen only its person sees), "public" (a post in the channel),
+    or None when that cannot be told, which is never edited."""
+    ephemeral = getattr(getattr(getattr(it, "message", None), "flags", None), "ephemeral", None)
+    return "private" if ephemeral is True else "public" if ephemeral is False else None
+
+
+def _public(it):
+    """A press on a post in the channel, or on a message that cannot be told private."""
+    return _where(it) != "private"
+
+
+def _on_message(it):
+    """Whether the control pressed is one of the message's own buttons. A recovered press carries only an ID, which
+    names a sheet and a person but could have come from anywhere."""
+    custom = (getattr(it, "data", None) or {}).get("custom_id")
+    if not custom:
+        return False
+    expected = stamped(custom)
+    rows = getattr(getattr(it, "message", None), "components", None)
+    return rows is not None and any(
+        getattr(item, "custom_id", None) == expected for row in rows for item in getattr(row, "children", ()))
+
+
+def _index_of(it, character, page, campaign=None, *, public=False):
+    """The position of the page named ``page`` among the sheet's pages as its viewer sees them; the first if none."""
+    if not page:
+        return 0
+    with get_conn(it.client.db_path) as tx:
+        viewer = sheets._viewing(tx, it, character, campaign=campaign, public=public)
+        pages = sheets._pages(tx, viewer) if viewer else ()
+    return pages.index(page) if page in pages else 0
+
+
+async def turn(it, character, *, index=0, page="", campaign=None, pressed=None, restored=False):
+    """A tab: its page in place of the page it was pressed on. A private screen is turned for its person; a post in
+    the channel only for its owner, and only by one of the post's own buttons, live or recovered.
+    Anything else gets the page privately, and a page that cannot be drawn is said privately: the post
+    is left as it was. The view pressed (``pressed``) stops once its page is replaced, so its time running out never
+    takes the buttons of the page now shown; only a post actually turned is held for that. After a restart the
+    game gates the page as for any restored screen."""
+    held = pressed is not None and pressed.user == it.user.id
+    if not restored and not await sheets._may_see(it, character, campaign, held=held):
+        return None
+
+    def draw(public=False):
+        position = _index_of(it, character, page, campaign, public=public) if page else index
+        return sheets._draw(it, character, "page", position, restore=restored or None, campaign=campaign, public=public)
+
+    where = _where(it)
+    if where == "private" or where == "public" and _on_message(it):
+        text, view = draw(public=where == "public")
+        if view is None:
+            return await replies.private(it, text)
+        sent = await replies.edit_private(it, text, view)
+        if sent is not None:
+            if pressed is not None:
+                pressed.stop()
+            if where == "public":
+                hold(view, getattr(it, "message", None))    # its buttons go when their time is up
+            return sent
+        # Discord refused the edit: the pressed view keeps its post, and the page goes privately.
+    text, view = draw()
+    return await replies.private(it, text, view)
+
+
+async def reopen(it, character, page, *, campaign=None):
+    """A game's own older page control, pressed after a restart, read as a tab of the shared page (the game's old-ID
+    reader names the page). ``campaign``: the one a GM's old page was opened for, which was only ever private."""
+    if campaign is not None and _where(it) != "private":
+        return await replies.private(it, render("action_gone", replies.language(it.client.db_path, it)))
+    if not await sheets._may_see(it, character, campaign):
+        return None
+    return await turn(it, character, page=page, campaign=campaign, restored=True)
+
+
+async def open_page(it, character, *, page="", public=False, campaign=None):
+    """A command's page as a new message: private, or posted in the channel (its owner's only), whose controls answer
+    only the person who asked. ``page`` names it by key (the first page otherwise); ``campaign``: the campaign a GM
+    asked for, kept by the page and its tabs. A page that cannot be drawn is said privately, never posted."""
+    if not await sheets._may_see(it, character, campaign):
+        return None
+    index = _index_of(it, character, page, campaign, public=public)
+    text, view = sheets._draw(it, character, "page", index, public=public, campaign=campaign)
+    if view is None or not public:
+        return await replies.private(it, text, view)
+    first = it.followup.send if it.response.is_done() else it.response.send_message
+    return await replies.send_parts(first, it.followup.send, text, view, embed=view.card)
+
+
+async def restore(it, custom):
+    """A stale navigation control reopens its screen. It cannot repeat a write."""
+    lang = replies.language(it.client.db_path, it)
+    match = sheets._TAG.fullmatch(custom) if len(custom) <= BARE_LIMIT else None
+    if not match:
+        return await replies.private(it, render("action_gone", lang))
+    screen = match[1]
+    channel, character, user, index = map(int, match.groups()[1:5])
+    window, row = (int(match[6]), int(match[7])) if match[6] else (0, 0)
+    campaign = int(match[8]) if match[8] else None    # a GM's page or tab: the campaign it was opened for
+    modal = it.type is discord.InteractionType.modal_submit
+    kind = None if modal else it.data.get("component_type")
+    values = it.data.get("values") if kind == 3 else None
+    picked = (isinstance(values, list) and len(values) == 1 and isinstance(values[0], str)
+              and values[0].isdecimal() and values[0].isascii() and len(values[0]) <= 19)
+    if (not modal and (it.type is not discord.InteractionType.component
+                       or kind not in ((2, 3) if screen == "rows" else (2,)) or (kind == 3 and not picked))
+            or max(channel, user) >= 2**64 or character >= 2**63 or (screen == "list") != (character == 0)
+            or (screen == "rows") != bool(match[6]) or (screen == "rows" and index >= 10**4)
+            or (screen not in ("tab", "page") and campaign is not None) or (campaign or 0) >= 2**63
+            or (modal and screen not in ("form", "rows")) or (not modal and screen == "form")
+            or max(window, row, int(values[0]) if picked else 0) >= 2**63):
+        return await replies.private(it, render("action_gone", lang))
+    hint = (index, window, int(values[0]) if picked else row) if screen == "rows" else True
+    if await sheets._allowed(it, user, channel, public=_where(it) == "public"):   # unknown: worded as private
+        if modal:
+            with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
+                saved = actions.recorded(tx, str(it.id))
+            if saved:
+                again = (partial(sheets._redraw_rows, character=character, restore=hint) if screen == "rows"
+                         else partial(sheets.redraw, character=character))
+                return await present(it, saved, character, redraw=again)
+        if character and not await sheets._may_see(it, character, campaign):
+            return None
+        if screen == "tab":     # it names its page: opened as the live tab opens it
+            return await turn(it, character, index=index, campaign=campaign, restored=True)
+        text, view = sheets._draw(it, character or None, screen, index, restore=hint, campaign=campaign)
+        # The ID cannot say which button of a section was pressed, so say that nothing was done.
+        if view and (modal or (screen == "rows" and not picked)):
+            text = render("action_again", lang) + "\n" + text
+        return await replies.private(it, text, view)
+
+
+# --- a sheet question after a restart: its Confirm asked again, and the screen its Cancel goes back to ---
+
+def _asked_change(terms):
+    saved = terms["change"]
+    return contracts.Change(saved["kind"], saved["character"], tuple(contracts.Edit(**edit) for edit in saved["fields"]),
+                            saved["reason"], saved["data"])
+
+
+async def _again(it, button, asked):
+    """A sheet question's Confirm after a restart (no live view), asked again from its stored terms as the live button would. A
+    button with no stored question comes here only when an answer was saved for it (engine/discord/recovery.py), so
+    the runner replays that answer before it would need any input: nothing is written."""
+    if asked is None:
+        def lost(call):
+            raise RuntimeError("Missing input cannot authorize a write")
+
+        return await perform(it, Action(button.kind, button.target), lost, confirm=button,
+                             redraw=partial(sheets.redraw, character=button.target, removed=button.kind == "delete"))
+    try:
+        terms = asked.terms
+        do, character = terms["do"], terms["character"]
+        if do in ("finish", "delete"):
+            page = terms["page"]
+        elif do == "change":
+            change_ = _asked_change(terms)
+            revision, command = terms["revision"], terms["command"]
+            screen = sheets.Place(**terms["screen"]) if terms["screen"] else None
+        elif do == "start":
+            name, variant, limit = terms["name"], terms["variant"], terms["limit"]
+        elif do == "copy":
+            name, limit = terms["name"], terms["limit"]
+        else:
+            raise KeyError(do)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise prompts.Unreadable(button.kind) from exc
+    if do == "finish":
+        return await sheets.finish(it, character, confirm=button, index=page, asked=asked)
+    if do == "delete":
+        return await sheets.delete(it, character, confirm=button, index=page, asked=asked)
+    if do == "start":
+        return await sheets.start(it, name, variant, limit=limit, confirm=button, asked=asked)
+    if do == "copy":
+        return await sheets.copy(it, character, name, limit=limit, confirm=button, asked=asked)
+    return await sheets.change(it, change_, revision=revision, confirm=button, screen=screen, command=command, asked=asked)
+
+
+def _back(it, terms):
+    """The page or section a question replaced, as it is now."""
+    if terms.get("screen"):
+        return sheets._draw(it, terms["character"], "rows", place=sheets.Place(**terms["screen"]))
+    return sheets._draw(it, terms["character"], "page", terms["page"])
+
+
+asks("sheet", "sheet_view", _again, _back)

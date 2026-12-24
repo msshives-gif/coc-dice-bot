@@ -375,6 +375,7 @@ class CreationFlowUITests(unittest.TestCase):
         embed, _ = self.panel(inv_id, "zh")
         self.assertEqual(self.notes_field(embed, "守秘人备注（来自创建）"), "• " + AGE_NOTE_ZH)
         it = fake_interaction(ALICE)
+        it.client = self.bot
         self.arun(self.cog.app_command.get_command("view").callback(self.cog, it, str(inv_id)))
         self.assertEqual(self.notes_field(it.response.calls[0][2]["embed"]), "• " + AGE_NOTE_EN)
         # stored as message codes, not as English text

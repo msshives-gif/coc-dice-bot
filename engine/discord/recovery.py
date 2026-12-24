@@ -16,7 +16,7 @@ from typing import NamedTuple
 import discord
 
 from engine.config import GAME
-from engine.discord import announcer, confirm, controls, picker, replies, roll_posts, rolls, sheets
+from engine.discord import announcer, confirm, controls, picker, replies, roll_posts, rolls, sheet_open, sheets
 from engine.game import SCREENS
 from engine.storage.connection import get_conn
 from engine.table import prompts
@@ -227,11 +227,9 @@ async def _roll_form(it, custom):
 register(roll_posts.PREFIX, "roll_post", _roll_press)
 register(rolls.FORM, "roll_form", _roll_form, (discord.InteractionType.modal_submit,))
 register("screen:jpick:", "pick_screens", picker.restore)
-# A sheet screen added without its opt-in stops the import here.
-_SHEET_OPT_INS = {"list": "sheet_list", "page": "sheet_view", "rows": "sheet_view",
-                  "edit": "sheet_edit", "form": "sheet_edit"}
-for _key in sheets.SCREENS:
-    register(f"screen:j{_key}:", _SHEET_OPT_INS[_key], sheets.restore)
+for _key, _screen in sheets.SCREENS.items():
+    register(f"screen:j{_key}:", _screen, sheet_open.restore)
+register(sheets.TAB, "sheet_view", sheet_open.restore, (discord.InteractionType.component,))  # a page's tab
 register("c:", "confirm", _decision, (discord.InteractionType.component,))
 register("x:", "confirm", _decision, (discord.InteractionType.component,))
 

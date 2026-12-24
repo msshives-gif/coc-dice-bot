@@ -382,6 +382,11 @@ class Message(FakeMessage):
             self.view = kw["view"]
             if wire:
                 check_controls(self.view)
+                # A public sheet turn checks the stamped button against the post's current edition.
+                if self.view and any(sheet_tab(b) for b in self.view.children):
+                    self.components = [discord.ActionRow(row) for row in self.view.to_components()]
+                elif self.view is None and hasattr(self, "components"):
+                    self.components = []
         if "embed" in kw or "embeds" in kw:
             self.embeds = kw.get("embeds") or ([kw["embed"]] if kw.get("embed") else [])
         if args or "content" in kw:
@@ -593,6 +598,8 @@ class Game:
     async def click(self, button, key, who, value=None, feed=()):
         view, msg, item = button
         async def invoke(i):
+            if wire and sheet_tab(item):
+                i.data = {"custom_id": item.custom_id, "component_type": 2}
             if value is not None:
                 item._values = [str(x) for x in (value if isinstance(value, tuple) else (value,))]
             if await view.interaction_check(i):
@@ -1329,6 +1336,10 @@ async def skill_pair(g, first, second):
 
 def bare_id(custom):
     return wire.bare(custom) if wire else custom
+
+
+def sheet_tab(item):
+    return bare_id(getattr(item, "custom_id", "") or "").startswith("screen:jtab:")
 
 
 async def dispatch_dead(bot, interaction):

@@ -16,7 +16,7 @@ from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE
 from cocbot import event_kinds as ek
 from engine.discord.channels import destination, post_channels
 from engine.discord.post_views import hold
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, delivery, replies, sheet_open
 import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
@@ -30,7 +30,6 @@ from engine.text.i18n import label, localize, render
 from engine.table.console_text import mention
 from engine.table import audience
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context, resolve_keeper_target
-from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
 from cocbot.pulp.states import DYING, STABILISED, held
 from cocbot.ui.roll_text import improvement_line
 from cocbot.skill_names import specialization_title
@@ -47,15 +46,11 @@ async def sheet_command(db_path: str, interaction: discord.Interaction, investig
     try:
         with get_conn(db_path) as conn:
             camp, iid = resolve_keeper_target(conn, interaction, investigator, campaign)
-            embed = keeper_sheet_embed(conn, interaction.user.id, camp.id, iid, ctx.lang)
+            CampaignService(conn).entry(interaction.user.id, camp.id, iid)   # a Keeper's; an active participant
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
-    from apps.discord_bot.sheet.sheet_pages import SheetPagesView, keeper_loader
-    view = SheetPagesView(interaction.user.id, ctx.lang, keeper_loader(db_path, interaction.user.id, camp.id, iid,
-                                                                      ctx.lang))
-    await interaction.response.send_message(render("ks_sheet_private", ctx.lang), embed=embed, view=view,
-                                            ephemeral=True)
+    await sheet_open.open_page(interaction, iid, campaign=camp.id)     # read-only, for the campaign checked
 
 
 def concealed_notes(db_path: str, roll, lang: str) -> list:

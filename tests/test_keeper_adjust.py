@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD, set_input
 from engine.discord.controls import bare
+from engine.discord.sheet_page import card
 
 ALICE, BOB, KEEPER, TABLE, LOUNGE, GUILD = play.ALICE, play.BOB, play.KEEPER, play.TABLE, play.LOUNGE, play.GUILD
 CAROL = 444444444444444444          # an assistant Keeper of Masks
@@ -187,24 +188,29 @@ for _name in ("arun", "conn", "inv", "pulp_cmd", "keeper_cmd", "campaign"):
     setattr(KeeperAdjustBase, _name, getattr(play.PulpDiscordTests, _name))     # helpers only: its tests are not collected here
 
 
+def player_sheet(conn, inv, guild, channel, lang):
+    """The owner's first page as the shared sheet draws it."""
+    from apps.discord_bot.sheet.sheet_view import owner_sheet
+    page = owner_sheet(conn, inv, guild, channel, lang)
+    return card(page, page.lines)
+
+
 class WhoTests(KeeperAdjustBase):
 
     def test_sheet_flags_shortened_fields_even_with_room_left(self):
-        from apps.discord_bot.sheet.sheet_embed import sheet_embed
-        from apps.discord_bot.sheet.sheet_pages import _add_fitting
         from cocbot.characters.service import InvestigatorService
+        from engine.table.contracts import Page
         from engine.text.i18n import label
         from cocbot.rolls.improvement import set_tick
-        from discord import Embed
         svc = InvestigatorService(self.reader)
         for n in range(22):
             name = f"Custom skill ({n}{'x' * 21})"
             svc.set_skill(ALICE, self.ada_id, name, 43, base=1)
             set_tick(self.reader, ALICE, self.ada_id, name, True)
-        sheet = sheet_embed(svc, self.inv(), GUILD, TABLE, "both")
+        sheet = player_sheet(self.reader, self.inv(), GUILD, TABLE, "both")
         self.assertEqual(sheet.fields[-1].name, label("b1_more_title", "both", 256))
-        sample = Embed()
-        _add_fitting(sample, [("A" * 257, "first line\n" + ", ".join(["entry"] * 200))], "en")
+        sample = card(Page("", (("A" * 257, "first line\n" + ", ".join(["entry"] * 200)),), (), "", (),
+                           tone="ready", more=("More", "see the other pages")), ())
         self.assertLessEqual(len(sample.fields[0].name), 256)
         # a short first line alone would keep too little: whole entries of the long one follow it
         self.assertTrue(sample.fields[0].value.startswith("first line\nentry, entry"))
@@ -212,8 +218,7 @@ class WhoTests(KeeperAdjustBase):
         self.assertEqual(sample.fields[-1].name, "More")
 
     def test_heavy_bilingual_keeper_sheet_reserves_conditions(self):
-        from apps.discord_bot.sheet.keeper_sheet_embed import keeper_sheet_embed
-        from apps.discord_bot.sheet.sheet_embed import sheet_embed
+        from apps.discord_bot.sheet.sheet_view import keeper_sheet
         from engine.text.i18n import label
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService
@@ -229,8 +234,9 @@ class WhoTests(KeeperAdjustBase):
         for name in conditions:
             CampaignService(self.reader).add_condition(KEEPER, self.cid, self.ada_id, name)
         for lang in ("en", "zh", "both"):
-            sheet = keeper_sheet_embed(self.reader, KEEPER, self.cid, self.ada_id, lang)
-            player = sheet_embed(svc, self.inv(), GUILD, TABLE, lang)
+            shown = keeper_sheet(self.reader, KEEPER, self.cid, self.ada_id, lang)
+            sheet = card(shown, shown.lines)
+            player = player_sheet(self.reader, self.inv(), GUILD, TABLE, lang)
             for page in (sheet, player):
                 self.assertLessEqual(len(page), 6000)
                 self.assertLessEqual(len(page.fields), 25)
