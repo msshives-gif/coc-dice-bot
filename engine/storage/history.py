@@ -28,3 +28,16 @@ def reverse(tx, reversal, *events):
 
 def note(tx, event, key, value):
     tx.execute("INSERT INTO event_notes(event_id, key, value) VALUES (?,?,?)", (event, key, value))
+
+
+def entries(tx, campaign, character=None, *, event=None):
+    """Newest first. Let the game filter by viewer before counting visible rows."""
+    sql = "SELECT event_id, kind, actor, ref FROM events WHERE campaign_id=?"
+    args = [int(campaign)]
+    if character is not None:
+        sql += " AND character_id=?"
+        args.append(int(character))
+    if event is not None:
+        sql += " AND event_id=?"
+        args.append(event)
+    return tx.execute(sql + " ORDER BY event_id DESC", args)

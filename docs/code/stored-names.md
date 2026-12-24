@@ -223,6 +223,12 @@ numbers are hexadecimal. A zero character means the roster and the range starts 
 `engine/discord/waiting.py::press` reads it live and after restart. Older waiting buttons share the
 Console's `screen:console:` tag and reopen the same host at the beginning.
 
+History uses `screen:jh:<action>:<viewer>:<channel>:<campaign>:<character>:<start>` with the same
+five numbers as the waiting list. Back, Refresh, Older, Newer and the picker use b, r, o, n and p.
+`engine/discord/history.py::restore` reads the target range. Earlier `screen:history:` ids reopen
+the first range. A revert keeps the `console` question with its event, range and prompt. The shared
+decision answers it with `confirm` or `cancel`. A linked heal also saves its event number in `data.hp_event`.
+
 Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
 for sheet controls (`jlist`, `jpage`, `jtab`, `jedit`, `jform`, `jrows`, `jopen`, `jsec`, and `jpick` for the list picker). A `jopen` names a card section to enter.
 `jsec` restores the card or its form with the same place as `jrows`. A positional choice also

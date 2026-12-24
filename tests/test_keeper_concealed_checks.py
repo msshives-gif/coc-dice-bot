@@ -144,7 +144,42 @@ class KeeperConcealedChecksTests(unittest.TestCase):
                                  (str(LOUNGE), str(10004 + cid), None))
                 self.assertFalse(waiting.keeper_waiting(db, other, keeper=viewer))
 
+    def test_primary_keeper_reads_an_assistants_check(self):
+        from apps.discord_bot.keeper.history_posts import render_history
+        from apps.discord_bot.keeper.keeper_views import render_detail
+        from apps.discord_bot.posts.panels import Ctx
+        from cocbot.campaigns.service import CampaignService
+        from engine.discord.report import file as report
+        cid, other = self.camp.id, 300000000000000088
+        with self.conn() as db:
+            for uid in (BOB, other):
+                CampaignService(db).set_assistant(KEEPER, cid, uid, True)
+        d100(95)
+        card = self.keeper("check", BOB, "Ada", "SAN")[2]
+        rid = card["view"].roll_id
+        for viewer in (KEEPER, BOB, other):
+            ctx = Ctx(self.db, viewer, GUILD, "en", TABLE)
+            detail = render_detail(ctx, cid, self.ada_id)[0]
+            visible = viewer in (KEEPER, BOB)
+            self.assertEqual(f"#{rid}" in detail.description, visible)
+            self.assertEqual("concealed check" in " ".join(f.value for f in detail.fields), visible)
+            for iid in (None, self.ada_id):
+                history = render_history(ctx, cid, iid)[0]
+                self.assertEqual(f"concealed check: #{rid}" in history.description, visible)
+        with self.conn() as db:
+            for viewer in (KEEPER, BOB, other, ALICE):
+                body = report(db, viewer, GUILD, TABLE, None, "Check").body
+                line = next((s for s in body.splitlines() if f"#{rid} concealed " in s), "")
+                if viewer in (KEEPER, BOB):
+                    self.assertIn("SAN 45", line)
+                    self.assertIn("95 FAIL", line)
+                else:
+                    self.assertFalse(line)
+            CampaignService(db).set_assistant(KEEPER, cid, BOB, False)
+            self.assertTrue(any(e.kind == "concealed_roll" for e in CampaignService(db).history(KEEPER, cid)))
+
     def test_post_it_changes_who_sees_a_failed_san_reminder(self):
+        from apps.discord_bot.keeper.history_posts import render_history
         from apps.discord_bot.keeper.keeper_views import render_detail
         from apps.discord_bot.keeper.roster_views import render_roster
         from apps.discord_bot.posts.panels import Ctx
@@ -171,6 +206,9 @@ class KeeperConcealedChecksTests(unittest.TestCase):
                     visible = posted or viewer == KEEPER
                     line = render("ev_concealed_roll", lang, new=f"#{rid}")
                     self.assertEqual(line in " ".join(f.value for f in card.fields), visible)
+                    for target in (None, self.ada_id):
+                        full, _ = render_history(ctx, self.camp.id, target)
+                        self.assertEqual(line in full.description, visible)
                     for panel in (render_roster(ctx, self.camp.id)[0], card):
                         text = panel.description
                         self.assertEqual(render("wl_involuntary", lang) in text, visible)

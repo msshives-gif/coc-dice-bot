@@ -405,7 +405,8 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
 
 
     def test_history_revert_keeps_the_original_visibility(self):
-        from apps.discord_bot.keeper.console_history import render_history
+        from tests.fakes import on_private_button
+        from apps.discord_bot.keeper.history_posts import render_history
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.quick_adjust import keeper_adjust
         cid = self.campaign()
@@ -413,12 +414,13 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         def change_and_revert(quiet):
             with self.conn() as c:
                 keeper_adjust(c, play.KEEPER, cid, self.ada_id, {"hp": "-2"}, quiet=quiet)
-            _, view = self.arun(self._make(lambda: render_history(Ctx(self.db, play.KEEPER, play.GUILD), cid, None)))
+            _, view = self.arun(self._make(lambda: render_history(Ctx(self.db, play.KEEPER, play.GUILD, channel_id=play.TABLE), cid, None)))
             view.revert_select._values = [view.revert_select.options[0].value]
             click = self.it(play.KEEPER, play.TABLE)
-            self.arun(view._revert(click))
+            self.arun(view.revert_select.callback(click))
             press = self.it(play.KEEPER, play.TABLE)
-            self.arun(click.response.calls[0][2]["view"].confirm_button.callback(press))
+            button = click.response.calls[0][2]["view"].confirm_button
+            self.arun(button.callback(on_private_button(press, button)))
             self.assertIn("reverted", str(press.response.calls[0]))
             return [args[0] for args, kw in press.followup.calls if not kw.get("ephemeral")]
 

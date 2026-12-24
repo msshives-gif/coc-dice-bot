@@ -40,10 +40,17 @@ def withdraw_forms(tx, kind, user, iid, before=None):
         dict(kind=kind, user=str(user), iid=iid, before=before))
 
 
+_EXPIRED = "utc_epoch(asked_at)<utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-60 days'))"
+
+
+def expired(tx, key):
+    return bool(tx.execute("SELECT " + _EXPIRED + " FROM questions WHERE question_id=?", (key,)).fetchone()[0])
+
+
 def expire(tx):
     questions.close_matching(tx, "stale",
         "SELECT question_id FROM questions WHERE status='open' "
-        "AND utc_epoch(asked_at)<utc_epoch(strftime('%Y-%m-%dT%H:%M:%fZ','now','-60 days'))",
+        "AND " + _EXPIRED,
         {}, answer="expired")
 
 

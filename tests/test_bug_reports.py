@@ -263,7 +263,7 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual("typed specialisation of Language" in body, actor in (KEEPER, ASSISTANT, ALICE))
             self.assertIn("posted", body)
             self.assertEqual("[history]" in body, actor in (KEEPER, ASSISTANT))
-            self.assertEqual("concealed " in body, actor in (KEEPER, ASSISTANT))
+            self.assertEqual("concealed " in body, actor == KEEPER)
             self.assertEqual("hidden " in body, actor in (KEEPER, ASSISTANT, BOB))
             self.assertEqual("quiet" in body, actor in (KEEPER, ASSISTANT))
 

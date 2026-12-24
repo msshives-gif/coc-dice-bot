@@ -297,7 +297,7 @@ def _end(call):
     return decisions.Outcome(reply, (decisions.Post(post, cid, tuple(targets), prior_links),), stored="end")
 
 
-def _ended(ask, lang):
+def ended(ask, lang):
     """Why a closed one can no longer be answered, when the game knows better than "no longer available"."""
     return render("fxcc_ended", lang) if ask.status == "stale" and ask.answer == "campaign.end" else None
 
@@ -327,7 +327,7 @@ def _old_choice(custom, message, ask=None):
     return None
 
 
-_LEGACY = decisions.Legacy("question:", _owns, _old_key, _old_choice)
+LEGACY = decisions.Legacy("question:", _owns, _old_key, _old_choice)
 
 
 def _action(ask):
@@ -342,4 +342,4 @@ def decision_kinds():
     return tuple(decisions.Kind(
         name="campaign." + kind, audience=store.AUDIENCES[AUDIENCE[kind]], draw=_draw, still=_still,
         answer=answers[kind], waiting_label=lambda ask, viewer, lang: None, again=_again,
-        old=_LEGACY, action=_action, ended=_ended) for kind in ("leave", "remove", "end"))
+        old=LEGACY, action=_action, ended=ended) for kind in ("leave", "remove", "end"))

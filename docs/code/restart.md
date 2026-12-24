@@ -154,7 +154,8 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `join.offer` | join a campaign with this investigator | opener | `apps/discord_bot/campaigns/join_views.py::JoinOfferView` | the same class |
 | `join` | the Keeper approves or refuses a join request | opener_keeper | `apps/discord_bot/keeper/roster_views.py::RequestView` | the same class |
 | `rejoin` | ask a wound prompt again after a return | keeper | `cocbot/campaigns/rejoin.py::offers` | `apps/discord_bot/campaigns/rejoin.py::ApplyView` |
-| `console` | a Console confirmation before its write | opener_keeper, or opener outside a campaign | `apps/discord_bot/keeper/keeper_views.py::ask_confirmation` | `apps/discord_bot/recovery/console_recovery.py::restore_console` |
+| `console` with an event | a History revert | opener_keeper | `apps/discord_bot/keeper/history_posts.py::_ask` | `engine/discord/decisions.py::press` |
+| `console` | other Console confirmations before a write | opener_keeper, or opener outside a campaign | `apps/discord_bot/keeper/keeper_views.py::ask_confirmation` | `apps/discord_bot/recovery/console_recovery.py::restore_console` |
 | `keeper.adjust` | the Console's Adjust form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::AdjustModal` | the same form |
 | `keeper.change` | the Console's Change sheet form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ChangeModal` | the same form, once it has been seen |
 | `keeper.condition` | the Console's Condition form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ConditionModal` | the same form |
@@ -359,6 +360,8 @@ address:
 | A random 32-digit hexadecimal ID, alone or after `roll:<number>:`, with the Push caption | update 18 | `apps/discord_bot/recovery/roll_controls.py::old_offer` | Open the current form for the check named on the post. Without a reliable address, give the private history hint. |
 | `question:<number>:<suffix>` for an ordinary Tick or a Push form or its Reopen button | update 18 | `apps/discord_bot/recovery/roll_controls.py::old_offer` | Check the saved version and answer the offer under the same lock. Opposed comparisons retain their own Tick. |
 | `screen:weapons:<channel>:<investigator>:<selection>:<suffix>` on a button, a menu or a form | update 13 | `apps/discord_bot/recovery/screen_recovery.py::recover` | The shared weapons section with the saved row selected if it still exists. An empty selection opens the list of held weapons. A form saves nothing. |
+| `screen:history:<channel>:<investigator or 0>:<campaign>:<suffix>` | update 26 | `apps/discord_bot/recovery/screen_recovery.py::recover` | reopens the first visible range privately. The suffix carried neither action nor offset. |
+| `question:<id>:<suffix>` for a History revert | update 26 | `apps/discord_bot/campaigns/campaign_confirmations.py::_old_choice` | reads Confirm, Cancel or Resume from the pressed message. The shared decision checks the event, current role, channel and deadline. |
 | `screen:console:<channel>:<investigator or 0>:<campaign>:<suffix>` on an older waiting button | update 25 | `apps/discord_bot/recovery/screen_recovery.py::recover` | reopens the roster or investigator at the first range privately. The suffix never identified a range. Other Console controls still use this shape. |
 | `screen:catalogue:<channel>:<investigator>::<suffix>`, on a button, a menu or the search form of the weapons list | update 12 | `apps/discord_bot/recovery/screen_recovery.py::recover`, which calls `apps/discord_bot/sheet/weapon_list_views.py::legacy` | "Recovered the saved sheet…" above the picker at the start of the list (a form adds that it saved nothing); an archived investigator gets `/character restore` |
 

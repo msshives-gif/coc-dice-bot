@@ -3,6 +3,17 @@
 A game's catalogue may override a key only for its own vocabulary, and keeps its parameters."""
 
 ENGLISH = {
+    "history_pick": "Revert a change (GM)…",
+    "history_title": "📜 History — {name}",
+    "history_empty": "No recorded changes yet.",
+    "history_newer": "Newer",
+    "history_older": "Older",
+    "history_range": "Page {page}: lines {first}–{last}, newest first.",
+    "history_reverted": "↩️ Change reverted.",
+    "history_confirm": "Revert this change? {line}",
+    "history_refresh": "Refresh",
+    "history_back": "Back",
+    "history_cancelled": "Cancelled — nothing changed.",
     "waiting_title": "Waiting on you ({n})",
     "waiting_players": "Players still to roll ({n})",
     "waiting_more": "and {n} more",
@@ -183,6 +194,17 @@ ENGLISH = {
 }
 
 CHINESE = {
+    "history_pick": "撤销某项更改（主持人）…",
+    "history_title": "📜 记录 — {name}",
+    "history_empty": "暂无记录。",
+    "history_newer": "更新",
+    "history_older": "更早",
+    "history_range": "第 {page} 页：第 {first}–{last} 条，最新的在前。",
+    "history_reverted": "↩️ 已撤销更改。",
+    "history_confirm": "撤销这项更改？{line}",
+    "history_refresh": "刷新",
+    "history_back": "返回",
+    "history_cancelled": "已取消，未作任何更改。",
     "waiting_title": "等你处理（{n}）",
     "waiting_players": "玩家待检定（{n}）",
     "waiting_more": "另有 {n} 项",

@@ -13,7 +13,8 @@ from engine.text import limits
 from engine.text.i18n import localize, render
 from cocbot import combat as C
 from cocbot.campaigns import questions
-from cocbot.campaigns.concealed import concealed_campaign, was_posted
+from cocbot.campaigns.concealed import concealed_campaign
+from cocbot.campaigns.membership import roll_access
 from cocbot.campaigns.hits import dead
 from cocbot.campaigns.service import CampaignService
 from cocbot.pulp.psychic import AlreadyPaid, CLOSED, PASSED, PENDING, needs_amount, stored
@@ -142,7 +143,8 @@ def finished_damage(db_path, user, channel, *, roll=None, question=None):
 
 def _display_roll(conn, roll: Roll) -> Roll:
     """Only the audience shown to the roller changes. Actions still use the original roll."""
-    if roll.private and roll.campaign_id and was_posted(conn, roll.campaign_id, roll.id):
+    if (roll.private and roll.campaign_id and
+            roll_access(conn, roll.campaign_id, roll.id, roll.user_id, roll.user_id) == "public"):
         return dataclasses.replace(roll, visibility="public")
     return roll
 

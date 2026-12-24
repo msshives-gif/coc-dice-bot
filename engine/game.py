@@ -55,13 +55,14 @@ OPERATIONS = {
     "roll_post": _ROLL_PRESS,
     "roll_form": _ROLL_PRESS,
     "confirm": (*_CHARACTER, "tell"),
+    "history": ("history_browser",),
     "waiting": ("waiting_host",),
     "decisions": (),  # a game's decision kinds come from Commands.decisions, not from contract callbacks
 }
 # The screens a game switches on one by one. engine/discord/recovery.py routes each one's controls.
 SCREENS = {name: OPERATIONS[name] for name in
            ("action_groups", "sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm",
-            "decisions", "waiting")}
+            "decisions", "waiting", "history")}
 # Names for a family's screens together with the commands that open them.
 FAMILIES = {
     "sheet_screens": ("sheet_list", "sheet_view", "sheet_edit", "confirm"),
@@ -89,6 +90,7 @@ LEADS = {
     "confirm": (),
     "decisions": (),
     "waiting": (),
+    "history": ("decisions",),
 }
 # A confirmation is answered by the screen that asked for it (engine/discord/confirm.py::asks): these screens
 # ask. A game that switches confirm on needs one of them.
@@ -225,6 +227,7 @@ class Game:
     finish_sheet: str | None = None
     copy_sheet: str | None = None
     forget_sheet: str | None = None
+    history_browser: str | None = None  # () -> campaign History feed, host and undo decision
     waiting_host: str | None = None  # (interaction, campaign, character or None, start) -> private card and controls
     sheet_entries: str | None = None
     delete_sheet: str | None = None

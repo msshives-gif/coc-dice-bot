@@ -14,7 +14,7 @@ import discord
 
 from engine.storage.requests import typed
 from apps.discord_bot.play.wounds.adjust_post import post_adjustment
-from engine.discord import announcer, replies, sheet_open, waiting
+from engine.discord import announcer, history, replies, sheet_open, waiting
 from engine.discord.controls import bare
 from apps.discord_bot.keeper.console_panels import to_embed, campaigns, show, panel_text
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView, ConfirmView, btn
@@ -89,15 +89,7 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
                                          request=data["request"], refresh=lambda: show(it, ctx, back, content=done))
         await show(it, ctx, back, content=done)
         if post is not None:
-            if data and "event" in data:
-                text = post[1]
-                if not announcer.Receipt().ids:
-                    text = panel_text(ctx, "con1d_revert", event=data["event"]) + text
-                await announcer.post(it, text, *post[2:], signed=True)
-                from apps.discord_bot.play.combat.combat_views import show_revert
-                await show_revert(ctx.db_path, data["event"], it)
-            else:
-                await announce(it, ctx.db_path, post[0], post[1], ctx.lang, *post[2:])
+            await announce(it, ctx.db_path, post[0], post[1], ctx.lang, *post[2:])
 
     async def cancel(it: discord.Interaction) -> None:
         await show(it, ctx, back, content=panel_text(ctx, "kp_cancelled"))
@@ -109,7 +101,7 @@ async def ask_confirmation(interaction: discord.Interaction, ctx: Ctx, prompt: s
     view.ask(ctx.db_path, "console", "opener_keeper" if campaign else "opener", user=ctx.owner_id,
              campaign=campaign, investigator=investigator, channel=getattr(interaction, "channel_id", ctx.channel_id), data=data,
              prompt=prompt, typed=(data["raw"], resources) if resources else None,
-             event=data.get("event") if data else None, condition=data.get("condition") if data else None)
+             condition=data.get("condition") if data else None)
     await interaction.response.edit_message(content=None, embed=embed, view=view)
 
 
@@ -198,8 +190,8 @@ class DetailView(OwnedView):
                                investigator=self.investigator_id, data=dict(condition=condition_id, guild=self.ctx.guild_id))
 
     async def _history(self, interaction: discord.Interaction) -> None:
-        from apps.discord_bot.keeper.console_history import render_history
-        await show(interaction, self.ctx, lambda: render_history(self.ctx, self.campaign_id, self.investigator_id))
+        place = history.Place(self.ctx.owner_id, self.ctx.channel_id, self.campaign_id, self.investigator_id)
+        await history.open_panel(interaction, self.ctx.db_path, place)
 
     async def _refresh(self, interaction: discord.Interaction) -> None:
         await show(interaction, self.ctx, self._detail)

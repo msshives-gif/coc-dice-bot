@@ -17,6 +17,7 @@ class Request:
     key: str
     path: str | None = None
     quiet: bool = False
+    private_only: bool = False
     reason: str | None = None
     roll_id: int | None = None
     # None uses normal delivery. An empty tuple means the action began without a link.

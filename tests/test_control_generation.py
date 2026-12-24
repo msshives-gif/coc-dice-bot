@@ -39,7 +39,8 @@ class ControlGeneration(rs.KeeperAdjustBase):
             ("screen:jsec:", "sheet_view"), ("screen:jopen:", "sheet_view"),
             ("screen:jlist:", "sheet_list"), ("screen:jpage:", "sheet_view"), ("screen:jrows:", "sheet_view"),
             ("screen:jedit:", "sheet_edit"), ("screen:jform:", "sheet_edit"), ("c:", "confirm"), ("x:", "confirm"),
-            ("screen:jtab:", "sheet_view"), ("jd:", "decisions"), ("screen:jwait:", "waiting")])
+            ("screen:jtab:", "sheet_view"), ("jd:", "decisions"), ("screen:jwait:", "waiting"),
+            ("screen:jh:", "history")])
         # A claim is tried first and takes only what it says is its own: never an engine prefix, never a clash.
         self.assertEqual([(found.prefix, found.screen) for found in recovery.CLAIMS], [("question:", "decisions")])
         for clash in ("question:", "question:old", "jd:", "x:"):
@@ -101,7 +102,8 @@ class ControlGeneration(rs.KeeperAdjustBase):
         other stored kind (the kinds table of docs/code/restart.md) still reaches this game's own handler."""
         from engine.discord import decisions
         moved = {"campaign.leave", "campaign.remove", "campaign.end", "table", "table.hit", "table.mark", "amnesia"}
-        self.assertEqual(set(decisions.kinds()), moved)
+        # A Console question moves only when it names a History event. Other Console controls stay here.
+        self.assertEqual(set(decisions.kinds()), moved | {"console"})
         page = (Path(__file__).parents[1] / "docs/code/restart.md").read_text(encoding="utf8")
         table = page.split("### Question kinds")[1].split("\n###")[0]
         stored = set(re.findall(r"^\| `([a-z_.]+)` \|", table, re.M))

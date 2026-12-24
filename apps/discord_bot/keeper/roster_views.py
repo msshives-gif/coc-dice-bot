@@ -5,8 +5,7 @@ from typing import List, Optional, Tuple
 
 import discord
 
-from engine.discord import replies, waiting
-from apps.discord_bot.keeper.console_history import render_history
+from engine.discord import history, replies, waiting
 from apps.discord_bot.keeper.keeper_views import ask_confirmation, render_detail
 from apps.discord_bot.keeper.console_panels import ROSTER_COLOR, to_embed, campaigns, show, panel_text
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
@@ -92,7 +91,8 @@ class RosterView(OwnedView):
         await show(interaction, self.ctx, lambda: render_roster(self.ctx, self.campaign_id))
 
     async def _history(self, interaction: discord.Interaction) -> None:
-        await show(interaction, self.ctx, lambda: render_history(self.ctx, self.campaign_id, None))
+        place = history.Place(self.ctx.owner_id, self.ctx.channel_id, self.campaign_id, None)
+        await history.open_panel(interaction, self.ctx.db_path, place)
 
 
 def _resources_short(entry: RosterEntry) -> str:

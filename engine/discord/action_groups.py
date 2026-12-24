@@ -67,13 +67,18 @@ def button(parent, offer, *, private=False, group=None):
 
 async def deliver(it, result, path, about, followups, *, stage="send"):
     """Deliver after commit. Build posts lazily so edits can reread inside their own lock."""
+    number = result.tests[0] if result.tests else about.id if about and about.kind == "test" else None
+    return await deliver_followups(it, path, result, followups, number=number, stage=stage)
+
+
+async def deliver_followups(it, path, result, followups, *, number=None, stage="send"):
+    """An ordered sequence of posts after a roll or a screen decision commits."""
     async def show():
         status = None
         for post in followups(result):
             status = await post()
         return status
 
-    number = result.tests[0] if result.tests else about.id if about and about.kind == "test" else None
     return await replies.committed(it, show(), number=number, path=path, stage=stage)
 
 

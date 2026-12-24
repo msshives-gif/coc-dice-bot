@@ -394,7 +394,8 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
         self.assertTrue(any(not b.disabled for b in edit["view"].sanity_buttons.bout_buttons))
 
     def undo_reduction(self, loss, *, before=None, after=None, channel=TABLE):
-        from apps.discord_bot.keeper.console_history import render_history
+        from tests.fakes import on_private_button
+        from apps.discord_bot.keeper.history_posts import render_history
         from apps.discord_bot.posts.panels import Ctx
         (_, _, kw), posted, _ = self.enter(self.check(80), str(loss))
         if before:
@@ -410,10 +411,23 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
             ctx = Ctx(self.db, KEEPER, play.GUILD, "en", channel)
             _, history = render_history(ctx, self.cid, self.ada_id)
             ask, confirm = play.it(KEEPER, channel), play.it(KEEPER, channel)
-            await history._confirm_revert(ask, event)
-            await ask.response.calls[0][2]["view"].confirm_button.callback(confirm)
+            history.revert_select._values = [str(event)]
+            await history.revert_select.callback(ask)
+            button = ask.response.calls[0][2]["view"].confirm_button
+            await button.callback(on_private_button(confirm, button))
+            self.revert_button = button
             return confirm.followup.calls[-1][1].get("view")
         return self.arun(undo())
+
+    def reversal_note(self):
+        from tests.fakes import on_private_button
+        press = on_private_button(play.it(KEEPER, TABLE), self.revert_button)
+        self.arun(self.revert_button.callback(press))
+        call, = press.response.calls
+        self.assertTrue(call[2]["ephemeral"])
+        self.assertIsNone(call[2].get("view"))
+        self.assertFalse(press.followup.calls)
+        return call[1][0]
 
     def test_restoration_respects_the_original_talent_draw(self):
         def draw(buttons):
@@ -435,6 +449,9 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
             temporary = player.followup.calls[-1][1]["view"].buttons
             self.arun(temporary.mythos_button.callback(play.it(KEEPER, TABLE, message=Message())))
         buttons = self.undo_reduction(10, after=gain).buttons
+        note = self.reversal_note()
+        self.assertIn("/pulp table table:Insane talent", note)
+        self.assertNotIn("did the Mythos cause it", note)
         self.assertIsNone(buttons.mythos_button)
         self.assertIsNone(buttons.int_button)
         fresh, _ = recover(self.db, KEEPER, TABLE, "en", custom=bare(buttons.talent_button.custom_id))
@@ -492,6 +509,10 @@ class SanityLossButtonsTests(rs.KeeperAdjustBase):
 
     def test_restored_insanity_has_its_keeper_actions(self):
         buttons = self.undo_reduction(9).buttons
+        note = self.reversal_note()
+        for phrase in ("Question #", "roll INT", "Mythos", "bout or summary", "/keeper panel",
+                       "/pulp table table:Insane talent"):
+            self.assertIn(phrase, note)
         self.assertIsNotNone(buttons.mythos_button)
         self.assertTrue(buttons.bout_buttons)
         self.assertIsNotNone(buttons.talent_button)

@@ -2978,6 +2978,13 @@ async def r_panel(g, what, route):
     else:
         post = await g.keep("luck_recovery")
 
+    if what == "history" and route in ("old", "twice") and bare_id(post.get(key)[2].custom_id).startswith("jd:"):
+        await g.restart(post, key, actor)
+        if route == "twice":
+            await g.restart(post, key, actor)
+        await g.keep("panel")
+        await g.cmd("character view", g.name[P])
+        return
     if route == "panel":
         await g.restart()
         roster = await g.keep("panel")

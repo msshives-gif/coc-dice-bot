@@ -1,6 +1,6 @@
 """Deliver settled decisions and update each public or private copy independently."""
 from engine.discord import announcer, controls, delivery, post_views, replies
-from engine.discord.decisions import TIMEOUT, _ID, _kind, legacy, read, read_in
+from engine.discord.decisions import TIMEOUT, _ID, kind_for, legacy, read, read_in
 from engine.storage.connection import get_conn
 
 
@@ -84,7 +84,7 @@ async def grey(it, path, view, *, message=None, expected=None, private=False, re
                 if not key or expected and key != expected:
                     continue
                 row = read_in(tx, key)
-                kind = _kind(row)
+                kind = kind_for(row)
                 if not kind or row.status == "open" or str(row.channel) != str(it.channel_id):
                     continue
                 if not private and kind.validate:

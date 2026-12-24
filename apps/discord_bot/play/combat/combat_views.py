@@ -79,10 +79,10 @@ def damage_message_id(conn, damage_id, channel):
 damage_posts = WeakValueDictionary()
 
 
-async def show_revert(db_path, event_id, interaction):
+async def show_revert(db_path, event_id, interaction, *, check=None):
     view = damage_posts.get((db_path, event_id))
     if view and view.message and not view.is_finished():
-        await view.redraw(view.message, interaction=interaction, history=True)
+        await view.redraw(view.message, interaction=interaction, history=True, check=check)
 
 
 class DamageView(QuestionView):
@@ -242,17 +242,19 @@ class DamageView(QuestionView):
                 await replies.delivery_problem(interaction, damage.roll_id, path=self.db_path,
                                                partial=delivery.seen(interaction))
 
-    async def redraw(self, message, send=None, interaction=None, *, history=False) -> bool:
+    async def redraw(self, message, send=None, interaction=None, *, history=False, check=None) -> bool:
         if message is None:
             return False
         async with delivery.edit_lock(self.db_path, self.post_channel_id, getattr(message, "id", None)):
             if self.is_finished():
+                if history:
+                    return False
                 from apps.discord_bot.play.combat.combat_luck_views import redraw_locked
                 await redraw_locked(self, message, send, interaction)
                 return True
-            return await self._redraw(message, send, history=history, interaction=interaction)
+            return await self._redraw(message, send, history=history, interaction=interaction, check=check)
 
-    async def _redraw(self, message, send=None, *, history=False, interaction=None) -> bool:
+    async def _redraw(self, message, send=None, *, history=False, interaction=None, check=None) -> bool:
         """The post drawn again (armour typed, damage applied, a button gone) through redraw_post: every line kept,
         the parts past the messages it has sent as further messages with ``send`` (the buttons on the last)."""
         if message is None:
@@ -278,9 +280,11 @@ class DamageView(QuestionView):
             self.message, self.earlier_messages = await redraw_post(
                 message, self.earlier_messages, changes.with_text(text) if changes else text,
                 self if self.children else None, send,
-                self.lang, interaction)
+                self.lang, interaction, check=check)
             if changes:
                 changes.claim()
+        except announcer.DestinationChanged:
+            return False
         except Exception:
             log.exception("Could not redraw damage post %s", self.damage_id)
             if interaction is not None:
@@ -290,7 +294,7 @@ class DamageView(QuestionView):
         return True
 
 
-async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: str, interaction=None):
+async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: str, interaction=None, *, check=None):
     """The one redraw of a post that may be in several messages (``earlier``: the ones before ``message``, which holds
     the buttons; None: one that cannot be edited). The text is split at line ends (split_message: nothing cut) and
     laid over the messages in order; parts past them go out with ``send`` (text, **kw) as further messages, the
@@ -305,10 +309,14 @@ async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: s
     for m, part in zip(held[:-1], parts):
         if m is not None:
             async with delivery.edit_lock(None, None, getattr(m, "id", None)):
+                if check:
+                    check(m)
                 await m.edit(content=part)
                 if interaction is not None:
                     delivery.shown(interaction)
     rest = parts[len(held):]
+    if check:
+        check(message)
     await message.edit(content=parts[len(held) - 1], view=None if rest else view)
     if interaction is not None:
         delivery.shown(interaction)
@@ -318,6 +326,8 @@ async def redraw_post(message, earlier: Sequence, text: str, view, send, lang: s
     last = message
     none = discord.AllowedMentions.none()
     for n, part in enumerate(rest):
+        if check:
+            check(message)
         if n < len(rest) - 1:
             out_earlier.append(replies.editable(await send(part, allowed_mentions=none)))
             continue

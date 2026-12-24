@@ -27,6 +27,10 @@ def event_scope(tx, request):
         rows = tx.execute("SELECT investigator_id FROM coc_sheets WHERE investigator_id=? AND status=?",
                           (hero, STATUS_READY))
         ids = tuple(i for i, in rows)
+    elif kind == "console" and "event" in data:
+        rows = tx.execute("SELECT character_id FROM events WHERE campaign_id=? AND event_id=? "
+                          "AND character_id IS NOT NULL", (cid, data["event"]))
+        ids = tuple(i for i, in rows)
     elif kind in ("campaign.leave", "campaign.remove", "campaign.end"):
         target = data["target"]
         rows = tx.execute("SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? "

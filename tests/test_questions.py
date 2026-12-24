@@ -32,6 +32,7 @@ JOURNAL_CONTROLS = {
     ("engine/discord/sheets.py", "Controls"),
     ("engine/discord/sheets.py", "SheetForm"),
     ("engine/discord/picker.py", "SearchForm"),
+    ("engine/discord/history.py", "View"),  # navigation and selection only, the decision owns the write
     # the shared decision post: every control answers its stored question row by id, live or after a restart
     ("engine/discord/decisions.py", "View"),
     ("engine/discord/decisions.py", "_Form"),
@@ -55,7 +56,6 @@ EXCEPTIONS = {
     "experience_views": "DiscardConfirmView PackageSpecView MythosModal PackagePointsModal _Modal",
     "sheet_and_check": "PostConcealedView",
     "keeper_views": "DetailView",
-    "console_history": "HistoryView",
     "roster_views": "RosterView",
     "occupation_views": "OccupationStepView OccupationCardView OccupationSearchModal HomebrewModal",
     "opposed_views": "OpposedModal",

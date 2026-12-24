@@ -8,7 +8,7 @@ from itertools import groupby, islice
 from cocbot import event_kinds as ek
 from cocbot import combat_pick, specializations, weapon_list
 from cocbot.campaigns import carried, concealed, keeper_talents
-from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES, roll_access
 from cocbot.campaigns.records import RESOURCES, resource_value
 from cocbot.campaigns.service import CampaignService
 from cocbot.campaigns.standing import may_roll_damage
@@ -53,9 +53,10 @@ def _visibility(conn, roll, user, cid, keeper=False):
     if campaign is not None:
         # A post made while this channel was unlinked went elsewhere. Use event order
         # at publication, even if the link changed again within the same millisecond.
-        if campaign == cid and _posted_here(conn, roll, cid):
+        access = roll_access(conn, campaign, roll.id, roll.user_id, user)
+        if campaign == cid and access == "public" and _posted_here(conn, roll, cid):
             return "posted"
-        if roll.user_id == user or (campaign == cid and audience.is_gm(conn, cid, user)):
+        if access and (roll.user_id == user or (campaign == cid and keeper)):
             return "concealed"
     elif roll.user_id == user or (cid and roll.campaign_id == cid and may_roll_damage(conn, roll, user)):
         return "hidden"

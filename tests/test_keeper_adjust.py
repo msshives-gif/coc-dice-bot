@@ -615,7 +615,7 @@ class RecordTests(KeeperAdjustBase):
         self.assertEqual(len(set(shown)), 2, shown)
 
     def test_history_and_roll_times_render_in_the_readers_zone(self):
-        from apps.discord_bot.keeper.console_history import render_history
+        from apps.discord_bot.keeper.history_posts import render_history
         from apps.discord_bot.keeper.keeper_views import render_detail
         from cocbot.rolls import history as roll_history
         from engine.discord import cards
@@ -629,14 +629,15 @@ class RecordTests(KeeperAdjustBase):
                                 guild_id=GUILD, channel_id=TABLE)
         rolls.spend_luck(ALICE, roll.id, "regular")
         self.adjust(hp="-1")
-        ctx = Ctx(self.db, KEEPER, GUILD)
+        ctx = Ctx(self.db, KEEPER, GUILD, channel_id=TABLE)
         history, view = self.arun(NothingLostTests._make(lambda: render_history(ctx, self.cid, None)))
         detail, _ = self.arun(NothingLostTests._make(lambda: render_detail(ctx, self.cid, self.ada_id)))
         option = next(o for o in view.revert_select.options if "HP 24 → 23" in o.label)
         self.assertTrue(option.label.startswith(f"#{option.value} "))
         self.assertNotRegex(option.label, r"<t:|\d\d:\d\d")
         click = self.it(KEEPER, TABLE)
-        self.arun(view._confirm_revert(click, int(option.value)))
+        view.revert_select._values = [option.value]
+        self.arun(view.revert_select.callback(click))
         check = cards.draw(roll_history.detail(self.db, ALICE, roll.id, "en"), "en")
         for text in (history.description, detail.fields[-1].value, cards.draw(roll_history.recent(self.db, ALICE, "en"), "en").description):
             self.assertRegex(text, r"<t:\d+:R>")
@@ -665,11 +666,12 @@ class RecordTests(KeeperAdjustBase):
     def test_history_and_revert_through_the_panel(self):
         """One resource event per changed field under the player; the Keeper's History shows it with the
         player's mention; Revert restores the old value, and is refused when the value changed since."""
-        from apps.discord_bot.keeper.console_history import render_history
+        from tests.fakes import on_private_button
+        from apps.discord_bot.keeper.history_posts import render_history
         from apps.discord_bot.posts.panels import Ctx
         self.adjust(hp="-3", san="-2", reason="Bite")
         embed, view = self.arun(NothingLostTests._make(
-            lambda: render_history(Ctx(self.db, KEEPER, GUILD), self.cid, self.ada_id)))
+            lambda: render_history(Ctx(self.db, KEEPER, GUILD, channel_id=TABLE), self.cid, self.ada_id)))
         hp_line = next(line for line in embed.description.split("\n") if "HP 24 → 21" in line)
         self.assertIn(f"<@{ALICE}>", hp_line)
         self.assertIn("_Bite_", hp_line)
@@ -678,19 +680,21 @@ class RecordTests(KeeperAdjustBase):
         click = self.it(KEEPER, TABLE)
         self.arun(view.revert_select.callback(click))
         confirm = self.it(KEEPER, TABLE)
-        self.arun(click.response.calls[0][2]["view"].confirm_button.callback(confirm))
+        button = click.response.calls[0][2]["view"].confirm_button
+        self.arun(button.callback(on_private_button(confirm, button)))
         self.assertEqual(self.values()[0], 24)
         # SAN changed again since: its revert is refused, nothing written
         self.adjust(san="-1")
         embed, view = self.arun(NothingLostTests._make(
-            lambda: render_history(Ctx(self.db, KEEPER, GUILD), self.cid, self.ada_id)))
+            lambda: render_history(Ctx(self.db, KEEPER, GUILD, channel_id=TABLE), self.cid, self.ada_id)))
         option = next(o.value for o in view.revert_select.options if "SAN 45 → 43" in o.label)
         view.revert_select._values = [option]
         click = self.it(KEEPER, TABLE)
         self.arun(view.revert_select.callback(click))
         before = self.snapshot()
         confirm = self.it(KEEPER, TABLE)
-        self.arun(click.response.calls[0][2]["view"].confirm_button.callback(confirm))
+        button = click.response.calls[0][2]["view"].confirm_button
+        self.arun(button.callback(on_private_button(confirm, button)))
         self.assertEqual(confirm.response.calls[0][1][0],
                          "⚠️ SAN changed again since (now 42, that change set 43); adjust it directly instead.")
         self.assertEqual(self.snapshot(), before)

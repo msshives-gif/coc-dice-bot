@@ -20,7 +20,7 @@ from typing import NamedTuple
 import discord
 
 from engine.config import GAME
-from engine.discord import action_groups, announcer, confirm, controls, decisions, picker, replies, roll_posts, rolls, sheet_open, sheets, waiting
+from engine.discord import action_groups, announcer, confirm, controls, decisions, history, picker, replies, roll_posts, rolls, sheet_open, sheets, waiting
 from engine.game import SCREENS
 from engine.storage.connection import get_conn
 from engine.table import prompts
@@ -270,6 +270,7 @@ register(sheets.TAB, "sheet_view", sheet_open.restore, (discord.InteractionType.
 register("c:", "confirm", _decision, (discord.InteractionType.component,))
 register("x:", "confirm", _decision, (discord.InteractionType.component,))
 register(decisions.PREFIX, "decisions", decisions.restore)
+register(history.PREFIX, "history", history.restore, (discord.InteractionType.component,))
 register(waiting.PREFIX, "waiting", waiting.press, (discord.InteractionType.component,))
 
 

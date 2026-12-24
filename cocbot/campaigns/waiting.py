@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from cocbot.campaigns import standing
-from cocbot.campaigns.membership import Membership
+from cocbot.campaigns.membership import Membership, roll_access
 from cocbot.campaigns.questions import (
     DAMAGE_OFFERS, KEEPER_AUDIENCES, OPEN_OR_APPLIED, PARTIAL_DAMAGE_HOURS, UNAPPLIED_DAMAGE_HOURS, _same_payment,
     allowed, check_subject,
@@ -34,6 +34,7 @@ class WaitingQuestion:
     private: bool = False
     private_to: str | None = None
     concealed: bool = False
+    other_roller: bool = False
 
     @property
     def player_roll(self) -> bool:
@@ -247,11 +248,6 @@ def _payments(conn, campaign_id, investigator_id):
                                        None, None, None, None, str(payment.left))
 
 
-def _still_private(conn, campaign_id, roll_id, visibility):
-    from cocbot.campaigns.concealed import was_posted
-    return visibility != "public" and not was_posted(conn, campaign_id, roll_id)
-
-
 def _roll_reminders(conn, campaign_id, investigator_id, keeper):
     """These reminders live on the roll itself, without a separate question."""
     from cocbot.campaigns.sanity_loss import can_enter, failed_reminder
@@ -270,9 +266,10 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
         roll = rolls._get(row[0])
         if roll is None:
             continue
-        concealed = _still_private(conn, campaign_id, roll.id, roll.visibility)
-        if concealed and roll.user_id != str(keeper):
+        access = roll_access(conn, campaign_id, roll.id, roll.user_id, keeper, roll.visibility)
+        if access is None:
             continue
+        concealed = access == "private"
         if roll.opposed_of:
             if not roll.channel_id or not can_answer(rolls, roll, keeper):
                 continue
@@ -297,7 +294,8 @@ def _roll_reminders(conn, campaign_id, investigator_id, keeper):
                 if link and link[0] == int(campaign_id):
                     guild, channel, message = link[2], dest, post
         yield WaitingQuestion(kind, roll.investigator_name, stored_time(roll.created_at),
-                              guild, channel, message, roll.id, can_reopen=reopen, concealed=concealed)
+                              guild, channel, message, roll.id, can_reopen=reopen, concealed=concealed,
+                              other_roller=concealed and roll.user_id != str(keeper))
 
 
 def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[WaitingQuestion]:
@@ -333,10 +331,13 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
     for q in rows:
         if q["roll_id"] is not None and q["roll_campaign"] != campaign_id:
             continue
-        concealed = q["roll_id"] is not None and _still_private(conn, campaign_id, q["roll_id"], q["visibility"])
-        # An opener's psychic cost is a reminder for Keepers only on a public roll.
-        if concealed and (q["roller"] != str(keeper) or q["audience"] not in KEEPER_AUDIENCES):
-            continue
+        concealed = False
+        if q["roll_id"] is not None:
+            access = roll_access(conn, campaign_id, q["roll_id"], q["roller"], keeper, q["visibility"])
+            concealed = access == "private"
+            # An opener's psychic cost is a reminder for Keepers only on a public roll.
+            if access is None or (concealed and q["audience"] not in KEEPER_AUDIENCES):
+                continue
         if q["audience"] in KEEPER_AUDIENCES and not allowed(conn, q, keeper, q["channel_id"]):
             continue
         if q["kind"] == "rejoin":
@@ -424,7 +425,8 @@ def keeper_waiting(conn, campaign_id, investigator_id=None, *, keeper) -> list[W
         item = WaitingQuestion(kind, q["name"], stored_time(q["asked_at"]),
                                (link and link[2]) or q["guild_id"], q["channel_id"], None if concealed else post,
                                q["stored_roll"], subject, reopen, q["question_id"], private=private,
-                               private_to=recipient, concealed=concealed)
+                               private_to=recipient, concealed=concealed,
+                               other_roller=concealed and q["roller"] != str(keeper))
         if kind in ("run.verdict", "run.end"):
             # A later roll or reveal can supply the first usable public link for the same decision.
             key = (kind, data["run"] if kind == "run.end" else q["roll_id"])

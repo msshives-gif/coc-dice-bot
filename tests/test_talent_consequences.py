@@ -72,7 +72,7 @@ for _name in ("skill", "roll", "desc", "q", "last", "lang"):
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class KeeperAgreementTests(_Helpers):
     """Talent consequences through /check, the Spend Luck and talent buttons, and the Keeper's
-    History screen (apps.discord_bot.keeper.console_history.render_history), as the Keeper sees it."""
+    History screen (apps.discord_bot.keeper.history_posts.render_history), as the Keeper sees it."""
 
     def setUp(self):
         super().setUp()
@@ -85,18 +85,18 @@ class KeeperAgreementTests(_Helpers):
 
     def keeper_lines(self, lang):
         """{roll id: its line on the Keeper's History screen}; each line is checked to be on the screen."""
-        from apps.discord_bot.keeper.console_history import render_history
+        from apps.discord_bot.keeper.history_posts import render_history
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
 
         async def build():
             return render_history(Ctx(self.db, KEEPER, play.GUILD, lang), self.cid, None)
-        embed, view = self.arun(build())
+        embed, _ = self.arun(build())
         with self.conn() as c:
             events = [e for e in CampaignService(c).history(KEEPER, self.cid) if e.kind == "roll"]
         out = {}
         for e in events:
-            line = view.lines[str(e.id)]
+            line = next(row for row in embed.description.splitlines() if row.startswith(f"#{e.id} · "))
             out[e.ref_id] = line
         return out, embed.description
 

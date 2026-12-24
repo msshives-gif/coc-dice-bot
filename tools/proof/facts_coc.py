@@ -324,12 +324,20 @@ class Reader:
                                          ("campaign", "actor", "role", "action", "characters", "question"))
         if (type(cid) is not int or not isinstance(actor, str) or not actor
                 or role not in (None, "keeper", "assistant", "player")
-                or not offer and kind not in ("table", "table.hit", "table.mark", "amnesia")
+                or not offer and kind not in ("console", "table", "table.hit", "table.mark", "amnesia")
                 and kind not in ("campaign." + k for k in ("join", "approve", "invite", "leave", "remove", "end"))
                 or not isinstance(ids, list) or len(ids) != len(set(ids))
                 or any(type(i) is not int or i <= 0 for i in ids)
                 or (q is not None and type(q) is not int)):
             raise ValueError("unexpected campaign receipt")
+        if kind == "console":
+            row = self.db.execute(
+                "SELECT e.character_id FROM questions q JOIN events e ON e.event_id=q.event_id "
+                "AND e.campaign_id=q.campaign_id WHERE q.kind='console' AND q.question_id=? "
+                "AND q.campaign_id=? AND q.user_id=? AND q.audience='opener_keeper' "
+                "AND json_extract(q.snapshot,'$.data.event')=q.event_id", (q, cid, actor)).fetchone()
+            if not row or ids != [row[0]] or role not in ("keeper", "assistant"):
+                raise ValueError("History receipt without its decision and character")
         if kind in ("table", "table.hit", "table.mark", "amnesia"):
             if not self.db.execute("SELECT 1 FROM questions WHERE question_id=? AND campaign_id=? "
                                    "AND investigator_id=? AND kind=?", (q, cid, *ids, kind)).fetchone():

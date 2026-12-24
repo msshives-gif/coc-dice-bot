@@ -229,6 +229,10 @@ def prepare(g, instructions):
             r.questions_store.ask(g.db, args[0], snapshot, "opener", user=g.uid(r.P), campaign=g.cid,
                                   investigator=g.iid[r.P], roll=number)
             g.db.commit()
+        elif op == "relink":
+            svc = r.CampaignService(g.db)
+            svc.unlink_channel(r.K, g.cid, args[0])
+            svc.create(r.K, "Other", args[0], r.play.GUILD)
         elif op == "age_questions":
             g.db.execute("UPDATE question_records SET asked_at='2025-01-01T00:00:00.000Z' WHERE status='open'")
             g.db.commit()
@@ -272,6 +276,14 @@ def _old_console(custom, view=None):
     return controls.stamped(address[:controls.BARE_LIMIT])
 
 
+def _old_history(custom, view):
+    from uuid import uuid4
+    controls = importlib.import_module("engine.discord.controls")
+    p = view.place
+    address = f"screen:history:{p.channel or 0}:{p.character or 0}:{p.campaign}:{uuid4().hex}"
+    return controls.stamped(address[:controls.BARE_LIMIT])
+
+
 def _old_collection(custom, view, detail=""):
     controls = importlib.import_module("engine.discord.controls")
     _, _, channel, _, _, suffix = controls.bare(custom).split(":")
@@ -303,7 +315,8 @@ def _old_table(custom, view):
 # ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses.
 LEGACY = {**{"check." + kind: (lambda custom, view, k=kind: _old_check(custom, view, kind=k))
              for kind in ("plain", "numbered", *OLD_ROLL_QUESTIONS, "luck")},
-          "table": _old_table, "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
+          "roll": _old_roll, "catalogue": _old_catalogue, "console": _old_console,
+          "table": _old_table, "history": _old_history,
           "weapons": _old_weapons, "collection.live": _old_collection,
           "collection.all": lambda custom, view: _old_collection(custom, view, "archived"),
           "collection.delete": _old_delete}
@@ -353,31 +366,52 @@ class Mixin:
         self.setup.append(["skill", name, value])
         super().skill(name, value)
 
+    def relink(self, channel):
+        self.setup.append(["relink", channel])
+        prepare(self, self.setup[-1:])
+
     def age_questions(self):
         self.setup.append(["age_questions"])
         prepare(self, self.setup[-1:])
 
-    async def legacy_prompt(self, it, kind, resume):
+    async def legacy_prompt(self, it, kind, resume, warned=False):
         """The old campaign commands on the Masks fixture, including their real stored data.
         Use the original presenters still used by unmoved kinds, with no live callbacks."""
         panels = importlib.import_module("apps.discord_bot.posts.panels")
         recovery = importlib.import_module("apps.discord_bot.recovery.question_recovery")
-        cid, = self.db.execute("SELECT campaign_id FROM campaigns WHERE name='Masks'").fetchone()
+        cid = self.cid
         ctx = panels.Ctx(self.bot.db_path, it.user.id, it.guild_id, self.lang, self.ch)
         data = dict(guild=it.guild_id)
         render = self.r.i18n.render
-        if kind != "end":
+        if kind == "history":
+            svc = self.r.CampaignService(self.db)
+            events = (e for e in svc.history(it.user.id, cid) if e.revertible)
+            event = next(e for e in events if not warned or e.kind == "condition_remove" and e.new_value)
+
+            names = {e.investigator.id: e.investigator.name for e in svc.roster(it.user.id, cid)}
+            data.update(event=event.id, names=names, start=0, prev=[])
+            line = importlib.import_module("cocbot.ui.keeper_text").event_line(event, self.lang, names)
+            text = render("history_confirm", self.lang, line=line)
+            if warned:
+                heal = next(e for e in svc.history(it.user.id, cid) if e.id == int(event.new_value))
+                text += "\n" + render("fx12c_revert_heal", self.lang, new=heal.new_value, old=heal.old_value)
+        elif kind != "end":
             data.update(target=self.uid("hero"), reason="Retired" if kind == "remove" else None)
         if kind == "end":
             text = render("sw_k_end_confirm", self.lang, campaign="Masks", id=cid, n=3,
                           who="**Ada**, **Erin**, **Cy**")
         elif kind == "remove":
             text = render("kp_confirm_remove_player", self.lang, campaign="Masks", user=f"<@{data['target']}>")
-        else:
+        elif kind == "leave":
             text = render("camp_leave_confirm", self.lang, campaign="Masks")
         view = panels.ConfirmView(ctx, None, None)
-        view.ask(ctx.db_path, "campaign." + kind, "opener" if kind == "leave" else "opener_keeper",
-                 campaign=cid, user=it.user.id, channel=self.ch, prompt=text, data=data)
+        if kind == "history":
+            view.confirm_button.label = render("tr3_keeper_confirm", self.lang)
+            view.ask(ctx.db_path, "console", "opener_keeper", event=event.id, campaign=cid, user=it.user.id,
+                     channel=self.ch, prompt=text, data=data)
+        else:
+            view.ask(ctx.db_path, "campaign." + kind, "opener" if kind == "leave" else "opener_keeper",
+                     campaign=cid, user=it.user.id, channel=self.ch, prompt=text, data=data)
         if resume:
             q = self.r.questions_store.get(self.db, view.question_id)
             token = recovery.restoring_question.set(q)

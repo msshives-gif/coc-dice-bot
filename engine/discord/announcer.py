@@ -31,12 +31,12 @@ def _mark(path, ids, delivery, late=False, attack=None):
         resolve(GAME.mark_changes)(path, ids, delivery, late, attack)
 
 
-def _lines(conn, rows, *, it=None, late=False, asked=None):
+def _lines(conn, rows, *, it=None, late=False, asked=None, signed=False):
     """Name the actor where nothing the table can see does: a late line, a press on a private panel, a command
     that already answered. A public command reply and a press on a public post say who acted by themselves."""
     source = getattr(it, "message", None)
     private_source = bool(getattr(getattr(source, "flags", None), "ephemeral", False))
-    standalone = late or (it is not None and (private_source or (source is None and it.response.is_done())))
+    standalone = signed or late or (it is not None and (private_source or (source is None and it.response.is_done())))
     if GAME.sheet_lines:
         yield from resolve(GAME.sheet_lines)(conn, rows, late=late, asked=asked, standalone=standalone)
 
@@ -54,12 +54,14 @@ class DestinationChanged(OSError):
     """The original public destination no longer belongs to the subject of this action."""
 
 
-def guard_link(tx, channel):
+def guard_link(tx, channel, *, campaign=None, require_link=False):
     """Bind this request before its write. Re-read direct and inherited links on every part."""
+    link = tuple(linked_channel(tx, channel) or ())
+    if (require_link and not link) or (link and campaign is not None and link[0] != campaign):
+        raise DestinationChanged
     req = current.get()
     if req is None:
         return
-    link = tuple(linked_channel(tx, channel) or ())
     if req.guarded_link is None:
         req.guarded_link = link
     if req.guarded_link != link or req.channel != str(channel):
@@ -69,7 +71,7 @@ def guard_link(tx, channel):
 class Receipt:
     """A snapshot. Acknowledge these IDs only after the post carrying them succeeded."""
 
-    def __init__(self, it=None, *, character_id=None, fields=None, asked=None, message=None):
+    def __init__(self, it=None, *, character_id=None, fields=None, asked=None, message=None, signed=False):
         self.req = req = current.get()
         self.text, self.ids = "", []
         if not req or not req.path or not GAME.facilities.outbox:
@@ -81,7 +83,7 @@ class Receipt:
                                 (req.key, req.sheet_delivery)).fetchall()
             chosen = [r for r in rows if (character_id is None or r["investigator_id"] == character_id)
                       and (fields is None or r["field"] in fields)]
-            rendered = _lines(conn, chosen, it=None if req.quiet else it, asked=asked)
+            rendered = _lines(conn, chosen, it=None if req.quiet else it, asked=asked, signed=signed and not req.quiet)
             self.text = "\n".join(line for line, _ in rendered if line)
             self.ids = [r["id"] for r in chosen]
 
@@ -96,6 +98,13 @@ class Receipt:
         # A callback that can send or edit may only know its destination after sending.
         if self.ids and not self.req.quiet and _visible(self.req, message):
             _mark(self.req.path, self.ids, "private" if private else "claimed", attack=attack)
+
+
+def private_only():
+    """A read-only acknowledgement must not flush this or an earlier interaction's sheet changes."""
+    req = current.get()
+    if req:
+        req.private_only = True
 
 
 def _sender(it):
@@ -281,7 +290,7 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
             # A locked thread can refuse a public response but still accept a private one.
             await replies.reply_error(it, exc, req.path)
         finally:
-            outbox = bool(req.path and announce and GAME.facilities.outbox)
+            outbox = not req.private_only and bool(req.path and announce and GAME.facilities.outbox)
             try:
                 if outbox:
                     with get_conn(req.path) as conn:

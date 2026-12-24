@@ -141,7 +141,7 @@ def waiting_feed(conn, campaign, character, viewer, lang):
         payment = item.kind == "payment"
         instruction = ""
         if item.concealed:
-            instruction = "wl_own_roll"
+            instruction = "wl_other_roll" if item.other_roller else "wl_own_roll"
         elif item.private:
             instruction = "wl_own_prompt" if item.private_to == str(viewer) else "waiting_private"
         yield console_text.Waiting(
@@ -149,7 +149,7 @@ def waiting_feed(conn, campaign, character, viewer, lang):
             {"left": item.subject} if payment else {}, decision=item.question_id, asked_at=item.asked_at,
             name=item.name, subject="" if payment else item.subject, player_roll=item.player_roll,
             guild=item.guild_id, channel=item.channel_id, public_post=item.message_id, number=item.roll_id,
-            reopen=render("wl_roll", lang, n=item.roll_id) if item.roll_id and item.can_reopen else "",
+            reopen=render("wl_roll", lang, n=item.roll_id) if item.roll_id and item.can_reopen and not item.other_roller else "",
             instruction=instruction)
 
 
@@ -291,7 +291,7 @@ def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
 def history_text(events: Sequence[Event], lang: str, names: Optional[Mapping[int, str]] = None,
                  limit: int = 4000, skills: Optional[Mapping[str, Mapping[str, str]]] = None) -> str:
     if not events:
-        return render("kp_no_history", lang)
+        return render("history_empty", lang)
     out: List[str] = []
     size = 0
     for ev in events:

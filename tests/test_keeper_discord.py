@@ -332,33 +332,311 @@ class KeeperDiscordTests(unittest.TestCase):
         self.assertIn("⚠️", args[0])
 
     def test_history_revert_with_confirmation(self):
-        from apps.discord_bot.recovery.question_recovery import recover
-        from apps.discord_bot.keeper.console_history import render_history
-        from apps.discord_bot.posts.panels import Ctx
+        from engine.discord import decisions, history
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()
         with self.conn() as conn:
             CampaignService(conn).adjust(KEEPER, cid, self.ada_id, {"hp": 3}, confirmed=True)
-        embed, view = self.build(lambda: render_history(Ctx(self.db, KEEPER, GUILD), cid, self.ada_id))
-        self.assertIn("HP 12 → 3", embed.description)
+        # A recovered offset beyond the remaining entries reopens the first range.
+        place = history.Place(KEEPER, TABLE, cid, self.ada_id, 99)
+        card, view = self.build(lambda: history.panel(self.db, place, "en"))
+        self.assertIn("HP 12 → 3", card.description)
+        for values in ([], ["0"]):
+            view.revert_select._values = values
+            click = it(KEEPER)
+            self.arun(view.revert_select.callback(click))
+            self.assertTrue(click.response.calls[0][2]["ephemeral"])
+            self.assertIsNone(click.response.calls[0][2].get("view"))
         resource_event = next(o.value for o in view.revert_select.options if "12 → 3" in o.label)
         view.revert_select._values = [resource_event]
+        # The deadline applies before the next startup sweep.
+        pick = it(KEEPER)
+        self.arun(view.revert_select.callback(pick))
+        button = pick.response.calls[0][2]["view"].confirm_button
+        with self.conn() as conn:
+            conn.execute("UPDATE question_records SET asked_at='2001-01-01T00:00:00.000Z' WHERE kind='console'")
+            conn.commit()
+        late = on_private_button(it(KEEPER), button)
+        self.arun(button.callback(late))
+        self.assertIn("expired", self.text_of(late.response.calls[0]))
+        self.assertEqual(self.campaign_hp(cid), 3)
+
         click = it(KEEPER)
         self.arun(view.revert_select.callback(click))
         confirm_view = click.response.calls[0][2]["view"]
         self.assertEqual(self.campaign_hp(cid), 3)
-        recovered, _ = self.build(lambda: recover(self.db, KEEPER, TABLE, "en",
-                                                   custom=bare(confirm_view.confirm_button.custom_id)))
-        resume = it(KEEPER)
-        self.arun(recovered.children[0].callback(resume))
-        self.assertIn("HP 12 → 3", resume.response.calls[0][2]["embed"].description)
-        confirm = it(KEEPER)
-        self.arun(confirm_view.confirm_button.callback(confirm))
+        # A second copy wins. A recovered Confirm must name that reversal and leave the later change alone.
+        other = it(KEEPER)
+        self.arun(view.revert_select.callback(other))
+        button = other.response.calls[0][2]["view"].confirm_button
+        self.arun(button.callback(on_private_button(it(KEEPER), button)))
         self.assertEqual(self.campaign_hp(cid), 12)
+        stale = self.history_pick(view, resource_event)
+        self.assertIn("Check the new details", self.text_of(stale))
+        self.assertIn("reverted", stale[2]["embed"].description)
+        self.assertTrue(stale[2]["ephemeral"])
+        button = confirm_view.confirm_button
+        confirm = on_private_button(it(KEEPER), button)
+        confirm.client = self.bot
+        self.arun(decisions.restore(confirm, bare(button.custom_id)))
+        self.assertIn("already", self.text_of(confirm.response.calls[0]))
+        self.assertTrue(confirm.response.calls[0][2]["ephemeral"])
+        self.assertEqual(self.campaign_hp(cid), 12)
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM event_reversals WHERE event_id=?",
+                                          (resource_event,)).fetchone()[0], 1)
+
+    def history_page(self, cid, start=0):
+        from engine.discord import history
+        place = history.Place(KEEPER, TABLE, cid, self.ada_id, start)
+        return self.build(lambda: history.panel(self.db, place, "en")[1])
+
+    def history_pick(self, view, value=None):
+        view.revert_select._values = [value or view.revert_select.options[0].value]
+        pick = it(KEEPER)
+        self.arun(view.revert_select.callback(pick))
+        return pick.response.calls[0]
+
+    def history_press(self, button, number=881):
+        click = on_private_button(it(KEEPER), button)
+        click.id, click.client = number, self.bot
+
+        return click
+
+    def test_shifted_pick(self):
+        from cocbot.campaigns.service import CampaignService
+        cid = self.setup_campaign()
+        with self.conn() as db:
+            for value in range(20, 40):
+                CampaignService(db).adjust(KEEPER, cid, self.ada_id, {"luck": value}, confirmed=True)
+        page = self.history_page(cid)
+        last = page.revert_select.options[-1].value
+        with self.conn() as db:
+            CampaignService(db).adjust(KEEPER, cid, self.ada_id, {"hp": 5}, confirmed=True)
+        picked = self.history_pick(page, last)[2]
+        self.assertIn("#" + last, picked["embed"].description)
+
+    def test_archived_history(self):
+        from cocbot.campaigns import lifecycle
+        cid = self.setup_campaign()
+        confirm = self.history_hp(cid)
+        page = self.history_page(cid)
+        with self.conn() as db:
+            lifecycle.end(db, KEEPER, cid)
+        for button in (confirm, confirm.view.cancel_button):
+            press = self.history_press(button)
+            self.arun(button.callback(press))
+            self.assertIn("ended", self.text_of(press.response.calls[0]))
+        self.assertFalse(hasattr(self.history_page(cid), "revert_select"))
+        self.assertIn("ended", self.text_of(self.history_pick(page)))
+        with self.conn() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM questions WHERE kind='console'").fetchone()[0], 1)
+
+    def test_deep_history_acknowledged_before_reconstruction(self):
+        from engine.discord import history
+        from cocbot.campaigns.service import CampaignService
+        cid = self.setup_campaign()
+        with self.conn() as db:
+            for value in range(1, 48):
+                CampaignService(db).adjust(KEEPER, cid, self.ada_id, {"luck": value}, confirmed=True)
+        view = self.history_page(cid, 30)
+        for item in (view.newer_button, view.older_button, view.children[1], view.revert_select):
+            click = it(KEEPER)
+            click.client = self.bot
+            click.data = dict(component_type=3 if item is view.revert_select else 2,
+                              values=[view.revert_select.options[0].value])
+            self.arun(history.restore(click, bare(item.custom_id)))
+            self.assertEqual(click.response.calls[0][0], "defer")
+            self.assertIsNotNone(click.followup.calls[-1][1]["view"])
+
+    def first_aid(self, quiet=False):
+        from cocbot.campaigns.quick_adjust import keeper_adjust
+        from cocbot.pulp.states_std import healing
+        cid = self.setup_campaign()
+        with self.conn() as db:
+            for _ in range(2):
+                keeper_adjust(db, KEEPER, cid, self.ada_id, {"hp": "-6"})
+            with healing("first_aid"):
+                keeper_adjust(db, KEEPER, cid, self.ada_id, {"hp": "+1"}, quiet=quiet)
+        page = self.history_page(cid)
+        removal = next(o for o in page.revert_select.options if "removed condition Dying" in o.label)
+        return cid, page, removal
+
+    def test_warned_removal_after_upgrade(self):
+        from cocbot.campaigns.quick_adjust import keeper_adjust
+        from cocbot.campaigns.service import CampaignService
+        cid, page, removal = self.first_aid()
+        picked = self.history_pick(page, removal.value)[2]
+        self.assertIn("1 back to 0", picked["embed"].description)
+        button = picked["view"].confirm_button
+        with self.conn() as db:
+            # A decision drawn by the earlier release kept the warning in the prompt alone.
+            db.execute("UPDATE question_records SET snapshot=json_remove(snapshot,'$.data.hp_event') "
+                       "WHERE kind='console'")
+            db.commit()
+            keeper_adjust(db, KEEPER, cid, self.ada_id, {"hp": "-1"})
+            mark = db.execute("SELECT max(condition_id) FROM campaign_conditions WHERE state_key='dying'").fetchone()[0]
+            CampaignService(db).remove_condition(KEEPER, cid, mark)
+        click = self.history_press(button)
+        self.arun(button.callback(click))
+        self.assertIn("Pick the entry again", self.text_of(click.response.calls[0]))
+        with self.conn() as db:
+            self.assertFalse(db.execute("SELECT 1 FROM event_reversals WHERE event_id=?", (removal.value,)).fetchone())
+
+        with patch("engine.discord.replies.language", return_value="both"):
+            fresh = self.history_pick(self.history_page(cid), removal.value)[2]["view"].confirm_button
+            press = self.history_press(fresh, 882)
+            self.arun(fresh.callback(press))
+            self.assertIn("Change reverted", self.text_of(press.response.calls[0]))
+
+    def interrupt_history(self, button):
+        from engine.discord import announcer, decisions
+        kinds = decisions.kinds()
+        press = self.history_press(button)
+        # Simulate process loss after commit, before the redraw and the handler's ordinary final drain.
+        with patch.dict(kinds, console=replace(kinds["console"], complete=AsyncMock())):
+            self.arun(announcer.run(press, button.callback, press, announce=False))
+
+    def test_interrupted_history_reports_open_question_without_reposting(self):
+        from engine.discord import announcer
+        from cocbot.campaigns.quick_adjust import keeper_adjust
+        from cocbot.pulp.states_std import healing
+        cid, page, removal = self.first_aid()
+        button = self.history_pick(page, removal.value)[2]["view"].confirm_button
+        self.interrupt_history(button)
+        with self.conn() as db:
+            self.assertEqual({r[0] for r in db.execute(
+                "SELECT delivery FROM sheet_outbox WHERE interaction_id='881'")}, {"private"})
+            key, = db.execute("SELECT question_id FROM questions WHERE kind='con.standard' AND status='open'").fetchone()
+        for index, item in enumerate((button.view.cancel_button, button)):
+            press = self.history_press(item, 882 + index)
+            self.arun(item.callback(press))
+            call, = press.response.calls
+            self.assertTrue(call[2]["ephemeral"])
+            self.assertIsNone(call[2].get("view"))
+            self.assertFalse(press.followup.calls)
+        text = self.text_of(call)
+        for word in (f"Reverted #{removal.value}", f"<@{KEEPER}>", "HP 1 → 0", "may not have been posted",
+                     f"Question #{key}", "dying", "/check CON"):
+            self.assertIn(word, text)
+        self.assertNotIn("below", text)
+        refresh = next(item for item in page.children if getattr(item, "label", "") == "Refresh")
+        press = self.history_press(refresh, 884)
+        self.arun(refresh.callback(press))
+        (args, kw), = press.followup.calls
+        self.assertTrue(kw["ephemeral"])
+        self.assertEqual(args[0], text)
+        self.assertIsNone(kw.get("view"))
+
+        channel = SimpleNamespace(send=AsyncMock())
+        for _ in range(2):
+            self.arun(announcer.sweep(self.db, bot=SimpleNamespace(get_channel=lambda _: channel)))
+        channel.send.assert_not_awaited()
+        with self.conn() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM event_reversals WHERE event_id=?",
+                                        (removal.value,)).fetchone()[0], 1)
+            with healing("first_aid"):
+                keeper_adjust(db, KEEPER, cid, self.ada_id, {"hp": "+1"})
+        press = self.history_press(button, 885)
+        self.arun(button.callback(press))
+        self.assertNotIn("/check CON", self.text_of(press.response.calls[0]))
+
+    def test_refused_reversal_gives_the_player_route_without_a_view(self):
+        _, page, removal = self.first_aid()
+        button = self.history_pick(page, removal.value)[2]["view"].confirm_button
+        press = self.history_press(button)
+        send = press.followup.send
+
+        async def refuse_public(*args, **kw):
+            if not kw.get("ephemeral"):
+                raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Post refused")
+            return await send(*args, **kw)
+
+        press.followup.send = refuse_public
+        self.arun(button.callback(press))
+        (args, kw), = press.followup.calls
+        self.assertTrue(kw["ephemeral"])
+        self.assertIsNone(kw.get("view"))
+        self.assertIn("/check CON", args[0])
+        self.assertNotIn("below", args[0])
+
+    def test_interrupted_quiet_history_stays_private(self):
+        cid, page, _ = self.first_aid(quiet=True)
+        hp = next(o for o in page.revert_select.options if "HP 0" in o.label)
+        button = self.history_pick(page, hp.value)[2]["view"].confirm_button
+        self.interrupt_history(button)
+        press = self.history_press(button, 882)
+        self.arun(button.callback(press))
+        call, = press.response.calls
+        self.assertTrue(call[2]["ephemeral"])
+        self.assertIn("saved privately", self.text_of(call))
+        self.assertIn("/check CON", self.text_of(call))
+        self.assertFalse(press.followup.calls)
+        self.assertEqual(self.campaign_hp(cid), 0)
+
+    def test_revert_without_sheet_receipt_is_signed(self):
+        from cocbot.campaigns import hits
+        from cocbot.campaigns.service import CampaignService
+        from engine.storage.one_tx import one_tx
+        cid = self.setup_campaign()
+        with self.conn() as db, one_tx(db) as tx:
+            svc = CampaignService(tx)
+            hits.apply(svc, cid, svc.roster(KEEPER, cid)[0].investigator, KEEPER, "attack", 2, expected={}, armour=5)
+        button = self.history_pick(self.history_page(cid))[2]["view"].confirm_button
+        press = self.history_press(button)
+        with patch("engine.discord.replies.language", return_value="both"):
+            self.arun(button.callback(press))
+        (args, kw), = press.followup.calls
+        self.assertFalse(kw["ephemeral"])
+        self.assertEqual(args[0].count(f"<@{KEEPER}>"), 1)
+        self.assertEqual(args[0].count("Reverted #"), 1)
+        self.assertEqual(args[0].count("已撤销 #"), 1)
+        self.assertEqual(kw["allowed_mentions"].to_dict(), {"parse": []})
+
+    def history_hp(self, cid):
+        from cocbot.campaigns.service import CampaignService
+        with self.conn() as db:
+            CampaignService(db).adjust(KEEPER, cid, self.ada_id, {"hp": 9}, confirmed=True)
+        return self.history_pick(self.history_page(cid))[2]["view"].confirm_button
+
+    def test_interrupted_history_never_sweeps_to_another_campaign(self):
+        from cocbot.campaigns.service import CampaignService
+        from engine.discord import announcer
+        cid = self.setup_campaign()
+        self.interrupt_history(self.history_hp(cid))
+        with self.conn() as db:
+            svc = CampaignService(db)
+            svc.unlink_channel(KEEPER, cid, TABLE)
+            svc.create(KEEPER, "Other", TABLE, GUILD)
+        channel = SimpleNamespace(send=AsyncMock())
+        self.arun(announcer.sweep(self.db, bot=SimpleNamespace(get_channel=lambda _: channel)))
+        channel.send.assert_not_awaited()
+
+    def test_revert_rechecks_link_after_private_redraw(self):
+        from cocbot.campaigns.service import CampaignService
+        cid = self.setup_campaign()
+        button = self.history_hp(cid)
+        press = self.history_press(button)
+        edit = press.response.edit_message
+
+        async def relink(**kw):
+            with self.conn() as db:
+                svc = CampaignService(db)
+                svc.unlink_channel(KEEPER, cid, TABLE)
+                svc.create(KEEPER, "Other", TABLE, GUILD)
+            return await edit(**kw)
+
+        press.response.edit_message = relink
+        self.arun(button.callback(press))
+        self.assertEqual(self.campaign_hp(cid), 12)
+        self.assertTrue(press.followup.calls)
+        self.assertTrue(all(kw["ephemeral"] for _, kw in press.followup.calls))
+        with self.conn() as db:
+            self.assertFalse(db.execute("SELECT 1 FROM sheet_outbox WHERE delivery='pending'").fetchone())
 
     def test_history_pages_reach_and_revert_every_line(self):
         """History showed the newest 15 lines only, so an older line could be neither seen nor reverted."""
-        from apps.discord_bot.keeper.console_history import render_history
+        from apps.discord_bot.keeper.history_posts import render_history
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()
@@ -368,7 +646,7 @@ class KeeperDiscordTests(unittest.TestCase):
             for luck in range(20, 40):
                 svc.adjust(KEEPER, cid, self.ada_id, {"luck": luck}, confirmed=True)
         for who in (self.ada_id, None):                 # the investigator's History and the campaign's
-            embed, view = self.build(lambda: render_history(Ctx(self.db, KEEPER, GUILD), cid, who))
+            embed, view = self.build(lambda: render_history(Ctx(self.db, KEEPER, GUILD, channel_id=TABLE), cid, who))
             self.assertNotIn("Shaken", embed.description)
             self.assertTrue(view.newer_button.disabled)
             click = it(KEEPER)
@@ -381,21 +659,23 @@ class KeeperDiscordTests(unittest.TestCase):
         click = it(KEEPER)
         self.arun(view.revert_select.callback(click))
         confirm = it(KEEPER)
-        self.arun(click.response.calls[0][2]["view"].confirm_button.callback(confirm))
+        button = click.response.calls[0][2]["view"].confirm_button
+        self.arun(button.callback(on_private_button(confirm, button)))
+        self.assertIn("lines 16–", confirm.response.calls[0][2]["embed"].description)
         with self.conn() as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM campaign_conditions WHERE removed_at IS NULL"
                                           ).fetchone()[0], 0)
 
     def test_history_pages_skip_no_line_with_long_reasons(self):
         """A page cut by the message's length while Older stepped by 15 skipped lines."""
-        from apps.discord_bot.keeper.console_history import render_history
+        from apps.discord_bot.keeper.history_posts import render_history
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.setup_campaign()
         with self.conn() as conn:
             for luck in range(20, 36):
                 CampaignService(conn).adjust(KEEPER, cid, self.ada_id, {"luck": luck}, reason="r" * 199, confirmed=True)
-        embed, view = self.build(lambda: render_history(Ctx(self.db, KEEPER, GUILD), cid, self.ada_id))
+        embed, view = self.build(lambda: render_history(Ctx(self.db, KEEPER, GUILD, channel_id=TABLE), cid, self.ada_id))
         seen = []
         while True:
             ids = [int(line.split(" · ")[0][1:]) for line in embed.description.split("\n") if line.startswith("#")]

@@ -20,7 +20,8 @@ import discord
 
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from cocbot.rolls.outcome import outcome
-from cocbot.campaigns.concealed import concealed_check, post_concealed, concealed_campaign, was_posted
+from cocbot.campaigns.concealed import concealed_check, post_concealed, concealed_campaign
+from cocbot.campaigns.membership import roll_access
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import CheckTargetError
 from engine.errors import CharacterError
@@ -82,18 +83,19 @@ def _embed(db_path: str, roll, keeper_name: str, lang: str, code: str, keeper: o
     dropped = difficulty_dropped_line(SimpleNamespace(difficulty=asked or "regular"), roll, lang)
     return roll_embed(db_path, roll, keeper_name, lang,
                       extra_lines=[line] + dropped + concealed_notes(db_path, roll, lang), buttons=False,
-                      show_conditions=code == "ks_concealed_line")
+                      show_conditions=code in ("ks_concealed_line", "ks_concealed_shared"))
 
 
 def _posted_card(message, roll, lang: str) -> dict:
     """The Keeper's private card once its result is public: as it stands, without the line saying only they see it.
     Empty when the message has no such line (a button recovered after a restart or from /rolls)."""
-    line = "\n" + render("ks_concealed_line", lang, name=roll.investigator_name or "?")
-    for embed in getattr(message, "embeds", None) or ():
-        if line in (embed.description or ""):
-            card = embed.copy()
-            card.description = embed.description.replace(line, "", 1)
-            return {"embed": card}
+    for code in ("ks_concealed_line", "ks_concealed_shared"):
+        line = "\n" + render(code, lang, name=roll.investigator_name or "?")
+        for embed in getattr(message, "embeds", None) or ():
+            if line in (embed.description or ""):
+                card = embed.copy()
+                card.description = embed.description.replace(line, "", 1)
+                return {"embed": card}
     return {}
 
 
@@ -120,7 +122,8 @@ async def check_command(db_path: str, interaction: discord.Interaction, investig
 
     async def publish():
         name = interaction.user.display_name
-        embed = _embed(db_path, roll, name, ctx.lang, "ks_concealed_line", interaction.user.id, difficulty)
+        code = "ks_concealed_line" if camp.created_by == str(interaction.user.id) else "ks_concealed_shared"
+        embed = _embed(db_path, roll, name, ctx.lang, code, interaction.user.id, difficulty)
         view = PostConcealedView(db_path, roll.id, camp.id, name, ctx.lang)
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
@@ -134,7 +137,7 @@ def recover_post(conn, db_path, user, channel, roll_id, name, lang):
         return None
     roll = RollService(conn)._get(roll_id)
     if (not roll or str(roll.user_id) != str(user) or str(roll.channel_id) != str(channel)
-            or was_posted(conn, cid, roll_id)):
+            or roll_access(conn, cid, roll_id, roll.user_id, user) != "private"):
         return None
     try:
         CampaignService(conn).require_keeper(user, cid)

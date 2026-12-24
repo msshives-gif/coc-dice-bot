@@ -20,6 +20,26 @@ ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER = "keeper", "assistant", "player"
 KEEPER_ROLES = GAME.gm_roles
 
 
+def was_posted(conn, campaign_id, roll_id) -> bool:
+    """Post it leaves the original roll private. Only a successful send has this campaign receipt."""
+    return conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=? AND campaign_id=?",
+                        (ek.CONCEALED_POST, roll_id, campaign_id)).fetchone() is not None
+
+
+def roll_access(conn, campaign, roll, roller, viewer, visibility="private"):
+    """Return the publication state for this reader. Callers still gate campaign and personal screens."""
+    if visibility == "public" or was_posted(conn, campaign, roll):
+        return "public"
+    if roller == str(viewer):
+        return "private"
+    # Only actual concealed checks get this exception. Legacy private player rolls stay separate.
+    primary = campaigns.role(conn, campaign, viewer) == ROLE_KEEPER and campaigns.record(conn, campaign)[3] == str(viewer)
+    if primary and conn.execute("SELECT 1 FROM campaign_events WHERE campaign_id=? AND kind=? AND ref_id=?",
+                                (campaign, ek.CONCEALED_ROLL, roll)).fetchone():
+        return "private"
+    return None
+
+
 class Forbidden(CharacterError):
     """The user is in the campaign but their role does not allow this action."""
 

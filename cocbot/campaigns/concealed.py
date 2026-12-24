@@ -17,6 +17,7 @@ from engine.table import results
 from cocbot.event_kinds import CONCEALED_ROLL as CONCEALED, CONCEALED_POST as POSTED
 from cocbot.rolls.outcome import outcome
 from cocbot.campaigns.checks import CheckPlan
+from cocbot.campaigns.membership import was_posted
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.check_target import resolve_check_target
 from engine.errors import InvalidState, NotFound, ValidationError
@@ -63,12 +64,6 @@ def concealed_campaign(conn: sqlite3.Connection, roll_id: int) -> Optional[int]:
     r = conn.execute("SELECT campaign_id FROM campaign_events WHERE kind=? AND ref_id=? ORDER BY event_id LIMIT 1",
                      (CONCEALED, int(roll_id))).fetchone()
     return None if r is None else int(r[0])
-
-
-def was_posted(conn, campaign_id, roll_id) -> bool:
-    """Post it leaves the original roll private. Only a successful send has this campaign receipt."""
-    return conn.execute("SELECT 1 FROM campaign_events WHERE kind=? AND ref_id=? AND campaign_id=?",
-                        (POSTED, roll_id, campaign_id)).fetchone() is not None
 
 
 def post_concealed(conn: sqlite3.Connection, actor_id: object, roll_id: int, record: bool = True, *,

@@ -225,7 +225,7 @@ def host_lock(it):
                               getattr(it, "channel_id", None), getattr(getattr(it, "message", None), "id", None))
 
 
-async def in_place(interaction, text: str, view: discord.ui.View | None = None, *, log_failure: bool = True,
+async def in_place(interaction, text: str | None, view: discord.ui.View | None = None, *, log_failure: bool = True,
                    tries: int = 1, **fields):
     """In place of the private message pressed (a prompt, a screen), else (or when Discord refuses the edit, or it
     times out: the message dismissed, too old, or Discord busy) as a new private message with the same text and
@@ -292,14 +292,14 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
     return sent
 
 
-async def send_parts(first, rest, text: str, view: discord.ui.View | None, *, parts=None, track=True,
+async def send_parts(first, rest, text: str | None, view: discord.ui.View | None, *, parts=None, track=True,
                      log_failure=True, **options):
     """Return the last send with the controls. Private delivery failures return None. Public failures propagate."""
     # Resolve before sending. JoinedView depends on the announcer, which also uses this sender.
     hold = resolve("engine.discord.post_views:hold")
-    parts = [part for part in (parts or split_message(text)) if part.strip()]
+    parts = [part for part in (parts or split_message(text or "")) if part.strip()]
     if not parts and any(options.get(key) for key in ("embed", "embeds")):
-        parts = [""]    # a card with nothing above it
+        parts = [None if text is None else ""]    # a card with nothing above it
     if not parts:
         return None
     earlier = []

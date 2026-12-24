@@ -6,13 +6,15 @@ The campaign writers change the investigator’s own resources (migration 108)."
 from __future__ import annotations
 
 import dataclasses
+from itertools import islice
 from typing import List, Optional, Sequence
 
+from engine.storage.history import entries
 from cocbot.db import history
 from cocbot import event_kinds as ek
 from cocbot.db.repo_investigators import undo_belief
 from cocbot.campaigns.changes import CampaignChanges
-from cocbot.campaigns.membership import KEEPER_ROLES
+from cocbot.campaigns.membership import KEEPER_ROLES, roll_access
 from cocbot.campaigns.records import Event, resource_max
 from cocbot.characters.collection import touch
 from engine.storage.one_tx import one_tx
@@ -64,28 +66,56 @@ class CampaignService(CampaignChanges):
         return ev
 
     def history(self, actor_id: object, campaign_id: int, investigator_id: Optional[int] = None,
-                limit: int = 15, offset: int = 0, *, recent=False) -> List[Event]:
+                limit: int = 15, offset: int = 0, *, recent=False, event=None) -> List[Event]:
         """Newest first; ``offset``: how many newer lines to skip (the History screen's pages)."""
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
-        return self._history(campaign_id, investigator_id, limit, offset, recent_for=actor_id if recent else None)
+        return self._history(campaign_id, investigator_id, limit, offset, viewer=actor_id, recent=recent, event=event)
 
-    def _history(self, campaign_id, investigator_id=None, limit=15, offset=0, *, recent_for=None):
-        """Internal data for Keeper History and the operator's local bug reports only."""
-        sql = "SELECT event_id FROM campaign_events e WHERE campaign_id=?"
-        args = [int(campaign_id)]
-        if investigator_id is not None:
-            sql += " AND investigator_id=?"
-            args.append(int(investigator_id))
-        if recent_for is not None:
-            # Only the card filters by reader. Hidden checks must not consume a place on it.
-            sql += f""" AND NOT ({RECEIPT_ONLY})
-                AND (e.kind!=? OR e.actor_user_id=? OR EXISTS (
-                    SELECT 1 FROM campaign_events p WHERE p.campaign_id=e.campaign_id
-                    AND p.kind=? AND p.ref_id=e.ref_id))"""
-            args.extend((ek.CONCEALED_ROLL, str(recent_for), ek.CONCEALED_POST))
-        sql += " ORDER BY event_id DESC LIMIT ? OFFSET ?"
-        args.extend((int(limit), max(0, int(offset))))
-        return [self._event(campaign_id, r[0]) for r in self.conn.execute(sql, args)]  # type: ignore[misc]
+    def _history(self, campaign_id, investigator_id=None, limit=15, offset=0, *, viewer=None, recent=False, event=None):
+        """Only the operator's local report reads without a viewer. Filter before offset and limit."""
+        def visible():
+            for number, kind, actor, ref in entries(self.conn, campaign_id, investigator_id, event=event):
+                if (viewer is not None and kind == ek.CONCEALED_ROLL
+                        and roll_access(self.conn, campaign_id, ref, actor, viewer) is None):
+                    continue
+                if recent and kind == ek.HP_HIT and self.conn.execute(
+                        f"SELECT 1 FROM campaign_events e WHERE e.event_id=? AND {RECEIPT_ONLY}", (number,)).fetchone():
+                    continue
+                yield number
+
+        start = max(0, int(offset))
+        ids = islice(islice(visible(), start, None), limit if limit >= 0 else None)
+        return [self._event(campaign_id, number) for number in ids]
+
+    def _revertible(self, campaign, event):
+        ev = self._event(campaign, event)
+        if ev is None:
+            raise NotFound(Msg("event_not_found"))
+        if ev.reverted_by_event_id is not None:
+            raise InvalidState(Msg("already_reverted"))
+        if not ev.revertible:
+            raise InvalidState(self._mythos_way(Msg("not_revertible"), ev))
+        return ev
+
+    def revert_terms(self, campaign, event):
+        """The linked heal, if any, is part of the terms shown before reverting a removal."""
+        ev = self._revertible(campaign, event)
+        cause = self._unfit_removal_cause(campaign, ev)
+        return ev, self._event(campaign, cause) if cause is not None else None
+
+    def quiet_revert(self, campaign, event):
+        original = self._event(campaign, event)
+        return bool(original.quiet or self.conn.execute(
+            "SELECT 1 FROM sheet_quiet_events WHERE event_id=?", (event,)).fetchone())
+
+    def history_names(self, viewer, campaign, events):
+        names = {e.investigator.id: e.investigator.name for e in self.roster(viewer, campaign)}
+        for iid in {e.investigator_id for e in events if e.investigator_id is not None} - names.keys():
+            row = self.conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (iid,)).fetchone()
+            if row:
+                names[iid] = row[0]
+        return names
+
     last_withdrawn = None       # what the last revert of a SAN change did to the insanities (sanity_revert.Settled)
     last_hardened_withdrawn = False
     last_belief_restored = False
@@ -153,13 +183,7 @@ class CampaignService(CampaignChanges):
         self.last_linked_belief = None
         self.last_arrived_kept = ()
         self.last_permanent_set = False     # this revert set Permanently insane (Sanity 0)
-        ev = self._event(campaign_id, event_id)
-        if ev is None:
-            raise NotFound(Msg("event_not_found"))
-        if ev.reverted_by_event_id is not None:
-            raise InvalidState(Msg("already_reverted"))
-        if not ev.revertible:
-            raise InvalidState(self._mythos_way(Msg("not_revertible"), ev))
+        ev = self._revertible(campaign_id, event_id)
         entry = self.entry(actor_id, campaign_id, ev.investigator_id)  # participant must still be active
         group = self.conn.execute("SELECT ruling, death, removal, temporary_hp FROM fatal_rulings "
                                   "WHERE death=? OR removal=? OR temporary_hp=?", (ev.id, ev.id, ev.id)).fetchone()
@@ -397,6 +421,15 @@ class CampaignService(CampaignChanges):
         self.last_permanent_set = bool(set_now)
         return sanity_revert.Settled(name, tuple(withdrawn), (), (), SD.day_state(self.conn, campaign_id, iid))
 
+    def removal_source(self, campaign, ev):
+        """The immutable link on the original removal, even when a later change rules out undoing it."""
+        if ev.kind == ek.CONDITION_REMOVE and ev.ref_id is not None and str(ev.new_value or "").isdigit():
+            source = self._event(campaign, int(ev.new_value))
+            if (source and source.investigator_id == ev.investigator_id and source.kind == ek.RESOURCE
+                    and source.field == "hp"):
+                return source
+        return None
+
     def _unfit_removal_cause(self, campaign_id: int, ev: Event) -> Optional[int]:
         """A wound mark's removal that cannot be reverted alone because the mark would not fit the
         hit points now (a 7e First Aid's Dying removed at 1 hit point), written by a hit-point change that still stands
@@ -408,9 +441,8 @@ class CampaignService(CampaignChanges):
         k = self.conn.execute("SELECT state_key FROM campaign_conditions WHERE condition_id=?", (ev.ref_id,)).fetchone()
         if k is None or k[0] is None or mark_back_refusal(self, campaign_id, ev.investigator_id, k[0]) is None:
             return None
-        cause = self._event(campaign_id, int(ev.new_value))
-        if (cause is None or cause.investigator_id != ev.investigator_id or cause.kind != ek.RESOURCE
-                or cause.field != "hp" or cause.reverted_by_event_id is not None or not cause.revertible):
+        cause = self.removal_source(campaign_id, ev)
+        if cause is None or cause.reverted_by_event_id is not None or not cause.revertible:
             return None
         if later_lines(self.conn, campaign_id, ev.investigator_id, cause.id):
             return None

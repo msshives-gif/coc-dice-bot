@@ -20,10 +20,12 @@ SPECIAL = {("payment", "event_id"): "payment", ("spend", "event_id"): "spend",
            ("understanding", "use_id"): "understanding"}
 PREFIX = {"hero": "h", "campaign": "c", "history": "e", "roll": "r", "decision": "q", "damage": "d"}
 TEXT = [
+    ("decision", r"(?:Question #|问题 #)"),
     ("roll", r"(?:concealed check(?: posted)?: #|暗中检定(?:已公开)?：#)"),
     ("hero", r"(?:Wakes up \(Keeper\)|醒来（守秘人）) · #"),
     ("roll", r"#(?=\d+ · (?:CON|体质|Improvement check|成长检定)\b)"),
     ("campaign", r"(?:\*\* created \(#|已创建 \*\*[^\n]+?\*\*（#|campaign:)"),
+    ("history", r"(?:Mythos believer \(#|神话信徒 [（(]#|Also reverted conversion #|同时撤销了转换 #)"),
     ("history", r"(?:history #|记录 #|revert (?:HP|MP|SAN|Luck) #|撤销 (?:HP|MP|理智|幸运) #)"),
     ("roll", r"(?:\*\* \(#(?=\d+\))|roll:|Sanity roll, #|理智检定（#)"),
     ("hero", r"(?:\*\*[^*\n]+\*\*[^\n]*?  \x60#(?=\d+\x60 · )|investigator:)"),
@@ -162,6 +164,8 @@ class Handles:
             obj["roster"] = [[x[0], self.get("history", x[1])] if x[0] in ("request", "membership")
                              else [self.get("hero", x[0]), *x[1:]] for x in obj["roster"]]
         if isinstance(data, dict):
+            if kind == "console" and "reopened" in data:
+                data["reopened"] = [self.get("decision", key) for key in data["reopened"]]
             if kind == "psychic.hit" and "offer" in data:
                 # The opaque fingerprint binds the actual test number. Decode its address,
                 # just as for a confirmation, and exercise it after restart on both numberings.
@@ -210,6 +214,11 @@ class Handles:
                 obj["id"] = self.get("condition", obj["id"])
             if key == "run" and "first" in obj:
                 obj["first"] = self.get("roll", obj["first"])
+            # A report's operator snapshot nests serialized History values one level deeper.
+            if obj.get("kind") == "concealed_roll" and str(obj.get("new")).startswith("["):
+                obj["new"] = json.loads(obj["new"])
+            if obj.get("kind") == "concealed_post" and isinstance(obj.get("new"), str):
+                obj["new"] = self.roll_text(obj["new"])
             if obj.get("msg") == "ks_history":
                 obj["params"]["id"] = self.get("roll", obj["params"]["id"])
                 obj["text"] = self.roll_text(obj["text"])

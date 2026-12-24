@@ -55,15 +55,17 @@ class PulpCampaignActionsTests(rs.KeeperAdjustBase):
         self.assertEqual(self.values()[2:], (39, 26))
         self.assertEqual(len(self.events(last)), 2)
         # the Keeper reverts the Sanity part from the panel; the Luck stays spent
-        from apps.discord_bot.keeper.console_history import render_history
+        from tests.fakes import on_private_button
+        from apps.discord_bot.keeper.history_posts import render_history
         from apps.discord_bot.posts.panels import Ctx
         embed, view = self.arun(rs.NothingLostTests._make(
-            lambda: render_history(Ctx(self.db, KEEPER, GUILD), self.cid, self.ada_id)))
+            lambda: render_history(Ctx(self.db, KEEPER, GUILD, channel_id=TABLE), self.cid, self.ada_id)))
         option = next(o.value for o in view.revert_select.options if "SAN 45 → 39" in o.label)
         view.revert_select._values = [option]
         click = self.it(KEEPER, TABLE)
         self.arun(view.revert_select.callback(click))
-        self.arun(click.response.calls[0][2]["view"].confirm_button.callback(self.it(KEEPER, TABLE)))
+        button = click.response.calls[0][2]["view"].confirm_button
+        self.arun(button.callback(on_private_button(self.it(KEEPER, TABLE), button)))
         self.assertEqual(self.values()[2:], (45, 26))
 
     def test_wound_applied_in_a_campaign_and_the_lookup(self):

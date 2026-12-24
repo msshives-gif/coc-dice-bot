@@ -32,9 +32,7 @@ def owns_decision(bot, custom):
     key = old_key(custom)
     if not key:
         return False
-    with get_conn(bot.db_path) as tx:
-        row = tx.execute("SELECT kind FROM question_records WHERE question_id=?", (key,)).fetchone()
-    kind = decisions.kinds().get(row[0]) if row else None
+    kind = decisions.kind_for(decisions.read(bot.db_path, key))
     return kind is not None and kind.old and kind.old.key is old_key
 
 
@@ -170,16 +168,19 @@ class Decision(Question):
         self.children = items
 
 
-def _offers(view):
-    offers = {getattr(item, "question", None) for item in getattr(view, "all_controls", view.children)} - {None}
+def offers(view):
+    controls = getattr(view, "all_controls", view.children)
+    offers = {getattr(item, "question", None) for item in controls} - {None}
     offers.update(getattr(view, "shared_questions", ()))
+    for part in getattr(view, "parts", ()):
+        offers.update(getattr(part, "shared_questions", ()))
     return offers
 
 
 def has_open_question(view):
     if post_views.keeps_controls(getattr(view, "all_controls", view.children)):
         return True
-    for offer in _offers(view):
+    for offer in offers(view):
         with get_conn(offer.question_db) as conn:
             row = store.get(conn, offer.question_id)
             if row and row["status"] == "open":
@@ -217,7 +218,7 @@ def posted(view, msg):
     if not getattr(msg, "id", None) or not getattr(view, "children", None):
         return
     channel = getattr(getattr(msg, "channel", None), "id", None)
-    for key in _offers(view):
+    for key in offers(view):
         message, delivery = _address(key, msg)
         with get_conn(key.question_db) as conn, one_tx(conn):
             question_records.posted(conn, key.question_id, message, channel, delivery=delivery)

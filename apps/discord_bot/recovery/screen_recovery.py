@@ -1,7 +1,7 @@
 """Navigation after a restart. A screen id is a hint, never a saved answer."""
 from __future__ import annotations
 
-from apps.discord_bot.keeper.console_history import render_history
+from apps.discord_bot.keeper.history_posts import render_history
 from apps.discord_bot.keeper.roster_views import console
 from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.sheet import editor_views, sheet_pages
@@ -57,11 +57,11 @@ def recover(db, interaction, parts, lang):
     user = interaction.user.id
     channel = getattr(interaction, "channel_id", None)
     ctx = Ctx(db, user, getattr(interaction, "guild_id", None), lang, channel)
-    if len(parts) != 6 or not parts[3].isdecimal() or len(parts[3]) > (19 if parts[1] == "console" else 18):
+    if len(parts) != 6 or not parts[3].isdecimal() or len(parts[3]) > (19 if parts[1] in ("console", "history") else 18):
         return render("screen_gone", lang), {}
     _, screen, here, number, detail, _ = parts
     iid = int(number)
-    if screen == "console":
+    if screen in ("console", "history"):
         if not detail.isdecimal() or not 0 < int(detail) < 2**63 or iid >= 2**63:
             return refusals.text("gone", lang), {}
         about = audience.About(channel=here, campaign=int(detail), private=True)

@@ -115,6 +115,7 @@ def sequences():
     yield "weapon section", False, False
     yield "weapon entrance", False, False
     yield "waiting", False, False
+    yield "history", False, False
     yield "damage", False, False
     yield "psychic cost", False, False
     yield "psychic resist", False, False
@@ -325,6 +326,18 @@ async def check_random_posts(g, kind, recovery):
 
 async def prepare(g, kind):
     """Stop just before the decision. Return the live posts for the uninterrupted play."""
+    if kind == "history":
+        for _ in range(20):
+            await g.cmd("adjust", luck="-1")
+        await g.cmd("adjust", hp="-3")
+        g.mark(await g.panel(True), "older_button", K)
+        g.mark(await g.press(await g.panel(True), "older_button", K), "newer_button", K)
+        g.mark(await g.panel(True), "~Back", K)
+        g.mark(await g.panel(True), "~Refresh", K)
+        g.mark(await g.press(await g.keep("panel"), "~Campaign history", K), "revert_select", K)
+        for key in ("cancel_button", "confirm_button"):
+            g.mark(await g.option(await g.panel(True), "revert_select", who=K), key, K)
+        return
     if kind in TABLE_POSTS:
         if kind == "table battered":
             D.fixture_hp(g.db, 16, g.iid[P])
@@ -558,7 +571,7 @@ class Recovery:
                    (m.get("content") or m.get("embeds") or m.get("controls"))
                    or self.kind in ("tick", "price", "roll buttons") and m["kind"] == "edit_message"
                    and (m.get("embeds") or m.get("content"))
-                   or self.kind in (*SHEET_PAGES, "weapon entrance", "pending removal", "waiting")
+                   or self.kind in (*SHEET_PAGES, "weapon entrance", "pending removal", "waiting", "history")
                    and m["kind"] == "edit_message" and m.get("controls")
                    for m in g.line["messages"]):
             self.problems.append(f"{label} on {mid} got no answer")
@@ -867,6 +880,45 @@ OLD_SHEET_IDS = ("screen:view:", "screen:keeper_sheet:")    # the previous relea
 NEWER = ("newer version", "较新版本")     # control_newer, the previous release's answer to a newer ID
 
 
+async def check_history(g, recovery, saved, failures):
+    current = Path("engine/discord/history.py").is_file()
+    for key, (mid, cid, who) in saved["targets"].items():
+        rollback = not current and D.bare_id(cid).startswith(("screen:jh:", "jd:"))
+        await recovery.press(mid, cid, who)
+        messages = g.line["messages"]
+        if rollback:
+            if not any(word in answer(g.line) for word in NEWER):
+                failures.append(f"{key} gave no rollback advice")
+        elif key == "confirm_button":
+            if not any(m.get("private") and "Change reverted" in (m.get("content") or "") for m in messages):
+                failures.append("History did not confirm directly")
+            public = [m for m in messages if not m.get("private") and m["kind"] != "defer"]
+            if (len(public) != 1 or "Reverted #" not in public[0]["content"]
+                    or public[0]["content"].count(f"<@{K}>") != 1):
+                failures.append(f"Expected one signed reversal before retry, got {public}")
+            await recovery.press(mid, cid, who)
+            note = answer(g.line)
+            if current:
+                if ("Reverted #" not in note or f"<@{K}>" not in note or "may not have been posted" not in note
+                        or any(m.get("controls") for m in g.line["messages"])):
+                    failures.append("History repeat did not give the signed private reminder without controls")
+            elif "already saved" not in note:
+                failures.append("History repeat did not say saved")
+        elif key == "cancel_button":
+            if not any("Cancelled" in (m.get("content") or "") for m in messages):
+                failures.append("History did not cancel directly")
+        elif not any("HP 24" in e.get("description", "") for m in messages for e in m.get("embeds", [])):
+            failures.append(f"{key} failed to show the original change")
+        if any(not m.get("private") for m in g.line["messages"] if m["kind"] != "defer"):
+            failures.append(f"{key} leaked a private answer")
+    states = [tuple(row) for row in g.db.execute(
+        "SELECT status,answer FROM questions WHERE kind='console' AND event_id IS NOT NULL ORDER BY question_id")]
+    if states != ([("withdrawn", "cancel"), ("answered", "confirm")] if current else [("open", None)] * 2):
+        failures.append(f"History decisions {states}")
+    if g.db.execute("SELECT count(*) FROM event_reversals").fetchone()[0] != int(current):
+        failures.append("wrong number of History reversals")
+
+
 def check_waiting(line, name, cid, before, failures):
     messages = line["messages"]
     if any(not m["private"] for m in messages if m["kind"] != "defer"):
@@ -1078,9 +1130,7 @@ async def make(file, kind, std, zh, result):
                              messages={str(mid): m.save() for mid, m in g.messages.items()},
                              forms=g.forms, targets=g.targets)
                 result["saved"] = saved
-                if kind in TABLE_POSTS:
-                    return
-                if kind in RANDOM_POSTS or kind == "waiting":
+                if kind in TABLE_POSTS or kind in RANDOM_POSTS or kind in ("waiting", "history"):
                     return
                 start = g.state()
                 if kind == "announcement" and not any(r["delivery"] == "pending"
@@ -1149,7 +1199,8 @@ async def press(file, kind, std, zh, result, *, rollback=False):
                                 or messages[0]["content"] != render("control_newer", "both" if kind.endswith("both") else g.lang)):
                             failures.append("rollback must refuse a newer table choice privately without writing")
                         return
-                    if kind in ("table battered", "table replaced"):
+                    # A pre-decision Battered re-offer had no link to the original application.
+                    if kind == "table replaced" or (kind == "table battered" and not D.bare_id(cid).startswith("jd:")):
                         messages = g.line["messages"]
                         word = "original HP" if kind == "table battered" else "replaced"
                         if not any(m["private"] and word in m["content"] for m in messages):
@@ -1166,7 +1217,13 @@ async def press(file, kind, std, zh, result, *, rollback=False):
                         if not any("珍视之物" in m["content"] for m in g.line["messages"]):
                             failures.append("wrong reading language")
                         return
-                    if kind in ("table apply", "table hit"):
+                    if kind == "table battered":
+                        # Both sides can now carry the original 16 HP through the reversal at 12.
+                        hp = db.execute("SELECT hp_current FROM investigators WHERE name='Ada'").fetchone()[0]
+                        ok = hp == 8 and any(
+                            m["kind"] == "edit" and any(c["disabled"] for c in m["controls"])
+                            for m in g.line["messages"])
+                    elif kind in ("table apply", "table hit"):
                         old = db.execute("SELECT hp_current FROM investigators WHERE name='Ada'").fetchone()[0]
                         ok = old == 22
                     else:
@@ -1193,6 +1250,8 @@ async def press(file, kind, std, zh, result, *, rollback=False):
                 if kind in RANDOM_POSTS:
                     await check_random_posts(g, kind, recovery)
                     return
+                if kind == "history":
+                    return await check_history(g, recovery, saved, failures)
                 if kind == "waiting":
                     for name, (mid, cid, who) in saved["targets"].items():
                         await recovery.press(mid, cid, who)
