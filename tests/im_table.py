@@ -154,7 +154,7 @@ class Table(unittest.TestCase):
         if isinstance(key, str):
             key = OfferButton.shown(about, self.offers(who, about, now)[key])
             key = OfferButton.decode(key.encode())
-        return actions.answer(self.path, req or request(who), about, key, r.Answer(number=number),
+        return actions.answer(self.path, req or request(who), about, key, r.Answer(choice=r.number_choice(number)),
                               confirm=confirm, dice=dice(face), clock=lambda: now)
 
     def show(self, about, who=None):
@@ -336,6 +336,40 @@ class Table(unittest.TestCase):
         self.press(a, t, "add_now")
         assert str(self.state(t).result.detail.final) == "+1"
         assert balance(self.tx, 1) == (7, 2, 0)
+
+    def test_transferred_sheet_cannot_pay_for_someone_elses_roll(self):
+        a = self.a
+        test = self.roll(a, 87)
+        burn = self.offers(a, test)["burn"]
+        self.press(a, test, burn, 7, confirm=seal(self.press(a, test, burn, 7)))
+        quote = self.offers(a, test)["add_now"]
+        shown = OfferButton.shown(test, quote)
+        with self.tx:
+            self.tx.execute("UPDATE characters SET owner=?, revision=revision+1 WHERE character_id=?", (B, a.character))
+        owner = r.Viewer(B, a.character)
+        before = balance(self.tx, a.character)
+        with self.subTest("draw"):
+            assert "add_now" not in self.offers(owner, test)
+        with self.subTest("old button"):
+            assert self.press(owner, test, shown).why == "unavailable"
+        assert balance(self.tx, a.character) == before and self.state(test).test.version == 2
+        # Even a writer supplying its own current quote must pass the same audience check.
+        reads = self.state(test).reads
+        direct = replace(request(owner, r.Action("answer", a.character, test.id, "add_now")), expect=r.Expect(reads))
+        refused = actions.run(self.path, direct, self.fail, quote=lambda _: replace(quote, reads=reads), clock=lambda: 105)
+        assert refused.why == "unavailable"
+
+    def test_offer_refusal_order(self):
+        a = self.a
+        test = self.roll(a, 87)
+        for key, value, wording in (("burn", 2**63, "1–100"), ("correct", -2**63-1, "added")):
+            with self.subTest(key=key):
+                assert self.press(a, test, key, 7, req=replace(request(a), campaign=4)).why == "unsupported_authority"
+                assert self.press(a, test, key, 7, req=replace(request(a), channel="912")).why == "channel"
+                wrong = replace(request(a), actor=B, channel="912")
+                assert self.press(a, test, key, 7, req=wrong).why == "unavailable"
+            with self.subTest(number=value):
+                assert wording in self.press(a, test, key, value).why
 
     def test_limits(self):
         a = self.a

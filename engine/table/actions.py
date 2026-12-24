@@ -19,14 +19,14 @@ from engine.storage.one_tx import Shared, one_tx
 from engine.table import contracts, prompts, results
 from engine.table.authority import (  # who may write: the runner's checks before the writer
     Cancel as _Cancel, _refuse, authorize as _authorize, check_touched as _check_touched, follow_up as _follow_up,
-    invitation as _invitation,
+    check_choice as _check_choice, invitation as _invitation,
     revisions as _revisions,
 )
 from engine.table.confirmation import Button, OfferButton
-from engine.table.journal import ChangedOffer, InvalidSource, Journal, JournalError, closed, version_of
+from engine.table.journal import ChangedOffer, InvalidSource, Journal, JournalError, UnauthorizedRecord, closed, version_of
 from engine.table.receipts import _receipt, _replay, _valid_id, answered, recorded
 from engine.table.records import (
-    About, Answer, Call, Confirmation, Dice, Expect, Made, Need, Offer, Options, Outcome, Place,
+    About, Answer, Call, Choice, Confirmation, Dice, Expect, Made, Need, Offer, Options, Outcome, Place,
     Request, Rules, Subject, Throw, Version, Viewer, in_time,
 )
 
@@ -80,14 +80,22 @@ def _guard(conn: sqlite3.Connection):
         return sqlite3.SQLITE_OK
 
     conn.set_authorizer(authorize)
-    active = [True]
+    active = [_Locked(conn)]
     token = _running.set(active)
     try:
-        yield _Locked(conn)
+        yield active[0]
     finally:
         active.clear()
         _running.reset(token)
         conn.set_authorizer(None)
+
+
+def check_test_set():
+    """A separate request would escape the scoped writer's version and receipt checks."""
+    active = _running.get()
+    if active and getattr(active[0], "_journal_scope", None) is not None:
+        active[0]._journal_failed = True
+        raise UnauthorizedRecord("A scoped writer cannot open an independent test set")
 
 
 @contextmanager
@@ -239,7 +247,7 @@ def _resolve(context: Context, about: About, shown: Offer | OfferButton | Button
     declined = []
     try:
         available = results.offers_for(context.tx, about, viewer, place, context.now, context.request.channel,
-                                       expired=expired, declined=declined)
+                                       expired=expired, declined=declined, resolving=True)
     except results.DuplicateOfferKey as exc:
         logging.getLogger(__name__).exception("Invalid offers for %s", about)
         available = exc.available
@@ -274,7 +282,7 @@ def _names(context: Context, request: Request, place: Place) -> bool:
     viewer = Viewer(request.actor, action.character)
     declined = []
     available = results.offers_for(context.tx, About("test", action.test), viewer, place, context.now,
-                                   request.channel, declined=declined)
+                                   request.channel, declined=declined, resolving=True)
     return (any(item.key == action.offer and item.may == "named" for item in available)
             or results.unavailable_named(declined, action.offer) is not None)
 
@@ -369,25 +377,24 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 if isinstance(shown, Button) and shown != confirm:
                     _refuse("unavailable")
                 now = int(clock())
-                invitation = None
-                scope = None
-                roller = True  # False: a press of a test's offer by someone else, allowed only for a named follow-up
-                if isinstance(request.action.contest, int):
+                invitation = scope = None
+                roller = True
+                action = request.action
+                if contracts.current().event_scope is not None:
                     with _preview(conn, path, request) as reader:
-                        invitation, opener = _invitation(reader, request, now)
+                        scope = contracts.event_scope(reader, request)
+                    tx._journal_scope = scope
+                if isinstance(action.contest, int):
+                    with _preview(conn, path, request) as reader:
+                        invitation, opener = _invitation(reader, request, now, scope)
                     # Rebuild the same dependencies under lock when confirming. A change
                     # to the opening reading need not change the invitation itself.
                     expect = request.expect
                     if opener not in expect.versions:
                         request = replace(request, expect=replace(expect, versions=(*expect.versions, opener)))
                 else:
-                    action = request.action
-                    if (action.kind != "start_test" and action.test is None and action.contest is None
-                            and not action.offer and contracts.current().event_scope is not None):
-                        with _preview(conn, path, request) as reader:
-                            scope = contracts.event_scope(reader, request)
-                    if scope is None:
-                        roller = _authorize(tx, request)
+                    with _preview(conn, path, request) as reader:
+                        roller = _authorize(reader, request, scope)
                 metadata = {}
                 if scope and request.campaign is not None and contracts.current().campaign_gm_role:
                     role = campaigns.role(tx, request.campaign, request.actor)
@@ -456,8 +463,8 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                             raise _Input(resolved)
                 if write is None:
                     raise JournalError("Missing writer")
-                if offer and offer.number and type(request.action.number) is not int:
-                    _refuse("number")
+                if offer:
+                    _check_choice(offer, request.action)
                 confirmed = None
                 changed = False
                 if confirm:
@@ -482,8 +489,8 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                     with _preview(conn, path, request) as reader:
                         offer = _offer(replace(context, tx=reader), quote, None, place)
                     _follow_up(tx, request, offer, roller)
-                    if offer and offer.number and type(request.action.number) is not int:
-                        _refuse("number")
+                    if offer:
+                        _check_choice(offer, request.action)
                 offered = offer.price if offer else None
                 if changed and (invitation or shown):
                     _refuse("out_of_date")
@@ -519,6 +526,8 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 with (one_tx(tx) if can_close else nullcontext()) as attempt:
                     with listen(lambda sides, faces: throws.append(Throw(sides, faces))):
                         result = write(call)
+                    if result.current is not None:  # only the runner can attach a public result
+                        result = replace(result, current=None)
                     _require_lock(conn)
                     if attempt and result.close_question is not None:
                         attempt.discard()
@@ -595,7 +604,7 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 about = (About("contest", request.action.contest) if isinstance(request.action.contest, int)
                          else About("test", request.action.test))
                 state = results.position(reader, about, now)
-                return replace(stop.outcome, current=state.comparison or state.result)
+                return replace(stop.outcome, current=results.refusal_result(state))
         return stop.outcome
 
 
@@ -638,6 +647,8 @@ def answer(path: PathLike, request: Request, about: About, offer: Offer | OfferB
            clock: Callable[[], float] = time.time, dice: Dice = roll_dice, ask_only: bool = False) -> Outcome:
     """Submit the displayed key and terms. An invitation starts a new test."""
     typed = typed or Answer()
+    if typed.choice is not None and (not isinstance(typed.choice, Choice) or about.kind == "contest"):
+        return Outcome("refused", why="out_of_date")
     if about.kind == "contest" and not isinstance(offer, Button) and offer.key.startswith(results.KIND):
         return _answer_kind(path, request, about.id, offer, place=place, confirm=confirm, clock=clock, dice=dice,
                             ask_only=ask_only)
@@ -653,11 +664,13 @@ def answer(path: PathLike, request: Request, about: About, offer: Offer | OfferB
         offer = OfferButton.shown(about, offer)
     key = offer.offer if restored else offer.key
     expect = request.expect if restored else _include(request.expect, offer)
-    data = asdict(typed)
+    # Keep the original answer in the confirmation fingerprint for existing number forms.
+    number = typed.choice.value if typed.choice and type(typed.choice.value) is int else None
+    data = dict(subject=asdict(typed.subject) if typed.subject else None, options=typed.options, number=number)
     if isinstance(offer, OfferButton):
         data["digest"] = offer.digest
     action = replace(request.action, kind="answer_p" if place == "private" else "answer",
-                     test=about.id, contest=None, offer=key, number=typed.number, data=data)
+                     test=about.id, contest=None, offer=key, number=number, choice=typed.choice, data=data)
 
     def write(call):
         return contracts.answer(call, about, key, typed)

@@ -45,6 +45,48 @@ class Version:
 
 
 @dataclass(frozen=True)
+class Choice:
+    """An answer to one declared field. Dice are identified by the game's stable numbers."""
+    key: str
+    value: int | tuple[int, ...]
+
+
+def number_choice(value: int | None) -> Choice | None:
+    return None if value is None else Choice("number", value)
+
+
+def whole(value) -> bool:
+    return type(value) is int and -(2**63) <= value < 2**63
+
+
+@dataclass(frozen=True)
+class ChoiceSpec:
+    """A number (unrestricted if values is empty) or a nonempty subset of the listed dice."""
+    key: str
+    kind: Literal["number", "dice"]
+    values: tuple[int, ...] = ()
+
+    def __post_init__(self):
+        if (not isinstance(self.key, str) or not self.key or self.kind not in ("number", "dice")
+                or not isinstance(self.values, tuple) or not all(map(whole, self.values))
+                or len(set(self.values)) != len(self.values) or (self.kind == "dice" and not self.values)):
+            raise ValueError("Invalid choice declaration")
+
+    def accepts(self, choice: Choice | None) -> bool:
+        if not isinstance(choice, Choice) or choice.key != self.key:
+            return False
+        value = choice.value
+        if self.kind == "number":
+            # The game explains its range. Journal.reading enforces the storage bound.
+            return type(value) is int and (not self.values or value in self.values)
+        return (isinstance(value, tuple) and bool(value) and all(map(whole, value))
+                and len(set(value)) == len(value) and set(value) <= set(self.values))
+
+
+NUMBER = ChoiceSpec("number", "number")
+
+
+@dataclass(frozen=True)
 class Offer:
     price: Price
     until: int | None
@@ -53,15 +95,15 @@ class Offer:
     label: str = ""
     # "named": a follow-up for the person a record belongs to (``sheet``), who need not be the roller: it writes
     # on that record alone (engine/table/authority.py::follow_up). Shown to everyone on the post.
-    may: Literal["owner", "roller", "anyone", "named"] = "owner"
+    may: str = "owner"  # audience.py; "roller" is the stored spelling of "actor" on older buttons
     confirm: bool = False
-    number: bool = False
+    choice: ChoiceSpec | None = None
     unavailable: str | None = None
     sheet: int | None = None
 
     @property
     def immediate(self) -> bool:
-        return self.key != "answer" and not self.confirm and not self.number
+        return self.key != "answer" and not self.confirm and self.choice is None
 
 
 @dataclass(frozen=True)
@@ -90,6 +132,7 @@ class Action:
     # "open": the test opens a contest; "named": it may open one that names its answerer, or settle at once (an
     # attack on a target that cannot answer); a number: it answers that contest.
     contest: int | Literal["open", "named"] | None = None
+    choice: Choice | None = None
 
 
 @dataclass(frozen=True)
@@ -154,7 +197,7 @@ class Say:
     audience: str
 
 
-Source = Literal["thrown", "chosen", "same"]
+Source = Literal["thrown", "chosen", "same", "derived"]
 Side = Literal["first", "second"]
 ContestState = Literal["open", "answered", "expired", "unknown"]
 Options = dict[str, Scalar]
@@ -206,7 +249,7 @@ class Entry:
     source: Source | None
     rereads: int | None
     throws: tuple[Throw, ...]
-    created_at: int
+    created_at: int | str
     chosen: int | None
 
 
@@ -223,7 +266,9 @@ class Test:
     replaces: int | None
     contest: int | None
     last_roll_or_choice_at: int
-    created_at: int
+    created_at: int | str
+    visibility: Literal["public", "private", "concealed"]
+    campaign: int | None
     history: tuple[Entry, ...]
 
     @property
@@ -310,7 +355,7 @@ class Display:
 class Answer:
     subject: Subject | None = None
     options: Options = field(default_factory=dict)
-    number: int | None = None
+    choice: Choice | None = None
 
 
 @dataclass(frozen=True)

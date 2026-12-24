@@ -9,14 +9,15 @@ from threading import Barrier
 
 import pytest
 
+from engine import launch
 from engine.launch import current
 from engine.rolling import dice
 from engine.storage import campaigns, history, migrate, questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import contracts
+from engine.table import actions, audience, contracts, records, results
 from engine.table.actions import preview_input, run
-from engine.table.confirmation import Button
+from engine.table.confirmation import Button, OfferButton
 from engine.table.contracts import EventPermit, EventScope, Value, Values
 from engine.table.journal import JournalError, Line, Pays, UnauthorizedRecord, UnsettledDebit, WrongPrice
 from engine.table.records import Action, Need, Outcome, Request, Rules, Throw
@@ -82,7 +83,7 @@ def workshop(monkeypatch, workshop_image):
     game = replace(current(), key="workshop", title="Workshop", campaign_gm_role="manager", event_scope=__name__ + ":scope",
                    read_result=__name__ + ":finish_result", may_change=__name__ + ":repair",
                    rules_in_force=__name__ + ":rules", read_values=__name__ + ":values")
-    monkeypatch.setattr(contracts, "current", lambda: game)
+    monkeypatch.setattr(launch, "_game", game)
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "workshop.db"
         path.write_bytes(workshop_image)
@@ -99,6 +100,255 @@ def finish_result(tx, item, now, sides):
 
 def repair(test, how):
     return None if how == "repair" else "closed"
+
+
+def trial_scope(tx, request):
+    action = request.action
+    if action.kind == "start_test":
+        may = "gm" if isinstance(action.contest, int) and audience.is_gm(tx, request.campaign, request.actor) else None
+        return EventScope("owner", (), versions=(contracts.TestPermit(),), may=may)
+    if action.offer == "judge":
+        return EventScope("manager", (EventPermit("judge", 1),), may="gm")
+    if action.offer == "retry":
+        return EventScope("owner", (), versions=(contracts.TestPermit(action.test, 2),))
+    return None
+
+
+def trial_channel(tx, original, channel, campaign):
+    return original == channel or (campaign == 4 and channel == "annex")
+
+
+def trial_start(call, subject, options, contest, replaces):
+    test = call.journal.reserve(subject.key, subject.label)
+    faces = call.dice(3, 6) if subject.key == "pool" else call.dice(1, 100)
+    call.journal.reading(test, faces, (), (), source="thrown")
+    if contest == "named":
+        call.journal.open_contest(test, call.now + 60, sheet=2, gm=True)
+    elif contest == "open":
+        call.journal.open_contest(test, call.now + 60)
+    elif isinstance(contest, int):
+        call.journal.answer_contest(contest, test)
+    return Outcome("done")
+
+
+def trial_result(tx, item, now, sides):
+    if isinstance(item, records.Contest):
+        verdict = ("gm", "tie", None) if item.state == "answered" else (None, None, None)
+        return records.Comparison(item.id, item.state, item.version, item.until, sides, (), *verdict)
+    if item.version == 1:
+        return records.Result(item.id, 1, "waiting", "Pending", False, (), None)
+    return records.Result(item.id, 2, True, "Second attempt", True, (), None)
+
+
+def trial_display(tx, state, viewer, place, size):
+    return records.Display(state.test.label, 0, (state.result.word,), (), "")
+
+
+def trial_offers(tx, state, viewer, place, now):
+    if not state.test:
+        return (records.Offer((), None, state.reads, "answer", "Answer", "anyone"),)
+    if state.test.version != 1:
+        return ()
+    field = (records.ChoiceSpec("misses", "dice", (1, 3)) if state.test.subject == "pool"
+             else records.ChoiceSpec("score", "number", (9, 10)))
+    return (records.Offer((), None, state.reads, "retry", "Retry", "actor", choice=field),
+            records.Offer((), None, state.reads, "judge", "Judge", "gm"))
+
+
+def trial_answer(call, about, key, typed):
+    if key == "judge":
+        assert call.authority == "manager"
+        call.journal.event("judge", 1)
+        # Even a game returning the internal reading cannot put it in the press outcome.
+        return Outcome("done", current=results.read_result(call.tx, about, call.now))
+    elif typed.choice.key == "misses":
+        picks = typed.choice.value
+        faces = list(results.recorded_test(call.tx, about.id).history[0].record)
+        for die, face in zip(picks, call.dice(len(picks), 6)):
+            faces[die - 1] = face
+        call.journal.reading(about.id, dict(picks=picks, faces=faces), (), (), source="thrown", choice=typed.choice)
+    else:
+        call.journal.reading(about.id, [typed.choice.value], (), (), source="chosen", choice=typed.choice)
+    return Outcome("done")
+
+
+@pytest.fixture
+def trials(workshop, monkeypatch):
+    path, db, req = workshop
+    game = replace(contracts.current(), gm_roles=("manager",), event_scope=__name__ + ":trial_scope",
+                   start_test=__name__ + ":trial_start", read_result=__name__ + ":trial_result",
+                   offers_for=__name__ + ":trial_offers", answer=__name__ + ":trial_answer",
+                   offer_channel=__name__ + ":trial_channel", show_result=__name__ + ":trial_display")
+    monkeypatch.setattr(launch, "_game", game)
+    with db:
+        campaigns.set_person(db, 4, "A", "player", "active")
+        campaigns.set_person(db, 4, "B", "player", "active")
+    return path, db, replace(req, actor="A", action=Action("roll", 1))
+
+
+def test_campaign_invitation(trials):
+    path, db, player = trials
+    subject = records.Subject("skill", "percentile", "Craft", 3, {})
+    invitation, = actions.start_test(path, player, subject, {}, contest="named").contests
+    outsider = replace(player, request="reply")
+    assert actions.start_test(path, outsider, subject, {}, contest=invitation).why == "not_yours"
+    manager = replace(outsider, actor="M")
+    assert actions.start_test(path, manager, subject, {}, contest=invitation).why == "unavailable"
+    manager = replace(manager, action=Action("roll", 2))
+    answer = actions.start_test(path, manager, subject, {}, contest=invitation)
+    side = results.recorded_test(db, answer.tests[0])
+    assert (side.character, side.roller, side.campaign) == (2, "M", 4)
+    with db:
+        db.execute("UPDATE tests SET visibility='private' WHERE test_id=?", (side.id,))
+    again = actions.start_test(path, replace(manager, request="again"), subject, {}, contest=invitation)
+    assert (again.why, again.current) == ("already_answered", None)
+
+
+def test_invitation_stays_in_original_channel(trials):
+    path, db, player = trials
+    subject = records.Subject("skill", "percentile", "Craft", 3, {})
+    invitation, = actions.start_test(path, player, subject, {}, contest="open").contests
+    about = records.About("contest", invitation)
+    viewer = records.Viewer("B", 2)
+    offer, = results.offers_for(db, about, viewer, "channel", 10, "c")
+    assert actions.start_test(path, replace(player, request="self"), subject, {}, contest=invitation).why == "starter"
+    other = replace(player, actor="B", action=Action("roll", 2), channel="annex", request="remote")
+    result = actions.answer(path, other, about, offer, records.Answer(subject),
+                            dice=lambda *_: pytest.fail("rolled outside the invitation channel"))
+    assert result.why == "channel"
+    assert not results.offers_for(db, about, viewer, "channel", 10, "annex")
+
+
+def test_judge_can_act_without_seeing(trials):
+    path, db, player = trials
+    test, = actions.start_test(path, player, records.Subject("skill", "percentile", "Craft", 3, {}), {}).tests
+    about, viewer = records.About("test", test), records.Viewer("M", 1)
+    judge, = results.offers_for(db, about, viewer, "private", 10, "c")
+    button = OfferButton.shown(about, judge)
+    with db:
+        db.execute("UPDATE tests SET visibility='private' WHERE test_id=?", (test,))
+    assert not results.offers_for(db, about, viewer, "private", 10, "c")
+    req = replace(player, request="judge", actor="M")
+    assert actions.answer(path, replace(req, actor="B"), about, button).why == "unavailable"
+    answer = actions.answer(path, req, about, button)
+    assert (answer.status, answer.current) == ("done", None)
+    unused = records.Answer(choice=records.number_choice(7))
+    refused = actions.answer(path, replace(req, request="unused"), about, button, unused)
+    assert (refused.why, refused.current) == ("out_of_date", None)
+    assert db.execute("SELECT actor FROM events WHERE kind='judge'").fetchone()[0] == "M"
+
+
+def test_keeper_needs_active_cast(trials, monkeypatch):
+    path, db, player = trials
+    subject = records.Subject("skill", "percentile", "Craft", 3, {})
+    typed, = actions.start_test(path, replace(player, action=Action("roll", typed_name="Craft")), subject, {}).tests
+    other, = actions.start_test(path, replace(player, request="other"), subject, {}).tests
+    with db:
+        campaigns.link(db, 4, "c", "g", "M")
+    monkeypatch.setattr(launch, "_game", replace(current(), event_scope="cocbot.campaigns.journal:_test_scope"))
+    for sheet, number in ((1, other), (None, typed)):
+        req = replace(player, actor="M", request="review", action=Action("review", sheet, number))
+        assert run(path, req, lambda call: Outcome("done")).why == "unavailable"
+
+
+def test_scope_binds_each_grant_once(trials):
+    path, db, player = trials
+    subject = records.Subject("skill", "percentile", "Craft", 3, {})
+    first, = actions.start_test(path, player, subject, {}).tests
+    other, = actions.start_test(path, replace(player, request="other"), subject, {}).tests
+    reads = (records.Version("test", first, 1),)
+    req = replace(player, request="change", action=Action("answer", 1, first, "retry"), expect=records.Expect(reads))
+
+    def extra(call):
+        call.journal.adjust(first, {}, (), ())
+        call.journal.adjust(target, {}, (), ())
+        return Outcome("done")
+
+    before = db.serialize()
+    for target in (other, first):
+        with pytest.raises(UnauthorizedRecord):
+            run(path, req, extra, quote=lambda _: records.Offer((), None, reads, "retry", "Retry", "actor"))
+        assert db.serialize() == before
+
+    def two_fresh(call):
+        for _ in range(2):
+            test = call.journal.reserve("skill", "Craft")
+            call.journal.reading(test, {}, (), (), source="chosen", choice=records.number_choice(1))
+        return Outcome("done")
+
+    with pytest.raises(UnauthorizedRecord):
+        run(path, replace(req, action=Action("start_test", 1)), two_fresh)
+    assert db.serialize() == before
+
+
+@pytest.mark.parametrize("mode", ("percentile", "pool"))
+def test_campaign_trials(trials, mode):
+    path, db, player = trials
+    subject = records.Subject("skill", mode, "Craft", 3, {})
+    assert run(path, player, None).why == "unsupported_authority"
+    assert actions.start_test(path, replace(player, actor="B"), subject, {}).why == "sheet"
+    first = actions.start_test(path, player, subject, {}, dice=lambda n, s: [2, 5, 3] if n == 3 else [42])
+    about = records.About("test", first.tests[0])
+    state = results.position(db, about, 10)
+    card = contracts.show_result(db, state, records.Viewer("A", 1), "private", "full")
+    assert state.result.passed == "waiting" and "Pending" in card.lines
+
+    def offers(user, channel="c"):
+        return results.offers_for(db, about, records.Viewer(user, 1), "private", 10, channel)
+
+    retry, = offers("A")
+    judge, = offers("M", "annex")
+    assert not offers("B") and not offers("M", "outside")
+    manager = replace(player, actor="M", channel="annex", request="decision")
+    button = OfferButton.decode(OfferButton.shown(about, judge).encode())
+    assert actions.answer(path, replace(manager, channel="outside"), about, button).why == "channel"
+    with db:
+        campaigns.set_person(db, 4, "M", "player", "active")
+    assert actions.answer(path, manager, about, button).why == "unavailable"
+    with db:
+        campaigns.set_person(db, 4, "M", "manager", "active")
+
+    def write_extra(call):
+        call.journal.event("judge", 1)
+        call.journal.adjust(about.id, {}, (), ())
+        return Outcome("done")
+
+    direct = replace(manager, action=Action("answer", 1, about.id, "judge"), expect=records.Expect(state.reads))
+    with pytest.raises(UnauthorizedRecord):
+        run(path, direct, write_extra, quote=lambda _: judge)
+    assert actions.answer(path, manager, about, button).status == "done"
+    assert actions.answer(path, manager, about, button).status == "replayed"
+    assert [tuple(row) for row in db.execute("SELECT actor, kind FROM events")] == [("M", "judge")]
+
+    player = replace(player, request="revise")
+    submit = OfferButton.shown(about, retry)
+
+    def press(choice):
+        return actions.answer(path, player, about, submit, records.Answer(choice=choice), dice=lambda n, s: [6, 4])
+
+    stranger = replace(player, actor="B", action=Action("roll", 2))
+    assert actions.answer(path, stranger, about, submit).why == "unavailable"
+    reason = "number" if mode == "percentile" else "out_of_date"
+    assert press(None).why == reason
+    assert press(records.Choice("other", 9)).why == reason
+    for value in (True, 9.0, 8, (), (1, 1), (1, 2), (True,)):
+        assert press(records.Choice(retry.choice.key, value)).why == reason
+    choice = records.Choice("misses", (1, 3)) if mode == "pool" else records.Choice("score", 9)
+    old = replace(retry, choice=replace(retry.choice, values=retry.choice.values[:1]))
+    assert actions.answer(path, player, about, OfferButton.shown(about, old),
+                          records.Answer(choice=choice)).why == "out_of_date"
+    assert press(choice).status == "done"
+    assert not offers("A")
+    assert actions.answer(path, replace(player, request="extra"), about, submit,
+                          records.Answer(choice=choice)).why == "out_of_date"
+    latest = results.position(db, about, 11)
+    assert latest.result.passed is True and latest.result.counts_as_failed
+    entry = latest.test.history[-1]
+    if mode == "pool":
+        assert entry.record == {"picks": [1, 3], "faces": [6, 5, 4]}
+        assert entry.chosen is None and entry.throws == (Throw(6, (6, 4)),)
+    else:
+        assert entry.chosen == 9 and not entry.throws
 
 
 def test_workshop_set(workshop):

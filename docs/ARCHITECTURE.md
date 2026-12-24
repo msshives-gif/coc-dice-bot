@@ -203,8 +203,10 @@ The engine reads this column under lock and checks that `read_values` agrees.
 
 `engine/table/actions.py::run` takes the write lock and looks for a completed request.
 A retry returns its saved IDs for a fresh display. For a new request the runner checks
-ownership and channel, then the expected values and versions or the confirmation.
-Times are whole UTC epoch seconds. The entire deadline second counts.
+the acting record's audience and channel, then the expected values and versions or the confirmation.
+The game's `offer_channel` can allow other channels for ordinary offers. Invitations stay in their original channel. By default only the original channel
+qualifies. The audience for each offer is checked again under the lock. Neither check grants visibility.
+Deadlines use whole UTC epoch seconds. The entire deadline second counts.
 The writer gets one time, one dice source and the open transaction. SQLite denies
 transaction control during the call but allows savepoints. A refusal or a request
 for confirmation discards the transaction.
@@ -245,7 +247,10 @@ The shared offer flow uses a single test and its own closure checks.
 The runner takes a copy of each dice call before handing the values to the game.
 A `thrown` reading requires dice and retains the action's complete sequence of
 throws. A `chosen` reading uses a supplied value. A `same` reading refers to
-earlier dice on that test. Choices, rereadings and adjustments forbid dice. Only new
+earlier dice on that test. Chosen numbers, rereadings and adjustments forbid dice.
+An offer can declare a keyed `ChoiceSpec` for a number or a selection of specific dice.
+Pass the `Choice` through `Answer` to the reading. For selected dice, save the selection
+in the game's record and use a `thrown` reading for the new dice. Only new
 dice or a choice advance the test's clock. The game sets offer deadlines using
 the later clock when two tests are compared.
 
@@ -262,7 +267,7 @@ The conditional update, test, payments and receipt commit together.
 
 `engine/table/results.py::position` reads both histories in one snapshot.
 The game evaluates each test independently and compares the results. The engine
-then adds losses to the failure flags. No verdict or expiry is written. A tie
+keeps the game's failure flags and adds losses. A `waiting` result is displayable. No verdict or expiry is written. A tie
 requires no follow-up. Deleted sheets leave their tests and invitations intact.
 An unreadable history has no offers. A change uses a fresh quote under the lock
 and must include both test versions and the contest version after an answer.
@@ -293,9 +298,9 @@ in `posts` without advancing the contest version. The address is read through
 after a write. A refusal before saving, a missing delivery and a partial delivery are distinct outcomes.
 A failed edit gives the presser a private way back to the roll.
 
-A contest may name who answers it (`engine/table/journal.py::Journal.open_contest` with a sheet or a user): only
-that sheet's owner (or the user; `gm` is stored but no GM path answers through it yet) may answer, checked with
-`engine/table/audience.py` under the lock (`engine/table/authority.py`) and before anything opens, in words that
+A contest may name who answers it (`engine/table/journal.py::Journal.open_contest` with a sheet or a user).
+The named owner or user can answer. With `gm=True` a campaign GM can also answer if the game authorizes
+the acting sheet. Check with `engine/table/audience.py` under the lock (`engine/table/authority.py`) and before anything opens, in words that
 name who can act (`engine/discord/rolls.py::answerer`). The game offers the kinds of answer as offers keyed
 `answer_<kind>`; a press answers at once through the game's `answer_with`, which writes the answering side (a test,
 or a reading without dice for a plain choice). Once a named contest expires, its starter may settle it as

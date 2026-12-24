@@ -1,4 +1,5 @@
 """Persistent roll records, required difficulty and Luck spending."""
+from dataclasses import replace
 import os
 import sqlite3
 import tempfile
@@ -13,6 +14,9 @@ from cocbot.characters.service import InvestigatorService
 from cocbot.db import roll_details
 from engine.errors import InvalidState, NotFound, ValidationError
 from engine.rolling import dice
+from engine.table import actions, results, test_sets
+from engine.table.journal import UnauthorizedRecord
+from engine.table.records import About, Action, Expect, Offer, Outcome, Request, Version, Viewer
 from cocbot.mechanics.checks import SuccessLevel
 from cocbot.rolls.rules import (
     LUCK_WINDOW_SECONDS,
@@ -115,6 +119,73 @@ class RecordTests(Base):
         self.assertTrue(roll.rules.luck_spending)                 # standalone profile
         self.assertEqual(roll.dice, {"candidates": [62], "tens": [6], "ones": 2})
         self.assertTrue(roll.created_at)
+
+    def test_shared_reader_keeps_visibility_and_clock(self):
+        camp = self.campaign()
+        plan = plan_check(self.conn, ALICE, GUILD, TABLE, "STR")
+        from cocbot.campaigns.concealed import concealed_check
+        d100(62, 31, 40)
+        hidden = []
+        for visibility, roller in (("public", ALICE), ("private", ALICE), ("concealed", KEEPER)):
+            if visibility == "concealed":
+                roll = concealed_check(self.conn, KEEPER, camp.id, self.ada.id, "STR", channel_id=TABLE, guild_id=GUILD)
+            else:
+                check = replace(plan, hidden=visibility == "private")
+                roll = self.rolls.roll_check(check, roller, guild_id=GUILD, channel_id=TABLE)
+            state = results.position(self.conn, About("test", roll.id), 100)
+            test = state.test
+            self.assertEqual((test.visibility, test.roller, test.campaign), (visibility, roller, camp.id))
+            self.assertEqual((test.created_at, test.history[0].created_at), (roll.created_at, roll.created_at))
+            self.assertIsNotNone(datetime.fromisoformat(test.created_at).tzinfo)
+            self.assertIs(type(state.last_roll_or_choice_at), int)
+            self.assertEqual(state.result.passed, visibility != "public")
+            if visibility != "public":
+                hidden.append(test)
+                self.assertFalse(results.offers_for(self.conn, state.about, Viewer(BOB), "private", 100, str(TABLE)))
+        # Reusing the recorded inputs in a new reading claims no throws.
+        with test_sets.run_set(self.conn) as batch:
+            batch.begin()
+            number = batch.new_test(ALICE, self.ada.id, None, "characteristic", "STR", str(TABLE),
+                                    test.rules_version, test.history[0].record, campaign=camp.id, visibility="concealed")
+        state = results.position(self.conn, About("test", number), 101)
+        entry, = state.test.history
+        self.assertEqual((entry.source, entry.throws, state.result.passed), ("derived", (), True))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "game.db")
+            with open(path, "wb") as copy:
+                copy.write(self.conn.serialize())
+            for item in hidden:
+                req = Request("check", item.roller, str(TABLE), Action("review", self.ada.id, test=item.id), campaign=camp.id)
+                self.assertEqual(actions.run(path, replace(req, actor=BOB), None).why, "unavailable")
+                stale = replace(req, expect=Expect((Version("test", item.id, 9),)))
+                refused = actions.run(path, stale, None)
+                with self.subTest(item.visibility):
+                    self.assertEqual((refused.why, refused.current), ("out_of_date", None))
+            self.assertEqual(actions.run(path, req, lambda call: Outcome("done")).status, "done")
+
+    def test_scoped_action_cannot_open_an_independent_test_set(self):
+        from cocbot.rolls.push import push
+
+        camp = self.campaign()
+        first = self.check(ALICE, "STR", 87, channel=TABLE)
+        latest = self.check(ALICE, "STR", 84, channel=TABLE)
+        req = Request("nested", ALICE, str(TABLE), Action("answer", self.ada.id, first.id, "push"),
+                      Expect((Version("test", first.id, 1),)), camp.id)
+
+        def unrelated(call):
+            d100(88)
+            push(RollService(call.tx), ALICE, latest.id, "Try another way")
+            return Outcome("done")
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "game.db")
+            before = self.conn.serialize()
+            with open(path, "wb") as copy:
+                copy.write(before)
+            with self.assertRaisesRegex(UnauthorizedRecord, "independent test set"):
+                actions.run(path, req, unrelated, quote=lambda _: Offer((), None, req.expect.versions, "push", "Push", "actor"))
+            with open(path, "rb") as saved:
+                self.assertEqual(saved.read(), before)
 
     def test_bonus_dice_recorded(self):
         dice.set_rng(SeqRandom([5, 7, 2, 9]))                     # units 5; tens 7, 2, 9

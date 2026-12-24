@@ -9,7 +9,7 @@ import struct
 from dataclasses import asdict, dataclass, field
 
 from engine.storage.generation import BARE_LIMIT
-from engine.table.records import About, Confirmation, Offer, Version
+from engine.table.records import NUMBER, About, Confirmation, Offer, Version
 
 # For distinct prompts with identical terms in the same second, include a
 # discriminator from the originating request. Use the spare high target bit
@@ -20,7 +20,11 @@ _DIGEST = 12
 
 
 def fingerprint(parts: Confirmation) -> bytes:
-    encoded = json.dumps(asdict(parts), sort_keys=True, separators=(",", ":"), allow_nan=False)
+    terms = asdict(parts)
+    choice = parts.action.choice
+    if choice is None or (choice.key == NUMBER.key and choice.value == parts.action.number):
+        del terms["action"]["choice"]  # already bound by number on existing confirmations
+    encoded = json.dumps(terms, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(encoded.encode()).digest()[:_DIGEST]
 
 
@@ -37,10 +41,14 @@ class OfferButton:
         version, = (v.version for v in offer.reads if (v.kind, v.id) == (about.kind, about.id))
         terms = asdict(offer)
         terms.pop("unavailable")
+        # Keep live buttons byte-for-byte. New declarations bind the key, type and full set of values.
+        if offer.choice in (None, NUMBER):
+            del terms["choice"]
+            terms["number"] = offer.choice is not None
         if terms["sheet"] is None:
             del terms["sheet"]
         # A named follow-up is bound to the record as it was shown: a change to it redraws, never applies.
-        if offer.immediate and not bind_revision and offer.may != "named":
+        if offer.immediate and not bind_revision and offer.sheet is None:
             # Keep the sheet identity. The writer checks and records its live revision.
             for read in terms["reads"]:
                 if read["kind"] == "sheet":

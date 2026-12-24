@@ -20,7 +20,9 @@ from engine.storage.one_tx import one_tx
 from engine.table import actions, audience, contracts, prompts, results
 from engine.table.confirmation import Button, OfferButton
 from engine.table.journal import TooLate
-from engine.table.records import About, Action, Answer, Expect, Offer, Outcome, Request, Subject, Version, Viewer
+from engine.table.records import (
+    NUMBER, About, Action, Answer, Expect, Offer, Outcome, Request, Subject, Version, Viewer, number_choice,
+)
 from engine.text.i18n import CATALOG, localize, render
 from engine.text.post_text import escape_markdown
 
@@ -214,7 +216,7 @@ async def _answer(it, button, place, *, number=None, confirm=None, character=Non
     if not kind and character is None:
         _, character = _target(it, about)
     request = _request(it, Action("answer", character))
-    operation = partial(actions.answer, it.client.db_path, request, about, button, Answer(number=number),
+    operation = partial(actions.answer, it.client.db_path, request, about, button, Answer(choice=number_choice(number)),
                         place=place, confirm=confirm, clock=time.time, ask_only=replacing is not None)
     resume = partial(_answer, button=button, place=place, number=number, character=named, copy=copy)
     answer = dict(button=button.encode(), place=place, number=number)
@@ -424,7 +426,10 @@ async def press(it, custom):
     if isinstance(result, Offer):
         if button.about.kind == "contest" and button.key != "answer":
             return await _answer(it, button, place, character=named)
-        if result.number or button.about.kind == "contest":
+        if result.choice not in (None, NUMBER):
+            # Only the standard number field has a Discord form and a restartable snapshot.
+            return await replies.private(it, render("jr_denied", replies.language(it.client.db_path, it)))
+        if result.choice or button.about.kind == "contest":
             form = Input(it, button, place, result.label, named=named)
             if form.overflow:
                 return await replies.private(it, form.overflow)

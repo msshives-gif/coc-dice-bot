@@ -1,7 +1,7 @@
 """Options, first readings and subsequent decisions inside the engine's lock."""
 from dataclasses import asdict
 
-from engine.table.records import Offer, Option, Outcome, Version
+from engine.table.records import NUMBER, Offer, Option, Outcome, Version, number_choice
 from engine.table.results import position
 
 from engine.text.i18n import Msg, render
@@ -78,7 +78,7 @@ def _record(call, test, data, payments, ids, choice):
     if choice is None:
         call.dice(2, 10)
     call.journal.reading(test, data, price(payments), ids,
-                         source="thrown" if choice is None else "chosen", chosen=choice)
+                         source="thrown" if choice is None else "chosen", choice=number_choice(choice))
 
 
 def _session_event(tx, character):
@@ -205,7 +205,7 @@ def _fate_offers(tx, position):
     reads = position.reads
     result = position.result
     detail = result.detail
-    offers = [Offer((), until, reads, "correct", render("offer_correct"), "roller", number=True)]
+    offers = [Offer((), until, reads, "correct", render("offer_correct"), "roller", choice=NUMBER)]
     if detail.read == "kept":
         offers.append(Offer((), until, reads, "reverse", render("offer_reverse"), "roller"))
     elif detail.read == "reversed" and detail.thrown is not None and detail.number < detail.thrown:
@@ -238,7 +238,7 @@ def _fate_offers(tx, position):
         except ValueError:
             pass
         else:
-            offers.append(Offer(price(burn), until, reads, "burn", render("offer_burn"), confirm=True, number=True))
+            offers.append(Offer(price(burn), until, reads, "burn", render("offer_burn"), confirm=True, choice=NUMBER))
     return tuple(offers)
 
 
@@ -246,7 +246,7 @@ def answer(call, about, key, typed):
     # The runner requotes before dispatch. An invitation uses start_test directly.
     current = position(call.tx, about, call.now)
     test = current.test
-    number = typed.number
+    number = typed.choice.value if typed.choice else None
     attack = attack_records.of_test(call.tx, test.id)
     if key == "fumble":
         return attack_changes.roll_fumble(call, test)

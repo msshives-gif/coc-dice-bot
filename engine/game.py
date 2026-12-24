@@ -96,7 +96,7 @@ PICKERS = FAMILIES["pick_screens"]
 # The runner consults event_scope and touches only when a game supplies them; answer_with answers a contest with a
 # kind of answer the game offered (an "answer:<kind>" offer).
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope", "touches",
-              "answer_with", "sheet_entries", "delete_sheet")
+              "answer_with", "sheet_entries", "delete_sheet", "offer_channel")
 
 
 def is_engine_schema(folder: str) -> bool:
@@ -245,6 +245,7 @@ class Game:
     pick_list: str | None = None
     pick_card: str | None = None
     event_scope: str | None = None
+    offer_channel: str | None = None  # (tx, original, channel, campaign) -> bool; default same channel
     touches: str | None = None
     answer_with: str | None = None
 

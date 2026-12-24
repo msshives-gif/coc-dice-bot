@@ -314,6 +314,14 @@ class EventPermit:
 
 
 @dataclass(frozen=True)
+class TestPermit:
+    """One new version. A fresh reservation has no number yet, and may name its predecessor."""
+    test: int | None = None
+    version: int = 1
+    replaces: int | None = None
+
+
+@dataclass(frozen=True)
 class EventScope:
     """The game checks the actor's rights. Each permit can be used once.
 
@@ -329,10 +337,21 @@ class EventScope:
     optional: tuple[EventPermit, ...] = ()
     characters: tuple[int, ...] = ()  # additional sheets affected outside the journal
     question: int | None = None
+    versions: tuple[TestPermit, ...] = ()
+    # The game's scoped audience for the acting record. Test actions default to the owner of the
+    # acting sheet. Ordinary event-only actions without an audience keep the game's own rights check.
+    may: str | None = None
 
     def subjects(self, acting: int | None) -> tuple[int, ...]:
         targets = (p.character for p in self.required + self.optional)
         return tuple(dict.fromkeys(i for i in (acting, *self.characters, *targets) if i is not None))
+
+
+def offer_channel(tx: Reader, original, channel, campaign) -> bool:
+    """Where actions are allowed. History can have a wider reach than its controls."""
+    if current().offer_channel is None:
+        return original == channel
+    return _read("offer_channel", tx, original, channel, campaign) is True
 
 
 def action_sheets(reader, request, scope):
@@ -625,7 +644,7 @@ def offers_for(tx: Reader, position: Position, viewer: Viewer, place: Place, now
     Set unavailable to a private refusal to omit an unaffordable choice
     and explain a press on an earlier button with the same terms.
     The answer key only opens an invitation. Leave its price empty and
-    confirm and number false. start_test sets the terms for the new side.
+    confirm false and choice unset. start_test sets the terms for the new side.
     """
     return _read("offers_for", tx, position, viewer, place, now)
 

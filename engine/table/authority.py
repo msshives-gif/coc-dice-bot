@@ -1,18 +1,17 @@
 """Who may write: the shared rules runner's checks before a writer runs (engine/table/actions.py::run).
 
-The owner of the acting sheet in the request's channel; an invitation's answerer (anyone but the starter, or the
-people the contest names, engine/table/audience.py); a named follow-up's presser (the person the record it writes
-on belongs to); and, after the writer, that a record the action touched changed
-exactly when one of its events names it (one change across two records, engine/table/contracts.py::touches).
+The acting sheet, test, contest and offer each have an audience. Check each under the lock.
+After the writer, check that a touched record changed exactly when an event names it
+(engine/table/contracts.py::touches).
 """
 from __future__ import annotations
 
 import json
 
 from engine.storage.one_tx import Shared
-from engine.table import audience, results
+from engine.table import audience, contracts, results
 from engine.table.journal import JournalError
-from engine.table.records import About, Outcome, Request, Version
+from engine.table.records import About, Outcome, Request, Version, Viewer, number_choice
 
 
 class Cancel(Exception):
@@ -27,46 +26,76 @@ def _refuse(reason: str):
 FOLLOW_UPS = ("answer", "answer_p", "inspect")  # presses of an offer on a test
 
 
-def authorize(tx: Shared, req: Request) -> bool:
-    """True when the presser is the test's roller, or the request is not about a test; False for a press of a
-    test's offer by someone else, which only a named follow-up may be (follow_up, once the offer is known)."""
+def authorize(tx: Shared, req: Request, scope) -> bool:
+    """Check the acting record first. A different actor must still qualify for the specific offer."""
     action = req.action
-    if req.campaign is not None:
+    if req.campaign is not None and scope is None:
         _refuse("unsupported_authority")
-    if action.character is not None and not tx.execute(
-            "SELECT 1 FROM characters WHERE character_id=? AND owner=?",
-            (action.character, req.actor)).fetchone():
-        _refuse("sheet" if action.kind == "start_test" else "unavailable")
-    if action.test is not None and not tx.execute("""
-            SELECT 1 FROM tests WHERE test_id=? AND roller=? AND channel=? AND
-            (character_id IS ? OR (? IS NULL AND NOT EXISTS
-                (SELECT 1 FROM characters WHERE character_id=tests.character_id)))
-            """, (action.test, req.actor, req.channel, action.character, action.character)).fetchone():
-        if tx.execute("SELECT 1 FROM tests WHERE test_id=? AND channel<>?",
-                      (action.test, req.channel)).fetchone():
-            _refuse("channel")
-        if action.offer and action.kind in FOLLOW_UPS and tx.execute(
-                "SELECT 1 FROM tests WHERE test_id=? AND channel=?", (action.test, req.channel)).fetchone():
-            return False
+    if scope and not (action.kind == "start_test" or action.test is not None or action.contest is not None
+                      or action.offer or scope.may):
+        return True  # event-only writer with its own rights and refusal order
+    if not results.active(tx, req.campaign):
         _refuse("unavailable")
-    return True
+    rule = scope.may if scope else None
+    subject = audience.About(req.channel, req.campaign, in_play=req.campaign is not None)
+    if action.character is not None:
+        people, _ = results.holder(tx, action.character)
+        if not people:
+            _refuse("sheet" if action.kind == "start_test" else "unavailable")
+        subject = audience.About(req.channel, req.campaign, owner=people[0], in_play=req.campaign is not None)
+    if action.test is not None:
+        try:
+            record, sheet = results.test_subject(tx, action.test)
+        except results.Unreadable:
+            _refuse("unavailable")
+        if record.campaign != req.campaign:
+            _refuse("unavailable")
+        subject = audience.About(record.channel, record.campaign, record.actor, subject.owner, in_play=record.in_play)
+    if rule or action.character is not None or req.campaign is not None:
+        default = audience.OWNER if action.character is not None else audience.MEMBER
+        if not audience.may(tx, rule or default, subject, req.actor):
+            _refuse("sheet" if action.kind == "start_test" else "unavailable")
+    if action.test is None:
+        return True
+    if not contracts.offer_channel(tx, record.channel, req.channel, record.campaign):
+        _refuse("channel")
+    roller = action.character == sheet and audience.may(tx, audience.ACTOR, record, req.actor)
+    if not action.offer and rule and action.character == sheet:
+        return True  # an explicitly scoped action on this test, independent of seeing its result
+    if not roller and not (action.offer and (action.kind in FOLLOW_UPS or rule)):
+        _refuse("unavailable")
+    return roller
 
 
 def follow_up(tx: Shared, req: Request, offer, roller: bool) -> None:
-    """After the offer resolves under the lock: a named follow-up is pressed by the person its record belongs to
-    (audience NAMED, read now) and written on that record alone; any other offer of a test by its roller."""
-    if offer is None or offer.may != "named":
+    """Check the resolved offer, including direct quotes, and bind its write to the named record."""
+    action = req.action
+    if offer is None:
         if not roller:
             _refuse("unavailable")
         return
-    people, _ = results.holder(tx, offer.sheet)
-    if not audience.may(tx, audience.NAMED, audience.About(channel=req.channel, people=people), req.actor):
-        _refuse("not_yours")
-    if req.action.character != offer.sheet:
-        _refuse("unavailable")  # a follow-up for the named record is written on that record, never another
+    if action.test is None:
+        owner = results.holder(tx, action.character)[0]
+        subject = audience.About(req.channel, req.campaign, req.actor, owner[0] if owner else None,
+                                 in_play=req.campaign is not None)
+        sheet = action.character
+    else:
+        subject, sheet = results.test_subject(tx, action.test)
+    if results.offer_refusal(tx, offer, subject, Viewer(req.actor, action.character), sheet, action.test):
+        _refuse("not_yours" if offer.may in results.NAMED_AUDIENCES else "unavailable")
+    if action.character != (offer.sheet if offer.may in results.NAMED_AUDIENCES else sheet):
+        _refuse("unavailable")
 
 
-def invitation(tx: Shared, req: Request, now: int):
+def check_choice(offer, action):
+    if offer.choice is None:
+        if action.choice is not None:
+            _refuse("out_of_date")
+    elif not offer.choice.accepts(action.choice if action.choice is not None else number_choice(action.number)):
+        _refuse("number" if offer.choice.kind == "number" else "out_of_date")
+
+
+def invitation(tx: Shared, req: Request, now: int, scope):
     """After receipt lookup, both entry points observe the same refusal order."""
     number = req.action.contest
     match = results.contest(tx, number, now)
@@ -74,9 +103,13 @@ def invitation(tx: Shared, req: Request, now: int):
         _refuse("not_found")
     if match.channel != req.channel:
         _refuse("channel")
-    authorize(tx, req)
+    subject, _ = results.test_subject(tx, match.first)
+    authorize(tx, req, scope)
+    if subject.campaign != req.campaign:
+        _refuse("unavailable")
     if match.state == "answered":
-        current = results.read_result(tx, About("contest", number), now)
+        state = results.position(tx, About("contest", number), now)
+        current = results.refusal_result(state)
         raise Cancel(Outcome("refused", "already_answered", tests=(match.first, match.second),
                               contests=(number,), current=current))
     try:
@@ -84,23 +117,19 @@ def invitation(tx: Shared, req: Request, now: int):
     except results.Unreadable:
         _refuse("unavailable")  # an answerer this version cannot read
     settle = req.action.offer == results.UNANSWERED
+    about = audience.About(match.channel, req.campaign, match.starter, people=people, in_play=req.campaign is not None)
     if settle:
-        # The starter settles a named contest that went unanswered in time, and only then (as nobody's sheet).
-        if rule == audience.OTHERS or req.actor != match.starter or req.action.character is not None:
+        if (rule == audience.OTHERS or not audience.may(tx, audience.ACTOR, about, req.actor)
+                or req.action.character is not None or match.state != "expired"):
             _refuse("unavailable")
-        if match.state != "expired":
-            _refuse("unavailable")
-    elif rule == audience.OTHERS:
-        if req.actor == match.starter:
-            _refuse("starter")
     else:
-        campaign = tx.execute("SELECT campaign_id FROM tests WHERE test_id=?", (match.first,)).fetchone()
-        # Not in_play and from any channel (checked above): the only refusal a named audience gives is not_yours.
-        if not audience.may(tx, rule, audience.About(channel=match.channel, campaign=campaign and campaign[0],
-                                                     actor=match.starter, people=people), req.actor):
+        reason = audience.refusal(tx, rule, about, req.actor)
+        if reason == audience.STARTER:
+            _refuse("starter")
+        if reason:
             _refuse("not_yours")
         if sheet is not None and req.action.character != sheet:
-            _refuse("unavailable")  # an answer for the named sheet is written on that sheet, never another
+            _refuse("unavailable")
     if match.state == "expired" and not settle:
         _refuse("expired")
     if (match.state != ("expired" if settle else "open")
@@ -108,7 +137,7 @@ def invitation(tx: Shared, req: Request, now: int):
         _refuse("out_of_date")
     current = results.position(tx, About("contest", number), now)
     if not current.reads:
-        raise Cancel(Outcome("refused", "unknown", current=current.result))
+        raise Cancel(Outcome("refused", "unknown", current=results.refusal_result(current)))
     opener = current.histories[0]
     return match, Version("test", opener.id, opener.version)
 

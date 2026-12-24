@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from engine.table import results
 from engine.table.journal import Line
-from engine.table.records import Offer, Outcome, Subject, Version
+from engine.table.records import Offer, Outcome, Subject, Version, number_choice
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
@@ -373,7 +373,7 @@ def answer_with(call, contest, kind, write_test):
     answer = dict(kind=kind)
     if kind == attacks.UNANSWERED:
         test = call.journal.reserve("unanswered", render("answer_unanswered"))
-        call.journal.reading(test, dict(answer=answer), (), (), source="chosen", chosen=0)
+        call.journal.reading(test, dict(answer=answer), (), (), source="chosen", choice=number_choice(0))
     else:
         situation = attack.record["situation"]
         kinds = target_kinds(call.tx, attack.target, attack.record["weapon"]["group"],
@@ -394,7 +394,7 @@ def answer_with(call, contest, kind, write_test):
                     return _refuse("attack_kind_gone")
                 answer["shield"] = dict(zip(("row", "name", "rating"), shield))
             test = call.journal.reserve(kind, label)
-            call.journal.reading(test, dict(answer=answer), (), (), source="chosen", chosen=0)
+            call.journal.reading(test, dict(answer=answer), (), (), source="chosen", choice=number_choice(0))
         else:
             subject, favour, lacking, weapon, shield = _answer_inputs(call, attack, kind)
             if not isinstance(subject, Subject):

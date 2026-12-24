@@ -186,14 +186,31 @@ Besides its own receipt, a request can write two others for a pending confirmati
 by `engine/table/receipts.py::answered`: a Cancel's (`engine/table/prompts.py::cancel`, with the question's close),
 and a `replaced` one for a question asked again with new terms, inside the runner (`engine/table/prompts.py::replace_in`)
 or, for a roll's offer asked anew, in a transaction of its own (`engine/table/prompts.py::replace`). A game can return an `engine/table/contracts.py::EventScope`
-from its `event_scope` callback for an action outside the test and offer flows. Resolve the
-affected sheets and prices from the callback's reader. Check the actor's rights in the game
-writer. Each permit covers one event, with any payment on the payer's own sheet. Include extra
-sheets in `characters` when only the game's tables change for them. Every required or optional
-price protects its balance, even when the charge is skipped. List keys in an event's `adjusts`
-to allow separate changes on its lines. These checks cover journal events for this request
-and payer balances. Games must use the journal API. Direct SQL and triggers inserting journal
-rows are outside the contract. Supply a unique request ID, such as the Discord interaction ID.
+from its `event_scope` callback, including for tests and offers. Resolve the affected sheets
+and prices from the callback's reader. Campaign actions require a scope. Set its `may` to
+declare the audience for the acting record. The runner checks the specific offer or contest
+separately. Keep game eligibility checks in the writer. Each `EventPermit` covers one event,
+with any payment on the payer's own sheet. A scoped journal write needs one entry in
+`versions` per new test version. A `TestPermit` covers a fresh test (optionally replacing
+a particular test) or the exact next version of an existing test. Empty grants allow no
+versions. The journal checks rows under the action's request ID. A scoped writer cannot
+open an independent `TestSet`, which would have a separate request and receipt. A child
+test is distinct from a replacement. The permanent CoC writer remains outside this flow.
+Keep eligibility checks in the service, including whether the investigator is still in play.
+
+Include extra sheets in `characters` when only the game's tables change for them. Every
+required or optional price protects its balance, even when the charge is skipped. List keys
+in an event's `adjusts` to allow separate changes on its lines. Games must use the journal
+API. Direct SQL and triggers inserting journal rows are outside the contract.
+
+An invitation must be answered in its original channel. Other offers follow `offer_channel`.
+A priced owner offer on a test needs both the original roller and current owner to be the
+presser. The runner resolves a press by audience independently of the list drawn for that
+viewer. A refusal can carry a current reading only when all sides are public. Ask the game
+for the viewer's projection when drawing. Omit `Answer.choice` on invitations and offers
+with no field. An unused or malformed choice can be refused before receipt lookup.
+
+Supply a unique request ID, such as the Discord interaction ID.
 The runner looks up receipts by that ID alone. Reuse the ID only on redelivery of
 the same press. If one interaction needs two runner calls, give each a distinct,
 repeatable ID. Rebuild a selection reply from the current choices and check target.

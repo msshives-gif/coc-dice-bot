@@ -7,13 +7,14 @@ from contextlib import contextmanager
 from dataclasses import replace
 from sqlite3 import Connection
 
+from engine.storage import campaigns
 from engine.storage.connection import PathLike, get_conn
 from engine.storage.one_tx import Shared, one_tx
 from engine.table import audience, contracts
 from engine.table.contracts import Reader
 from engine.table.journal import KIND, NAMED_AUDIENCES, UNANSWERED, Dependency, closed  # noqa: F401
 from engine.table.records import (
-    About, Comparison, Contest, Entry, Offer, Place, Position, Result, Test, Throw, Version, Viewer, in_time,
+    About, ChoiceSpec, Comparison, Contest, Entry, Offer, Place, Position, Result, Test, Throw, Version, Viewer, in_time,
 )
 
 
@@ -42,11 +43,57 @@ def holder(tx: Reader, sheet: int) -> tuple[tuple[str, ...], str | None]:
     return ((found[0],), found[1]) if found else ((), None)
 
 
-def named_may(tx: Reader, offer: Offer, viewer: Viewer, channel: str) -> bool:
-    """Whether this viewer may press a named follow-up: the person its record belongs to (audience NAMED; a GM
-    for the record becomes one audience change here)."""
-    people, _ = holder(tx, offer.sheet)
-    return audience.may(tx, audience.NAMED, audience.About(channel=channel, people=people), viewer.user)
+def active(tx, campaign):
+    if campaign is None:
+        return True
+    row = campaigns.record(tx, campaign)
+    return bool(row and row[2] == "active")
+
+
+def test_subject(tx, number):
+    """The original actor and the current owner. A removed sheet leaves the actor, but no owner."""
+    row = tx.execute("""
+        SELECT t.channel, t.campaign_id, t.roller, c.owner, c.character_id, t.visibility
+        FROM tests t LEFT JOIN characters c USING(character_id) WHERE t.test_id=?
+    """, (number,)).fetchone()
+    if not row:
+        raise Unreadable(number)
+    channel, campaign, roller, owner, sheet, visibility = row
+    return audience.About(channel, campaign, roller, owner, in_play=campaign is not None,
+                          private=visibility != "public"), sheet
+
+
+def offer_refusal(tx, offer, subject, viewer, sheet, test):
+    """Use the same audience for a fresh quote and the write. A charge still needs the payer's sheet."""
+    rule = audience.ACTOR if offer.may == "roller" else offer.may
+    if rule in NAMED_AUDIENCES:
+        if offer.price or offer.confirm or type(offer.sheet) is not int:
+            raise ValueError("A named follow-up must be free, unconfirmed and name its record")
+        people, _ = holder(tx, offer.sheet)
+        subject = replace(subject, people=people)
+    elif rule == audience.SIDES:
+        people = tuple(user for user, in tx.execute(
+            "SELECT roller FROM tests WHERE contest_id=(SELECT contest_id FROM tests WHERE test_id=?)", (test,)))
+        subject = replace(subject, people=people)
+    if rule == audience.OWNER or offer.price:
+        if sheet is None or viewer.character != sheet or not audience.may(tx, audience.OWNER, subject, viewer.user):
+            return audience.NOT_YOURS
+    if test is not None and rule == audience.OWNER and offer.price:
+        # A transferred sheet cannot pay to change its former owner's roll.
+        return audience.refusal(tx, audience.ACTOR, subject, viewer.user)
+    return audience.refusal(tx, rule, subject, viewer.user)
+
+
+def visible(histories, user, place):
+    """A game may narrow this further in its projection. Authority never reveals a hidden reading."""
+    return all(t.visibility == "public" or (place != "channel" and t.roller == user) for t in histories)
+
+
+def refusal_result(state: Position):
+    """A refusal has no viewer-specific projection. Only fully public results can accompany it."""
+    if all(test.visibility == "public" for test in state.histories):
+        return state.comparison or state.result
+    return None
 
 
 class Unreadable(ValueError):
@@ -194,7 +241,7 @@ def note_post(path: PathLike, number: int | None, test: int, channel: str, post:
 def _test(tx, number, *, imported=False):
     row = tx.execute("""
         SELECT test_id, roller, character_id, typed_name, subject, label, channel, rules_version,
-               replaces, contest_id, last_roll_or_choice_at, created_at FROM tests WHERE test_id=?
+               replaces, contest_id, last_roll_or_choice_at, created_at, visibility, campaign_id FROM tests WHERE test_id=?
     """, (number,)).fetchone()
     if row is None:
         raise Unreadable(number)
@@ -224,9 +271,7 @@ def _own(tx, test, now):
             or not isinstance(value.word, str) or type(value.counts_as_failed) is not bool
             or not isinstance(value.closed, tuple) or not all(isinstance(d, Dependency) for d in value.closed)):
         raise InvalidResult("read_result must return the complete test result")
-    if value.passed == "waiting":
-        raise Unreadable(test.id)
-    return replace(value, closed=closed(tx, test.id) + value.closed, counts_as_failed=not value.passed)
+    return replace(value, closed=closed(tx, test.id) + value.closed)
 
 
 def _compare(tx, match, sides, now):
@@ -247,7 +292,7 @@ def _compare(tx, match, sides, now):
     elif (result.winner not in ("first", "second") or not isinstance(result.by, str)
           or not result.by or result.by == "tie" or type(result.margin) is not int):
         raise InvalidResult("Incomplete verdict")
-    final = tuple(replace(side, counts_as_failed=not side.passed or result.winner == other) if side else None
+    final = tuple(replace(side, counts_as_failed=side.counts_as_failed or result.winner == other) if side else None
                   for side, other in zip(sides, ("second", "first")))
     return replace(result, sides=final)
 
@@ -312,7 +357,7 @@ def read_result(tx: Reader, about: About, now: int) -> Result | Comparison:
 
 def check_selector(offer: Offer) -> None:
     if offer.key == "answer" or offer.key.startswith(KIND):
-        for field in ("price", "confirm", "number"):
+        for field in ("price", "confirm", "choice"):
             if getattr(offer, field):
                 raise ValueError(f"Invitation answer cannot specify {field}")
 
@@ -329,20 +374,25 @@ def unavailable_named(declined, key):
 
 def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int, channel: str,
                *, expired: set[str] | None = None, declined: list[Offer] | None = None,
-               withheld: set[str] | None = None) -> tuple[Offer, ...]:
-    """Return only applicable offers and require all comparison inputs in their versions."""
+               withheld: set[str] | None = None, resolving: bool = False) -> tuple[Offer, ...]:
+    """Only the locked resolution of a press can skip the drawing gate. It still checks the audience."""
     with _snapshot(tx):
         state = position(tx, about, now)
-        if not state.reads:
+        if not state.reads or (not resolving and not visible(state.histories, viewer.user, place)):
             return ()
         test, match = state.test, state.contest
+        origin = state.histories[0]
+        if not active(tx, origin.campaign):
+            return ()
         if test:
-            # Someone other than the roller is offered only the named follow-ups (below).
-            if (test.channel != channel or state.result.closed
-                    or tx.execute("SELECT 1 FROM tests WHERE replaces=?", (test.id,)).fetchone()):
+            if not contracts.offer_channel(tx, origin.channel, channel, origin.campaign):
                 return ()
+            if state.result.closed or tx.execute("SELECT 1 FROM tests WHERE replaces=?", (test.id,)).fetchone():
+                return ()
+            subject, sheet = test_subject(tx, test.id)
         elif (match.channel != channel or match.state not in ("open", "expired")
-              or (match.may == audience.OTHERS and (match.state != "open" or match.starter == viewer.user))
+              or (match.may == audience.OTHERS and (match.state != "open" or not audience.may(
+                  tx, audience.OTHERS, audience.About(actor=match.starter), viewer.user)))
               or not _answerable(tx, match)):
             return ()
         offers = tuple(contracts.offers_for(tx, state, viewer, place, now))
@@ -351,30 +401,22 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
         found = []
         for offer in offers:
             if (not isinstance(offer, Offer) or not offer.key or not isinstance(offer.label, str)
-                    or not offer.label.strip() or type(offer.number) is not bool or type(offer.confirm) is not bool):
+                    or not offer.label.strip() or type(offer.confirm) is not bool
+                    or (offer.choice is not None and not isinstance(offer.choice, ChoiceSpec))):
                 raise ValueError("Invalid choice from offers_for")
             check_selector(offer)
             if offer.key in repeated:
                 continue
             if not set(state.reads).issubset(offer.reads):
                 continue
-            if test and offer.may == "named":
-                if offer.price or offer.confirm or type(offer.sheet) is not int:
-                    raise ValueError("A named follow-up is free, immediate or a number, and names its record")
-                # On the post everyone sees it (the press is checked under the lock); a private copy shows it to
-                # the person it names alone.
-                if place != "channel" and not named_may(tx, offer, viewer, channel):
-                    if withheld is not None:
-                        withheld.add(offer.key)  # for a private refusal only, never an offer or its details
+            if test:
+                reason = offer_refusal(tx, offer, subject, viewer, sheet, test.id)
+                # A named follow-up on a public post is visible even to people who cannot press it.
+                if reason and not (place == "channel" and offer.may == audience.NAMED
+                                   and visible(state.histories, viewer.user, place)):
+                    if withheld is not None and offer.may == audience.NAMED:
+                        withheld.add(offer.key)
                     continue
-            elif test:
-                if offer.may not in ("owner", "roller") or test.roller != viewer.user:
-                    continue
-                if offer.may == "owner" or offer.price:
-                    if viewer.character != test.character or not tx.execute(
-                            "SELECT 1 FROM characters WHERE character_id=? AND owner=?",
-                            (test.character, viewer.user)).fetchone():
-                        continue
             elif ((offer.key != "answer" and not offer.key.startswith(KIND)) or offer.may != "anyone"
                   or (offer.key == UNANSWERED) != (match.state == "expired")
                   or (offer.key == UNANSWERED and match.may == audience.OTHERS)):

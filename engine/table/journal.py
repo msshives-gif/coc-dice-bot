@@ -10,8 +10,8 @@ from functools import wraps
 from engine.storage import history
 from engine.storage.one_tx import Shared
 from engine.table import audience
-from engine.table.contracts import EventScope, Reader, Values, allocate
-from engine.table.records import Price, Request, Scalar, Source, Throw, Version
+from engine.table.contracts import EventScope, Reader, TestPermit, Values, allocate
+from engine.table.records import Choice, Price, Request, Scalar, Source, Throw, Version, whole
 
 
 # A contest's kinds of answer are offers keyed KIND + the game's name for the kind; the form answer stays "answer".
@@ -20,7 +20,7 @@ KIND = "answer_"
 UNANSWERED = KIND + "unanswered"
 # contests.may: "others", or who is named: "<audience>:sheet:<character>" (the sheet's owner, resolved under the
 # lock when pressed) or "<audience>:user:<id>", the audience engine/table/audience.py's named or named_or_gm (the
-# second stored only: no GM path answers through it yet, see Journal.open_contest).
+# second requires a campaign and an authorized acting sheet, see Journal.open_contest).
 NAMED_AUDIENCES = (audience.NAMED, audience.NAMED_OR_GM)
 
 
@@ -224,10 +224,16 @@ class Journal:
         if self.request != self.tx._journal_request or not allowed:
             raise UnauthorizedRecord("No authority for this character")
 
+    def _permit(self, permit: TestPermit):
+        if not self.scope:
+            self._authorize(self.request.action.character)
+        elif self.request != self.tx._journal_request or permit not in self.scope.versions:
+            raise UnauthorizedRecord("No authority for this version")
+
     @_operation
     def reserve(self, subject: str, label: str, *, replaces: int | None = None) -> int:
         req = self.request
-        self._authorize(req.action.character)
+        self._permit(TestPermit(replaces=replaces))
         if replaces is not None and replaces != req.action.test:
             raise JournalError("Replacement needs the original test as its target")
         if replaces is not None and not req.action.offer:
@@ -237,13 +243,13 @@ class Journal:
             raise ContestReplacement(replaces)
         return self.tx.execute("""
             INSERT INTO tests(request, roller, character_id, typed_name, subject, label,
-                              channel, rules_version, replaces, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              channel, rules_version, replaces, created_at, campaign_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (req.request, req.actor, req.action.character, req.action.typed_name, subject,
-              label, req.channel, self.rules_version, replaces, self.now)).lastrowid
+              label, req.channel, self.rules_version, replaces, self.now, req.campaign)).lastrowid
 
     def _side(self, test: int):
-        self._authorize(self.request.action.character)
+        self._permit(TestPermit())
         if not self.tx.execute("""
                 SELECT 1 FROM tests JOIN test_versions USING(test_id)
                 WHERE test_id=? AND tests.request=? AND contest_id IS NULL AND version=1
@@ -255,10 +261,8 @@ class Journal:
                      gm: bool = False) -> int:
         """Attach an invitation to the first test in this transaction: open to anyone but the starter, or named, to
         the owner of ``sheet`` (or to ``user``). The starter may settle a named contest as unanswered once it
-        expires (engine/table/results.py::UNANSWERED). ``gm`` stores the audience named_or_gm, but no GM can answer
-        through it yet: the runner refuses any request in a campaign and an answer on a sheet the presser does not
-        own (engine/table/authority.py::authorize). A GM answering for a record is work still to do, not a promise
-        of this method."""
+        expires (engine/table/results.py::UNANSWERED). A named_or_gm answer for another person's
+        sheet also needs the game's permission for that character under the lock."""
         named = sheet is not None or user is not None
         if (self.request.action.contest not in ("open", "named") or (self.request.action.contest == "named") != named
                 or type(until) is not int or until < self.now):
@@ -335,12 +339,23 @@ class Journal:
 
     @_operation
     def reading(self, test_id: int, record: object, price: Price, paid_by: tuple[int, ...],
-                *, source: Source, rereads: int | None = None, chosen: int | None = None) -> int:
+                *, source: Source, rereads: int | None = None, choice: Choice | None = None) -> int:
+        """The game stores selected dice in its record alongside the new throws. Only a chosen
+        number goes in the integer column. A writer cannot substitute another selection."""
+        chosen = None
+        selected = self.request.action.choice
+        if choice is not None and (not isinstance(choice, Choice) or not choice.key
+                                   or (selected is not None and choice != selected)):
+            raise InvalidSource("Unexpected choice")
         if source == "chosen":
-            if type(chosen) is not int or not -(2**63) <= chosen < 2**63:
+            if choice is None or not whole(choice.value):
                 raise InvalidSource("Expected a chosen whole number")
-        elif chosen is not None:
-            raise InvalidSource("Only a chosen reading takes a number")
+            chosen = choice.value
+        elif choice is not None or (selected and isinstance(selected.value, tuple)):
+            if (source != "thrown" or choice != selected or not isinstance(choice.value, tuple)
+                    or not choice.value or not all(map(whole, choice.value))
+                    or len(set(choice.value)) != len(choice.value)):
+                raise InvalidSource("Expected the selected dice and a new throw")
         if source == "same":
             if type(rereads) is not int or not self.tx.execute("""
                     SELECT 1 FROM test_versions WHERE test_id=? AND version=? AND kind='reading'
@@ -357,12 +372,15 @@ class Journal:
 
     def _append(self, test: int, kind: str, record: object, price: Price, paid_by: tuple[int, ...],
                 source: Source | None = None, rereads: int | None = None, chosen: int | None = None) -> int:
-        self._authorize(self.request.action.character)
         previous = version_of(self.tx, test)
         if previous is None or (not previous and kind != "reading"):
             raise MissingReading(test)
-        if not self.tx.execute(
-                "SELECT 1 FROM tests WHERE test_id=? AND request=?", (test, self.request.request)).fetchone():
+        fresh = self.tx.execute("SELECT replaces FROM tests WHERE test_id=? AND request=?",
+                                (test, self.request.request)).fetchone()
+        if fresh:
+            self._permit(TestPermit(version=previous + 1, replaces=fresh[0]))
+        else:
+            self._permit(TestPermit(test, previous + 1))
             if test != self.request.action.test:
                 raise JournalError("No authority for this test")
             if not self.request.action.offer:
@@ -479,7 +497,17 @@ class Journal:
                     raise WrongPrice(event)
                 (required if permit in required else optional).remove(permit)
                 adjustments[event] = permit.adjusts
-        if required or (self.scope and versions):
+        if self.scope:
+            permits = list(self.scope.versions)
+            for test, (version, _, _) in versions.items():
+                request, predecessor = self.tx.execute(
+                    "SELECT request, replaces FROM tests WHERE test_id=?", (test,)).fetchone()
+                permit = (TestPermit(version=version, replaces=predecessor) if request == self.request.request
+                          else TestPermit(test, version))
+                if permit not in permits:
+                    raise UnauthorizedRecord("Unexpected test version")
+                permits.remove(permit)
+        if required:
             raise UnauthorizedRecord("Incomplete or unexpected records")
 
         claims = Counter(event for _, _, ids in versions.values() for event in ids)

@@ -14,7 +14,7 @@ from engine.discord import attacks, interactions, recovery, roll_posts, rolls
 from engine.discord.controls import bare, stamped
 from engine.storage.generation import BARE_LIMIT
 from engine.storage.connection import get_conn
-from engine.table import actions, contracts as c, journal as j, prompts, records as r
+from engine.table import actions, contracts as c, journal as j, prompts, records as r, results
 from engine.table.confirmation import Button, OfferButton
 from engine.text import refusals as wording
 from engine.text.i18n import Msg, render
@@ -100,7 +100,7 @@ def answer_with(call, contest, kind):
     if kind == "weave":
         call.journal.reading(test, dict(face=throw(call), width=20), (), (), source="thrown")
     elif kind in ("brace", "unanswered"):
-        call.journal.reading(test, dict(face=0, width=0, answer=kind), (), (), source="chosen", chosen=0)
+        call.journal.reading(test, dict(face=0, width=0, answer=kind), (), (), source="chosen", choice=r.number_choice(0))
     else:
         return r.Outcome("refused", Msg("no_trim"))
     call.journal.answer_contest(contest, test)
@@ -147,7 +147,7 @@ def start_test(call, subject, options, contest, replaces):
     target = options.get("target")
     record = dict(face=face, width=subject.value, curl=options.get("curl"), **({"target": target} if target else {}))
     call.journal.reading(test, record, COST if chosen else (), paid, source="chosen" if chosen else "thrown",
-                         chosen=chosen or None)
+                         choice=r.number_choice(chosen or None))
     if target and options.get("curl"):  # an unaware target: settled at once
         _snip(call, test, target, call.character, 2)
     elif contest in ("open", "named"):
@@ -161,6 +161,8 @@ def read_result(tx, record, now, sides):
     if faults.get("bad_read"):
         raise ValueError("Snag")
     if isinstance(record, r.Test):
+        if faults.get("unknown"):
+            raise results.Unreadable(record.id)
         if faults.get("waiting"):
             return r.Result(record.id, record.version, "waiting", "paused", False, (), None)
         for entry in record.history:
@@ -190,6 +192,8 @@ def show_result(tx, position, viewer, place, size):
         assert viewer == r.Viewer("") and size == "post"
     sides = (position.test,) if size == "line" else position.histories
     lines = [f"{t.label} #{t.id} v{t.version}" for t in sides]
+    if position.test and position.result.passed == "waiting":
+        lines.append(position.result.word)
     if position.contest and size != "line":
         lines.append(f"{position.contest.state} {position.comparison.winner}")
     if place == "private" and size == "post":
@@ -227,7 +231,7 @@ def offers_for(tx, position, viewer, place, now):
         reads = (*refs, r.Version("sheet", named, found[0]))
         nod = r.Offer((), None, reads, "nod", "Nod", "named", sheet=named,
                       unavailable=Msg("jr_closed") if done else None)
-        count = r.Offer((), None, reads, "count", "Count", "named", sheet=named, number=True)
+        count = r.Offer((), None, reads, "count", "Count", "named", sheet=named, choice=r.NUMBER)
         return (tally, nod, count) if place == "private" else (tally, nod)
     end = position.last_roll_or_choice_at + 83
     if faults.get("many"):
@@ -242,14 +246,14 @@ def offers_for(tx, position, viewer, place, now):
     return (r.Offer(COST, end, refs, "redo", "Respin", unavailable=shortage),
             r.Offer(COST, end, refs, "lift", "Lift", unavailable=shortage),
             r.Offer((), end, refs, "turn", "Turn", "roller"),
-            r.Offer(COST, end, refs, "pick", "Pick", confirm=True, number=True, unavailable=shortage))
+            r.Offer(COST, end, refs, "pick", "Pick", confirm=True, choice=r.NUMBER, unavailable=shortage))
 
 
 def answer(call, about, key, typed):
     test = about.id
     if key == "count":
-        _cut(call.tx, call.character, typed.number)
-        call.journal.event("count", call.character, lines=(j.Line("count", 0, typed.number),))
+        _cut(call.tx, call.character, typed.choice.value)
+        call.journal.event("count", call.character, lines=(j.Line("count", 0, typed.choice.value),))
         return r.Outcome("done")
     if key == "nod":  # the named record's own event; it causes no test, so the roller's Tally stays
         call.journal.event("nod", call.character, lines=(j.Line("nodded", 0, 1),))
@@ -265,16 +269,16 @@ def answer(call, about, key, typed):
         return r.Outcome("done")
     version = j.version_of(call.tx, test)
     if key == "pick" and not call.confirmed:
-        return r.Outcome("needs", need=r.Need(("pick",), f"Pick {typed.number}?", {}, COST))
+        return r.Outcome("needs", need=r.Need(("pick",), f"Pick {typed.choice.value}?", {}, COST))
     paid = () if key == "turn" else pay(call, test, version+1)
     if key == "lift":
         call.journal.adjust(test, {"lift": 1}, COST, paid)
     elif key == "turn":
         call.journal.reading(test, {"face": 38}, (), (), source="same", rereads=1)
     else:
-        face = typed.number if key == "pick" else throw(call)
+        face = typed.choice.value if key == "pick" else throw(call)
         call.journal.reading(test, {"face": face}, COST, paid, source="chosen" if key == "pick" else "thrown",
-                             chosen=face if key == "pick" else None)
+                             choice=typed.choice if key == "pick" else None)
     return r.Outcome("done")
 
 
@@ -656,7 +660,7 @@ async def delivery(bot, log):
     assert (await history(bot, n-1, user=B))["body"] == "I couldn’t read this roll."
     faults.clear()
     faults["waiting"] = True
-    assert (await history(bot, n, user=B))["body"] == "I couldn’t read this roll."
+    assert "paused" in body(await history(bot, n, user=B))
     assert (await history(bot, n, user=B, channel=724))["body"] == "That roll belongs to another channel."
     faults.clear()
     log.seen.clear()
@@ -665,11 +669,11 @@ async def delivery(bot, log):
     old = key(first.data, "Respin")
     old_id = roll_posts.decode(old)[0].about.id
     before = count()
-    for fault in ("waiting", "bad_read"):
+    for fault in ("unknown", "bad_read"):
         faults[fault] = True
         unreadable = await click(bot, old, user=B)
         assert reply(unreadable)["body"] == "I couldn’t read this roll."
-        if fault == "waiting":      # the noted message could not be redrawn
+        if fault == "unknown":      # the noted message could not be redrawn
             text, options = unreadable.followup.calls[0]
             assert options["ephemeral"] and f"/rolls number:{old_id}" in text[0] and "Saved" not in text[0]
         else:                       # no edit requested
@@ -946,7 +950,7 @@ async def invitations(log):
     assert "started" in reply(await click(bot, invite))["body"]
     assert "started" in reply(await spool(bot, opposed=1))["body"]
     before = count()
-    faults["waiting"] = True
+    faults["unknown"] = True
     assert "couldn’t read" in reply(await click(bot, invite, user=B))["body"]
     faults.clear()
     for denied, expected in ((await click(bot, invite, user=B, channel=879), "another channel"),

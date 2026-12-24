@@ -11,7 +11,7 @@ from engine.rolling.dice import listen
 from engine.storage import campaigns, requests
 from engine.storage.one_tx import Shared, one_tx
 from engine.table import contracts, results
-from engine.table.actions import _receipt
+from engine.table.actions import _receipt, check_test_set
 from engine.table.journal import JournalError, MultipleVersions, WrongPayment
 from engine.table.records import Comparison, Outcome, Result, Viewer
 
@@ -30,6 +30,7 @@ def _stamp(tx):
 
 class TestSet:
     def __init__(self, tx):
+        check_test_set()
         self.tx = tx
         press = requests.current.get()
         self.request = "tests:" + (press.key + ":" if press else "") + uuid4().hex

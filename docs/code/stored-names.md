@@ -144,7 +144,9 @@ Its identifying filename at version 001 belongs to the game. The engine owns
 - `characters` has `character_id`, `owner`, `name`, `variant`, `revision`.
 - `tests` has `test_id`, `request`, `roller`, `character_id`, `typed_name`, `subject`,
   `label`, `channel`, `rules_version`, `replaces`, `contest_id`, `post`, `last_roll_or_choice_at`,
-  `created_at`. Both sides link to the same contest. Each keeps its own input time.
+  `created_at`, `campaign_id` and `visibility` (`public`, `private` or `concealed`).
+  Both sides link to the same contest. Each keeps its own integer input time in
+  `last_roll_or_choice_at`. CoC keeps ISO text in `created_at` on tests and versions.
   The legacy post column is frozen after migration 017.
   `tests_replaces` indexes `replaces`. `tests_roller_latest` orders each `roller`'s
   records by descending `test_id`.
@@ -166,7 +168,8 @@ Its identifying filename at version 001 belongs to the game. The engine owns
 - `test_versions` has `test_id`, `version`, `request`, `kind` (`reading` or `adjust`),
   `record`, `source`, `rereads`, `throws`, `chosen`, `price`, `paid_by`, `created_at`. The latest
   version is the highest number for that test. The game owns the JSON in `record`.
-  A reading's `source` is `thrown`, `chosen` or `same`. For `thrown`, the engine
+  A reading's `source` is `thrown`, `chosen`, `same` or `derived`. A `derived` reading
+  from a test set has no throws. For `thrown`, the engine
   saves a JSON array of `sides` and `faces` in `throws`. For `same`, `rereads`
   refers to a previous version of this test. Only a chosen reading stores an
   integer in `chosen`. Adjustments leave all four source fields null.
@@ -249,7 +252,9 @@ the JSON field names used by `fingerprint` stable for outstanding confirmations.
 decimal SQLite integers. Keys use 1 to 20 ASCII letters, digits, underscores or
 hyphens. The final 16 URL-safe Base64 characters encode the first 12 bytes of
 SHA-256 over the compact sorted-key JSON pair of the target and displayed offer.
-The offer includes the `number` flag for typed input. Journal controls reserve
+The digest keeps the original `number` flag for no field or the standard number field.
+That field still travels as `number` on confirmations and is stored in `test_versions.chosen`
+on a chosen reading. Other declarations bind the field key, type and allowed values in the digest. Journal controls reserve
 every ID starting with `jr:` or `jrf:`. Channel choices use `jr:c:` and private
 choices use `jr:p:` before an encoded `OfferButton`. When a roll has more choices than one
 message holds, its arrows carry `jr:n:c:<number>:<page>` on the post and `jr:n:p:<number>:<page>` on a

@@ -75,7 +75,7 @@ def install(conn, path):
 
 
 def free(ctx):
-    return Offer((), None, ctx.request.expect.versions)
+    return Offer((), None, ctx.request.expect.versions, may="actor")
 
 
 def priced(ctx):
@@ -166,7 +166,7 @@ def pleat(call, fault=None, points=1):
     if fault == "empty":
         return Outcome("done")
     if fault == "late":
-        log.reading(test, {}, COST, (1,), source="chosen", chosen=9)
+        log.reading(test, {}, COST, (1,), source="chosen", choice=r.number_choice(9))
     if fault == "standalone":
         events = (pay(call, None, None),)
     elif fault == "one debit":
@@ -234,7 +234,7 @@ def start_test(call, subject, options, contest, replaces):
         raise RuntimeError("Broken shuttle")
     face = lace or call.dice(1, 43)[0]
     call.journal.reading(n, dict(width=subject.value, face=face, stiff=bool(options.get("stiffen"))),
-                         cost, payments, source="chosen" if lace else "thrown", chosen=lace)
+                         cost, payments, source="chosen" if lace else "thrown", choice=r.number_choice(lace))
     if contest == "open":
         if not faults.get("omit"):
             call.journal.open_contest(n, call.now + 47)
@@ -333,7 +333,7 @@ def offers_for(tx, position, viewer, place, now):
             options.append(replace(lift, price=({"loops": -1},)))
         if position.result.counts_as_failed and sum(e.source == "thrown" for e in test.history) == 1:
             options.append(Offer(COST, end, reads, "recast", "Recast"))
-        options.append(Offer(COST, end, reads, "lace", "Lace", confirm=True, number=True))
+        options.append(Offer(COST, end, reads, "lace", "Lace", confirm=True, choice=r.NUMBER))
     return tuple(options)
 
 
@@ -354,7 +354,7 @@ def answer(call, about, key, typed):
         elif key == "lace":
             if faults.get("throw_lace"):
                 call.dice(1, 43)
-            call.journal.reading(test, {"face": typed.number}, COST, payment, source="chosen", chosen=typed.number)
+            call.journal.reading(test, {"face": typed.choice.value}, COST, payment, source="chosen", choice=typed.choice)
         else:
             call.journal.reading(test, {"face": call.dice(1, 43)[0]}, COST, payment, source="thrown")
     return Outcome("done")
@@ -788,7 +788,7 @@ class JournalTests(unittest.TestCase):
     def test_quoted_terms(self):
         test, = run(self.db, self.req, pleat).tests
         req = self.offer(test)
-        missing = run(self.db, req, self.fail, quote=lambda ctx: replace(free(ctx), number=True))
+        missing = run(self.db, req, self.fail, quote=lambda ctx: replace(free(ctx), choice=r.NUMBER))
         self.assertEqual(missing.why, "number")
         selector = replace(req, action=replace(req.action, offer="answer"))
         with self.assertRaisesRegex(ValueError, "price"):
@@ -983,7 +983,7 @@ class JournalTests(unittest.TestCase):
             number = call.journal.reserve("edge", "Edge", replaces=test) if substitute else test
             version = 1 if substitute else 2
             payment = pay(call, number, version)
-            call.journal.reading(number, {}, COST, (payment,), source="chosen", chosen=7)
+            call.journal.reading(number, {}, COST, (payment,), source="chosen", choice=r.number_choice(7))
             pay(call, None, None)
             return Outcome("done")
 
@@ -1277,7 +1277,7 @@ class ContestTests(unittest.TestCase):
                 self.state(match)
         faults.clear()
         for broken in (dict(sides=(None, None)), dict(state="open"), dict(version=7),
-                       dict(margin=1), dict(winner=None), dict(promised=("mystery",)),
+                       dict(margin=1), dict(winner=None), dict(promised=("mystery",)), dict(winner="gm", by="ruling"),
                        dict(winner="first", by="tie", margin=7)):
             faults["comparison"] = broken
             with self.assertRaises(results.InvalidResult):
@@ -1292,7 +1292,7 @@ class ContestTests(unittest.TestCase):
         match, first = self.open()
         invite = self.offers(match, self.b)["answer"]
         lace = self.offers(first, self.a)["lace"]
-        choice = r.Answer(number=8)
+        choice = r.Answer(choice=r.number_choice(8))
         ask = self.press("ask", self.a, first, lace, typed=choice)
         self.assertEqual(ask.status, "needs")
         self.assertEqual(ask.confirmation.until, 884)
@@ -1314,7 +1314,7 @@ class ContestTests(unittest.TestCase):
         other_lace = self.offers(second, self.b, 827)["lace"]
 
         def decide(name, button=None, offer=other_lace):
-            return self.press(name, self.b, second, offer, 832, typed=r.Answer(number=15), confirm=button)
+            return self.press(name, self.b, second, offer, 832, typed=r.Answer(choice=r.number_choice(15)), confirm=button)
 
         stale = Button.shown(decide("choose").confirmation)
         self.press("lift", self.a, first, self.offers(first, self.a, 829)["lift"], 831)
@@ -1426,7 +1426,7 @@ class ContestTests(unittest.TestCase):
             if when == "before":
                 call.dice(1, 43)
             call.journal.reading(n, {"face": 4}, COST, (payment,), source=source, rereads=earlier,
-                                 chosen=4 if source == "chosen" else None)
+                                 choice=r.number_choice(4) if source == "chosen" else None)
             if when == "after":
                 call.dice(1, 43)
             return Outcome("done")
@@ -1505,7 +1505,7 @@ class ContestTests(unittest.TestCase):
         self.assertEqual(run(self.db, self.offer_request(first.id, 1), self.fail, quote=free).why, "out_of_date")
         faults["skip_confirm"] = True
         with self.assertRaisesRegex(j.JournalError, "requires confirmation"):
-            self.press("skip", self.a, first, self.offers(first, self.a)["lace"], typed=r.Answer(number=17))
+            self.press("skip", self.a, first, self.offers(first, self.a)["lace"], typed=r.Answer(choice=r.number_choice(17)))
         faults.clear()
         self.assertEqual(self.rows("SELECT count(*) FROM events"), [(0,)])
         self.assertEqual(self.rows("SELECT frills FROM spools"), [(37,), (37,)])
@@ -1521,7 +1521,7 @@ class ContestTests(unittest.TestCase):
         reply = r.Answer(SELVEDGE, {"lace": 21})
         pending = Button.shown(self.press("pending", self.b, match, invite, typed=reply).confirmation)
         lace = self.offers(first, self.a)["lace"]
-        pick = r.Answer(number=5)
+        pick = r.Answer(choice=r.number_choice(5))
         agreed = Button.shown(self.press("ask", self.a, first, lace, typed=pick).confirmation)
         self.press("pay", self.a, first, lace, typed=pick, confirm=agreed)
         stale = self.press("reply", self.b, match, invite, typed=reply, confirm=pending)
@@ -1642,8 +1642,8 @@ class ContestTests(unittest.TestCase):
         seal = r.Answer(replace(SELVEDGE, restriction="lock"), {"stiffen": True})
         for about, who, key, typed, roll in (
                 (match, self.b, "answer", seal, False),
-                (first, self.a, "lace", r.Answer(number=13), True),
-                (first, self.a, "lace", r.Answer(number=13), False)):
+                (first, self.a, "lace", r.Answer(choice=r.number_choice(13)), True),
+                (first, self.a, "lace", r.Answer(choice=r.number_choice(13)), False)):
             button = OfferButton.shown(about, self.offers(about, who)[key])
             prompt = self.press("ask", who, about, button, typed=typed)
             faults["skip_confirm"] = True
@@ -1673,7 +1673,7 @@ class ContestTests(unittest.TestCase):
 
         def choose_face(call):
             other = call.journal.reserve("knot", "Knot")
-            call.journal.reading(other, {"face": 8}, (), (), source="chosen", chosen=8)
+            call.journal.reading(other, {"face": 8}, (), (), source="chosen", choice=r.number_choice(8))
             return Outcome("done")
 
         other, = run(self.db, self.req, choose_face).tests
@@ -1806,7 +1806,7 @@ class ContestTests(unittest.TestCase):
             n = call.journal.reserve("loop", "Loop")
             if source == "thrown":
                 call.dice(1, 43)
-            call.journal.reading(n, {}, (), (), source=source, chosen=value)
+            call.journal.reading(n, {}, (), (), source=source, choice=r.number_choice(value))
             return Outcome("done")
 
         for source, value in (("chosen", None), ("chosen", False), ("chosen", 3.5), ("chosen", 2**63), ("thrown", 7)):
@@ -1825,7 +1825,7 @@ class ContestTests(unittest.TestCase):
     def test_selector(self):
         match, first = self.open()
         initial = self.offers(match, self.b)["answer"]
-        for field, value in (("confirm", True), ("number", True), ("price", COST)):
+        for field, value in (("confirm", True), ("choice", r.NUMBER), ("price", COST)):
             faults["invite"] = {field: value}
             with self.assertRaisesRegex(ValueError, field):
                 self.offers(match, self.b)
@@ -1868,7 +1868,7 @@ class ContestTests(unittest.TestCase):
                     call.journal.adjust(n, {}, (), ())
                 else:
                     test = call.journal.reserve("knot", "Knot", replaces=n if change == "replace" else None)
-                    call.journal.reading(test, {}, (), (), source="chosen", chosen=8)
+                    call.journal.reading(test, {}, (), (), source="chosen", choice=r.number_choice(8))
             return Outcome("done")
 
         request = replace(self.req, action=Action("start_test", self.person))
