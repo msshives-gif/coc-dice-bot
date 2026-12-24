@@ -497,6 +497,34 @@ class KeeperDiscordTests(unittest.TestCase):
         with patch.dict(kinds, console=replace(kinds["console"], complete=AsyncMock())):
             self.arun(announcer.run(press, button.callback, press, announce=False))
 
+    def assert_history_refresh_only_redraws(self, page):
+        refresh = next(item for item in page.children if getattr(item, "label", "") == "Refresh")
+        press = self.history_press(refresh, 884)
+        self.arun(refresh.callback(press))
+        (kind, _, edit), = press.response.calls
+        self.assertEqual(kind, "edit_message")
+        self.assertIsNotNone(edit["embed"])
+        self.assertFalse(press.followup.calls)
+
+    def test_posted_reversal_only_reminds_on_repeat_confirm(self):
+        cid = self.setup_campaign()
+        button = self.history_hp(cid)
+        first = self.history_press(button)
+        self.arun(button.callback(first))
+        (args, kw), = first.followup.calls
+        self.assertFalse(kw["ephemeral"])
+        self.assertIn("Reverted #", args[0])
+        self.assertIn(f"<@{KEEPER}>", args[0])
+        self.assert_history_refresh_only_redraws(self.history_page(cid))
+
+        repeat = self.history_press(button, 885)
+        self.arun(button.callback(repeat))
+        call, = repeat.response.calls
+        self.assertTrue(call[2]["ephemeral"])
+        self.assertIsNone(call[2].get("view"))
+        self.assertEqual(self.text_of(call), "This was already saved.\n" + args[0])
+        self.assertFalse(repeat.followup.calls)
+
     def test_interrupted_history_reports_open_question_without_reposting(self):
         from engine.discord import announcer
         from cocbot.campaigns.quick_adjust import keeper_adjust
@@ -516,17 +544,11 @@ class KeeperDiscordTests(unittest.TestCase):
             self.assertIsNone(call[2].get("view"))
             self.assertFalse(press.followup.calls)
         text = self.text_of(call)
-        for word in (f"Reverted #{removal.value}", f"<@{KEEPER}>", "HP 1 → 0", "may not have been posted",
-                     f"Question #{key}", "dying", "/check CON"):
+        for word in ("This was already saved.", f"Reverted #{removal.value}", f"<@{KEEPER}>", "HP 1 → 0",
+                     "It may not have been posted to the table.", f"Question #{key}", "dying", "/check CON"):
             self.assertIn(word, text)
         self.assertNotIn("below", text)
-        refresh = next(item for item in page.children if getattr(item, "label", "") == "Refresh")
-        press = self.history_press(refresh, 884)
-        self.arun(refresh.callback(press))
-        (args, kw), = press.followup.calls
-        self.assertTrue(kw["ephemeral"])
-        self.assertEqual(args[0], text)
-        self.assertIsNone(kw.get("view"))
+        self.assert_history_refresh_only_redraws(page)
 
         channel = SimpleNamespace(send=AsyncMock())
         for _ in range(2):

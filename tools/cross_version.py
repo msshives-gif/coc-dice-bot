@@ -116,6 +116,7 @@ def sequences():
     yield "weapon entrance", False, False
     yield "waiting", False, False
     yield "history", False, False
+    yield "history", True, False
     yield "damage", False, False
     yield "psychic cost", False, False
     yield "psychic resist", False, False
@@ -573,6 +574,8 @@ class Recovery:
                    and (m.get("embeds") or m.get("content"))
                    or self.kind in (*SHEET_PAGES, "weapon entrance", "pending removal", "waiting", "history")
                    and m["kind"] == "edit_message" and m.get("controls")
+                   or self.kind == "history" and m["kind"] == "edit_original" and m["message"] == mid
+                   and g.line["messages"][0]["kind"] == "defer" and m.get("controls")
                    for m in g.line["messages"]):
             self.problems.append(f"{label} on {mid} got no answer")
         return result
@@ -880,10 +883,41 @@ OLD_SHEET_IDS = ("screen:view:", "screen:keeper_sheet:")    # the previous relea
 NEWER = ("newer version", "较新版本")     # control_newer, the previous release's answer to a newer ID
 
 
+def check_history_screen(g, key, mid, event, change, failures):
+    """Check the destination named by a saved History control after restart."""
+    replies = [m for m in g.line["messages"] if m["kind"] != "defer"]
+    if (len(replies) != 1 or replies[0]["kind"] not in ("edit_message", "edit_original")
+            or replies[0]["message"] != mid or not replies[0]["controls"] or len(replies[0]["embeds"]) != 1):
+        failures.append(f"{key} did not redraw the original History message")
+        return
+    card = replies[0]["embeds"][0]
+    body = card.get("description", "")
+    first = body.partition("\n")[0]
+    buttons = {c.get("label") for c in replies[0]["controls"] if not c.get("disabled")}
+    if key == "~Back":
+        if card.get("title") != g.name[P] or "History" not in buttons:
+            failures.append("Back did not return to the investigator's console")
+    elif key == "revert_select":
+        if (f"Revert this change? #{event} " not in body or change not in body
+                or not {"Confirm (Keeper)", "Cancel"} <= buttons):
+            failures.append("History pick did not ask about the selected HP change")
+    elif key == "older_button":
+        # Twenty one-point Luck spends followed by the HP loss put the sixth spend at line 16.
+        if "Page 2: lines 16–30" not in body or "Luck 45 → 44" not in first or "Newer" not in buttons:
+            failures.append("Older did not show the second History page")
+    elif "Page 1: lines 1–15" not in body or change not in first or "Older" not in buttons:
+        failures.append(f"{key} did not show the first History page")
+
+
 async def check_history(g, recovery, saved, failures):
     current = Path("engine/discord/history.py").is_file()
+    change = "HP 12 → 9" if g.standard else "HP 24 → 21"
+    event = g.db.execute("SELECT max(event_id) FROM campaign_events WHERE investigator_id=? AND field='hp'",
+                         (g.iid[P],)).fetchone()[0]
+    expected = [("withdrawn", "cancel"), ("answered", "confirm")] if current else [("open", None)] * 2
     for key, (mid, cid, who) in saved["targets"].items():
-        rollback = not current and D.bare_id(cid).startswith(("screen:jh:", "jd:"))
+        custom = D.bare_id(cid)
+        rollback = not current and custom.startswith(("screen:jh:", "jd:"))
         await recovery.press(mid, cid, who)
         messages = g.line["messages"]
         if rollback:
@@ -893,13 +927,19 @@ async def check_history(g, recovery, saved, failures):
             if not any(m.get("private") and "Change reverted" in (m.get("content") or "") for m in messages):
                 failures.append("History did not confirm directly")
             public = [m for m in messages if not m.get("private") and m["kind"] != "defer"]
-            if (len(public) != 1 or "Reverted #" not in public[0]["content"]
+            if (len(public) != 1 or f"Reverted #{event}" not in public[0]["content"]
                     or public[0]["content"].count(f"<@{K}>") != 1):
                 failures.append(f"Expected one signed reversal before retry, got {public}")
             await recovery.press(mid, cid, who)
             note = answer(g.line)
             if current:
-                if ("Reverted #" not in note or f"<@{K}>" not in note or "may not have been posted" not in note
+                from apps.discord_bot.keeper import history_notes  # absent before addressed History
+                # The first release with History still warned even for a posted reversal.
+                if hasattr(history_notes, "latest"):
+                    saved_note = "The reversal is saved." in note and "may not have been posted" in note
+                else:
+                    saved_note = "This was already saved." in note and "may not have been posted" not in note
+                if (not saved_note or f"Reverted #{event}" not in note or f"<@{K}>" not in note
                         or any(m.get("controls") for m in g.line["messages"])):
                     failures.append("History repeat did not give the signed private reminder without controls")
             elif "already saved" not in note:
@@ -907,13 +947,20 @@ async def check_history(g, recovery, saved, failures):
         elif key == "cancel_button":
             if not any("Cancelled" in (m.get("content") or "") for m in messages):
                 failures.append("History did not cancel directly")
-        elif not any("HP 24" in e.get("description", "") for m in messages for e in m.get("embeds", [])):
+        elif custom.startswith("screen:jh:"):
+            check_history_screen(g, key, mid, event, change, failures)
+            if key == "revert_select":
+                expected.append(("open", None))  # a new question, independent of the two saved before restart
+        # Legacy random IDs can only reopen History at the first page.
+        elif not any(change in e.get("description", "") for m in messages if m.get("controls")
+                     for e in m.get("embeds", [])):
             failures.append(f"{key} failed to show the original change")
         if any(not m.get("private") for m in g.line["messages"] if m["kind"] != "defer"):
             failures.append(f"{key} leaked a private answer")
     states = [tuple(row) for row in g.db.execute(
-        "SELECT status,answer FROM questions WHERE kind='console' AND event_id IS NOT NULL ORDER BY question_id")]
-    if states != ([("withdrawn", "cancel"), ("answered", "confirm")] if current else [("open", None)] * 2):
+        "SELECT status,answer,event_id FROM questions WHERE kind='console' AND event_id IS NOT NULL "
+        "ORDER BY question_id")]
+    if states != [(status, answer, event) for status, answer in expected]:
         failures.append(f"History decisions {states}")
     if g.db.execute("SELECT count(*) FROM event_reversals").fetchone()[0] != int(current):
         failures.append("wrong number of History reversals")

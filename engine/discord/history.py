@@ -60,7 +60,6 @@ class Browser:
     back: Callable       # (interaction, path, place, lang) -> the game's host card and view
     save: Callable        # (tx, place, lang, line, context, previous, prompt, guild, terms) -> decision key
     warning: Callable    # (tx, place, line, lang) -> (extra prompt text, terms to save)
-    summary: Callable    # (path, place, lang) -> private text for this range, if any
     followups: Callable  # (interaction, path, decision, lang, detail) -> ordered deliveries
 
 
@@ -200,13 +199,8 @@ async def _press(it, *, path, place, action, previous=None, values=None):
             card, view = panel(path, place, lang, previous)
     except CharacterError as error:
         return await replies.reply_error(it, error, path)
-    sent = await replies.in_place(it, None, view, embed=card)
-    if action == "r":
-        announcer.private_only()
-        text = _browser().summary(path, place, lang)
-        if text:
-            await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
-    return sent
+    announcer.private_only()
+    return await replies.in_place(it, None, view, embed=card)
 
 
 async def complete(it, path, ask, lang, done, *, start, previous):

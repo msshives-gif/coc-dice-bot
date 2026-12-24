@@ -37,7 +37,7 @@ from engine.text.i18n import Msg, label, localized_names, render, timestamp
 
 
 def browser():
-    return history.Browser(_feed, _back, _ask, _warning, history_notes.latest, followups)
+    return history.Browser(_feed, _back, _ask, _warning, followups)
 
 
 def _feed(tx, place, lang, limit, *, event=None):
@@ -244,7 +244,7 @@ async def _post(it, path, ask, lang, text, view, quiet):
         # Never send a player's controls or button instructions to the Keeper as a fallback.
         saved = decisions.read(path, ask.key)
         with get_conn(path) as tx:
-            note = history_notes.summary(tx, saved, lang)
+            note = history_notes.summary(tx, saved, lang, repeat=False)
         await replies.private(it, note or render("history_reverted", lang), allowed_mentions=mentions)
         return delivery.Status.SAVED
 

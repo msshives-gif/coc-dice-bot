@@ -10,9 +10,7 @@ from cocbot.db import question_records, repo_investigators
 from cocbot.pulp.states import avoid_offered
 from cocbot.pulp.states_std import major_con_owed
 from cocbot.ui import sheet_changes
-from engine.discord import decisions
 from engine.errors import CharacterError
-from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.text.i18n import render
 
@@ -32,28 +30,23 @@ def _line(tx, ask, lang):
         "AND json_extract(r.outcome,'$.question')=? ORDER BY s.id",
         (ask.user, ask.campaign, ask.key)).fetchall()
     body = "\n".join(line for line, _ in sheet_changes.lines(tx, rows, standalone=True) if line)
-    return body if f"<@{ask.user}>" in body else signed(ask, lang)
+    line = body if f"<@{ask.user}>" in body else signed(ask, lang)
+    # A guarded post starts private and becomes claimed on success. Missing rows can mean pruning.
+    uncertain = bool(rows) and all(row["delivery"] in ("private", "pending") for row in rows)
+    return line, uncertain
 
 
-def latest(path, place, lang):
-    with get_conn(path) as tx:
-        row = tx.execute(
-            "SELECT q.question_id FROM questions q JOIN event_reversals r ON r.event_id=q.event_id "
-            "WHERE q.kind='console' AND q.status='answered' AND q.answer='confirm' AND q.campaign_id=? "
-            "AND q.investigator_id IS ? AND q.user_id=? AND q.channel_id IS ? "
-            "AND json_extract(q.snapshot,'$.data.start')=? ORDER BY r.reversed_by DESC LIMIT 1",
-            (place.campaign, place.character, str(place.viewer), str(place.channel) if place.channel else None,
-             place.start)).fetchone()
-        if row:
-            return summary(tx, decisions.read(path, row[0]), lang)
-
-
-def summary(tx, ask, lang):
+def summary(tx, ask, lang, *, repeat=True):
     if not audience.is_gm(tx, ask.campaign, ask.user):
         return None
-    quiet = CampaignService(tx).quiet_revert(ask.campaign, ask.event)
-    lines = [signed(ask, lang) if quiet else _line(tx, ask, lang),
-             render("history_quiet" if quiet else "history_uncertain", lang)]
+    lines = [render("action_already", lang)] if repeat else []
+    if CampaignService(tx).quiet_revert(ask.campaign, ask.event):
+        lines.extend([signed(ask, lang), render("history_quiet", lang)])
+    else:
+        line, uncertain = _line(tx, ask, lang)
+        lines.append(line)
+        if uncertain or not repeat:
+            lines.append(render("history_uncertain", lang))
     data = ask.snapshot["data"]
     keys = data.get("reopened", ())
     if keys:
