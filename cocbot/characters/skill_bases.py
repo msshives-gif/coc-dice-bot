@@ -8,6 +8,8 @@ from cocbot.characters.models import Investigator
 from cocbot.mechanics.derived import eval_derived_formula
 from cocbot.rulesets import base_override
 
+BASE_OF = {"DEX": "dodge", "EDU": "language_own"}
+
 
 def skill_bases(conn: sqlite3.Connection, inv: Investigator) -> Dict[str, Optional[int]]:
     """Base value of every skill for this investigator (Dodge/Language (Own) derived;

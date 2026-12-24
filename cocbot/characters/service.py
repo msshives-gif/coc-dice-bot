@@ -23,7 +23,7 @@ from cocbot.characters.errors import AgeChangeAsks, Conflict, UnspentPoints
 from engine.text.i18n import Msg, encode_msgs
 from cocbot.rulesets import PULP, default_ruleset, normalize
 from cocbot.characters.sheet_log import log_sheet_change
-from cocbot.characters.skill_bases import skill_bases
+from cocbot.characters.skill_bases import BASE_OF, skill_bases
 from cocbot.specializations import drop_unused
 from cocbot.characters.collection import MAX_LIVE_INVESTIGATORS, _clean_name, _clean_text
 from cocbot.characters.characteristics import Characteristics, _clamp_resources_for, parse_int
@@ -371,7 +371,6 @@ class InvestigatorService(Characteristics):
         new ruleset does not have. Switching to the ruleset the draft already has changes nothing.
         A switch to Pulp is refused while the age is outside 15-90 (docs/PULP.md 1.4).
         ``preview_switch_ruleset`` gives the same codes without writing (the same plan)."""
-        from cocbot.occupations.choices import sync_allocated_skills
         conn = self.conn
         with self.write_attempt(actor_id, investigator_id, expect_rev) as (_, tx):
             inv, plan = self._switch_plan(actor_id, investigator_id, ruleset)
@@ -391,9 +390,7 @@ class InvestigatorService(Characteristics):
                                  (inv.id, plan.ruleset))
                 conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
                              "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
-                repo.update(conn, inv.id, plan.changes)
-                fresh = repo.get(conn, inv.id)
-                sync_allocated_skills(conn, fresh)       # drops talent starting-skill rows; new bases
+                self._write(inv, plan.changes, sync=True)
                 drop_unused(conn)                        # specializations whose last points went
             except sqlite3.IntegrityError as e:
                 raise ValidationError(f"Rejected by the database: {e}") from None
@@ -661,14 +658,27 @@ class InvestigatorService(Characteristics):
     # --- internals -----------------------------------------------------------------
     def _write(self, inv: Investigator, changes: Mapping[str, object], sync: bool = False, *, actor=None) -> None:
         """The rest of a writer's transaction (``writing`` has compared and raised the revision): the
-        investigator's columns and, with ``sync``, the allocation-based skill values (Dodge, Language (Own))
-        of a draft with an occupation, which follow the characteristics."""
+        investigator's columns and, with ``sync``, the draft skills that follow characteristics."""
         try:
             from cocbot.campaigns.hits import sheet_update
             self.hp_receipt = sheet_update(self.conn, inv, changes, actor or inv.owner_user_id,
                                            getattr(self, "hp_reason", None))
-            if sync and inv.occupation_id and inv.status == STATUS_DRAFT:
-                from cocbot.occupations.choices import sync_allocated_skills
-                sync_allocated_skills(self.conn, repo.get(self.conn, inv.id))
+            if sync and inv.status == STATUS_DRAFT:
+                self._sync_draft_skills(inv, changes)
         except sqlite3.IntegrityError as e:
             raise ValidationError(f"Rejected by the database: {e}") from None
+
+    def _sync_draft_skills(self, before: Investigator, changes: Mapping[str, object]) -> None:
+        from cocbot.occupations.choices import load_manual_values, sync_allocated_skills  # imports this service
+        # As in allocation, a typed copy of the base carries no training. Compare
+        # against the old sheet so a distinct manual total stays for Review.
+        affected = [skill for char, skill in BASE_OF.items() if skill in before.skills
+                    and CHAR_COLUMNS[char] in changes and changes[CHAR_COLUMNS[char]] != before.characteristics.get(char)]
+        if affected:
+            manual = load_manual_values(self.conn, before.id)
+            bases = skill_bases(self.conn, before)
+            for skill in affected:
+                if skill in manual and manual[skill] == bases[skill]:
+                    repo.remove_skill(self.conn, before.id, skill)
+        if before.occupation_id or "ruleset" in changes:  # a switch also drops talent starting values
+            sync_allocated_skills(self.conn, repo.get(self.conn, before.id))

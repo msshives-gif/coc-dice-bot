@@ -25,6 +25,9 @@ async def editor(g, route):
         arrange = await g.press(rolled, "arrange_button")
         swap = await g.option(arrange, "pick", (3, 4))
         await g.press(await g.press(swap, "reset_button"), "back_button")
+        await g.cmd("character skill", "Language (Own) (English)", 70, r.HERO)
+        arrange = await g.press(await g.edit(r.HERO), "arrange_button")
+        await g.press(await g.option(arrange, "pick", (2, 7)), "save_button")
     elif route == "options":
         await new(g, None)
         for key in ("~Campaign", "switch_button", "~Sheet"):

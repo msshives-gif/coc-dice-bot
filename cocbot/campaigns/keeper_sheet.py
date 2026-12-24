@@ -31,7 +31,7 @@ from cocbot.db.repo_skill_defs import skill_names
 from engine.storage.one_tx import one_tx
 from cocbot.mechanics.generation import characteristic_max
 from cocbot.characters.sheet_log import as_keeper, followed
-from cocbot.characters.skill_bases import skill_bases
+from cocbot.characters.skill_bases import BASE_OF, skill_bases
 
 _VALUE = re.compile(r"^([+-]?)\s*(\d{1,4})$")
 CHAR_RANGE = (0, 99)
@@ -141,7 +141,7 @@ def _follows(conn: sqlite3.Connection, before: Investigator, after: Investigator
         if x != y:
             out.append((what, x, y))
     old_b, new_b = skill_bases(conn, before), skill_bases(conn, after)
-    for key in ("dodge", "language_own"):
+    for key in BASE_OF.values():
         if key not in after.skills and old_b.get(key) != new_b.get(key):
             out.append((key, old_b.get(key), new_b.get(key)))
     return out
@@ -282,7 +282,7 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     after = repo.get(conn, before.id)
     hp = getattr(writer, "hp_receipt", None)
     raised: List[Tuple[str, int, int]] = []
-    for char, skill in _BASE_OF.items():
+    for char, skill in BASE_OF.items():
         was, now = before.characteristics.get(char), after.characteristics.get(char)
         if was is None or now is None or int(now) <= int(was):
             continue
@@ -308,9 +308,6 @@ def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, 
     from cocbot.campaigns import hardened as H      # a Mythos gain, or Sanity lowered with the maximum
     hard = H.check_tx(conn, campaign_id, before.id, actor_id)
     return SheetFollow(int(campaign_id), tuple(raised), lowered, permanent, con_zero, dead_set, hard)
-
-
-_BASE_OF = {"DEX": "dodge", "EDU": "language_own"}
 
 
 def _new_spec_base(conn: sqlite3.Connection, what: object, key: str) -> int:

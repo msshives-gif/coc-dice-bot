@@ -219,6 +219,24 @@ class PulpServiceTests(unittest.TestCase):
     def tearDown(self):
         self.conn.close()
 
+    def test_reporter_swap_keeps_points_but_not_a_typed_copy_of_edu(self):
+        from cocbot.characters.check_target import resolve_check_target
+        from cocbot.occupations.service import CreationService
+        iid = self.inv.id
+        dice = DICE_PULP[:12] + [3, 4] + DICE_PULP[14:17] + [6, 6, 3, 3]  # INT 65, EDU 90
+        rolled = self.svc.roll_characteristics(ALICE, iid, SeqRandom(dice))
+        self.svc.set_skill(ALICE, iid, "Language (Own) (English)", 90)
+        creation = CreationService(self.conn)
+        creation.set_occupation(ALICE, iid, "pulp_reporter")
+        creation.allocate(ALICE, iid, "dodge", interest_points=10)
+        self.svc.select(ALICE, iid, GUILD)
+        swapped = traded(rolled.characteristics, ("EDU", "INT"), ("DEX", "APP"))
+        after = self.svc.arrange_characteristics(ALICE, iid, swapped)
+        self.assertEqual(resolve_check_target(self.conn, ALICE, GUILD, "English").value, 65)
+        self.assertEqual(after.skills["dodge"], 52)  # 85 DEX and the same 10 points
+        check = creation.check_for(after)
+        self.assertEqual((check.occupation_budget.total, check.interest_budget.total), (260, 180))
+
 
     def test_moving_the_core_ends_rearranging(self):
         from engine.errors import InvalidState
