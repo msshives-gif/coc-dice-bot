@@ -1,5 +1,7 @@
 # Runtime dependencies for the Discord bot.
 discord.py==2.7.1
+# engine/discord/dns.py and response_watch.py use the resolver, connector and trace APIs.
+aiohttp==3.14.5
 python-dotenv>=1.0,<2
 # /character pdf (optional: the bot runs without them and says so)
 pypdf>=7.4,<8

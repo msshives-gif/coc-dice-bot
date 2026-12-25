@@ -11,18 +11,27 @@ import discord
 log = logging.getLogger(__name__)
 
 
-def _warn(*args):
+def _write(method, *args):
     try:
-        log.warning(*args)
+        method(*args)
     except Exception:
         pass
 
 
-def _background_warning(*args):
+def background_log(method, *args):
+    """Keep a slow or broken diagnostic sink out of the request path."""
     try:
-        asyncio.get_running_loop().run_in_executor(None, _warn, *args)
-    except RuntimeError:
+        asyncio.get_running_loop().run_in_executor(None, _write, method, *args)
+    except Exception:
         pass  # The loop or its executor is shutting down.
+
+
+def _warn(*args):
+    _write(log.warning, *args)
+
+
+def _background_warning(*args):
+    background_log(log.warning, *args)
 
 
 SLOW = 0.5

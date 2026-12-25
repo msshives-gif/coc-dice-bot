@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import suppress
 from typing import Optional
 
 import discord
@@ -59,6 +60,36 @@ class GameBot(commands.Bot):
                          allowed_mentions=discord.AllowedMentions.none())
         self.db_path = str(db_path or settings.DB_PATH)
         self.started_at = discord.utils.utcnow()     # posts made before this are a restart's
+        self._dns = None
+        self._owns_connector = False
+
+    async def login(self, token: str) -> None:
+        # The constructor runs outside the loop. By setup_hook the HTTP session already exists.
+        if self.http.connector is discord.utils.MISSING:
+            self._owns_connector = True
+            try:
+                from engine.discord import dns  # guard even the aiohttp resolver base class
+                self._dns = await dns.install(self.http)
+            except Exception:
+                response_watch.background_log(log.warning, "HTTP DNS refresh unavailable, using discord.py's default connector")
+        await super().login(token)
+
+    async def close(self) -> None:
+        try:
+            await super().close()
+        finally:
+            # HTTPClient.clear resets the session only. Even a fallback connector is
+            # single-use, and aiohttp closes only resolvers it constructed itself.
+            if self._owns_connector:
+                self.http.connector = discord.utils.MISSING
+                self._owns_connector = False
+            try:
+                if self._dns is not None:
+                    await self._dns.close()
+            except Exception:
+                response_watch.background_log(log.warning, "HTTP DNS resolver close failed")
+            finally:
+                self._dns = None
 
     def dispatch(self, event_name: str, /, *args, **kwargs) -> None:
         if event_name == "interaction" and args:
@@ -140,6 +171,10 @@ class GameBot(commands.Bot):
         response_watch.watch_loop(self.is_closed)
 
     async def on_ready(self) -> None:
+        if self._dns is not None:
+            with suppress(Exception):
+                gateway = self.ws.gateway
+                self._dns.keep_gateway(gateway.raw_host, gateway.port, self.http.connector.family)
         for action in GAME.commands.after_ready:
             await resolve(action)(self)
         log.info("Logged in as %s (id=%s)", self.user, self.user.id if self.user else "?")
