@@ -377,7 +377,7 @@ def closed_on_return(conn, q):
 
 
 def method_withdrawal(q):
-    return "action_replaced" if (q["answer"] or "").startswith("next:") else "action_already_cancelled"
+    return "creation_proposal_changed" if (q["answer"] or "").startswith("next:") else "action_already_cancelled"
 
 
 @contextmanager

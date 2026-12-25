@@ -107,14 +107,18 @@ async def expired(it, custom=None, *, build=None, receipt="", refused_form=None)
                     text = words("build_elsewhere", lang, channel=active.channel, id=active.character)
                 else:
                     text = words("build_expired", lang)
-                if refused_form and active.channel == str(it.channel_id):
-                    text = refused_form(tx, lang, text)
             else:
                 text = words("build_expired", lang, tx=tx, build=build)
+            if refused_form:
+                # Outside the shared channel only the host warning and the submitted text may be shown.
+                here = active and active.owner == build.owner and active.channel == str(it.channel_id)
+                text = refused_form(tx if here else None, lang, text)
     except sqlite3.OperationalError as exc:
         if not busy(exc):
             raise
         text = words("build_expired", lang)
+        if refused_form:
+            text = refused_form(None, lang, text)
     press = builds.current.get()
     if press and press.receipt:
         text = press.receipt + "\n" + text

@@ -115,7 +115,7 @@ family missing from `WHAT` prints `(not described)`.
 | `con1b_` | 4 | `apps/discord_bot/play/rolls/psychic_costs.py`, `cocbot/ui/keeper_text.py`, `cocbot/rolls/offers.py` | absorbed hits and psychic-cost damage lines |
 | `con1c_` | 16 | `apps/discord_bot/recovery/question_recovery.py`, `cocbot/campaigns/questions.py`, `apps/discord_bot/keeper/adjust_commands.py` and 16 more | stored questions refused because something changed since |
 | `con1d_` | 53 | `cocbot/ui/sheet_changes.py`, `cocbot/ui/luck_text.py`, `apps/discord_bot/sheet/editor_fields.py` and 5 more | sheet-change posts: field names (`con1d_<field>`), Pulp spends |
-| `creation_` | 34 | `apps/discord_bot/creation/arrange_views.py`, `apps/discord_bot/creation/characteristic_methods.py`, `cocbot/characters/characteristics.py` and 14 more | resuming a draft, finishing and Keeper notes |
+| `creation_` | 35 | `apps/discord_bot/creation/arrange_views.py`, `apps/discord_bot/creation/characteristic_methods.py`, `cocbot/characters/characteristics.py` and 15 more | resuming a draft, finishing and Keeper notes |
 | `cs_` | 56 | `apps/discord_bot/campaigns/campaign_cog.py`, `cocbot/ui/editor.py`, `cocbot/ui/luck_text.py` and 35 more | lanes `cs_c` combat, `cs_k` Keeper, `cs_p` player, `cs_s` Sanity notes |
 | `edit_` | 5 | `apps/discord_bot/creation/points_views.py` | creation: the edit-one-skill menu |
 | `editor_` | 15 | `cocbot/sheet/editor.py`, `apps/discord_bot/sheet/editor.py`, `apps/discord_bot/creation/review_views.py` and 1 more | investigator editor buttons, archiving and restoring |

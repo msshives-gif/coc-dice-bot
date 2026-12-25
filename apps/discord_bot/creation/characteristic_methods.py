@@ -75,7 +75,7 @@ class MethodModal(OwnedModal):
         self.box = sheet_fields.add_field(self, field, lang)
 
     def refused_submission(self, tx, lang, host=""):
-        status = "action_busy" if tx is None else ""
+        status = "" if host else "action_busy"
         if tx is not None and self.original:
             row = questions.get(tx, self.original.question_id)
             if row and row["status"] in ("withdrawn", "answered"):

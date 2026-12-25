@@ -2284,6 +2284,8 @@ CATALOG: Dict[str, tuple] = {
     "creation_review_warning": ("Compare your choices with the current sheet before saving.\n{values}",
                                 "保存前请核对角色卡上的当前数值。\n{values}"),
     "creation_press_no_save": ("This press saved nothing.", "本次点击未保存任何内容。"),
+    "creation_proposal_changed": ("This proposal was changed. This press saved nothing.",
+                                  "此方案已修改。本次点击未保存任何内容。"),
     "creation_recovered_values": ("This press saved nothing. Review these values before saving.",
                                   "此次点击未保存任何内容。请先核对以下数值再保存。"),
     "creation_save_values": ("Press **Save these** to update the sheet.", "按**保存**更新角色卡。"),

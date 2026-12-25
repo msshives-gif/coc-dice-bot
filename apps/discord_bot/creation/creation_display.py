@@ -173,8 +173,10 @@ def unsaved_entries(lang, status, text, *, host=""):
     """Explain the earlier preview separately from what was just typed."""
     if status in ("nb_used", "action_already"):
         status = "preview_saved"
-    return "\n".join((render(status, lang) if status else host, render("creation_press_no_save", lang),
-                      render("creation_unsaved_values", lang), discord.utils.escape_markdown(text)))
+    notice = render(status, lang) if status else host
+    if status != "creation_proposal_changed":
+        notice += "\n" + render("creation_press_no_save", lang)
+    return "\n".join((notice, render("creation_unsaved_values", lang), discord.utils.escape_markdown(text)))
 
 
 def counted(code: str, n: int) -> str:

@@ -109,8 +109,11 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                         ended = confirm.settled(linked["status"], linked["answer"], lang)
                         return None, Receipt(ended + "\n" + sheet_hint)
                     if linked["kind"] == "sheet.method":
-                        return None, Receipt("\n".join((render("creation_press_no_save", lang),
-                                                       render(closed_code(linked), lang), sheet_hint)))
+                        code = closed_code(linked)
+                        notice = render(code, lang)
+                        if code != "creation_proposal_changed":
+                            notice = render("creation_press_no_save", lang) + "\n" + notice
+                        return None, Receipt(notice + "\n" + sheet_hint)
                     return None, sheet_hint
                 if linked["kind"] == "sheet.method" and inv and inv.rev != linked["snapshot"]["data"]["rev"]:
                     return None, render("screen_picks_expired", lang) + "\n" + sheet_hint

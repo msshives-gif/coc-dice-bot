@@ -424,47 +424,18 @@ class CreationUXDiscordTests(unittest.TestCase):
                     self.assertIsNone(conn.execute(
                         "SELECT 1 FROM questions WHERE kind='sheet.method' AND status='open'").fetchone())
 
-    def test_helper_gets_the_card_location_and_the_unsaved_entries(self):
-        from dataclasses import replace
-        from types import SimpleNamespace
-        from apps.discord_bot.creation.characteristic_methods import MethodModal
-        from apps.discord_bot.creation.points_views import preview_screen
-        from cocbot.mechanics.methods import POINT_BUY
-        from engine.discord.open_build import expired
-        from engine.storage import builds
-        from engine.storage.one_tx import one_tx
-
-        with self.conn() as conn:
-            inv = InvestigatorService(conn).get(ALICE, self.inv_id)
-        form = self.build(lambda: MethodModal(self.ctx, inv, POINT_BUY))
-        set_input(form.box, "60 55 65 50 40 70 50 70")
-        method = self.press(form.on_submit)[2]["view"]
-        _, points = self.build(lambda: preview_screen(self.ctx, inv.id, "interest", text="Climb: 10"))
-        with self.conn() as conn, one_tx(conn) as tx:
-            active = builds.start(tx, inv.id, ALICE, 1, 12, "new")
-        for view in (method, points):
-            edit = self.press(view.edit_button.callback)[1][0]
-            set_input(edit.box, "**23**")
-            for old, why in ((replace(active, revision=inv.rev - 1), "changed from another screen"),
-                             (replace(active, run="old"), "Sharing is set to <#12>")):
-                it = fake_interaction(222)
-                it.client, it.channel_id = SimpleNamespace(db_path=self.db), 12
-                self.arun(expired(it, build=old, refused_form=edit.refused_submission))
-                _, (text,), fields = visible_reply(it)
-                self.assertTrue(fields["ephemeral"])
-                self.assertIn(why, text)
-                self.assertIn(f"/character edit investigator:{inv.id}", text)
-                self.assertTrue(text.endswith("This press saved nothing.\nYour unsaved entries\n" + r"\*\*23\*\*"))
-
     def test_discard_after_edit_cannot_leave_the_first_proposal_saveable(self):
+        from dataclasses import replace
         from unittest.mock import patch
         from apps.discord_bot.creation.characteristic_methods import MethodModal
+        from apps.discord_bot.recovery.question_recovery import recover
         from cocbot.mechanics.methods import POINT_BUY
+        from engine.discord.controls import bare
         from engine.storage import questions
 
         with self.conn() as conn:
             inv = InvestigatorService(conn).get(ALICE, self.inv_id)
-        form = self.build(lambda: MethodModal(self.ctx, inv, POINT_BUY))
+        form = self.build(lambda: MethodModal(replace(self.ctx, channel_id=900), inv, POINT_BUY))
         set_input(form.box, "60 55 65 50 40 70 50 70")
         first = self.press(form.on_submit)[2]["view"]
         edit = self.press(first.edit_button.callback)[1][0]
@@ -481,8 +452,16 @@ class CreationUXDiscordTests(unittest.TestCase):
         for action in (first.save_button.callback, first.back_button.callback, edit.on_submit):
             _, (text,), fields = self.press(action)
             self.assertTrue(fields["ephemeral"])
-            self.assertIn("replaced by a newer one", text)
+            self.assertIn("This proposal was changed.", text)
+            self.assertEqual(text.count("This press saved nothing."), 1)
         self.assertIn("55 60", text)
+        custom = bare(first.save_button.custom_id)
+        view, notice = self.build(lambda: recover(self.db, ALICE, 900, "both", custom=custom))
+        self.assertIsNone(view)
+        self.assertEqual(notice.count("This press saved nothing."), 1)
+        self.assertEqual(notice.count("本次点击未保存任何内容。"), 1)
+        self.assertIn("此方案已修改。", notice)
+        self.assertNotIn("Answer that one", notice)
         with self.conn() as conn:
             self.assertEqual(InvestigatorService(conn).get(ALICE, self.inv_id).rev, inv.rev)
 

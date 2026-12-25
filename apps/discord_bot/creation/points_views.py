@@ -287,8 +287,9 @@ class PointsBoxModal(announcer.Modal):
         self.box = sheet_fields.add_field(self, spec, lang)
 
     def refused_submission(self, tx, lang, host=""):
-        closed = self.parent.claim.closed if isinstance(self.parent, PointsPreviewView) else ""
-        status = closed or ("action_busy" if tx is None else "")
+        status = "" if host else "action_busy"
+        if isinstance(self.parent, PointsPreviewView) and (tx is not None or not host):
+            status = self.parent.claim.closed or status
         return unsaved_entries(lang, status, self.box.value or "", host=host)
 
     async def interaction_check(self, interaction):

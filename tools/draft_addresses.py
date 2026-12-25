@@ -366,8 +366,12 @@ async def pending(g, kind, raw, page, before):
         text = shown(g.line["messages"][-1])
         if q["status"] == "withdrawn":
             from cocbot.campaigns import questions as store
-            status = "replaced by a newer one" if hasattr(store, "method_withdrawal") else "already cancelled"
-            assert "saved nothing" in text and status in text
+            if "creation_proposal_changed" in i18n.CATALOG:
+                assert "This proposal was changed." in text and "Answer that one" not in text
+            else:
+                status = "replaced by a newer one" if hasattr(store, "method_withdrawal") else "already cancelled"
+                assert status in text
+            assert text.count("saved nothing") == 1
             assert not g.line["messages"][-1]["controls"] and draft(g)["char_str"] is None
             return
         # The earlier emitter left no link. The reader must still recognize that open question.
