@@ -15,10 +15,11 @@ from engine.storage import builds
 from engine.discord import announcer, confirm, replies
 from apps.discord_bot.creation import arrangement_requests as approvals
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
+from cocbot.characters import approval
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.collection import check_current
 from engine.errors import CharacterError, InvalidState, StaleScreen
-from engine.text.i18n import Msg, decode_msgs, label, render
+from engine.text.i18n import Msg, decode_msgs, label, localize, render
 from cocbot.mechanics import arrangement, generation
 from cocbot.mechanics.derived import CHARACTERISTICS
 from engine.discord.screen_tags import tag, tag_item
@@ -84,8 +85,8 @@ def state_text(inv: Investigator, rolls: Mapping[str, int], pending: Mapping[str
     found = arrangement.problems(rolls, pending, _core(inv))
     if found and pending == inv.characteristics:
         for note in decode_msgs(inv.creation_notes):
-            if getattr(note, "code", None) in ("arr_keeper_note", "arr_player_note"):
-                return render(note.code, lang)
+            if getattr(note, "code", None) in approval.CODES:
+                return localize(note, lang)
     if found:
         return "\n".join([render("arr_invalid", lang), *(problem_text(p, inv, rolls, pending, lang) for p in found)])
     if all(pending[k] == inv.characteristics.get(k) for k in CHARACTERISTICS):
@@ -233,7 +234,8 @@ class ArrangeView(OwnedView):
             return await stale_arrangement(it, self.ctx, self.inv.id, self.pending, self.rolls)
         except CharacterError as exc:
             return await replies.reply_error(it, exc, self.ctx.db_path)
-        await show_arrange(it, self.ctx, self.inv.id, notice=render("arr_player_note", self.ctx.lang))
+        notice = localize(approval.self_approval(self.inv), self.ctx.lang)
+        await show_arrange(it, self.ctx, self.inv.id, notice=notice)
 
     async def _withdraw(self, it):
         await replies.defer_private(it)

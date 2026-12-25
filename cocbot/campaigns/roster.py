@@ -96,7 +96,8 @@ def held_sheet(tx, user, character, campaign):
     return False
 
 
-_PUBLIC_JOIN_NOTES = frozenset(("cs_k_join_low_hp", "b14m_join_note", "xp_join_note", "sw_p_join_san_zero", "arr_player_values"))
+_PUBLIC_JOIN_NOTES = frozenset(("cs_k_join_low_hp", "b14m_join_note", "xp_join_note", "sw_p_join_san_zero",
+                                "arr_player_values", "arr_helper_values"))
 
 
 def public_join_notes(notes):

@@ -182,10 +182,15 @@ async def request(it, preview, reason):
     values = preview.pending
     numbers = ", ".join(f"**{k} {values[k]}**" if values[k] != inv.characteristics[k] else f"{k} {values[k]}"
                         for k in CHARACTERISTICS)
-    prompt = render("arr_request", lang, who=mention(ctx.owner_id), name=escape_markdown(inv.name))
+    press = builds.current.get()
+    if press and press.actor != press.build.owner:
+        prompt = render("arr_helper_request", lang, who=mention(press.actor), owner=mention(ctx.owner_id),
+                        name=escape_markdown(inv.name))
+    else:
+        prompt = render("arr_request", lang, who=mention(ctx.owner_id), name=escape_markdown(inv.name))
     data = dict(basis=basis(inv), values=values, name=inv.name, lang=lang,
                 prompt=f"{prompt}\n{numbers}\n{reason}")
-    if press := builds.current.get():
+    if press:
         data["presser"] = press.actor
     with get_conn(path) as tx:
         old = latest(tx, inv.id)

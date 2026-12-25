@@ -14,7 +14,7 @@ from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from engine.errors import InvalidState, NotFound, ValidationError
 from cocbot.db import repo_investigators as repo
-from cocbot.db.repo_skill_defs import resolve_skill
+from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
 from engine.text.i18n import Msg
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.occupations import catalogue
@@ -351,6 +351,17 @@ class OccupationChoices:
         return self.investigators.get(actor_id, inv.id)
 
     # --- choices ---------------------------------------------------------------
+    def _log_choices(self, inv, picks):
+        if not inv.creation_campaign_id:
+            return
+        keys = [picks[pos] for pos in sorted(picks)]
+        names = {}
+        for lang in ("en", "zh"):
+            labels = skill_display_names(self.conn, keys, lang)
+            labels.update(specs.names_for(self.conn, keys, lang, investigator=inv))
+            names[lang] = ", ".join(labels.get(key, key) for key in keys) or "—"
+        creation_log.record(self.conn, inv, Msg("creation_log_choices", names_list=names))
+
     def set_pick(self, actor_id: object, investigator_id: int, slot_index: int, pick_index: int,
                  skill: str, expect_rev: Optional[int] = None) -> Investigator:
         with self.investigators.writing(actor_id, investigator_id, expect_rev) as inv:
@@ -375,7 +386,9 @@ class OccupationChoices:
             if old and old != sd.key:
                 if self._drop_occupation_points(inv.id, old, occ, {**picks, (slot_index, pick_index): sd.key}):
                     creation_log.points(self.conn, inv)
-            done = set(pick_positions(occ)) <= load_picks(self.conn, inv.id).keys()
+            picks = load_picks(self.conn, inv.id)
+            self._log_choices(inv, picks)
+            done = set(pick_positions(occ)) <= picks.keys()
             self._sync(actor_id, inv, "allocation" if done else "choices")
         return self.investigators.get(actor_id, inv.id)
 
@@ -456,6 +469,7 @@ class OccupationChoices:
             refunded = sum(self._drop_occupation_points(inv.id, k, occ, new_picks) for k in removed)
             if refunded:
                 creation_log.points(self.conn, inv)
+            self._log_choices(inv, new_picks)
             done = set(pick_positions(occ)) <= new_picks.keys()
             self._sync(actor_id, inv, "allocation" if done else "choices")
         return self.investigators.get(actor_id, inv.id)

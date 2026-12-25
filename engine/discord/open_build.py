@@ -72,7 +72,10 @@ def escape(it, build, lang):
             if not busy(exc):
                 raise
             return await notice(interaction, "build_busy", id=build.character)
-        await pointer(interaction, words("build_stopped", lang, id=build.character))
+        text = words("build_stopped", lang, id=build.character)
+        if not await retire(interaction, active, text):
+            text += "\n" + words("build_old_buttons", lang)
+        await pointer(interaction, text)
 
     button.callback = stop
     view.add_item(button)
@@ -116,17 +119,19 @@ async def expired(it, custom=None, *, build=None, receipt=""):
     return await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
 
 
-async def retire(it, old):
-    """Only remove obsolete buttons. The old run has already lost its authority."""
+async def retire(it, old, text):
+    """Edit the last committed address once, after the run has lost its authority."""
     if not old.message:
-        return
-    channel = it.client.get_channel(int(old.channel)) or getattr(it, "channel", None)
-    if str(getattr(channel, "id", None)) != old.channel or not hasattr(channel, "get_partial_message"):
-        return
+        return False
     try:
-        await channel.get_partial_message(int(old.message)).edit(view=None)
-    except (discord.HTTPException, OSError):
-        pass
+        channel = it.client.get_channel(int(old.channel))
+        if not hasattr(channel, "get_partial_message"):
+            channel = it.client.get_partial_messageable(int(old.channel))
+        await channel.get_partial_message(int(old.message)).edit(
+            content=text, embed=None, view=None, allowed_mentions=discord.AllowedMentions.none())
+        return True
+    except (discord.HTTPException, OSError, LookupError):
+        return False
 
 
 async def resume(it, character, draw, *, path=None, validate=None):
@@ -156,7 +161,7 @@ async def resume(it, character, draw, *, path=None, validate=None):
             raise
         await notice(it, "build_busy", id=character)
     else:
-        await retire(it, old)
+        await retire(it, old, words("build_retired", replies.language(path, it)))
         try:
             text, embed, view = draw()
             await publish(it, build, view, text=text, embed=embed)
@@ -204,8 +209,9 @@ class Card:
             view.build_ids[key] = previous.get(old, old)
             item.custom_id = key
 
-    def banner(self, it):
-        return words("build_banner", self.lang if self.lang != "both" else "en", actor=it.user.id)
+    def banner(self, it, *, closed=False):
+        return words("build_ended" if closed else "build_banner", self.lang if self.lang != "both" else "en",
+                     actor=it.user.id)
 
     async def failed(self, it, press, text=""):
         lang = replies.presser_language(None, it)
@@ -252,7 +258,7 @@ class Card:
             target.bind(view)
             if getattr(view, "card", None) is not None and fields.get("embed") is None:
                 fields["embed"] = view.card
-        banner = self.banner(it)
+        banner = self.banner(it, closed=closed)
         parts = split_message(text or "", MESSAGE - len(banner) - 1) or [""]
         target.body = parts[-1]
         silent = discord.AllowedMentions.none()

@@ -2,6 +2,7 @@
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
 from cocbot.mechanics import generation
+from engine.storage import builds
 from engine.text import limits
 from engine.text.i18n import render
 
@@ -20,6 +21,8 @@ def finish_copy_line(inv: Investigator, saved: object, lang: str) -> str:
     if saved is False:
         return "\n" + render("un_copy_failed", lang, name=inv.name)
     if isinstance(saved, Investigator):
+        if press := builds.current.get():
+            return "\n" + render("un_copy_shared", lang, name=inv.name, copy=saved.name, owner=press.build.owner)
         return "\n" + render("un_copy_saved", lang, name=inv.name, copy=saved.name)
     return ""
 

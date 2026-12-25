@@ -156,6 +156,7 @@ async def creation(g):
     """A Pulp draft from archetype through confirmed Finish."""
     await g.r.wizard(g, "open", "roll", "review")
     log = "\n".join(post.content or "" for post in g.deliveries.values() if post.to == "everyone")
+    assert log.count("Skill choices · Charm, Fast Talk") == 1, "missing or repeated skill choices"
     for text in ("Archetype Beefcake · core STR", "Rolled · STR 85, CON 55",
                  "Rearranged · CON 55 → 60, DEX 60 → 55", "Talents Keen Vision, Quick Healer",
                  "Occupation Accountant", "Points spent · occupation 195, interest 80 · archetype 100",
@@ -188,6 +189,7 @@ async def refund(g):
     page = await g.press(page, "skill_select", value=("fast_talk", "psychology"))
     await g.press(page, "save_button")
     assert public(g).count("occupation 40") == 1
+    assert public(g).count("Skill choices · Fast Talk, Psychology") == 1, public(g)
 
 
 async def core(g):
@@ -226,7 +228,9 @@ async def switch(g):
     assert g.line["messages"][0]["kind"] == "defer"
     await g.restart()
     page = await g.submit(await g.r.new_sheet(g, "open"), **g.r.BIO)
-    await g.press(page, "roll_button", feed=g.r.ROLLS)
+    rolled = await g.press(page, "roll_button", feed=g.r.ROLLS)
+    assert not public(g)
+    await g.r.accountant(g, rolled)
     assert not public(g)
 
 

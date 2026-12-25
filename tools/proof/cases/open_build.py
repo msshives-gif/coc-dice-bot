@@ -1,13 +1,26 @@
 """One owner's draft, two helpers. Inspect actual audience and saved identities on the way."""
 
 
+RETIRED = "This screen was retired when the owner reopened the draft."
+
+
 def visible(g):
     assert "exception" not in g.line, g.line.get("exception")
     posts = [m for m in g.line["messages"] if m.get("to") == "everyone" and m["kind"] != "defer"]
+    posts = [m for m in posts if not (m["kind"] == "edit" and not m.get("controls") and m["content"] == RETIRED)]
     assert posts and all("Open build" in m["content"] for m in posts), str(g.line["messages"])[:400]
     assert all(f"<@{g.pressed.user.id}>" in m["content"] for m in posts)
     assert not any(m.get("private") and m.get("controls") for m in g.line["messages"])
     assert all(m.get("mentions") != "all" for m in posts)
+
+
+def ended(g, *, finished=True):
+    posts = [m for m in g.line["messages"] if m.get("to") == "everyone" and m["kind"] != "defer"]
+    assert posts and all(not m.get("controls") and "Anyone here can press" not in m["content"] for m in posts), "live header"
+    text = " ".join(m["content"] for m in posts)
+    assert f"Sharing ended · Last press by <@{g.pressed.user.id}>" in text
+    if finished:
+        assert f"<@{g.uid('hero')}>'s archived investigators" in text and "The owner can restore" in text, text
 
 
 def refused(g):
@@ -92,8 +105,7 @@ async def standard(g):
     visible(g)
     confirm = await g.press(page, "finish_button", "hero")
     await g.press(confirm, 0, "peer")
-    visible(g)
-    assert not any(m.get("controls") for m in g.line["messages"])
+    ended(g)
     assert helpers() == before
     assert g.db.execute("SELECT answered_by FROM question_records WHERE kind='confirm' AND status='answered' "
                         "ORDER BY question_id DESC LIMIT 1").fetchone()[0] == str(g.uid("peer"))
@@ -136,8 +148,7 @@ async def pulp(g):
     done = await g.press(review, "finish_btn", g.r.K)
     if done.has("finish_btn"):
         await g.press(done, "finish_btn", "peer")
-    visible(g)
-    assert not any(m.get("controls") for m in g.line["messages"])
+    ended(g)
     assert tuple(g.db.execute("SELECT owner_user_id, status FROM investigators WHERE name=?",
                               (r.HERO,)).fetchone()) == (str(g.uid("hero")), "ready")
     assert not g.db.execute("SELECT 1 FROM open_builds").fetchone()
@@ -162,8 +173,10 @@ async def boundaries(g):
     await g.restart()
     await g.dead(page, "bio_button", g.r.K, True)
     refused(g)
+    previous = page.get("bio_button")[1]
     page = await g.edit(r.HERO)
     visible(g)
+    assert previous.view is None and previous.content == RETIRED, "retired header"
     await g.click(page.get("roll_button"), "roll_button", "peer", feed=r.ROLLS, fail_edit=True)
     refused(g)
     assert any("Saved." in m.get("content", "") for m in g.line["messages"])
@@ -183,7 +196,7 @@ async def boundaries(g):
     page = await g.press(prompt, 0)
     archive = await g.press(page, "archive_button", "peer")
     await g.press(archive, 0, g.r.K)
-    visible(g)
+    ended(g, finished=False)
     assert not g.db.execute("SELECT 1 FROM open_builds").fetchone()
     assert any("/character restore" in m.get("content", "") for m in g.line["messages"])
     assert not g.db.execute("SELECT 1 FROM build_presses").fetchone()
@@ -215,6 +228,29 @@ async def earlier_private(g):
     await g.press(public, "story_button", "peer")
     refused(g)
     assert any("another screen" in m.get("content", "") and r.HERO in m["content"] for m in g.line["messages"])
+
+    # Revoke from another channel, once with a reachable card and once with a missing post.
+    for missing in (False, True):
+        if missing:
+            public = await g.press(await g.press(await g.edit(r.HERO), "build_open_button"), 0)
+        original = public.get("bio_button")[1]
+        held = await g.press(public, "bio_button", "peer") if missing else None
+        g.ch = r.rs.LOUNGE
+        private = await g.edit(r.HERO)
+        await g.click(private.get("~Stop sharing"), "~Stop sharing", "hero", fail_edit=missing)
+        posts = [m for m in g.line["messages"] if m.get("to") == "everyone" and m["kind"] != "defer"]
+        answer = " ".join(m.get("content") or "" for m in g.line["messages"] if m["private"])
+        assert not g.db.execute("SELECT 1 FROM open_builds").fetchone()
+        assert "Sharing is off" in answer and ("no longer work" in answer) == missing
+        if missing:
+            assert not posts
+        else:
+            assert len(posts) == 1 and posts[0]["kind"] == "edit" and posts[0]["post"] == original.handle, "missing Stop edit"
+            assert original.content == answer and original.view is None and not original.embeds
+        g.ch = r.rs.TABLE
+        if held:
+            await g.submit(held, "peer", residence_input="Late")
+            refused(g)
 
 
 async def workshop(g):
@@ -265,6 +301,8 @@ async def pools(g):
     await g.press(switch, "~Cancel", "peer")
     visible(g)
     points = await r.accountant(g, await g.edit(r.HERO))
+    visible(g)
+    assert not g.db.execute("SELECT 1 FROM sheet_outbox WHERE detail='creation_log_choices'").fetchone()
     package = await g.press(points, r.emoji(points, "\U0001f396\ufe0f"), "peer")
     chosen = await g.option(package, "pick", 1, who=r.K)
     form = await g.press(chosen, "edit_button", "peer")
@@ -306,7 +344,8 @@ async def approvals(g):
     owner, by, prompt = g.db.execute(
         "SELECT user_id, json_extract(snapshot,'$.presser'), json_extract(snapshot,'$.prompt') "
         "FROM question_records WHERE kind='creation.arrange' AND status='open'").fetchone()
-    assert owner == str(g.uid("hero")) and by == str(g.uid("peer")) and owner in prompt and r.HERO in prompt
+    assert owner == str(g.uid("hero")) and by == str(g.uid("peer"))
+    assert f"<@{by}> asks the Keeper to approve an exception for **{r.HERO}** (<@{owner}>'s draft)" in prompt, prompt
     assert any("Waiting for the Keeper" in str(m.get("embeds")) and f"<@{by}>" in m["content"]
                for m in g.line["messages"])
     await g.press(asked, "approve_button", "peer")
@@ -335,6 +374,11 @@ async def approvals(g):
     typed = await g.press(await g.edit(r.HERO), "chars1_button", "peer")
     await g.submit(typed, "peer", STR="50")
     logged("Typed · STR 50")
+    choices = await r.occupation(g, await g.edit(r.HERO))
+    picker = await g.press(choices, "picker_buttons.0", "peer")
+    skills = await g.press(picker, "category_select", "peer", "knowledge")
+    await g.press(skills, "skill_select", "peer", ("anthropology", "history"))
+    logged("Skill choices · Anthropology, History")
     g.ch = campaign
     await g.keep("rules", creation_log=False)
     g.ch = r.rs.LOUNGE
@@ -362,7 +406,10 @@ async def approvals(g):
     visible(g)
     await g.press(confirm, "confirm_button", "peer")
     visible(g)
-    assert "approved by the player" in str(g.line["messages"])
+    note = f"Arrangement approved without a Keeper by <@{by}> on <@{owner}>'s open draft."
+    assert note in str(g.line["messages"]) and "approved by the player" not in str(g.line["messages"])
+    await g.cmd("character view", "Rowan")
+    assert note in str(g.line["messages"]), "missing helper in saved notes"
     assert not g.db.execute("SELECT 1 FROM sheet_outbox WHERE name='Rowan' AND field='creation'").fetchone()
 
 

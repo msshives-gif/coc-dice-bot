@@ -149,8 +149,8 @@ def net_changes(changes):
     net = {}
     for row in changes:
         key = row["field"], row["detail"]
-        if row["field"] == "creation" and row["detail"] != "creation_log_points":
-            key += (row["id"],)  # Keep each step, but show only the final pool totals for a single press.
+        if row["field"] == "creation" and row["detail"] not in ("creation_log_points", "creation_log_choices"):
+            key += (row["id"],)  # Only the final pool totals and choice list matter within a single press.
         if row["field"] == "condition":
             key += (row["new_value"] or row["old_value"],)
         first = net.get(key, row)
