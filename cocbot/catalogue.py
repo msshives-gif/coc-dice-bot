@@ -4030,6 +4030,8 @@ CATALOG: Dict[str, tuple] = {
                 "**年龄 {age}**：年龄表的 {band} 档（守密人规则书第 32 页）。对这位调查员："),
     "ag_take": ("• {n} points come off {keys} together; you choose the split (now {now}).",
                 "• 从 {keys} 中共扣除 {n} 点，由你决定如何分配（当前 {now}）。"),
+    "ag_take_back": ("• {n} points come off {keys} together; you choose the split (after putting back: {now}).",
+                     "• 从 {keys} 中共扣除 {n} 点，由你决定如何分配（恢复后 {now}）。"),
     "ag_take_none": ("• No characteristic is lowered.", "• 不降低任何属性。"),
     "ag_app": ("• APP {before} → {after} (−{n}).", "• APP {before} → {after}（−{n}）。"),
     "ag_edu_minus": ("• EDU {before} → {after} (−{n}).", "• EDU {before} → {after}（−{n}）。"),
@@ -4039,10 +4041,21 @@ CATALOG: Dict[str, tuple] = {
     "ag_checks_1": ("• 1 EDU improvement check, rolled by the bot when you save: a 1D100 over EDU (now {edu}) adds "
                     "1D10; EDU stops at 99.",
                     "• 1 次教育增强检定，保存时由机器人掷骰：1D100 大于 EDU（当前 {edu}）则加 1D10；EDU 最高 99。"),
+    "ag_checks_back": ("• {n} EDU improvement checks, rolled by the bot when you save: a 1D100 over the EDU of the "
+                       "moment ({edu} after putting back) adds 1D10; EDU stops at 99.",
+                       "• {n} 次教育增强检定，保存时由机器人掷骰：1D100 大于当时的 EDU（恢复后 {edu}）则加 1D10；EDU 最高 99。"),
+    "ag_checks_1_back": ("• 1 EDU improvement check, rolled by the bot when you save: a 1D100 over EDU ({edu} after "
+                         "putting back) adds 1D10; EDU stops at 99.",
+                         "• 1 次教育增强检定，保存时由机器人掷骰：1D100 大于 EDU（恢复后 {edu}）则加 1D10；EDU 最高 99。"),
     "ag_luck_twice": ("• Luck is rolled again (3D6×5) when you save and the higher of the two kept (now {luck}).",
                       "• 保存时再掷一次幸运（3D6×5），取两者中较高者（当前 {luck}）。"),
+    "ag_luck_twice_back": ("• Luck is rolled again (3D6×5) when you save and the higher of the two kept ({luck} "
+                           "after putting back).",
+                           "• 保存时再掷一次幸运（3D6×5），取两者中较高者（恢复后 {luck}）。"),
     "ag_mov": ("• MOV {n} lower for age: the sheet works it out (MOV {mov} now).",
                "• 因年龄 MOV 降低 {n}：角色卡自动计算（当前 MOV {mov}）。"),
+    "ag_mov_back": ("• MOV {n} lower for age: the sheet works it out (MOV {mov} after putting back).",
+                    "• 因年龄 MOV 降低 {n}：角色卡自动计算（恢复后 MOV {mov}）。"),
     "ag_typed": ("These characteristics were typed, not rolled here. If they already include age, skip this step: "
                  "Review then shows it as a note.",
                  "这些属性是手动输入的，不是在这里掷出的。如果已经包含年龄调整，可以跳过此步骤：检查页会以备注显示。"),
@@ -4058,6 +4071,9 @@ CATALOG: Dict[str, tuple] = {
                        "之前的掷骰结果会保留：每次检定按顺序使用已保存的骰子，保存时只补掷尚未掷出的骰子。"),
     "ag_luck_kept": ("• On save, keep the higher of current Luck ({luck}) and the earlier second roll.",
                      "• 保存时取当前幸运（{luck}）与之前第二次掷骰结果中的较高值。"),
+    "ag_luck_kept_back": ("• On save, keep the higher of Luck after putting back ({luck}) and the earlier second "
+                          "roll.",
+                          "• 保存时取恢复后的幸运（{luck}）与之前第二次掷骰结果中的较高值。"),
     "ag_preview_kept": ("Earlier rolls will be kept.", "将保留之前的掷骰结果。"),
     "ag_rolls_kept": ("Earlier rolls kept.", "已保留之前的掷骰结果。"),
     "ag_rolls_some": ("Earlier rolls kept for {kept}. Rolled now: {fresh}.",
@@ -4119,6 +4135,7 @@ CATALOG: Dict[str, tuple] = {
     "ag_btn_keep": ("Keep the age", "保留原年龄"),
     "ag_modal_title": ("Age: {n} points off", "年龄：扣除 {n} 点"),
     "ag_modal_field": ("{stat} (now {value}): points off", "{stat}（当前 {value}）：扣除点数"),
+    "ag_modal_field_back": ("{stat} ({value} after putting back): points off", "{stat}（恢复后 {value}）：扣除点数"),
     "ag_age_modal_title": ("Age", "年龄"),
     "ag_age_field": ("Age (15-89 uses the table)", "年龄（15-89 使用年龄表）"),
     "ag_saved": ("✅ Age applied: the rolls are below.", "✅ 已应用年龄调整：掷骰结果见下。"),
@@ -4169,9 +4186,9 @@ CATALOG: Dict[str, tuple] = {
                       "these numbers, so the step is to be done again for them: apply the band if they are the numbers "
                       "before age, or **Skip** if they already include it.",
                       "⚠️ 年龄步骤完成后（{was}），特征值又被重新填写。原记录已不适用于这些数值，因此需为它们重新进行此步骤：若这些是年龄调整前的数值，请应用该档；若已包含年龄调整，请按 **跳过**。"),
-    "ag_restore_first": ("Still as that application left them, so put back first when you save: {parts}. The band is "
-                         "then applied once, to the numbers below.",
-                         "以下数值仍是那次调整后的结果，保存时会先恢复：{parts}。随后按下方的数值只应用一次该档。"),
+    "ag_restore_first": ("Still as that application left them, so put back first: {parts}. The band is then applied "
+                         "once, to the numbers below.",
+                         "以下数值仍是那次调整后的结果，会先恢复：{parts}。随后按下方的数值只应用一次该档。"),
     "ag_restore_typed": ("Typed since, so kept as typed: {parts}.", "以下数值此后已重新填写，按填写保留：{parts}。"),
     "ag_err_undo_blank": ("The Age step cannot be undone: {stats} is blank now, and the undo would have to make up a value. "
                           "Enter {stats} on the sheet first (the number as it stands with age {age} taken), then undo.",

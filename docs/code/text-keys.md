@@ -76,7 +76,7 @@ family missing from `WHAT` prints `(not described)`.
 
 | Prefix | Keys | Used in (most uses first) | What it is |
 |---|---:|---|---|
-| `ag_` | 115 | `apps/discord_bot/creation/age_views.py`, `cocbot/characters/age.py`, `cocbot/characters/service.py` and 7 more | age table at creation: rolls, adjustments, its form |
+| `ag_` | 122 | `apps/discord_bot/creation/age_views.py`, `cocbot/characters/age.py`, `cocbot/characters/service.py` and 7 more | age table at creation: rolls, adjustments, its form |
 | `alloc_` | 6 | `apps/discord_bot/creation/allocation_views.py`, `apps/discord_bot/creation/archetype_points_views.py`, `apps/discord_bot/creation/points_views.py` | creation: the skill-point allocation screen |
 | `am_` | 39 | `apps/discord_bot/play/sanity/psychoanalysis_views.py`, `cocbot/pulp/psychoanalysis.py`, `cocbot/pulp/table_results.py` and 9 more | Pulp Amnesia: talents suspended, their return |
 | `arr_` | 54 | `apps/discord_bot/creation/arrange_views.py`, `apps/discord_bot/creation/arrangement_requests.py`, `cocbot/characters/approval.py` and 6 more | creation: rearranging rolled characteristics |
@@ -267,7 +267,7 @@ family missing from `WHAT` prints `(not described)`.
 | `xp_` | 71 | `apps/discord_bot/creation/experience_views.py`, `cocbot/characters/experience.py`, `cocbot/sheet/review.py` and 10 more | experience packages |
 | other | 190 | `cocbot/campaigns/roster.py`, `cocbot/ui/creation_text.py`, `cocbot/occupations/rules.py` and 99 more | plain-word families of fewer than 5 keys: `adjust`, `allocate`, `already`, `animal`, `arch`, `archetype`, `assistant`, `base`, `basic`, `below`, `bio`, `budget`, `budgets`, `campaign`, `cannot`, `change`, `changed`, `channel`, `check`, `choices`, `choose`, `con`, `condition`, `confirm`, `control`, `convert`, `core`, `credit`, `ct`, `damage`, `dead`, `delete`, `development`, `diff`, `difficulty`, `enter`, `event`, `f`, `field`, `finish`, `first`, `footer`, `hr`, `int`, `join`, `jr`, `keeper`, `keepers`, `kv`, `lang`, `low`, `manual`, `modal`, `mythos`, `no`, `note`, `occupation`, `over`, `own`, `panel`, `party`, `pick`, `picks`, `primary`, `psychoanalysis`, `reason`, `reconciled`, `remaining`, `remove`, `reply`, `request`, `res`, `resource`, `restore`, `result`, `revert`, `review`, `ruleset`, `set`, `sfa`, `sfc`, `sheets`, `shot`, `slot`, `stat`, `table`, `talents`, `understanding`, `unknown`, `unspent`, `user` |
 
-4652 keys in 280 families; 189 rows of their own, 91 merged into other.
+4659 keys in 280 families; 189 rows of their own, 91 merged into other.
 
 `engine/text/variant_text.py::readable_variants` expands the fields named in `cocbot/coc.py::RULESET_PARAMS` using the selected game’s variants, both in campaign notes and in `engine/discord/replies.py::error_text`.
 

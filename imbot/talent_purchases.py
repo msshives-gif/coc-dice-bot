@@ -95,9 +95,13 @@ def blocked(tx, character, entry):
     sheet = talents.Sheet.read(tx, character)
     taken = group(sheet.held, row)
     bought = paid(tx, character)
-    later = next((r for part in taken for r in sheet.held
-                  if r["entry"] == part["entry"] and r["taking"] > part["taking"]), None)
-    if later:
+    later = [r for part in taken for r in sheet.held if r["entry"] == part["entry"] and r["taking"] > part["taking"]]
+    if later:  # the newest by row among each talent's last taking (the one of its talent that can go first)
+        last = {}
+        for r in later:
+            if r["entry"] not in last or r["taking"] > last[r["entry"]]["taking"]:
+                last[r["entry"]] = r
+        later = max(last.values(), key=lambda r: r["talent_id"])
         where = render("xp_where_log" if later["talent_id"] in bought else "xp_where_talents")
         return Msg("xp_talent_later", blocker=_named(later), where=where)
     gone = {r["talent_id"] for r in taken}

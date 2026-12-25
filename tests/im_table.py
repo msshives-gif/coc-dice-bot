@@ -520,6 +520,8 @@ class Table(unittest.TestCase):
         assert self.buy(a, "lantern_keeper", seal(ask)).status == "done"
         assert self.tx.execute("SELECT note FROM im_xp_log ORDER BY entry DESC").fetchone()[0] == "allowed by the GM"
         assert [r["source"] for r in talents.rows(self.tx, 1)] == ["xp", "xp"]
+        card = "\n".join(talent_sheet.pick_card(self.tx, "xp_talents", "lantern_keeper", 1, a).lines)
+        assert "No requirements" not in card and "GM’s permission" in card, card  # greyed: still the GM's to allow
         self.agree(a, "xp_award", {"amount": 43})
         assert self.buy(a, "harbour").status == "needs"  # Canvas is held now
         assert self.spent() == (243, 86)
@@ -565,6 +567,12 @@ class Table(unittest.TestCase):
         later = max(row["talent_id"] for row in talents.rows(self.tx, 1))
         self.agree(a, "remove", {"section": "talents", "row": later})
         assert "Deep Pockets" in self.edit(a, "refund", {"row": tide}).need.text  # the linked grant it removes
+        # Later takings of both talents in the group: the newest by row, not the highest taking number.
+        self.tx.executemany("INSERT INTO im_talents(character_id,entry,taking,source,waived) VALUES(1,?,?,'play',0)",
+                            [("deep_pockets", 2), ("deep_pockets", 3), ("tide_chart", 2)])
+        self.tx.commit()
+        newest = max(row["talent_id"] for row in talents.rows(self.tx, 1))
+        assert f"#{newest} Tide Chart" in self.edit(a, "refund", {"row": tide}).why
 
     def test_take_back_suggestion(self):
         # The award's withdrawal names what is in the way, not a purchase that cannot be taken back.
@@ -614,6 +622,10 @@ class Table(unittest.TestCase):
         self.tx.commit()
         picks = talent_sheet.pick_list(self.tx, "xp_talents", b.character, b)
         assert "bright_threads" in {e.key for e in picks.hidden} - {e.key for e in picks.entries}
+        # An option that takes a subject of the player's own is never used up: a new subject is a new choice.
+        with patch.dict(talents.content().talents.options["canvas"]["Ochre Weft"]["effects"], {"topic": True}):
+            listed = {e.key: e.disabled for e in talent_sheet.pick_list(self.tx, "xp_talents", 1, a).entries}
+            assert not listed["canvas"], listed["canvas"]
 
     def test_talent_repeats(self):
         # No XP for no new benefit (T5); a stated ceiling counts every taking, whatever its source (T6, p. 114).
@@ -627,6 +639,12 @@ class Table(unittest.TestCase):
         assert self.buy(a, xp_talent_name="Woven Path", talent_subject="D").why.code == "xp_talent_cap_reached"
         self.agree_buy(a, "pollen")
         assert self.buy(a, "pollen").status == "needs"  # a talent that stacks can be bought again
+        # Later takings stand in the way of its Take back: the message names the newest, the one removable first.
+        for _ in range(2):
+            self.edit(a, data={"form": "take_talent"}, talent_name="Pollen", talent_source="play")
+        newest = max(r["talent_id"] for r in talents.rows(self.tx, 1) if r["entry"] == "pollen")
+        refused = self.edit(a, "refund", {"row": self.entry("talent:pollen")})
+        assert f"#{newest} Pollen" in refused.why, refused.why
 
     def test_talent_unchecked_requirement(self):
         a = self.a

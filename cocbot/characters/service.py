@@ -263,9 +263,9 @@ class InvestigatorService(Characteristics):
             changes, rec = age_rules.apply_changes(inv, parsed, rng)
             after = {col: changes.get(col, inv.characteristics.get(k)) for k, col in CHAR_COLUMNS.items()}
             after["luck"] = changes.get("luck", inv.luck)
-            changes.update(_clamp_resources_for(inv, changes))
+            changes = age_rules.with_hp(changes, inv.hp_current, _clamp_resources_for(inv, changes))
             self._write(inv, changes, sync=True)
-            creation_log.moves(self.conn, base, after, age_rules.log_heading(rec))
+            creation_log.moves(self.conn, base, after, age_rules.log_heading(rec), unchanged=not rec.get("restored"))
         return self.get(actor_id, inv.id)
 
     def skip_age(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:

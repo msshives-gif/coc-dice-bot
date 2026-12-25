@@ -36,13 +36,15 @@ def numbers(tx, inv, changes, method):
     record(tx, inv, Msg(method), values)
 
 
-def moves(tx, inv, changes, heading):
+def moves(tx, inv, changes, heading, unchanged=True):
+    """The heading and the values that moved; "No numbers changed" when none did, unless ``unchanged`` is False
+    (the heading already says what changed)."""
     moved = []
     for key, column in (*CHAR_COLUMNS.items(), ("LUCK", "luck")):
         old = inv.luck if column == "luck" else inv.characteristics.get(key)
         if column in changes and changes[column] != old:
             moved.append(f"{key} {old} → {changes[column]}")
-    record(tx, inv, heading, ", ".join(moved) or Msg("creation_log_no_change"))
+    record(tx, inv, heading, *([", ".join(moved)] if moved else [Msg("creation_log_no_change")] if unchanged else []))
 
 
 def points(tx, inv):

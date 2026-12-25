@@ -50,9 +50,16 @@ def _put_back_lines(r: StepContext) -> list:
 def _pending_lines(r: StepContext, band: age_rules.Band, split: Dict[str, int]) -> list:
     inv = age_rules.before_age(r.inv)            # judged on the numbers after a stale application is put back
     chars = {k: int(inv.characteristics[k]) for k in CHARACTERISTICS}
+
+    def shown(code: str, *keys: str) -> str:
+        """The line's text key: its "after putting back" form when a number it shows is not the sheet's."""
+        differs = (any(chars[k] != r.inv.characteristics.get(k) for k in keys if k in chars)
+                   or ("Luck" in keys and inv.luck != r.inv.luck)
+                   or ("MOV" in keys and inv.derived().mov != r.inv.derived().mov))
+        return code + "_back" if differs else code
     lines = [*_put_back_lines(r), r.t("ag_head", age=inv.age, band=band.key)]
     if band.take:
-        lines.append(r.t("ag_take", n=band.take, keys="/".join(band.split),
+        lines.append(r.t(shown("ag_take", *band.split), n=band.take, keys="/".join(band.split),
                          now=", ".join(f"{k} {chars[k]}" for k in band.split)))
     else:
         lines.append(r.t("ag_take_none"))
@@ -63,15 +70,16 @@ def _pending_lines(r: StepContext, band: age_rules.Band, split: Dict[str, int]) 
                          n=band.edu_minus))
     reuse = age_rules.has_rolls(inv, band)
     if band.checks:
-        lines.append(r.t("ag_checks_1" if band.checks == 1 else "ag_checks", n=band.checks, edu=chars["EDU"]))
+        lines.append(r.t(shown("ag_checks_1" if band.checks == 1 else "ag_checks", "EDU"), n=band.checks,
+                         edu=chars["EDU"]))
         if reuse:
             lines.append(r.t("ag_checks_kept"))
     elif reuse and band.luck_twice:
-        lines.append(r.t("ag_luck_kept", luck=inv.luck))
+        lines.append(r.t(shown("ag_luck_kept", "Luck"), luck=inv.luck))
     elif band.luck_twice:
-        lines.append(r.t("ag_luck_twice", luck=inv.luck))
+        lines.append(r.t(shown("ag_luck_twice", "Luck"), luck=inv.luck))
     if band.mov:
-        lines.append(r.t("ag_mov", n=band.mov, mov=inv.derived().mov))
+        lines.append(r.t(shown("ag_mov", "MOV"), n=band.mov, mov=inv.derived().mov))
     if age_rules.room(band, chars) < band.take:
         lines.append("❌ " + r.t("ag_cannot", keys="/".join(band.split), need=band.take, floor=age_rules.FLOOR))
     if age_rules.hand_typed(r.inv):
@@ -224,8 +232,10 @@ class AgeStepView(Question, StepView):
 
     async def _open_split(self, interaction: discord.Interaction) -> None:
         with creation(self.ctx) as (inv_svc, _):
-            inv = age_rules.before_age(inv_svc.get(self.ctx.owner_id, self.investigator_id))
-        await interaction.response.send_modal(AgeSplitModal(self, self.band, inv.characteristics))
+            sheet = inv_svc.get(self.ctx.owner_id, self.investigator_id)
+        inv = age_rules.before_age(sheet)
+        await interaction.response.send_modal(AgeSplitModal(self, self.band, inv.characteristics,
+                                                            sheet.characteristics))
 
     async def _write(self, interaction: discord.Interaction, fn, content_code: str, **kw) -> None:
         await replies.defer_private(interaction)
@@ -283,9 +293,11 @@ class AgeStepView(Question, StepView):
 
 
 class AgeSplitModal(announcer.Modal):
-    """One box per characteristic the band takes from, prefilled with what was sent or an even split."""
+    """One box per characteristic the band takes from, prefilled with what was sent or an even split. Each box names
+    the number it is judged on, and says so when that is the number after putting back, not the sheet's."""
 
-    def __init__(self, parent: AgeStepView, band: age_rules.Band, chars: Mapping[str, Optional[int]]):
+    def __init__(self, parent: AgeStepView, band: age_rules.Band, chars: Mapping[str, Optional[int]],
+                 sheet: Optional[Mapping[str, Optional[int]]] = None):
         lang = parent.ctx.lang
         super().__init__(title=label("ag_modal_title", lang, 45, n=band.take), timeout=PANEL_TIMEOUT)
         self.parent, self.band, self.chars = parent, band, dict(chars)
@@ -293,7 +305,8 @@ class AgeSplitModal(announcer.Modal):
         prefill = parent.sent or parent.split or age_rules.even_split(band, chars)
         self.inputs: Dict[str, discord.ui.TextInput] = {}
         for k in band.split:
-            ti = self.add_text(label("ag_modal_field", lang, 45, stat=k, value=chars.get(k)), prefill.get(k),
+            code = "ag_modal_field_back" if sheet is not None and sheet.get(k) != chars.get(k) else "ag_modal_field"
+            ti = self.add_text(label(code, lang, 45, stat=k, value=chars.get(k)), prefill.get(k),
                                required=True, max_length=3)
             self.inputs[k] = ti
 

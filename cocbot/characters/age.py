@@ -21,7 +21,13 @@ A record that goes stale keeps, beside "was", the value the application left on 
 ("left"). Applying the band again first puts back what is still as that application left it, to the value from
 before it, and keeps every value typed since as it is; then the band is applied once, and the record says what was
 put back ("restored"). Undo of that application returns to the numbers after the putting back: the numbers before
-age. A stale record written before "left" was kept puts nothing back.
+age. A stale record written before "left" was kept puts nothing back. A skip of a stale application with values
+still to put back keeps it ("prior"); undoing the skip returns to it while it still has values to put back, and
+otherwise forgets the skip to the kept dice.
+
+An application that lowered a stored current HP with the maximum keeps it ("hp": [before, after]); Undo gives the
+HP back while it is still that value (an HP typed since with the same value counts as still lowered) and the maximum
+allows it. Undo runs only on a draft (InvestigatorService._age_draft, change_question), and a draft never plays.
 
 Rules only; the writes are InvestigatorService's (apply_age, skip_age, undo_age, and update_bio's age check).
 """
@@ -129,8 +135,13 @@ def _with_rolls(inv, **fields) -> Optional[str]:
 
 
 def skip_changes(inv) -> dict:
+    """A skip of a stale application with values still to put back keeps it ("prior"), so undoing the skip returns
+    to it and Apply then puts back first. A skip with nothing to put back keeps nothing."""
     band = band_for(inv.age)
-    return {"age_band": _with_rolls(inv, state=SKIPPED, age=inv.age, band=band.key if band else None)}
+    data, was = _data(inv), stale_of(inv)
+    prior = {"was": was, "left": data["left"]} if put_back(inv)[0] else None
+    return {"age_band": _with_rolls(inv, state=SKIPPED, age=inv.age, band=band.key if band else None,
+                                    **({"prior": prior} if prior else {}))}
 
 
 def has_rolls(inv, band: Band) -> bool:
@@ -169,6 +180,7 @@ def after_new_numbers(inv, new: Mapping[str, Optional[int]]) -> Optional[str]:
     if not changed & set(relied_on(rec)):
         return None
     rec.pop("rolls", None)
+    rec.pop("prior", None)          # a skip's earlier application: a further edit leaves nothing to put back
     left = {k: inv.characteristics.get(k) for k in touched(rec)} if rec.get("state") == APPLIED else {}
     left = {k: int(v) for k, v in left.items() if v is not None}
     return _with_rolls(inv, state=STALE, was=rec, **({"left": left} if left else {}))
@@ -413,10 +425,10 @@ def _kept_parts(rec: Mapping[str, object]) -> Optional[Tuple[Optional[Msg], Opti
     fresh = [Msg("ag_dice_d10s", n=len(new_d10), nums=_nums(new_d10))] if new_d10 else []
     if new:
         fresh.append(Msg("ag_dice_checks", n=len(new), nums=_nums(new)))
-    kept = [Msg("ag_dice_checks", n=len(whole), nums=_nums(whole))] if whole else []
+    kept = [(whole[0], Msg("ag_dice_checks", n=len(whole), nums=_nums(whole)))] if whole else []
     if new_d10:
-        kept.append(Msg("ag_dice_d100s", n=len(new_d10), nums=_nums(new_d10)))
-    return _and(kept), _and(fresh)
+        kept.append((new_d10[0], Msg("ag_dice_d100s", n=len(new_d10), nums=_nums(new_d10))))
+    return _and([part for _, part in sorted(kept, key=lambda p: p[0])]), _and(fresh)       # in check order
 
 
 def _and(parts: List[Msg]) -> Msg:
@@ -451,6 +463,11 @@ def undo_changes(inv, rec: Mapping[str, object]) -> Dict[str, object]:
     cleared. Luck goes back only while it is still the value kept."""
     changes: Dict[str, object] = {"age_band": _with_rolls(inv)}
     if rec.get("state") != APPLIED:
+        prior = rec.get("prior")
+        if isinstance(prior, dict):     # the skip replaced a stale application: back to it, while it still has
+            stale = _with_rolls(inv, state=STALE, was=prior.get("was"), left=prior.get("left"))   # values to put back
+            if put_back(replace(inv, age_band=stale))[0]:
+                changes["age_band"] = stale
         return changes
     chars = {k: int(inv.characteristics.get(k) or 0) for k in CHARACTERISTICS}
     new = dict(chars)
@@ -465,7 +482,22 @@ def undo_changes(inv, rec: Mapping[str, object]) -> Dict[str, object]:
     luck = rec.get("luck")
     if luck and inv.luck == luck[2] and luck[0] is not None and luck[0] != luck[2]:
         changes["luck"] = int(luck[0])
+    hp = rec.get("hp")
+    if hp and inv.hp_current == hp[1]:  # a stored HP the application lowered, still as it left it
+        undone = {k: changes.get(col, inv.characteristics.get(k)) for k, col in CHAR_COLUMNS.items()}
+        top = replace(inv, characteristics=undone).derived().hp_max
+        if top is not None and int(hp[0]) <= top:
+            changes["hp_current"] = int(hp[0])
     return changes
+
+
+def with_hp(changes: Mapping[str, object], hp: Optional[int], clamp: Mapping[str, object]) -> Dict[str, object]:
+    """An application's columns with the resources it lowers (``clamp``); a stored current HP it lowers with the
+    maximum is kept on the record, [before, after], so Undo can give it back."""
+    out = {**changes, **clamp}
+    if "hp_current" in clamp and hp is not None:
+        out["age_band"] = json.dumps({**json.loads(changes["age_band"]), "hp": [int(hp), int(clamp["hp_current"])]})
+    return out
 
 
 def undo_lines(inv, rec: Mapping[str, object]) -> str:
@@ -475,6 +507,8 @@ def undo_lines(inv, rec: Mapping[str, object]) -> str:
              if CHAR_COLUMNS[k] in changes]
     if "luck" in changes:
         parts.append(f"Luck {inv.luck} → {changes['luck']}")
+    if "hp_current" in changes:
+        parts.append(f"HP {inv.hp_current} → {changes['hp_current']}")
     return ", ".join(parts)
 
 
@@ -550,4 +584,4 @@ __all__ = ["after_new_numbers", "before_age", "blank_for_undo", "moves_text", "p
            "APPLIED", "BANDS", "Band", "FLOOR", "SKIPPED", "apply_changes", "band_by_key", "band_for",
            "campaign_allows", "change_question", "even_split", "hand_typed", "has_rolls", "skip_changes",
            "log_heading", "parse_split", "record", "review_note", "rolls_line",
-           "room", "status", "undo_changes", "undo_lines", "what"]
+           "room", "status", "undo_changes", "undo_lines", "what", "with_hp"]

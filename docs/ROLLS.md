@@ -335,13 +335,20 @@ What the bot does:
   numbers are). When only some were typed over, applying again first puts back every value the earlier application
   changed that is still as it left it (and Luck while it is still the value kept), to its value from before that
   application, keeps every value typed since as typed, then applies the band once with the kept dice; the step says
-  what will be put back before the save, and the applied step and the campaign log say what was. Undo of that
+  what will be put back before the save (its numbers, and the split form's, are the ones after putting back, and say
+  so where they are not the sheet's), and the applied step and the campaign log say what was. Undo of that
   application returns to the numbers after the putting back (ours: the numbers before age, as every other Undo of an
-  age). A value typed over with exactly the number the application left counts as still left (ours: the bot cannot
+  age). A skip of such a stale application, while it still has something to put back, keeps it; undoing the skip
+  returns to it if it still has something to put back then (the next Apply puts back first), and otherwise forgets
+  the skip as any Undo of a skip does. Known limit: a skip after a partial edit, followed by a further edit, leaves nothing to put back, and Apply
+  then works on the mixed numbers as they stand. A value typed over with exactly the number the application left counts as still left (ours: the bot cannot
   tell them apart). A change only to characteristics the band did not touch leaves the record as it is; EDU counts as
   touched whenever the band made EDU checks, even ones that gained nothing (they were judged against the old EDU). An undo never
-  writes into a characteristic that is blank now: it is refused, saying what to enter. An age moved within the band
-  is kept on the record and shown.
+  writes into a characteristic that is blank now: it is refused, saying what to enter. An application that lowers a
+  stored current HP because the maximum fell records the HP before and after; Undo (and its preview) gives the HP
+  back while it is still the lowered value and the restored maximum allows it, and keeps an HP typed since (a blank HP
+  box keeps following the maximum); an HP typed since that equals the lowered value counts as still lowered (ours:
+  the bot cannot tell them apart). The Age Undo runs only on a draft, which never plays in a campaign. An age moved within the band is kept on the record and shown.
 - The step can be opened again once done: Review's age line carries a button to it, and the other steps carry
   **Age: applied** (or skipped, or to do) where their screen has room on its fourth row. The step counts ("Step 2 of
   6") leave Age out where the campaign has switched it off, also once the step was applied or skipped. With a

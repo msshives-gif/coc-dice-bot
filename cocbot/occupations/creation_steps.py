@@ -132,7 +132,7 @@ def decision_available(conn, inv: Investigator, step: str) -> bool:
         if status != age_rules.PENDING or not inv.is_complete:
             return False
         band = age_rules.band_for(inv.age)
-        return age_rules.hand_typed(inv) or age_rules.room(band, inv.characteristics) >= band.take
+        return age_rules.hand_typed(inv) or age_rules.room(band, age_rules.before_age(inv).characteristics) >= band.take
     if step == "allocation":
         return bool(inv.experience_package) or experience.campaign_allows(conn, inv)[0]
     return True

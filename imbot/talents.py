@@ -364,8 +364,10 @@ def _pending(sheet, key, item, earlier):
         if limit is None or len(earlier) >= limit:
             return ("xp_blank" if limit is None else "talent_purchase_limit"), ()
     taking = len(earlier) + 1
+    options = data.options[key]
     if (item["repeat"] not in STACKS and choice_kind(item, taking) == "choice"
-            and set(data.options[key]) <= {r["option"] for r in earlier}):
+            and not any(o["effects"].get("topic") for o in options.values())  # a new subject is a new choice
+            and set(options) <= {r["option"] for r in earlier}):
         return "xp_talent_choices", ()
     needs = []
     if item["source"] == "permission":

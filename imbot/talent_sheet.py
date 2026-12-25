@@ -221,8 +221,10 @@ def _xp_card(tx, entry, character):
         if ":$" in str(rule):  # checked once the option is chosen
             lines.append(render("talent_requirement", rule=describe_rule(rule)))
     price, left, (row, needs) = _offer(tx, character, sheet, entry)
-    permits, _ = gm_lines([(why, rule) for why, rule in (needs if isinstance(needs, tuple) else ())
-                           if why in PERMITS])
+    asks = list(needs) if isinstance(needs, tuple) else []
+    if item["source"] == "permission" and ("talent_permission", "") not in asks:
+        asks.insert(0, ("talent_permission", ""))  # greyed for another reason: still the GM's to allow
+    permits, _ = gm_lines([(why, rule) for why, rule in asks if why in PERMITS])
     if not rules and not permits:
         lines.append(render("xp_talent_free"))
     lines.extend(permits)
