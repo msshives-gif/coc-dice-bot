@@ -8,6 +8,7 @@ import asyncio
 from collections import Counter
 from contextlib import closing
 import datetime as dt
+import inspect
 import itertools
 import json
 from pathlib import Path
@@ -310,12 +311,68 @@ def has_options():
     return getattr(attacks, "PREFIX", None) == "ja:"
 
 
+def picked_result(line, mid, number, *, fight=False):
+    """Require the actual public result on the first successful selection, before comparing transports."""
+    from engine.discord import announcer
+    # The working tree always owes the new transport. A separate older checkout
+    # runs this same worker with its own Discord package.
+    current = (Path.cwd().samefile(Path(__file__).resolve().parents[1])
+               or "fallback_on_forbidden" in inspect.signature(announcer.announce).parameters)
+    expected = "channel" if current else "followup"
+    messages = line["messages"]
+    if len(messages) < 2:
+        return False
+    edit, result = messages[:2]
+    if not (edit["kind"] == "edit_message" and edit["private"] and edit["message"] == mid
+            and not edit["controls"] and result["kind"] == expected and result["private"] is False):
+        return False
+    if fight:
+        if len(messages) != 4:
+            return False
+        damage, original = messages[2:]
+        text = result["content"] or ""
+        return ("fights back and hits" in text and "Opposed roll #1 against roll #2" in text
+                and "Erin" in text and "Ada" in text and any(
+                    button.get("label") == "Tick Brawl (yours)" for button in result["controls"])
+                and damage["kind"] == "followup" and damage["private"] is False
+                and "Erin" in (damage["content"] or "") and any(
+                    button.get("label") == "Roll damage: Unarmed" and not button["disabled"]
+                    for button in damage["controls"])
+                and original["kind"] == "edit" and original["private"] is False
+                and any(card.get("footer", {}).get("text", "").endswith("Roll #1")
+                        for card in original["embeds"]))
+    cards = result["embeds"]
+    return (len(cards) == 1 and "Brawl" in cards[0].get("title", "")
+            and cards[0].get("footer", {}).get("text", "").endswith(f"Roll #{number}")
+            and sum(m["private"] is False for m in messages) == 1)
+
+
+def weapon_results(log):
+    """Compare the public roll after closing a private weapon picker across delivery versions.
+    Keep the exact transcripts, including the private Add prompt, in the report."""
+    for row in log:
+        messages = row["messages"]
+        data = row.get("inputs", {})
+        if (data.get("custom_id", "").startswith("ja:") and data["custom_id"].endswith((".choose", ".entry"))
+                and len(messages) >= 2
+                and messages[0]["kind"] == "edit_message" and messages[0]["private"]
+                and messages[0]["message"] == data.get("message")
+                and messages[1]["kind"] == "channel" and messages[1]["private"] is False
+                and messages[1]["embeds"]):
+            row = dict(row, messages=[messages[0], dict(messages[1], kind="followup"), *messages[2:]])
+        yield row
+
+
 async def check_random_posts(g, kind, recovery):
     for name, (mid, cid, who) in recovery.saved["targets"].items():
         live_only = D.bare_id(cid).startswith("weapon:")
         before = effects(g.state()) if live_only or D.bare_id(cid).startswith("ja:") else None
         page = await recovery.press(mid, cid, who)
         g.line["post"] = g.messages[mid].save()
+        if kind == "roll buttons" and name in ("pick", "list") and has_options() and D.bare_id(cid).startswith("ja:"):
+            number = 7 if name == "pick" else 8
+            if not picked_result(g.line, mid, number):
+                recovery.problems.append(f"{name} did not post the expected public roll #{number}")
         if before is not None and not has_options():
             messages = g.line["messages"]
             from engine.text.i18n import render
@@ -602,6 +659,9 @@ class Recovery:
 
     async def press(self, mid, cid, who):
         g = self.g
+        fight = (self.kind == "fight picker" and (mid, cid) not in self.pressed
+                 and (mid, cid, who) == tuple(self.saved["targets"]["select"])
+                 and D.bare_id(cid).startswith("ja:") and has_options())
         msg = g.messages[mid]
         item = self.items[mid, cid]
         self.pressed.add((mid, cid))
@@ -641,7 +701,10 @@ class Recovery:
         feed = D.dice(21) if D.bare_id(cid).startswith("ja:") else ()
         result = await g.act(who, "old " + label, invoke, feed, msg=msg, message=mid, custom_id=D.bare_id(cid))
         # On a sheet page, a tab turned in place with its controls answers too (the sheet sequences check which).
-        if not any(m["kind"] in ("send_message", "followup", "send_modal") and
+        if fight:
+            if not picked_result(g.line, mid, 2, fight=True):
+                self.problems.append("expected the menu edit, one comparison, Roll damage and the original post edit")
+        elif not any(m["kind"] in ("send_message", "followup", "send_modal") and
                    (m.get("content") or m.get("embeds") or m.get("controls"))
                    or self.kind in ("tick", "price", "starter price", "roll buttons", "fight search") and m["kind"] == "edit_message"
                    and m["message"] == mid
@@ -1550,6 +1613,8 @@ async def worker(mode, folder):
                     await press(file, kind, std, zh, result, rollback=mode == "rollback")
                     if kind in RANDOM_POSTS:
                         before, after = result["restart"], result["upgrade"]
+                        if kind == "roll buttons":
+                            before, after = list(weapon_results(before)), list(weapon_results(after))
                         if kind == "roll buttons" and "push" in result["saved"]["targets"] and before != after:
                             # The first button is a Push superseded by the later check.
                             messages = after[1]["messages"]

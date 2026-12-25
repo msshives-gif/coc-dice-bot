@@ -143,16 +143,17 @@ def _announcement_channel(it, channel_id):
     return channel
 
 
-async def announce(it, channel_id, *args, check, **options):
+async def announce(it, channel_id, *args, check, fallback_on_forbidden=False, **options):
     """A public result of a control, including one with no sheet receipt."""
     check()
     if not it.response.is_done() and hasattr(it, "channel"):
         await it.response.defer()
         check()
-    return await _announce(it, channel_id, *args, check=check, standalone=True, **options)
+    return await _announce(it, channel_id, *args, check=check, standalone=True,
+                           fallback_on_forbidden=fallback_on_forbidden, **options)
 
 
-async def _announce(it, channel_id, *args, check=None, standalone=False, **options):
+async def _announce(it, channel_id, *args, check=None, standalone=False, fallback_on_forbidden=False, **options):
     """Prefer a standalone post. Only an explicit HTTP refusal is safe to send again."""
     if not it.response.is_done():
         if channel_id is not None and str(getattr(it, "channel_id", None)) != channel_id:
@@ -164,10 +165,12 @@ async def _announce(it, channel_id, *args, check=None, standalone=False, **optio
     payload = {k: v for k, v in options.items() if k not in ("ephemeral", "wait")}
     try:
         sent = await channel.send(*args, **payload)
-    except discord.HTTPException:
+    except discord.HTTPException as error:
         # The failed await can outlive the link or the presser's authority.
+        if standalone and not (fallback_on_forbidden and error.status == 403):
+            raise
         req = current.get()
-        if standalone or delivery.record(it).reserved or (req and (req.quiet or req.private_only)):
+        if delivery.record(it).reserved or (req and (req.quiet or req.private_only)):
             raise
         if _announcement_channel(it, channel_id) is None:
             raise DestinationChanged

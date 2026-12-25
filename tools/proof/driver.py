@@ -560,11 +560,12 @@ class Actions(screens.Screens):
             if "overlap" in action:
                 # Dispatch the other interaction while Discord has not accepted the first public response.
                 other = action["overlap"]
-                # A private option edits its question first, then publishes via follow-up.
+                # A private option edits its question first. Interleave at the public send
+                # on either transport, keeping the actual sender and its recorded kind.
                 followup = action.get("overlap_followup")
-                pending, sent = i.followup.send if followup else i.response.send_message, False
+                sent = False
 
-                async def overlapping(*args, **kw):
+                async def overlapping(pending, *args, **kw):
                     nonlocal sent
                     if sent or kw.get("ephemeral"):
                         return await pending(*args, **kw)
@@ -589,10 +590,13 @@ class Actions(screens.Screens):
                     return await pending(*args, **kw)
 
                 if followup:
-                    i.followup.send = overlapping
+                    i.followup.send = functools.partial(overlapping, i.followup.send)
+                    channel = self.bot.get_channel(i.channel_id)
+                    with patch.object(channel, "send", functools.partial(overlapping, channel.send)):
+                        await invoke(i)
                 else:
-                    i.response.send_message = overlapping
-                await invoke(i)
+                    i.response.send_message = functools.partial(overlapping, i.response.send_message)
+                    await invoke(i)
                 if not sent:
                     raise ValueError("no public response to overlap")
                 return

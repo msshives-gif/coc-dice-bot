@@ -29,13 +29,15 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
         self.arun(self.bot.tree.get_command("check").callback(i, skill))
         return i.response.calls[0][2]["view"]
 
-    def menu(self, skill="Handgun", channel=TABLE, **options):
+    def menu(self, skill="Handgun", channel=TABLE, target=None, **options):
         it = play.it(ALICE, channel)
         it.client = self.bot
+        if target:
+            it.channel = target
         self.arun(self.bot.tree.get_command("check").callback(it, skill, **options))
         return it.response.calls[0][2]["view"]
 
-    def hit(self, item, value=None, *, actor=ALICE, channel=TABLE, restart=True, edit=None, dice=(2, 3)):
+    def hit(self, item, value=None, *, actor=ALICE, channel=TABLE, restart=True, edit=None, dice=(2, 3), target=None):
         from types import SimpleNamespace as Box
         import discord
         from engine.discord import attacks, controls, recovery
@@ -43,12 +45,20 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
             controls.prepare(item.view)
         card = Box(id=123, flags=Box(ephemeral=True), components=[Box(children=[item])])
         it = play.it(actor, channel, message=card)
+        if target:
+            it.channel = target
         it.client, it.type = self.bot, discord.InteractionType.component
         it.data = dict(custom_id=item.custom_id, component_type=item.type.value)
         if hasattr(item, "options"):
             item._values = it.data["values"] = [value or item.options[0].value]
         if edit:
-            it.response.edit_message = edit
+            original = it.response.edit_message
+
+            async def during_edit(**fields):
+                await edit(**fields)
+                return await original(**fields)
+
+            it.response.edit_message = during_edit
         play.feed(*dice)
         custom = controls.bare(item.custom_id)
         if not restart:
@@ -74,6 +84,53 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
     def load_gun(self):
         self.reader.execute("UPDATE investigator_weapons SET ammo='4'")
         self.reader.commit()
+
+    def test_weapon_menu_posts_the_roll_once_in_its_thread_or_privately_when_hidden(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from engine.table.results import post_id
+        from tests.fakes import fake_thread
+        self.load_gun()
+        thread = fake_thread(TABLE + 12, TABLE)
+        posted = SimpleNamespace(id=912, channel=thread, flags=SimpleNamespace(ephemeral=False))
+        thread.send = AsyncMock(return_value=posted)
+        pick = self.menu(channel=thread.id, target=thread)
+        press = self.hit(pick.select, channel=thread.id, target=thread)
+        thread.send.assert_awaited_once()
+        options = thread.send.await_args.kwargs
+        self.assertNotIn("reference", options)
+        self.assertNotIn("ephemeral", options)
+        self.assertIn("Handgun", options["embed"].title)
+        self.assertTrue(any("damage" in b.label.lower() for b in options["view"].children))
+        self.assertEqual(post_id(self.reader, 1, str(thread.id)), "912")
+        self.assertFalse(press.followup.calls)
+        lounge = SimpleNamespace(id=play.LOUNGE, send=AsyncMock())
+        pick = self.menu(channel=lounge.id, target=lounge, hidden=True)
+        hidden = self.hit(pick.select, channel=lounge.id, target=lounge, restart=False)
+        lounge.send.assert_not_awaited()
+        (_, result), = hidden.followup.calls
+        self.assertTrue(result["ephemeral"])
+        self.assertIn("Handgun", result["embed"].title)
+        self.assertIsNone(post_id(self.reader, 2, str(lounge.id)))
+
+    def test_only_a_forbidden_weapon_post_falls_back(self):
+        import discord
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        self.load_gun()
+        for status in (403, 400):
+            error = discord.HTTPException(SimpleNamespace(status=status, reason="refused"), "offline")
+            channel = SimpleNamespace(id=TABLE, send=AsyncMock(side_effect=error))
+            press = self.hit(self.menu().select, target=channel)
+            channel.send.assert_awaited_once()
+            (args, options), = press.followup.calls
+            if status == 403:
+                self.assertFalse(options.get("ephemeral"))
+                self.assertIs(options["embed"], channel.send.await_args.kwargs["embed"])
+                self.assertIs(options["view"], channel.send.await_args.kwargs["view"])
+            else:
+                self.assertTrue(options["ephemeral"])
+                self.assertIn("/rolls roll:2", args[0])
 
     def test_interruption_before_and_after_pick_commit(self):
         from unittest.mock import patch
@@ -213,7 +270,9 @@ class WeaponQuestionTests(rs.KeeperAdjustBase):
             CampaignService(self.reader).unlink_channel(KEEPER, self.cid, TABLE)
 
         it = self.hit(view.select, actor=KEEPER, restart=False, edit=unlink)
-        self.assertIn("/rolls roll:1", str(it.followup.calls))
+        (args, options), = it.followup.calls
+        self.assertTrue(options["ephemeral"])
+        self.assertIn("/rolls roll:1", args[0])
         self.assertEqual(edits, [])
         self.assertEqual(self.q("SELECT roll_id FROM rolls"), [(1,)])
 

@@ -49,7 +49,7 @@ Go = Callable[[object, object], Awaitable[None]]
 
 class _PickedResponse:
     """The pick's answer standing in for the command's own first response: its first message closes the private
-    question and goes out as a follow-up (public unless it is sent private), as press_damage's chooser did."""
+    question and delivers the result to the audience chosen by the command."""
 
     def __init__(self, inner, lang: str, edit, path):
         self.edit, self.path = edit or inner.response.edit_message, path
@@ -70,9 +70,19 @@ class _PickedResponse:
                 return await replies.private(self._inner, content, **{k: v for k, v in kw.items() if k != "ephemeral"})
         await self.edit(content=render("b15w_rolled", self._lang), embed=None, view=None)
         kw = {k: v for k, v in kw.items() if not (k in ("view", "embed") and v is None)}
-        if self.path and not kw.get("ephemeral"):
-            contests.check_destination(self.path, self._inner.channel_id)
-        return await self._inner.followup.send(content, wait=True, **kw)
+        if kw.get("ephemeral") or not self.path:
+            return await self._inner.followup.send(content, wait=True, **kw)
+        req = requests.current.get()
+        check = partial(contests.check_destination, self.path, self._inner.channel_id)
+        if not req or req.roll_id is None:
+            check()  # a request before the roll still uses the interaction
+            return await self._inner.followup.send(content, wait=True, **kw)
+        try:
+            return await announcer.announce(self._inner, req.channel, content, check=check,
+                                            fallback_on_forbidden=True, wait=True, **kw)
+        except Exception:
+            await replies.delivery_problem(self._inner, req.roll_id, path=self.path, stage="luck_update")
+            raise
 
     async def send_modal(self, modal):          # pragma: no cover - no roll path opens a form at its first answer
         raise RuntimeError("a form cannot follow the weapon pick")
