@@ -231,7 +231,10 @@ settle one mark as `condition`. The list roll stores `roll` and the drawn name o
 store the talent key. Older `question:` controls use `apps/discord_bot/play/sanity/table_legacy.py`.
 
 Guided drafts use `screen:jstep:<channel>:<character>:<step>.<detail>.<revision>.<fix>.<page>`
-before the random suffix. Keep step and detail keys stable. The location helps redraw the
+before the random suffix, optionally with an overflow window after the page. A coded flow replaces the dotted
+part with `~` and bounded navigation fields or `@` and a question reference
+(`engine/discord/step_place.py::address`). The revision's high bit marks a lost live preview. A picker linked
+to a step uses a marked step suffix to return there. Keep step and detail keys and codes stable. The location helps redraw the
 screen, and the revision guards the write. The game derives the next unfinished step from
 its rows. Restarting loses unsubmitted form text. A start form has no draft yet, so
 `screen:jbegin:<channel>:0:<owner>` expires and the player opens the list again.
@@ -267,7 +270,8 @@ is `user.code.category.page.entry`, with 10000 added to the code while a search 
 the picker: a section's code below 20000, a host's (`engine/discord/picker.py::Host.code` from its key, plus 20000) from
 20000 to 39999 (`engine/discord/picker.py::HOST_CODES`; a code from 40000 is refused, never read by its remainder), so
 renaming a host's key (the first game's `weapons`,
-`apps/discord_bot/sheet/weapon_list_views.py::HOST`) loses its open pickers. A section's Take is the change
+`apps/discord_bot/sheet/weapon_list_views.py::HOST`) loses its open pickers. On a list ticked several at a time
+a marked random suffix records whether there were unsaved ticks when drawn. A section's Take is the change
 kind `take` with `section`, `list` and `entry` in its data; a card's other buttons send their own kinds the same way. The confirmation format
 in `engine/table/confirmation.py` carries the kind, offer and encoded fields.
 The kind and offer together can use 28 characters. The payload and separators

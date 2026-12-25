@@ -96,3 +96,36 @@ def test_start_up_needs_shared_wording_that_reads_in_every_language(monkeypatch)
     # A column left None reads the engine's wording; the game's own column wins where it has one.
     monkeypatch.setitem(i18n.CATALOG, "jr_denied", (None, "仅此"))
     assert i18n.render("jr_denied", "en") == neutral.ENGLISH["jr_denied"] and i18n.render("jr_denied", "zh") == "仅此"
+
+
+def test_ticks_in_both_languages():
+    """A list ticked several at a time, in the first game's two languages: its lines and Clear, and the bound a
+    press would pass, refused privately in the presser's language."""
+    import asyncio
+    from types import SimpleNamespace
+
+    import discord
+    from engine.discord import picker, sheets
+    from engine.table.contracts import Entry, Picks
+    from engine.table.ticks import Many
+    from tests.fakes import fake_interaction
+
+    picks = Picks(tuple(Entry(f"k{n}", f"Entry {n}") for n in range(30)), many=Many(2, 1, ("k0", "k29")))
+    pressed = []
+
+    async def tick(interaction, ticked):
+        pressed.append(ticked)
+
+    for lang, words in (("en", ("Ticked: 2 (choose 1 to 2).", "Also ticked, not shown here: Entry 29", "Clear ticks")),
+                        ("zh", ("已勾选：2 项（可选 1 至 2 项）。", "已勾选但未在此显示：Entry 29", "清除勾选"))):
+        it = fake_interaction(7)
+        it.client, it.channel_id, it.locale = SimpleNamespace(db_path=None), 1, discord.Locale.chinese
+        view = sheets.Controls(it)
+        lines, _ = picker.listing(view, picks, picker.Spot(), lang, title="T", move=tick, search=None,
+                                  ticked=picks.many.ticked, tick=tick)
+        text = "\n".join(lines)
+        assert words[0] in text and words[1] in text and words[2] in [getattr(b, "label", "") for b in view.children]
+        menu, = [item for item in view.children if isinstance(item, discord.ui.Select)]
+        menu._values = ["e:k0", "e:k1"]         # a third tick, as an old copy could send
+        asyncio.run(menu.callback(it))
+        assert pressed == [] and it.response.calls[0][1][0] == "⚠️ 最多只能勾选 2 项。请先取消勾选一项。"

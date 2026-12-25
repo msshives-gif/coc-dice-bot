@@ -115,7 +115,7 @@ PICKERS = FAMILIES["pick_screens"]
 # kind of answer the game offered (an "answer:<kind>" offer).
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope", "touches",
               "answer_with", "sheet_entries", "sheet_editor", "editor_form", "editor_save", "delete_sheet",
-              "offer_channel")
+              "offer_channel", "step_valid")
 
 
 def is_engine_schema(folder: str) -> bool:
@@ -167,6 +167,10 @@ class Commands:
     decisions: tuple[str, ...] = ()
     roll_number: str = "number"  # slash option, also named in the way back after a failed delivery
     rolls_per_channel: bool = True
+    step_action: str | None = None  # (interaction, place, key, pending) -> checked host response
+    step_edit_preview: str | None = None  # (interaction, place, pending) -> reopen the host's input
+    step_editor: str | None = None  # (interaction, link) -> text and editor with a way back
+    step_host: str | None = None  # (interaction, frame, panel, language) -> add the host's own controls
 
 
 @dataclass(frozen=True)
@@ -244,6 +248,7 @@ class Game:
     sheet_starts: tuple[str, int, str, str, str] | None = None
     creation_steps: str | None = None
     step_view: str | None = None
+    step_valid: str | None = None
     creation_state: str | None = None
     start_sheet: str | None = None
     finish_sheet: str | None = None
@@ -313,6 +318,10 @@ class Game:
             ("commands.open_draft", commands.open_draft),
             ("commands.build_text", commands.build_text),
             ("commands.editor_link", commands.editor_link),
+            ("commands.step_action", commands.step_action),
+            ("commands.step_edit_preview", commands.step_edit_preview),
+            ("commands.step_editor", commands.step_editor),
+            ("commands.step_host", commands.step_host),
             ("commands.groups", commands.groups),
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),
             ("commands.after_ready", commands.after_ready), ("commands.decisions", commands.decisions),

@@ -14,6 +14,8 @@ from engine.discord import delivery, open_build, sheets, steps
 from engine.discord.controls import bare
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
+from engine.table import steps as flow
+from engine.text import preferences
 
 
 def wrap(user):
@@ -51,6 +53,8 @@ async def check():
             _, review = await kit.press(bot, frame, "Review")
             assert not any(getattr(item, "label", None) == "Delete" for v in (frame, review) for item in v.children)
         await private_entry(bot, number, page)
+        await private_entry(bot, number, first, restore=True)
+        await composed(bot, number)
         before = kit.saved()
         assert "Only" in (await kit.press(bot, first, "Review", user=412))[0]
         assert kit.saved() == before
@@ -64,20 +68,79 @@ async def check():
         assert "Step 11" in (await enter(bot, number))[0]
         assert "changed" in (await kit.press(bot, fix, "Sew"))[0]
         await shared(bot, number)
+        import step_journeys
+        await step_journeys.check(bot, number)
     finally:
         await bot.close()
 
 
-async def private_entry(bot, number, page):
-    it = kit.on_private_button(kit.interaction(bot), kit.button(page, "Next"))
+async def private_entry(bot, number, page, restore=False):
+    button = kit.button(page, "Review" if restore else "Next")
+    it = kit.on_private_button(kit.interaction(bot), button)
     it.message.id = 4242
     delivery.watch(it, control=True)
     async with delivery.edit_lock(kit.DB, kit.CHANNEL, it.message.id):
-        queued = asyncio.create_task(steps.show(it, number))
+        task = kit.recovery._recover(it, steps.restore, bare(button.custom_id)) if restore else steps.show(it, number)
+        queued = asyncio.create_task(task)
         await asyncio.sleep(0)
         waiting = not queued.done() and not it.edited and it.response.calls[0][0] == "defer"
     await queued
     assert waiting and "Step 1" in it.edited[0]["content"]
+
+
+def sample_game(**changes):
+    return patch.object(launch, "_game", replace(kit.game, **changes))
+
+
+def display(tx, character):
+    return (flow.Step("fringe", "Ends", missing=("Fringe",), position=2),
+            flow.Step("pin", "Pin", available=False), flow.Step("trim", "Edge", position=1))
+
+
+def crowded(tx, character, key, detail):
+    if key == "review":
+        return None
+    page = kit.c.Page("Wrap", ((kit.Msg("steps_review"), "長"*2400),), ("Last line",), "", ())
+    actions = tuple(flow.Control(str(n), f"Stitch {n}", detail="") for n in range(18))
+    return flow.Panel(actions, page, jumps=("trim", "pin", "fringe"), hint=kit.Msg("wrap_return"))
+
+
+def host(it, view, panel, lang):
+    view.add("角色卡" if lang == "zh" else "Sheet", partial(sheets.show, character=view.place.character))
+
+
+def parts(it):
+    sent = [it.response.calls[0][1:], *it.followup.calls]
+    assert all(options.get("ephemeral") and len(args[0]) <= 2000 for args, options in sent)
+    assert not any(options.get("view") for _, options in sent[:-1])
+    return "".join(args[0] for args, _ in sent), sent[-1][1]["view"]
+
+
+async def composed(bot, number):
+    with sample_game(creation_steps="step_screens:display", step_view="step_screens:crowded",
+                     commands=replace(kit.game.commands, step_host="step_screens:host")):
+        for lang, hint, heading in (("zh", "选择“角色卡”返回。", "检查"), ("en", "Use Sheet to return.", "Review")):
+            with get_conn(kit.DB) as tx:
+                preferences.set_language(tx, kit.USER, lang)
+            it = kit.interaction(bot)
+            await steps.show(it, number)
+            text, view = parts(it)
+            assert heading + " · " in text and text.count("長") == 2400 and text.endswith(hint)
+            assert [len(r["components"]) for r in view.to_components()] == [5, 5, 5, 1, 5]
+        assert "Step 3 of 3" in text and view.place.step == "fringe"
+        jump, = [c for c in view.children if isinstance(c, discord.ui.Select)]
+        assert [o.value for o in jump.options] == ["trim", "fringe"]
+        it = kit.interaction(bot)
+        assert await view.interaction_check(it)
+        jump._values = ["trim"]
+        await jump.callback(it)
+        text, view = parts(it)
+        assert "Step 2 of 3" in text and view.place.step == "trim"
+        it = kit.interaction(bot)
+        assert await view.interaction_check(it)
+        await kit.button(view, "Next ›").callback(it)
+        _, last = parts(it)
+        assert kit.button(last, "Stitch 15") and "Hem 1" in (await kit.press(bot, last, "Sheet"))[0]
 
 
 async def independent_replies(bot, number, other):
@@ -183,6 +246,10 @@ async def shared(bot, number):
     await independent_replies(bot, number, other)
     post = Post()
     await post.publish(bot, number, other)
+    with get_conn(kit.DB) as conn, one_tx(conn) as tx:
+        tx.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (number,))
+    assert kit.answer(await post.press("Create"))[0] == "build_changed"
+    await post.publish(bot, number, other, reopen=True)
     before = kit.saved()
     assert kit.answer(await post.press("Other"))[0] == "build_elsewhere"
     await post.press("Create")

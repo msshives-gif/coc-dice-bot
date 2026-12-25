@@ -6,6 +6,46 @@ from dataclasses import dataclass
 from engine.table import contracts as c
 
 
+def _index(value, low=0, high=65535):
+    if type(value) is not int or not low <= value <= high:
+        raise ValueError(f"Expected a step index in {low}..{high}")
+
+
+@dataclass(frozen=True)
+class Subpage:
+    """A game-assigned key and up to two bounded indices. Never a typed answer."""
+    key: int
+    first: int = 0
+    second: int = 0
+
+    def __post_init__(self):
+        _index(self.key, 1, 255)
+        _index(self.first)
+        _index(self.second)
+
+
+@dataclass(frozen=True)
+class Question:
+    """One already stored proposal. The game reads and settles its own question."""
+    number: int
+
+    def __post_init__(self):
+        _index(self.number, 1, 2**63-1)
+
+
+@dataclass(frozen=True)
+class Target:
+    """A named step or one of stay, review, editor."""
+    step: str
+    detail: Subpage | Question | str = ""
+    page: int = 0
+
+    def __post_init__(self):
+        _index(self.page)
+        if self.step == "review" and self.detail:
+            raise ValueError("Review target.detail is unsupported")
+
+
 @dataclass(frozen=True)
 class Step:
     key: str
@@ -13,6 +53,12 @@ class Step:
     summary: str = ""
     missing: tuple[str, ...] = ()
     available: bool = True
+    position: int = 0  # stable display sort only, independent of resume, Back and Next
+    code: int | None = None  # stable across reordering and releases, zero is Review
+
+    def __post_init__(self):
+        if self.code is not None:
+            _index(self.code, 1)
 
 
 @dataclass(frozen=True)
@@ -23,15 +69,88 @@ class Control:
     fields: tuple[c.FormField, ...] = ()
     choices: tuple[c.Entry, ...] = ()
     disabled: bool = False
-    detail: str | None = None
+    detail: str | Subpage | Question | None = None
+    to: Target | None = None
+    after: Target | None = None
+    picker: str = ""  # registered host key, with a step return
+    host: bool = False  # invoke the checked step_action adapter, not a navigation link
+
+    def __post_init__(self):
+        if self.picker and (self.host or self.after or self.to or self.fields or self.choices or self.detail is not None):
+            raise ValueError("Control.picker names one standalone picker host")
+        if self.host and (self.after or self.to or self.fields or self.choices or self.detail is not None):
+            raise ValueError("Control.host requires a plain button")
+
+
+@dataclass(frozen=True)
+class Pending:
+    """Immutable live text (the host may serialize its terms) or a question, at the original revision."""
+    revision: int
+    value: str | Question
+
+    def __post_init__(self):
+        _index(self.revision, 0, 2**63-1)
+        if not isinstance(self.value, (str, Question)):
+            raise ValueError("Expected live text or a question")
 
 
 @dataclass(frozen=True)
 class Preview:
-    """A durable proposal. Leaving the page does not accept or discard it."""
+    """A game strip, optionally bound to a pending value with a guarded Back."""
     save: Control
-    edit: Control
-    cancel: Control
+    edit: Control | None = None
+    cancel: Control | None = None
+    pending: Pending | None = None
+    reason: str = ""
+    dirty: bool = False
+    back: bool = True
+    exit: str = ""  # live Cancel and Discard call the host with this key
+    prompt: str = "preview_leave"
+    discard: str = "preview_discard"
+    keep: str = "preview_keep"
+
+    def __post_init__(self):
+        if not self.pending and (not self.edit or not self.cancel or self.exit or self.dirty or not self.back):
+            raise ValueError("Optional Preview actions need Preview.pending")
+        if self.pending:
+            if not self.cancel and not self.back:
+                raise ValueError("Preview needs cancel or back")
+            if self.dirty and not self.back:
+                raise ValueError("Preview.dirty requires back")
+            if self.cancel and not self.exit and self.cancel.to is None and self.cancel.detail is None:
+                raise ValueError("Preview.cancel needs a destination")
+            if self.exit and (isinstance(self.pending.value, Question) or
+                              self.cancel and (self.cancel.to or self.cancel.detail is not None)):
+                raise ValueError("Preview.exit is a live host exit, without a second cancel destination")
+            for name, item in (("save", self.save), ("edit", self.edit), ("cancel", self.cancel)):
+                if item and (item.host or item.picker or item.fields or item.choices or (name != "save" and item.after)
+                             or (name != "cancel" and (item.to or item.detail is not None))):
+                    raise ValueError(f"Preview.{name} needs a plain button")
+            if self.cancel and self.cancel.disabled:
+                raise ValueError("Preview.cancel must allow leaving")
+            if self.save.disabled and not self.reason:
+                raise ValueError("Explain why Save is unavailable")
+
+
+@dataclass(frozen=True)
+class Finding:
+    """Ordered by the host. A visible label need not be unique or name the action."""
+    key: str
+    title: str
+    target: Target | None = None
+    reason: str = ""
+    disabled: bool = False
+    action: bool = False
+
+    def __post_init__(self):
+        if self.action and self.target:
+            raise ValueError("Finding.action and target are exclusive")
+        if not self.key or not self.title:
+            raise ValueError("Each finding needs a key and a title")
+        if (not (self.target or self.action) or self.disabled) and not self.reason:
+            raise ValueError("Explain a finding without an available action")
+        if self.target and self.target.step in ("review", "stay", ""):
+            raise ValueError("A fix must name a step or the editor")
 
 
 @dataclass(frozen=True)
@@ -40,14 +159,36 @@ class Panel:
     page: c.Page | None = None
     preview: Preview | None = None
     finish: Control | None = None
+    jumps: tuple[str, ...] = ()  # allowed step keys for the jump menu
+    hint: str = ""  # localized way back to the host
+    parent: Target | None = None
+    findings: tuple[Finding, ...] | None = None  # None keeps the per-step Review
+
+    def __post_init__(self):
+        if len(self.jumps) > 25:
+            raise ValueError("Panel.jumps allows at most 25 destinations")
+        if self.finish and self.finish.choices:
+            raise ValueError("Panel.finish requires a button, not choices")
+        if self.findings is not None and len({f.key for f in self.findings}) != len(self.findings):
+            raise ValueError("Panel.findings requires distinct keys")
+        if self.preview and self.preview.pending:
+            if self.finish or self.jumps or self.findings is not None or any(not c.host for c in self.controls):
+                raise ValueError("Bound Panel.preview only composes with host controls")
+        if any(c.to and c.to.step == "stay" for c in self.controls):
+            raise ValueError("Control.to needs a destination")
 
     def actions(self):
         items = self.controls
         if self.preview:
-            items += (self.preview.save, self.preview.edit, self.preview.cancel)
+            items += tuple(c for c in (self.preview.save, self.preview.edit, self.preview.cancel) if c)
         if self.finish:
             items += (self.finish,)
         return items
+
+
+def valid(tx, character, key, detail, page):
+    """Coded flows check recovered and live destinations against current game data."""
+    return c._read("step_valid", tx, character, key, detail, page)
 
 
 def ordered(tx, character):

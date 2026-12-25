@@ -371,6 +371,15 @@ row action carry the sheet revision the screen showed, so a stale screen writes 
 from a game's own screen also reads the card again under the write, and a card that changed writes nothing and is
 shown as it is now.
 
+A list ticked several at a time (`engine/table/ticks.py::Many`, opened from a host with `many`) keeps its ticks
+on the live screen only. After a restart an old control of it reopens on the game's saved choice, applies no
+tick and writes nothing, including on an old Save. A marked suffix identifies unsaved ticks at draw time,
+even in the shortest address. A category chosen on an old menu still applies. A picker opened from a step
+restores that step and its return to Review. The host supplies `link=` support on its taken callback.
+Each edition accepts one update. Browsing, search and typed returns keep the originating revision.
+A newer revision shows the saved choice and requires a fresh press. Save checks the list, bounds and revision
+again inside the write. A missing tick is named and a rejected replacement preserves surviving ticks.
+
 A private pre-roll choice (`engine/discord/attacks.py::OptionView`) uses the same list and search, with
 `ja:<question>:<version>.<action>` on its controls and forms. An `attack.option` saves the character, the
 original check, any invitation number and the displayed options. An `attack.action` saves the terms of a

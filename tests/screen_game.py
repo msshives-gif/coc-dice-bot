@@ -58,7 +58,10 @@ game = Game(
 rolling = sys.argv[2:] == ["rolls"]
 explicit = sys.argv[2:] == ["frame"]
 if explicit:
+    entries = {key: (*value, value[0]) for key, value in entries.items()}
+    entries["wrap_return"] = ("Use Sheet to return.", "选择“角色卡”返回。")
     game = replace(game, operations=("steps", "sheet_list", "sheet_view", "confirm", "sheet_storage"),
+                   texts=replace(game.texts, languages={"en": "English", "zh": "中文"}),
                    commands=replace(game.commands, open_draft="step_screens:open_draft",
                                     build_text="step_screens:build_text"),
                    creation_state=None, finish_sheet=None, start_sheet=None, forget_sheet=None,
@@ -96,6 +99,7 @@ from engine.errors import CharacterError
 from engine.text.preferences import language_from_locale
 import roll_screen_game
 import step_screens
+import tick_screens
 
 USER, CHANNEL = 2**64-1, 2**64-2
 DB = str(root / "shelf.db")
@@ -217,6 +221,8 @@ SHELF = {f"reel-{n}": (f"Reel {n} {fibre}", fibre) for n, fibre in
 
 def shelf(tx, key, character, viewer):
     """The picker's list: 60 reels in three fibres, as the game orders them."""
+    if key == "skeins":
+        return tick_screens.skeins(tx, character, viewer)
     assert key == "reels" and place_ok(tx, character, viewer)
     tail = " · wound on a wide spool" * 4 if faults.get("long") else ""
     entries = tuple(c.Entry(k, label, f"{len(label)} turns{tail}", fibre, words="spindle" if k == "reel-7" else "",
@@ -401,6 +407,8 @@ def tell(tx, result, viewer, place):
         pressed = any('"press"' in lines for lines, in tx.execute(
             f"SELECT lines FROM events WHERE event_id IN ({','.join('?' * len(result.events))})", result.events))
         return ("Pressed in public",) if pressed else ()
+    if "withdrawn" in result.redraw:
+        return ("Withdrawn",)
     return ("Stitched",)
 
 
@@ -1254,6 +1262,7 @@ async def check():
     await delivery_errors(bot, log)
     await decision_orders(bot, log)
     await guided(bot)
+    await tick_screens.check(bot)
     await bot.close()
 
 

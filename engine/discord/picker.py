@@ -12,6 +12,7 @@ draws its list with `listing` and `ask_words`, and gets the same search, categor
 from __future__ import annotations
 
 import re
+from inspect import signature
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
@@ -23,15 +24,15 @@ import discord
 from engine.storage import builds
 from engine.config import GAME
 from engine.errors import CharacterError
-from engine.discord import announcer, controls, replies, screen_tags, sheets
+from engine.discord import announcer, controls, delivery, pick_layout, replies, screen_tags, sheets, tick_menu
 from engine.text import limits, refusals
 from engine.storage.connection import get_conn
 from engine.storage.generation import BARE_LIMIT
 from engine.storage.one_tx import one_tx
-from engine.table import contracts
+from engine.table import contracts, ticks
 from engine.table.records import Viewer
 from engine.text.i18n import localize, render
-from engine.text.post_text import escape_markdown
+from engine.discord.pick_layout import _listed, _marked
 
 PAGE = limits.OPTIONS  # a page of the list is one select
 KEY_LIMIT = 90  # an entry or category key travels in a select value (limits.OPTION_TEXT) with its prefix
@@ -59,7 +60,10 @@ class Host:
     `taken(interaction, character, result)`, the screen after it; `back(interaction, character)`, the way back.
     Optional: `type_it(interaction, character)`, the game's own form for an entry not on the list (drawn as the shared
     "Type it"), `back_label`, a text key naming where the way back goes (the shared Cancel otherwise), and
-    `full(tx, viewer)`, the reason Type it is unavailable, or an empty string."""
+    `full(tx, viewer)`, the reason Type it is unavailable, or an empty string. With `many`, the list's entries are
+    ticked several at a time (its pick_list returns Picks.many) and Save writes them together: `take(tx, viewer,
+    keys, "choose", revision)` with the tuple of ticked keys in order, perhaps empty. Multi-pick Type it gets
+    a third argument, resume(interaction), to recheck and restore this edition on form return."""
     key: str
     list: str  # the list key pick_list and pick_card read
     revision: Callable
@@ -69,6 +73,7 @@ class Host:
     type_it: Callable | None = None
     back_label: str = ""
     full: Callable | None = None
+    many: bool = False
 
     @property
     def code(self):
@@ -80,13 +85,18 @@ HOSTS: dict[str, Host] = {}
 
 def _same(one, other):
     """Only plain module functions can be equivalent after re-import. Other callbacks carry instance state."""
-    return (one.key, one.list, one.back_label) == (other.key, other.list, other.back_label) and all(
+    return (one.key, one.list, one.back_label, one.many) == (other.key, other.list, other.back_label, other.many) and all(
         controls.same_callback(getattr(one, part), getattr(other, part)) for part in ("revision", "take", "taken", "back", "type_it", "full"))
 
 
 def host(found: Host) -> Host:
     """Register a game's screen that opens the picker. Two hosts with one code would find nothing after a restart,
     and a second, different host under a key already taken would take its IDs over: either stops the import."""
+    if found.many and found.type_it:
+        try:
+            signature(found.type_it).bind(None, None, None)
+        except TypeError as exc:
+            raise ValueError("Multi-pick Host.type_it requires (interaction, character, resume)") from exc
     clash = next((other.key for other in HOSTS.values() if other.code == found.code and other.key != found.key), None)
     if not found.key or clash is not None:
         raise ValueError(f"Picker host {found.key!r} would share its code with {clash!r}")
@@ -107,20 +117,48 @@ class Spot(NamedTuple):
     room: int = 0  # entry budget held through page turns, even after a transient notice disappears
 
 
+@dataclass(frozen=True)
+class FromStep:
+    """Keep a return separate from list pages and search. Dead controls restore the originating step."""
+    key: str
+    link: object
+
+    def __post_init__(self):
+        host = HOSTS.get(self.key)
+        if not host:
+            raise ValueError(f"Unknown Control.picker host {self.key!r}")
+        try:
+            signature(host.taken).bind(None, None, None, link=self.link)
+            if host.type_it and not host.many:
+                signature(host.type_it).bind(None, None, link=self.link)
+        except TypeError as exc:
+            raise ValueError("Control.picker needs Host.taken and single Type it to accept link=") from exc
+
+
 def _hosted(spot):
-    return isinstance(spot.place, str)
+    return isinstance(spot.place, (str, FromStep))
 
 
-def _tag(view, it, character, spot):
+def _host(spot):
+    return HOSTS[spot.place.key if isinstance(spot.place, FromStep) else spot.place]
+
+
+def _returning(spot):
+    return dict(link=spot.place.link) if isinstance(spot.place, FromStep) else {}
+
+
+def _tag(view, it, character, spot, dirty=False):
     """The longest IDs give up the entry, then the page and category. What opened the picker, and whether a search
-    was typed, always fit: the search rides on that code (10000 added)."""
+    was typed, always fit. A marked suffix records unsaved ticks even on the shortest form."""
+    if isinstance(spot.place, FromStep):
+        return spot.place.link.tag(view, it, dirty=dirty, searched=bool(spot.words))
     cat, entry = code(spot.category, 10**4), code(spot.entry, 10**8)
     page = spot.page if spot.page < 10**4 else 0
     where = HOST_CODES + HOSTS[spot.place].code if _hosted(spot) else spot.place.code
     head = f"{builds.owner(it.user.id)}.{where + 10**4 * bool(spot.words)}"
     detail = next(text for text in (f"{head}.{cat}.{page}.{entry}", f"{head}.{cat}.{page}.0", head)
                   if screen_tags.fits("jpick", it.channel_id, character, text))
-    return screen_tags.tag(view, "jpick", character, detail, ctx=it)
+    return screen_tags.tag(view, "jpick", character, detail, ctx=it, marker="d" if dirty else "")
 
 
 def _texts(*texts):
@@ -141,6 +179,8 @@ def _checked(picks):
                        and 0 < len(c[0]) <= KEY_LIMIT for c in picks.categories)
             or len({e.key for e in picks.entries}) != len(picks.entries) or len(picks.categories) > PAGE):
         raise TypeError("pick_list must return Picks of text, with at most 25 categories")
+    if picks.many is not None:
+        ticks.checked(picks.many)
     return picks
 
 
@@ -183,6 +223,11 @@ class _Frame(NamedTuple):
 
 def _frame(tx, viewer, place):
     character = viewer.character
+    if isinstance(place, FromStep):
+        frame = _frame(tx, viewer, place.key)
+        async def typed(it):
+            await HOSTS[place.key].type_it(it, character, link=place.link)
+        return frame._replace(cancel=place.link.back, type_it=typed if frame.type_it else None, back_label="history_back")
     if isinstance(place, str):
         found = HOSTS.get(place)
         if found is None:
@@ -207,25 +252,6 @@ def _found(code_wanted, keys, size):
     return found[0] if len(found) == 1 else ""
 
 
-def _folded(text, split):
-    """Words as a search compares them: in any case, and split at the list's own separators (Picks.split)."""
-    for mark in split:
-        text = text.replace(mark, " ")
-    return text.casefold()
-
-
-def _matches(entry, words, names, split=""):
-    text = _folded(" ".join((entry.label, entry.line, entry.words, names.get(entry.category, ""))), split)
-    terms = _folded(words, split).split()
-    return all(word in text for word in terms) if terms else not words.strip()
-
-
-def _shown(entries, spot, names, split):
-    """The one filter: the chosen category, then every word of the search."""
-    return [e for e in entries if (not spot.category or e.category == spot.category)
-            and _matches(e, spot.words, names, split)]
-
-
 def _restored_place(tx, viewer, where):
     """What a restored ID's code names: a host's key, a section's place, or None."""
     if isinstance(where, str):
@@ -235,9 +261,10 @@ def _restored_place(tx, viewer, where):
     return sheets._find(tx, viewer, where, 0, 0)
 
 
-def _draw(it, character, spot=None, *, restore=None, above=()):
+def _draw(it, character, spot=None, *, restore=None, above=(), draft=None, change=None, lost=False):
     """Draw the list, or the chosen entry's card, with the lines `above` it. To restore, pass (host key or section
-    code, category, page, entry, value) codes."""
+    code, category, page, entry, value) codes. A list ticked several at a time starts from its revision-bound draft or from the
+    game's checked defaults."""
     notes = []
     with get_conn(it.client.db_path) as tx:
         lang = replies.language(tx, it)
@@ -257,9 +284,12 @@ def _draw(it, character, spot=None, *, restore=None, above=()):
             return gone
         picks = _checked(contracts.pick_list(tx, frame.list, character, viewer))
         names = dict(picks.categories)
+        many = _hosted(spot) and _host(spot).many
+        if many != (picks.many is not None):
+            raise TypeError("A list ticked several at a time (Picks.many) opens from a Host with many, and only there")
         if restore:
             category = _found(restore[1], names, 10**4)
-            entry = _found(restore[3], (e.key for e in picks.entries), 10**8)
+            entry = "" if many else _found(restore[3], (e.key for e in picks.entries), 10**8)
             value = restore[4] or ""
             if value.startswith("c:"):
                 category, entry = (value[2:] if value[2:] in names else ""), ""
@@ -267,6 +297,13 @@ def _draw(it, character, spot=None, *, restore=None, above=()):
             elif value.startswith("e:"):
                 entry = value[2:]
             spot = spot._replace(category=category, entry=entry)
+        if many:
+            spot = spot._replace(entry="")
+            if draft and draft.revision != frame.revision:
+                spot = Spot(spot.place)
+            if lost:
+                notes.append(render("ticks_lost", lang))
+            draft, dirty = tick_menu.read(picks, frame.revision, draft, change, lang, notes)
         card = None
         if spot.entry:
             card = _card(contracts.pick_card(tx, frame.list, spot.entry, character, viewer))
@@ -275,25 +312,20 @@ def _draw(it, character, spot=None, *, restore=None, above=()):
                 if picks.hidden_note and any(e.key == spot.entry for e in picks.hidden):
                     notes.append(picks.hidden_note)     # the game's reason it is not on the list now
                 spot = spot._replace(entry="")
-        if card is None and _hosted(spot) and (full := HOSTS[spot.place].full):
+        if card is None and _hosted(spot) and (full := _host(spot).full):
             frame = frame._replace(full=full(tx, viewer))
     title = localize(picks.title or frame.title, lang)
     if card is not None:
         reason = next((e.disabled for e in picks.entries if e.key == spot.entry), "")
         return _card_screen(it, character, spot, frame, card, reason, title, lang, above)
+    if many:
+        return _many_screen(it, character, spot, frame, picks, draft, dirty, notes, title, lang, above)
     return _list_screen(it, character, spot, frame, picks, notes, title, lang, above)
 
 
-def _marked(entry):
-    return f"{entry.mark} {entry.label}" if entry.mark else entry.label
-
-
-def _listed(entry):
-    return " · ".join(part for part in (_marked(entry), entry.disabled, entry.line) if part)
-
-
 def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=(), above=(), after=(),
-            choose_line=True, page_size=PAGE, buttons=None, address=None, raw_pick=None, disabled=False):
+            choose_line=True, page_size=PAGE, buttons=None, address=None, raw_pick=None, disabled=False,
+            ticked=(), tick=None, transition=False):
     """Draw one page of a list on `view` (a sheets.Controls): the entries' select, the categories, Search, Clear
     search, and Previous and Next when it has pages. Returns the screen's lines and the spot as drawn.
 
@@ -303,56 +335,26 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
     The callbacks are the screen's own, each awaited with the interaction: `move(spot)` for every change of
     category, page or search, `search(spot)` to ask for words (`ask_words`), and `pick(key)` for an entry chosen,
     or None to open its card through `move`. Omit Search by passing None. A short list can instead use a
-    button per entry with `buttons(shown, count, page)` to draw the buttons and arrows. The list's own controls never write."""
-    names = dict(picks.categories)
-    if spot.category and spot.category not in names:
-        spot = spot._replace(category="", page=0, room=0)  # the list no longer offers it: show every category
-    entries = _shown(picks.entries, spot, names, picks.split)
-    lines = list(notes)
-    if spot.category:
-        lines.append(render("browse_category", lang, name=escape_markdown(names[spot.category])))
-    if spot.words:
-        words, within = escape_markdown(spot.words), escape_markdown(names.get(spot.category, ""))
-        if entries:
-            lines.append(render("browse_found_in", lang, count=len(entries), words=words, name=within) if within
-                         else render("browse_found", lang, count=len(entries), words=words))
-        else:
-            lines.append(render("browse_none_in", lang, words=words, name=within) if within
-                         else render("browse_none", lang, words=words))
-            if picks.hidden_note and picks.hidden_note not in lines and _shown(picks.hidden, spot, names, picks.split):
-                lines.append(picks.hidden_note)     # what the search would have found, and why it is not offered
-    elif not entries:
-        lines.append(render("browse_empty", lang))
-
-    def joined(parts):
-        return "\n".join(localize(line, lang) for line in parts if line)
-
-    # Partition once per filter. A transient notice coming or going must not move the page boundaries.
-    heading, details, tail = joined((*above, f"**{title}**")), joined(lines), joined(after)
-    choose = render("browse_choose", lang) if entries and choose_line else ""
-    space = limits.MESSAGE - (2 * len(str(len(entries))) + 3 if entries else 0)
-    surrounding = joined((heading, picks.note, details, choose, tail))
-    room = spot.room or max(limits.OPTION_TEXT, space - len(surrounding))
-    windows = limits.pages(entries, page_size, measure=lambda e: len(_listed(e)) + 1, limit=room) if not buttons else (
-        limits.pages(entries, page_size))
-    count = len(windows)
-    page = min(spot.page, count - 1)
-    spot = spot._replace(page=page, room=room)
-    shown = windows[page]
+    button per entry with `buttons(shown, count, page)` to draw the buttons and arrows. The list's own controls never write.
+    A list ticked several at a time (Picks.many) passes `ticked`, the keys ticked now, and `tick(interaction,
+    ticked)`, which the menu and Clear ticks call with the ticks after the press; the screen keeps them and draws
+    itself again, and saves them with a button of its own. A caller drawing its own screen must carry the
+    origin revision and claim its edition across all moves and submissions. Use transition=True to get the
+    shown and selected keys for rechecking against current bounds (tick_menu.read)."""
+    many = picks.many if tick is not None else None
+    if tick is None and picks.many is not None:
+        raise TypeError("Picks.many needs a tick callback")
+    if tick is not None and many is None:
+        raise TypeError("tick needs a list ticked several at a time (Picks.many)")
+    if many:
+        _checked(picks)
+        if not 1 <= page_size <= PAGE or buttons:
+            raise ValueError("Multi-pick listing needs a menu and page_size 1 to 25")
+    lines, spot, shown, count = pick_layout.rows(picks, spot, lang, title, notes, above, after,
+                                                 choose_line, page_size, buttons, ticked, many)
     if buttons:
-        buttons(shown, count, page)
-        return [title], spot
-    # Keep all the entries and the page number. Fit the optional note into what the other lines leave.
-    rows = [limits.fit(_listed(e), room) for e in shown]
-    available = space - len(joined(rows))
-    fixed = joined((heading, details, choose, tail))
-    note = limits.fit(picks.note, available - len(fixed) - 1)
-    before = joined((heading, note, details))
-    if len(fixed) > available:
-        choose = limits.fit(choose, available - 2)
-        tail = limits.fit(tail, (available - len(choose) - 2) // 2)
-        before = limits.fit(before, available - len(joined((choose, tail))) - 1)
-    lines = [before, *rows, choose, f"{page+1}/{count}" if count > 1 else "", tail]
+        return lines, spot
+    page = spot.page
 
     async def chosen(interaction, value):
         if raw_pick is not None:
@@ -365,7 +367,10 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
         if address:
             item.custom_id = address(key)
 
-    if shown:
+    if shown and many:
+        tag("entry", tick_menu.menu(view, [(e.key, _marked(e), " · ".join(p for p in (e.disabled, e.line) if p))
+                                           for e in shown], many, ticked, title, tick, disabled=disabled, transition=transition))
+    elif shown:
         select = view.choose_keys([(f"e:{e.key}", _marked(e), " · ".join(p for p in (e.disabled, e.line) if p)) for e in shown],
                                   "", title, chosen)
         select.disabled = disabled  # browsing stays available
@@ -387,6 +392,10 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
                  disabled=not page))
         tag("next", view.add(render("sheets_next", lang), partial(move, there=spot._replace(page=min(page + 1, count - 1))),
                  disabled=page + 1 >= count))
+    if many:
+        async def cleared(interaction):
+            await tick(interaction, tick_menu.Replacement(ticked, ()) if transition else ())
+        tag("clear_ticks", view.add(render("ticks_clear", lang), cleared, disabled=disabled or not ticked))
     return lines, spot
 
 
@@ -400,6 +409,67 @@ def _list_screen(it, character, spot, frame, picks, notes, title, lang, above=()
     view.add(render(frame.back_label, lang), frame.cancel)
     text = "\n".join(localize(line, lang) for line in lines if line)
     return text, _tag(view, it, character, spot)
+
+
+async def _redraw(it, character, spot, draft, change=None, warning=""):
+    """Hand off a claimed draft only when the replacement went through."""
+    sent = None
+    try:
+        async with replies.host_lock(it):
+            text, view = _draw(it, character, spot, draft=draft, change=change)
+            if warning and warning not in text:
+                text = warning + "\n" + text
+            sent = await replies.screen(it, text, view)
+            return sent
+    finally:
+        if sent is None:
+            draft.claimed = False
+
+
+def _many_screen(it, character, spot, frame, picks, draft, dirty, notes, title, lang, above=()):
+    """Every callback on this message and its forms shares one claim until the next edition arrives."""
+    view = sheets.Controls(it)
+
+    async def move(interaction, there, change=None):
+        if not draft.claim():
+            return await draft.old(interaction)
+        await _redraw(interaction, character, there, draft, change)
+
+    async def tick(interaction, change):
+        await move(interaction, spot, change)
+
+    async def search(interaction, there):
+        if draft.claimed:
+            return await draft.old(interaction)
+        await ask_words(interaction, there, move, tag=lambda form: _tag(form, interaction, character, there, dirty))
+
+    async def typed(interaction):
+        if draft.claimed:
+            return await draft.old(interaction)
+        await _host(spot).type_it(interaction, character, partial(move, there=spot))
+
+    async def cancel(interaction):
+        if not draft.claim():
+            return await draft.old(interaction)
+        # Host callbacks can send a screen without returning its receipt.
+        delivered = False
+        try:
+            await frame.cancel(interaction)
+            delivered = delivery.seen(interaction)
+        finally:
+            if not delivered:
+                draft.claimed = False
+
+    lines, spot = listing(view, picks, spot, lang, title=title, after=(frame.full,), move=move, search=search,
+                          ticked=draft.keys, tick=tick, transition=True)
+    view.add(localize(picks.many.action, lang) or render("ticks_save", lang),
+             partial(_save, character=character, spot=spot, draft=draft),
+             disabled=bool(ticks.short(picks.many, draft.keys)))
+    if frame.type_it:
+        view.add(render("browse_type", lang), typed, disabled=bool(frame.full))
+    view.add(render(frame.back_label, lang), cancel)
+    text = "\n".join(localize(line, lang) for line in (*above, *notes, *lines) if line)
+    return text, _tag(view, it, character, spot, dirty)
 
 
 def card_actions(view, card, lang, callback, *, blocked=False):
@@ -435,7 +505,7 @@ def _card_screen(it, character, spot, frame, card, reason, title, lang, notes=()
 
 async def show(it, character, *, spot):
     """Show the picker at this spot after checking ownership. Opened from a host's screen (a card, perhaps), it
-    replaces that screen whole."""
+    replaces that screen whole. A fresh list starts with the saved choice."""
     return await replies.screen(it, *_draw(it, character, spot))
 
 
@@ -465,7 +535,7 @@ async def _take(it, *, character, spot, kind, card, revision, once):
     """A host's Take, or another button of its card. Under the write, the card and the revision are read again:
     when either changed, nothing is written and the picker is drawn again as it is now. Done once, this copy's
     buttons answer "used"."""
-    found = HOSTS[spot.place]
+    found = _host(spot)
     if once:
         return await replies.refuse(it, "used", it.client.db_path)
     try:
@@ -486,7 +556,39 @@ async def _take(it, *, character, spot, kind, card, revision, once):
         text, view = _draw(it, character, spot, above=(render(refusals.key("changed"), lang),))
         return await replies.screen(it, text, view)
     once.append(kind)
-    return await found.taken(it, character, result)
+    return await found.taken(it, character, result, **_returning(spot))
+
+
+async def _save(it, *, character, spot, draft):
+    """A host's Save of the ticks. Under the write the list and the revision are read again: when the revision
+    changed, a ticked entry left the list or the ticks no longer fit the bounds, nothing is written and the ticks
+    are drawn again on the list as it is now. Saved once, this copy's Save answers "used"."""
+    if not draft.claim():
+        return await draft.old(it)
+    found = _host(spot)
+    ticked, revision = draft.keys, draft.revision
+    try:
+        with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
+            lang = replies.language(conn, it)
+            viewer = Viewer(str(builds.owner(it.user.id)), character, lang)
+            owned = bool(sheets._owned(tx, viewer))
+            picks = _checked(contracts.pick_list(tx, found.list, character, viewer)) if owned else None
+            current = (owned and picks.many is not None and not tick_menu.offered(picks, ticked)[1]
+                       and not ticks.short(picks.many, ticked) and found.revision(tx, character) == revision)
+            if current:
+                result = found.take(tx, viewer, ticked, "choose", revision)
+    except CharacterError as error:     # the game refused: nothing written, its words privately
+        draft.claimed = False
+        return await replies.reply_error(it, error, it.client.db_path)
+    except Exception:
+        draft.claimed = False
+        raise
+    if not owned:
+        return await replies.private(it, render("action_gone", lang))
+    if not current:
+        return await _redraw(it, character, spot, draft, warning=render(refusals.key("changed"), lang))
+    draft.saved = True
+    return await found.taken(it, character, result, **_returning(spot))
 
 
 class SearchForm(announcer.Modal):
@@ -543,8 +645,13 @@ async def restore(it, custom):
     values = it.data.get("values") if kind == 3 else None
     picked = (isinstance(values, list) and len(values) == 1 and isinstance(values[0], str)
               and values[0][:2] in ("c:", "e:") and len(values[0]) <= KEY_LIMIT + 2)
+    # A list ticked several at a time: its menu's ticks are never applied after a restart; a category still is.
+    many = where in HOSTS and HOSTS[where].many
+    ticks_pressed = many and isinstance(values, list) and len(values) <= PAGE and all(
+        isinstance(v, str) and v.startswith("e:") and len(v) <= KEY_LIMIT + 2 for v in values)
+    picked = picked and not (many and values[0].startswith("e:"))
     if ((not modal and (it.type is not discord.InteractionType.component or kind not in (2, 3)
-                        or (kind == 3 and not picked)))
+                        or (kind == 3 and not (picked or ticks_pressed))))
             or max(channel, user) >= 2**64 or character >= 2**63 or where == ""):
         return await replies.private(it, render("action_gone", lang))
     if await sheets._allowed(it, user, channel):
@@ -560,5 +667,5 @@ async def restore(it, custom):
         if not modal and not picked:
             notes.append(render("action_again", lang))
         text, view = _draw(it, character, restore=(where, category, page, entry, values[0] if picked else None),
-                           above=notes)
+                           above=notes, lost=many and screen_tags.marked(custom, "d"))
         return await replies.private(it, text, view)

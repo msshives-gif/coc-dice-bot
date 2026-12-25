@@ -12,6 +12,7 @@ from engine.storage import builds
 from engine.storage.one_tx import Shared
 from engine.table import audience
 from engine.table.editor import Editor, EditorButton, Form, FormField
+from engine.table.ticks import Many
 from engine.table.records import (
     About, Action, Answer, Call, Comparison, Contest, Display, Made, Need, Offer, Option,
     Options, Outcome, Place, Position, Request, Result, Rules, Scalar, Subject, Test, Viewer,
@@ -171,7 +172,7 @@ class Picks:
     `split`: characters that also separate words when searching, in what is typed and in what is searched (a
     game's names may join words with them). `hidden`: entries the list does not offer now, never shown; when a
     search finds nothing on the list but would find one of these, or a card's entry went to them, `hidden_note`
-    says why."""
+    says why. `many`: entries are ticked several at a time and saved together (engine/table/ticks.py)."""
     entries: tuple[Entry, ...]
     categories: tuple[tuple[str, str], ...] = ()  # (key, label), in the order to offer them
     title: str = ""
@@ -179,6 +180,7 @@ class Picks:
     split: str = ""
     hidden: tuple[Entry, ...] = ()
     hidden_note: str = ""
+    many: Many | None = None
 
 
 @dataclass(frozen=True)
@@ -630,8 +632,7 @@ def start_test(call: Call, subject: Subject, options: Options,
                contest: int | Literal["open", "named"] | None, replaces: int | None) -> Outcome:
     """Write a test or answer an invitation. Reroll a side with a new reading.
 
-    Transferring a contest to a replacement awaits a game that needs it.
-    """
+    Transferring a contest to a replacement awaits a game that needs it."""
     return _function("start_test")(call, subject, options, contest, replaces)
 
 

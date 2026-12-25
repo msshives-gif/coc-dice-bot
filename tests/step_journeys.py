@@ -1,0 +1,306 @@
+"""Extended steps on the made-up game's explicit host."""
+import __main__ as kit
+from dataclasses import replace
+import json
+from unittest import TestCase
+
+from engine.discord import sheets, step_place, steps
+from engine.storage import questions
+from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
+from engine.table.steps import Control, Finding, Panel, Pending, Preview, Question, Step, Subpage, Target
+from engine.text import preferences
+from step_screens import enter, sample_game
+
+BOX = Subpage(1, 2)
+CARD = Subpage(2, 3, 4)
+
+
+def order(tx, character):
+    trim, = tx.execute("SELECT trim FROM hems WHERE owner=?", (character,)).fetchone()
+    return (Step("fringe", "Ends", missing=("Thread",), code=300),
+            *(Step(f"pin{i}", f"Pin {i}", available=False, code=i+1) for i in range(9)),
+            Step("trim", "Edge", missing=() if trim == "done" else ("Not hemmed",), code=301))
+
+
+def valid(tx, character, key, detail, page):
+    return detail == "" or key in ("trim", "editor") and detail in (BOX, CARD)
+
+
+def panel(tx, character, key, detail):
+    if key == "review":
+        return None
+    if key == "fringe":
+        return Panel((Control("sew", "To edge", after=Target("trim")),
+                      Control("no", "Unavailable", to=Target("pin1"))))
+    if not detail:
+        return Panel((Control("box", "Open", detail=BOX),
+                      Control("invalid", "Old card", detail=Subpage(3))))
+    if detail == BOX:
+        return Panel((Control("card", "Show card", detail=CARD),))
+    assert detail == CARD
+    field = kit.c.FormField("trim", "Leave bare", caption="Edge")
+    return Panel((Control("type", "Type", fields=(field,), after=Target("stay")),
+                  Control("sew", "Sew"),
+                  Control("edit", "To sheet", after=Target("editor")),
+                  Control("check", "Check", after=Target("review"))),
+                 parent=Target("trim", BOX))
+
+
+def editor(it, link):
+    text, view = sheets._draw(it, link.at.character)
+    if link.at.step == "review":
+        assert link.target.detail == BOX
+    link.attach(view, "Back to card")
+    return text, view
+
+
+async def submit(bot, form, value):
+    kit.set_input(form.parts[0][1], value)
+    it = kit.interaction(bot)
+    assert await form.interaction_check(it)
+    await form.on_submit(it)
+    return kit.answer(it)
+
+
+async def path(bot, view, *labels):
+    for label in labels:
+        _, view = await kit.press(bot, view, label)
+    return view
+
+
+async def check(bot, number):
+    limit = 2**63-1
+    place = steps.Place(limit, limit, "trim", Subpage(255, 65535, 65535), True, 65535, 65535, 65535, 65534)
+    it = kit.interaction(bot)
+    view = sheets.Controls(it)
+    item = view.add("Test", None)
+    step_place.tag(view, it, place)
+    assert len(kit.stamped(item.custom_id)) == 100
+    channel, parsed = step_place.parse(item.custom_id)
+    assert channel == kit.CHANNEL and parsed._replace(step="trim") == place
+    for args in ((0,), (256,), ("title",), (1, -1), (1, 1, 65536)):
+        with TestCase().assertRaises(ValueError):
+            Subpage(*args)
+    with sample_game(creation_steps="step_journeys:order", step_view="step_journeys:panel",
+                     step_valid="step_journeys:valid", commands=replace(kit.game.commands,
+                                                                      step_editor="step_journeys:editor")):
+        _, first = await enter(bot, number)
+        assert (await path(bot, first, "Unavailable")).place.step == "fringe"
+        edge = await path(bot, first, "To edge")
+        assert edge.place.step == "trim"
+        assert (await path(bot, edge, "Old card")).place.step == "fringe"
+        card = await path(bot, edge, "Review", "Next", "Edit Edge", "Open", "Show card")
+        form = await kit.press(bot, card, "Type")
+        _, restored = await kit.stale(bot, form.custom_id, modal=True)
+        assert restored.place == card.place
+        _, partial = await submit(bot, form, "hidden title")
+        assert "hidden" not in kit.button(partial, "Back").custom_id
+        partial = await path(bot, partial, "Sew")
+        assert partial.place.detail == CARD and partial.place.fixing
+        text, resume = await kit.press(bot, card, "Back")
+        assert "changed" in text and resume.place.step == "fringe" and not resume.place.fixing
+        sheet = await path(bot, partial, "To sheet")
+        _, restored = await kit.stale(bot, kit.button(sheet, "Back to card").custom_id)
+        back = await path(bot, sheet, "Back to card")
+        assert restored.place == back.place and back.place.detail == CARD
+        parent = await path(bot, back, "Back")
+        assert parent.place.detail == BOX and parent.place.fixing
+        review = await path(bot, parent, "Back", "Back")
+        assert review.place.step == "review" and review.place.page == 1
+        review = await path(bot, review, "Edit Edge", "Open", "Show card", "Check")
+        assert review.place.step == "review" and review.place.page == 1
+        assert (await path(bot, review, "Back")).place.step == "trim"
+    await previews(bot, number)
+    await review_checks(bot, number)
+    import screen_regressions
+    for case in screen_regressions.FRAME:
+        await case(bot, number)
+
+
+def strip(pending, title, reason=""):
+    preview = Preview(Control("apply", "Save", after=Target("stay") if isinstance(pending.value, str) else Target("fringe")),
+                      Control("edit", "Edit"), Control("cancel", "Cancel", detail=""),
+                      pending=pending, reason=reason, dirty=True)
+    return Panel(page=kit.c.Page(title, (), (), "", ()), preview=preview)
+
+
+def stored(tx, character, question):
+    row = tx.execute("SELECT snapshot FROM question_records WHERE character_id=? AND question_id=? "
+                     "AND kind='hem' AND status='open' AND user_id=?",
+                     (character, question.number, str(kit.USER))).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def can_preview(tx, character, key, detail, page):
+    if isinstance(detail, Question):
+        if key != "fringe":
+            return False
+        if stored(tx, character, detail):
+            return True
+        row = tx.execute("SELECT status FROM question_records WHERE question_id=? AND character_id=? "
+                         "AND user_id=? AND kind='hem'", (detail.number, character, str(kit.USER))).fetchone()
+        if row:
+            return kit.Msg({"answered": "action_already", "withdrawn": "action_already_cancelled"}.get(
+                row[0], "action_expired"))
+        return False
+    return valid(tx, character, key, detail, page)
+
+
+def proposals(tx, character, key, detail):
+    if isinstance(detail, Question):
+        data = stored(tx, character, detail)
+        return strip(Pending(data["revision"], detail), data["value"])
+    if key != "fringe":
+        return None
+    rows = tx.execute("SELECT question_id FROM question_records WHERE character_id=? AND kind='hem' "
+                      "AND status='open' ORDER BY question_id", (character,))
+    return Panel(tuple(Control("look", f"Proposal {n}", detail=Question(n)) for n, in rows))
+
+
+async def edit_preview(it, at, pending):
+    value = pending.value
+    if isinstance(value, Question):
+        with get_conn(kit.DB) as tx:
+            value = stored(tx, at.character, value)["value"]
+    await steps.present(it, at._replace(detail=""), strip(Pending(pending.revision, value+"!"), value+"!"))
+
+
+def apply(call, change):
+    data = change.data
+    if "question" in data:
+        q = data["question"]
+        snapshot = stored(call.tx, call.character, Question(q))
+        if not snapshot:
+            return kit.Outcome("refused", kit.Msg("tuck_flat"))
+        assert snapshot["revision"] == data["origin"]
+        if data["withdraw"]:
+            assert data["control"] == "cancel"
+            assert questions.finish(call.tx, q, "withdrawn", call.actor, "cancel")
+            return kit.Outcome("done", redraw=("withdrawn",))
+        assert questions.finish(call.tx, q, "answered", call.actor, "save")
+        value = snapshot["value"]
+    else:
+        value = data["value"]
+    assert data["control"] == "apply" and not data["withdraw"]
+    return kit.edit(call, replace(change, fields=(kit.c.Edit("fringe", "set", value),)))
+
+
+def snapshot():
+    with get_conn(kit.DB) as tx:
+        return kit.all_rows(tx)
+
+
+async def previews(bot, number):
+    with sample_game(creation_steps="step_journeys:order", step_view="step_journeys:proposals",
+                     step_valid="step_journeys:can_preview", make_change="step_journeys:apply",
+                     commands=replace(kit.game.commands, step_edit_preview="step_journeys:edit_preview")):
+        _, first = await enter(bot, number)
+        at = first.place
+        before = snapshot()
+        it = kit.interaction(bot)
+        await steps.present(it, at, strip(Pending(at.revision, "navy"), "navy", "Too short"))
+        text, view = kit.answer(it)
+        assert "Too short" in text and kit.button(view, "Save").disabled
+        text, leave = await kit.press(bot, view, "Back")
+        assert "before leaving" in text and kit.button(leave, "Save").disabled
+        text, edited = await kit.press(bot, await path(bot, leave, "Keep editing"), "Edit")
+        assert "navy!" in text and not kit.button(edited, "Save").disabled
+        custom = kit.button(edited, "Save").custom_id
+        assert "navy" not in custom and "Unsaved changes were lost" in (await kit.stale(bot, custom))[0]
+        for labels in (("Back", "Discard"), ("Cancel",)):
+            result = await path(bot, edited, *labels)
+            assert result.place == at and not any(b.label == "Save" for b in result.children)
+            assert "already cancelled" in (await kit.press(bot, edited, "Save"))[0]
+            it = kit.interaction(bot)
+            await steps.present(it, at, strip(Pending(at.revision, "navy!"), "navy!"))
+            _, edited = kit.answer(it)
+        assert before == snapshot()
+        current = await path(bot, edited, "Back", "Save")
+        assert kit.query(f"SELECT fringe FROM hems WHERE owner={number}") == [("navy!",)]
+        assert current.place.revision == at.revision+1
+        with get_conn(kit.DB) as conn, one_tx(conn) as tx:
+            def ask(value):
+                terms = json.dumps(dict(value=value, revision=current.place.revision))
+                return questions.ask(tx, "hem", terms, "owner", user=str(kit.USER), character=number)
+            original, other, cancel = ask("rose"), ask("linen"), ask("plain")
+        before = snapshot()
+        _, first = await enter(bot, number)
+        stored_view = await path(bot, first, f"Proposal {original}")
+        second = await path(bot, first, f"Proposal {other}")
+        text, reopened = await kit.stale(bot, kit.button(stored_view, "Save").custom_id)
+        assert "rose" in text and "linen" not in text and snapshot() == before
+        copy = await path(bot, first, f"Proposal {cancel}")
+        await path(bot, copy, "Back", "Discard")
+        await kit.press(bot, copy, "Save")
+        assert kit.query(f"SELECT fringe FROM hems WHERE owner={number}") == [("navy!",)]
+        assert "plain" not in (await kit.stale(bot, kit.button(copy, "Save").custom_id))[0]
+        await path(bot, reopened, "Save")
+        assert kit.query(f"SELECT fringe FROM hems WHERE owner={number}") == [("rose",)]
+        after = snapshot()
+        assert "already saved" in (await kit.press(bot, edited, "Save"))[0]
+        for stale in (second, stored_view):
+            assert "changed" in (await kit.press(bot, stale, "Save"))[0]
+        assert after == snapshot()
+        assert kit.query("SELECT status FROM question_records WHERE kind='hem' ORDER BY question_id") == [
+            ("answered",), ("open",), ("withdrawn",)]
+
+
+def findings(tx, character, key, detail):
+    if key != "review":
+        current = panel(tx, character, key, detail)
+        if detail == CARD:
+            field = kit.c.FormField("trim", "Leave bare", caption="Edge")
+            submit = Control("type", "Complete edge", fields=(field,), after=Target("review"))
+            return replace(current, controls=(*current.controls, submit))
+        return current
+    done = tx.execute("SELECT trim FROM hems WHERE owner=?", (character,)).fetchone()[0] == "done"
+    repeated = kit.Msg("steps_review")
+    entries = [Finding(f"check{i}", f"Thread {i}", Target("fringe")) for i in range(10)]
+    entries.append(Finding("ends", repeated, Target("fringe")))
+    if not done:
+        entries.append(Finding("edge", repeated, Target("trim", CARD)))
+    entries.extend((Finding("hint", "Hand sewn", reason=kit.Msg("keep_spool")),
+                    Finding("hold", "Silk", Target("trim"), "Wait for dye", disabled=True),
+                    Finding("gone", "Retired", Target("absent")),
+                    Finding("tab", "Sheet", Target("editor", BOX))))
+    extras = tuple(Control(str(i), f"Extra {i}", to=Target("fringe")) for i in range(18))
+    return Panel(extras, findings=tuple(entries), finish=Control("close", "Complete", disabled=not done))
+
+
+async def review_checks(bot, number):
+    with sample_game(creation_steps="step_journeys:order", step_view="step_journeys:findings",
+                     step_valid="step_journeys:valid", commands=replace(kit.game.commands,
+                                                                      step_editor="step_journeys:editor")):
+        with get_conn(kit.DB) as tx:
+            preferences.set_language(tx, kit.USER, "zh")
+        _, first = await enter(bot, number)
+        localized = await path(bot, first, "检查", "下一页")
+        assert (await path(bot, localized, "12. 修改检查")).place.detail == CARD
+        with get_conn(kit.DB) as tx:
+            preferences.set_language(tx, kit.USER, "en")
+        _, first = await enter(bot, number)
+        page = await path(bot, first, "Review")
+        assert kit.button(page, "Complete").disabled
+        overflow = await path(bot, page, "Next ›")
+        assert kit.button(overflow, "10. Edit Thread 9") and kit.button(overflow, "Extra 17")
+        text, later = await kit.press(bot, overflow, "Next")
+        assert "Keep this spool." in text and "Wait for dye" in text and "no longer available" in text
+        assert not any(b.label and "Hand sewn" in b.label for b in later.children)
+        assert kit.button(later, "14. Edit Silk").disabled and kit.button(later, "15. Edit Retired").disabled
+        assert (await path(bot, later, "11. Edit Review")).place.step == "fringe"
+        tab = await path(bot, later, "16. Edit Sheet")
+        back = await path(bot, tab, "Back to card")
+        assert back.place.page == 1 and back.place.step == "review"
+        _, recovered = await kit.stale(bot, kit.button(back, "12. Edit Review").custom_id)
+        edge = await path(bot, recovered, "12. Edit Review", "Sew")
+        assert edge.place.detail == CARD and edge.place.fixing
+        edge = await path(bot, edge, "Review", "12. Edit Review")
+        form = await kit.press(bot, edge, "Complete edge")
+        text, fixed = await submit(bot, form, "done")
+        assert fixed.place.step == "review" and fixed.place.page == 1
+        assert text.count("**Review**") == 1 and not kit.button(fixed, "Complete").disabled
+        assert kit.button(fixed, "13. Edit Silk").disabled
+        assert (await path(bot, fixed, "Back")).place.step == "trim"
+        closed = await path(bot, fixed, "Complete")
+        assert closed.place.revision == fixed.place.revision+1
