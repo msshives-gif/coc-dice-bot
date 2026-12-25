@@ -497,7 +497,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertFalse(hasattr(view, "pulp_nav"))
         self.assertEqual(len([c for c in view.children if c.row == 4]), 5)
         for rng in view.browse_select.options:          # every letter range: within a menu, no Pulp entry
-            _, _, kw = self.click(lambda it, rng=rng: view.show(it, "occupation", way="browse", browse=rng.value))
+            _, _, kw = self.click(lambda it, rng=rng: view.show(it, "occupation", way="browse", browse=rng.value[2:]))
             check_view_limits(self, kw["view"])
             check_embed_limits(self, kw["embed"])
             self.assertFalse(any("[Pulp]" in o.label for o in kw["view"].sel.options))
@@ -788,12 +788,14 @@ class PulpDiscordTests(unittest.TestCase):
             return [(f"R{n:02}", some) for n in range(30)]
         with mock.patch.object(O, "letter_ranges", thirty):
             _, view = self.step(inv_id, "occupation", way="browse", browse="R00")
-            values = [o.value for o in view.browse_select.options]
-            self.assertEqual((values[:2], values[-1], len(values)), (["R00", "R01"], "page:1", 24))
+            labels = [o.label for o in view.browse_select.options]
+            self.assertEqual((labels[:2], labels[-1], len(labels)), (["Occupations R00", "Occupations R01"], "Page ▶", 24))
             pick = view.browse_select
-            _, _, kw = self.click(lambda it: (setattr(pick, "_values", ["page:1"]), pick.callback(it))[1])
-        self.assertEqual([o.value for o in kw["view"].browse_select.options],
-                         [f"R{n:02}" for n in range(23, 30)] + ["page:0"])
+            turn = [o.value for o in pick.options if o.label == "Page ▶"]
+            _, _, kw = self.click(lambda it: (setattr(pick, "_values", turn), pick.callback(it))[1])
+        options = kw["view"].browse_select.options      # the next page of ranges, browsing its first range
+        self.assertEqual([o.label for o in options], [f"Occupations R{n:02}" for n in range(23, 30)] + ["◀ Page"])
+        self.assertEqual([o.label for o in options if o.default], ["Occupations R23"])
 
     # --- talents --------------------------------------------------------------------------------
     def test_talent_screen_tables_required_talent_and_random_roll(self):

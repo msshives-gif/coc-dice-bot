@@ -48,6 +48,8 @@ SCREENS = {
     "occupation": BROWSE,
     "search": BROWSE,
     "list": BROWSE,         # the menu of a search's results itself
+    "range": BROWSE,        # the letter-range menu
+    "page": BROWSE,         # the ▶ of a long search's results
     "card": ("occupation", "1", "Take Accountant", "Accountant", "300 (EDU×4)", "Credit Rating 30–70"),
     "typed card": ("occupation", "Accountant", "Take Accountant", "Accountant", "300 (EDU×4)", "Credit Rating 30–70"),
     "choices": ("choices", "", "Choose: any 2 other skills", "Skill choices", "Accountant", "0/2 choices made"),
@@ -274,7 +276,7 @@ async def prepare(g, kind):
     if kind == "typed card":
         return g.mark(await g.cmd("character occupation", "Accountant", D.HERO), "take_button")
     if kind in ("age", "split", "bio undo", "bio keep", "undo confirm", "age apply", "occupation", "search", "list",
-                "card"):
+                "card", "range", "page"):
         age_page = await g.press(page, "creation_button")
         if kind == "age":
             return g.mark(await g.press(age_page, "age_buttons.ag_btn_age"), "form")
@@ -293,11 +295,15 @@ async def prepare(g, kind):
         jobs = await g.press(aged, "age_buttons.ag_btn_next")
         if kind == "occupation":
             return g.mark(jobs, "search_button")
+        if kind == "range":
+            return g.mark(jobs, "browse_select")
         search = await g.press(jobs, "search_button")
         if kind == "search":
             return g.mark(search, "form")
         if kind == "list":
             return g.mark(await g.submit(search, query_input="a"), "sel")
+        if kind == "page":
+            return g.mark(await g.submit(search, query_input="a"), "~\u25b6")
         return g.mark(await g.submit(search, query_input="Accountant"), "take_button")
     if kind == "second family":
         choices = await D.occupation(g, page, "Doctor")
@@ -741,7 +747,7 @@ async def check(g, kind, recovery):
                         assert ("Unsaved changes were lost" in body) == loss
                         assert "This press saved nothing" in body
                         assert "Credit Rating 35" not in text and "Accounting 20" not in text
-                    if kind == "list":      # the old result menu applies no pick, and says so
+                    if kind in ("list", "range", "page"):      # an old list control applies nothing, and says so
                         assert "This screen expired. This press saved nothing." in body, body
                     if kind == "swap":
                         assert "Check the arrangement" in body and not page.get(button)[2].disabled
@@ -751,7 +757,7 @@ async def check(g, kind, recovery):
                         await g.press(page, button)
                         visible(g.line)
                         assert not g.line["dice"] and draft(g)["occupation_id"] == 1
-                    if kind in ("search", "list"):
+                    if kind in ("search", "list", "range", "page"):
                         fresh = await g.form(page, button, query_input="Accountant")
                         await g.press(fresh, action(fresh, "Take Accountant"))
                         assert draft(g)["occupation_id"] == 1

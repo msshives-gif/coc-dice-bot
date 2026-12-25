@@ -1,6 +1,7 @@
 """The occupation list and the Pulp talent tables on the shared list pieces (engine/discord/picker.py::listing,
 engine/discord/tick_menu.py::menu). Mocked interactions against a real temporary database, with the helpers of
 tests.test_pulp_discord_creation."""
+import re
 import unittest
 import unittest.mock
 
@@ -32,7 +33,7 @@ class OccupationListTests(unittest.TestCase):
         return self.click(menu.callback)[2]
 
     def test_outside_space_a_redraw_keeps_every_row_and_trims_the_lines_around_them(self):
-        """A list drawn into one message (no pick_layout.space): a page turn reuses the first draw's row budget while
+        """A list drawn into one message (no space given): a page turn reuses the first draw's row budget while
         the closing text grows; every row of the page stays listed, as before the occupation list's fallback."""
         from engine.discord import picker, sheets
         from engine.table import contracts
@@ -63,7 +64,7 @@ class OccupationListTests(unittest.TestCase):
         for iid, suggested in ((self.seven(), ()), (self.pulp_hero(archetype="beefcake", core="STR"), ("suggested",))):
             for lang in ("en", "zh", "both"):
                 _, view = self.step(iid, "occupation", lang)
-                states = [dict(way="browse", browse=o.value) for o in view.browse_select.options]
+                states = [dict(way="browse", browse=o.value[2:]) for o in view.browse_select.options]
                 states += [dict(way="search", query="a", page=p) for p in range(6)]
                 states += [dict(way=way) for way in suggested]
                 for state in states:
@@ -76,7 +77,7 @@ class OccupationListTests(unittest.TestCase):
                         self.assertIn(f"**{shown.sel.placeholder}**", embed.description)
                         for o in shown.sel.options:
                             self.assertIn(f"{o.label} · {o.description}", embed.description)
-                        self.assertEqual({"◀", "▶"} <= captions, shown.pages > 1)
+                        self.assertEqual({"◀", "▶"} <= captions, bool(re.search(r"\d+/\d+", shown.sel.placeholder)))
         _, view = self.step(self.seven(name="Bea"), "occupation", way="search", query="a")
         self.assertIn("(page 1/", view.sel.placeholder)
         forward = next(i for i in view.children if getattr(i, "label", None) == "▶")
@@ -118,6 +119,48 @@ class OccupationListTests(unittest.TestCase):
         again = self.click(card.take)[2]
         self.assertEqual(self.inv(iid).occupation_id, before.occupation_id)
         self.assertIn("20", again["view"].take_button.label)
+
+    def test_custom_occupations_past_25_ranges_page_the_ranges_and_reach_every_occupation_once(self):
+        """Real data past one menu of letter ranges: 21 two-letter groups of 13 custom occupations cannot merge, so
+        7th edition has more than 25 ranges; Page ▶ opens the next page's first range and every id shows once."""
+        from cocbot.occupations import catalogue
+        from engine.storage.one_tx import one_tx
+        iid = self.seven(name="Rae")
+        formula = catalogue.parse_formula_choice("EDU*4")
+        with self.svc() as conn, one_tx(conn):
+            for second in "abcdefghijklmnopqrstu":
+                for n in range(13):
+                    catalogue.create_homebrew(conn, ALICE, f"Q{second} crew {n:02}", 10, 90, formula, commit=False)
+            everyone = sorted(str(o.id) for o in catalogue.search(conn, ALICE, "", 1000, ruleset="coc7e"))
+        def choose(view, option):        # the option selected in the range menu, through its callback
+            menu = view.browse_select
+            return self.click(lambda it: (setattr(menu, "_values", [option.value]), menu.callback(it))[1])[2]["view"]
+
+        def entries(view):
+            return [o.value[2:] for o in view.sel.options]
+        _, view = self.step(iid, "occupation")
+        first = view.browse_select.options
+        self.assertEqual((len(first), first[-1].label), (24, "Page ▶"))
+        shown, ranges = [], 0
+        for option in first[:-1]:
+            chosen = choose(view, option)
+            self.assertEqual([o.label for o in chosen.browse_select.options if o.default], [option.label])
+            shown += entries(chosen)
+            ranges += 1
+        later = choose(view, first[-1])         # Page ▶: the next page, its first range chosen and counted once
+        second = later.browse_select.options
+        self.assertEqual(([o.label for o in second if o.default], second[-1].label), ([second[0].label], "◀ Page"))
+        shown += entries(later)
+        ranges += 1
+        for option in second[1:-1]:
+            chosen = choose(later, option)
+            self.assertEqual([o.label for o in chosen.browse_select.options if o.default], [option.label])
+            shown += entries(chosen)
+            ranges += 1
+        back = choose(later, second[-1]).browse_select.options     # ◀ Page: the first page, its first range
+        self.assertEqual(([o.label for o in back if o.default], back[-1].label), ([first[0].label], "Page ▶"))
+        self.assertGreater(ranges, 25)
+        self.assertEqual(sorted(shown), everyone)
 
     def test_long_custom_names_keep_the_heading_closing_line_and_the_held_lines(self):
         from cocbot.occupations import catalogue

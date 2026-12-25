@@ -57,6 +57,36 @@ def test_engine_wording():
             assert text is None or _params(text) == _params(default), code
 
 
+def test_a_two_language_note_is_fitted_as_shown_in_a_text_space():
+    """In the combined display a note renders longer than its English. With a space at exactly the English length
+    only the note gives way: the row and the menu stay whole and the text is within the space, ticked or not."""
+    import asyncio
+
+    from engine.discord import announcer, picker
+    from engine.table.contracts import Entry, Picks
+    from engine.table.ticks import Many
+    from engine.text.i18n import Msg, render
+
+    async def nothing(it, there=None):
+        pass
+
+    async def draw(picks, space, extra):
+        view, drawn = announcer.View(timeout=900), {}
+        lines, _ = picker.listing(view, picks, picker.Spot(), "both", title="List", move=nothing, search=None,
+                                  choose_line=False, space=space, drawn=drawn, **extra)
+        return "\n".join(filter(None, lines)), drawn
+
+    english, both = render("browse_search", "en"), render("browse_search", "both")
+    assert len(both) > len(english)
+    for many, extra in ((None, {}), (Many(2, 0, ()), dict(ticked=(), tick=nothing))):
+        row = (Entry("k0", "X"),)
+        bare = len(asyncio.run(draw(Picks(row, many=many), None, extra))[0])
+        space = bare + 1 + len(english)
+        text, drawn = asyncio.run(draw(Picks(row, note=Msg("browse_search"), many=many), space, extra))
+        assert len(text) <= space and "X" in text.split("\n") and "…" not in text.split("\n") and both not in text, text
+        assert [o.label for o in drawn["entry"].options] == ["X"]
+
+
 # A third language: the game writes only its own column; None is the engine's wording.
 FRENCH = {key: (None, None, "x") for key in neutral.ENGLISH}
 

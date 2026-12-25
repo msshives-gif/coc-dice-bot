@@ -545,7 +545,11 @@ own revision, its writer (told the revision the card was drawn at), the screens 
 the label of its way back, and the picker reads the card and that revision again under the write before the host's
 Take. A list may name characters that also separate words when searching (`Picks.split`) and entries it does not
 offer now, with the reason a search that would have found only those shows (`Picks.hidden`, `hidden_note`). A page
-of the list holds what one message has room for once every other line is drawn. A private attack option
+of the list holds what one message has room for once every other line is drawn, or the `space` a host gives
+(`engine/discord/pick_layout.py::rows`). A screen of the game's own can draw the list with `listing` on its own view
+and a `Layout` (`engine/discord/pick_layout.py::Layout`): the rows of the controls, their captions, the page said in
+the title, and entries the host chose itself with its own search (the first game's occupation step,
+`apps/discord_bot/creation/occupation_views.py`). A private attack option
 (`engine/discord/attacks.py::OptionView`) draws its list with `listing`. The engine stores the current
 stage and reads the character's options through `check_options`. The game supplies labels, validation
 and the continuation. A defender can answer a named invitation directly, or a game can offer a

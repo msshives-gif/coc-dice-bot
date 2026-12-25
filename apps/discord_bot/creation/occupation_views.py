@@ -14,9 +14,8 @@ from engine.discord.screen_tags import tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from engine.discord import announcer, pick_layout, picker, replies, sheets
+from engine.discord import announcer, pick_controls, picker, replies
 from engine.table import contracts
-from engine.table.contracts import Viewing
 from engine.text import limits
 import discord
 
@@ -39,6 +38,8 @@ from cocbot.characters.sheet_values import money_for, skill_values
 
 MENU = limits.OPTIONS
 WHOLE_PAGE = MENU * (2 * limits.OPTION_TEXT + 4)      # more than any page's rows: a label and a line each
+# Where the shared listing draws this screen's list, letter ranges, Search and arrows: the rows they have always had.
+ROWS = {"entry": 0, "category": 1, "search": 2, "previous": 3, "next": 3}
 WORDS = {"en": ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"),
          "zh": ("零", "一", "两", "三", "四", "五", "六", "七", "八", "九", "十")}
 
@@ -381,10 +382,6 @@ def occupation_step(r: StepContext, way: Optional[str] = None, query: str = "", 
         status.append(r.t("ou_status_browse", range=browse, n=len(shown)))
     else:
         way = None
-    windows = limits.pages(shown, MENU)
-    pages = len(windows)
-    page = min(max(0, page), pages - 1)
-    on_page = list(windows[page])
     top = [x for x in ([intro] if way in (None, "suggested") else []) + status if x]
     lines = [x for x in lines if x]
     if held:
@@ -392,12 +389,13 @@ def occupation_step(r: StepContext, way: Optional[str] = None, query: str = "", 
             e.add_field(name=name[:256], value=value, inline=False)
     # The list's room: the description, within Discord's 6000 for the whole embed (5900 kept for safety), less this
     # screen's own lines. The shared list keeps its heading and closing line and marks rows it leaves to the menu.
-    room = min(limits.DESCRIPTION, EMBED_ROOM - len(e)) - len("\n".join(top + lines)) - 2
-    view = OccupationStepView(r.ctx, r.inv.id, way=way, query=query, browse=browse, page=page, pages=pages,
-                              shown=on_page, ranges=[rg[0] for rg in ranges],
-                              arch_name=arch_name if sugg else None, held=held, room=room)
+    cap = min(limits.DESCRIPTION, EMBED_ROOM - len(e))
+    room = max(0, cap - len("\n".join(top + lines)) - 2)
+    view = OccupationStepView(r.ctx, r.inv.id, way=way, query=query, browse=browse, page=page, shown=shown,
+                              ranges=[rg[0] for rg in ranges], arch_name=arch_name if sugg else None, held=held,
+                              room=room)
     # The shared list says the result in the message too: a closed menu alone read as "nothing happened".
-    e.description = limits.fit("\n".join(top + view.listed + lines), limits.DESCRIPTION)
+    e.description = limits.fit("\n".join(top + view.listed + lines), cap)
     return e, view
 
 
@@ -410,48 +408,42 @@ def _option_desc(o: Occupation, lang: str) -> str:
 
 
 class OccupationStepView(StepView):
-    """The ways in: a list (suggested, search results, a letter range), the letter ranges, Search, Custom, Keep it."""
+    """The ways in: a list (suggested, search results, a letter range), the letter ranges, Search, Custom, Keep it.
+    The list, the letter ranges, Search and the arrows are the shared listing's, drawn where this screen has them
+    (ROWS); the step chooses the entries itself, from the catalogue's own search, a range or the suggestions."""
 
     def __init__(self, ctx: Ctx, investigator_id: int, way: Optional[str], query: str, browse: Optional[str],
-                 page: int, pages: int, shown: Sequence[Occupation], ranges: Sequence[str],
-                 arch_name: Optional[str], held: Optional[Occupation], room: int = limits.DESCRIPTION):
+                 page: int, shown: Sequence[Occupation], ranges: Sequence[str], arch_name: Optional[str],
+                 held: Optional[Occupation], room: int = limits.DESCRIPTION):
         super().__init__(ctx, investigator_id, "occupation")
-        self.way, self.query, self.browse, self.page, self.pages = way, query, browse, page, pages
+        self.way, self.query, self.browse = way, query, browse
         lang = ctx.lang
-        self.listed: List[str] = []
-        if shown:
-            ph = {"suggested": ("ou_ph_suggested", {"arch": arch_name}), "search": ("ou_ph_search", {"query": query}),
-                  "browse": ("ou_ph_browse", {"range": browse})}[way or "browse"]
-            more = label("ou_ph_page", lang, 40, page=page + 1, pages=pages) if pages > 1 else ""
-            self.listed, self.sel = self._list(shown, (label(ph[0], lang, 150 - len(more) - 1, **ph[1]) + " " + more).strip(),
-                                               room)
-        if ranges:
-            # More ranges than one menu holds: the menu shows the page of the range being browsed, and options
-            # added after its ranges turn to the pages before and after (by browsing that page's first range).
-            windows = [tuple(ranges)] if len(ranges) <= MENU else limits.pages(ranges, MENU - 2)
-            at = limits.page_of(windows, browse)
-            self.range_pages = windows
-            turns = [(f"page:{to}", label(code, lang, limits.OPTION_TEXT)) for code, to in
-                     (("btn_prev_page", at - 1), ("btn_next_page", at + 1)) if 0 <= to < len(windows) > 1]
-            bsel = discord.ui.Select(placeholder=label("ou_ph_letters", lang, 150), row=1,
-                                     options=[discord.SelectOption(label=label("ou_range_option", lang, 100, range=rg),
-                                                                   value=rg, default=way == "browse" and rg == browse)
-                                              for rg in windows[at]]
-                                     + [discord.SelectOption(label=text, value=value) for value, text in turns])
-            bsel.callback = self._on_range  # type: ignore[assignment]
-            self.browse_select = bsel
-            self.add_item(bsel)
         if arch_name and way != "suggested":
             b = discord.ui.Button(label=label("ou_btn_suggested", lang, 80, arch=arch_name), emoji="⭐", row=2,
                                   style=discord.ButtonStyle.primary)
             b.callback = self._suggested  # type: ignore[assignment]
             self.suggested_button = b
             self.add_item(b)
-        search = discord.ui.Button(label=label("btn_search", lang, 80), emoji="🔎", row=2,
-                                   style=discord.ButtonStyle.secondary)
-        search.callback = self._search  # type: ignore[assignment]
-        self.search_button = search
-        self.add_item(search)
+        ph = {"suggested": ("ou_ph_suggested", {"arch": arch_name}), "search": ("ou_ph_search", {"query": query}),
+              "browse": ("ou_ph_browse", {"range": browse})}[way or "browse"]
+
+        def titled(at: int, count: int) -> str:     # the page said in the menu's caption, as it always was
+            more = label("ou_ph_page", lang, 40, page=at, pages=count) if count > 1 else ""
+            return (label(ph[0], lang, 150 - len(more) - 1, **ph[1]) + " " + more).strip()
+        picks = contracts.Picks(tuple(contracts.Entry(str(o.id), occupation_label(o, lang)[:100], _option_desc(o, lang))
+                                      for o in shown),
+                                tuple((rg, label("ou_range_option", lang, 100, range=rg)) for rg in ranges))
+        turns = tuple(label(code, lang, limits.OPTION_TEXT) for code in ("btn_prev_page", "btn_next_page"))
+        layout = picker.Layout(ROWS, label("ou_ph_letters", lang, 150), False, turns, ("◀", "▶"), titled,
+                               (label("btn_search", lang, 80), "🔎"), filtered=True, clear=False)
+        drawn: dict = {}
+        spot = picker.Spot(category=browse if way == "browse" else "", page=max(0, page), room=WHOLE_PAGE)
+        listed, self.spot = picker.listing(
+            self, picks, spot, lang, title=titled(1, 1), move=self._moved, search=self._search,
+            pick=lambda interaction, key: self.look(interaction, int(key)), layout=layout, space=room, drawn=drawn)
+        self.page = self.spot.page
+        self.listed: List[str] = [line for line in listed if line] if shown else []
+        self.sel, self.browse_select, self.search_button = drawn.get("entry"), drawn.get("category"), drawn["search"]
         custom = discord.ui.Button(label=label("btn_custom", lang, 80), emoji="✏️", row=2,
                                    style=discord.ButtonStyle.secondary)
         custom.callback = self._custom  # type: ignore[assignment]
@@ -463,50 +455,21 @@ class OccupationStepView(StepView):
             keep.callback = self._keep  # type: ignore[assignment]
             self.keep_button = keep
             self.add_item(keep)
-        if pages > 1:
-            for text, delta in (("◀", -1), ("▶", 1)):
-                b = discord.ui.Button(label=text, row=3, style=discord.ButtonStyle.secondary,
-                                      disabled=not (0 <= page + delta < pages))
-                b.callback = self._page(delta)  # type: ignore[assignment]
-                self.add_item(b)
-
-    def _list(self, shown: Sequence[Occupation], title: str, room: int) -> Tuple[List[str], discord.ui.Select]:
-        """This page of the list on the shared picker's listing: its menu (captioned ``title``) and its lines, laid
-        out in ``room`` characters of the embed. The step pages the list itself, 25 to a page, so no page is cut
-        again (WHOLE_PAGE). Ranges, Search and the arrows stay this screen's own controls."""
-        lang = self.ctx.lang
-        picks = contracts.Picks(tuple(contracts.Entry(str(o.id), occupation_label(o, lang)[:100], _option_desc(o, lang))
-                                      for o in shown))
-        drawn = sheets.Controls(Viewing(str(self.ctx.owner_id), self.investigator_id, lang, channel=self.ctx.channel_id))
-
-        async def stay(interaction: discord.Interaction, there=None) -> None:     # no category, search or page
-            await self.show(interaction, "occupation", **self._state())
-        with pick_layout.space(room):
-            listed, _ = picker.listing(drawn, picks, picker.Spot(room=WHOLE_PAGE), lang, title=title, move=stay,
-                                       search=None, pick=lambda interaction, key: self.look(interaction, int(key)))
-        menu, = drawn.children          # one page, no category, search or arrows: the menu alone
-        drawn.remove_item(menu)
-        menu.row = 0
-        self.add_item(menu)
-        return [line for line in listed if line], menu
+        pick_controls.in_rows(self)     # Suggested before Search and Custom after it, as Discord shows them
 
     def _state(self, **kw) -> dict:
         return {"way": self.way, "query": self.query, "browse": self.browse, "page": self.page, **kw}
-
-    def _page(self, delta: int):
-        async def cb(interaction: discord.Interaction) -> None:
-            await self.show(interaction, "occupation", **self._state(page=self.page + delta))
-        return cb
 
     async def look(self, interaction: discord.Interaction, occupation_id: int) -> None:
         """An occupation's card; nothing is written."""
         await self.show(interaction, "occupation", **self._state(card=occupation_id))
 
-    async def _on_range(self, interaction: discord.Interaction) -> None:
-        chosen = self.browse_select.values[0]
-        if chosen.startswith("page:"):              # another page of ranges: browse its first range
-            chosen = self.range_pages[int(chosen[5:])][0]
-        await self.show(interaction, "occupation", way="browse", browse=chosen, page=0)
+    async def _moved(self, interaction: discord.Interaction, there: picker.Spot) -> None:
+        """A letter range chosen (a turn of the ranges' menu chooses its page's first), or a page of the list."""
+        if there.category != self.spot.category:
+            await self.show(interaction, "occupation", way="browse", browse=there.category, page=0)
+            return
+        await self.show(interaction, "occupation", **self._state(page=there.page))
 
     async def _suggested(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "occupation", way="suggested")
@@ -538,7 +501,7 @@ class OccupationStepView(StepView):
         name = _names(occ) if occ else inv.occupation
         await self.show(interaction, step, content=self.t("ou_kept", name=name))
 
-    async def _search(self, interaction: discord.Interaction) -> None:
+    async def _search(self, interaction: discord.Interaction, there: Optional[picker.Spot] = None) -> None:
         await interaction.response.send_modal(OccupationSearchModal(self))
 
     async def _custom(self, interaction: discord.Interaction) -> None:

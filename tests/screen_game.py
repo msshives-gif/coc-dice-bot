@@ -97,6 +97,7 @@ from engine.text import neutral
 from engine.text.i18n import Msg, render
 from engine.errors import CharacterError
 from engine.text.preferences import language_from_locale
+import arranged_screens
 import roll_screen_game
 import step_screens
 import tick_screens
@@ -1263,6 +1264,7 @@ async def check():
     await decision_orders(bot, log)
     await guided(bot)
     await tick_screens.check(bot)
+    await arranged_screens.check(bot)
     await bot.close()
 
 

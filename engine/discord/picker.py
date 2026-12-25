@@ -32,8 +32,8 @@ from engine.storage.one_tx import one_tx
 from engine.table import contracts, ticks
 from engine.table.records import Viewer
 from engine.text.i18n import localize, render
-from engine.discord.pick_controls import arrows, embedded, menu, page_menu, window
-from engine.discord.pick_layout import _listed, _marked
+from engine.discord.pick_controls import arrows, categories, embedded, menu, page_menu, window
+from engine.discord.pick_layout import Layout, _listed, _marked
 
 PAGE = limits.OPTIONS  # a page of the list is one select
 KEY_LIMIT = 90  # an entry or category key travels in a select value (limits.OPTION_TEXT) with its prefix
@@ -327,13 +327,15 @@ def _draw(it, character, spot=None, *, restore=None, above=(), draft=None, chang
 
 def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=(), above=(), after=(),
             choose_line=True, page_size=PAGE, buttons=None, address=None, raw_pick=None, disabled=False,
-            ticked=(), tick=None, transition=False):
-    """Draw one page of a list on `view` (a sheets.Controls): the entries' select, the categories, Search, Clear
-    search, and Previous and Next when it has pages. Returns the screen's lines and the spot as drawn.
+            ticked=(), tick=None, transition=False, layout=None, space=None, drawn=None):
+    """Draw one page of a list on `view`: the entries' select, the categories, Search, Clear search, and Previous
+    and Next when it has pages. Returns the screen's lines and the spot as drawn.
 
     `above` is drawn above the heading, `notes` below the list's own note and `after` below the list. The entries
     of a page take what one message has room for once those, the heading, the note, the counts and the page number
-    are drawn.
+    are drawn; `space` gives another room, in characters (pick_layout.rows). A `layout` (pick_layout.Layout)
+    places and captions the controls for a screen of the host's own; `drawn`, a dict, is emptied and then
+    gets each control by name.
     The callbacks are the screen's own, each awaited with the interaction: `move(spot)` for every change of
     category, page or search, `search(spot)` to ask for words (`ask_words`), and `pick(key)` for an entry chosen,
     or None to open its card through `move`. Omit Search by passing None. A short list can instead use a
@@ -343,6 +345,9 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
     itself again, and saves them with a button of its own. A caller drawing its own screen must carry the
     origin revision and claim its edition across all moves and submissions. Use transition=True to get the
     shown and selected keys for rechecking against current bounds (tick_menu.read)."""
+    layout = layout or Layout()
+    if drawn is not None:
+        drawn.clear()       # this draw's controls only, never a previous draw's
     many = picks.many if tick is not None else None
     if tick is None and picks.many is not None:
         raise TypeError("Picks.many needs a tick callback")
@@ -352,10 +357,11 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
         _checked(picks)
         if not 1 <= page_size <= PAGE or buttons:
             raise ValueError("Multi-pick listing needs a menu and page_size 1 to 25")
-    lines, spot, shown, count = pick_layout.rows(picks, spot, lang, title, notes, above, after,
-                                                 choose_line, page_size, buttons, ticked, many)
+    lines, spot, shown, count, title = pick_layout.rows(picks, spot, lang, title, notes, above, after, choose_line,
+                                                        page_size, buttons, ticked, many, layout, space)
     if buttons:
         return lines, spot
+    row, add = layout.rows.get, partial(sheets.Controls.add, view)
 
     async def chosen(interaction, value):
         if raw_pick is not None:
@@ -367,31 +373,32 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
     def tag(key, item):
         if address:
             item.custom_id = address(key)
+        if drawn is not None:
+            drawn[key] = item
 
     if shown:
         options = [(e.key if many else f"e:{e.key}", _marked(e), " · ".join(p for p in (e.disabled, e.line) if p))
                    for e in shown]
         tag("entry", menu(view, options, title, tick if many else chosen, many=many, ticked=ticked,
-                          disabled=disabled, transition=transition))
+                          disabled=disabled, transition=transition, row=row("entry")))
     if picks.categories:
-        # One select holds 25 options: with a full set of categories, "every category" becomes a button.
-        every = [("c:", render("browse_all", lang), "")] if len(picks.categories) < PAGE else []
-        view.choose_keys(every + [(f"c:{key}", label, "") for key, label in picks.categories], f"c:{spot.category}",
-                         render("browse_all", lang), lambda interaction, value: move(interaction, spot._replace(
-                             category=value[2:], page=0, entry="", room=0)))
-        if not every and spot.category:
-            view.add(render("browse_all", lang), partial(move, there=spot._replace(category="", page=0, entry="", room=0)))
+        menus = categories(view, picks.categories, spot, lang, move, layout)
+        if drawn is not None:
+            drawn["category"], drawn["every"] = menus
     if search:
-        tag("search", view.add(render("browse_search", lang), partial(search, there=spot)))
-    if spot.words:
-        tag("clear", view.add(render("browse_clear", lang), partial(move, there=spot._replace(words="", page=0, room=0))))
-    labels = (render("sheets_previous", lang), render("sheets_next", lang))
-    for key, button in zip(("previous", "next"), arrows(view, spot, count, move, labels)):
+        caption, emoji = layout.search or (render("browse_search", lang), None)
+        tag("search", add(caption, partial(search, there=spot), row=row("search"), emoji=emoji))
+    if spot.words and layout.clear:
+        tag("clear", add(render("browse_clear", lang), partial(move, there=spot._replace(words="", page=0, room=0)),
+                         row=row("clear")))
+    labels = layout.arrows or (render("sheets_previous", lang), render("sheets_next", lang))
+    for key, button in zip(("previous", "next"), arrows(view, spot, count, move, labels, row=(row("previous"), row("next")))):
         tag(key, button)
     if many:
         async def cleared(interaction):
             await tick(interaction, tick_menu.Replacement(ticked, ()) if transition else ())
-        tag("clear_ticks", view.add(render("ticks_clear", lang), cleared, disabled=disabled or not ticked))
+        tag("clear_ticks", add(render("ticks_clear", lang), cleared, disabled=disabled or not ticked,
+                               row=row("clear_ticks")))
     return lines, spot
 
 

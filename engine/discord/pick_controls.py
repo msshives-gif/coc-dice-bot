@@ -3,6 +3,7 @@ from functools import partial
 
 from engine.discord import sheets, tick_menu
 from engine.text import limits
+from engine.text.i18n import render
 
 
 def window(items, page, *, size=limits.OPTIONS, selected=None, measure=None, limit=None):
@@ -49,14 +50,58 @@ def menu(view, options, title, chosen, *, row=None, selected="", many=None, tick
 
 
 def arrows(view, spot, count, move, labels, *, row=None):
+    """Previous and Next, greyed at either end. `row` is one row for both, or a (previous, next) pair."""
     buttons = []
     if count > 1:
-        for delta, text in zip((-1, 1), labels):
+        for delta, text, at in zip((-1, 1), labels, row if isinstance(row, tuple) else (row, row)):
             index = spot.page + delta
             target = spot._replace(page=min(max(index, 0), count - 1))
-            buttons.append(sheets.Controls.add(view, text, partial(move, there=target), row=row,
+            buttons.append(sheets.Controls.add(view, text, partial(move, there=target), row=at,
                                       disabled=index != target.page))
     return buttons
+
+
+def categories(view, pairs, spot, lang, move, layout):
+    """The category menu of `listing`: (key, label) pairs, "every category" first while it fits (a button once a
+    category is chosen when it does not). More than one menu holds: pages of 23 around the chosen category,
+    and two choices that open the first category of the page before or after. Returns (menu, every button)."""
+    size = limits.OPTIONS
+
+    def to(key):
+        return spot._replace(category=key, page=0, entry="", room=0)
+    windows = [tuple(pairs)] if len(pairs) <= size else limits.pages(pairs, size - 2)
+    at = next((n for n, window in enumerate(windows) if any(key == spot.category for key, _ in window)), 0)
+    every = layout.every and len(pairs) < size
+    options = [("c:", render("browse_all", lang), "")] if every else []
+    options += [(f"c:{key}", label, "") for key, label in windows[at]]
+    turns = {}
+    captions = layout.turns or (render("sheets_previous", lang), render("sheets_next", lang))
+    for key, page, caption in zip(("<", ">"), (at - 1, at + 1), captions):
+        if 0 <= page < len(windows) > 1:
+            turns[key] = to(windows[page][0][0])
+            options.append((key, caption, ""))
+
+    async def chosen(it, value):
+        return await move(it, turns[value] if value in turns else to(value[2:]))
+    select = sheets.Controls.choose_keys(view, options, f"c:{spot.category}", layout.category or render("browse_all", lang),
+                                         chosen, row=layout.rows.get("category"))
+    button = None
+    if layout.every and not every and spot.category:
+        button = sheets.Controls.add(view, render("browse_all", lang), partial(move, there=to("")),
+                                     row=layout.rows.get("every"))
+    return select, button
+
+
+def in_rows(view):
+    """Keep a view's controls in the order Discord shows them, row by row (each control's position is that
+    order for anything that reads the view), so a host's own buttons can sit among those `listing` placed.
+    Every control must have its row: one Discord places by itself could land elsewhere once re-added."""
+    if any(item.row is None for item in view.children):
+        raise ValueError("in_rows needs a row for every control")
+    items = sorted(view.children, key=lambda item: item.row)
+    view.clear_items()
+    for item in items:
+        view.add_item(item)
 
 
 def embedded(view, spot, options, title, pick, *, row, move, pages, labels, turns_row,
