@@ -165,6 +165,12 @@ class Handles:
                     raise ValueError("confirmation for a different card")
                 terms["listing"]["entry"] = terms["character"]
             return obj
+        if kind == "creation.arrange":
+            # Only the campaign is a database reference. Channel and guild are Discord IDs.
+            link = obj["link"]
+            if not isinstance(link, list) or len(link) != 3 or type(link[0]) is not int:
+                raise ValueError("invalid arrangement link")
+            link[0] = self.get("campaign", link[0])
         if "roster" in obj:
             obj["roster"] = [[x[0], self.get("history", x[1])] if x[0] in ("request", "membership")
                              else [self.get("hero", x[0]), *x[1:]] for x in obj["roster"]]

@@ -205,6 +205,15 @@ def project_reference(row, counts):
         location = row.get("scenario", row.get("seed")), row.get("step", 0)
         if group in RETIRED_GROUPS:
             raise ValueError(f"{location} retired row {path}")
+        if group == "decision" and fact and fact.get("kind") == "creation.arrange":
+            # Old tapes kept the raw campaign in this tuple. The unshifted fixture
+            # allocated campaigns in handle order. Require the decision to agree.
+            link = fact["snapshot"]["link"]
+            if type(link[0]) is int:
+                campaign = f"c{link[0]}"
+                if campaign != fact["campaign"]:
+                    raise ValueError(f"{location} arrangement link names a different campaign")
+                link[0] = campaign
         if group not in RETIRED_FIELDS or fact is None or path.endswith("/computed"):
             continue
         for key in RETIRED_FIELDS[group].intersection(fact):

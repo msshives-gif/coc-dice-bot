@@ -58,6 +58,28 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(ids.text("#14038 · CON 11/55"), "#⟨r1⟩ · CON 11/55")
         self.assertEqual(ids.text("investigator:8042"), "investigator:⟨h2⟩")
 
+    def test_arrangement_link_follows_the_campaign_but_keeps_the_discord_address(self):
+        ids = handles_coc.Handles()
+        ids.get("campaign", 3038)
+        ids.get("campaign", 3039)
+
+        def snapshot(campaign, channel="3039", guild="3038"):
+            return ids.snapshot({"link": [campaign, channel, guild]}, {"kind": "creation.arrange"})
+
+        expected = {"link": ["c2", "3039", "3038"]}
+        self.assertEqual(snapshot(3039), expected)
+        self.assertNotEqual(snapshot(3038), expected)
+        self.assertNotEqual(snapshot(3039, channel="3038"), expected)
+        self.assertNotEqual(snapshot(3039, guild="3039"), expected)
+
+        # Earlier tapes stored the unshifted fixture number here, even though the decision had a handle.
+        fact = dict(kind="creation.arrange", campaign="c2", snapshot={"link": [2, "3039", "3038"]})
+        facts_coc.project_reference({"facts": {'decision/["q1"]': fact}}, {})
+        self.assertEqual(fact["snapshot"], expected)
+        fact["snapshot"]["link"][0] = 1
+        with self.assertRaisesRegex(ValueError, "different campaign"):
+            facts_coc.project_reference({"facts": {'decision/["q1"]': fact}}, {})
+
     def test_adjustment_maximum_must_match_an_endpoint(self):
         path = "hero/h1/computed"
         for label, old, new in (("HP", 24, 12), ("SAN", 94, 99)):
