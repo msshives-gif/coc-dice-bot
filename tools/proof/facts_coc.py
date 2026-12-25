@@ -200,9 +200,28 @@ RETIRED_FIELDS = {ARCHIVE[t][0]: {field_name(c) for c in cols} for t, cols in RE
 
 def project_reference(row, counts):
     """Seeds and replacements are whole facts. Unchanged rows inherit the previous check."""
-    for path, fact in row["facts"].items():
+    facts = row["facts"]
+    location = row.get("scenario", row.get("seed")), row.get("step", 0)
+    runs = {}
+    for path, fact in list(facts.items()):
         group = path.partition("/")[0]
-        location = row.get("scenario", row.get("seed")), row.get("step", 0)
+        if group in ("build", "buildPress"):
+            # Old unshifted fixtures allocated characters in hero handle order.
+            # A deletion still has a key. Only the build key names a character.
+            if group == "build":
+                number, = json.loads(path.partition("/")[2])
+                if fact is not None and fact["character"] != number:
+                    raise ValueError(f"{location} build key names a different character")
+                if type(number) is int:
+                    target = f'build/["h{number}"]'
+                    if target in facts:
+                        raise ValueError(f"{location} duplicate build {target}")
+                    facts[target] = facts.pop(path)
+            if fact is not None:
+                if type(fact["character"]) is int:
+                    fact["character"] = f"h{fact['character']}"
+                if runs.setdefault(fact["run"], fact["character"]) != fact["character"]:
+                    raise ValueError(f"{location} build claim names a different character")
         if group in RETIRED_GROUPS:
             raise ValueError(f"{location} retired row {path}")
         if group == "decision" and fact and fact.get("kind") == "creation.arrange":

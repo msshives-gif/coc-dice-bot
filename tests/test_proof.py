@@ -80,6 +80,30 @@ class ProofTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different campaign"):
             facts_coc.project_reference({"facts": {'decision/["q1"]': fact}}, {})
 
+    def test_build_and_claim_follow_the_hero_only(self):
+        ids = handles_coc.Handles()
+        ids.get("hero", 10002)
+        ids.get("hero", 10003)
+        for group in ("build", "buildPress"):
+            self.assertEqual(ids.field(group, "character_id", 10003, {}, {}), "h2")
+            self.assertEqual(ids.field(group, "character_id", 10002, {}, {}), "h1")
+        for column in ("run", "guild", "channel", "message", "presser"):
+            self.assertEqual(ids.field("build", column, "10003", {}, {}), "10003")
+        self.assertEqual(ids.field("buildPress", "request", "10003", {}, {}), "10003")
+        self.assertEqual(ids.field("build", "screen", 10003, {}, {}), 10003)
+
+        # Older tapes use the unshifted character number in both the key and the value.
+        facts = {"build/[2]": dict(character=2, run="2"), 'buildPress/["2"]': dict(character=2, run="2"),
+                 "build/[1]": None}
+        facts_coc.project_reference({"facts": facts}, {})
+        self.assertEqual(facts, {'build/["h2"]': dict(character="h2", run="2"),
+                                 'buildPress/["2"]': dict(character="h2", run="2"), 'build/["h1"]': None})
+        with self.assertRaisesRegex(ValueError, "different character"):
+            facts_coc.project_reference({"facts": {"build/[2]": dict(character=1, run="2")}}, {})
+        facts['buildPress/["2"]']["character"] = 1
+        with self.assertRaisesRegex(ValueError, "different character"):
+            facts_coc.project_reference({"facts": facts}, {})
+
     def test_adjustment_maximum_must_match_an_endpoint(self):
         path = "hero/h1/computed"
         for label, old, new in (("HP", 24, 12), ("SAN", 94, 99)):

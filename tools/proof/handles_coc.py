@@ -14,7 +14,8 @@ LINKS = dict(investigator_id="hero", pending_investigator_id="hero", applied_to=
              mark_id="carried", weapon_id="weapon", run_id="run", occupation_id="occupation",
              pulp_event_id="payment", skill_id="definition", report_id="report",
              magic_after="history", death_mark="carried")
-SPECIAL = {("payment", "event_id"): "payment", ("spend", "event_id"): "spend",
+SPECIAL = {("build", "character_id"): "hero", ("buildPress", "character_id"): "hero",
+           ("payment", "event_id"): "payment", ("spend", "event_id"): "spend",
            ("notice", "id"): "notice", ("influence", "row_id"): "influence",
            ("runRoll", "row_id"): "runRoll", ("soak", "use_id"): "soak",
            ("understanding", "use_id"): "understanding"}
