@@ -32,14 +32,13 @@ import discord
 
 from apps.discord_bot.creation import creation_display
 from apps.discord_bot.creation.creation_views import StepView, base_embed, creation
-from apps.discord_bot.creation.choices_views import choice_slots
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from cocbot import specializations as specs
 from engine.errors import CharacterError
 from engine.text.i18n import Msg, label, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import choice_count, named_slot, slot_picks, weapon_families
-from cocbot.occupations.choices import ChoicesChanged, load_picks, load_points
+from cocbot.occupations.choices import ChoicesChanged, choice_slots, load_picks, load_points
 from cocbot.occupations.service import CreationService
 from cocbot.ui.creation_text import choices_text, occupation_label, skill_total_labels, slot_text
 from cocbot.ui.skill_picker import OTHER_GROUP, group_label, group_of

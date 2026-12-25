@@ -15,7 +15,8 @@ from cocbot import specializations as specs
 from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label
 from cocbot.db.repo_skill_defs import skill_names
-from cocbot.occupations.rules import choice_count, is_choice, named_slot, pick_positions, slot_picks, weapon_families
+from cocbot.occupations.rules import choice_count, named_slot, pick_positions, slot_picks, weapon_families
+from cocbot.occupations import choices as occupation_choices
 from cocbot.occupations.choices import ChoicesChanged, load_picks
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.ui.creation_text import choices_text, occupation_label, slot_text
@@ -29,12 +30,6 @@ from cocbot.ui.skill_picker import PickerPage, build_search_index, picker_page
 # a partly filled group, or a change that returns points (shown first), waits for
 # **Save choices**. Switching group discards unsaved ticks.
 
-def choice_slots(occ) -> List[int]:
-    """Slots holding choices: every choose/any slot, and a fixed slot naming a family's own skill
-    (Other Language: the hero names the language)."""
-    return [i for i, s in enumerate(occ.slots) if is_choice(s)]
-
-
 def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
                   category: Optional[str] = None, query: str = "", page: int = 0,
                   pos: Optional[int] = None, naming: Optional[str] = None, named_specs: Pending = (),
@@ -45,7 +40,7 @@ def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[S
     was before that tick, which Back on a naming screen returns to (the whole tick is abandoned); ``follow``: the
     other groups of one form send whose ticked families are named next, each (group, other keys, families)."""
     occ = r.svc.occupation_of(r.inv)
-    slots = choice_slots(occ)
+    slots = occupation_choices.choice_slots(occ)
     picks = load_picks(r.svc.conn, r.inv.id)
     e = base_embed(r, "choices", "footer_choices")     # ticks are not saved as they are made (see above)
     if not slots:

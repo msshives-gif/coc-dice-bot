@@ -25,6 +25,17 @@ def text_choice_example(key: str, lang: str) -> str:
     return render(code, "zh" if lang == "zh" else "en")
 
 
+def choice_kind(key: str) -> Optional[str]:
+    """The kind of choice a talent asks for (data.CHOICE_KINDS), None when it asks for none."""
+    t = data.talent(str(key))
+    return t.choice.get("kind") if t is not None and t.choice else None
+
+
+def needs_choice(key: str) -> bool:
+    """A held talent (characters.models.HeldTalent) that asks for a choice not made yet."""
+    return choice_kind(key) is not None and not getattr(key, "note", None)
+
+
 TALENT_KINDS = ("pulp", "insane")
 
 

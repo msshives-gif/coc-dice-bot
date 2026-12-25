@@ -13,20 +13,17 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import discord
 
 from apps.discord_bot.creation.creation_display import each, joined, page_buttons
-from apps.discord_bot.creation.creation_views import StepView, needs_archetype, render_step
+from apps.discord_bot.creation.creation_views import StepView, render_step
 from apps.discord_bot.creation.pulp_options import (
     cleared_text, render_options, render_ruleset, rules_name, show_ruleset,
 )
-from apps.discord_bot.creation.pulp_steps import (
-    _talent_names, archetype_step, creation_talents, talents_number, talents_step,
-)
+from apps.discord_bot.creation.pulp_steps import _talent_names, archetype_step, talents_step
 from engine.storage import builds
 from engine.discord import replies
 from engine.text import limits
 from apps.discord_bot.posts.panels import Ctx, OwnedView, service
 from apps.discord_bot.posts.questions import Question
 
-from cocbot.campaigns.creation import talents_bound
 from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.characters.collection import check_current
 from engine.errors import CharacterError, InvalidState
@@ -34,35 +31,16 @@ from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.mechanics import generation
+from cocbot.occupations import creation_steps as steps
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
 from cocbot.pulp.service import PulpService
 from cocbot.pulp.talents import random_talents
 from cocbot.rulesets import PULP
 from engine.text.post_text import data_lang
 
-NAV_STEPS = ("archetype", "talents", "occupation", "choices", "allocation", "review")
-NAV_CODES = {"archetype": "pc_nav_archetype", "talents": "pc_nav_talents", "occupation": "nav_occupation",
-             "choices": "nav_choices", "allocation": "nav_allocation", "review": "nav_review"}
-
-
 def make_rng() -> random.Random:
     """Dice for "Roll randomly" and "Re-roll the core characteristic" (tests replace this)."""
     return random.Random()
-
-
-def pulp_next_step(svc, inv: Investigator) -> str:
-    """Where a Pulp hero resumes, in the book's order (docs/PULP.md 1.1): archetype, characteristics,
-    talents, then the occupation steps as for any investigator."""
-    if needs_archetype(inv):
-        return "archetype"
-    if inv.missing_characteristics:
-        return "characteristics"
-    arch = pulp_data.archetype(inv.archetype_key)
-    errors, _ = pulp_rules.talent_problems(creation_talents(svc.conn, inv.id), arch, talents_number(inv, svc.conn),
-                                           talents_bound(svc.conn, inv))
-    if errors:
-        return "talents"
-    return svc.next_step(inv)
 
 
 # --- step navigation for Pulp heroes -------------------------------------------------------------
@@ -78,8 +56,8 @@ def apply_pulp_nav(view: discord.ui.View, step: str) -> None:
     if step == "talents":
         return
     lang = view.ctx.lang
-    options = [discord.SelectOption(label=label(NAV_CODES[s], lang, 100), value=s, default=s == step)
-               for s in NAV_STEPS]
+    options = [discord.SelectOption(label=label(steps.TITLES[s], lang, 100), value=s, default=s == step)
+               for s in steps.PULP_ORDER]
     options.append(discord.SelectOption(label=label("nav_sheet", lang, 100), value="sheet", emoji="📄"))
     extra = view.extra_nav
     if extra is not None:
@@ -504,8 +482,8 @@ class RulesetView(Question, OwnedView):
         cancel.callback = self._cancel  # type: ignore[assignment]
         self.cancel_button = cancel
         self.add_item(cancel)
-        self.ask(ctx.db_path, "sheet.ruleset", "opener", user=ctx.owner_id, investigator=inv.id,
-                 channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev, target=target))
+        self.declare(ctx.db_path, "sheet.ruleset", "opener", user=ctx.owner_id, investigator=inv.id,
+                     channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev, target=target))
 
     async def _confirm(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor import refresh_panel
@@ -531,5 +509,4 @@ class RulesetView(Question, OwnedView):
 
 
 __all__ = ["ArchetypeStepView", "PULP_STEPS", "PulpOptionsView",
-           "RulesetView", "TalentsStepView", "apply_pulp_nav", "pulp_next_step",
-           "rolled_text", "NAV_STEPS"]
+           "RulesetView", "TalentsStepView", "apply_pulp_nav", "rolled_text"]

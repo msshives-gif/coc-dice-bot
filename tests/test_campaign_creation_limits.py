@@ -541,7 +541,7 @@ class DiscordTests(unittest.TestCase):
             kind, _, kw = self.click(self.talents_screen(i).save_table, table, [])
             self.assertEqual(kind, "edit_message")
             with self.conn() as conn:
-                from apps.discord_bot.creation.pulp_steps import creation_talents
+                from cocbot.pulp.hero_creation import creation_talents
                 self.assertEqual(creation_talents(conn, i), left)
             # over the campaign's number stops Finish, until the number is reached
             warned = "sw_o_talents_over" in codes(self.review_of(i).errors)

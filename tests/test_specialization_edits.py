@@ -112,7 +112,7 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
 
     # Review's "Confirm: finish and lose N points"
     def test_finish_confirmation_applies_only_the_number_it_showed(self):
-        from apps.discord_bot.creation.choices_views import choice_slots
+        from cocbot.occupations.choices import choice_slots
         from cocbot import specializations as specs
         from cocbot.characters.service import InvestigatorService
         from cocbot.occupations.rules import choice_count

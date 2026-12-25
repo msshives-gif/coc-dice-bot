@@ -362,7 +362,7 @@ class IntegrationTests(unittest.TestCase):
         """Setting 3 (docs/PULP.md 1.20): three talents save (the step no longer passes the archetype's 2);
         "Roll randomly" fills the open places and skips talents the hero holds (D4 then D10, 1.8)."""
         from apps.discord_bot.creation import pulp_creation_views as P
-        from apps.discord_bot.creation.pulp_steps import creation_talents
+        from cocbot.pulp.hero_creation import creation_talents
         from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.service import PulpService
         iid = self.hero(archetype="beefcake", select=False)

@@ -1,7 +1,7 @@
 """Build the Archetype and Talents screens and describe the draft's talent choices."""
 from __future__ import annotations
 
-from typing import List, Optional, Sequence, Tuple
+from typing import Optional, Sequence, Tuple
 
 import discord
 
@@ -12,17 +12,11 @@ from apps.discord_bot.creation.creation_views import StepContext, base_embed
 
 from cocbot.campaigns.creation import creation_rules, talents_bound, talents_in_force
 from cocbot.characters.models import Investigator
-from cocbot.db import repo_investigators as repo
 from engine.text.i18n import render
 from cocbot.mechanics import generation
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
+from cocbot.pulp import hero_creation
 from cocbot.ui.talent_text import talent_display
-
-
-def creation_talents(conn, investigator_id: int) -> List[str]:
-    """The hero's creation talents, in the order chosen."""
-    return [k for k, kind, source, _ in repo.load_talents(conn, investigator_id)
-            if kind == "pulp" and source == "creation"]
 
 
 def talents_number(inv: Investigator, conn=None) -> int:
@@ -127,7 +121,7 @@ def talents_step(r: StepContext) -> Tuple[discord.Embed, "TalentsStepView"]:
     inv = r.inv
     arch = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     n = talents_number(inv, r.svc.conn)
-    chosen = creation_talents(r.svc.conn, inv.id)
+    chosen = hero_creation.creation_talents(r.svc.conn, inv.id)
     # The campaign's talent count binds the draft.
     errors, warnings = pulp_rules.talent_problems(chosen, arch, n, talents_bound(r.svc.conn, inv))
     lines = [r.t("ha_tal_intro_0" if n == 0 else "pc_tal_intro", n=n), "",      # at 0, nothing to choose

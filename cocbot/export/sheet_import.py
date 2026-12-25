@@ -36,7 +36,7 @@ MAX_BYTES = 8 * 1024 * 1024      # the bot's own choice: a filled sheet is far s
 MAX_FIELDS = 1500                # the two sheets have about 350 text fields and 70 check boxes each
 RECORD_MAX = 19000               # the stored record, below migration 133's 20000 with room for Finish
 
-# where a note's fix is (apps/discord_bot/creation/review_views.py turns these into buttons)
+# where a note's fix is (cocbot/sheet/review.py::IMPORT_GO turns these into Review's buttons)
 GO_ALLOC, GO_CREDIT, GO_OCC, GO_ARCH, GO_TALENTS = "alloc", "credit", "occupation", "archetype", "talents"
 GO_WEAPONS, GO_BIO, GO_STORY, GO_PACKAGE, GO_CHECK = "weapons", "bio", "story", "package", "check"
 GO_CHARS = "chars"                  # the characteristics (Review opens the screen that enters them)

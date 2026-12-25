@@ -24,20 +24,15 @@ from engine.discord import replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView
 from engine.discord.screen_tags import tag
 from cocbot import specializations as specs
-from cocbot.characters import age as age_rules
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import check_current
-from engine.errors import CharacterError, InvalidState
+from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, localized_names, render
+from cocbot.occupations import creation_steps as steps
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.service import CreationService
-
-STEPS = ("occupation", "choices", "allocation", "review")
-STEP_NAV = {"occupation": "nav_occupation", "choices": "nav_choices", "allocation": "nav_allocation",
-            "review": "nav_review"}
-
 
 @contextmanager
 def creation(ctx: Ctx) -> Iterator[Tuple[InvestigatorService, CreationService]]:
@@ -94,46 +89,48 @@ def carries_unsaved(state: dict) -> bool:
 
 def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **state) -> Tuple[discord.Embed,
                                                                                               discord.ui.View]:
-    """Embed + view for a creation step (default: where the player left off). ``rev`` in the state: the revision
+    """Embed + view for a creation step (default: where the player left off): what it shows (draw_step) with its
+    question and its controls' addresses attached (attach), on the same read. ``rev`` in the state: the revision
     the screen's unsaved values came from (see UNSAVED); the screen sends it, not the stored one."""
+    with creation(ctx) as (inv_svc, svc):
+        embed, view = _draw(ctx, inv_svc, svc, investigator_id, step, state)
+        return embed, attach(view)
+
+
+def draw_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **state) -> Tuple[discord.Embed,
+                                                                                            discord.ui.View]:
+    """What a creation step shows, and nothing more: the question it waits on is declared, not asked, and its
+    controls carry no address yet. It writes nothing, so it can be drawn inside a read that is rolled back;
+    attach, once, makes it a screen a player can press."""
+    with creation(ctx) as (inv_svc, svc):
+        return _draw(ctx, inv_svc, svc, investigator_id, step, state)
+
+
+def _draw(ctx: Ctx, inv_svc: InvestigatorService, svc: CreationService, investigator_id: int, step: Optional[str],
+          state: dict) -> Tuple[discord.Embed, discord.ui.View]:
     from apps.discord_bot.creation.allocation_views import allocation_step
     origin = state.pop("rev", None)
-    with creation(ctx) as (inv_svc, svc):
-        inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
-        if inv.status != STATUS_DRAFT:
-            raise InvalidState(Msg("not_draft"))
-        if inv.is_pulp:
-            from apps.discord_bot.creation import pulp_creation_views as pulp
-            if step is None:
-                step = pulp.pulp_next_step(svc, inv)
-            if step == "characteristics":
-                raise InvalidState(Msg("pc_chars_next"))
-            r = with_pending(StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
-                              state.get("named_specs"))
-            if step in pulp.PULP_STEPS:
-                embed, view = pulp.PULP_STEPS[step](r, **state)
-                pulp.apply_pulp_nav(view, step)
-                return embed, _drawn(view, inv, step, state, origin)
-        elif step in ("archetype", "talents"):
-            raise InvalidState(Msg("pulp_only"))
-        if step is None:
-            step = svc.next_step(inv)
-        if step == "characteristics":
-            raise InvalidState(Msg("enter_chars_first"))
-        occ = svc.occupation_of(inv)
-        if occ is None and step not in ("occupation", "age"):     # the Age step comes before one
-            step, state, origin = "occupation", {}, None    # another step's state means nothing here
-        r = with_pending(StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
-                          state.get("named_specs"))
-        from apps.discord_bot.creation.age_views import age_step
-        builder = {"age": age_step, "occupation": _occupation_step, "choices": _choices_step,
-                   "allocation": allocation_step, "review": _review_step}[step]
-        embed, view = builder(r, **state)
-        if inv.is_pulp:
+    inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
+    step, kept = steps.step_to_draw(svc, inv, step)
+    if not kept:
+        state, origin = {}, None
+    r = with_pending(StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
+                      state.get("named_specs"))
+    if inv.is_pulp:
+        from apps.discord_bot.creation import pulp_creation_views as pulp
+        if step in pulp.PULP_STEPS:
+            embed, view = pulp.PULP_STEPS[step](r, **state)
             pulp.apply_pulp_nav(view, step)
-        else:
-            _age_nav(r, view, step)
-        return embed, _drawn(view, inv, step, state, origin)
+            return embed, _drawn(view, inv, step, state, origin)
+    from apps.discord_bot.creation.age_views import age_step
+    builder = {"age": age_step, "occupation": _occupation_step, "choices": _choices_step,
+               "allocation": allocation_step, "review": _review_step}[step]
+    embed, view = builder(r, **state)
+    if inv.is_pulp:
+        pulp.apply_pulp_nav(view, step)
+    else:
+        _age_nav(r, view, step)
+    return embed, _drawn(view, inv, step, state, origin)
 
 
 def _age_nav(r: StepContext, view: discord.ui.View, step: str) -> None:
@@ -142,11 +139,9 @@ def _age_nav(r: StepContext, view: discord.ui.View, step: str) -> None:
     whose row 3 is full has Review's Age line and its button instead)."""
     if step == "age" or not isinstance(view, StepView) or len(view.children) >= 25:
         return
-    s = age_rules.status(r.svc.conn, r.inv)
-    if s in (age_rules.PULP, age_rules.OFF):
+    code = steps.age_link(r.svc.conn, r.inv, step)
+    if code is None:
         return
-    code = {age_rules.APPLIED: "ag_nav_applied", age_rules.SKIPPED: "ag_nav_skipped",
-            age_rules.PENDING: "ag_nav_pending"}.get(s, "ag_nav_other")
     b = discord.ui.Button(label=label(code, r.lang, 80), row=3, style=discord.ButtonStyle.secondary)
     b.callback = view._goto("age")  # type: ignore[assignment]
     try:
@@ -174,16 +169,19 @@ def tag_step(view, iid, step, state):
 def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
            origin: Optional[int] = None) -> discord.ui.View:
     """Every creation screen is drawn here: it carries the revision it sends with each write it makes (the
-    revision its unsaved values came from when it carries some, ``origin``; otherwise the one just read) and
-    how to draw its current version again (StepView.redraw)."""
+    revision its unsaved values came from when it carries some, ``origin``; otherwise the one just read), the
+    question it waits on (declared for attach) and how to draw its current version again (StepView.redraw)."""
     view.rev = inv.rev if origin is None else origin     # type: ignore[attr-defined]
+    view.asks = None    # type: ignore[attr-defined]
     if getattr(view, "waiting", None):
         from apps.discord_bot.posts.questions import Decision
         target = view if view.waiting is view else Decision(view.waiting)
         # Which page of a menu is showing is not stored: a stored question redraws on the page of its choice.
         kept = {k: v for k, v in state.items() if k not in DISPLAY_ONLY.get(step, ())}
-        target.ask(view.ctx.db_path, "sheet.step", "opener", user=view.ctx.owner_id, investigator=inv.id,
-                   channel=view.ctx.channel_id, data=dict(guild=view.ctx.guild_id, rev=view.rev, step=step, state=kept))
+        view.asks = target.declare(view.ctx.db_path, "sheet.step", "opener", user=view.ctx.owner_id,  # type: ignore[attr-defined]
+                                   investigator=inv.id, channel=view.ctx.channel_id,
+                                   data=dict(guild=view.ctx.guild_id, rev=view.rev, step=step, state=kept))
+    # (Review's Finish waits on its own button, so the button added here is never part of that question.)
     if step == "review" and inv.status == STATUS_DRAFT and sum(i.width for i in view.children if i.row == 0) < 5:
         button = discord.ui.Button(label=label("build_open", view.ctx.lang, 80), row=0,
                                    style=discord.ButtonStyle.secondary, disabled=not view.ctx.guild_id)
@@ -196,8 +194,20 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
         view.build_open_button = button
         view.add_item(button)
     view.drawn = (step, dict(state))    # type: ignore[attr-defined]
-    view.resume_in_editor = resume_in_editor(inv)  # type: ignore[attr-defined]
-    return tag_step(view, inv.id, step, state)
+    view.drawn_for = inv.id             # type: ignore[attr-defined]
+    view.resume_in_editor = steps.resume_in_editor(inv)  # type: ignore[attr-defined]
+    return view
+
+
+def attach(view: discord.ui.View) -> discord.ui.View:
+    """A drawn creation screen (draw_step) made pressable, once: the question it waits on asked (sheet.step: its
+    row, none while a restart restores it, and the address of its controls), then the screen's address on the
+    others (tag_step). A screen whose question could not be asked stays unusable (Question.attach raises)."""
+    if view.asks is not None:          # type: ignore[attr-defined]
+        view.asks.attach()             # type: ignore[attr-defined]  (raises again on a failed one)
+        view.asks = None               # type: ignore[attr-defined]
+    step, state = view.drawn           # type: ignore[attr-defined]
+    return tag_step(view, view.drawn_for, step, state)     # type: ignore[attr-defined]
 
 
 Pending = Tuple[Tuple, ...]   # (key, family, label[, base]): named on a screen, not saved yet (base: TYPED_BASE)
@@ -223,29 +233,14 @@ def with_pending(r: StepContext, named_specs: Optional[Pending]) -> StepContext:
     return r
 
 
-def needs_archetype(inv: Investigator) -> bool:
-    return inv.is_pulp and (not inv.archetype_key or not inv.core_characteristic or inv.core_pending)
-
-
-def resume_in_editor(inv: Investigator) -> bool:
-    """Creation can open Archetype before rolling, but characteristics themselves need the editor."""
-    return bool(inv.missing_characteristics) and not needs_archetype(inv)
-
-
 def base_embed(r: StepContext, step: str, footer_code: str = "footer_saves") -> discord.Embed:
     """Default to navigation alone. Many steps carry unsaved input between screens."""
     from apps.discord_bot.creation.campaign_choice_views import header_line
     from apps.discord_bot.creation.creation_display import step_heading
-    age_on = r.inv.is_pulp or age_rules.campaign_allows(r.svc.conn, r.inv)      # also once done
     # Show the step number and the total.
-    e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, r.inv.is_pulp, age_on)}"[:256],
+    e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, steps.heading(r.svc.conn, r.inv))}"[:256],
                       color=discord.Color.dark_teal())
-    # An older copy of the message can stay open after Finish in another panel.
-    if r.inv.status != STATUS_DRAFT:
-        hint = "screen_resume_edit"
-    else:
-        hint = "creation_resume_chars" if resume_in_editor(r.inv) else "creation_resume"
-    footer = r.t(footer_code, resume=Msg(hint, id=r.inv.id))
+    footer = r.t(footer_code, resume=Msg(steps.footer_hint(r.inv), id=r.inv.id))
     made_for = header_line(r.svc.conn, r.inv, r.lang)       # the campaign and its cap, read now
     if made_for:
         footer += "\n" + made_for
@@ -260,8 +255,8 @@ class StepView(OwnedView):
         super().__init__(ctx, timeout=PANEL_TIMEOUT)
         self.investigator_id = investigator_id
         self.nav_items: List[discord.ui.Item] = []      # row 4; a Pulp hero's steps replace them
-        for s in STEPS:
-            b = discord.ui.Button(label=label(STEP_NAV[s], ctx.lang, 80), row=4,
+        for s in steps.ROW:
+            b = discord.ui.Button(label=label(steps.TITLES[s], ctx.lang, 80), row=4,
                                   style=discord.ButtonStyle.primary if s == step else discord.ButtonStyle.secondary,
                                   disabled=s == step)
             b.callback = self._goto(s)  # type: ignore[assignment]

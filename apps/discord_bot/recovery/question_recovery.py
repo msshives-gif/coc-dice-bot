@@ -46,7 +46,7 @@ from cocbot.pulp.states import DYING, DEAD
 from cocbot.combat_pick import Pick
 from cocbot.campaigns.sanity_loss import can_enter, stored
 from apps.discord_bot.posts.panels import Ctx
-from apps.discord_bot.creation.creation_views import resume_in_editor
+from cocbot.occupations.creation_steps import resume_in_editor
 from cocbot.characters.models import STATUS_DRAFT
 
 
@@ -434,13 +434,13 @@ def rebuild(conn, db_path, q, lang):
             return view
         if kind == "sheet.ruleset":
             from apps.discord_bot.creation.pulp_creation_views import RulesetView
-            return RulesetView(ctx, inv, data["target"])
+            return RulesetView(ctx, inv, data["target"]).attach()
         if kind == "sheet.method":
             from apps.discord_bot.creation.characteristic_methods import MethodPreview
-            return MethodPreview(ctx, inv, **{k: v for k, v in data.items() if k != "guild"})
+            return MethodPreview(ctx, inv, **{k: v for k, v in data.items() if k != "guild"}).attach()
         if kind == "sheet.undo_age":
             from apps.discord_bot.creation.age_views import AgeChangeView
-            return AgeChangeView(ctx, iid, inv.rev, data["bio"], lambda: editor.render_panel(ctx, iid))
+            return AgeChangeView(ctx, iid, inv.rev, data["bio"], lambda: editor.render_panel(ctx, iid)).attach()
         return None
     if kind.startswith("keeper.") or kind == "join":
         from apps.discord_bot.keeper import keeper_views as keeper

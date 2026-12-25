@@ -51,7 +51,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
             self.assertIs(recovery.route(route.prefix + "1:2"), route)
             with self.assertRaises(ValueError):
                 recovery.register(route.prefix, route.screen, route.answer)
-        from apps.discord_bot.creation.creation_views import STEPS as CREATION
+        from cocbot.occupations.creation_steps import ROW as CREATION
         from apps.discord_bot.recovery.screen_recovery import STEPS
         from apps.discord_bot.sheet.sheet_view import TABS as PAGES
         screens = {"list", "view", "edit", "create", "delete", "weapons", "catalogue", "options", "campaign",

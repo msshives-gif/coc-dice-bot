@@ -251,7 +251,7 @@ class ChoicesFormTests(unittest.TestCase):
         with self.svc() as conn:
             self.assertEqual(load_points(conn, i)["survival"], (0, 10))
             CreationService(conn).allocate_batch(ALICE, i, {"survival__desert": (15, None)})
-        from apps.discord_bot.creation.choices_views import choice_slots
+        from cocbot.occupations.choices import choice_slots
         with self.svc() as conn:
             svc = CreationService(conn)
             group = choice_slots(svc.occupation_of(svc.investigators.get(ALICE, i))).index(5)

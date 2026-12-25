@@ -59,7 +59,7 @@ class Inventory(inventory.Inventory):
             expr = n.args[index] if len(n.args) > index else next(
                 (k.value for k in n.keywords if k.arg == "kind"), None)
             self.event(expr, aliases, stem, owner, loc, scopes)
-        if fn in HELPERS or fn == "ask":
+        if fn in HELPERS or fn in ("ask", "declare"):      # declare names the kind attach later asks
             self.question(stem, owner, n, ancestry, loc)
 
     def event(self, expr, aliases, stem, owner, loc, scopes):
@@ -97,11 +97,11 @@ class Inventory(inventory.Inventory):
             (k.value for k in call.keywords if k.arg == "kind"), None)
         if value is None:
             raise ValueError("missing question kind")
-        if fn == "ask" and not isinstance(value, (ast.Constant, ast.IfExp)):
+        if fn in ("ask", "declare") and not isinstance(value, (ast.Constant, ast.IfExp)):
             if owner in HELPERS and ast.unparse(value) in ("kind", "'damage.' + kind", "'campaign.' + kind"):
                 return
-            if stem in ("questions", "question_records") and owner == "ask" and name(value) == "kind":
-                return
+            if stem in ("questions", "question_records") and owner in ("ask", "attach") and name(value) == "kind":
+                return  # forwards its caller's kind (attach: the kind its view declared)
             if stem == "questions" and owner == "successor" and ast.unparse(value) == "row[0]":
                 return  # the runner reuses the original question's kind
             if stem == "question_recovery" and ast.unparse(value) in ("kind", "q['kind']"):

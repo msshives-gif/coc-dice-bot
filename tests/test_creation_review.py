@@ -96,6 +96,36 @@ class CreationReviewTests(unittest.TestCase):
         self.assertFalse(reply["view"].finish_btn.disabled)
         self.assertTrue(reply["view"].fix_buttons)
 
+    def test_creation_answers_when_the_first_stop_is_on_the_editor_and_choices_are_open(self):
+        # /character creation once answered nothing (an IndexError) for a draft whose first stop is fixed in the
+        # sheet editor while a choice group is still open: CON 0, POW 0 (starting Sanity 0, no package), and an
+        # imported sheet with CON 0. Each now opens the Choices step, saying why.
+        from apps.discord_bot.creation.choices_form import ChoicesFormView
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.export import sheet_import as si
+        from engine.text.i18n import render
+        from tests.test_character_sheet_import import as_fields
+        shapes = {}
+        for name, stat in (("Cora", "CON"), ("Pia", "POW")):
+            shapes[name] = self.seven(picks=0, name=name)
+            with self.svc() as conn:
+                InvestigatorService(conn).set_characteristics(ALICE, shapes[name], {stat: 0})
+        with self.svc() as conn:
+            source = InvestigatorService(conn).get(ALICE, self.seven(picks=0, name="Ida"))
+            fields = {**as_fields(conn, source), "investigator_name": "Ines", "characteristic_con": "0"}
+            imported = si.import_sheet(conn, ALICE, si.read_fields(fields)).investigator
+            conn.commit()
+        shapes["Ines"] = imported.id
+        self.assertTrue(imported.imported_sheet)
+        for name, inv_id in shapes.items():
+            with self.subTest(name):
+                it = fake_interaction(ALICE)
+                self.arun(self.sub("creation").callback(self.cog, it, name))
+                kind, _, kw = it.response.calls[0]
+                self.assertEqual(kind, "send_message")
+                self.assertIsInstance(kw["view"], ChoicesFormView)
+                self.assertEqual(kw["content"], render("u5_why_choices", "en"))
+
     def test_creation_opens_on_review_when_only_optional_things_are_left(self):
         from apps.discord_bot.creation.points_views import AllocationStepView
         from apps.discord_bot.creation.review_views import ReviewStepView

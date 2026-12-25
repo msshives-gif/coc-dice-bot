@@ -110,7 +110,7 @@ async def show_preview(interaction: discord.Interaction, ctx: Ctx, investigator_
         inv = svc.get(ctx.owner_id, investigator_id)
     values, errors, notes, left = judge(inv, method, text)
     embed = preview_embed(inv, method, values, errors, notes, left, ctx.lang)
-    view = MethodPreview(ctx, inv, method, text, values, ok=not errors, left=left, rev=rev)
+    view = MethodPreview(ctx, inv, method, text, values, ok=not errors, left=left, rev=rev).attach()
     await replies.update(interaction, content=None, embed=embed, view=view)
 
 
@@ -129,9 +129,9 @@ class MethodPreview(Question, OwnedView):
             b = discord.ui.Button(label=label(code, lang, limits.BUTTON_LABEL), style=style)
             b.callback = cb
             self.add_item(b)
-        self.ask(ctx.db_path, "sheet.method", "opener", user=ctx.owner_id, investigator=inv.id,
-                 channel=ctx.channel_id, data=dict(guild=ctx.guild_id, method=method, text=text, values=values,
-                 ok=ok, left=left, rev=rev))
+        self.declare(ctx.db_path, "sheet.method", "opener", user=ctx.owner_id, investigator=inv.id,
+                     channel=ctx.channel_id, data=dict(guild=ctx.guild_id, method=method, text=text, values=values,
+                     ok=ok, left=left, rev=rev))
 
     def choices(self):
         return named_values(self.values) if not self.save_button.disabled else discord.utils.escape_markdown(self.text)

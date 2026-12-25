@@ -1,7 +1,7 @@
 """Where a player stands on the creation screens. Presentation only: every rule stays in the services.
 
-* step_heading: "Step 3 of 6: Talents", from the step lists the code has (cocbot.occupations.service.STEPS for a
-  standard investigator, pulp_creation_views.NAV_STEPS for a Pulp hero);
+* step_heading: "Step 3 of 6: Talents", among the steps a draft's heading counts
+  (cocbot.occupations.creation_steps.heading);
 * balance: the balance block (cocbot.ui.creation_text.budget_line) for a screen's investigator, with the
   occupation's Credit Rating range and the Credit Rating the sheet has now;
 * fit: whole lines into the room a screen has, counting what does not fit;
@@ -25,6 +25,7 @@ from cocbot.ui.talent_text import talent_display
 from cocbot.characters import experience as xp, sheet_values as sr
 from engine.text.post_text import data_lang
 from cocbot.pulp import data as pulp_data
+from cocbot.pulp import hero_creation
 from cocbot.characters.sheet_values import credit_rating
 from cocbot import specializations as specs
 
@@ -46,14 +47,8 @@ def page_buttons(view, lang: str, page: int, pages: int, to_page: Callable, row:
         view.add_item(b)
 
 
-def step_heading(step: str, lang: str, pulp: bool, age: bool = True) -> str:
-    """This step's name with its place among the investigator's steps. age False: the campaign has the
-    Age step switched off, so it is not counted."""
-    if pulp:
-        from apps.discord_bot.creation.pulp_creation_views import NAV_STEPS as steps
-    else:
-        from cocbot.occupations.service import STEPS as steps
-        steps = tuple(s for s in steps if age or s != "age")
+def step_heading(step: str, lang: str, steps: Sequence[str]) -> str:
+    """This step's name with its place among the steps the heading counts (creation_steps.heading)."""
     code = f"u1_step_{step}"
     if step not in steps:
         return render(code, lang)
@@ -86,10 +81,9 @@ def summary_lines(r, check) -> List[str]:
     # Show the Bio title alongside the occupation used for the rules.
     lines = [r.t("u5_sum_name", name=r.inv.name, occupation=occupation_title(r.svc.conn, r.inv, r.lang) or "—")]
     if r.inv.is_pulp:
-        from apps.discord_bot.creation.pulp_steps import creation_talents
         arch = pulp_data.archetype(r.inv.archetype_key) if r.inv.archetype_key else None
         held = {str(k): k for k in r.inv.talents}
-        talents = ", ".join(talent_display(held.get(k, k)) for k in creation_talents(r.svc.conn, r.inv.id)) or "—"
+        talents = ", ".join(talent_display(held.get(k, k)) for k in hero_creation.creation_talents(r.svc.conn, r.inv.id)) or "—"
         lines.append(r.t("u5_sum_hero", arch=arch.name if arch else "—", talents=talents))
         lines.append(draft_core_line(r.inv, r.lang))
     t = xp.taken(r.svc.conn, r.inv)

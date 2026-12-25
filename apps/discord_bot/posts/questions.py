@@ -54,6 +54,29 @@ class Question:
         finally:
             _parent.reset(token)
 
+    def declare(self, db_path, kind, audience, **options):
+        """The question this screen asks (ask's arguments), kept until attach asks it: building what a screen
+        shows writes nothing."""
+        self.declared = (db_path, kind, audience, options)
+        return self
+
+    def attach(self):
+        """Ask the declared question once (ask: its row, none while a restart restores it, and its controls'
+        addresses); without one, nothing. If the ask fails, this screen is unusable: it is never asked again
+        (its row may already be saved) and attaching it again raises, so the screen must be drawn anew."""
+        if getattr(self, "unusable", False):
+            raise RuntimeError("this screen's question could not be asked; draw the screen again")
+        declared = getattr(self, "declared", None)
+        if declared is not None:
+            self.declared = None
+            db_path, kind, audience, options = declared
+            try:
+                self.ask(db_path, kind, audience, **options)
+            except BaseException:
+                self.unusable = True
+                raise
+        return self
+
     def ask(self, db_path, kind, audience, *, data=None, prompt=None, premises=None,
             sets=None, amounts=None, typed=None, tx=None, existing=None, **ids):
         self.question_db = db_path

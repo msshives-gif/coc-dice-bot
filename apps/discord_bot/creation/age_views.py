@@ -295,7 +295,7 @@ async def asks_first(interaction: discord.Interaction, ctx: Ctx, investigator_id
     ask = age_rules.change_question(inv, new_age)
     if ask is None:
         return False
-    view = AgeChangeView(ctx, investigator_id, rev, dict(bio), back)
+    view = AgeChangeView(ctx, investigator_id, rev, dict(bio), back).attach()
     await replies.edit_private(interaction, localize(ask, ctx.lang), view, fallback=True)
     return True
 
@@ -313,8 +313,8 @@ class AgeChangeView(Question, OwnedView):
             b.callback = cb  # type: ignore[assignment]
             self.add_item(b)
 
-        self.ask(ctx.db_path, "sheet.undo_age", "opener", user=ctx.owner_id, channel=ctx.channel_id,
-                 investigator=investigator_id, data=dict(guild=ctx.guild_id, bio=bio, rev=rev))
+        self.declare(ctx.db_path, "sheet.undo_age", "opener", user=ctx.owner_id, channel=ctx.channel_id,
+                     investigator=investigator_id, data=dict(guild=ctx.guild_id, bio=bio, rev=rev))
 
     def redraw(self):
         return self.back()

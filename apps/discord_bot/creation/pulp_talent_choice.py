@@ -28,6 +28,7 @@ from engine.text.i18n import label, render
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.pulp import data
 from cocbot.pulp.service import PulpService
+from cocbot.pulp import talents as talent_rules
 from cocbot.pulp.talents import CHOICE_TEXT_MAX, text_choice_example
 from cocbot.specializations import name_options, LABEL_MAX
 from cocbot.ui.talent_text import talent_display
@@ -38,21 +39,10 @@ OPTIONS_MAX = 25
 Redraw = Optional[Callable[[], Awaitable[None]]]     # the screen that asked for the choice, drawn again after it
 
 
-def choice_kind(key: str) -> Optional[str]:
-    """The kind of choice a talent asks for (data.CHOICE_KINDS), None when it asks for none."""
-    t = data.talent(str(key))
-    return t.choice.get("kind") if t is not None and t.choice else None
-
-
-def needs_choice(key: str) -> bool:
-    """A held talent (characters.models.HeldTalent) that asks for a choice not made yet."""
-    return choice_kind(key) is not None and not getattr(key, "note", None)
-
-
 def choosable(talents: Sequence[str]) -> List[str]:
     """The held talents that take a choice, those without one first, otherwise in holding order."""
-    keys = [k for k in talents if choice_kind(k)]
-    return [k for k in keys if needs_choice(k)] + [k for k in keys if not needs_choice(k)]
+    keys = [k for k in talents if talent_rules.choice_kind(k)]
+    return [k for k in keys if talent_rules.needs_choice(k)] + [k for k in keys if not talent_rules.needs_choice(k)]
 
 
 def _dl(lang: str) -> str:
@@ -61,7 +51,7 @@ def _dl(lang: str) -> str:
 
 def prompt_text(key: str, lang: str) -> str:
     return render("hc_prompt", _dl(lang), talent=data.talent(str(key)).name,
-                  what=render(f"hc_what_{choice_kind(key)}", lang))
+                  what=render(f"hc_what_{talent_rules.choice_kind(key)}", lang))
 
 
 class _Owned(announcer.View):
@@ -93,7 +83,7 @@ class TalentChoiceView(_Owned):
                  public: bool = False, redraw: Redraw = None):
         super().__init__(db_path, lang, owner_id, investigator_id, redraw)
         self.talent_key = str(talent_key)
-        kind = choice_kind(talent_key)
+        kind = talent_rules.choice_kind(talent_key)
         options: List[discord.SelectOption] = []
         with get_conn(db_path) as conn:
             if kind == "skill":
@@ -135,7 +125,7 @@ class TalentChoiceModal(announcer.Modal):
         super().__init__(title=data.talent(parent.talent_key).name[:45], timeout=PANEL_TIMEOUT)
         tag_form(self, parent)
         self.parent = parent
-        lore = choice_kind(parent.talent_key) == "lore"
+        lore = talent_rules.choice_kind(parent.talent_key) == "lore"
         ph = text_choice_example(parent.talent_key, parent.lang)
         self.value_input = self.add_text(label("hc_modal_label", parent.lang, 45), required=True,
                                          max_length=LABEL_MAX if lore else CHOICE_TEXT_MAX, placeholder=ph[:100])
@@ -173,7 +163,7 @@ async def ask_choice(interaction: discord.Interaction, db_path: str, lang: str, 
                      talent_key: str, public: bool = False, redraw: Redraw = None) -> None:
     """After a talent is added (the interaction already answered): a private prompt for its choice, when it asks for
     one. ``redraw``: see set_choice."""
-    if not choice_kind(talent_key):
+    if not talent_rules.choice_kind(talent_key):
         return
     view = TalentChoiceView(db_path, lang, interaction.user.id, investigator_id, talent_key, public, redraw)
     await replies.private(interaction, prompt_text(talent_key, lang), view=view)
@@ -190,7 +180,7 @@ class ChooseTalentView(_Owned):
         keys = choosable(talents)[:OPTIONS_MAX]
         options = [discord.SelectOption(
             label=data.talent(str(k)).name[:100], value=str(k),
-            description=(label("hc_opt_missing", lang, 100) if needs_choice(k)
+            description=(label("hc_opt_missing", lang, 100) if talent_rules.needs_choice(k)
                          else label("hc_opt_current", _dl(lang), 100, value=getattr(k, "shown", "") or "")))
             for k in keys]
         self.pick = discord.ui.Select(placeholder=label("hc_choose_ph", lang, 150), options=options, row=0)
@@ -203,7 +193,7 @@ class ChooseTalentView(_Owned):
         key = self.pick.values[0]
         view = TalentChoiceView(self.db_path, self.lang, self.owner_id, self.investigator_id, key, self.public,
                                 self.redraw)
-        if choice_kind(key) == "text":
+        if talent_rules.choice_kind(key) == "text":
             await interaction.response.send_modal(TalentChoiceModal(view))
             return
         send = replies.screen if builds.current.get() else replies.private
@@ -218,5 +208,5 @@ def choose_view(db_path: str, lang: str, owner_id: int, investigator_id: int, ta
     return ChooseTalentView(db_path, lang, owner_id, investigator_id, talents, public)
 
 
-__all__ = ["ChooseTalentView", "TalentChoiceModal", "TalentChoiceView", "ask_choice", "choice_kind", "choosable",
-           "choose_view", "needs_choice", "prompt_text", "set_choice"]
+__all__ = ["ChooseTalentView", "TalentChoiceModal", "TalentChoiceView", "ask_choice", "choosable",
+           "choose_view", "prompt_text", "set_choice"]

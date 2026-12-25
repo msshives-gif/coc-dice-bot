@@ -28,6 +28,12 @@ from cocbot.occupations.rules import (
 )
 
 
+def choice_slots(occ) -> List[int]:
+    """Slots holding choices: every choose/any slot, and a fixed slot naming a family's own skill
+    (Other Language: the hero names the language)."""
+    return [i for i, s in enumerate(occ.slots) if is_choice(s)]
+
+
 class ChoicesChanged(InvalidState):
     """A confirmed change of occupation choices no longer matches the saved state the player was shown
     (another panel saved in between); nothing was saved."""

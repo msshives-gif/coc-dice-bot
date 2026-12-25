@@ -19,6 +19,12 @@ from cocbot.pulp import data, rules as R
 from cocbot.specializations import drop_unused
 
 
+def creation_talents(conn, investigator_id: int) -> List[str]:
+    """The hero's creation talents, in the order chosen."""
+    return [k for k, kind, source, _ in repo.load_talents(conn, investigator_id)
+            if kind == "pulp" and source == "creation"]
+
+
 @dataclass(frozen=True)
 class ArchetypeResult:
     investigator: Investigator

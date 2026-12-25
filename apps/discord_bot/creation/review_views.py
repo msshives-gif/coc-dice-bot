@@ -1,14 +1,13 @@
 """Review: who the investigator is, what stops Finish, what is only worth knowing, and a button to the screen
-that fixes each. Every rule is the services': the list is read from CreationService.check_for, the Pulp
-talent problems inside it, the talent choices not made yet (HeldTalent notes) and the experience package's
-backstory reminder (cocbot.characters.experience). Presentation only.
+that fixes each. What the list holds, in which order and where each fix goes is cocbot.sheet.review's; this
+module words it and draws the screen. Presentation only.
 
 A fix button goes to its screen; the forms opened straight from here (age, a talent's choice, the package's
 backstory form, gear) come back to Review when saved, the step screens come back by the navigation row.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
 import discord
@@ -17,29 +16,21 @@ from engine.storage import builds
 from engine.discord import replies
 from engine.text import limits
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, creation_finished_text, finish_copy_line, render_step
-from apps.discord_bot.creation.choices_views import choice_slots
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import Question
 from cocbot import specializations as specs
 from cocbot.campaigns import modern
 from cocbot.ui import skills_panel
-from cocbot.characters.service import zero_stops, UNSPENT_NOTE_CODES
 from engine.errors import CharacterError
 from cocbot.characters.errors import UnspentPoints
-from engine.text.i18n import decode_msgs, label, localize, render, Msg, localized_names
+from engine.text.i18n import label, localize, render, Msg, localized_names
 from cocbot.db.repo_skill_defs import skill_names
-from cocbot.occupations.rules import choice_count, named_slot
-from cocbot.sheet import editor
-from cocbot.occupations.choices import ChoicesChanged, all_skill_keys, load_picks
+from cocbot.sheet import editor, review
+from cocbot.occupations.choices import ChoicesChanged, all_skill_keys
 from cocbot.characters.skill_bases import skill_bases
-from cocbot.pulp.psychic_points import STOP_CODES as PSYCHIC_STOPS
 from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, fit, summary_lines
-from cocbot.pulp import data as pulp_data
-from cocbot.characters import experience as xp, sheet_values as sr
-from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
-from cocbot.export import sheet_import as si
+from cocbot.characters import experience as xp
 from cocbot.export.sheet_import import kind_label, warning_lines
-from cocbot.characters.models import STATUS_DRAFT
 
 SKILLS_ROOM = 120            # kept for the skills list at least (its field name and "… N more")
 BUTTON_ROWS = (0, 1, 2, 3)   # row 4 is the navigation row
@@ -47,36 +38,16 @@ BUTTON_ROWS = (0, 1, 2, 3)   # row 4 is the navigation row
 
 @dataclass
 class Fix:
-    """One line of the list; go: where its button goes (None: the line only); order: next_step's order."""
+    """One finding (cocbot.sheet.review.Finding) as Review words it: its line, its button's text (None: the line
+    only), where the button goes, and whether the screen it opens comes back to Review when saved."""
     line: str
     button: Optional[str] = None
     go: Optional[tuple] = None
-    order: int = 9
-    returns: bool = False         # the screen it opens comes back to Review when saved
+    returns: bool = False
 
 
-@dataclass
-class Findings:
-    stops: List[Fix] = field(default_factory=list)       # what stops Finish
-    notes: List[Fix] = field(default_factory=list)       # only worth knowing
-    optional: List[Fix] = field(default_factory=list)    # optional and not done
-    keeper_notes: int = 0                                # the check's warnings: notes for the Keeper
-    finish_ok: bool = False                              # Finish would accept it now (nothing in stops)
-    imported: Optional[int] = None                       # an imported draft's warnings (None: not one)
-
-
-def _step(step: str, **state) -> tuple:
-    return ("step", step, state)
-
-
-ALLOC = _step("allocation")
-ARCH_POINTS = _step("allocation", screen="archetype")
-PACKAGE = _step("allocation", screen="package")
-
-
-def _btn(r: StepContext, code: str, **kw) -> str:
-    """A button's text: in both languages when it fits, else English (engine.text.i18n.label)."""
-    return label(code, r.lang, 80, r.nbl, **kw)
+# The sign each kind of line starts with.
+SIGNS = {review.STOP: "❌ ", review.NOTE: "• ", review.IMPORTED: "⚠️ ", review.STORY: "📖 ", review.KEY: "⭐ "}
 
 
 def _both(code: str, **kw) -> dict:
@@ -89,276 +60,59 @@ def _join(names: Sequence[str], most: int = 4) -> str:
     return shown + (" / …" if len(names) > most else "")
 
 
-def _pick_fixes(r: StepContext, occ) -> List[Fix]:
-    """One line per choice group with picks still to make: what to pick, and the group to open."""
-    picks = load_picks(r.svc.conn, r.inv.id)
-    out = []
-    for g, slot_i in enumerate(choice_slots(occ)):
-        slot = occ.slots[slot_i]
-        count = choice_count(slot)
-        missing = sum(1 for p in range(count) if (slot_i, p) not in picks)
-        if not missing:
-            continue
-        if named_slot(slot):
-            code, kw = "u5_fix_name", {"skill": slot.options[0]}
-        elif slot.kind == "any":
-            code, kw = "u5_fix_pick_any", {"n": missing}
-        else:
-            code, kw = "u5_fix_pick", {"n": missing, "what": {
-                lang: render("u5_slot_of", lang, n=count,
-                             options=_join([r.nbl.get(lang, {}).get(k) or r.names.get(k, k) for k in slot.options]))
-                for lang in ("en", "zh")}}
-        out.append(Fix("❌ " + r.t(code, **kw), _btn(r, code, **kw), _step("choices"), 3))
+def _params(r: StepContext, params) -> dict:
+    """A finding's parameters for the catalogue: a part said in each language, a choice group's skills by name."""
+    out = {}
+    for key, value in params.items():
+        if isinstance(value, review.Each):
+            value = _both(value.code)
+        elif isinstance(value, review.Slot):
+            value = {lang: render("u5_slot_of", lang, n=value.count,
+                                  options=_join([r.nbl.get(lang, {}).get(k) or r.names.get(k, k) for k in value.options]))
+                     for lang in ("en", "zh")}
+        out[key] = value
     return out
 
 
-def _error_fix(r: StepContext, m) -> Optional[Fix]:
-    """The fix for one of the check's errors (None: picks_missing, listed per group instead)."""
-    code, p = getattr(m, "code", None), getattr(m, "params", {})
-    line = "❌ " + localize(m, r.lang, r.nbl)
-    pulp = r.inv.is_pulp
-    if code == "picks_missing":
-        return None
-    if code == "enter_characteristics":
-        return Fix(line, _btn(r, "u5_fix_chars"), _step("archetype") if pulp else ("editor",), 0)
-    if code == "sw_p_con_zero":
-        return Fix(line, _btn(r, "sw_p_fix_con"), _step("archetype") if pulp else ("editor",), 0)
-    if code == "sw_p_san_zero":
-        if r.inv.experience_package:
-            return Fix(line, _btn(r, "sw_p_fix_san"), PACKAGE, 0)
-        return Fix(line, _btn(r, "sw_p_fix_san"), _step("archetype") if pulp else ("editor",), 0)
-    if code == "archetype_required":
-        return Fix(line, _btn(r, "u5_fix_archetype"), _step("archetype"), 1)
-    if code == "core_pending":
-        return Fix(line, _btn(r, "u5_fix_core", stat=p.get("stat")), _step("archetype"), 1)
-    if code in ("talents_too_few", "u1_talents_too_few_1"):
-        n = int(p.get("n", 0)) - int(p.get("have", 0))
-        return Fix(line, _btn(r, "u5_fix_talent_1" if n == 1 else "u5_fix_talent_n", n=n), _step("talents"), 2)
-    if code == "sw_o_talents_over":
-        return Fix(line, _btn(r, "pc_btn_talents"), _step("talents"), 2)
-    if code == "talent_required_missing":
-        return Fix(line, _btn(r, "u5_fix_take_talent", talent=p.get("key")), _step("talents"), 2)
-    if code in PSYCHIC_STOPS:
-        t = pulp_data.talent("psychic_power")
-        if code == "b16h_psy_stop_talent":
-            return Fix(line, _btn(r, "u5_fix_take_talent", talent=t.name), _step("talents"), 2)
-        return Fix(line, _btn(r, "u5_fix_choice", talent=t.name, what=_both("u5_what_power")),
-                   ("choice", "psychic_power"), 2, True)
-    if code in ("manual_mythos", "manual_value"):
-        return Fix(line + " " + r.t("u5_use_menu"), None, None, 4)
-    if code == "occ_overspent":
-        return Fix(line, _btn(r, "u5_fix_back_occ", n=p.get("n")), ALLOC, 5)
-    if code == "int_overspent":
-        return Fix(line, _btn(r, "u5_fix_back_int", n=p.get("n")), ALLOC, 5)
-    if code == "credit_range":
-        return Fix(line, _btn(r, "u5_fix_credit", min=p.get("min"), max=p.get("max")), ALLOC, 5)
-    if code == "arch_overspent":
-        return Fix(line, _btn(r, "u5_fix_back_arch", n=p.get("n")), ARCH_POINTS, 6)
-    if code == "arch_points_off_list":
-        return Fix(line, _btn(r, "u5_fix_arch_points"), ARCH_POINTS, 6)
-    if code == "xp_overspent":
-        return Fix(line, _btn(r, "u5_fix_back_pkg", n=p.get("n")), PACKAGE, 7)
-    if code in ("xp_off_list", "xp_group_full", "xp_points_without"):
-        return Fix(line, _btn(r, "u5_fix_pkg_points"), PACKAGE, 7)
-    if code == "xp_campaign_refuses":
-        return Fix(line, _btn(r, "u5_fix_drop_pkg"), PACKAGE, 7)
-    if code in ("xp_age_unset", "xp_age_low"):
-        return Fix(line, _btn(r, "u5_fix_age", min=p.get("min"), package=p.get("package")), ("bio",), 8, True)
-    if code == "sw_p_own_twin":                     # the points go to Language (Own)
-        return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
-    if code is not None and code.startswith("b15c_err_"):    # the quick-fire values and +20s
-        return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
-    if code is not None and (code.startswith("over_max") or code in ("pulp_over_limit", "not_occ_skill_has_points",
-                                                                     "mythos_no_raise", "ha_over_cap_review")):
-        return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
-    return Fix(line, None, None, 9)
-
-
-def _warning_fix(r: StepContext, m) -> Fix:
-    code, p = getattr(m, "code", None), getattr(m, "params", {})
-    line = "• " + localize(m, r.lang, r.nbl)
-    if code == "warn_occ_unspent":
-        return Fix(line, _btn(r, "u5_fix_spend_occ", n=p.get("n")), ALLOC, 5)
-    if code == "warn_int_unspent":
-        return Fix(line, _btn(r, "u5_fix_spend_int", n=p.get("n")), ALLOC, 5)
-    if code in ("b15c_warn_others", "fx17a3_move"):
-        return Fix(line, _btn(r, "u5_fix_points"), ALLOC, 5)
-    if code == "warn_arch_unspent":
-        return Fix(line, _btn(r, "u5_fix_spend_arch", n=p.get("n")), ARCH_POINTS, 6)
-    if code == "xp_warn_unspent":
-        return Fix(line, _btn(r, "u5_fix_spend_pkg", n=p.get("n")), PACKAGE, 7)
-    if code in ("ag_line_pending", "ag_line_unset", "ag_line_stale", "ag_line_applied", "ag_line_skipped"):
-        # a note with a button to the Age step (also once done, to look again or undo)
-        return Fix(line, _btn(r, "ag_fix_enter_age" if code == "ag_line_unset" else "ag_fix_age"), _step("age"), 0)
-    return Fix(line)
-
-
-def _choice_fixes(r: StepContext) -> List[Fix]:
-    """A held talent whose choice is not made yet (Fast Load's firearm, Psychic Power's power)."""
-    if not r.inv.is_pulp:
-        return []
-    from apps.discord_bot.creation.pulp_talent_choice import choice_kind, needs_choice
-    out = []
-    for k in r.inv.talents:
-        if not needs_choice(k):
-            continue
-        t = pulp_data.talent(str(k))
-        kind = choice_kind(k)
-        if kind == "skill":
-            what = "u5_what_power" if "@psychic" in (t.choice.get("from") or ()) else "u5_what_weapon"
-        else:
-            what = "u5_what_lore" if kind == "lore" else "u5_what_text"
-        text = _btn(r, "u5_fix_choice", talent=t.name, what=_both(what))
-        out.append(Fix("• " + r.t("u5_choice_missing", talent=t.name), text, ("choice", str(k)), 2, True))
-    return out
-
-
-def _story_fixes(r: StepContext) -> Tuple[List[Fix], List[Fix]]:
-    """(the package's backstory reminder while it still asks for entries, the optional parts of the sheet not
-    done)."""
-    rest = sr.load(r.svc.conn, r.inv.id)
-    t = xp.taken(r.svc.conn, r.inv)
-    reminders: List[Fix] = []
-    if t is not None and story_owed(t, rest):        # every button stays until what the package asks is there
+def _say(r: StepContext, part) -> str:
+    if isinstance(part, review.Words):
+        return r.t(part.code, **_params(r, part.params))
+    if isinstance(part, review.Reminder):
         from apps.discord_bot.creation.experience_views import reminder_text
-        forms = xp.backstory_asks(t)
-        for n, form in enumerate(forms):
-            text = (_btn(r, "u5_fix_pkg_story") if len(forms) == 1
-                    else _btn(r, "u5_fix_pkg_story_form", form=_both(f"b1_btn_form_{form}")))
-            reminders.append(Fix("📖 " + reminder_text(r, t) if n == 0 else "", text, ("form", form), 8, True))
-    optional: List[Fix] = []
-    if t is None and xp.campaign_allows(r.svc.conn, r.inv)[0]:
-        optional.append(Fix("• " + r.t("u5_opt_package"), _btn(r, "u5_fix_take_pkg"), PACKAGE, 7))
-    if not rest.backstory_filled:
-        optional.append(Fix("• " + r.t("u5_opt_backstory"), _btn(r, "u5_fix_backstory"), ("page", "backstory"), 8))
-    if rest.key_connection is None:          # a note, once (Keeper Rulebook p. 45)
-        reminders.append(Fix("⭐ " + r.t("sw_p_key_unset"), _btn(r, "sw_p_fix_key"), ("page", "backstory"), 8))
-    if not rest.weapons:
-        optional.append(Fix("• " + r.t("u5_opt_weapons"), _btn(r, "u5_fix_weapons"), ("weapons",), 8))
-    if not (rest.gear or "").strip():
-        optional.append(Fix("• " + r.t("u5_opt_gear"), _btn(r, "u5_fix_gear"), ("gear",), 8, True))
-    return reminders, optional
+        return reminder_text(r, part.taken)
+    return localize(part, r.lang, r.nbl)
 
 
-def _low_hp_notes(r: StepContext) -> List[Fix]:
-    """The hit points the campaign the draft is made for gives it at Finish (Pulp Cthulhu p. 42)."""
-    low = low_hp_in_force(r.svc.conn, r.inv)
-    if low is None or (not low and not r.inv.low_pulp_hp):
-        return []
-    hp = hp_in_force(r.svc.conn, r.inv).derived().hp_max
-    if hp is None:
-        return []
-    camp = creation_rules(r.svc.conn, r.inv).campaign
-    return [Fix("• " + r.t("sw_p_low_hp_review" if low else "sw_p_full_hp_review", campaign=camp.name, hp=hp))]
+def _button(r: StepContext, words: review.Words) -> str:
+    """A button's text: in both languages when it fits, else English (engine.text.i18n.label)."""
+    return label(words.code, r.lang, 80, r.nbl, **_params(r, words.params))
 
 
-def story_owed(t, rest) -> bool:
-    """Whether the package still asks something of the backstory: fewer of its boxes filled than it asks for, or
-    (Mythos) how the investigator knows of the Mythos not written yet."""
-    filled = sum(1 for b in t.package.backstory_of if (rest.backstory.get(b) or "").strip())
-    if t.package.backstory_of and filled < max(1, t.package.backstory_count):
-        return True
-    return bool(t.package.how_known and not (rest.backstory.get("tomes") or "").strip())
+def worded(r: StepContext, x: review.Finding) -> Fix:
+    """A finding in the player's language: its sign and what it says, and its button's text (_button)."""
+    line = SIGNS[x.mark] + " ".join(_say(r, part) for part in x.says) if x.says else ""
+    return Fix(line, _button(r, x.button) if x.button else None, x.go, x.returns)
 
 
-def finish_errors(r: StepContext, check) -> list:
-    """Everything Finish would refuse now (InvestigatorService.finalize): a characteristic or Luck not entered
-    yet, then the creation check's errors. The one list Review shows and enables Finish by."""
-    errors = list(check.errors)
-    if not r.inv.is_complete:          # finalize's first refusal, which the creation check does not make
-        errors = [e for e in errors if getattr(e, "code", None) != "enter_characteristics"]
-        errors.insert(0, Msg("enter_characteristics", stats=", ".join(r.inv.missing_characteristics)))
-    # Zero CON or starting Sanity stops Finish.
-    return [*zero_stops(r.inv), *errors]
-
-
-# where an imported draft's warnings are fixed (cocbot.export.sheet_import GO_*): (go, button, returns)
-IMPORT_GO = {"alloc": (("imported_alloc",), "b16i_fix_points", False),        # ReviewFixView._imported_alloc
-             "credit": (("imported_alloc", "credit_rating"), "b16i_fix_credit", False),
-             "occupation": (_step("occupation"), "b16i_fix_occupation", False),
-             "archetype": (_step("archetype"), "b16i_fix_archetype", False),
-             "talents": (_step("talents"), "b16i_fix_talents", False), "weapons": (("weapons",), "b16i_fix_weapons", False),
-             "bio": (("bio",), "b16i_fix_bio", True), "story": (("page", "backstory"), "b16i_fix_story", False),
-             "package": (PACKAGE, "b16i_fix_package", False)}
-
-
-def _import_fixes(r: StepContext, warned) -> List[Fix]:
-    """An imported draft's warnings (sheet_import.finish_warnings), each with the screen that fixes
-    it, one button per screen; one of Review's own errors keeps its own button, shown as a warning."""
-    out: List[Fix] = []
-    shown = set()
-    for m, go in warned:
-        if go == "check":
-            fx = _error_fix(r, m) or Fix("❌ " + localize(m, r.lang, r.nbl))
-            fx = Fix("⚠️ " + fx.line.removeprefix("❌ "), fx.button, fx.go, fx.order, fx.returns)
-        elif go == "chars":           # where the characteristics are entered, as CON 0's own button
-            fx = Fix("⚠️ " + localize(m, r.lang, r.nbl), _btn(r, "fx15i_fix_chars"),
-                     _step("archetype") if r.inv.is_pulp else ("editor",), 5)
-        elif go in IMPORT_GO and not (go in ("archetype", "talents") and not r.inv.is_pulp):
-            where, code, returns = IMPORT_GO[go]
-            fx = Fix("⚠️ " + localize(m, r.lang, r.nbl), _btn(r, code), where, 5, returns)
-        else:
-            fx = Fix("⚠️ " + localize(m, r.lang, r.nbl))
-        seen = (repr(fx.go), fx.button)
-        if fx.button is not None and seen in shown:
-            fx = Fix(fx.line, None, None, fx.order)          # the screen has its button already
-        elif fx.button is not None:
-            shown.add(seen)
-        out.append(fx)
-    return out
-
-
-def findings(r: StepContext, check) -> Findings:
-    occ = r.svc.occupation_of(r.inv)
-    f = Findings()
-    errors = finish_errors(r, check)
-    warned = []
-    if r.inv.imported_sheet:          # only what stops every draft stops it; the rest are warnings
-        hard = si.finish_stops(r.svc.conn, r.inv)
-        warned = [w for w in si.finish_warnings(r.svc.conn, r.inv)     # a stop is listed once, with the stops
-                  if getattr(w[0], "code", None) not in hard]
-        errors = [e for e in errors if getattr(e, "code", None) in hard]
-        f.imported = len(warned)
-        # finish_warnings reads these from the imported values.
-        check.warnings = [w for w in check.warnings if getattr(w, "code", None) not in UNSPENT_NOTE_CODES | si.REPLACED]
-    f.finish_ok = not errors
-    stops = _pick_fixes(r, occ) if any(getattr(e, "code", None) == "picks_missing" for e in errors) else []
-    stops += [x for x in (_error_fix(r, e) for e in errors) if x is not None]
-    if errors and not stops:          # a refusal with no line of its own still says so
-        stops = [Fix("❌ " + localize(errors[0], r.lang, r.nbl))]
-    f.stops = sorted(stops, key=lambda x: x.order)                  # in the order next_step would visit them
-    check.warnings = [*decode_msgs(r.inv.creation_notes), *check.warnings]
-    warnings = [_warning_fix(r, w) for w in check.warnings]
-    reminders, f.optional = _story_fixes(r)
-    choices = _choice_fixes(r)
-    # A draft can hold points in several powers. List each problem, but ask for the single choice only once.
-    power = [x for x in f.stops if x.go == ("choice", "psychic_power")]
-    if power:
-        choices = [x for x in choices if x.go != power[0].go]
-        for extra in power[1:]:
-            extra.button = None
-    f.notes = [x for x in warnings if x.go] + choices + reminders + [x for x in warnings if not x.go]
-    f.notes += _low_hp_notes(r)
-    f.notes = _import_fixes(r, warned) + f.notes
-    f.keeper_notes = len(check.warnings) + len(warned)
-    return f
+def _lines(r: StepContext, found: Sequence[review.Finding]) -> List[str]:
+    return [line for line in (worded(r, x).line for x in found) if line]
 
 
 # --- the summary ----------------------------------------------------------------------------------------------
 
-def list_text(r: StepContext, f: Findings, room: int = limits.DESCRIPTION) -> str:
+def list_text(r: StepContext, f: review.Findings, room: int = limits.DESCRIPTION) -> str:
     """What stops Finish, then what is worth knowing, then what is optional, in whole lines within room: a list
     cut short ends "… and N more"; the stopping items come first and are given the room first."""
     sections: List[Tuple[str, List[str]]] = []
     if f.stops:
         sections.append((r.t("u5_head_stops_1" if len(f.stops) == 1 else "u5_head_stops", n=len(f.stops)),
-                         [x.line for x in f.stops if x.line]))
+                         _lines(r, f.stops)))
     else:
         sections.append((r.t("u5_head_ok_notes" if f.keeper_notes else "u5_head_ok"), []))
     if f.notes:
-        sections.append((r.t("u5_head_notes"), [x.line for x in f.notes if x.line]))
+        sections.append((r.t("u5_head_notes"), _lines(r, f.notes)))
     if f.optional and not f.stops:
-        sections.append((r.t("u5_head_optional"), [x.line for x in f.optional if x.line]))
+        sections.append((r.t("u5_head_optional"), _lines(r, f.optional)))
     more = r.t("u5_more", n="{n}")
     parts: List[str] = []
     for head, lines in sections:
@@ -502,7 +256,7 @@ def review_step(r: StepContext, confirm: bool = False) -> Tuple[discord.Embed, "
     occ = r.svc.occupation_of(r.inv)
     check = r.svc.check_for(r.inv)
     manual = r.svc.unreconciled(r.inv)
-    f = findings(r, check)
+    f = review.findings(r.svc, r.inv, check, lambda words: _button(r, words))
     e = base_embed(r, "review")
     fields = []
     if manual:
@@ -545,7 +299,7 @@ def review_step(r: StepContext, confirm: bool = False) -> Tuple[discord.Embed, "
                          [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())],
                          imported=f.imported is not None)
     view.totals = editor.totals(r.svc.conn, r.inv, check)
-    view.add_fixes([x for x in (*f.stops, *f.notes, *(() if f.stops else f.optional)) if x.button])
+    view.add_fixes([worded(r, x) for x in f.buttons()])
     return e, view
 
 
@@ -656,40 +410,19 @@ def review_gear_modal(ctx: Ctx, inv):
 
 # --- where /character creation and the editor's creation button open --------------------------------------------
 
-STEP_WHY = {"archetype": "u5_why_archetype", "talents": "u5_why_talents", "occupation": "u5_why_occupation",
-            "age": "ag_why_age"}
-
-
 def resume(ctx: Ctx, investigator_id: int) -> Tuple[Optional[str], dict, Optional[str]]:
-    """(step, state, why): Review when nothing stops Finish (optional things may remain); otherwise the screen of
-    the first thing that does, in next_step's order, and the line saying why the player is there. (None, {}, None):
-    render_step decides alone (not a draft; characteristics to enter first)."""
+    """(step, state, why): where /character creation reopens the draft (cocbot.sheet.review.resume) and the line
+    saying why the player is there. (None, {}, None): render_step decides alone."""
     with creation(ctx) as (inv_svc, svc):
         inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
-        if inv.status != STATUS_DRAFT:
-            return None, {}, None
-        if inv.is_pulp:
-            from apps.discord_bot.creation.pulp_creation_views import pulp_next_step
-            first = pulp_next_step(svc, inv)
-        else:
-            first = svc.next_step(inv)
-        if first == "characteristics":
-            return None, {}, None
-        if first in STEP_WHY:
-            return first, {}, render(STEP_WHY[first], ctx.lang)
         r = StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn))
-        f = findings(r, svc.check_for(inv))
-    if not f.stops:
-        return "review", {}, render("u5_why_review", ctx.lang)
-    fix = f.stops[0]
-    if first == "choices":
-        state = dict(fix.go[2]) if fix.go and fix.go[1] == "choices" else {}
-        return "choices", state, render("u5_why_choices", ctx.lang)
-    why = render("u5_why_next", ctx.lang, what=fix.button or fix.line.removeprefix("❌ "))
-    if fix.go and fix.go[0] == "step":
-        return fix.go[1], dict(fix.go[2]), why
-    return "review", {}, why
+        at = review.resume(svc, inv, lambda words: _button(r, words))
+        if at is None:
+            return None, {}, None
+        if at.fix is None:
+            return at.step, at.state, render(at.why, ctx.lang)
+        fix = worded(r, at.fix)
+    return at.step, at.state, render(at.why, ctx.lang, what=fix.button or fix.line.removeprefix("❌ "))
 
 
-__all__ = ["Findings", "Fix", "ReviewFixView", "ReviewStepView", "findings", "resume", "review_step",
-           "summary_lines"]
+__all__ = ["Fix", "ReviewFixView", "ReviewStepView", "resume", "review_step", "summary_lines", "worded"]

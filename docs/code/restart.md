@@ -114,6 +114,10 @@ answers and records the outcome in `engine/storage/questions.py`.
 - `apps/discord_bot/posts/questions.py::Question.ask` stores the row (or, while a copy is being rebuilt, reuses the
   existing one) and tags every control's custom id as `question:<question_id>:<suffix>`
   (`apps/discord_bot/posts/questions.py::Question.tag`). The custom id is what brings a press back to the row.
+  A screen that is built before it is pressable says which question it asks with
+  `apps/discord_bot/posts/questions.py::Question.declare` and asks it with
+  `apps/discord_bot/posts/questions.py::Question.attach`, once: the creation screens do, so what a step shows
+  (`apps/discord_bot/creation/creation_views.py::draw_step`) writes nothing.
 - `apps/discord_bot/posts/questions.py::Question.present` sends the control and records its prompt, channel and
   message. `apps/discord_bot/posts/questions.py::posted` records the message of a view sent another way;
   `engine/discord/post_views.py::hold` calls it.
@@ -142,7 +146,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 
 | Kind | What it asks | Audience | Asked in | Rebuilt as |
 |---|---|---|---|---|
-| `sheet.step` | a creation screen waiting on a choice | opener | `apps/discord_bot/creation/creation_views.py::_drawn` | `apps/discord_bot/creation/creation_views.py::render_step` |
+| `sheet.step` | a creation screen waiting on a choice | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/creation/creation_views.py::render_step` |
 | `sheet.ruleset` | switch a draft between 7e and Pulp | opener | `apps/discord_bot/creation/pulp_creation_views.py::RulesetView` | the same class |
 | `sheet.method` | save, edit or go back on a characteristics method's preview | opener | `apps/discord_bot/creation/characteristic_methods.py::MethodPreview` | the same class |
 | `sheet.undo_age` | undo the applied age band, or keep the age | opener | `apps/discord_bot/creation/age_views.py::AgeChangeView` | the same class |

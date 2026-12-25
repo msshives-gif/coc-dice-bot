@@ -30,6 +30,101 @@ class AgeStepTests(unittest.TestCase):
             conn.commit()
         return inv.id
 
+    def test_a_step_waiting_on_a_choice_asks_its_question_once_per_pressable_copy(self):
+        # What a step shows (draw_step) asks nothing, even drawn inside a read that is rolled back; making it
+        # pressable (attach) asks the one sheet.step question, once; a copy rebuilt for a stored question after a
+        # restart asks none and answers to the stored one.
+        from apps.discord_bot.creation.creation_views import attach, draw_step
+        from apps.discord_bot.posts.questions import restoring_question
+        from cocbot.campaigns import questions as store
+        from engine.storage.connection import using_connection
+        from engine.storage.one_tx import one_tx
+        inv_id = self.draft(52)
+
+        def asked():
+            with self.svc() as conn:
+                return [n for n, in conn.execute("SELECT question_id FROM questions WHERE kind='sheet.step' "
+                                                 "AND investigator_id=?", (inv_id,))]
+        self.build(lambda: draw_step(self.ctx(), inv_id, "age"))
+        self.assertEqual(asked(), [])
+        with self.svc() as conn, one_tx(conn, dry=True) as tx, using_connection(self.db, tx):
+            _, view = self.build(lambda: draw_step(self.ctx(), inv_id, "age"))
+        self.assertEqual(asked(), [])
+        self.assertFalse(any(":" in (item.custom_id or "") for item in view.children))     # no address yet
+        self.build(lambda: attach(view))
+        self.build(lambda: attach(view))
+        (first,) = asked()
+        self.assertEqual(view.question_id, first)
+        _, again = self.step(inv_id, "age")
+        self.assertEqual(len(asked()), 2)
+        with self.svc() as conn:
+            row = store.get(conn, first)
+        token = restoring_question.set(row)
+        try:
+            _, restored = self.step(inv_id, "age")
+        finally:
+            restoring_question.reset(token)
+        self.assertEqual(len(asked()), 2)
+        self.assertEqual(restored.question_id, first)
+        self.assertNotEqual(again.question_id, first)
+
+    def test_a_screen_whose_question_could_not_be_asked_stays_unusable(self):
+        # The ask fails (the database is locked): the error reaches the caller, no row is left, and attaching the
+        # same screen again refuses instead of returning buttons that answer to no question.
+        import sqlite3
+        from apps.discord_bot.creation.creation_views import attach, draw_step
+        inv_id = self.draft(52)
+        _, view = self.build(lambda: draw_step(self.ctx(), inv_id, "age"))
+        with mock.patch("apps.discord_bot.posts.questions.one_tx", side_effect=sqlite3.OperationalError("locked")):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.build(lambda: attach(view))
+        with self.assertRaises(RuntimeError):
+            self.build(lambda: attach(view))
+        with self.svc() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM questions WHERE kind='sheet.step'").fetchone()[0], 0)
+        self.assertFalse(any(":" in (item.custom_id or "") for item in view.children))     # never made pressable
+        self.assertIsNone(getattr(view, "question_id", None))
+
+    def test_a_restart_rebuilds_the_other_creation_questions_on_their_stored_rows(self):
+        # The method preview, the ruleset switch and the age-band undo each ask one row when shown; the copy a
+        # restart rebuilds (question_recovery.rebuild, as recover calls it) answers to that row: no second row,
+        # the same question, every control addressed to it.
+        from apps.discord_bot.creation.age_views import AgeChangeView
+        from apps.discord_bot.creation.characteristic_methods import MethodPreview, judge
+        from apps.discord_bot.creation.pulp_options import render_ruleset
+        from apps.discord_bot.posts.questions import restoring_question
+        from apps.discord_bot.recovery.question_recovery import rebuild
+        from cocbot.campaigns import questions as store
+        from cocbot.mechanics import methods
+        inv_id = self.draft(52)
+        inv = self.inv(inv_id)
+        values, errors, _, left = judge(inv, methods.POINT_BUY, "STR 60")
+        shown = {
+            "sheet.method": lambda: MethodPreview(self.ctx(), inv, methods.POINT_BUY, "STR 60", values,
+                                                  ok=not errors, left=left, rev=inv.rev).attach(),
+            "sheet.ruleset": lambda: render_ruleset(self.ctx(), inv_id)[1],
+            "sheet.undo_age": lambda: AgeChangeView(self.ctx(), inv_id, inv.rev, {"age": "70"}, lambda: None).attach(),
+        }
+        for kind, show in shown.items():
+            with self.subTest(kind):
+                view = self.build(show)
+                with self.svc() as conn:
+                    rows = [n for n, in conn.execute("SELECT question_id FROM questions WHERE kind=?", (kind,))]
+                self.assertEqual(rows, [view.question_id])
+                address = f"question:{view.question_id}:"
+                self.assertTrue(all(item.custom_id.startswith(address) for item in view.children))
+                with self.svc() as conn:
+                    q = store.get(conn, view.question_id)
+                    token = restoring_question.set(q)
+                    try:
+                        again = self.build(lambda: rebuild(conn, self.db, q, "en"))
+                    finally:
+                        restoring_question.reset(token)
+                    self.assertEqual(conn.execute("SELECT COUNT(*) FROM questions WHERE kind=?", (kind,)).fetchone()[0], 1)
+                self.assertEqual(again.question_id, view.question_id)
+                self.assertEqual([i.custom_id.rpartition(":")[0] for i in again.children],
+                                 [i.custom_id.rpartition(":")[0] for i in view.children])
+
     def test_a_52_year_old_splits_previews_and_saves_once(self):
         # Keeper Rulebook p. 32, 50-59: 10 off STR/CON/DEX split by the player, APP -10, 3 EDU checks, MOV -2
         from apps.discord_bot.creation.review_views import resume

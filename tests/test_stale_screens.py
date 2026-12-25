@@ -351,7 +351,7 @@ class ScreenTests(spec_tests.ScreenTests):
             conn.commit()
             return a
         if kind == "finishable":
-            from apps.discord_bot.creation.choices_views import choice_slots
+            from cocbot.occupations.choices import choice_slots
             from cocbot import specializations as specs
             from cocbot.occupations.rules import choice_count
             a = self.hero(occupation="accountant")

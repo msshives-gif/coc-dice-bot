@@ -125,7 +125,7 @@ def render_ruleset(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "Rule
         render("pc_ruleset_to_pulp" if target == PULP else "pc_ruleset_to_coc7e", lang, name=inv.name,
                luck_old=generation.formulas(inv.ruleset)["LUCK"], luck_new=generation.formulas(target)["LUCK"]),
         clears])[:4096]
-    return e, RulesetView(ctx, inv, target)
+    return e, RulesetView(ctx, inv, target).attach()
 
 
 async def show_ruleset(interaction: discord.Interaction, ctx: Ctx, investigator_id: int) -> None:

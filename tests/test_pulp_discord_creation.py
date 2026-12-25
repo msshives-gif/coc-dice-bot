@@ -670,7 +670,7 @@ class PulpDiscordTests(unittest.TestCase):
         """Four tables of ten (docs/PULP.md 1.8), Cold Blooded must take Hardened (1.9), random
         roll D4 then D10: (1,1) Keen Vision, (2,2) Resilient (talents.json), with a confirmation."""
         from apps.discord_bot.creation import pulp_creation_views as P
-        from apps.discord_bot.creation.pulp_steps import creation_talents
+        from cocbot.pulp.hero_creation import creation_talents
         inv_id = self.pulp_hero(archetype="cold_blooded")
         embed, view = self.step(inv_id, "talents")
         self.assertEqual(list(view.table_selects), ["physical", "mental", "combat", "miscellaneous"])
