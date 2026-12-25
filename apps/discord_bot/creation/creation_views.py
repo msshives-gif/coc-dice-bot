@@ -81,7 +81,7 @@ UNSAVED = frozenset({
 
 
 # State keys that only say which page of a menu is showing: never stored with a question.
-DISPLAY_ONLY = {"allocation": ("ipage",), "review": ("page", "mpage", "quoted")}
+DISPLAY_ONLY = {"allocation": ("ipage",)}
 
 
 def carries_unsaved(state: dict) -> bool:
@@ -100,7 +100,7 @@ class Fixing(NamedTuple):
     mpage: int = 0
     step: str = ""
     saved: bool = False
-    quoted: Optional[dict] = None       # the Finish terms an armed Review had quoted (review_views: terms)
+    quoted: Optional[str] = None       # the Finish terms an armed Review had quoted (review_views: terms)
 
     def review(self) -> dict:
         """The state that draws Review on the pages this fix came from (and the terms it had quoted)."""
@@ -142,7 +142,7 @@ def _listed(ctx: Ctx, svc: CreationService, inv: Investigator, key: str) -> bool
     A draft Review cannot be read for (no occupation now) counts as listed: the screen asked for is drawn."""
     from apps.discord_bot.creation.review_views import _button
     from cocbot.sheet import review
-    r = StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn))
+    r = step_context(ctx, svc, inv)
     try:
         found = review.findings(svc, inv, svc.check_for(inv), lambda words: _button(r, words))
     except CharacterError:
@@ -182,8 +182,7 @@ def _draw(ctx: Ctx, inv_svc: InvestigatorService, svc: CreationService, investig
         ctx = replace(ctx, fixing=None)     # another step stands in (no occupation now): drawn as without a Fix
     if ctx.fixing is not None:
         step, state, ctx = _fixed(ctx, svc, inv, step, state)
-    r = with_pending(StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
-                      state.get("named_specs"))
+    r = step_context(ctx, svc, inv, state.get("named_specs"))
     r.suggestion_page = state.pop("suggestion_page", 0)
     from apps.discord_bot.creation.age_views import age_step
     builder = {"age": age_step, "occupation": _occupation_step, "choices": _choices_step,
@@ -203,10 +202,7 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
     revision its unsaved values came from when it carries some, ``origin``; otherwise the one just read), the
     question it waits on (declared for attach) and how to draw its current version again (StepView.redraw)."""
     view.rev = inv.rev if origin is None else origin     # type: ignore[attr-defined]
-    view.asks = view.decision(state) if isinstance(view, StepView) else None
-    if getattr(view, "waiting", None):
-        declare(view, inv.id, step, state, getattr(view, "waiting_kind", "sheet.step"))
-    # (Review's Finish waits on its own button, so the button added here is never part of that question.)
+    # Register the host controls first. A confirmation can then append Cancel without moving them.
     if step == "review" and inv.status == STATUS_DRAFT and sum(i.width for i in view.children if i.row == 0) < 5:
         button = discord.ui.Button(label=label("build_open", view.ctx.lang, 80), row=0,
                                    style=discord.ButtonStyle.secondary, disabled=not view.ctx.guild_id)
@@ -218,6 +214,9 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
         button.callback = share
         view.build_open_button = button
         view.add_item(button)
+    view.asks = view.decision(state) if isinstance(view, StepView) else None
+    if getattr(view, "waiting", None):
+        declare(view, inv.id, step, state, getattr(view, "waiting_kind", "sheet.step"))
     view.drawn = (step, dict(state))    # type: ignore[attr-defined]
     view.drawn_for = inv.id             # type: ignore[attr-defined]
     view.resume_in_editor = steps.resume_in_editor(inv)  # type: ignore[attr-defined]
@@ -270,6 +269,12 @@ Pending = Tuple[Tuple, ...]   # (key, family, label[, base]): named on a screen,
 def pending_name(conn, lang: str, family: str, text: str) -> str:
     """The display name of a specialization in ``lang`` (cocbot.specializations.spec_name)."""
     return specs.spec_name(conn, family, text, lang)
+
+
+def step_context(ctx, svc, inv, named_specs=None) -> StepContext:
+    """Use the same investigator-specific names for the displayed terms and their locked recheck."""
+    r = StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn))
+    return with_pending(r, named_specs)
 
 
 def with_pending(r: StepContext, named_specs: Optional[Pending]) -> StepContext:
@@ -434,11 +439,11 @@ def _choices_step(r: StepContext, **state) -> Tuple[discord.Embed, discord.ui.Vi
 # --- step: review -------------------------------------------------------------------------
 
 def _review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int = 0,
-                 quoted: Optional[dict] = None) -> Tuple[discord.Embed, discord.ui.View]:
+                 quoted: Optional[str] = None, attaching=False) -> Tuple[discord.Embed, discord.ui.View]:
     """Review (apps/discord_bot/creation/review_views.py): the summary, what stops Finish and a button to each fix,
     on its page of fixes and of hand-entered values."""
     from apps.discord_bot.creation.review_views import review_step
-    return review_step(r, confirm, page, mpage, quoted)
+    return review_step(r, confirm, page, mpage, quoted, attaching)
 
 
 async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,

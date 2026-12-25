@@ -500,5 +500,181 @@ class CreationReviewTests(unittest.TestCase):
             self.assertEqual(self.inv(iid).rev, after)
 
 
+    def check_quote(self, view):
+        from apps.discord_bot.creation.creation_views import creation, step_context
+        from apps.discord_bot.creation.review_views import _read
+        from engine.discord.confirm import digest
+        with creation(view.ctx) as (sheets, svc):
+            draft = sheets.get(ALICE, view.investigator_id, include_archived=False)
+            locked = _read(step_context(view.ctx, svc, draft))[2]
+            self.assertEqual(view.guard.quote, digest(locked))
+
+    def test_each_return_quotes_its_own_finish(self):
+        """One remaining import warning disappears before a redraw. Change the rule again before accepting."""
+        from dataclasses import replace
+        from types import SimpleNamespace
+        from unittest.mock import patch, AsyncMock
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.export import sheet_import as si, sheet_pdf as pdf
+        from cocbot.occupations.service import CreationService
+        from cocbot.pulp import data
+        from cocbot.pulp.talents import needs_choice
+        from cocbot.sheet import editor
+        from engine.discord.controls import bare
+        from engine.discord.open_build import Card
+        from engine.storage import builds
+        from engine.storage.one_tx import one_tx
+        from tests.test_character_sheet_import import as_fields
+        from tests.test_review_returns import ReviewReturnTests
+
+        keeper = 900
+        two = [k for k in data.talents() if not needs_choice(k)][:2]
+        src = base.PulpDiscordTests.pulp_hero(self, "Source", archetype="adventurer", core="DEX", talents=two)
+        ctx = replace(self.ctx(), channel_id=900)
+        with self.svc() as conn:
+            camps = CampaignService(conn)
+            cid = camps.create(keeper, "Night", channel_id=900, guild_id=base.GUILD).id
+            camps.set_rules(keeper, cid, ruleset="pulp", pulp_low_hp=True)
+            CreationService(conn).set_occupation(ALICE, src, "pulp_archaeologist")
+            fields = {**as_fields(conn, self.inv(src)), "investigator_name": "Lou"}
+            kind = pdf.sheet_values(conn, self.inv(src), []).kind
+            for k in sorted(pdf.FIXED[kind])[:18]:
+                fields[f"skill_{k}"] = "71"
+            iid = si.import_sheet(conn, ALICE, si.read_fields(fields)).investigator.id
+            conn.execute("UPDATE coc_sheets SET creation_campaign_id=? WHERE investigator_id=?", (cid, iid))
+            conn.commit()
+
+        def rule(low):
+            with self.svc() as conn:
+                CampaignService(conn).set_rules(keeper, cid, pulp_low_hp=low)
+
+        def draw():
+            return self.build(lambda: render_step(ctx, iid, "review"))
+
+        def press(callback, *args):
+            from tests.fakes import as_discord, editor_press, visible_reply
+            it = fake_interaction(ALICE)
+            it.client, it.channel_id, it.message = self.bot, 900, SimpleNamespace(id=40)
+            self.arun(as_discord(callback, editor_press(it, callback, self.db), *args))
+            return visible_reply(it)
+
+        def go(callback):
+            return press(callback)[2]["view"]
+
+        def button(v, name):
+            return next(b.callback for b in v.children if getattr(b, "label", None) == name)
+
+        def route(name, v):
+            if name == "fresh":
+                return draw()
+            if name == "restart":
+                raw = bare(v.finish_btn.custom_id)
+                restored, _ = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=raw))
+                return restored.card, restored
+            if name == "fix page":
+                cb = button(v, "Next")
+            elif name in ("values", "stale values"):
+                menu = v.reconcile_select
+                menu._values = [">" if name == "values" else "discard:accounting"]
+                self.assertIn(menu._values[0], [opt.value for opt in menu.options])
+                cb = menu.callback
+            elif name in ("form", "stale form"):
+                modal, = press(self.fix(v, "List your gear"))[1]
+                set_input(next(iter(modal.inputs.values())), "Lantern")
+                cb = modal.on_submit
+            elif name == "weapons":
+                cb = button(go(self.fix(v, "Add a weapon")), "Back")
+            elif name.startswith("editor"):
+                story = go(self.fix(v, "Write a backstory"))
+                cb = (go(button(story, "Sheet")).finish_button.callback if name == "editor link"
+                      else go(button(story, "Story, gear, weapons")).review_button.callback)
+            else:
+                step = go(self.fix(v, "Take an experience package"))
+                step.pulp_nav._values = ["sheet" if name == "step sheet" else "review"]
+                cb = step.pulp_nav.callback
+                if name == "step sheet":
+                    cb = go(cb).finish_button.callback
+            if name.startswith("stale"):
+                with self.svc() as conn:
+                    InvestigatorService(conn).update_bio(ALICE, iid, residence=name)
+            kw = press(cb)[2]
+            if name.startswith("stale"):
+                self.assertIn("Nothing was saved", kw["content"])
+            return kw["embed"], kw["view"]
+
+        real = si.finish_warnings
+        def only_hp(conn, inv):
+            return [w for w in real(conn, inv) if w[0].code == "b16i_w_derived"
+                    and w[0].params["what"].code == "b16i_d_hp_max"]
+
+        with patch.object(si, "finish_warnings", only_hp), patch.object(editor, "finish_warnings", only_hp):
+            for name in ("fresh", "fix page", "values", "step", "step sheet", "editor tab", "editor link",
+                         "weapons", "restart", "stale form", "stale values", "form"):
+                with self.subTest(route=name), ReviewReturnTests.extra(self, 7 if name == "fix page" else 0):
+                    rule(True)
+                    old = go(draw()[1].finish_btn.callback)
+                    rule(False)
+                    embed, v = route(name, old)
+                    self.assertIn("HP 24/24", embed.description)
+                    self.assertEqual(v.finish_btn.label, "Finish creation")
+                    self.check_quote(v)
+                    rule(True)
+                    reply = press(v.finish_btn.callback)[2]
+                    self.assertIn("Values changed", reply["content"])
+                    self.assertIn("HP 12/12", reply["embed"].description)
+                    self.assertIn("Finish anyway", reply["view"].finish_btn.label)
+                    self.assertEqual(self.inv(iid).status, "draft")
+            for low in (False, True):  # green and unarmed offers can both become blocked
+                rule(low)
+                before = draw()[1]
+                with self.svc() as conn:
+                    CampaignService(conn).set_rules(keeper, cid, pulp_talents=3, pulp_low_hp=not low)
+                blocked = press(before.finish_btn.callback)[2]
+                self.assertTrue(blocked["view"].finish_btn.disabled)
+                self.assertIn("Values changed", blocked["content"])
+                text = blocked["content"] + blocked["embed"].description
+                self.assertEqual(text.count("HP 24/24" if low else "HP 12/12"), 1)
+                with self.svc() as conn:
+                    CampaignService(conn).set_rules(keeper, cid, pulp_talents=2, pulp_low_hp=True)
+            # Another copy reopens the very same question. The old digest cannot authorize its new terms.
+            other = go(draw()[1].finish_btn.callback)
+            rule(False)
+            _, second = route("restart", other)
+            self.assertIn("Values changed", press(other.finish_btn.callback)[2]["content"])
+            self.assertEqual(self.inv(iid).status, "draft")
+            self.assertEqual(second.finish_btn.label, "Finish creation")
+            # The public card uses the same quote, with real host admission and attribution.
+            with self.svc() as conn, one_tx(conn) as tx:
+                builds.start(tx, iid, ALICE, base.GUILD, 900, "begin")
+                tx.execute("UPDATE open_builds SET message='40' WHERE character_id=?", (iid,))
+                build = builds.read(tx, iid)
+            message = SimpleNamespace(id=40, edit=AsyncMock())
+            message.edit.return_value = message
+            rule(False)
+            embed, view = draw()
+            self.assertIn("HP 24/24", embed.description)
+            Card(build, "en", message=message).bind(view)
+            for actor, low in ((base.BOB, True), (keeper, False), (keeper, False)):
+                rule(low)
+                it = fake_interaction(actor)
+                it.client, it.channel_id, it.message = self.bot, 900, message
+                it.data = dict(custom_id=view.finish_btn.custom_id)
+                self.arun(view.finish_btn.callback(it))
+                sent = message.edit.call_args.kwargs
+                self.assertIn(f"<@{actor}>", sent["content"])
+                view = sent["view"]
+                if view:
+                    self.assertIn("Values changed", sent["content"])
+                    self.assertIn("HP 12/12" if low else "HP 24/24", sent["embed"].description)
+                    self.assertEqual(self.inv(iid).status, "draft")
+            self.assertIsNone(view)
+            self.assertEqual((self.inv(iid).status, self.inv(iid).hp), ("ready", 24))
+            with self.svc() as conn:
+                self.assertIsNone(builds.read(conn, iid))
+
+
 if __name__ == "__main__":
     unittest.main()

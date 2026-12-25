@@ -14,7 +14,7 @@ from engine.storage.connection import get_conn
 from engine.table import actions, contracts, prompts, receipts
 from engine.table.confirmation import Button
 from engine.table.records import Action, Call, Expect, Outcome, Request, Viewer
-from engine.text import refusals
+from engine.text import limits, refusals
 from engine.text.i18n import Msg, localize, render
 
 log = logging.getLogger(GAME.logger_name(__name__))
@@ -124,6 +124,11 @@ async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, 
     can put back replaces that screen. Otherwise it is a new private message. Its terms are stored first, so a press
     after a restart reads the same ones."""
     prompt = localize(result.need.text, lang)
+    fields = {"embed": None}
+    if ask and ask.attach_overflow and len(prompt) > limits.MESSAGE - 160:
+        # Only the inline preview is shortened. The fingerprint and file use the entire question.
+        fields["quote"] = prompt
+        prompt = limits.fit(prompt, limits.MESSAGE - 180, lines_only=True) + "\n📎 Review.txt"
     if reopened and result.why == "out_of_date":
         prompt = render("sheets_again", lang) + "\n" + prompt
     elif result.why:
@@ -131,14 +136,14 @@ async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, 
     view = confirmation.Decision(result.confirmation, lang, answer, ask=ask)
     prompts.remember(it.client.db_path, view.button, view.asked, clock=clock)   # the runner's clock
     if builds.current.get():
-        return await replies.edit_private(it, prompt, view, embed=None)
+        return await replies.edit_private(it, prompt, view, **fields)
     # The screen becomes the question: one more try if Discord refuses that first edit, then a new message (the
     # screen's own controls still refuse a stale press). A question has no card, so a card on the screen goes.
     first = bool(ask and ask.in_place and confirm is None and replies.on_private_screen(it))
     if confirm is not None:
-        return await confirmation.deliver(it, prompt, view, embed=None)
+        return await confirmation.deliver(it, prompt, view, **fields)
     here = first
-    return await _answer(it, prompt, view, replace_prompt=here, tries=2 if first else 1, embed=None)
+    return await _answer(it, prompt, view, replace_prompt=here, tries=2 if first else 1, **fields)
 
 
 def reason(why, lang, *, roll=False):

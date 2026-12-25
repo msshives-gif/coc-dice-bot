@@ -135,8 +135,15 @@ async def retire(it, old, text):
         channel = it.client.get_channel(int(old.channel))
         if not hasattr(channel, "get_partial_message"):
             channel = it.client.get_partial_messageable(int(old.channel))
-        await channel.get_partial_message(int(old.message)).edit(
-            content=text, embed=None, view=None, allowed_mentions=discord.AllowedMentions.none())
+        post = channel.get_partial_message(int(old.message))
+        source = getattr(it, "message", None)
+        if str(getattr(source, "id", None)) != str(old.message):
+            try:
+                source = await post.fetch() if hasattr(post, "fetch") else None
+            except (discord.HTTPException, OSError, LookupError):
+                source = None  # still retire the controls if the bot lacks message history
+        await post.edit(content=text, embed=None, view=None, allowed_mentions=discord.AllowedMentions.none(),
+                        **replies.quote_edit(source))
         return True
     except (discord.HTTPException, OSError, LookupError):
         return False
@@ -297,11 +304,17 @@ class Card:
                 part = banner + ("\n" + part if part else "")
                 last = n == len(parts) - 1
                 options = dict(fields) if last else {"embed": None}
+                quote = options.pop("quote", None)
                 options.update(allowed_mentions=silent, view=view if last else None)
                 with builds.outside_press():
                     if first or n:
+                        if quote:
+                            options["file"] = replies.quote_file(quote)
                         sent = await interactions.send_public(it, part, from_private=True, channel_only=True, **options)
                     else:
+                        source = getattr(it, "message", None) or self.message
+                        if "attachments" not in options:
+                            options.update(replies.quote_edit(source, replies.quote_file(quote) if quote else None))
                         sent = await self.message.edit(content=part, **options)
                         delivery.shown(it)
             msg = getattr(sent, "resource", sent)
@@ -309,6 +322,8 @@ class Card:
                 target.message = replies.editable(msg)
                 if target.message is None:
                     raise builds.Expired
+                if getattr(msg, "attachments", None):
+                    target.message = msg  # a sourceless modal also needs the last edit's attachments
                 if view:
                     post_views.hold(view, msg)
                 with get_conn(path) as conn, one_tx(conn) as tx:

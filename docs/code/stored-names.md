@@ -535,6 +535,12 @@ Links can outlive their subjects. An answered `damage.post` can matter after an 
 A stored question is a decision posted with buttons that must still work after a restart (see
 [restart](restart.md)).
 
+For a `sheet.finish` question with step `review`, `snapshot.data.digest` identifies the **opening**
+quote. A refresh can show new terms on the same question. Settlement leaves that snapshot intact,
+so even an answered row cannot establish the accepted terms. Each copy checks its own displayed
+quote under the answer lock. The digest includes localized notes and totals. Changing language
+alone can therefore produce one “Values changed” notice when the question reopens.
+
 The `damage.post` choices are `armour` and `apply`. The former opens `damage.armour` with one
 `points` field, where blank clears the post's protection. The latter opens a target picker.
 The final distribution answers the post with `applied`. The game keeps earlier `question:` controls

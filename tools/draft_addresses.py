@@ -87,6 +87,8 @@ QUESTIONS = {
     "roll moved": ("sheet.step", "archetype", "Roll characteristics", None, "char_app", 75),
     "package": ("sheet.step", "allocation", "Take an experience package…", "medical", "experience_package", "medical"),
     "unspent": ("sheet.step", "review", "Confirm: finish and lose 145 points", "finish", "status", "ready"),
+    "finish free": ("sheet.step", "review", "Finish creation", "finish", "status", "ready"),
+    "finish cancel": ("sheet.step", "review", "Cancel", "cancel", "status", "draft"),
     "method": ("sheet.method", None, "Save these", "save", "char_str", 60),
     "method invalid": ("sheet.method", None, "Change them", None, None, None),
     "method leave": ("sheet.method", None, "Back to the sheet", None, None, None),
@@ -165,8 +167,11 @@ async def prepare(g, kind):
         if kind == "open card":
             return g.mark(card, "bio_button", D.E)
         return g.mark(await g.press(card, "bio_button"), "form")
-    if kind == "unspent":
-        page, key, *_ = await D.pause_sheet(g, D.wizard, ("free", "point_buy", "review"), "finish_btn", 2)
+    if kind in ("unspent", "finish free", "finish cancel"):
+        method, occurrence = ("manual", 1) if kind == "finish free" else ("point_buy", 2)
+        page, key, *_ = await D.pause_sheet(g, D.wizard, ("free", method, "review"), "finish_btn", occurrence)
+        if kind == "finish cancel" and page.has("~Cancel"):
+            key = action(page, "Cancel")
         return g.mark(page, key)
     form = await D.new_sheet(g, "free")
     if kind == "start":
@@ -409,6 +414,16 @@ async def pending(g, kind, raw, page, before):
     assert re.fullmatch(r"question:\d+:[a-f0-9]+", raw), raw
     qid = int(raw.split(":")[1])
     q = question(g, qid)
+    if step == "review" and q["kind"] == "sheet.finish":
+        family = "sheet.finish"
+        from engine.discord import confirm
+        if not hasattr(confirm, "guarded"):
+            # This reader knows only the editor fallback for sheet.finish. It cannot spend the new quote.
+            text = shown(g.line["messages"][-1])
+            assert all(t in text for t in ("Morgan", "Draft", "Accountant")), text
+            action(page, "Review & finish")
+            assert state(g) == before
+            return
     if kind == "method replaced":
         assert q["kind"] == family and q["character_id"] == draft(g)["investigator_id"]
         assert json.loads(q["snapshot"])["data"]["text"] == D.BUY
@@ -451,11 +466,20 @@ async def pending(g, kind, raw, page, before):
         await g.press(leave, action(leave, "Discard changes"))
         assert question(g, qid)["status"] == "withdrawn" and draft(g)["char_str"] is None
         return
-    if q["kind"] in ("sheet.step", "sheet.age") and getattr(GAME.commands, "step_restore", None):
+    if q["kind"] in ("sheet.step", "sheet.age", "sheet.finish") and getattr(GAME.commands, "step_restore", None):
         terms = shown(g.line["messages"][-1])
         title = {"split": "Age", "roll now": "Archetype", "package": "Experience package", "unspent": "Review",
                  "undo confirm": "Age", "age apply": "Age"}
-        assert "Pending decision · " + title["roll now" if step == "archetype" else kind] in terms and "Morgan" in terms
+        name = "roll now" if step == "archetype" else "unspent" if step == "review" else kind
+        assert "Pending decision · " + title[name] in terms and "Morgan" in terms
+        if step == "review":
+            assert "HP 12/12" in terms and "Accountant" in terms, terms
+            if kind == "finish cancel":
+                await g.press(page, key)
+                closed = question(g, qid)
+                assert (closed["status"], closed["answer"]) == ("withdrawn", "cancel")
+                assert state(g)["investigators"] == before["investigators"] and not g.line["dice"]
+                return
         if kind == "split":
             assert all(x in terms for x in ("STR 60 → 58", "CON 55 → 53", "DEX 70 → 69"))
         if kind == "roll moved":
@@ -529,7 +553,7 @@ async def pending(g, kind, raw, page, before):
         assert (q["status"], q["answer"]) == (("withdrawn", answer) if closes else ("open", None)), dict(q)
         return
     assert (q["status"], q["answer"]) == ("answered", answer), dict(q)
-    if family in ("sheet.step", "sheet.age", "sheet.ruleset"):
+    if family in ("sheet.step", "sheet.age", "sheet.finish", "sheet.ruleset"):
         assert q["answered_by"] == str(g.uid(D.P))
     if kind == "switch back":
         assert draft(g)["char_str"] is None and draft(g)["archetype_key"] is None
@@ -570,6 +594,21 @@ async def withdraw(g, recovery, raw, page, key, before):
 def issued(g, kind):
     """Freeze both generations independently of the receiving renderer, including child forms."""
     kind = kind[6:]
+    if kind in ("unspent", "finish free", "finish cancel"):
+        from engine.discord import confirm
+        _, cid, _ = next(iter(g.targets.values()))
+        raw = D.bare_id(cid)
+        q = question(g, int(raw.split(":")[1]))
+        data = json.loads(q["snapshot"])["data"]
+        assert data["step"] == "review" and data["rev"] == draft(g)["rev"]
+        assert data["state"] == ({} if kind == "finish free" else {"confirm": True})
+        assert q["character_id"] == draft(g)["investigator_id"] and q["status"] == "open"
+        if hasattr(confirm, "guarded"):
+            assert q["kind"] == "sheet.finish" and re.fullmatch("[a-f0-9]{24}", data["digest"])
+            prefix = "" if kind == "finish cancel" else data["digest"]
+            assert re.fullmatch(r"question:\d+:" + prefix + r"[a-f0-9]{32}", raw)
+        else:
+            assert q["kind"] == "sheet.step" and "digest" not in data
     if kind in PLACES:
         return issued_place(g, kind)
     if kind.startswith("switch"):
@@ -632,7 +671,8 @@ async def check(g, kind, recovery):
         raw = D.bare_id(cid)
         modal = cid in recovery.saved["forms"]
         before = state(g)
-        if (kind in ("split", "roll now", "roll overwrite", "roll moved", "package", "unspent", "undo confirm", "age apply")
+        if (kind in ("split", "roll now", "roll overwrite", "roll moved", "package", "unspent",
+                     "finish free", "finish cancel", "undo confirm", "age apply")
                 or kind.startswith("switch")) and raw.startswith("question:"):
             # A stored decision refuses a stranger privately and acts on nothing. A screen address (the issuing
             # version stores no decision there) takes the screen route checked below.

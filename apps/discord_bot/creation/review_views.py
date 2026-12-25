@@ -12,28 +12,26 @@ current list first (cocbot.sheet.review.find): a problem no longer listed says s
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import List, Optional, Sequence, Tuple
 
 import discord
 
 from engine.storage import builds
-from engine.discord import picker, replies, step_layout
+from engine.discord import confirm as confirmation, picker, replies, step_layout
 from engine.text import limits
-from apps.discord_bot.creation.creation_views import Fixing, StepContext, StepView, base_embed, creation, creation_finished_text, finish_copy_line, render_step
+from apps.discord_bot.creation.creation_views import Fixing, StepContext, StepView, base_embed, creation, creation_finished_text, finish_copy_line, render_step, step_context
 from apps.discord_bot.creation import places
-from dataclasses import replace
 from engine.discord import screen_tags, step_place
 from apps.discord_bot.posts.panels import Ctx
-from apps.discord_bot.posts.questions import Question
+from apps.discord_bot.posts.questions import Decision, restoring, restoring_question
 from cocbot import specializations as specs
-from cocbot.campaigns import modern
+from cocbot.campaigns import modern, questions
 from cocbot.ui import skills_panel
 from engine.errors import CharacterError
-from cocbot.characters.errors import UnspentPoints
 from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import InvalidState
-from engine.text.i18n import label, localize, render, Msg, localized_names
+from engine.text.i18n import label, localize, render, Msg
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.sheet import editor, review
 from cocbot.occupations.choices import ChoicesChanged, all_skill_keys
@@ -41,7 +39,7 @@ from cocbot.characters.skill_bases import skill_bases
 from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, fit, summary_lines
 from apps.discord_bot.creation.skill_picker_views import page_labels, position
 from cocbot.characters import experience as xp
-from cocbot.export.sheet_import import kind_label, warning_lines
+from cocbot.export.sheet_import import kind_label
 
 SKILLS_ROOM = 120            # kept for the skills list at least (its field name and "… N more")
 BUTTON_ROWS = (0, 1, 2, 3)   # row 4 is the navigation row
@@ -148,141 +146,28 @@ def _skills_blocks(r: StepContext, check, occ, full: bool, form_keys: Sequence[s
     return skills_panel.pack(lines, r.lang, limits, total, more=render("sp_more", r.lang, n="{n}"))
 
 
-class ReviewStepView(Question, StepView):
-    page = 0        # the page of fix buttons shown (ReviewFixView.add_fixes)
-
-    def __init__(self, ctx: Ctx, investigator_id: int, ok: bool, unspent: Tuple[int, int] = (0, 0),
-                 confirm: bool = False, manual: Optional[list] = None, imported: bool = False, mpage: int = 0):
-        super().__init__(ctx, investigator_id, "review")
-        self.unspent, self.confirm = unspent, confirm
-        self.mpage = 0
-        self.imported = imported            # unspent holds the imported draft's warnings
-        self.manual_names = {k: n for k, n, _ in (manual or [])}
-        lang = ctx.lang
-        left = sum(unspent)
-        if not left:
-            text, style = label("btn_finish", lang, 80), discord.ButtonStyle.success
-        elif not confirm:
-            text, style = label("b16i_btn_finish" if imported else "btn_finish_unspent", lang, 80, n=left), \
-                discord.ButtonStyle.secondary
-        else:
-            text, style = label("b16i_btn_finish_confirm" if imported else "btn_finish_confirm", lang, 80, n=left), \
-                discord.ButtonStyle.danger
-        b = discord.ui.Button(label=text, emoji="✅", row=0, style=style, disabled=not ok)
-        b.callback = self._finish  # type: ignore[assignment]
-        self.finish_btn = b
-        if ok and (not left or confirm):
-            self.waiting = b
-        self.add_item(b)
-        if manual:
-            # Convert and Discard for each value, eleven values a page beyond twelve (both stay on one page).
-            opts = [(f"{action}:{key}", label(f"reconcile_{action}", lang, 100, skill=name, value=value),
-                     label(f"reconcile_{action}_desc", lang, 100))
-                    for key, name, value in manual for action in ("convert", "discard")]
-            self.mpage = picker.window(opts, mpage, size=len(opts) if len(opts) <= limits.OPTIONS
-                                                     else (limits.OPTIONS - 2) // 2 * 2)[1]
-            self.reconcile_select = picker.page_menu(
-                self, opts, label("reconcile_ph", lang, 150), self.apply_reconcile, row=1,
-                spot=picker.Spot(page=self.mpage), move=self._manual_page, labels=page_labels(lang),
-                position=lambda p, n: position(lang, p, n), group=2)
-
-    def pages(self, **change) -> dict:
-        """Which pages this Review shows, as the state that draws it again (none when on the first ones). An armed
-        Finish adds the terms it quoted: the Review drawn again is not armed, and leads with "Values changed" and
-        the totals now when they differ (review_step ``quoted``)."""
-        state = {"page": self.page, "mpage": self.mpage,
-                 "quoted": getattr(self, "terms", None) if self.confirm else None, **change}
-        return {k: v for k, v in state.items() if v}
-
-    async def _manual_page(self, interaction: discord.Interaction, there) -> None:
-        # A turn disarms Finish: its terms are quoted afresh on the next Finish (they may have changed meanwhile).
-        await self.show(interaction, "review", **self.pages(mpage=there.page))
-
-    async def apply_reconcile(self, interaction: discord.Interaction, choice: str) -> None:
-        await replies.defer_private(interaction)
-        action, key = choice.split(":", 1)
-        try:
-            with creation(self.ctx) as (_, svc):
-                name = skill_names(svc.conn, self.ctx.lang).get(key, key)   # before: a discard may remove it
-                svc.reconcile(self.ctx.owner_id, self.investigator_id, key, action, expect_rev=self.rev)
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.ctx.db_path)
-            return
-        await self.show(interaction, "review", content=self.t(f"reconciled_{action}", skill=name), **self.pages())
-
-    def current_totals(self):
-        return editor.summary(self.totals, self.ctx.lang)
-
-    async def _confirm_finish(self, interaction, content, *, recheck=False):
-        # Compute the explanation from the same read as the new button, even if
-        # the campaign changed again between the failed write and this redraw.
-        try:
-            embed, view = render_step(self.ctx, self.investigator_id, "review", confirm=True, **self.pages(quoted=None))
-        except CharacterError as error:
-            return await replies.reply_error(interaction, error, self.ctx.db_path)
-        if isinstance(view, ReviewStepView):
-            previous = getattr(self, "totals", None)
-            if recheck:
-                content += "\n" + view.current_totals()
-            elif previous != view.totals:
-                reason = self.t("editor_recheck" if previous else "sheets_again")
-                content = "\n".join((reason, view.current_totals(), content))
-        await replies.edit_private(interaction, limits.fit(content, limits.MESSAGE), view, embed=embed, fallback=True)
-
-    async def _finish(self, interaction: discord.Interaction) -> None:
-        await replies.defer_private(interaction)
-        from apps.discord_bot.sheet.editor import refresh_panel
-        if sum(self.unspent) and not self.confirm:
-            content = self.t("unspent_confirm")
-            if self.imported:           # the confirmation names the warnings it confirms
-                with creation(self.ctx) as (inv_svc, _):
-                    lines = warning_lines(inv_svc.conn, inv_svc.get(self.ctx.owner_id, self.investigator_id),
-                                          "en" if self.ctx.lang == "both" else self.ctx.lang)
-                content = "\n".join([self.t("b16i_finish_confirm", n=sum(self.unspent)), *lines])[:2000]
-            await self._confirm_finish(interaction, content)
-            return
-        try:
-            with self.finish_btn.question.answering(interaction, "finish"), creation(self.ctx) as (inv_svc, svc):
-                draft = inv_svc.get(self.ctx.owner_id, self.investigator_id)
-                if draft.rev == self.rev:
-                    now = editor.totals(inv_svc.conn, draft, svc.check_for(draft))
-                    if not getattr(self, "totals", None):
-                        raise ChoicesChanged(Msg("sheets_again"))
-                    if now != self.totals:
-                        raise ChoicesChanged(Msg("editor_recheck"))
-                inv = inv_svc.finalize(self.ctx.owner_id, self.investigator_id, confirm_unspent=self.confirm,
-                                       expect_unspent=tuple(self.unspent) if self.confirm else None,
-                                       expect_rev=self.rev)
-                saved = inv_svc.finish_copy
-        except UnspentPoints:
-            await self._confirm_finish(interaction, self.t("unspent_confirm"))
-            return
-        except ChoicesChanged as e:
-            await self._confirm_finish(interaction, replies.error_text(e, self.ctx.lang, self.ctx.db_path),
-                                       recheck=True)
-            return
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.ctx.db_path)
-            return
-        from apps.discord_bot.campaigns.join_views import offer_join
-        done = (render("b16i_finished", self.ctx.lang, name=inv.name, n=sum(self.unspent)) if self.imported
-                else creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))   # not "checked"
-        if builds.current.get():
-            return await replies.update(interaction, content=done + finish_copy_line(inv, saved, self.ctx.lang))
-        await refresh_panel(interaction, self.ctx, inv.id, content=done + finish_copy_line(inv, saved, self.ctx.lang))
-        await offer_join(interaction, self.ctx, inv.id)
+def _read(r):
+    """The same Finish quote on every draw and under the answer lock. Never read a warning by count alone."""
+    inv, conn = r.inv, r.svc.conn
+    check = r.svc.check_for(inv)
+    found = review.findings(r.svc, inv, check, lambda words: _button(r, words))
+    values = editor.totals(conn, inv, check)
+    totals = editor.summary(values, r.lang)
+    if inv.imported_sheet and (line := editor.mark_line(conn, inv, r.lang, values)):
+        found.notes.append(review.Finding(review.NOTE, (line,)))
+    terms = dict(revision=inv.rev, totals=values, displayed=totals, notes=_lines(r, found.notes), ok=found.finish_ok)
+    return check, found, terms
 
 
 def review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int = 0,
-                quoted: Optional[dict] = None) -> Tuple[discord.Embed, "ReviewFixView"]:
+                quoted: Optional[str] = None, attaching=False) -> Tuple[discord.Embed, "ReviewStepView"]:
     """The Review step (drawn for creation_views.render_step). ``quoted``: the terms an armed Review quoted before
     this redraw; when they differ from these, the screen leads (``view.lead``) with the second press's own recheck
     line and the totals now, from this same read."""
     from apps.discord_bot.creation import experience_views
     occ = r.svc.occupation_of(r.inv)
-    check = r.svc.check_for(r.inv)
+    check, f, terms = _read(r)
     manual = r.svc.unreconciled(r.inv)
-    f = review.findings(r.svc, r.inv, check, lambda words: _button(r, words))
     e = base_embed(r, "review")
     fields = []
     if manual:
@@ -304,9 +189,20 @@ def review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int
         kind = {c: localize(kind_label(r.inv), c) for c in ("en", "zh")}
         summary = (r.t("b16i_review_line", kind=kind, n=f.imported) if f.imported
                    else r.t("b16i_review_clean", kind=kind)) + "\n" + summary
-    if len(summary) + 2 > room // 2:          # the summary never takes the stopping items' room
-        summary = fit(summary.split("\n"), (room // 2,), room // 2)[0][0]
-    e.description = summary + "\n\n" + list_text(r, f, room - len(summary) - 2)
+    changed = quoted is not None and quoted != confirmation.digest(terms)
+    # An explicit Finish press re-quotes even if the new rules have disabled the button.
+    quote = terms["displayed"] if f.finish_ok or changed or attaching else ""
+    if changed:
+        quote = r.t("editor_recheck") + "\n" + quote
+    budget = min(room // 2, room - len(quote) - 240)
+    if len(summary) + 2 > budget:
+        blocks, _ = fit(summary.split("\n"), (budget,), budget)
+        summary = blocks[0] if blocks else ""
+    if quote:
+        summary += "\n\n" + quote
+    findings = list_text(r, f, room - len(summary) - 2)
+    overflow = f.finish_ok and "\n".join(terms["notes"]) not in findings
+    e.description = summary + "\n\n" + findings
     for x in fields:
         e.add_field(**x)
     review_fields = PANEL_FIELDS + 2
@@ -319,26 +215,185 @@ def review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int
         unspent = (*check.unspent, check.archetype_unspent)      # three budgets (docs/PULP.md 1.13)
     if f.finish_ok and check.package_budget is not None:           # the experience package's points
         unspent = (*unspent, check.package_unspent)
-    if f.imported is not None:          # Finish confirms the warnings once, by their number
+    if f.imported is not None:          # the button counts the warnings, the guard checks each line
         unspent = (f.imported,) if f.finish_ok else (0,)
-    view = ReviewFixView(r.ctx, r.inv.id, f.finish_ok, unspent, confirm,
+    view = ReviewStepView(r.ctx, r.inv.id, f.finish_ok, unspent, confirm,
                          [(k, r.names.get(k, k), v) for k, v in sorted(manual.items())],
-                         imported=f.imported is not None, mpage=mpage)
-    view.totals = editor.totals(r.svc.conn, r.inv, check)
-    # What Finish's confirmation quotes: the totals, and an imported draft's warnings as worded there (_finish).
-    view.terms = {"totals": view.totals, "warnings": tuple(warning_lines(
-        r.svc.conn, r.inv, "en" if r.lang == "both" else r.lang)) if f.imported is not None else ()}
+                         imported=f.imported is not None, mpage=mpage, terms=terms, overflow=overflow, attaching=attaching)
     view.lead = ""
-    if quoted is not None and quoted != view.terms:
-        view.lead = replies.error_text(ChoicesChanged(Msg("editor_recheck")), r.lang, r.ctx.db_path) + "\n" + \
-            view.current_totals()
+    if changed:
+        view.lead = replies.error_text(ChoicesChanged(Msg("editor_recheck")), r.lang, r.ctx.db_path)
+        if f.finish_ok:
+            view.lead += "\n" + view.current_totals()
     view.add_fixes([worded(r, x) for x in f.buttons()], page)
     return e, view
 
 
-class ReviewFixView(ReviewStepView):
-    """Finish and the hand-entered-values menu (ReviewStepView), then one button per fix, ten a page, and Previous
-    and Next when there are more."""
+class ReviewStepView(StepView):
+    page = 0        # the page of fix buttons shown (ReviewStepView.add_fixes)
+
+    def __init__(self, ctx: Ctx, investigator_id: int, ok: bool, unspent: Tuple[int, int] = (0, 0),
+                 confirm: bool = False, manual: Optional[list] = None, imported: bool = False, mpage: int = 0,
+                 *, terms=None, overflow=False, attaching=False):
+        super().__init__(ctx, investigator_id, "review")
+        self.overflow = overflow
+        self.unspent, self.confirm = unspent, confirm and ok and bool(sum(unspent)) and (not overflow or attaching)
+        self.original = restoring_question.get()
+        self.mpage = 0
+        self.imported = imported
+        self.manual_names = {k: n for k, n, _ in (manual or [])}
+        lang, left = ctx.lang, sum(unspent)
+        self.terms = terms
+        self.guard = None
+        if ok and (not left or self.confirm) and (not overflow or attaching):
+            if not terms:
+                raise ValueError("Finish needs displayed terms")
+            code = ("b16i_btn_finish_confirm" if imported else "btn_finish_confirm") if left else "btn_finish"
+            self.guard = confirmation.guarded(terms, label(code, lang, 80, n=left), emoji="✅",
+                                              cancel=label("kp_btn_cancel", lang, 80) if left else None)
+            b = self.guard.accept
+        else:
+            code = ("b16i_btn_finish" if imported else "btn_finish_unspent") if left else "btn_finish"
+            b = discord.ui.Button(label=label(code, lang, 80, n=left), emoji="✅", row=0, disabled=not ok,
+                                  style=discord.ButtonStyle.secondary if left else discord.ButtonStyle.success)
+        b.callback = self._finish
+        self.finish_btn = b
+        self.add_item(b)
+        if manual:
+            # Convert and Discard for each value, eleven values a page beyond twelve (both stay on one page).
+            opts = [(f"{action}:{key}", label(f"reconcile_{action}", lang, 100, skill=name, value=value),
+                     label(f"reconcile_{action}_desc", lang, 100))
+                    for key, name, value in manual for action in ("convert", "discard")]
+            self.mpage = picker.window(opts, mpage, size=len(opts) if len(opts) <= limits.OPTIONS
+                                                     else (limits.OPTIONS - 2) // 2 * 2)[1]
+            self.reconcile_select = picker.page_menu(
+                self, opts, label("reconcile_ph", lang, 150), self.apply_reconcile, row=1,
+                spot=picker.Spot(page=self.mpage), move=self._manual_page, labels=page_labels(lang),
+                position=lambda p, n: position(lang, p, n), group=2)
+
+    def pages(self, **change) -> dict:
+        """Which pages this Review shows, as the state that draws it again (none when on the first ones). An armed
+        Finish adds the terms it quoted: the Review drawn again is not armed, and leads with "Values changed" and
+        the totals now when they differ (review_step ``quoted``)."""
+        state = {"page": self.page, "mpage": self.mpage,
+                 "quoted": self.guard.quote if self.guard else None, **change}
+        return {k: v for k, v in state.items() if v}
+
+    async def _manual_page(self, interaction: discord.Interaction, there) -> None:
+        # A turn disarms Finish: its terms are quoted afresh on the next Finish (they may have changed meanwhile).
+        await self.show(interaction, "review", **self.pages(mpage=there.page))
+
+    async def apply_reconcile(self, interaction: discord.Interaction, choice: str) -> None:
+        await replies.defer_private(interaction)
+        action, key = choice.split(":", 1)
+        try:
+            with creation(self.ctx) as (_, svc):
+                name = skill_names(svc.conn, self.ctx.lang).get(key, key)   # before: a discard may remove it
+                svc.reconcile(self.ctx.owner_id, self.investigator_id, key, action, expect_rev=self.rev)
+        except CharacterError as e:
+            await replies.reply_error(interaction, e, self.ctx.db_path)
+            return
+        await self.show(interaction, "review", content=self.t(f"reconciled_{action}", skill=name), **self.pages())
+
+    def decision(self, state):
+        if not self.guard:
+            return None
+        buttons = [self.finish_btn]
+        if back := self.guard.cancel:
+            back.row = next(row for row in BUTTON_ROWS if sum(i.width for i in self.children if i.row == row) < 5)
+            back.callback = self._cancel
+            self.add_item(back)
+            buttons.append(back)
+        # Reattach a pre-upgrade row only on recovery. A fresh draw never emits sheet.step.
+        kind = "sheet.step" if restoring("sheet.step") else "sheet.finish"
+        return Decision(*buttons).declare(
+            self.ctx.db_path, kind, "opener", user=self.ctx.owner_id, channel=self.ctx.channel_id,
+            investigator=self.investigator_id, data=dict(guild=self.ctx.guild_id, rev=self.rev, step="review",
+                state={"confirm": True} if self.confirm else {}, digest=self.guard.quote))
+
+    async def _cancel(self, interaction):
+        try:
+            with self.finish_btn.question.answering(interaction, "cancel", withdrawn=True):
+                pass
+        except CharacterError as e:
+            return await replies.reply_error(interaction, e, self.ctx.db_path)
+        text = self.t("action_cancelled")
+        if press := builds.current.get():
+            press.receipt = text
+        await self.show(interaction, "review", content=text, **self.pages())
+
+    def redraw(self):
+        return render_step(self.ctx, self.investigator_id, "review", **self.pages())
+
+    def current_totals(self):
+        return self.terms["displayed"]
+
+    async def _confirm_finish(self, interaction, *, changed=False):
+        # After a rejected press the transaction has unwound. Keep the same claim
+        # so that cancelling the refreshed quote retires every recovered copy.
+        try:
+            row = self.original
+            decision = getattr(self.finish_btn, "question", None)
+            if row or decision:
+                with creation(self.ctx) as (_, svc):
+                    row = questions.get(svc.conn, decision.question_id if decision else row["question_id"])
+                if row and questions.cancelled_review(row):
+                    raise InvalidState(Msg("action_already_cancelled"))
+                if not row or row["status"] != "open":
+                    raise InvalidState(Msg("nb_used"))
+            token = restoring_question.set(row)
+            try:
+                embed, view = render_step(self.ctx, self.investigator_id, "review", confirm=True,
+                                          attaching=True, **self.pages(quoted=None))
+            finally:
+                restoring_question.reset(token)
+        except CharacterError as error:
+            return await replies.reply_error(interaction, error, self.ctx.db_path)
+        lines, fields = [], {}
+        if isinstance(view, ReviewStepView):
+            if changed or view.terms != self.terms:
+                lines.append(self.t("editor_recheck"))
+            if view.confirm:
+                lines.append(self.t("b16i_finish_confirm", n=sum(view.unspent)) if view.imported
+                             else self.t("unspent_confirm"))
+            if view.overflow:
+                # A long quote travels on the very edit that enables the button.
+                # A navigation redraw or recovery without the file cannot accept it.
+                full = "\n".join([view.current_totals(), *view.terms["notes"]])
+                fields["quote"] = full
+                lines.append("📎 Review.txt")
+        else:
+            lines.append(self.t("choose_occupation_first"))
+        sent = await replies.edit_private(interaction, "\n".join(lines), view, embed=embed, fallback=not fields, **fields)
+        if fields and sent is None and not builds.current.get():
+            await replies.private(interaction, self.t("control_failed"))
+
+    async def _finish(self, interaction: discord.Interaction) -> None:
+        await replies.defer_private(interaction)
+        from apps.discord_bot.sheet.editor import refresh_panel
+        if not self.guard:
+            return await self._confirm_finish(interaction)
+        try:
+            with self.finish_btn.question.answering(interaction, "finish"), creation(self.ctx) as (inv_svc, svc):
+                draft = inv_svc.get(self.ctx.owner_id, self.investigator_id, include_archived=False)
+                inv_svc.check_current(self.ctx.owner_id, draft.id, self.rev)
+                r = step_context(self.ctx, svc, draft)
+                self.guard.require(_read(r)[2])
+                inv = inv_svc.finalize(self.ctx.owner_id, draft.id, confirm_unspent=self.confirm,
+                                       expect_unspent=tuple(self.unspent) if self.confirm else None,
+                                       expect_rev=self.rev)
+                saved = inv_svc.finish_copy
+        except confirmation.TermsChanged:
+            return await self._confirm_finish(interaction, changed=True)
+        except CharacterError as e:
+            return await replies.reply_error(interaction, e, self.ctx.db_path)
+        from apps.discord_bot.campaigns.join_views import offer_join
+        done = (render("b16i_finished", self.ctx.lang, name=inv.name, n=sum(self.unspent)) if self.imported
+                else creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))   # not "checked"
+        if builds.current.get():
+            return await replies.update(interaction, content=done + finish_copy_line(inv, saved, self.ctx.lang))
+        await refresh_panel(interaction, self.ctx, inv.id, content=done + finish_copy_line(inv, saved, self.ctx.lang))
+        await offer_join(interaction, self.ctx, inv.id)
 
     def add_fixes(self, fixes: Sequence[Fix], page: int = 0) -> None:
         room = []
@@ -395,7 +450,7 @@ class ReviewFixView(ReviewStepView):
                 raise InvalidState(Msg("not_draft"))
             if not getattr(fix, "key", ""):
                 return fix
-            r = StepContext(self.ctx, svc, inv, skill_names(svc.conn, self.ctx.lang), localized_names(svc.conn))
+            r = step_context(self.ctx, svc, inv)
             found = review.find(review.findings(svc, inv, svc.check_for(inv), lambda words: _button(r, words)), fix.key)
             return worded(r, found) if found else None
 
@@ -406,7 +461,7 @@ class ReviewFixView(ReviewStepView):
     def fixing(self, key: str = "", step: str = "") -> Ctx:
         """The context a step opened from this Review is drawn with: fixing, back to these pages (Fixing)."""
         return replace(self.ctx, fixing=Fixing(self.page, key, self.mpage, step,
-                                               quoted=getattr(self, "terms", None) if self.confirm else None))
+                                               quoted=self.guard.quote if self.guard else None))
 
     async def go(self, interaction: discord.Interaction, where: tuple, key: str = "") -> None:
         from apps.discord_bot.sheet.editor import modal
@@ -475,8 +530,10 @@ class ReviewFixView(ReviewStepView):
                 return await self.show(it, "review", content=text, rev=None, **self.pages())
             try:
                 embed, view = render_step(self.ctx, self.investigator_id, "review", **self.pages())
-                await interaction.edit_original_response(embed=embed, view=view,
-                                                         **({"content": view.lead} if view.lead else {}))
+                fields = replies.quote_edit(getattr(interaction, "message", None))
+                if view.lead or fields:
+                    fields["content"] = view.lead or None
+                await interaction.edit_original_response(embed=embed, view=view, **fields)
             except (CharacterError, discord.HTTPException):
                 return
             self.stop()
@@ -524,7 +581,7 @@ def resume(ctx: Ctx, investigator_id: int) -> Tuple[Optional[str], dict, Optiona
     saying why the player is there. (None, {}, None): render_step decides alone."""
     with creation(ctx) as (inv_svc, svc):
         inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
-        r = StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn))
+        r = step_context(ctx, svc, inv)
         at = review.resume(svc, inv, lambda words: _button(r, words))
         if at is None:
             return None, {}, None
@@ -534,4 +591,4 @@ def resume(ctx: Ctx, investigator_id: int) -> Tuple[Optional[str], dict, Optiona
     return at.step, at.state, render(at.why, ctx.lang, what=fix.button or fix.line.removeprefix("❌ "))
 
 
-__all__ = ["Fix", "ReviewFixView", "ReviewReturn", "ReviewStepView", "resume", "review_step", "summary_lines", "worded"]
+__all__ = ["Fix", "ReviewReturn", "ReviewStepView", "resume", "review_step", "summary_lines", "worded"]

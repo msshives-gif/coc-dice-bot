@@ -100,12 +100,13 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                     return None, render("screen_sheet_deleted", lang)
                 if inv and inv.is_archived:
                     return None, render("screen_restore", lang, id=iid)
-                creation = (linked["kind"] in ("sheet.step", "sheet.age") and inv is not None
+                creation = ((linked["kind"] in ("sheet.step", "sheet.age") or store.review_finish(linked))
+                            and inv is not None
                             and inv.status == STATUS_DRAFT and not resume_in_editor(inv))
                 code = "screen_resume_creation" if creation else "screen_resume_edit"
                 sheet_hint = Receipt(render(code, lang, id=iid))
                 if linked["status"] != "open":
-                    if store.cancelled_switch(linked):
+                    if store.cancelled_switch(linked) or store.cancelled_review(linked):
                         ended = confirm.settled(linked["status"], linked["answer"], lang)
                         return None, Receipt(ended + "\n" + sheet_hint)
                     if linked["kind"] == "sheet.method":
@@ -184,7 +185,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 shown.add(unique)
             try:
                 store.check_subject(conn, q)
-                if q["kind"] in ("sheet.step", "sheet.age", "sheet.undo_age"):
+                if q["kind"] in ("sheet.step", "sheet.age", "sheet.undo_age") or store.review_finish(q):
                     from apps.discord_bot.recovery import step_questions
                     if q["kind"] == "sheet.undo_age":
                         return step_questions.age_change(conn, db_path, q, lang, sheet_hint)

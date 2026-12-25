@@ -146,8 +146,9 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 
 | Kind | What it asks | Audience | Asked in | Rebuilt as |
 |---|---|---|---|---|
-| `sheet.step` | a creation screen waiting on a choice: Review's Finish, the archetype's Roll Now and every experience package screen; before update 29 also every Age screen | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/recovery/step_questions.py::present` |
+| `sheet.step` | the archetype's Roll Now and every experience package screen, also every Age screen before update 29 and Review's Finish before cut 30.5 | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/recovery/step_questions.py::present` |
 | `sheet.age` | an Age split to save, a refused split to correct, or an undo to confirm (Cancel closes it) | opener | `apps/discord_bot/creation/age_views.py::AgeStepView` | `apps/discord_bot/recovery/step_questions.py::present` |
+| `sheet.finish` with step `review` | Finish on Review | opener | `apps/discord_bot/creation/review_views.py::ReviewStepView.decision` | `apps/discord_bot/recovery/step_questions.py::present` |
 | `sheet.ruleset` | switch a draft between 7e and Pulp | opener | `apps/discord_bot/creation/pulp_options.py::render_ruleset` | the same warning and confirmation |
 | `sheet.method` | save, edit or go back on a characteristics method's preview | opener | `apps/discord_bot/creation/characteristic_methods.py::MethodPreview` | the same preview and terms, including invalid entries |
 | `sheet.undo_age` | undo the applied age band, or keep the age (Keep closes it) | opener | `apps/discord_bot/creation/age_views.py::AgeChangeView` | `apps/discord_bot/recovery/step_questions.py::age_change` |
@@ -458,6 +459,13 @@ fresh screen's own press. A closed `sheet.age` or `sheet.undo_age`, or an older 
 (`sheet.step`) its Cancel withdrew (`cocbot/campaigns/questions.py::cancelled_for_good`), says how it was settled (saved,
 cancelled or no longer available) before the resume command. A plain Age write (no stored decision) checks the screen's
 channel (`apps/discord_bot/creation/creation_views.py::same_channel`).
+
+Review issues `sheet.finish` with step `review` and
+the digest of the displayed terms. Older `sheet.step` Reviews reopen on their original question.
+Each copy checks its own quote under the answer lock. Cancel closes that question on every copy.
+When the notes overflow the card, a fresh press supplies the full quote in Review.txt before acceptance.
+Rolling back to a reader that only knows pre-editor `sheet.finish` reopens the editor.
+
 On Archetype only Roll characteristics carries that question. The card takes the core from the
 saved draft. Nonempty re-roll notes travel with Roll so that cancelling an overwrite
 can restore the same choices. Older empty notes are accepted. If values would be replaced, the editor

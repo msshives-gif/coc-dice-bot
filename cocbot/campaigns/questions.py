@@ -70,6 +70,15 @@ def cancelled_switch(q):
     return q["kind"] == "sheet.ruleset" and q["status"] == "withdrawn" and q["answer"] == "cancel"
 
 
+def review_finish(q):
+    """Includes original Review rows. A pre-editor sheet.finish has no Review step."""
+    return q["kind"] in ("sheet.step", "sheet.finish") and (q["snapshot"].get("data") or {}).get("step") == "review"
+
+
+def cancelled_review(q):
+    return review_finish(q) and q["status"] == "withdrawn" and q["answer"] == "cancel"
+
+
 def refresh_switch(conn, key, investigator, user, channel, data):
     """A refresh can never start another offer, even if Cancel won during the rollback."""
     q = get(conn, key)
@@ -423,12 +432,14 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
                 raise InvalidState(Msg("rejoin_expired"))
             # Explain a still-invalid premise on another copy without reopening the row.
             check(tx, q, selected, answer=answer)
-        if q and (cancelled_for_good(q) or cancelled_switch(q)):
+        if q and (cancelled_for_good(q) or cancelled_switch(q) or cancelled_review(q)):
             raise InvalidState(Msg("action_already_cancelled"))
         if q and q["status"] == "withdrawn" and q["kind"] == "sheet.method":
             raise InvalidState(Msg(method_withdrawal(q)))
         if q and q["status"] == "withdrawn" and q["kind"].startswith(("keeper.", "sheet.")):
             raise InvalidState(Msg("fxc_form_replaced"))
+        if q and q["kind"] == "sheet.ruleset" and (q["answer"] or "").startswith("next:"):
+            return InvalidState(Msg("action_replaced"))
         return InvalidState(Msg("nb_used"))
 
     def after(tx, q, result):
@@ -455,7 +466,7 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
                     or q["user_id"] != press.build.owner or str(actor) != press.actor):
                 raise builds.Expired
             # Withdrawal skips the answer's premise checks, but still belongs to the same post.
-            if (withdrawn and q["kind"] == "sheet.ruleset" and q["message_id"] is not None
+            if (withdrawn and (q["kind"] == "sheet.ruleset" or review_finish(q)) and q["message_id"] is not None
                     and str(q["message_id"]) != press.build.message):
                 raise builds.Expired
             subject = press.build.owner

@@ -332,7 +332,7 @@ def finish_errors(inv, check) -> list:
 
 
 # where an imported draft's warnings are fixed (cocbot.export.sheet_import GO_*): (go, button, returns)
-IMPORT_GO = {"alloc": (("imported_alloc",), "b16i_fix_points", False),        # ReviewFixView._imported_alloc
+IMPORT_GO = {"alloc": (("imported_alloc",), "b16i_fix_points", False),        # ReviewStepView._imported_alloc
              "credit": (("imported_alloc", "credit_rating"), "b16i_fix_credit", False),
              "occupation": (_step("occupation"), "b16i_fix_occupation", False),
              "archetype": (_step("archetype"), "b16i_fix_archetype", False),
@@ -410,6 +410,8 @@ def findings(svc, inv, check, button_text: Callable[[Words], str]) -> Findings:
     f.notes = [x for x in warnings if x.go] + choices + reminders + [x for x in warnings if not x.go]
     f.notes += _low_hp_notes(conn, inv)
     f.notes = _import_fixes(inv, warned, button_text, who) + f.notes
+    if inv.quick_skills and check.quick is None:
+        f.notes.append(Finding(NOTE, (Msg("finish_quick_reset"),)))
     f.keeper_notes = len(check.warnings) + len(warned)
     return f
 

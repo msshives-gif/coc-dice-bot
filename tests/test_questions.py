@@ -76,7 +76,7 @@ EXCEPTIONS = {
     "contest": "Contest",
     "comparisons": "Comparison",  # joined host, each ruling carries its own Decision
     "action_groups": "ReopenForm",
-    "review_views": "ReviewFixView",
+    "review_views": "ReviewStepView",  # only the guarded buttons carry the Decision
     "sanity_reduce_views": "ResilientModal",
     "skill_picker_views": "PickerStep SkillSearchModal",
     "specialization_views": "SpecNameView SpecNameModal",

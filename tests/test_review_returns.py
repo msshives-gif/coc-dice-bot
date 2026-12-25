@@ -47,7 +47,7 @@ class ReviewReturnTests(unittest.TestCase):
         from apps.discord_bot.creation import places
         from apps.discord_bot.creation.choices_form import ChoicesFormView
         from apps.discord_bot.creation.creation_views import Fixing, render_step
-        from apps.discord_bot.creation.review_views import ReviewFixView
+        from apps.discord_bot.creation.review_views import ReviewStepView
         from apps.discord_bot.recovery import screen_recovery
         from cocbot.characters.service import InvestigatorService
         from engine.discord import step_place
@@ -94,20 +94,20 @@ class ReviewReturnTests(unittest.TestCase):
         jump = next(b for b in stayed.children if getattr(b, "label", "") == "Review")
         self.assertEqual(str(jump.emoji), "◀️")
         back = self.click(jump.callback)[2]["view"]
-        self.assertIsInstance(back, ReviewFixView)
+        self.assertIsInstance(back, ReviewStepView)
         self.assertEqual((back.page, back.ctx.fixing), (0, None))
         self.assertNotIn(pick.key, [f.key for f in back.fixes])
         self.assertIn("Fix CON", [b.label for b in back.fix_buttons])
         # the older Review's button for it: gone, and Review as it is now
         _, args, kw = self.click(self.fix(old, "Pick 1 more"))
         self.assertIn("This is no longer available.", kw.get("content") or args[0])
-        self.assertIsInstance(kw["view"], ReviewFixView)
+        self.assertIsInstance(kw["view"], ReviewStepView)
 
     def test_nothing_on_a_fixing_step_returns_to_review_by_itself(self):
         """A search, a group opening or a refused stale save draw what was asked, even when the problem was settled
         on another copy; a real save stays on its step too (the automatic return is off)."""
         from apps.discord_bot.creation.choices_views import ChoicesStepView
-        from apps.discord_bot.creation.review_views import ReviewFixView
+        from apps.discord_bot.creation.review_views import ReviewStepView
         from cocbot.occupations.service import CreationService
         from tests.fakes import set_input
 
@@ -176,7 +176,7 @@ class ReviewReturnTests(unittest.TestCase):
         ticks = next(c for c in ticks_view.children if "charm" in [o.value for o in getattr(c, "options", [])])
         ticks._values = [o.value for o in ticks.options if o.value in ("psychology", "charm")]
         _, args, kw = self.click(ticks.callback)
-        self.assertNotIsInstance(kw.get("view"), ReviewFixView)
+        self.assertNotIsInstance(kw.get("view"), ReviewStepView)
         self.assertEqual(self.inv(iid).rev, before)
         # a real save that leaves the problem listed stays on the step
         iid, c = fixing("Wes", 0)
@@ -206,7 +206,7 @@ class ReviewReturnTests(unittest.TestCase):
         """The Choices form that completes the picks (the free pick already saved), opened by a Fix, goes on to Skill
         points with its ordinary message, as without a Fix, in each display; ◀️ Review then shows Review."""
         from apps.discord_bot.creation.points_views import AllocationStepView
-        from apps.discord_bot.creation.review_views import ReviewFixView
+        from apps.discord_bot.creation.review_views import ReviewStepView
         from cocbot.characters.service import InvestigatorService
         from cocbot.occupations.service import CreationService
         from engine.text.i18n import label, render
@@ -228,7 +228,7 @@ class ReviewReturnTests(unittest.TestCase):
                 self.assertEqual(kw["content"], render("choices_done", lang))
                 caption = label("nav_review", lang, 80)
                 jump = next(b for b in kw["view"].children if getattr(b, "label", "") == caption)
-                self.assertIsInstance(self.click(jump.callback)[2]["view"], ReviewFixView)
+                self.assertIsInstance(self.click(jump.callback)[2]["view"], ReviewStepView)
 
     def test_a_points_preview_from_a_fix_says_it_expired(self):
         """After a restart the Save of a points preview opened from a Fix says the preview expired, like any
@@ -289,7 +289,7 @@ class ReviewReturnTests(unittest.TestCase):
 
     def test_talents_fixed_from_review_go_back_to_review(self):
         """The Talents screen opened by a Fix: its Next becomes ◀️ Review, back to that Review."""
-        from apps.discord_bot.creation.review_views import ReviewFixView
+        from apps.discord_bot.creation.review_views import ReviewStepView
         from cocbot.occupations.service import CreationService
         hero = base.PulpDiscordTests.pulp_hero(self, archetype="adventurer", core="DEX")
         with self.svc() as conn:
@@ -301,7 +301,7 @@ class ReviewReturnTests(unittest.TestCase):
         self.assertEqual((talents.next_button.label, str(talents.next_button.emoji)), ("Review", "◀️"))
         self.assertIn("Next: occupation", [getattr(b, "label", "") for b in talents.children])   # room for it here
         _, _, kw = self.click(talents.next_button.callback)
-        self.assertIsInstance(kw["view"], ReviewFixView)
+        self.assertIsInstance(kw["view"], ReviewStepView)
         self.assertIsNone(kw["view"].ctx.fixing)
 
     def extra(self, n, at=None):
@@ -350,7 +350,7 @@ class ReviewReturnTests(unittest.TestCase):
 
         def waiting():
             with self.svc() as conn:
-                return conn.execute("SELECT COUNT(*) FROM question_records WHERE kind='sheet.step'").fetchone()[0]
+                return conn.execute("SELECT COUNT(*) FROM question_records WHERE kind='sheet.finish'").fetchone()[0]
 
         def imported(name, cid):
             hero = base.PulpDiscordTests.pulp_hero(self, name=name + "src", archetype="adventurer", core="DEX",
@@ -445,8 +445,6 @@ class ReviewReturnTests(unittest.TestCase):
             later = next(b for b in view.children if getattr(b, "label", "") == "Next")
             kw = self.click(later.callback)[2]
             self.assertEqual(kw["content"].split("\n")[0], "⚠️ " + said)
-            self.assertEqual(kw["view"].finish_btn.label, view.finish_btn.label.replace("Confirm: finish and lose", "")
-                             if False else kw["view"].finish_btn.label)
             self.assertFalse(kw["view"].confirm)
             finished_once(kw["view"], iid)
 

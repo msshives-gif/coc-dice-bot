@@ -352,7 +352,7 @@ class AgeDecisionTests(unittest.TestCase):
         self.assertIsNone(view)
         self.assertTrue(text.startswith("This was already cancelled."), text)
         self.assertEqual(self.inv(inv_id).characteristics["EDU"], 81)                    # still applied
-        # Review's and the archetype's older rows, closed the same way, read as before.
+        # Review also has a permanent Cancel. The archetype still gets the generic receipt.
         for step in ("review", "archetype"):
             with self.subTest(step=step):
                 other = old(step, {})
@@ -362,9 +362,11 @@ class AgeDecisionTests(unittest.TestCase):
                     with self.assertRaises(InvalidState) as refused:
                         with store.answering(conn, other, ALICE, None, "x"):
                             pass
-                self.assertEqual(refused.exception.args[0].code, "fxc_form_replaced")
+                code = "action_already_cancelled" if step == "review" else "fxc_form_replaced"
+                self.assertEqual(refused.exception.args[0].code, code)
                 _, text = self.build(lambda: recover(self.db, ALICE, None, "en", custom=f"question:{other}:0d0d"))
-                self.assertEqual(text, "Resume the draft with `/character creation investigator:%d`." % inv_id)
+                notice = "This was already cancelled.\n" if step == "review" else ""
+                self.assertEqual(text, notice + "Resume the draft with `/character creation investigator:%d`." % inv_id)
 
     def test_a_plain_age_write_from_another_channel_is_refused(self):
         from apps.discord_bot.creation.creation_views import render_step

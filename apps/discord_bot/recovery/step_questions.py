@@ -1,8 +1,9 @@
 """Translate an admitted, open creation decision into a fresh copy of it, through the shared pending presenter.
 
 sheet.step rows (each draw of Age, the package, the archetype and Review asked one before update 29) and the
-Age step's own kind (sheet.age) reopen the saved step; sheet.undo_age reopens the Bio form's
-confirmation. The fresh copy answers the original row, once."""
+Age step's own kind (sheet.age) reopen the saved step. Review also reopens sheet.finish with step
+review. The Bio form uses sheet.undo_age to reopen its confirmation.
+The fresh copy answers the original row, once."""
 
 from apps.discord_bot.creation.creation_views import attach, declare, draw_step
 from apps.discord_bot.posts.panels import Ctx
@@ -31,6 +32,8 @@ def present(conn, path, q, lang, hint):
     iid = q["investigator_id"]
     inv = repo.get(conn, iid)
     step, state = data["step"], data["state"]
+    if step == "review":
+        state = dict(state, quoted=data.get("digest"))
     if not inv:
         return None, hint
     if inv.rev != data["rev"]:
@@ -47,22 +50,24 @@ def present(conn, path, q, lang, hint):
     ctx = _ctx(path, q, data, lang)
     # Keep the split, rejected entries, names and other terms verbatim. Review always quotes current totals.
     with using_connection(path, conn):
-        embed, view = draw_step(ctx, iid, step, **state)
-        if view.drawn[0] != step:
-            return None, hint
-        if title in OWN and (view.asks is None or view.asks.declared[1] != q["kind"]):
-            # Age no longer asks on every draw (or asks under its own kind): the fresh screen still answers this row.
-            view.waiting = view
-            declare(view, iid, step, state, q["kind"])
-        view.card = embed
-        view.question_kind = q["kind"]
-        waiting = view.asks is not None and decision_available(conn, inv, step)
         token = restoring_question.set(q)
         try:
+            embed, view = draw_step(ctx, iid, step, **state)
+            if view.drawn[0] != step:
+                return None, hint
+            if title in OWN and (view.asks is None or view.asks.declared[1] != q["kind"]):
+                # Age no longer asks on every draw (or asks under its own kind): the fresh screen still answers this row.
+                view.waiting = view
+                declare(view, iid, step, state, q["kind"])
+            view.card = embed
+            view.question_kind = q["kind"]
+            waiting = view.asks is not None and decision_available(conn, inv, step)
             attach(view)
         finally:
             restoring_question.reset(token)
-    terms = view.current_totals() if step == "review" else ""
+    if step == "review" and view.overflow:
+        return step_layout.pending(view, render(title, lang), lang, prompt=render("finish_show_again", lang), hint=hint)
+    terms = "" if step != "review" or waiting or view.lead else view.current_totals()
     if not waiting:
         # The current card explains why the original choice is no longer offered.
         return view, "\n".join(filter(None, (render("action_gone", lang), hint, terms)))

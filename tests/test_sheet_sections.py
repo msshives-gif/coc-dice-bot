@@ -163,8 +163,10 @@ class SectionTests(weapons.SheetControlsBase):
         self.arun(dead_buttons.reply(it.client, it))
         text, fresh, _ = self.said(it)
         self.assertIn("Review", it.response.calls[-1][2]["embed"].title)
-        self.assertIn("HP 24/24", text)
-        self.assertIn("Moon", text)
+        quote = it.response.calls[-1][2]["embed"].description
+        self.assertIn("Values changed", quote)
+        self.assertIn("HP 24/24", quote)
+        self.assertIn("Moon", quote)
         self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
         self.arun(fresh.finish_btn.callback(self.it()))
         finished = self.inv.get(ALICE, iid)
@@ -200,14 +202,15 @@ class SectionTests(weapons.SheetControlsBase):
         self.arun(review.finish_btn.callback(it))
         self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
         text, refreshed, _ = self.said(it)
-        self.assertIn("Skill cap 70", text)
+        self.assertIn("Values changed", text)
+        self.assertIn("Skill cap 70", visible_reply(it)[2]["embed"].description)
         self.assertIn(money, visible_reply(it)[2]["embed"].description)
         self.assertTrue(refreshed.confirm)
-        del refreshed.totals  # a button with no comparable display
+        refreshed.guard = None  # a button with no comparable display
         missing = self.it()
         self.arun(refreshed.finish_btn.callback(missing))
         text, current, _ = self.said(missing)
-        self.assertIn("Skill cap 70", text)
+        self.assertIn("Skill cap 70", visible_reply(missing)[2]["embed"].description)
         self.assertNotIn("Values changed", text)
         self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
         self.arun(current.finish_btn.callback(self.it()))
@@ -784,13 +787,13 @@ class SectionTests(weapons.SheetControlsBase):
         self.assertIn("fast_load", self.inv.get(ALICE, self.ada_id).talents)
 
     def test_shortcuts_keep_the_opening_channel(self):
-        from apps.discord_bot.creation.review_views import ReviewFixView
+        from apps.discord_bot.creation.review_views import ReviewStepView
         from apps.discord_bot.posts.panels import Ctx
         from apps.discord_bot.sheet import editor
         ctx = Ctx(self.db, ALICE, GUILD, "en", TABLE)
         story = editor.render_story(ctx, self.ada_id, "story")[1]
         draft = self.inv.create(ALICE, "New", "pulp")
-        review = ReviewFixView(ctx, draft.id, False)
+        review = ReviewStepView(ctx, draft.id, False)
         review.add_fixes([SimpleNamespace(button="Weapons", line="", go=("weapons",))])
         for page, label in ((story, "Weapons"), (story, "Gear list"), (review, "Weapons")):
             with self.subTest(label):

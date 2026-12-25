@@ -13,6 +13,8 @@ A game's own confirmation not yet on this one draws its two buttons with `button
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -61,6 +63,7 @@ class Ask:
     in_place: bool = False       # asked from a private screen the asker can put back: the question replaces it
     stale_key: str = ""         # redraw the original private screen on stale input
     what: str = ""               # what it is about, in the asker's words (a section, a place): for the proof only
+    attach_overflow: bool = False  # keep the full question on the same message as its controls
 
     def stored(self):
         return prompts.Asked(self.asker, self.terms, self.in_place)
@@ -94,6 +97,45 @@ def buttons(yes: str, no: str, *, danger: bool = False, emoji: str | None = None
     """Draw the same pair on every confirmation."""
     return tuple(discord.ui.Button(label=item.label, style=item.style, emoji=item.emoji, custom_id=code, row=row)
                  for item, code in zip(pair(yes, no, danger=danger, emoji=emoji), codes, strict=True))
+
+
+class TermsChanged(Exception):
+    """Unwind the host's claim before drawing a fresh quote."""
+
+
+def digest(terms):
+    """Bind a hosted action to its displayed terms, including the host's revision."""
+    data = json.dumps(terms, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(data.encode()).hexdigest()[:24]
+
+
+@dataclass(frozen=True)
+class Guard:
+    """A pinned action on a host that already handles admission, single use and recovery.
+
+    Build from the read displayed on this copy. Inside the host's answer transaction,
+    require the terms from the write read. A restart must display a new copy first.
+    """
+    quote: str
+    accept: discord.ui.Button
+    cancel: discord.ui.Button | None
+
+    def require(self, current):
+        if self.quote != digest(current):
+            raise TermsChanged
+
+
+def guarded(terms, yes, *, cancel=None, emoji=None, row=0):
+    """One positive action, or the danger pair when there is a cost to confirm."""
+    if cancel is None:
+        accept = discord.ui.Button(label=yes, style=discord.ButtonStyle.success, emoji=emoji, row=row)
+        back = None
+    else:
+        accept, back = buttons(yes, cancel, danger=True, emoji=emoji, row=row)
+    quote = digest(terms)
+    # Preserve the random suffix so two copies of even an identical quote remain distinct.
+    accept.custom_id = quote + accept.custom_id
+    return Guard(quote, accept, back)
 
 
 class Decision(announcer.View):

@@ -24,6 +24,7 @@ from engine.discord.controls import stamped
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
 from apps.discord_bot.sheet.sheet_view import LABEL_MAX, TABS
+from cocbot.campaigns.questions import review_finish
 
 EDIT = ("edit", "backstory", "story")
 OLD = ("view", "keeper_sheet", "list", "delete", "create", *EDIT)
@@ -31,6 +32,8 @@ OLD = ("view", "keeper_sheet", "list", "delete", "create", *EDIT)
 
 async def old_question(client, it, question):
     """A pre-editor decision or typed form never authorizes a new write."""
+    if question and review_finish(question):
+        return False
     if not question or question["kind"] not in ("sheet.roll", "sheet.finish", "sheet.skill",
                                                   "sheet.resources", "sheet.characteristics"):
         return False

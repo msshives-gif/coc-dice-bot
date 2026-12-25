@@ -369,7 +369,8 @@ async def sharing(it, ctx, iid, revision, *, review=False):
             embed, view = render_panel(ctx, iid)
             text = render("build_stopped", ctx.lang, id=iid)
             await replies.private(it, text, view, embed=embed)
-            await it.message.edit(content=text, embed=None, view=None, allowed_mentions=discord.AllowedMentions.none())
+            await it.message.edit(content=text, embed=None, view=None, allowed_mentions=discord.AllowedMentions.none(),
+                                  **replies.quote_edit(it.message))
         finally:
             builds.current.reset(token)
         return

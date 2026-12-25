@@ -281,6 +281,7 @@ async def write(it, *, character, key, revision, token, index=0, listing=None,
                     await _link(interaction, tag[5:], viewer, revision, path=interaction.client.db_path)
 
     ask = confirm.Ask("editor", terms, danger=True, what=key, stale_key="screen_stale",
+                      attach_overflow=refresh_terms,
                       in_place=asked.in_place if asked else (replies.on_private_screen(it) or bool(builds.current.get())))
     return await interactions.perform(it, change.action(), writer, expect=expect, preview=preview,
                                       confirm=button, ask=ask, redraw=redraw, after=after, reopened=reopen)

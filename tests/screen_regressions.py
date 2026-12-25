@@ -10,7 +10,7 @@ import step_journeys as j
 from step_screens import enter, sample_game
 import tick_screens as loom
 
-from engine.discord import picker, replies, sheets, step_place, steps, tick_menu
+from engine.discord import confirm, picker, replies, sheets, step_place, steps, tick_menu
 from engine.storage import questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -421,6 +421,16 @@ def actions(tx, character, key, detail):
 
 
 async def review_write(bot, number):
+    terms = {"lengths": [3, 4], "trim": "blue"}
+    free = confirm.guarded(terms, "Complete")
+    assert free.cancel is None and free.accept.custom_id.startswith(free.quote)
+    cost = confirm.guarded(terms, "Cut", cancel="Back")
+    assert cost.cancel.label == "Back" and cost.accept.style.name == "danger"
+    cost.require(dict(reversed(terms.items())))
+    terms["lengths"].reverse()
+    for guard in (free, cost):
+        with TestCase().assertRaises(confirm.TermsChanged):
+            guard.require(terms)
     with sample_game(creation_steps="step_journeys:order", step_view="step_journeys:panel",
                      step_valid="step_journeys:valid"):
         _, first = await enter(bot, number)

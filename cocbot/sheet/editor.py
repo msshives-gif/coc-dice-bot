@@ -1,11 +1,14 @@
 """Eligibility, original values and atomic saves for the investigator editor."""
+import json
 from dataclasses import replace
 
+from cocbot import specializations
 from cocbot.campaigns import questions
 from cocbot.campaigns.creation import choosable_campaigns, creation_rules, hp_in_force, low_hp_in_force, talents_in_force
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters import experience, sheet_edit, sheet_values
-from cocbot.export.sheet_import import finish_warnings, kind_label, warning_lines
+from cocbot.db.repo_skill_defs import skill_names
+from cocbot.export.sheet_import import finish_warnings, kept_at_finish, kind_label, marks_at_finish, warning_lines
 from cocbot.pulp import data
 from cocbot.characters.collection import archive_reason, playing_campaign, refuse_if_playing, restore_reason
 from cocbot.characters.models import STATUS_DRAFT
@@ -217,9 +220,12 @@ def _story(tx, viewer, inv, key, values, rev):
     return ()
 
 
-def totals(tx, inv, check=None):
-    """Finish reads campaign settings even when no draft revision has changed."""
+def totals(tx, inv, check=None, *, roll=False):
+    """Both Finish routes project the saved resources. Roll previews the draft as it stands."""
     effective = hp_in_force(tx, inv)
+    kept = kept_at_finish(effective) if not roll and inv.imported_sheet else {}
+    if kept:
+        effective = replace(effective, **kept)
     d = effective.derived()
     rules = creation_rules(tx, inv)
     camp = rules.campaign
@@ -233,9 +239,30 @@ def totals(tx, inv, check=None):
         values.update(packages=int(camp.packages), age=int(camp.age_modifiers), mixed=int(camp.allow_other_ruleset))
     if check:
         values.update(points="/".join(map(str, (*check.unspent, check.archetype_unspent, check.package_unspent))))
+    if not roll:
+        values.update(db=d.damage_bonus, build=d.build, mov=d.mov, dodge=d.dodge_base, language_own=d.language_own_base)
+        if inv.imported_sheet or not check:
+            values["initial"] = kept.get("luck_starting", inv.luck)
     if inv.imported_sheet:
         values["warnings"] = len(finish_warnings(tx, inv))
     return values
+
+
+def mark_line(tx, inv, lang, shown):
+    """Bind the resolved keys as well as the displayed names, even if two names look alike."""
+    marks = marks_at_finish(tx, inv)
+    shown["marks"] = json.dumps(marks)
+    if not any(marks):
+        return None
+    names = skill_names(tx, lang)
+    names.update(specializations.own_language_names(tx, inv, lang))
+    applied, dropped, unknown = marks
+
+    def show(keys, extra=()):
+        labels = [names.get(k, k) for k in keys] + list(extra)
+        return ", ".join(map(escape_markdown, labels)) or "—"
+
+    return render("finish_marks", lang, apply=show(applied), drop=show(dropped, unknown))
 
 
 def summary(values, lang):
@@ -252,6 +279,12 @@ def summary(values, lang):
         lines.append(render("editor_pulp", lang, **{key: item(key) for key in ("core", "low", "talents")}))
     if "points" in values:
         lines.append(render("editor_points", lang, points=item("points")))
+    if "db" in values:
+        derived = [f"{render('sw_k_kc_f_' + key, lang)} {item(key)}"
+                   for key in ("db", "build", "mov", "dodge", "language_own")]
+        if "initial" in values:
+            derived.append(f"{render('con1d_luck_starting', lang)} {item('initial')}")
+        lines.append(" · ".join(derived))
     return "\n".join(lines)
 
 
@@ -263,16 +296,15 @@ def _finish_warning(tx, inv, lang):
     else:
         content = render("basic_finish_warning", lang)
     if inv.imported_sheet:
-        n = len(finish_warnings(tx, inv))
-        lines = warning_lines(tx, inv, "en" if lang == "both" else lang, 1200)
+        lines = warning_lines(tx, inv, lang, own=True)
         kind = {c: localize(kind_label(inv), c) for c in ("en", "zh")}
-        content = "\n".join([render("b16i_editor_finish", lang, n=n, kind=kind), *lines, content])
+        content = "\n".join([render("b16i_editor_finish", lang, n=len(lines), kind=kind), *lines, content])
     if inv.experience_package:
         package = experience.package(inv.experience_package)
         age = experience.age_problem(inv, package) if package is not None else None
         if age is not None:
             content += "\n❌ " + localize(age, lang)
-    return limits.fit(content, limits.MESSAGE)
+    return content
 
 
 def _finished(inv, saved, lang):
@@ -299,7 +331,7 @@ def decide(call, change):
             or key == "finish" and (inv.occupation_id or not inv.is_complete)):
         return Outcome("refused", why="editor_changed")
     prompt = None
-    if key == "finish":
+    if key == "finish" and call.confirmed is None:
         prompt = _finish_warning(call.tx, inv, lang)
     elif key == "archive":
         prompt = Msg("editor_archive_ask")
@@ -315,15 +347,20 @@ def decide(call, change):
         shown = dict(revision=rev, name=inv.name)
         lines = [render("list_number", lang, id=inv.id) + " · **" + escape_markdown(inv.name) + "**"]
         if key in ("roll", "finish"):
-            current = totals(call.tx, inv)
+            current = totals(call.tx, inv, roll=key == "roll")
             shown.update(current)
             lines.append(summary(current, lang))
+            if key == "finish" and inv.imported_sheet and (line := mark_line(call.tx, inv, lang, shown)):
+                lines.append(line)
         if key == "roll":
             shown.update(inv.characteristics)
             lines.append(" · ".join(f"{stat} {v if v is not None else '—'}" for stat, v in inv.characteristics.items()))
         lines.append(localize(prompt, lang))
         # The runner recomputes this Need inside Confirm before it allows the writer to run.
-        return Outcome("needs", need=Need((key,), limits.fit("\n".join(lines), limits.MESSAGE - 160), shown))
+        body = "\n".join(lines)
+        if key != "finish":
+            body = limits.fit(body, limits.MESSAGE - 160)
+        return Outcome("needs", need=Need((key,), body, shown))
     tags = ("editor", f"edit:{inv.id}")
     if key == "roll":
         inv = svc.roll_characteristics(call.actor, inv.id, expect_rev=rev)

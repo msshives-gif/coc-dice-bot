@@ -1,0 +1,372 @@
+"""Finish quotes read through real draft and import services."""
+import unittest
+from itertools import product
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from tests import test_creation_review
+from tests import test_pulp_discord_creation as base
+from tests.fakes import GUILD, HAVE_DISCORD, fake_interaction, on_private_button
+from tests.test_pulp_discord_creation import ALICE, LANGS, check_embed_limits, check_view_limits
+
+
+class Message:
+    id = 40
+
+    def __init__(self, public, drop_description=False):
+        self.flags = SimpleNamespace(ephemeral=not public)
+        self.drop_description = drop_description
+        self.other = SimpleNamespace(filename="Review.txt", description="player notes")
+        self.attachments = [self.other]
+
+    async def edit(self, **changes):
+        if self.drop_description:
+            for upload in changes.get("attachments", ()):
+                if hasattr(upload, "fp"):
+                    upload.description = None
+        vars(self).update(changes)  # Discord retains omitted fields
+        return self
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class FinishTermsTests(unittest.TestCase):
+    base = test_creation_review.CreationReviewTests
+    setUp, tearDown, arun, build, sub = base.setUp, base.tearDown, base.arun, base.build, base.sub
+    ctx, svc, click, step, inv = base.ctx, base.svc, base.click, base.step, base.inv
+    seven, check_quote = base.seven, base.check_quote
+
+    def test_named_language_note_finishes_on_the_second_press(self):
+        from cocbot.export import sheet_import as si
+        from cocbot.rolls.improvement import ticks
+        from tests.test_character_sheet_import import as_fields
+        source = self.inv(self.seven(credit=40))
+        for lang in LANGS:
+            with self.subTest(lang=lang):
+                with self.svc() as conn:
+                    fields = dict(as_fields(conn, source), investigator_name="Lou" + lang,
+                                  skill_language_own_name="Welsh", skill_language_own="17",
+                                  skill_accounting_check="/Yes", skill_custom_1_name="Fine Coding",
+                                  skill_custom_1="43", skill_custom_1_check="/Yes")
+                    iid = si.import_sheet(conn, ALICE, si.read_fields(fields)).investigator.id
+                    conn.commit()
+                embed, view = self.step(iid, "review", lang)
+                self.assertIn("Welsh", embed.description)
+                if lang == "en":
+                    self.assertIn("marks to apply Accounting", embed.description)
+                    self.assertIn("Dropped Fine Coding", embed.description)
+                armed = self.click(view.finish_btn.callback)[2]["view"]
+                self.check_quote(armed)
+                self.click(armed.finish_btn.callback)
+                self.assertEqual(self.inv(iid).status, "ready")
+                with self.svc() as conn:
+                    self.assertEqual(list(ticks(conn, iid)), ["accounting"])
+
+    def test_unmarked_import_has_no_mark_line(self):
+        from apps.discord_bot.sheet.editor import render_panel
+        from cocbot.export import sheet_import as si
+        from tests.test_character_sheet_import import as_fields
+        source = self.inv(self.seven(credit=40))
+        with self.svc() as conn:
+            fields = dict(as_fields(conn, source), investigator_name="Lou")
+            iid = si.import_sheet(conn, ALICE, si.read_fields(fields)).investigator.id
+            fields.update(investigator_name="Ida", investigator_occupation="")
+            basic = si.import_sheet(conn, ALICE, si.read_fields(fields)).investigator.id
+            conn.commit()
+        embed, view = self.step(iid, "review")
+        self.assertNotIn("Improvement marks", embed.description)
+        self.assertIn("marks", view.terms["totals"])
+        _, editor = self.build(lambda: render_panel(self.ctx(), basic))
+        post = Message(False)
+        self.press(post, editor.finish_button)
+        self.assertIn("Starting Luck", post.content)
+        self.assertNotIn("Improvement marks", post.content)
+
+    def test_paper_mark_by_key_and_name_counts_once(self):
+        import json
+        from dataclasses import replace
+        from cocbot.export.sheet_import import marks_at_finish
+        from cocbot.occupations.service import CreationService
+        iid = self.seven(credit=40)
+        record = dict(ticks=["accounting", "credit_rating"], ticks_named=["Accounting", "Credit Rating"])
+        with self.svc() as conn:
+            for points in (0, 20):
+                if points:
+                    CreationService(conn).allocate(ALICE, iid, "accounting", occupation_points=points)
+                marked = replace(self.inv(iid), imported_sheet=json.dumps(record))
+                self.assertEqual(marks_at_finish(conn, marked), (["accounting"], ["credit_rating"], []))
+
+    def press(self, message, item):
+        from engine.discord import delivery
+        it = on_private_button(fake_interaction(ALICE), item)
+        message.components = it.message.components
+        it.message, it.client, it.channel_id = message, self.bot, 900
+        it.edit_original_response = it.response.edit_message = message.edit
+        delivery.watch(it, control=True)
+        self.arun(item.callback(it))
+
+    def accept_unchanged(self, post):
+        """Compare the digest on the editor control with the runner's actual locked recheck."""
+        from engine.table.confirmation import Button
+        quote = post.view.button.digest
+        shown = Button.shown
+        reads = []
+
+        def capture(parts):
+            button = shown(parts)
+            reads.append(button.digest)
+            return button
+
+        with patch.object(Button, "shown", capture):
+            self.press(post, post.view.children[0])
+        self.assertEqual(reads, [quote])
+
+    def test_plain_draft_routes(self):
+        from apps.discord_bot.sheet.editor import render_panel
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        from cocbot.specializations import ensure
+        from tests.test_campaign_creation_limits import THREE
+        from tests.test_pulp_discord_creation import FULL, PulpDiscordTests
+        for route in ("7e", "Pulp", "basic"):
+            with self.subTest(route=route):
+                if route == "basic":
+                    with self.svc() as conn:
+                        svc = InvestigatorService(conn)
+                        iid = svc.create(ALICE, route, "coc7e").id
+                        svc.set_characteristics(ALICE, iid, FULL)
+                    _, editor = self.build(lambda: render_panel(self.ctx(), iid))
+                    post = Message(False)
+                    self.press(post, editor.finish_button)
+                    self.accept_unchanged(post)
+                else:
+                    if route == "7e":
+                        iid = self.seven(credit=40)
+                    else:
+                        iid = PulpDiscordTests.pulp_hero(self, route, True, "adventurer", "DEX", THREE[:2])
+                        with self.svc() as conn:
+                            creation = CreationService(conn)
+                            creation.set_occupation(ALICE, iid, "pulp_archaeologist")
+                            creation.set_pick(ALICE, iid, 7, 0, "astronomy")
+                            with conn:
+                                latin = ensure(conn, "language_foreign", "Latin")
+                            creation.set_pick(ALICE, iid, 3, 0, latin)
+                            creation.allocate(ALICE, iid, "credit_rating", occupation_points=20)
+                    _, view = self.step(iid, "review")
+                    armed = self.click(view.finish_btn.callback)[2]["view"]
+                    self.check_quote(armed)
+                    self.click(armed.finish_btn.callback)
+                self.assertEqual(self.inv(iid).status, "ready")
+
+    def test_unchecked_import_keeps_paper_values_and_all_warnings(self):
+        from apps.discord_bot.sheet.editor import render_panel
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.export import sheet_import as si, sheet_pdf as pdf
+        from cocbot.rolls.improvement import ticks
+        from tests.test_character_sheet_import import as_fields
+        src = self.inv(self.seven(credit=40))
+        with self.svc() as conn:
+            fields = dict(as_fields(conn, src), investigator_name="Iris", investigator_occupation="",
+                          characteristic_con="500", attribute_hit_point_current="2", attribute_luck_starting="88",
+                          skill_accounting_check="/Yes")
+            for key in pdf.FIXED[pdf.sheet_values(conn, src, []).kind]:
+                fields[f"skill_{key}"] = "incorrect value xxx"
+            iid = si.import_sheet(conn, ALICE, si.read_fields(fields)).investigator.id
+            InvestigatorService(conn).set_characteristics(ALICE, iid, {"CON": 55})
+            inv = self.inv(iid)
+            self.assertFalse(inv.occupation_id)
+            self.assertEqual(inv.hp, 12)
+            n = len(si.finish_warnings(conn, inv))
+        post = Message(False)
+        _, editor = self.build(lambda: render_panel(self.ctx(), iid))
+        self.press(post, editor.finish_button)
+        self.assertIn("HP 2/12", post.content)
+        self.assertIn("Starting Luck 88", post.content)
+        other, file = post.attachments
+        full = file.fp.read().decode()
+        self.assertEqual(full.count("⚠️"), n)
+        self.assertIn("marks to apply Accounting", full)
+        self.assertIn("Finish unchecked skips", full)
+        # A mark becomes unavailable without changing any warning or the draft revision.
+        with patch("cocbot.rolls.improvement.holding_refusal", return_value="unavailable"):
+            self.press(post, post.view.children[0])
+            self.assertIn("Dropped Accounting", post.attachments[-1].fp.read().decode())
+            self.assertEqual(self.inv(iid).status, "draft")
+        self.press(post, post.view.children[0])
+        self.assertIn("marks to apply Accounting", post.attachments[-1].fp.read().decode())
+        self.assertEqual(self.inv(iid).rev, inv.rev)
+        self.accept_unchanged(post)
+        self.assertEqual(post.attachments, [other])
+        done = self.inv(iid)
+        self.assertEqual((done.status, done.hp, done.starting_luck), ("ready", 2, 88))
+        self.assertFalse(done.creation_validated)
+        with self.svc() as conn:
+            self.assertEqual(list(ticks(conn, iid)), ["accounting"])
+
+    def test_replace_only_this_quote(self):
+        from dataclasses import replace
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.sheet import review as findings
+        from engine.discord.controls import bare
+        from engine.discord.open_build import Card, escape
+        from engine.storage import builds
+        from engine.storage.one_tx import one_tx
+        real = findings.findings
+
+        def longer(*args):
+            f = real(*args)
+            if route == "stop":
+                # Simulate long notes without Fix buttons, leaving room for Stop on the card.
+                f.optional.clear()
+                f.notes.clear()
+            if tail:
+                f.notes.extend(findings.Finding(findings.NOTE, ("中英 mixed " * 40 + tail,)) for _ in range(20))
+            return f
+
+        for route, drop in product(("private", "public", "stop", "retire"), (False, True)):
+            with self.subTest(route=route, drop=drop), patch.object(findings, "findings", longer):
+                public = route != "private"
+                iid = self.seven(credit=40, name=f"Quote{route}{drop}")
+                post = Message(public, drop)
+                ctx = replace(self.ctx(), channel_id=900)
+                tail = "first"
+                _, post.view = self.build(lambda: render_step(ctx, iid, "review"))
+                if public:
+                    with self.svc() as conn, one_tx(conn) as tx:
+                        builds.start(tx, iid, ALICE, GUILD, 900, f"begin{iid}")
+                        tx.execute("UPDATE open_builds SET message='40' WHERE character_id=?", (iid,))
+                        build = builds.read(tx, iid)
+                    Card(build, "en", message=post).bind(post.view)
+
+                def finish():
+                    self.press(post, post.view.finish_btn)
+
+                for tail in ("first", "second"):
+                    finish()
+                    other, quote = post.attachments
+                    self.assertIs(other, post.other)
+                    self.assertEqual(quote.description is None, drop)
+                    self.assertTrue(quote.fp.read().decode().endswith(tail))
+                if route in ("stop", "retire"):
+                    notes = SimpleNamespace(filename="Notes.txt")
+                    post.attachments.append(notes)
+                if route == "stop":
+                    self.press(post, post.view.build_open_button)
+                elif route == "retire":
+                    # Private Stop fetches the public post before retiring it.
+                    post.fetch = AsyncMock(return_value=post)
+                    channel = SimpleNamespace(get_partial_message=lambda mid: post)
+                    stop = self.build(lambda: escape(fake_interaction(ALICE), build, "en"))
+                    private = Message(False)
+                    private.id = 41
+                    with patch.object(self.bot, "get_channel", return_value=channel):
+                        self.press(private, stop.children[0])
+                    post.fetch.assert_awaited_once()
+                if route in ("stop", "retire"):
+                    self.assertIsNone(post.view)
+                    self.assertEqual(post.attachments, [post.other, notes])
+                    self.assertEqual(self.inv(iid).status, "draft")
+                    continue
+                if not public:
+                    code = bare(post.view.finish_btn.custom_id)
+                    post.view, body = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=code))
+                    self.assertIn("Press Finish", body)
+                    self.assertNotIn("no longer available", body)
+                    finish()
+                    self.assertTrue(post.attachments[-1].fp.read().decode().endswith(tail))
+                tail = ""
+                finish()
+                self.assertEqual(post.attachments, [post.other])
+                self.assertEqual(self.inv(iid).status, "draft")
+                tail = "again"
+                finish()
+                self.assertEqual(len(post.attachments), 2)
+                self.assertTrue(post.attachments[-1].fp.read().decode().endswith(tail))
+                self.press(post, post.view.guard.cancel)
+                self.assertEqual(post.attachments, [post.other])
+                finish()
+                self.assertEqual(len(post.attachments), 2)
+                self.press(post, next(b for b in post.view.children if getattr(b, "label", "") == "Sheet"))
+                self.assertEqual(post.attachments, [post.other])
+                self.press(post, post.view.finish_button)
+                finish()
+                finish()
+                self.assertEqual(self.inv(iid).status, "ready")
+                self.assertEqual(post.attachments, [post.other])
+
+    def test_same_loss_cancel_failed_copy_and_join(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        from engine.discord.controls import bare
+        from tests.fakes import visible_reply
+
+        ctx = replace(self.ctx(), channel_id=900)
+        iid = self.seven(credit=40)
+        with self.svc() as conn:
+            camps = CampaignService(conn)
+            cid = camps.create(base.BOB, "Night", channel_id=900, guild_id=base.GUILD).id
+            camps.invite(base.BOB, cid, ALICE)
+            CreationService(conn).allocate_batch(ALICE, iid, {"accounting": (10, 0)})
+
+        def armed():
+            return self.build(lambda: render_step(ctx, iid, "review", confirm=True))[1]
+
+        old = armed()
+        self.check_quote(old)
+        with self.svc() as conn:
+            CreationService(conn).allocate_batch(ALICE, iid, {"accounting": (0, 10)})
+        fresh = self.click(old.finish_btn.callback)[2]
+        self.assertIn("Values changed", fresh["embed"].description)
+        self.assertIn("260/150/0/0", fresh["embed"].description)
+        self.assertEqual(self.inv(iid).status, "draft")
+        confirm = armed()
+        self.assertEqual(confirm.finish_btn.label, old.finish_btn.label)
+        raw = bare(confirm.finish_btn.custom_id)
+        def reopen():
+            return self.build(lambda: recover(self.db, ALICE, 900, "en", custom=raw))
+        copy, _ = reopen()
+        self.click(copy.guard.cancel.callback)
+        self.assertIn("already cancelled", self.click(confirm.finish_btn.callback)[1][0])
+        self.assertIn("already cancelled", reopen()[1])
+        self.assertEqual(self.inv(iid).status, "draft")
+
+        it, last = fake_interaction(ALICE), armed()
+        with patch.object(InvestigatorService, "_save_created_copy", side_effect=OSError) as save:
+            self.arun(last.finish_btn.callback(it))
+            self.assertIn("could not be saved", visible_reply(it)[2]["content"])
+            self.assertEqual(self.inv(iid).status, "ready")
+            self.click(last.finish_btn.callback)
+            save.assert_called_once()
+        join = it.followup.calls[0][1]["view"].children[0]
+        self.assertEqual(join.label, "Join Night")
+        self.assertIn("joined", self.click(join.callback)[2]["content"])
+
+    def test_long_quote_rechecks_the_last_note(self):
+        from unittest.mock import patch
+        from cocbot.sheet import review
+        iid, real = self.seven(credit=40), review.findings
+        tail = "末尾"
+
+        def many(*args):
+            found = real(*args)
+            found.notes.extend(review.Finding(review.NOTE, ("中英 mixed " * 40 + str(i),)) for i in range(20))
+            found.notes.append(review.Finding(review.NOTE, (tail,)))
+            return found
+
+        with patch.object(review, "findings", many):
+            for lang in ("zh", "both"):
+                tail = "末尾"
+                _, v = self.step(iid, "review", lang)
+                reply = self.click(v.finish_btn.callback)[2]
+                check_embed_limits(self, reply["embed"])
+                check_view_limits(self, reply["view"])
+                self.assertTrue(reply["attachments"][0].fp.read().decode().endswith(tail))
+                tail = "已变更"
+                fresh = self.click(reply["view"].finish_btn.callback)[2]
+                self.assertTrue(fresh["attachments"][0].fp.read().decode().endswith(tail))
+                self.assertEqual(self.inv(iid).status, "draft")

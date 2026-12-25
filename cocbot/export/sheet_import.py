@@ -526,6 +526,40 @@ def finish_warnings(conn, inv) -> List[Tuple[Msg, str]]:
     return out
 
 
+def kept_at_finish(inv):
+    """Imported resources and starting Luck shared by the quote and the final write."""
+    kept = _current_kept(inv)
+    luck = record(inv).get("luck_starting")
+    if isinstance(luck, int) and 0 <= luck <= 99:
+        kept["luck_starting"] = luck
+    return kept
+
+
+def marks_at_finish(conn, inv):
+    """Resolve paper ticks against today's held skills, without marking any of them."""
+    from cocbot.db.repo_skill_defs import resolve_skill
+    from cocbot.rolls.improvement import holding_refusal
+    rec = record(inv)
+    held = {k for k, v in inv.skills.items() if v is not None}
+    keys = list(rec.get("ticks") or ())
+    applied, dropped, unknown = [], [], []
+    for name in rec.get("ticks_named") or ():
+        sd = resolve_skill(str(name), conn=conn)
+        if sd is not None and sd.key in keys:
+            continue  # the keyed tick already decides this skill, even without an explicit score
+        if sd is not None and sd.key in held:
+            keys.append(sd.key)
+        else:
+            unknown.append(str(name))
+    for key in keys:
+        if isinstance(key, str) and holding_refusal(conn, inv, key) is None and \
+                conn.execute("SELECT 1 FROM skill_defs WHERE key=?", (key,)).fetchone():
+            applied.append(key)
+        else:
+            dropped.append(str(key))
+    return applied, dropped, unknown
+
+
 def finish_imported(svc, inv, talents: Mapping[str, object], confirm: bool,
                     expect: Optional[Tuple[int, ...]]):
     """InvestigatorService._finalize for an imported draft (the HARD stops are asked before): its warnings stand once
@@ -552,19 +586,12 @@ def finish_imported(svc, inv, talents: Mapping[str, object], confirm: bool,
     rec = record(inv)
     changes: Dict[str, object] = {**talents, "status": STATUS_READY, "creation_step": None,
                                   "creation_notes": encode_msgs(notes)}
-    if isinstance(rec.get("luck_starting"), int) and 0 <= rec["luck_starting"] <= 99:
-        changes["luck_starting"] = rec["luck_starting"]
-    changes.update(_current_kept(inv))      # the sheet's current values, as typed, where they fit now
+    changes.update(kept_at_finish(inv))
     changes["imported_sheet"] = record_text({**rec, "finished_with": n})
-    from cocbot.rolls.improvement import _mark, holding_refusal
-    from cocbot.db.repo_skill_defs import resolve_skill
-    held = {k for k, v in inv.skills.items() if v is not None}
-    named = [sd.key for sd in (resolve_skill(str(n), conn=conn) for n in rec.get("ticks_named") or [])
-             if sd is not None and sd.key in held]          # a skill added under the sheet's name since
-    for key in [*(rec.get("ticks") or []), *named]:
-        if isinstance(key, str) and holding_refusal(conn, inv, key) is None and \
-                conn.execute("SELECT 1 FROM skill_defs WHERE key=?", (key,)).fetchone():
-            _mark(conn, inv, key, True)
+    from cocbot.rolls.improvement import _mark
+    applied, _, _ = marks_at_finish(conn, inv)
+    for key in applied:
+        _mark(conn, inv, key, True)
     return svc._write(inv, changes)
 
 
@@ -576,25 +603,18 @@ def sheet_field(conn, inv, lang: str) -> Optional[Tuple[str, str]]:
     n = len(finish_warnings(conn, inv))
     head = render("b16i_sheet_value", lang, kind=localize(kind_label(inv), lang) if lang != "both"
                   else {c: localize(kind_label(inv), c) for c in ("en", "zh")}, n=n)
-    lines = warning_lines(conn, inv, "en" if lang == "both" else lang, None) if n else []
+    lines = warning_lines(conn, inv, "en" if lang == "both" else lang) if n else []
     return label("b16i_sheet_title", lang, 256), "\n".join([head, *lines])
 
 
-def warning_lines(conn, inv, lang: str, room: Optional[int] = 1500) -> List[str]:
-    """The warnings themselves, one line each, in whole lines within the room, the rest counted ("… and N
-    more"): what a Finish confirmation and the editor's Imported sheet field name, not only their number."""
+def warning_lines(conn, inv, lang: str, *, own=False) -> List[str]:
+    """Every warning in full. The confirming screen supplies a file if the message would be too long."""
     names = localized_names(conn)
-    lines = ["⚠️ " + localize(m, lang, names) for m, _ in finish_warnings(conn, inv)]
-    if room is None:
-        return lines
-    out: List[str] = []
-    for n, line in enumerate(lines):
-        more = render("u5_more", lang, n=len(lines) - n)
-        if sum(len(x) + 1 for x in out) + len(line) + (len(more) + 1 if n < len(lines) - 1 else 0) > room:
-            out.append(more)
-            break
-        out.append(line)
-    return out
+    if own:
+        from cocbot.specializations import own_language_names
+        for code in ("en", "zh"):
+            names.setdefault(code, {}).update(own_language_names(conn, inv, code))
+    return ["⚠️ " + localize(m, lang, names) for m, _ in finish_warnings(conn, inv)]
 
 
 def join_note(inv) -> Optional[Msg]:

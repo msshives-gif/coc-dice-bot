@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager, nullcontext
+from io import BytesIO
 from sqlite3 import Connection
 
 import discord
@@ -307,10 +308,31 @@ def on_private_screen(interaction) -> bool:
     return delivery.replaces_pressed(interaction)
 
 
+_QUOTE = "📎 Review.txt"
+
+
+def quote_file(text):
+    """Make a fresh upload for each delivery attempt, including private fallback."""
+    return discord.File(BytesIO(text.encode("utf-8")), filename="Review.txt", description=_QUOTE)
+
+
+def quote_edit(message, upload=None):
+    """A full screen edit replaces its own quote only. Omission would leave the old file on Discord."""
+    old = getattr(message, "attachments", ()) or ()
+    # Discord may omit the description on a text upload. Preserve explicitly labelled namesakes.
+    keep = [a for a in old if getattr(a, "filename", None) != "Review.txt"
+            or getattr(a, "description", None) not in (None, "", _QUOTE)]
+    if upload:
+        keep.append(upload)
+    return {"attachments": keep} if upload or len(keep) != len(old) else {}
+
+
 async def update(interaction, **fields):
     """Replace the current card, retaining omitted fields on a partial edit."""
     if card := delivery.record(interaction).build:
         return await card.draw(interaction, fields.pop("content", None), fields.pop("view", None), **fields)
+    if "view" in fields and "attachments" not in fields:
+        fields.update(quote_edit(getattr(interaction, "message", None)))
     if not interaction.response.is_done():
         return await interaction.response.edit_message(**fields)
     if delivery.record(interaction).original == "update":
@@ -352,6 +374,10 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
         # The first edit replaces the old card even when the controls and new card go on a followup.
         if clear_embed and "embeds" not in more:
             more.setdefault("embed", None)
+        if "attachments" not in more:
+            source = None if delivery.record(interaction).reserved else getattr(interaction, "message", None)
+            upload = more.pop("file") if getattr(more.get("file"), "description", None) == _QUOTE else None
+            more.update(quote_edit(source, upload))
         return await edit(content=part, view=view, **more)
 
     try:
@@ -386,6 +412,9 @@ async def send_parts(first, rest, text: str | None, view: discord.ui.View | None
     for n, part in enumerate(parts):
         last = n == len(parts) - 1
         extra = dict(options)
+        quote = extra.pop("quote", None)
+        if last and quote:
+            extra["file"] = quote_file(quote)
         if not last:
             for key in ("embed", "embeds", "file", "files"):
                 extra.pop(key, None)
