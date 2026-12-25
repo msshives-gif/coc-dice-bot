@@ -100,7 +100,7 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                     return None, render("screen_sheet_deleted", lang)
                 if inv and inv.is_archived:
                     return None, render("screen_restore", lang, id=iid)
-                creation = (linked["kind"] == "sheet.step" and inv is not None
+                creation = (linked["kind"] in ("sheet.step", "sheet.age") and inv is not None
                             and inv.status == STATUS_DRAFT and not resume_in_editor(inv))
                 code = "screen_resume_creation" if creation else "screen_resume_edit"
                 sheet_hint = Receipt(render(code, lang, id=iid))
@@ -114,6 +114,10 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                         if code != "creation_proposal_changed":
                             notice = render("creation_press_no_save", lang) + "\n" + notice
                         return None, Receipt(notice + "\n" + sheet_hint)
+                    if linked["kind"] in ("sheet.age", "sheet.undo_age") or store.cancelled_for_good(linked):
+                        # How it was settled: saved, cancelled on another copy, or no longer available.
+                        ended = confirm.settled(linked["status"], linked["answer"], lang)
+                        return None, Receipt(ended + "\n" + sheet_hint)
                     return None, sheet_hint
                 if linked["kind"] == "sheet.method" and inv and inv.rev != linked["snapshot"]["data"]["rev"]:
                     return None, render("screen_picks_expired", lang) + "\n" + sheet_hint
@@ -180,8 +184,10 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 shown.add(unique)
             try:
                 store.check_subject(conn, q)
-                if q["kind"] == "sheet.step":
+                if q["kind"] in ("sheet.step", "sheet.age", "sheet.undo_age"):
                     from apps.discord_bot.recovery import step_questions
+                    if q["kind"] == "sheet.undo_age":
+                        return step_questions.age_change(conn, db_path, q, lang, sheet_hint)
                     return step_questions.present(conn, db_path, q, lang, sheet_hint)
                 if q["kind"] in ("tick", "run.end", "run.verdict"):
                     from apps.discord_bot.play.rolls.comparisons import validate_question
@@ -428,7 +434,6 @@ def rebuild(conn, db_path, q, lang):
             ctx = Ctx(db_path, data["actor"], data["guild"], lang, data["channel"])
         return restore_console(conn, ctx, q)
     if kind.startswith("sheet."):
-        from apps.discord_bot.sheet import editor
         inv = repo.get(conn, iid)
         if not inv or inv.rev != data["rev"]:
             return None
@@ -439,9 +444,6 @@ def rebuild(conn, db_path, q, lang):
             return view if (view.target, view.rev) == (data["target"], data["rev"]) else None
         if kind == "sheet.method":
             return MethodPreview(ctx, inv, data["method"], data["text"], data["rev"], existing=q).attach()
-        if kind == "sheet.undo_age":
-            from apps.discord_bot.creation.age_views import AgeChangeView
-            return AgeChangeView(ctx, iid, inv.rev, data["bio"], lambda: editor.render_panel(ctx, iid)).attach()
         return None
     if kind.startswith("keeper.") or kind == "join":
         from apps.discord_bot.keeper import keeper_views as keeper

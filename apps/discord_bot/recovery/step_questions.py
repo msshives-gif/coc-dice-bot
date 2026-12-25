@@ -1,13 +1,28 @@
-"""Translate an admitted, open sheet.step question into a fresh copy of its original decision."""
+"""Translate an admitted, open creation decision into a fresh copy of it, through the shared pending presenter.
 
-from apps.discord_bot.creation.creation_views import attach, draw_step
+sheet.step rows (each draw of Age, the package, the archetype and Review asked one before update 29) and the
+Age step's own kind (sheet.age) reopen the saved step; sheet.undo_age reopens the Bio form's
+confirmation. The fresh copy answers the original row, once."""
+
+from apps.discord_bot.creation.creation_views import attach, declare, draw_step
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import restoring_question
+from cocbot.characters import age as age_rules
+from cocbot.characters.characteristics import parse_int
+from cocbot.characters.service import AGE_MAX, AGE_MIN
 from cocbot.db import repo_investigators as repo
 from cocbot.occupations.creation_steps import decision_available
 from engine.discord import step_layout
+from engine.errors import CharacterError
 from engine.storage.connection import using_connection
-from engine.text.i18n import render
+from engine.text.i18n import localize, render
+
+KINDS = ("sheet.step", "sheet.age")
+OWN = ("u1_step_age",)      # the steps whose screens ask only while terms are pending
+
+
+def _ctx(path, q, data, lang):
+    return Ctx(path, int(q["user_id"]), data.get("guild"), lang, int(q["channel_id"]) if q["channel_id"] else None)
 
 
 def present(conn, path, q, lang, hint):
@@ -29,12 +44,16 @@ def present(conn, path, q, lang, hint):
     else:
         return None, hint
 
-    ctx = Ctx(path, int(q["user_id"]), data.get("guild"), lang, int(q["channel_id"]) if q["channel_id"] else None)
+    ctx = _ctx(path, q, data, lang)
     # Keep the split, rejected entries, names and other terms verbatim. Review always quotes current totals.
     with using_connection(path, conn):
         embed, view = draw_step(ctx, iid, step, **state)
         if view.drawn[0] != step:
             return None, hint
+        if title in OWN and (view.asks is None or view.asks.declared[1] != q["kind"]):
+            # Age no longer asks on every draw (or asks under its own kind): the fresh screen still answers this row.
+            view.waiting = view
+            declare(view, iid, step, state, q["kind"])
         view.card = embed
         view.question_kind = q["kind"]
         waiting = view.asks is not None and decision_available(conn, inv, step)
@@ -50,3 +69,29 @@ def present(conn, path, q, lang, hint):
     if step == "archetype":  # Roll already carries the pending decision on the card.
         return view, hint
     return step_layout.pending(view, render(title, lang), lang, prompt=snapshot.get("prompt"), hint=hint, terms=terms)
+
+
+def age_change(conn, path, q, lang, hint):
+    """The Bio form's question before an age change undoes the applied band: the same confirmation, under the
+    same row. Keep returns to the editor."""
+    from apps.discord_bot.creation.age_views import AgeChangeView
+    from apps.discord_bot.sheet import editor
+    data = q["snapshot"]["data"]
+    iid = q["investigator_id"]
+    inv = repo.get(conn, iid)
+    if not inv or inv.rev != data["rev"]:
+        return None, hint
+    try:
+        ask = age_rules.change_question(inv, parse_int(data["bio"].get("age"), "Age", AGE_MIN, AGE_MAX))
+    except CharacterError:
+        ask = None
+    if ask is None:
+        return None, render("action_gone", lang) + "\n" + hint
+    ctx = _ctx(path, q, data, lang)
+    token = restoring_question.set(q)
+    try:
+        view = AgeChangeView(ctx, iid, inv.rev, data["bio"], lambda: editor.render_panel(ctx, iid)).attach()
+    finally:
+        restoring_question.reset(token)
+    view.question_kind = q["kind"]
+    return step_layout.pending(view, render("u1_step_age", lang), lang, prompt=localize(ask, lang), hint=hint)

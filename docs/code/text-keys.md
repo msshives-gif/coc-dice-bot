@@ -76,7 +76,7 @@ family missing from `WHAT` prints `(not described)`.
 
 | Prefix | Keys | Used in (most uses first) | What it is |
 |---|---:|---|---|
-| `ag_` | 99 | `apps/discord_bot/creation/age_views.py`, `cocbot/characters/age.py`, `cocbot/characters/service.py` and 4 more | age table at creation: rolls, adjustments, its form |
+| `ag_` | 99 | `apps/discord_bot/creation/age_views.py`, `cocbot/characters/age.py`, `cocbot/characters/service.py` and 5 more | age table at creation: rolls, adjustments, its form |
 | `alloc_` | 6 | `apps/discord_bot/creation/allocation_views.py`, `apps/discord_bot/creation/archetype_points_views.py`, `apps/discord_bot/creation/points_views.py` | creation: the skill-point allocation screen |
 | `am_` | 39 | `apps/discord_bot/play/sanity/psychoanalysis_views.py`, `cocbot/pulp/psychoanalysis.py`, `cocbot/pulp/table_results.py` and 9 more | Pulp Amnesia: talents suspended, their return |
 | `arr_` | 54 | `apps/discord_bot/creation/arrange_views.py`, `apps/discord_bot/creation/arrangement_requests.py`, `cocbot/characters/approval.py` and 6 more | creation: rearranging rolled characteristics |
@@ -116,7 +116,7 @@ family missing from `WHAT` prints `(not described)`.
 | `con1c_` | 16 | `apps/discord_bot/recovery/question_recovery.py`, `cocbot/campaigns/questions.py`, `apps/discord_bot/keeper/adjust_commands.py` and 16 more | stored questions refused because something changed since |
 | `con1d_` | 53 | `cocbot/ui/sheet_changes.py`, `cocbot/ui/luck_text.py`, `apps/discord_bot/sheet/editor_fields.py` and 5 more | sheet-change posts: field names (`con1d_<field>`), Pulp spends |
 | `creation_` | 35 | `apps/discord_bot/creation/arrange_views.py`, `apps/discord_bot/creation/characteristic_methods.py`, `cocbot/characters/characteristics.py` and 15 more | resuming a draft, finishing and Keeper notes |
-| `cs_` | 56 | `apps/discord_bot/campaigns/campaign_cog.py`, `cocbot/ui/editor.py`, `cocbot/ui/luck_text.py` and 35 more | lanes `cs_c` combat, `cs_k` Keeper, `cs_p` player, `cs_s` Sanity notes |
+| `cs_` | 56 | `apps/discord_bot/campaigns/campaign_cog.py`, `cocbot/ui/editor.py`, `apps/discord_bot/creation/pulp_options.py` and 35 more | lanes `cs_c` combat, `cs_k` Keeper, `cs_p` player, `cs_s` Sanity notes |
 | `edit_` | 5 | `apps/discord_bot/creation/points_views.py` | creation: the edit-one-skill menu |
 | `editor_` | 15 | `cocbot/sheet/editor.py`, `apps/discord_bot/sheet/editor.py`, `apps/discord_bot/creation/review_views.py` and 1 more | investigator editor buttons, archiving and restoring |
 | `ev_` | 96 | `cocbot/ui/keeper_text.py`, `cocbot/ui/pulp_text.py` | Keeper History lines (`ev_<kind>`) and details |
@@ -208,9 +208,9 @@ family missing from `WHAT` prints `(not described)`.
 | `lp2_` | 14 | `apps/discord_bot/sheet/sheet_pdf_command.py`, `apps/discord_bot/sheet/editor_fields.py`, `cocbot/characters/sheet_edit.py` and 1 more | sheet PDF: blank fields, starting Luck |
 | `luck_` | 25 | `cocbot/rolls/rules.py`, `apps/discord_bot/play/rolls/luck_offers.py`, `apps/discord_bot/recovery/roll_controls.py` and 11 more | spending Luck on a roll |
 | `lvl_` | 6 | `apps/discord_bot/play/rolls/luck_offers.py`, `apps/discord_bot/play/combat/damage_text.py`, `apps/discord_bot/play/wounds/rest_recovery_views.py` and 7 more | success level names (`lvl_<SuccessLevel name>`) |
-| `nav_` | 5 | `cocbot/occupations/creation_steps.py`, `apps/discord_bot/creation/pulp_creation_views.py`, `apps/discord_bot/creation/creation_views.py` and 1 more | creation: navigation tabs |
+| `nav_` | 5 | `cocbot/occupations/creation_steps.py`, `apps/discord_bot/creation/pulp_creation_views.py`, `apps/discord_bot/creation/creation_views.py` and 2 more | creation: navigation tabs |
 | `nb_` | 19 | `apps/discord_bot/play/wounds/heal_views.py`, `cocbot/pulp/psychic.py`, `apps/discord_bot/play/rolls/luck_offers.py` and 27 more | Pulp next steps after a roll: fumbles, Sanity, healing |
-| `not_` | 7 | `cocbot/characters/service.py`, `cocbot/campaigns/roster.py`, `cocbot/campaigns/questions.py` and 24 more | 'not ...' refusals in creation and campaigns |
+| `not_` | 7 | `cocbot/characters/service.py`, `cocbot/campaigns/roster.py`, `cocbot/campaigns/questions.py` and 25 more | 'not ...' refusals in creation and campaigns |
 | `np_` | 15 | `apps/discord_bot/play/rolls/psychic_costs.py`, `cocbot/pulp/psychic.py`, `cocbot/rolls/history.py` | paying a magic-point cost |
 | `nt_` | 41 | `apps/discord_bot/play/sanity/table_views.py`, `cocbot/ui/table_text.py`, `cocbot/pulp/table_changes.py` and 7 more | next-step buttons and units after a table roll |
 | `occ_` | 8 | `apps/discord_bot/creation/occupation_views.py`, `cocbot/occupations/rules.py`, `cocbot/occupations/service.py` and 1 more | creation: occupation points and search |
@@ -241,7 +241,7 @@ family missing from `WHAT` prints `(not described)`.
 | `s2_` | 44 | `apps/discord_bot/play/sanity/sanity_news.py`, `apps/discord_bot/play/sanity/sanity_day_views.py`, `cocbot/campaigns/sanity_int.py` and 15 more | Sanity by game day; insanity conditions (`s2_cond_*`) |
 | `s3_` | 85 | `apps/discord_bot/play/wounds/rest_recovery_views.py`, `cocbot/pulp/states_std.py`, `apps/discord_bot/play/wounds/wound_views.py` and 11 more | standard 7e wounds: Major Wound, stabilised, rest, recovery |
 | `sanity_` | 10 | `apps/discord_bot/play/sanity/sanity_news.py`, `apps/discord_bot/play/sanity/sanity_reduce_views.py`, `apps/discord_bot/play/sanity/insane_talent_draw.py` and 1 more | Sanity posts: corrections, a reopened Resilient choice, a drawn talent, a revert from before a return |
-| `screen_` | 23 | `apps/discord_bot/recovery/screen_recovery.py`, `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/recovery/sheet_ids.py` and 16 more | dead creation, editor and Console controls: how to reopen the screen |
+| `screen_` | 23 | `apps/discord_bot/recovery/screen_recovery.py`, `apps/discord_bot/recovery/question_recovery.py`, `apps/discord_bot/recovery/sheet_ids.py` and 17 more | dead creation, editor and Console controls: how to reopen the screen |
 | `section_` | 11 | `cocbot/sheet/sections.py`, `cocbot/combat_ammo.py`, `apps/discord_bot/sheet/editor.py` and 4 more | investigator sections, gear list and talent choices |
 | `sfb_` | 12 | `apps/discord_bot/keeper/adjust_commands.py`, `apps/discord_bot/keeper/keeper_cog.py`, `apps/discord_bot/play/combat/damage_text.py` and 6 more | short button and footer text: quiet changes, Tough Guy targets |
 | `sheet_` | 49 | `cocbot/ui/sheet_text.py`, `apps/discord_bot/sheet/editor.py`, `cocbot/ui/sheet_changes.py` and 12 more | character sheet embed, backstory and key connection in History |
@@ -258,7 +258,7 @@ family missing from `WHAT` prints `(not described)`.
 | `tr1_` | 24 | `apps/discord_bot/play/combat/combat_result.py`, `apps/discord_bot/play/combat/damage_text.py`, `cocbot/ui/opposed_text.py` and 10 more | after-roll hints: ticks, Luck window, NPC attacks, insane talents |
 | `tr2_` | 34 | `apps/discord_bot/play/wounds/rest_recovery_views.py`, `apps/discord_bot/play/sanity/game_day_views.py`, `apps/discord_bot/play/rolls/improvement_views.py` and 14 more | Sanity loss after a revert; temporary insanity; day rows |
 | `tr3_` | 31 | `apps/discord_bot/keeper/adjust_commands.py`, `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/recovery/dead_buttons.py` and 16 more | short help text: footers, `/adjust` confirm (`tr3_adjust_*`), restart hint |
-| `u1_` | 29 | `cocbot/ui/creation_text.py`, `apps/discord_bot/creation/archetype_points_views.py`, `apps/discord_bot/creation/creation_display.py` and 12 more | creation: step counter, money, skill rows |
+| `u1_` | 29 | `cocbot/ui/creation_text.py`, `apps/discord_bot/recovery/step_questions.py`, `apps/discord_bot/creation/archetype_points_views.py` and 12 more | creation: step counter, money, skill rows |
 | `u5_` | 57 | `cocbot/sheet/review.py`, `apps/discord_bot/creation/review_views.py`, `apps/discord_bot/creation/creation_display.py` and 3 more | creation review: what stops Finish and how to fix it |
 | `un_` | 32 | `cocbot/characters/collection.py`, `apps/discord_bot/campaigns/campaign_confirmations.py`, `apps/discord_bot/keeper/roster_views.py` and 15 more | joining and leaving campaigns: posts and refusals |
 | `warn_` | 13 | `cocbot/occupations/service.py`, `cocbot/occupations/rules.py`, `cocbot/characters/service.py` and 2 more | creation warnings kept as Keeper notes |

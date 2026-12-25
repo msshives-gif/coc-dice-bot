@@ -22,6 +22,21 @@ AUDIENCES = {"opener": audience.ACTOR, "opener_keeper": audience.ACTOR_IF_GM, "k
              "either": audience.ACTOR_OR_GM, "member": audience.MEMBER, "rollers": audience.SIDES}
 # Unlike opener_keeper, these do not bind the decision to the person who opened it.
 KEEPER_AUDIENCES = ("keeper", "either", "member")
+# Creation decisions whose Cancel (or Keep) closes them for good: a later press from any copy is told so.
+CANCELLED_FOR_GOOD = ("sheet.age", "sheet.undo_age")
+
+
+def cancelled_for_good(q) -> bool:
+    """A withdrawn creation decision whose Cancel closed it for good: one of the kinds above, or an Age undo the
+    previous version stored as sheet.step (its Age step with the undo flag) and this version's Cancel withdrew."""
+    if q["status"] != "withdrawn":
+        return False
+    if q["kind"] in CANCELLED_FOR_GOOD:
+        return True
+    snapshot = q["snapshot"] if isinstance(q["snapshot"], dict) else {}
+    data = snapshot.get("data") or {}
+    return (q["kind"] == "sheet.step" and q["answer"] == "cancel" and data.get("step") == "age"
+            and bool((data.get("state") or {}).get("ag_undo")))
 DAMAGE_OFFERS = ("damage.post", "damage.target", "damage.armour", "damage.ring", "damage.auto", "damage.hits")
 UNAPPLIED_DAMAGE_HOURS = 2
 PARTIAL_DAMAGE_HOURS = 24
@@ -408,7 +423,7 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
                 raise InvalidState(Msg("rejoin_expired"))
             # Explain a still-invalid premise on another copy without reopening the row.
             check(tx, q, selected, answer=answer)
-        if q and cancelled_switch(q):
+        if q and (cancelled_for_good(q) or cancelled_switch(q)):
             raise InvalidState(Msg("action_already_cancelled"))
         if q and q["status"] == "withdrawn" and q["kind"] == "sheet.method":
             raise InvalidState(Msg(method_withdrawal(q)))

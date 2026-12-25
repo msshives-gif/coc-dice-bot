@@ -548,6 +548,8 @@ original question and its source event (a week's recovery post); a question answ
   `apps/discord_bot/posts/questions.py::Question.ask`. No CHECK: the full list is the set of `kind` arguments to `.ask(`
   calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/campaigns/campaign_confirmations.py`), `"damage." + kind`
   (`apps/discord_bot/play/combat/combat_views.py`) and `"run." + kind` (`apps/discord_bot/play/combat/talent_run_controls.py`).
+  The creation screens declare theirs through `apps/discord_bot/creation/creation_views.py::declare`: `sheet.step`,
+  and a screen's own `waiting_kind` (`sheet.age` in `apps/discord_bot/creation/age_views.py`).
 - **Read:** `apps/discord_bot/recovery/question_recovery.py::recover`, `apps/discord_bot/recovery/question_recovery.py::rebuild` and
   `apps/discord_bot/recovery/roll_question_recovery.py::rebuild_roll` dispatch on the
   kind, often with `startswith("con.")`, `"sheet."`, `"keeper."`, `"damage."`, `"fatal"`, `"heal"`, so a renamed

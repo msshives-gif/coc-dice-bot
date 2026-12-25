@@ -16,6 +16,16 @@ from cocbot.mechanics import generation
 from engine.storage import questions
 from engine.text import i18n
 from engine.config import GAME
+from cocbot.campaigns.waiting import PRIVATE_SOURCES
+
+
+def fresh_rows(kind, raw):
+    """How many sheet.step rows this tree asks when an old press reopens the screen (not a stored question)."""
+    if raw.startswith("question:"):
+        return 0
+    if kind in ("age", "age apply"):
+        return int("sheet.age" not in PRIVATE_SOURCES)      # before cut 29.7 every Age draw asked one
+    return int(kind == "package detail")
 
 
 def dice():
@@ -71,7 +81,7 @@ SCREENS = {
 }
 # Stored kind, step, visible action, claim and saved value.
 QUESTIONS = {
-    "split": ("sheet.step", "age", "Save these", "ag_saved", "char_str", 58),
+    "split": ("sheet.age", "age", "Save these", "ag_saved", "char_str", 58),
     "roll now": ("sheet.step", "archetype", "Roll characteristics", "roll", "char_str", 85),
     "roll overwrite": ("sheet.step", "archetype", "Roll characteristics", None, "char_str", 85),
     "roll moved": ("sheet.step", "archetype", "Roll characteristics", None, "char_app", 75),
@@ -85,7 +95,13 @@ QUESTIONS = {
     "switch back": ("sheet.ruleset", None, "Switch to Call of Cthulhu 7e", "switch", "ruleset", "coc7e"),
     "switch cancelled": ("sheet.ruleset", None, "Switch to Pulp Cthulhu", "switch", "ruleset", "pulp"),
     "bio undo": ("sheet.undo_age", None, "Undo and change the age", "age", "age", 25),
+    # Cut 29.7: the Age step stores only pending terms (sheet.age); Keep on the Bio form closes its question.
+    "undo confirm": ("sheet.age", "age", "Undo: confirm", "ag_undone", "char_str", 60),
+    "age apply": ("sheet.step", "age", "Apply", "ag_saved", "char_edu", 78),
+    "bio keep": ("sheet.undo_age", None, "Keep the age", "cancel", "age", 45),
 }
+# A decision a later version stores under its own kind: an older one is still answered under the earlier kind.
+FAMILIES = {"sheet.age": ("sheet.step", "sheet.age")}
 OLD = ("sheet.roll", "sheet.finish", "sheet.skill", "sheet.resources", "sheet.characteristics")
 ROWS = {"row Gear": 3006, "row Treasured": 8059, "row Weapons": 4897, "row Talents": 5338}
 # Update 30: Review on its second page of hand-entered values, and a step a Fix opened with its way back.
@@ -252,17 +268,22 @@ async def prepare(g, kind):
         return g.mark(await g.press(lore, D.emoji(lore, "✏️")), "form")
     if kind == "typed card":
         return g.mark(await g.cmd("character occupation", "Accountant", D.HERO), "take_button")
-    if kind in ("age", "split", "bio undo", "occupation", "search", "list", "card"):
+    if kind in ("age", "split", "bio undo", "bio keep", "undo confirm", "age apply", "occupation", "search", "list",
+                "card"):
         age_page = await g.press(page, "creation_button")
         if kind == "age":
             return g.mark(await g.press(age_page, "age_buttons.ag_btn_age"), "form")
-        if kind in ("split", "bio undo"):
+        if kind == "age apply":
+            return g.mark(age_page, "age_buttons.ag_btn_apply")
+        if kind in ("split", "bio undo", "bio keep", "undo confirm"):
             age_page = await g.form(age_page, "age_buttons.ag_btn_age", age_input="45")
             split = await g.form(age_page, "age_buttons.ag_btn_split", STR="2", CON="2", DEX="1")
             if kind == "split":
                 return g.mark(split, "age_buttons.ag_btn_save")
-            await g.press(split, "age_buttons.ag_btn_save", feed=(99, 3, 10))
-            return g.mark(await g.form(await g.edit(D.HERO), "bio_button", age_input="25"), 0)
+            applied = await g.press(split, "age_buttons.ag_btn_save", feed=(99, 3, 10))
+            if kind == "undo confirm":
+                return g.mark(await g.press(applied, "age_buttons.ag_btn_undo"), "age_buttons.ag_btn_undo_confirm")
+            return g.mark(await g.form(await g.edit(D.HERO), "bio_button", age_input="25"), int(kind == "bio keep"))
         aged = await g.press(age_page, "age_buttons.ag_btn_apply", feed=(10,))
         jobs = await g.press(aged, "age_buttons.ag_btn_next")
         if kind == "occupation":
@@ -404,9 +425,14 @@ async def pending(g, kind, raw, page, before):
             return
         # The earlier emitter left no link. The reader must still recognize that open question.
         assert "STR 60, CON 55" in text
-    assert (q["kind"], q["status"], q["character_id"]) == (family, "open", draft(g)["investigator_id"])
+    assert q["kind"] in FAMILIES.get(family, (family,)), (kind, q["kind"])
+    assert (q["status"], q["character_id"]) == ("open", draft(g)["investigator_id"])
     data = json.loads(q["snapshot"])["data"]
     assert q["user_id"] == str(g.uid(D.P)) and data.get("step") == step
+    if q["kind"] not in PRIVATE_SOURCES:
+        # A newer version stored it: this one points to the saved sheet privately and acts on nothing.
+        assert not any(m.get("controls") for m in g.line["messages"]) and state(g) == before
+        return
     key = action(page, label)
     assert D.bare_id(page.get(key)[2].custom_id).startswith(f"question:{qid}:")
     if kind == "method invalid":
@@ -425,9 +451,10 @@ async def pending(g, kind, raw, page, before):
         await g.press(leave, action(leave, "Discard changes"))
         assert question(g, qid)["status"] == "withdrawn" and draft(g)["char_str"] is None
         return
-    if family == "sheet.step" and getattr(GAME.commands, "step_restore", None):
+    if q["kind"] in ("sheet.step", "sheet.age") and getattr(GAME.commands, "step_restore", None):
         terms = shown(g.line["messages"][-1])
-        title = {"split": "Age", "roll now": "Archetype", "package": "Experience package", "unspent": "Review"}
+        title = {"split": "Age", "roll now": "Archetype", "package": "Experience package", "unspent": "Review",
+                 "undo confirm": "Age", "age apply": "Age"}
         assert "Pending decision · " + title["roll now" if step == "archetype" else kind] in terms and "Morgan" in terms
         if kind == "split":
             assert all(x in terms for x in ("STR 60 → 58", "CON 55 → 53", "DEX 70 → 69"))
@@ -479,8 +506,10 @@ async def pending(g, kind, raw, page, before):
         assert loss in shown(g.line["messages"][-1])
         if kind == "switch back":
             assert draft(g)["char_str"] == 85 and draft(g)["archetype_key"] == "beefcake"
-    elif kind == "bio undo":
+    elif kind in ("bio undo", "bio keep"):
         assert data["bio"]["age"] == "25" and data["bio"]["name"] == "Morgan"
+    elif kind == "undo confirm":
+        assert data["state"]["ag_undo"] is True and draft(g)["char_str"] == 58
     if kind == "method":
         assert "STR 60, CON 55, SIZ 65, DEX 50, APP 40, INT 70, POW 50, EDU 70" in shown(g.line["messages"][-1])
         # Fail the claim after the writer ran. The same proposal must still work.
@@ -488,17 +517,34 @@ async def pending(g, kind, raw, page, before):
             await g.press(page, key)
         assert fail.called and state(g) == before and not g.line["dice"]
         visible(g.line)
-    feed = {"roll now": D.ROLLS[:21], "split": (99, 3, 10), "package": (1,)}.get(kind, ())
+    feed = {"roll now": D.ROLLS[:21], "split": (99, 3, 10), "package": (1,), "age apply": (99, 3)}.get(kind, ())
     await g.press(page, key, value="medical" if kind == "package" else None, feed=feed)
     visible(g.line)
     assert tuple(face for _, _, face in g.line["dice"]) == feed, g.line["dice"]
     assert draft(g)[field] == expected, dict(draft(g))
     q = question(g, qid)
+    if kind == "bio keep":
+        # Keep closes the question from cut 29.7 on; before, it left the question open.
+        closes = "sheet.age" in PRIVATE_SOURCES
+        assert (q["status"], q["answer"]) == (("withdrawn", answer) if closes else ("open", None)), dict(q)
+        return
     assert (q["status"], q["answer"]) == ("answered", answer), dict(q)
-    if family in ("sheet.step", "sheet.ruleset"):
+    if family in ("sheet.step", "sheet.age", "sheet.ruleset"):
         assert q["answered_by"] == str(g.uid(D.P))
     if kind == "switch back":
         assert draft(g)["char_str"] is None and draft(g)["archetype_key"] is None
+
+
+async def moved(g, kind, raw, page, before):
+    """An old press of a decision the issuing version no longer stores (a navigation address): the receiving
+    version reopens the step with its current card, writes nothing, and a fresh press saves once."""
+    family, step, label, answer, field, expected = QUESTIONS[kind]
+    assert raw.startswith("screen:") and "Morgan" in shown(g.line["messages"][-1]), raw
+    assert not g.line["dice"]
+    feed = {"age apply": (99, 3)}[kind]
+    await g.press(page, action(page, label), feed=feed)
+    visible(g.line)
+    assert tuple(face for _, _, face in g.line["dice"]) == feed and draft(g)[field] == expected
 
 
 async def withdraw(g, recovery, raw, page, key, before):
@@ -586,7 +632,10 @@ async def check(g, kind, recovery):
         raw = D.bare_id(cid)
         modal = cid in recovery.saved["forms"]
         before = state(g)
-        if kind in ("split", "roll now", "roll overwrite", "roll moved", "package", "unspent") or kind.startswith("switch"):
+        if (kind in ("split", "roll now", "roll overwrite", "roll moved", "package", "unspent", "undo confirm", "age apply")
+                or kind.startswith("switch")) and raw.startswith("question:"):
+            # A stored decision refuses a stranger privately and acts on nothing. A screen address (the issuing
+            # version stores no decision there) takes the screen route checked below.
             await recovery.press(mid, cid, D.E)
             assert state(g) == before and not g.line["dice"]
             nonempty = [m for m in g.line["messages"] if m["kind"] != "defer"]
@@ -621,14 +670,16 @@ async def check(g, kind, recovery):
                 assert page.has("~Confirm") if confirm else "Cancelled" in body
             else:
                 after = state(g)
-                if kind in ("age", "package detail"):
-                    # A navigation-only tag into a waiting view issues a fresh question.
+                for _ in range(fresh_rows(kind, raw)):
+                    # A navigation-only tag into a view that asks on every draw issues a fresh question.
                     assert len(after["question_records"]) == len(before["question_records"]) + 1
                     assert after["question_records"].pop()[1] == "sheet.step"
                 assert before == after, [k for k in before if before[k] != after[k]]
                 if kind == "switch cancelled" and question(g, int(raw.split(":")[1]))["status"] == "withdrawn":
                     assert "character edit" in body and not messages[-1].get("controls")
                     assert draft(g)["ruleset"] == "coc7e"
+                elif kind in QUESTIONS and not raw.startswith("question:"):
+                    await moved(g, kind, raw, page, before)
                 elif kind in QUESTIONS:
                     await pending(g, kind, raw, page, before)
                 elif kind in SCREENS:
@@ -704,7 +755,7 @@ async def check(g, kind, recovery):
         await recovery.press(*target)
         assert not g.line["dice"]
         again = state(g)
-        if kind in ("age", "package detail"):
+        for _ in range(fresh_rows(kind, raw)):
             assert again["question_records"].pop()[1] == "sheet.step"
         assert again == saved, [k for k in saved if saved[k] != again[k]]
         assert all(m["private"] for m in g.line["messages"] if m["kind"] != "defer")

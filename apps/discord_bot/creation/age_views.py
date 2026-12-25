@@ -12,14 +12,16 @@ from __future__ import annotations
 from engine.discord.screen_tags import tag_form
 from engine.storage import builds
 
+from contextlib import nullcontext
 from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
-from engine.discord import announcer, replies
+from engine.discord import announcer, confirm, replies
 import discord
 
 from apps.discord_bot.posts.questions import Question
 
-from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, render_step
+from apps.discord_bot.creation.creation_views import (StepContext, StepView, answers, base_embed, creation,
+                                                      render_step, same_channel)
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedView
 from cocbot.characters import age as age_rules
 from cocbot.occupations import creation_steps
@@ -28,6 +30,10 @@ from cocbot.characters.characteristics import parse_int
 from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label, localize, render
 from cocbot.mechanics.derived import CHARACTERISTICS, movement_rate
+
+# Stored kinds (never renamed): the Age step's split, refused split or undo awaiting its press; the Bio form's undo.
+KIND = "sheet.age"
+UNDO_KIND = "sheet.undo_age"
 
 
 def _split_of(pairs: Optional[Sequence[Tuple[str, int]]]) -> Dict[str, int]:
@@ -168,14 +174,28 @@ class AgeStepView(Question, StepView):
                 add("ag_btn_split", self._open_split, 0, discord.ButtonStyle.primary)
         if skippable:
             add("ag_btn_skip", self._skip, 0)
-        if status in (age_rules.APPLIED, age_rules.SKIPPED):
-            add("ag_btn_undo_confirm" if undo else "ag_btn_undo", self._undo, 0,
-                discord.ButtonStyle.danger if undo else discord.ButtonStyle.secondary)
+        cancel = None
+        if status in (age_rules.APPLIED, age_rules.SKIPPED) and undo:
+            # The shared confirmation's pair, side by side on the first row: Cancel closes the decision on every
+            # copy. Cancel is added last, so the controls before it keep their places.
+            yes, cancel = confirm.buttons(label("ag_btn_undo_confirm", lang, 80), label("action_cancel", lang, 80),
+                                          danger=True, row=0)
+            for code, b, cb in (("ag_btn_undo_confirm", yes, self._undo), ("action_cancel", cancel, self._cancel_undo)):
+                b.callback = cb  # type: ignore[assignment]
+                self.age_buttons[code] = b
+            self.add_item(yes)
+        elif status in (age_rules.APPLIED, age_rules.SKIPPED):
+            add("ag_btn_undo", self._undo, 0)
         add("ag_btn_age", self._open_age, 1)
         add("ag_btn_later" if status == age_rules.PENDING else "ag_btn_next", self._next, 1,
             discord.ButtonStyle.secondary if status == age_rules.PENDING else discord.ButtonStyle.primary)
+        if cancel is not None:
+            self.add_item(cancel)
 
-        self.waiting = self
+        if (split or sent) and band is not None or cancel is not None:
+            # Only terms not saved yet wait on a stored decision: a split to save, a refused one to correct, an
+            # undo to confirm. Every other press is judged against the sheet as it is (the revision it was drawn at).
+            self.waiting, self.waiting_kind = self, KIND
 
     async def _open_split(self, interaction: discord.Interaction) -> None:
         with creation(self.ctx) as (inv_svc, _):
@@ -186,7 +206,10 @@ class AgeStepView(Question, StepView):
         await replies.defer_private(interaction)
         self.compare_first()
         try:
-            with self.answering(interaction, content_code), creation(self.ctx) as (inv_svc, _):
+            if not answers(self):
+                same_channel(self, interaction)
+            with (self.answering(interaction, content_code) if answers(self) else nullcontext()), \
+                    creation(self.ctx) as (inv_svc, _):
                 fn(inv_svc)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
@@ -213,6 +236,17 @@ class AgeStepView(Question, StepView):
         code = "ag_undone" if rec and rec.get("state") == age_rules.APPLIED else "ag_unskipped"
         await self._write(interaction, lambda s: s.undo_age(self.ctx.owner_id, self.investigator_id,
                                                             expect_rev=self.rev), code, undo=undo or "—")
+
+    async def _cancel_undo(self, interaction: discord.Interaction) -> None:
+        """Close the undo for good (any copy then hears it was cancelled); the sheet is left as it is."""
+        try:
+            if answers(self):
+                with self.answering(interaction, "cancel", withdrawn=True):
+                    pass
+        except CharacterError as e:
+            await replies.reply_error(interaction, e, self.ctx.db_path)
+            return
+        await self.show(interaction, "age", content=render("action_cancelled", self.ctx.lang))
 
     async def _open_age(self, interaction: discord.Interaction) -> None:
         with creation(self.ctx) as (inv_svc, _):
@@ -306,19 +340,20 @@ async def asks_first(interaction: discord.Interaction, ctx: Ctx, investigator_id
 
 
 class AgeChangeView(Question, OwnedView):
-    """Undo the applied band and save the age (with the rest of the form that asked), or keep the age."""
+    """Undo the applied band and save the age (with the rest of the form that asked), or keep the age: the shared
+    confirmation's pair on a stored sheet.undo_age decision. Keep closes it for good, so no copy can undo after it.
+    After a restart the same decision comes back through apps/discord_bot/recovery/step_questions.py::age_change."""
 
     def __init__(self, ctx: Ctx, investigator_id: int, rev: Optional[int], bio: Dict[str, object],
                  back: Callable[[], Tuple[discord.Embed, discord.ui.View]]):
         super().__init__(ctx)
         self.investigator_id, self.rev, self.bio, self.back = investigator_id, rev, bio, back
-        for code, cb, style in (("ag_btn_change", self._change, discord.ButtonStyle.danger),
-                                ("ag_btn_keep", self._keep, discord.ButtonStyle.secondary)):
-            b = discord.ui.Button(label=label(code, ctx.lang, 80), style=style, row=0)
+        for b, cb in zip(confirm.buttons(label("ag_btn_change", ctx.lang, 80), label("ag_btn_keep", ctx.lang, 80),
+                                         danger=True, row=0), (self._change, self._keep)):
             b.callback = cb  # type: ignore[assignment]
             self.add_item(b)
 
-        self.declare(ctx.db_path, "sheet.undo_age", "opener", user=ctx.owner_id, channel=ctx.channel_id,
+        self.declare(ctx.db_path, UNDO_KIND, "opener", user=ctx.owner_id, channel=ctx.channel_id,
                      investigator=investigator_id, data=dict(guild=ctx.guild_id, bio=bio, rev=rev))
 
     def redraw(self):
@@ -340,6 +375,8 @@ class AgeChangeView(Question, OwnedView):
 
     async def _keep(self, interaction: discord.Interaction) -> None:
         try:
+            with self.answering(interaction, "cancel", withdrawn=True):
+                pass
             embed, view = self.back()
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)

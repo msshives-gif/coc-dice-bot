@@ -1,5 +1,6 @@
 """A standard 7e investigator's Age step (cocbot.characters.age; docs/ROLLS.md "Age at creation"). Mocked
 interactions against a real temporary database (the helpers of tests.test_pulp_discord_creation)."""
+import json
 import unittest
 from unittest import mock
 
@@ -31,9 +32,9 @@ class AgeStepTests(unittest.TestCase):
         return inv.id
 
     def test_a_step_waiting_on_a_choice_asks_its_question_once_per_pressable_copy(self):
-        # What a step shows (draw_step) asks nothing, even drawn inside a read that is rolled back; making it
-        # pressable (attach) asks the one sheet.step question, once; a copy rebuilt for a stored question after a
-        # restart asks none and answers to the stored one.
+        # What a step shows (draw_step) asks nothing, even drawn inside a read that is rolled back; making a split
+        # pressable (attach) asks the one sheet.age question, once; a copy rebuilt for a stored question after a
+        # restart asks none and answers to the stored one. The step with nothing pending asks nothing at all.
         from apps.discord_bot.creation.creation_views import attach, draw_step
         from apps.discord_bot.posts.questions import restoring_question
         from cocbot.campaigns import questions as store
@@ -43,25 +44,29 @@ class AgeStepTests(unittest.TestCase):
 
         def asked():
             with self.svc() as conn:
-                return [n for n, in conn.execute("SELECT question_id FROM questions WHERE kind='sheet.step' "
-                                                 "AND investigator_id=?", (inv_id,))]
-        self.build(lambda: draw_step(self.ctx(), inv_id, "age"))
+                return [n for n, in conn.execute("SELECT question_id FROM questions WHERE kind IN ('sheet.step', "
+                                                 "'sheet.age') AND investigator_id=?", (inv_id,))]
+        split = (("STR", 4), ("CON", 3), ("DEX", 3))
+        self.step(inv_id, "age")
+        self.assertEqual(asked(), [])
+        self.build(lambda: draw_step(self.ctx(), inv_id, "age", ag_split=split))
         self.assertEqual(asked(), [])
         with self.svc() as conn, one_tx(conn, dry=True) as tx, using_connection(self.db, tx):
-            _, view = self.build(lambda: draw_step(self.ctx(), inv_id, "age"))
+            _, view = self.build(lambda: draw_step(self.ctx(), inv_id, "age", ag_split=split))
         self.assertEqual(asked(), [])
         self.assertFalse(any(":" in (item.custom_id or "") for item in view.children))     # no address yet
         self.build(lambda: attach(view))
         self.build(lambda: attach(view))
         (first,) = asked()
         self.assertEqual(view.question_id, first)
-        _, again = self.step(inv_id, "age")
+        _, again = self.step(inv_id, "age", ag_split=split)
         self.assertEqual(len(asked()), 2)
         with self.svc() as conn:
             row = store.get(conn, first)
+        self.assertEqual(row["kind"], "sheet.age")
         token = restoring_question.set(row)
         try:
-            _, restored = self.step(inv_id, "age")
+            _, restored = self.step(inv_id, "age", ag_split=split)
         finally:
             restoring_question.reset(token)
         self.assertEqual(len(asked()), 2)
@@ -74,22 +79,21 @@ class AgeStepTests(unittest.TestCase):
         import sqlite3
         from apps.discord_bot.creation.creation_views import attach, draw_step
         inv_id = self.draft(52)
-        _, view = self.build(lambda: draw_step(self.ctx(), inv_id, "age"))
+        _, view = self.build(lambda: draw_step(self.ctx(), inv_id, "age", ag_split=(("STR", 4), ("CON", 3), ("DEX", 3))))
         with mock.patch("apps.discord_bot.posts.questions.one_tx", side_effect=sqlite3.OperationalError("locked")):
             with self.assertRaises(sqlite3.OperationalError):
                 self.build(lambda: attach(view))
         with self.assertRaises(RuntimeError):
             self.build(lambda: attach(view))
         with self.svc() as conn:
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM questions WHERE kind='sheet.step'").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0], 0)
         self.assertFalse(any(":" in (item.custom_id or "") for item in view.children))     # never made pressable
         self.assertIsNone(getattr(view, "question_id", None))
 
     def test_a_restart_rebuilds_the_other_creation_questions_on_their_stored_rows(self):
-        # The method preview, the ruleset switch and the age-band undo each ask one row when shown; the copy a
+        # The method preview and the ruleset switch each ask one row when shown; the copy a
         # restart rebuilds (question_recovery.rebuild, as recover calls it) answers to that row: no second row,
         # the same question, every control addressed to it.
-        from apps.discord_bot.creation.age_views import AgeChangeView
         from apps.discord_bot.creation.characteristic_methods import MethodPreview
         from apps.discord_bot.creation.pulp_options import render_ruleset
         from apps.discord_bot.posts.questions import restoring_question
@@ -101,7 +105,6 @@ class AgeStepTests(unittest.TestCase):
         shown = {
             "sheet.method": lambda: MethodPreview(self.ctx(), inv, methods.POINT_BUY, "STR 60", inv.rev).attach(),
             "sheet.ruleset": lambda: render_ruleset(self.ctx(), inv_id)[1],
-            "sheet.undo_age": lambda: AgeChangeView(self.ctx(), inv_id, inv.rev, {"age": "70"}, lambda: None).attach(),
         }
         for kind, show in shown.items():
             with self.subTest(kind):
@@ -201,3 +204,178 @@ class AgeStepTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class AgeDecisionTests(unittest.TestCase):
+    """Cut 29.7: the undo on the Age step and the Bio form's undo are the shared confirmation on a stored decision.
+    Cancel (Keep on the Bio form) closes it on every copy, before and after a restart; Apply is judged against the
+    sheet, so EDU checks and Luck are never rolled twice."""
+    setUp, tearDown, arun, build, ctx, svc, click, step, inv = AgeStepTests.setUp, AgeStepTests.tearDown, \
+        AgeStepTests.arun, AgeStepTests.build, AgeStepTests.ctx, AgeStepTests.svc, AgeStepTests.click, \
+        AgeStepTests.step, AgeStepTests.inv
+    draft = AgeStepTests.draft
+
+    def copy(self, item):
+        """Another copy of a stored decision, as a press after a restart draws it: (view, text)."""
+        from apps.discord_bot.recovery.question_recovery import recover
+        from engine.discord.controls import bare
+        return self.build(lambda: recover(self.db, ALICE, None, "en", custom=bare(item.custom_id)))
+
+    def row(self, view):
+        from cocbot.campaigns import questions as store
+        with self.svc() as conn:
+            q = store.get(conn, view.question_id)
+        return q["kind"], q["status"], q["answer"]
+
+    def said(self, reply):
+        _, args, kw = reply
+        return " ".join(map(str, (*args, kw.get("content") or "")))
+
+    def test_saving_twice_rolls_once(self):
+        # 15-19: STR/SIZ −5 split, EDU −5, a second Luck roll kept if higher (Keeper Rulebook p. 32). Two screens
+        # with the same split: the second Save is out of date and rolls nothing.
+        inv_id = self.draft(17)
+        split = (("STR", 3), ("SIZ", 2))
+        _, first = self.step(inv_id, "age", ag_split=split)
+        _, second = self.step(inv_id, "age", ag_split=split)
+        self.assertNotEqual(first.question_id, second.question_id)
+        with mock.patch("cocbot.characters.age.random.Random", lambda: SeqRandom([3, 3, 3])):
+            self.click(first.age_buttons["ag_btn_save"].callback)
+        after = self.inv(inv_id)
+        with mock.patch("cocbot.characters.age.random.Random", lambda: SeqRandom([6, 6, 6])):
+            reply = self.click(second.age_buttons["ag_btn_save"].callback)
+        again = self.inv(inv_id)
+        self.assertEqual((again.luck, again.characteristics, again.age_band, again.rev),
+                         (after.luck, after.characteristics, after.age_band, after.rev))
+        self.assertEqual((after.characteristics["EDU"], after.characteristics["STR"]), (70, 57))
+        self.assertEqual(json.loads(after.age_band)["luck"][1], 45)      # the second Luck: 3D6×5 from 3, 3, 3
+        self.assertIn("out of date", self.said(reply))
+        self.assertEqual(self.row(second)[1], "open")                   # refused before answering: still open
+
+    def test_undo_cancelled_on_one_copy_is_closed_on_every_other_before_and_after_a_restart(self):
+        from cocbot.characters.service import InvestigatorService
+        inv_id = self.draft(35)
+        with self.svc() as conn:
+            InvestigatorService(conn).apply_age(ALICE, inv_id, {}, rng=SeqRandom([80, 6]))    # EDU 75 -> 81
+        _, shown = self.step(inv_id, "age")
+        _, _, kw = self.click(shown.age_buttons["ag_btn_undo"].callback)
+        asking = kw["view"]
+        self.assertEqual([b.label for b in asking.children if b.row == 0], ["Undo: confirm", "Cancel"])
+        self.assertEqual(self.row(asking), ("sheet.age", "open", None))
+        other, text = self.copy(asking.age_buttons["ag_btn_undo_confirm"])
+        self.assertIn("Pending decision · Age", text)
+        self.assertEqual(other.question_id, asking.question_id)
+        _, _, kw = self.click(asking.age_buttons["action_cancel"].callback)
+        self.assertEqual(kw["content"], "Cancelled.")
+        self.assertEqual(self.row(asking), ("sheet.age", "withdrawn", "cancel"))
+        self.assertIn("This was already cancelled.",
+                      self.said(self.click(other.age_buttons["ag_btn_undo_confirm"].callback)))
+        self.assertEqual(self.inv(inv_id).characteristics["EDU"], 81)                        # still applied
+        view, text = self.copy(asking.age_buttons["ag_btn_undo_confirm"])                   # after a restart
+        self.assertIsNone(view)
+        self.assertTrue(text.startswith("This was already cancelled."), text)
+        # Confirmed on one copy: the other copy's Cancel finds it used, and the undo happened once.
+        _, _, kw = self.click(self.step(inv_id, "age")[1].age_buttons["ag_btn_undo"].callback)
+        asking = kw["view"]
+        other, _ = self.copy(asking.age_buttons["action_cancel"])
+        self.click(asking.age_buttons["ag_btn_undo_confirm"].callback)
+        self.assertEqual((self.inv(inv_id).age_band, self.inv(inv_id).characteristics["EDU"]), (None, 75))
+        self.assertIn("used already", self.said(self.click(other.age_buttons["action_cancel"].callback)))
+        self.assertEqual(self.row(asking), ("sheet.age", "answered", "ag_undone"))
+
+    def test_a_refused_split_comes_back_with_what_was_typed(self):
+        inv_id = self.draft(52)
+        _, view = self.step(inv_id, "age")
+        _, (modal,), _ = self.click(view.age_buttons["ag_btn_split"].callback)
+        set_input(modal.inputs["STR"], "9")
+        _, _, kw = self.click(modal.on_submit)
+        refused = kw["view"]
+        self.assertEqual(self.row(refused), ("sheet.age", "open", None))
+        copy, text = self.copy(refused.age_buttons["ag_btn_split"])
+        self.assertIn("Pending decision · Age", text)
+        _, (modal,), _ = self.click(copy.age_buttons["ag_btn_split"].callback)
+        self.assertEqual(modal.inputs["STR"].default, "9")
+
+    def test_keep_on_the_bio_form_closes_the_undo_for_every_copy(self):
+        import discord
+        from apps.discord_bot.sheet.editor import modal as editor_form
+        from cocbot.characters.service import InvestigatorService
+        inv_id = self.draft(35)
+        with self.svc() as conn:
+            InvestigatorService(conn).apply_age(ALICE, inv_id, {}, rng=SeqRandom([80, 6]))
+        modal = self.build(lambda: editor_form(self.ctx(), self.inv(inv_id), "bio"))
+        set_input(modal.age_input, "61")
+        _, _, kw = self.click(modal.on_submit)
+        asking = kw["view"]
+        change, keep = asking.children
+        self.assertEqual((change.label, change.style, keep.label, keep.style),
+                         ("Undo and change the age", discord.ButtonStyle.danger, "Keep the age",
+                          discord.ButtonStyle.secondary))
+        other, text = self.copy(change)
+        self.assertIn("Pending decision · Age", text)
+        self.assertIn("60-69 is done again", text)
+        self.assertEqual(other.question_id, asking.question_id)
+        _, _, kw = self.click(keep.callback)
+        self.assertEqual(kw["content"], "Nothing changed: the age stays.")
+        self.assertEqual(self.row(asking), ("sheet.undo_age", "withdrawn", "cancel"))
+        self.assertIn("This was already cancelled.", self.said(self.click(other.children[0].callback)))
+        self.assertEqual(self.inv(inv_id).age, 35)
+        view, text = self.copy(change)
+        self.assertIsNone(view)
+        self.assertTrue(text.startswith("This was already cancelled."), text)
+
+    def test_cancel_on_an_older_undo_closes_it_and_other_sheet_step_receipts_stay(self):
+        # The previous version stored the undo confirmation as sheet.step (the Age step with the undo flag).
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.campaigns import questions as store
+        from cocbot.characters.service import InvestigatorService
+        from engine.errors import InvalidState
+        from engine.storage.questions import finish
+        inv_id = self.draft(35)
+        with self.svc() as conn:
+            InvestigatorService(conn).apply_age(ALICE, inv_id, {}, rng=SeqRandom([80, 6]))
+        rev = self.inv(inv_id).rev
+
+        def old(step, state):
+            with self.svc() as conn, conn:
+                return store.ask(conn, "sheet.step", dict(data=dict(guild=None, rev=rev, step=step, state=state),
+                                                          prompt=None), "opener", user=ALICE, investigator=inv_id,
+                                 channel=None)
+        key = old("age", {"ag_undo": True})
+        copies = [self.build(lambda: recover(self.db, ALICE, None, "en", custom=f"question:{key}:{s}"))[0]
+                  for s in ("0a0a", "0b0b")]
+        self.click(copies[0].age_buttons["action_cancel"].callback)
+        self.assertIn("This was already cancelled.",
+                      self.said(self.click(copies[1].age_buttons["ag_btn_undo_confirm"].callback)))
+        view, text = self.build(lambda: recover(self.db, ALICE, None, "en", custom=f"question:{key}:0c0c"))
+        self.assertIsNone(view)
+        self.assertTrue(text.startswith("This was already cancelled."), text)
+        self.assertEqual(self.inv(inv_id).characteristics["EDU"], 81)                    # still applied
+        # Review's and the archetype's older rows, closed the same way, read as before.
+        for step in ("review", "archetype"):
+            with self.subTest(step=step):
+                other = old(step, {})
+                with self.svc() as conn, conn:
+                    finish(conn, other, "withdrawn", str(ALICE), "cancel")
+                with self.svc() as conn:
+                    with self.assertRaises(InvalidState) as refused:
+                        with store.answering(conn, other, ALICE, None, "x"):
+                            pass
+                self.assertEqual(refused.exception.args[0].code, "fxc_form_replaced")
+                _, text = self.build(lambda: recover(self.db, ALICE, None, "en", custom=f"question:{other}:0d0d"))
+                self.assertEqual(text, "Resume the draft with `/character creation investigator:%d`." % inv_id)
+
+    def test_a_plain_age_write_from_another_channel_is_refused(self):
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.posts.panels import Ctx
+        from tests import test_pulp_discord_creation as base
+        from tests.fakes import fake_interaction, visible_reply
+        inv_id = self.draft(30)
+        rev = self.inv(inv_id).rev
+        _, age = self.build(lambda: render_step(Ctx(self.db, ALICE, base.GUILD, "en", 901), inv_id, "age"))
+        it = fake_interaction(ALICE)
+        it.channel_id = 902
+        self.arun(age.age_buttons["ag_btn_apply"].callback(it))
+        self.assertIn("original channel", self.said(visible_reply(it)))
+        self.assertEqual((self.inv(inv_id).rev, self.inv(inv_id).age_band), (rev, None))

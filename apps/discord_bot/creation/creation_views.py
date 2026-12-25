@@ -21,13 +21,14 @@ import discord
 
 from engine.discord import open_build, step_layout
 from engine.discord import replies
+from engine.storage import builds
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView
 from apps.discord_bot.creation.places import tag_step
 from cocbot import specializations as specs
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.collection import check_current
-from engine.errors import CharacterError
+from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg, label, localized_names, render
 from cocbot.occupations import creation_steps as steps
@@ -204,13 +205,7 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
     view.rev = inv.rev if origin is None else origin     # type: ignore[attr-defined]
     view.asks = view.decision(state) if isinstance(view, StepView) else None
     if getattr(view, "waiting", None):
-        from apps.discord_bot.posts.questions import Decision
-        target = view if view.waiting is view else Decision(view.waiting)
-        # Which page of a menu is showing is not stored: a stored question redraws on the page of its choice.
-        kept = {k: v for k, v in state.items() if k not in DISPLAY_ONLY.get(step, ())}
-        view.asks = target.declare(view.ctx.db_path, "sheet.step", "opener", user=view.ctx.owner_id,  # type: ignore[attr-defined]
-                                   investigator=inv.id, channel=view.ctx.channel_id,
-                                   data=dict(guild=view.ctx.guild_id, rev=view.rev, step=step, state=kept))
+        declare(view, inv.id, step, state, getattr(view, "waiting_kind", "sheet.step"))
     # (Review's Finish waits on its own button, so the button added here is never part of that question.)
     if step == "review" and inv.status == STATUS_DRAFT and sum(i.width for i in view.children if i.row == 0) < 5:
         button = discord.ui.Button(label=label("build_open", view.ctx.lang, 80), row=0,
@@ -229,8 +224,37 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
     return view
 
 
+def declare(view: discord.ui.View, iid: int, step: str, state: dict, kind: str) -> None:
+    """The decision a drawn screen waits on (``view.waiting``: the screen, or the controls that answer it), kept
+    for attach. ``kind``: sheet.step for the screens that still ask on every draw, or the screen's own stored kind
+    (sheet.age) for a choice that carries unsaved terms."""
+    from apps.discord_bot.posts.questions import Decision
+    target = view if view.waiting is view else Decision(view.waiting)      # type: ignore[attr-defined]
+    # Which page of a menu is showing is not stored: a stored question redraws on the page of its choice.
+    kept = {k: v for k, v in state.items() if k not in DISPLAY_ONLY.get(step, ())}
+    view.asks = target.declare(view.ctx.db_path, kind, "opener", user=view.ctx.owner_id,  # type: ignore[attr-defined]
+                               investigator=iid, channel=view.ctx.channel_id,
+                               data=dict(guild=view.ctx.guild_id, rev=view.rev, step=step, state=kept))
+
+
+def answers(view) -> bool:
+    """Whether a drawn screen's controls answer a stored decision (attached, live or restored)."""
+    return getattr(view, "question_id", None) is not None
+
+
+def same_channel(view, interaction) -> None:
+    """A write that answers no stored decision is made only from the channel its private screen was drawn in, as a
+    stored decision's answer is (cocbot/campaigns/questions.py::answering); the open-build dispatcher has checked its
+    own card."""
+    if builds.current.get():
+        return
+    here, there = getattr(interaction, "channel_id", None), getattr(view.ctx, "channel_id", None)
+    if here is not None and there is not None and str(here) != str(there):
+        raise InvalidState(Msg("screen_channel"))
+
+
 def attach(view: discord.ui.View) -> discord.ui.View:
-    """A drawn creation screen (draw_step) made pressable, once: the question it waits on asked (sheet.step: its
+    """A drawn creation screen (draw_step) made pressable, once: the question it waits on asked (declare: its
     row, none while a restart restores it, and the address of its controls), then the screen's address on the
     others (tag_step). A screen whose question could not be asked stays unusable (Question.attach raises)."""
     if view.asks is not None:          # type: ignore[attr-defined]
