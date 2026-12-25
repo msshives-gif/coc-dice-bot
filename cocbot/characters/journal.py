@@ -2,6 +2,7 @@
 from cocbot.characters.collection import GLOBAL_SCOPE, guild_scope
 from cocbot.characters.service import InvestigatorService
 from cocbot.db import repo_investigators as repo
+from engine.storage import builds
 from engine.storage import requests
 from engine.table import actions
 from engine.table.contracts import EventScope
@@ -66,4 +67,4 @@ def select(path, iid, guild, *, everywhere=False, expect_rev=None):
         InvestigatorService(call.tx).select(call.actor, iid, guild, everywhere, expect_rev)
         return Outcome("done", redraw=(f"sheet:{iid}",))
 
-    return actions.run(path, Request(req.key, req.actor, req.channel or "", action), write)
+    return actions.run(path, Request(req.key, str(builds.owner(req.actor, iid)), req.channel or "", action), write)

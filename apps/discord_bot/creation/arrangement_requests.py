@@ -12,7 +12,7 @@ from cocbot.mechanics import arrangement
 from cocbot.mechanics.derived import CHARACTERISTICS
 from engine.discord import announcer, decision_posts, decisions, replies
 from engine.errors import CharacterError, InvalidState
-from engine.storage import requests
+from engine.storage import builds, requests
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.storage.questions import finish, revise
@@ -185,6 +185,8 @@ async def request(it, preview, reason):
     prompt = render("arr_request", lang, who=mention(ctx.owner_id), name=escape_markdown(inv.name))
     data = dict(basis=basis(inv), values=values, name=inv.name, lang=lang,
                 prompt=f"{prompt}\n{numbers}\n{reason}")
+    if press := builds.current.get():
+        data["presser"] = press.actor
     with get_conn(path) as tx:
         old = latest(tx, inv.id)
         if old and old.status == "open":

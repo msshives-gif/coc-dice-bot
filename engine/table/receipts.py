@@ -6,6 +6,7 @@ import json
 import time
 from dataclasses import asdict, replace
 
+from engine.storage import builds
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table.confirmation import Button
@@ -18,6 +19,8 @@ def _valid_id(value):
 
 
 def _receipt(outcome: Outcome, metadata) -> str:
+    if press := builds.current.get():
+        metadata = dict(metadata, presser=press.actor)
     made = outcome.made
     if (outcome.status != "done" or outcome.need is not None or outcome.confirmation is not None
             or not isinstance(outcome.redraw, tuple)

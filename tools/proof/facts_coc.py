@@ -136,6 +136,8 @@ def schema(db):
         declared = declared | {"coc_creation_log_off": ("creation_log_off", "campaign_id")}
     if "posts" in names:
         declared = declared | {"posts": (None, journal_facts.POST_COLUMNS)}
+    if "open_builds" in names:
+        declared = declared | journal_facts.BUILD_TABLES
     logical = declared
     if "event_reversals" in names:
         declared = with_history(logical)
@@ -475,6 +477,20 @@ class Reader:
                     raise ValueError("invalid campaign request")
                 self.check_campaign(saved)
                 continue
+            press = None
+            if "build_presses" in self.layout:
+                press = self.db.execute("SELECT presser, character_id FROM build_presses WHERE request=?",
+                                        (request,)).fetchone()
+                if saved["status"] == "done":
+                    by = saved.pop("presser", None)
+                    if press and by != press[0]:
+                        raise ValueError("wrong build receipt presser")
+                    if not press and by is not None:
+                        # Finish and Archive retire the claim in their own transaction.
+                        # Cross-check their retained attribution against the question and owner.
+                        if not confirmation or not by or "confirm_question" not in saved:
+                            raise ValueError("lost active build claim")
+                        press = (by, None)
             tags = saved.get("redraw")
             if tags and tags[0] == "editor" and (confirmation is None or confirmation.startswith("screen:jform:")):
                 form = re.fullmatch(r"screen:jform:[0-9]+:([1-9][0-9]*):[0-9]+\.[0-9]+:[0-9a-f]{1,32}",
@@ -494,13 +510,22 @@ class Reader:
                                  "replaced": ("stale", "replaced")}[status]
                 row = self.db.execute(
                     "SELECT user_id, snapshot FROM questions WHERE question_id=? AND kind='confirm' "
-                    "AND status=? AND answer=? AND user_id=answered_by", (qid, state, answer)).fetchone()
+                    "AND status=? AND answer=? AND answered_by=coalesce(?, user_id)", (qid, state, answer, press[0] if press else None)).fetchone()
                 if not row or not request or type(created) is not int:
                     raise ValueError("unmatched sheet confirmation receipt")
                 actor, raw = row
                 snapshot = json.loads(raw)
                 target = snapshot["terms"]["character"]
                 terms = snapshot["terms"]
+                if press:
+                    if press[1] is None and (terms.get("key") not in ("finish", "archive") or
+                                             self.db.execute("SELECT 1 FROM open_builds WHERE character_id=?",
+                                                             (target,)).fetchone()):
+                        raise ValueError("missing build claim outside closure")
+                    if press[1] not in (None, target) or self.db.execute(
+                            "SELECT owner FROM characters WHERE character_id=?", (target,)).fetchone()[0] != actor:
+                        raise ValueError("wrong build confirmation owner")
+                    actor = press[0]
                 if snapshot["button"] != confirmation or terms["do"] not in ("delete", "change", "editor"):
                     raise ValueError("different confirmation settled")
                 if terms["do"] == "change":

@@ -234,7 +234,7 @@ class PackageView(Question, StepView):
         if not confirmed and value != self.current and not (value == xp.MYTHOS and self.current == xp.MYTHOS):
             text = self.discard_text(value)          # spent package points are not lost without asking
             if text:
-                await interaction.response.edit_message(content=text, view=DiscardConfirmView(self, value))
+                await replies.update(interaction, content=text, view=DiscardConfirmView(self, value))
                 return
         if value == xp.MYTHOS:
             self.compare_first()

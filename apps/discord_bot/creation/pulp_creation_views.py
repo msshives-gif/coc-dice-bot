@@ -20,6 +20,7 @@ from apps.discord_bot.creation.pulp_options import (
 from apps.discord_bot.creation.pulp_steps import (
     _talent_names, archetype_step, creation_talents, talents_number, talents_step,
 )
+from engine.storage import builds
 from engine.discord import replies
 from engine.text import limits
 from apps.discord_bot.posts.panels import Ctx, OwnedView, service
@@ -321,8 +322,10 @@ class TalentsStepView(StepView):
     def _redrawer(self, interaction: discord.Interaction):
         """After a choice this step asked for is answered, this step's message (the one ``interaction`` answered
         by editing it) is drawn again: the choice shown, the current revision held."""
-        async def redraw() -> None:
+        async def redraw(it=None, text="") -> None:
             from apps.discord_bot.creation.creation_views import render_step
+            if it is not None:
+                return await self.show(it, "talents", content=text, rev=None)
             try:
                 embed, view = render_step(self.ctx, self.investigator_id, "talents")
                 await interaction.edit_original_response(embed=embed, view=view)
@@ -334,7 +337,8 @@ class TalentsStepView(StepView):
     async def _choices(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.creation.pulp_talent_choice import ChooseTalentView
         await interaction.response.defer()          # this step's message stays the one the answer redraws
-        await replies.private(interaction, render("hc_choose_ph", self.ctx.lang),
+        send = replies.screen if builds.current.get() else replies.private
+        await send(interaction, render("hc_choose_ph", self.ctx.lang),
                               view=ChooseTalentView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id, self.held,
                                   redraw=self._redrawer(interaction)))
 
@@ -363,6 +367,8 @@ class TalentsStepView(StepView):
                  else render("pc_tal_cleared", lang))
         await self.show(interaction, "talents", content=limits.fit((content + "\n" if content else "") + saved,
                                                              limits.MESSAGE))
+        if builds.current.get():
+            return  # Choices on the new card opens one prompt at a time.
         from apps.discord_bot.creation.pulp_talent_choice import ask_choice
         for k in result.talents:
             if k not in self.chosen:
@@ -454,7 +460,7 @@ class PulpOptionsView(OwnedView):
             return
         content = render("pc_talents_allowed_done", self.ctx.lang, old=before.creation_talents,
                          new=after.creation_talents)
-        await interaction.response.edit_message(content=content, embed=embed, view=view)
+        await replies.update(interaction, content=content, embed=embed, view=view)
 
     async def _toggle_low(self, interaction: discord.Interaction) -> None:
         try:
@@ -470,7 +476,7 @@ class PulpOptionsView(OwnedView):
             return
         old, new = before.derived().hp_max, after.derived().hp_max
         content = render("pc_low_done", self.ctx.lang, old="—" if old is None else old, new="—" if new is None else new)
-        await interaction.response.edit_message(content=content, embed=embed, view=view)
+        await replies.update(interaction, content=content, embed=embed, view=view)
 
     async def _switch(self, interaction: discord.Interaction) -> None:
         await show_ruleset(interaction, self.ctx, self.inv.id)

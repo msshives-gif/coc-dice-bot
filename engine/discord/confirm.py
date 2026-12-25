@@ -21,6 +21,7 @@ from typing import NamedTuple
 
 import discord
 
+from engine.storage import builds
 from engine.config import GAME
 from engine.discord import announcer, delivery, replies
 from engine.discord.controls import bare, on_message
@@ -123,6 +124,8 @@ async def prompt_answers(it, button) -> bool:
     """A pending confirmation answers only the person it was drawn for, in its channel: the live and the recovered
     Confirm and Cancel, of every screen, the same way. It is a private control, so a stranger learns nothing of
     it. The runner still compares the actor and channel under its lock."""
+    if press := builds.current.get():
+        return (button.actor, button.channel) == (press.build.owner, press.build.channel)
     return await replies.admit(it, audience.ACTOR, audience.About(channel=button.channel, actor=button.actor,
                                                                   private=True), channel=True)
 
@@ -193,6 +196,8 @@ async def deliver(it, text, view=None, *, late=False, mine=None, host=None, stan
                   **fields):
     """A committed answer or replacement. Only a private standalone prompt can be replaced.
     An edit of a host carries controls only. No delivery failure can undo or suppress publication."""
+    if builds.current.get() and not late and view:
+        return await replies.edit_private(it, text, view, **fields)
     if late:  # The message may already hold the next question. Never send a second set of controls.
         return await _send(it, text, None, fields)
     message = getattr(it, "message", None)

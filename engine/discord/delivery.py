@@ -17,6 +17,8 @@ from weakref import WeakKeyDictionary, WeakValueDictionary
 
 import discord
 
+from engine.storage import builds
+
 _SHOWS = {"send_message", "edit_message", "send_modal"}
 _FIRST_ANSWERS = {discord.InteractionResponseType.channel_message, discord.InteractionResponseType.message_update,
                   discord.InteractionResponseType.modal}
@@ -60,6 +62,8 @@ class Record:
     control: bool = False        # a button, menu or form
     notifying: bool = False
     noted: bool = False          # the one delivery note was sent (or tried)
+    build: object = None
+    build_id: str | None = None
     watched: bool = False        # the recorder is installed, so the record alone says what was shown
     refused: list = field(default_factory=list)   # sends and edits Discord refused, in order
     # What the interaction's original response became: "" not used yet, "update" the pressed message itself
@@ -160,11 +164,22 @@ class _Call:
 
     async def __call__(self, *args, **kwargs):
         try:
-            result = await self._method(*args, **kwargs)
+            card = record(self._it).build
+            modal = self._name == "send_modal"
+            target = (args[0] if args else kwargs["modal"]) if modal else kwargs.get("view")
+            if card and modal:
+                card.bind(target, modal=True)
+            if card and target is not None:
+                with builds.outside_press():
+                    result = await self._method(*args, **kwargs)
+            else:
+                result = await self._method(*args, **kwargs)
         except discord.HTTPException as error:
             refused(self._it, error)
             raise
         rec = record(self._it)
+        if self._name and (press := builds.current.get()):
+            press.acknowledged = True
         if self._name == "defer":
             update = getattr(self._it, "type", None) in _UPDATES and not kwargs.get("thinking")
             rec.original = rec.original or ("update" if update else "message")
@@ -172,6 +187,8 @@ class _Call:
         if self._name:
             rec.original = rec.original or ("update" if self._name == "edit_message" else "message")
         shown(self._it)
+        if card and self._name == "send_modal":
+            await card.opened(self._it)
         _remember_prompt(kwargs.get("view"), result)
         return result
 

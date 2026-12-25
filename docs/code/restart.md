@@ -321,6 +321,19 @@ roll itself.
 
 ### Screens
 
+An open draft has one server channel. Only the owner can issue a fresh screen there, with
+`/character edit` or the other creation entrances. A live `jbuild:` control or form uses
+`engine/discord/open_build.py` to check the run, post, screen and revision. A dead one
+only gives private directions. It never enters private sheet or question recovery. Unsaved
+input can be lost. Ordinary posts can remain visible after Stop sharing or Finish.
+The owner can still use private controls, including recovered ones. After a private
+change, the old public card tells the presser which investigator changed and how the
+owner can show the current screen. In a campaign channel, name the investigator or
+supply the number because a bare Edit can select the character in play.
+If the bot cannot post, or the original channel is unavailable, the owner can use
+`/character edit` with that number in another channel and press the private Stop sharing button. It only cancels
+that run. A second Edit opens the private sheet. This works without visiting the old channel.
+
 `engine/discord/screen_tags.py::tag` puts a `screen:` prefix on the plain controls of a screen, and
 `engine/discord/screen_tags.py::tag_form` on its forms. The id carries navigation only: the screen, the
 channel, the investigator and a detail such as the page, the occupation card or the arrangement being made.

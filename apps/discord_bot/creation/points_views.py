@@ -17,6 +17,8 @@ from apps.discord_bot.creation.points_box import (
     BOTH, BOX_MAX, Change, Outcome, Reading, _apply_totals, _proposals, box_language, box_text, evaluate,
     interest_rows, occupation_rows, pool_code, pool_left, pool_points, pools_for, read_box, resolve_name, save,
 )
+from engine.discord import open_build
+from engine.storage import builds
 from engine.discord import announcer, replies, sheet_fields
 from engine.table.contracts import FormField
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
@@ -179,8 +181,8 @@ class PointsPreviewView(StepView):
         await show_preview(self, interaction, pool, text)
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
-        if self.source == "command":
-            await interaction.response.edit_message(content=self.t("pts_cancelled"), embed=None, view=None)
+        if self.source == "command" and not builds.current.get():
+            await replies.update(interaction, content=self.t("pts_cancelled"), embed=None, view=None)
             return
         await self.show(interaction, "allocation", content=self.t("pts_cancelled"))
 
@@ -201,7 +203,7 @@ class PointsPreviewView(StepView):
                                rev=None)
             return
         content = receipt(self.ctx, self.investigator_id, self.outcome, names, standalone=self.source == "command")
-        if self.source == "command":
+        if self.source == "command" and not builds.current.get():
             await replies.edit_private(interaction, content, clear_embed=True, fallback=True)
             return
         await self.show(interaction, "allocation", content=content, rev=None)
@@ -298,7 +300,11 @@ async def command_preview(interaction: discord.Interaction, ctx: Ctx, investigat
                 why = Msg("allocate_base_needed", name=why.params["name"])
             raise ValidationError(why)
         reading = Reading({key: (occupation_points, interest_points)}, [pend] if pend else [])
-        embed, view = preview_screen(ctx, investigator_id, BOTH, reading=reading, source="command")
+        def draw():
+            return "", *preview_screen(ctx, investigator_id, BOTH, reading=reading, source="command")
+        if await open_build.resume(interaction, investigator_id, draw, path=ctx.db_path):
+            return
+        _, embed, view = draw()
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return

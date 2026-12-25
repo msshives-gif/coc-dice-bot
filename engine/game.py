@@ -146,6 +146,8 @@ class Commands:
     posted: str | None = None  # (view, message) after sending controls
     has_open_question: str | None = None  # (view) -> preserve its buttons
     editor_return: str | None = None  # redraw an adjacent step after cancelling its question
+    build_text: str | None = None  # game-specific sharing controls and recovery commands
+    open_draft: str | None = None  # check the draft, owner and optional opening revision
     editor_link: str | None = None  # hand-off from an editor to another screen
     quick_answer: bool = False  # Subject and optional value only, using default options.
     # () -> engine/discord/decisions.py::Kind for each kind of stored decision the game moved onto the shared
@@ -292,6 +294,8 @@ class Game:
             ("help", self.help), *(("reports." + name, getattr(self.reports, name, None))
                                    for name in ("last", "save", "snapshot")),
             ("commands.editor_return", commands.editor_return),
+            ("commands.open_draft", commands.open_draft),
+            ("commands.build_text", commands.build_text),
             ("commands.editor_link", commands.editor_link),
             ("commands.groups", commands.groups),
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),

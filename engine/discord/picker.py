@@ -20,6 +20,7 @@ from zlib import crc32
 
 import discord
 
+from engine.storage import builds
 from engine.config import GAME
 from engine.errors import CharacterError
 from engine.discord import announcer, controls, replies, screen_tags, sheets
@@ -116,7 +117,7 @@ def _tag(view, it, character, spot):
     cat, entry = code(spot.category, 10**4), code(spot.entry, 10**8)
     page = spot.page if spot.page < 10**4 else 0
     where = HOST_CODES + HOSTS[spot.place].code if _hosted(spot) else spot.place.code
-    head = f"{it.user.id}.{where + 10**4 * bool(spot.words)}"
+    head = f"{builds.owner(it.user.id)}.{where + 10**4 * bool(spot.words)}"
     detail = next(text for text in (f"{head}.{cat}.{page}.{entry}", f"{head}.{cat}.{page}.0", head)
                   if screen_tags.fits("jpick", it.channel_id, character, text))
     return screen_tags.tag(view, "jpick", character, detail, ctx=it)
@@ -240,7 +241,7 @@ def _draw(it, character, spot=None, *, restore=None, above=()):
     notes = []
     with get_conn(it.client.db_path) as tx:
         lang = replies.language(tx, it)
-        viewer = Viewer(str(it.user.id), character, lang)
+        viewer = Viewer(str(builds.owner(it.user.id)), character, lang)
         gone = render("action_gone", lang), None
         if not sheets._owned(tx, viewer):
             return gone
@@ -468,7 +469,7 @@ async def _take(it, *, character, spot, kind, card, revision, once):
     try:
         with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
             lang = replies.language(conn, it)
-            viewer = Viewer(str(it.user.id), character, lang)
+            viewer = Viewer(str(builds.owner(it.user.id)), character, lang)
             owned = bool(sheets._owned(tx, viewer))
             now = _card(contracts.pick_card(tx, found.list, spot.entry, character, viewer)) if owned else None
             current = owned and now == card and found.revision(tx, character) == revision
@@ -491,7 +492,7 @@ class SearchForm(announcer.Modal):
 
     def __init__(self, it, spot, lang, found, *, tag=None):
         super().__init__(title=limits.fit(render("browse_search_title", lang), limits.FORM_TITLE, separators=()), timeout=900)
-        self.owner_id, self.channel = it.user.id, it.channel_id
+        self.owner_id, self.channel = builds.owner(it.user.id), it.channel_id
         self.spot, self.found = spot, found
         self.words = self.add_text(limits.fit(render("browse_search_words", lang), limits.FORM_LABEL, separators=()), spot.words or None, required=True,
                                    max_length=100)

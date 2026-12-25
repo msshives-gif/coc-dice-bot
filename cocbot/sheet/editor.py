@@ -15,7 +15,8 @@ from cocbot.characters.sheet_log import playing_campaign_id
 from cocbot.sheet.characteristic_warning import notices
 from cocbot.sheet.sections import key_loss_reminded, TOKEN
 from cocbot.ui.editor import creation_finished_text, finish_copy_line, follow_lines, rolled_text
-from engine.errors import StaleScreen
+from engine.storage import builds
+from engine.errors import CharacterError, StaleScreen
 from engine.table.contracts import EditorSave
 from engine.table.records import Need, Outcome, Say
 from engine.text import limits
@@ -30,6 +31,29 @@ def unavailable(tx, inv):
 def campaign_control_shown(conn, inv, user_id, guild_id):
     return inv.status == STATUS_DRAFT and (creation_rules(conn, inv).campaign is not None
                                           or bool(choosable_campaigns(conn, user_id, guild_id)))
+
+
+def build_text(key, lang, *, tx=None, build=None, **values):
+    """Only the game knows the commands available for an archived or completed sheet."""
+    if tx is not None and build is not None:
+        try:
+            inv = InvestigatorService(tx).get(build.owner, build.character)
+        except CharacterError:
+            return render("build_expired", lang)
+        if inv.is_archived:
+            return render("screen_restore", lang, id=inv.id)
+        if inv.status != STATUS_DRAFT:
+            return render("build_closed", lang, id=inv.id)
+        if key == "build_changed":
+            return render(key, lang, name=escape_markdown(inv.name), id=inv.id)
+        if key == "build_expired" and not builds.read(tx, inv.id):
+            return render("build_stopped", lang, id=inv.id)
+    return render(key, lang, **values)
+
+
+def open_draft(tx, character, user, revision=None):
+    inv = InvestigatorService(tx).get(user, character)
+    return inv.status == STATUS_DRAFT and (revision is None or inv.rev == revision)
 
 
 def controls(tx, inv, viewer):
@@ -105,7 +129,7 @@ def save(tx, viewer, form, edits):
             or key == "chars2" and ("LUCK" in values) != ("LUCK" in stats(tx, inv, key))):
         raise StaleScreen(iid, rev, inv.rev)
     if form.question:
-        with questions.answering(tx, form.question, viewer.user, viewer.channel, "save") as locked:
+        with questions.answering(tx, form.question, builds.presser(viewer.user), viewer.channel, "save") as locked:
             return _apply(locked, viewer, inv, values, key, rev)
     return _apply(tx, viewer, inv, values, key, rev)
 

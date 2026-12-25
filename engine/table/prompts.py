@@ -18,6 +18,7 @@ import json
 import time
 from typing import NamedTuple
 
+from engine.storage import builds
 from engine.storage import questions
 from engine.storage.connection import PathLike, get_conn
 from engine.storage.one_tx import one_tx
@@ -66,7 +67,7 @@ def _stale(tx, button: Button):
 
 def _close(tx, button, status, actor, answer):
     if row := _open(tx, button):
-        if not questions.finish(tx, row[0], status, None if actor is None else str(actor), answer):
+        if not questions.finish(tx, row[0], status, None if actor is None else str(builds.presser(actor)), answer):
             raise RuntimeError("Expected one open confirmation")
         return row[0]
     return None
@@ -147,7 +148,7 @@ def replace_in(tx, button: Button, request: str, actor: str, now: int) -> None:
     old one is closed, and its receipt says it was replaced, so neither of its buttons claims anything else."""
     question = _close(tx, button, "stale", actor, "replaced")
     tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES (?, ?, ?, ?)",
-               (request, json.dumps(dict(status="replaced", by=str(actor), confirm_question=question)), now,
+               (request, json.dumps(dict(status="replaced", by=str(builds.presser(actor)), confirm_question=question)), now,
                 button.encode()))
 
 
@@ -191,6 +192,6 @@ def cancel(path: PathLike, request: str, button: Button, *, clock=None) -> Outco
         if expired:
             return Outcome("refused", why="expired")
         tx.execute("INSERT INTO receipts(request, outcome, created_at, confirmation) VALUES (?, ?, ?, ?)",
-                   (request, json.dumps(dict(status="cancelled", by=button.actor, confirm_question=question)),
+                   (request, json.dumps(dict(status="cancelled", by=builds.presser(button.actor), confirm_question=question)),
                     now, button.encode()))
     return None

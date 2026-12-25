@@ -29,7 +29,9 @@ def on_message(it, button=None):
     """Whether the control pressed is one of the message's own buttons. A recovered press carries only an ID, which
     names a sheet and a person but could have come from anywhere."""
     custom = (getattr(it, "data", None) or {}).get("custom_id")
-    if not isinstance(custom, str) or (button is not None and bare(custom) != button):
+    mapped = getattr(it, "extras", {}).get("delivery")
+    code = getattr(mapped, "build_id", None) or (bare(custom) if isinstance(custom, str) else None)
+    if not isinstance(custom, str) or (button is not None and code != button):
         return False
     try:
         expected = stamped(custom)

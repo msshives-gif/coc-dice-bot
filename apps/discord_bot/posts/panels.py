@@ -7,6 +7,7 @@ from typing import Awaitable, Callable, Iterator, Optional, Tuple
 
 import discord
 
+from engine.storage import builds
 from engine.discord import announcer, confirm, replies
 from apps.discord_bot.posts.questions import Question
 from engine.discord.screen_tags import tag
@@ -32,7 +33,7 @@ class Ctx:
 
 
 def ctx_for(db_path: str, interaction: discord.Interaction, lang: str) -> Ctx:
-    return Ctx(db_path=db_path, owner_id=interaction.user.id, guild_id=interaction.guild_id, lang=lang,
+    return Ctx(db_path=db_path, owner_id=builds.owner(interaction.user.id), guild_id=interaction.guild_id, lang=lang,
                channel_id=getattr(interaction, "channel_id", None))
 
 
@@ -52,6 +53,8 @@ class OwnedModal(announcer.Modal):
         self.rev = rev            # the revision of the values the form was filled with when it opened
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if press := builds.current.get():
+            return str(self.ctx.owner_id) == press.build.owner
         return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.ctx.owner_id, private=True),
                                    self.ctx.db_path)      # a form is always a private control
 
@@ -81,6 +84,8 @@ class OwnedView(announcer.View):
         self.refusal_name: Optional[str] = None   # the hero a public post names: said to someone else who presses
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if press := builds.current.get():
+            return str(self.ctx.owner_id) == press.build.owner
         return await replies.admit(interaction, audience.ACTOR, audience.About(
             actor=self.ctx.owner_id, name=getattr(self, "refusal_name", None)), self.ctx.db_path)
 

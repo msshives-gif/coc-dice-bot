@@ -34,6 +34,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 
 | Moment | Rules and storage | Discord |
 |---|---|---|
+| Sharing a draft in one channel | `engine/storage/builds.py` (binding and presser) | `engine/discord/open_build.py` (public card and live controls) |
 | Returning to a campaign | `cocbot/campaigns/rejoin.py` | `apps/discord_bot/campaigns/rejoin.py` |
 | Writing for a game that uses the shared journal | Use `engine/table/actions.py::run` for the transaction (its checks of who may write in `engine/table/authority.py`), `engine/table/records.py` for inputs and outcomes, `engine/table/confirmation.py` for confirmation IDs, `engine/table/prompts.py` for a pending confirmation's stored terms and its Cancel, `engine/table/receipts.py` for a request's saved answer, `engine/table/contracts.py` and `engine/table/editor.py` for game callbacks and `engine/table/journal.py` for test and event writes. | — |
 | Reading tests and contests | `engine/table/results.py` evaluates histories, checks comparisons and selects offers for a viewer. | — |

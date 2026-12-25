@@ -9,6 +9,7 @@ import re
 import discord
 
 from cocbot.db import question_records
+from engine.storage import builds
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns import questions as store
 from cocbot.campaigns.waiting import PUBLIC_SOURCES
@@ -144,6 +145,9 @@ class Question:
             if not hasattr(interaction, "channel_id") and channel is None:
                 channel = store.get(conn, self.question_id)["channel_id"]
             def verify(tx, q):
+                if press := builds.current.get():
+                    if q["message_id"] is not None and str(q["message_id"]) != press.build.message:
+                        raise builds.Expired
                 callback = validate or getattr(self, "validate_press", None)
                 if callback:
                     with using_connection(self.question_db, tx):

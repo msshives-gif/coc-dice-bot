@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 
+from engine.storage import builds
 from engine.storage.one_tx import Shared
 from engine.table import audience, contracts, results
 from engine.table.journal import JournalError
@@ -29,6 +30,10 @@ FOLLOW_UPS = ("answer", "answer_p", "inspect")  # presses of an offer on a test
 def authorize(tx: Shared, req: Request, scope) -> bool:
     """Check the acting record first. A different actor must still qualify for the specific offer."""
     action = req.action
+    if press := builds.current.get():
+        b = press.build
+        if (req.actor, req.channel, action.character) != (b.owner, b.channel, b.character) or req.campaign:
+            _refuse("unavailable")
     if req.campaign is not None and scope is None:
         _refuse("unsupported_authority")
     if scope and not (action.kind == "start_test" or action.test is not None or action.contest is not None

@@ -17,6 +17,8 @@ from zlib import crc32
 import discord
 
 from engine import launch
+from engine.storage import builds
+from engine.discord import open_build
 from engine.discord import announcer, controls, replies, screen_tags, sheet_page
 from engine.discord.confirm import Ask
 from engine.discord.sheet_fields import add_field, capture, operation, submitted
@@ -64,7 +66,7 @@ def _tag(view, it, key, character, index, place=None, campaign=None, *, opened=N
     the campaign it was opened for, when it fits."""
     if not 0 <= index < 10**8:
         raise ValueError("Sheet position exceeds the screen hint")
-    detail = f"{it.user.id}.{index}"
+    detail = f"{builds.owner(it.user.id)}.{index}"
     if campaign is not None and screen_tags.fits("j" + key, it.channel_id, character, f"{detail}.{campaign}"):
         detail = f"{detail}.{campaign}"
     if place:
@@ -74,7 +76,7 @@ def _tag(view, it, key, character, index, place=None, campaign=None, *, opened=N
         suffix = f".{campaign}" if campaign is not None else ""
         if opened is not None:
             suffix += f".r{opened}"
-        hints = (f"{it.user.id}.{place.code}.{window}.{row}{suffix}" for window, row in
+        hints = (f"{builds.owner(it.user.id)}.{place.code}.{window}.{row}{suffix}" for window, row in
                  ((place.window, place.row), (place.window, 0), (0, 0)))
         # Never lose a read-only scope. A hint too long even without the row expires privately.
         detail = next((text for text in hints if screen_tags.fits("j" + key, it.channel_id, character, text)), "")
@@ -92,10 +94,10 @@ def _access(tx, user, character, campaign=None):
 def _viewing(tx, it, character, lang=None, *, campaign=None, public=False):
     """The presser as the viewer of a sheet (contracts.Viewing), or None when they may not see it. ``campaign``: the
     one a GM's page was opened for; ``public``: the page is (or goes) on a post in the channel."""
-    access = _access(tx, it.user.id, character, campaign) if character is not None else audience.Access(audience.EDIT)
+    access = _access(tx, builds.owner(it.user.id, character), character, campaign) if character is not None else audience.Access(audience.EDIT)
     if access is None:
         return None
-    return contracts.Viewing(str(it.user.id), character, lang or replies.language(tx, it),
+    return contracts.Viewing(str(builds.owner(it.user.id)), character, lang or replies.language(tx, it),
                              getattr(it, "channel_id", None), getattr(it, "guild_id", None), access.mode,
                              access.campaign, "channel" if public else "private")
 
@@ -114,9 +116,9 @@ async def _may_see(it, character, campaign=None, *, answer=None, held=False):
     sheet that is gone as for one they never had, so nothing tells the two apart (``answer`` sends it: a new
     private message unless the caller's screen says it in place)."""
     with get_conn(it.client.db_path) as tx:
-        if _access(tx, it.user.id, character, campaign) is not None:
+        if _access(tx, builds.owner(it.user.id, character), character, campaign) is not None:
             return True
-        lost = audience.sheet_lost(tx, it.user.id, character, campaign, held=held)
+        lost = audience.sheet_lost(tx, builds.owner(it.user.id), character, campaign, held=held)
         lang = replies.language(tx, it)
     if lost:
         await replies.refuse(it, lost[0], it.client.db_path, **lost[1])
@@ -145,7 +147,7 @@ class Controls(announcer.View):
         if isinstance(it, contracts.Viewing):
             self.user, self.channel = int(it.user), it.channel
         else:
-            self.user = it.user.id
+            self.user = builds.owner(it.user.id)
             self.channel = getattr(it, "channel_id", None)
         self.public = public
         self.selection_changed = False
@@ -211,8 +213,8 @@ class Controls(announcer.View):
 
 
 async def _allowed(it, user, channel, *, public=False):
-    """A screen answers only the person it was shown to, in its channel. On a public page the refusal may say whose
-    it is; a private screen's names no one."""
+    if builds.current.get():
+        return str(user) == builds.current.get().build.owner and str(channel) == builds.current.get().build.channel
     return await replies.admit(it, audience.ACTOR, audience.About(channel=channel, actor=user, private=not public),
                                channel=True)
 
@@ -274,7 +276,7 @@ def _tabs(view, it, page, index, character, campaign=None):
         view.add(tab.label, partial(sheet_open.turn, character=character, index=number, campaign=campaign,
                                     pressed=view), disabled=here, emoji=tab.emoji,
                  style=discord.ButtonStyle.primary if here else discord.ButtonStyle.secondary)
-        detail = f"{it.user.id}.{number}"
+        detail = f"{builds.owner(it.user.id)}.{number}"
         if campaign is not None and screen_tags.fits("jtab", it.channel_id, character, f"{detail}.{campaign}"):
             detail = f"{detail}.{campaign}"     # without it (an ID too long), a restart cannot name the campaign
         screen_tags.tag_item(view.children[-1], "jtab", character, detail, ctx=it)
@@ -352,9 +354,9 @@ def _find(tx, viewer, code, window, row, editor=False, origin=""):
 
 def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, public=False, campaign=None,
           opened=None, listing=None):
-    """A place names its page by key. To restore a section, pass its (code, window, row). ``public``: the page is
-    (or goes) on a post in the channel, which only its owner's page may be; ``campaign``: the one a GM's page was
-    opened for. What the presser may do with the sheet is read again here."""
+    """Reread access. A GM's page names its campaign. Restore a section by (code, window, row)."""
+    if (press := builds.current.get()) and (key == "list" or character != press.build.character):
+        raise builds.Expired
     with get_conn(it.client.db_path) as tx:
         lang = replies.language(tx, it)
         gone = render("action_gone", lang), None
@@ -402,10 +404,16 @@ def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, 
 
 async def show(it, character, *, key="page", index=0, place=None, campaign=None, opener=None, opened=None):
     """Show the selected sheet page, section or editor, to someone who may see the sheet (a GM: for ``campaign``)."""
-    if character is not None and not await _may_see(it, character, campaign, held=opener == it.user.id,
+    if character is not None and not await _may_see(it, character, campaign, held=opener == builds.owner(it.user.id),
                                                     answer=lambda it, text: replies.screen(it, text)):
         return None
-    return await replies.screen(it, *_draw(it, character, key, index, place=place, campaign=campaign, opened=opened))
+    def draw():
+        text, view = _draw(it, character, key, index, place=place, campaign=campaign, opened=opened)
+        return text, None, view
+    if key == "edit" and await open_build.resume(it, character, draw):
+        return
+    text, _, view = draw()
+    return await replies.screen(it, text, view)
 
 
 async def collection(it, *, category=""):
@@ -486,7 +494,7 @@ def _ask(it, terms, *, danger=False, asked=None):
     if asked is not None:
         in_place = asked.in_place
     else:
-        in_place = any(terms.get(k) is not None for k in ("page", "screen", "listing")) and replies.on_private_screen(it)
+        in_place = any(terms.get(k) is not None for k in ("page", "screen", "listing")) and (replies.on_private_screen(it) or bool(builds.current.get()))
     data = (terms.get("change") or {}).get("data")
     section = data.get("section") if isinstance(data, dict) else None
     name = "section_remove" if terms.get("token") and (terms.get("change") or {}).get("kind") == "remove" else "sheet"
@@ -543,14 +551,7 @@ def register_change(bot, kind):
 
 async def change(it, change, *, revision=None, token="", confirm=None, screen=None, command=False, asked=None,
                  form_id=None):
-    """Submit all typed fields together. A blank remains a blank for the game.
-
-    A change made from a section names its place and returns to it. With a revision, nothing is
-    written unless the sheet is still the one the screen showed.
-    Whether the table sees a change is the game's: whatever its History tells the channel is posted
-    there, the same for a command and for a button on a screen. A command's post is its whole answer;
-    a screen's presser also gets the screen back.
-    """
+    """Submit typed fields together at the opening revision. A section returns to its own place."""
     if token and screen and asked is None:
         change = replace(change, data=dict(change.data, guild=getattr(it, "guild_id", None)))
     write = partial(contracts.make_change, change=change)
@@ -603,7 +604,7 @@ class SheetForm(announcer.Modal):
     def __init__(self, tx, it, viewer, form, index, lang, *, row=None, place=None, initial=None):
         super().__init__(title=limits.fit(_name(tx, viewer, "form", form.key, lang), limits.FORM_TITLE, separators=()),
                          timeout=900)
-        self.owner_id, self.channel = it.user.id, it.channel_id
+        self.owner_id, self.channel = builds.owner(it.user.id), it.channel_id
         self.character = viewer.character
         self.form_key = form.key
         self.prefilled = initial is not None
@@ -673,7 +674,7 @@ class SheetForm(announcer.Modal):
 
 async def edit(it, character, form_key, *, index=0, row=None, place=None, expected=None, initial=None):
     """Open an available form with the stored values of its exact rows, or of the chosen section row."""
-    viewer = Viewer(str(it.user.id), character)
+    viewer = Viewer(str(builds.owner(it.user.id, character)), character)
     modal = gone = None
     with get_conn(it.client.db_path) as conn, one_tx(conn, dry=True) as tx:
         lang = replies.language(conn, it)

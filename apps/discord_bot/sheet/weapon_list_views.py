@@ -6,6 +6,7 @@ Add to sheet puts the weapon on the sheet with every field filled, and the weapo
 """
 from __future__ import annotations
 
+from engine.storage import builds
 from engine.discord import picker, replies, sections, sheets
 from engine.text.i18n import render
 
@@ -24,7 +25,7 @@ PLACE = sheets.Place("story", HOST)
 
 
 def context(interaction, lang=None) -> Ctx:
-    return Ctx(interaction.client.db_path, interaction.user.id, getattr(interaction, "guild_id", None),
+    return Ctx(interaction.client.db_path, builds.owner(interaction.user.id), getattr(interaction, "guild_id", None),
                lang or replies.language(interaction.client.db_path, interaction), getattr(interaction, "channel_id", None))
 
 

@@ -9,7 +9,7 @@ from functools import wraps
 import discord
 from discord import app_commands
 
-from engine.discord import cards, controls, delivery, replies
+from engine.discord import cards, controls, delivery, open_build, replies
 from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
 from engine.game import resolve
@@ -396,7 +396,10 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
     rec = delivery.watch(it, control=control)
     # Channel resolution can itself need Discord. A list press or a submitted editor form
     # can acknowledge now, unlike a button whose first answer may have to open a form.
-    if defer_private:
+    if getattr(source_view, "build_card", None) and isinstance(source_view, discord.ui.Modal):
+        if not it.response.is_done():
+            await it.response.defer()
+    elif defer_private:
         await replies.defer_private(it)
     elif control and not it.response.is_done():
         custom = (getattr(it, "data", None) or {}).get("custom_id")
@@ -410,7 +413,7 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
     with scope, request(it.user.id, here, getattr(it, "locale", None), getattr(it, "id", None), path) as req:
         # Inheriting a link must never make a thread's controls portable to its parent
         # or siblings. Leave ordinary channels' own retry and refusal paths intact.
-        if source_view is not None and (source_view.post_in_thread or in_thread()):
+        if isinstance(source_view, View) and (source_view.post_in_thread or in_thread()):
             origin = source_view.post_channel_id
             if origin is not None and here is not None and str(here) != str(origin):
                 return await replies.private(it, render("screen_channel", replies.language(path, it)))
@@ -420,7 +423,10 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
         _active.add(req.key)
         settle = False
         try:
-            result = await callback(*args, **kwargs)
+            if getattr(source_view, "build_card", None):
+                result = await open_build.dispatch(it, source_view, callback, args, kwargs)
+            else:
+                result = await callback(*args, **kwargs)
             settle = True
             return result
         except (discord.HTTPException, PermissionError) as exc:
@@ -459,7 +465,8 @@ def _entry(callback, index, *, announce=True, view=None, control=False, defer_pr
     @wraps(callback)
     async def wrapped(*args, **kwargs):
         it = args[index] if len(args) > index else kwargs["interaction"]
-        return await run(it, callback, *args, announce=announce, source_view=view, control=control,
+        source = args[0] if control and index == 1 else view
+        return await run(it, callback, *args, announce=announce, source_view=source, control=control,
                          defer_private=defer_private, **kwargs)
     wrapped.sheet_entry = True
     if inspect.isfunction(callback):
@@ -499,6 +506,9 @@ def _answers_refusal(check):
     outermost check: an override may still allow a press its super() refused, and JoinedView asks its parts."""
     @wraps(check)
     async def checked(self, interaction):
+        if getattr(self, "build_card", None):
+            # Admission moves to dispatch where plain forms are covered too.
+            return True
         outer = not _checking.get()
         token = _checking.set(True)
         try:
@@ -549,16 +559,32 @@ class View(discord.ui.View):
         self._watch(item)
         return super().add_item(item)
 
-    def _watch(self, item):
+    def _watch(self, item, *, bind=False):
         callback = item.callback
         if getattr(callback, "sheet_entry", False):
-            return
+            if not bind or getattr(callback, "parent", None) is self:
+                return
+            # A copied control must dispatch against the card that now displays it.
+            callback = callback.__wrapped__
         wrapped = _entry(callback, 0, view=self, control=True)
         wrapped.parent = self
         item.callback = wrapped
 
 
 class Modal(discord.ui.Modal):
+    async def _scheduled_task(self, interaction, *args, **kwargs):
+        # discord.py refreshes the same TextInputs before interaction_check. Never let
+        # a second delivery replace a shared form's fields during its acknowledgement.
+        if not (getattr(self, "build_card", None) or getattr(self, "sharing", False)):
+            return await super()._scheduled_task(interaction, *args, **kwargs)
+        if getattr(self, "_submitting", False):
+            return await open_build.expired(interaction)
+        self._submitting = True
+        try:
+            return await super()._scheduled_task(interaction, *args, **kwargs)
+        finally:
+            self._submitting = False
+
     def to_dict(self):
         controls.prepare(self, form=True)
         return super().to_dict()

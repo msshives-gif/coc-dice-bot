@@ -19,6 +19,7 @@ from typing import Dict, Iterator, List, Optional, Tuple
 
 import discord
 
+from engine.discord import open_build
 from engine.discord import replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView
 from engine.discord.screen_tags import tag
@@ -183,6 +184,17 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
         kept = {k: v for k, v in state.items() if k not in DISPLAY_ONLY.get(step, ())}
         target.ask(view.ctx.db_path, "sheet.step", "opener", user=view.ctx.owner_id, investigator=inv.id,
                    channel=view.ctx.channel_id, data=dict(guild=view.ctx.guild_id, rev=view.rev, step=step, state=kept))
+    if step == "review" and inv.status == STATUS_DRAFT and sum(i.width for i in view.children if i.row == 0) < 5:
+        button = discord.ui.Button(label=label("build_open", view.ctx.lang, 80), row=0,
+                                   style=discord.ButtonStyle.secondary, disabled=not view.ctx.guild_id)
+
+        async def share(it):
+            from apps.discord_bot.sheet.editor import sharing
+            await sharing(it, view.ctx, inv.id, view.rev, review=True)
+
+        button.callback = share
+        view.build_open_button = button
+        view.add_item(button)
     view.drawn = (step, dict(state))    # type: ignore[attr-defined]
     view.resume_in_editor = resume_in_editor(inv)  # type: ignore[attr-defined]
     return tag_step(view, inv.id, step, state)
@@ -340,14 +352,18 @@ def _review_step(r: StepContext, confirm: bool = False) -> Tuple[discord.Embed, 
 async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
                         step: Optional[str] = None, *, edit: bool = True, content: Optional[str] = None) -> None:
     """Show a creation step, editing the current message (from a button) or as a new ephemeral reply."""
-    state: dict = {}
-    try:
-        if step is None:            # Review when nothing stops Finish, else the first fix's screen, and why
-            from apps.discord_bot.creation.review_views import resume
-            step, state, why = resume(ctx, investigator_id)
+    def draw():
+        where, state, text = step, {}, content
+        if where is None:  # Review or the first fix
+            from apps.discord_bot.creation.review_views import resume  # Review imports StepView
+            where, state, why = resume(ctx, investigator_id)
             if why:
-                content = why if not content else f"{why}\n{content}"
-        embed, view = render_step(ctx, investigator_id, step, **state)
+                text = why if not text else f"{why}\n{text}"
+        return text, *render_step(ctx, investigator_id, where, **state)
+    try:
+        if not edit and await open_build.resume(interaction, investigator_id, draw, path=ctx.db_path):
+            return
+        content, embed, view = draw()
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return

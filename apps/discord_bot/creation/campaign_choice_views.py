@@ -172,7 +172,7 @@ class CampaignChoiceView(OwnedView):
             except CharacterError:      # no Pulp options for this draft now (switched elsewhere): the editor
                 await refresh_panel(interaction, self.ctx, self.inv.id)
                 return
-            await interaction.response.edit_message(content=None, embed=embed, view=view)
+            await replies.update(interaction, content=None, embed=embed, view=view)
             return
         await refresh_panel(interaction, self.ctx, self.inv.id)
 
@@ -187,7 +187,7 @@ async def show_campaign_choice(interaction: discord.Interaction, ctx: Ctx, inves
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
-    await interaction.response.edit_message(content=None, embed=embed, view=view)
+    await replies.update(interaction, content=None, embed=embed, view=view)
 
 
 __all__: List[str] = ["CampaignChoiceView", "NO_CAMPAIGN", "created_campaign_line", "header_line",

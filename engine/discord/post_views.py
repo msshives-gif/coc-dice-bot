@@ -13,6 +13,7 @@ import discord
 
 from engine.discord import announcer, delivery, replies
 from engine.text import limits
+from engine.storage import builds
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.discord.channels import THREADS, destination, post_channels
@@ -143,7 +144,8 @@ def hold(view, sent) -> None:
     partial = getattr(channel, "get_partial_message", None)      # edited with the bot's own token, at any time
     view.message = partial(msg.id) if partial is not None else msg
     if isinstance(view, announcer.View):
-        view.on_held()
+        with builds.outside_press():
+            view.on_held()
 
 
 def keeps_controls(items):

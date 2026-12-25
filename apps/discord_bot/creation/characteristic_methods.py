@@ -111,7 +111,7 @@ async def show_preview(interaction: discord.Interaction, ctx: Ctx, investigator_
     values, errors, notes, left = judge(inv, method, text)
     embed = preview_embed(inv, method, values, errors, notes, left, ctx.lang)
     view = MethodPreview(ctx, inv, method, text, values, ok=not errors, left=left, rev=rev)
-    await interaction.response.edit_message(content=None, embed=embed, view=view)
+    await replies.update(interaction, content=None, embed=embed, view=view)
 
 
 class MethodPreview(Question, OwnedView):

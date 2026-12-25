@@ -8,6 +8,7 @@ from functools import partial
 
 import discord
 
+from engine.storage import builds
 from engine.discord import replies, screen_tags, sheet_list, sheets
 from engine.discord.confirm import asks
 from engine.discord.controls import on_message
@@ -50,7 +51,7 @@ async def turn(it, character, *, index=0, page="", campaign=None, pressed=None, 
     is left as it was. The view pressed (``pressed``) stops once its page is replaced, so its time running out never
     takes the buttons of the page now shown; only a post actually turned is held for that. After a restart the
     game gates the page as for any restored screen."""
-    held = pressed is not None and pressed.user == it.user.id
+    held = pressed is not None and pressed.user == builds.owner(it.user.id)
     if not restored and not await sheets._may_see(it, character, campaign, held=held):
         return None
 
@@ -58,6 +59,8 @@ async def turn(it, character, *, index=0, page="", campaign=None, pressed=None, 
         position = _index_of(it, character, page, campaign, public=public) if page else index
         return sheets._draw(it, character, "page", position, restore=restored or None, campaign=campaign, public=public)
 
+    if builds.current.get():
+        return await replies.screen(it, *draw())
     where = _where(it)
     if where == "private" or where == "public" and on_message(it):
         text, view = draw(public=where == "public")

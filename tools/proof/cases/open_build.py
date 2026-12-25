@@ -1,0 +1,377 @@
+"""One owner's draft, two helpers. Inspect actual audience and saved identities on the way."""
+
+
+def visible(g):
+    assert "exception" not in g.line, g.line.get("exception")
+    posts = [m for m in g.line["messages"] if m.get("to") == "everyone" and m["kind"] != "defer"]
+    assert posts and all("Open build" in m["content"] for m in posts), str(g.line["messages"])[:400]
+    assert all(f"<@{g.pressed.user.id}>" in m["content"] for m in posts)
+    assert not any(m.get("private") and m.get("controls") for m in g.line["messages"])
+    assert all(m.get("mentions") != "all" for m in posts)
+
+
+def refused(g):
+    assert "exception" not in g.line
+    assert any(m.get("private") and m.get("content") for m in g.line["messages"]), g.line["messages"]
+    assert not any(m.get("to") == "everyone" and m["kind"] != "defer" for m in g.line["messages"])
+
+
+async def start(g):
+    r = g.r
+    g.ch = r.rs.LOUNGE
+    form = await g.cmd("character create", r.play.choice("coc7e" if g.standard else "pulp"), "none", True)
+    page = await g.submit(form, **r.BIO)
+    visible(g)
+    return page
+
+
+async def numbers(g, page):
+    for who, key, fields in (
+        ("peer", "chars1_button", dict(STR="60" if g.standard else "85", CON="55", SIZ="65", DEX="70", APP="50")),
+        (g.r.K, "chars2_button", dict(INT="80", POW="45", EDU="75", LUCK="50")),
+    ):
+        form = await g.press(page, key, who)
+        visible(g)
+        page = await g.submit(form, who, **fields)
+        visible(g)
+    return page
+
+
+async def standard(g):
+    def helpers():
+        ids = (str(g.uid("peer")), str(g.uid(g.r.K)))
+        rows = g.db.execute(
+            "SELECT c.*, i.*, a.scope FROM characters c JOIN investigators i ON c.character_id=i.investigator_id "
+            "LEFT JOIN active_characters a ON c.character_id=a.character_id "
+            "WHERE c.owner IN (?,?) ORDER BY c.character_id, a.scope", ids)
+        preferences = g.db.execute("SELECT * FROM user_preferences WHERE user_id IN (?,?) ORDER BY user_id", ids)
+        return tuple(map(tuple, rows)), tuple(map(tuple, preferences))
+
+    before = helpers()
+    assert before[0]
+    page = await start(g)
+    page = await g.press(page, "select_button", "peer")
+    visible(g)
+    campaign = await g.press(page, "campaign_button", "peer")
+    visible(g)
+    campaign = await g.press(campaign, "campaign_select", g.r.K, "none")
+    visible(g)
+    page = await g.press(campaign, "back_button", "peer")
+    page = await numbers(g, page)
+    story = await g.press(page, "story_button", "peer")
+    visible(g)
+    form = await g.press(story, 3, "peer")
+    story = await g.submit(form, "peer", people="Aunt June")
+    visible(g)
+    assert any("Aunt June" in str(m.get("embeds")) for m in g.line["messages"])
+    page = await g.edit(g.r.HERO)
+    weapons = await g.r.story(g, page)
+    visible(g)
+    gun = await g.submit(await g.press(weapons, "~Add", "peer"), "peer",
+                         **{"#0": "Ruby", "#1": "Handgun", "#4": "1;2;99;;6"})
+    visible(g)
+    load = await g.press(gun, "~Reload", "peer")
+    visible(g)
+    gun = await g.press(load, "~Full", g.r.K)
+    visible(g)
+    listing = await g.press(gun, "~Pick from list", "peer")
+    found = await g.submit(await g.press(listing, "~Search", "peer"), "peer", words="revolver")
+    card = await g.option(found, 0, 0, who="peer")
+    selected = await g.press(card, 0, g.r.K)
+    visible(g)
+    remove = await g.press(selected, "~Remove", "peer")
+    visible(g)
+    await g.press(remove, 0, g.r.K)
+    visible(g)
+    page = await g.edit(g.r.HERO)
+    assert any("portrait.png" in str(m.get("embeds")) for m in g.line["messages"])
+    late = await g.press(page, "bio_button", g.r.K)
+    confirm = await g.press(page, "finish_button", "peer")
+    visible(g)
+    page = await g.press(confirm, 1, g.r.K)
+    visible(g)
+    confirm = await g.press(page, "finish_button", "hero")
+    await g.press(confirm, 0, "peer")
+    visible(g)
+    assert not any(m.get("controls") for m in g.line["messages"])
+    assert helpers() == before
+    assert g.db.execute("SELECT answered_by FROM question_records WHERE kind='confirm' AND status='answered' "
+                        "ORDER BY question_id DESC LIMIT 1").fetchone()[0] == str(g.uid("peer"))
+    assert tuple(g.db.execute("SELECT owner_user_id, status FROM investigators WHERE name=?",
+                              (g.r.HERO,)).fetchone()) == (str(g.uid("hero")), "ready")
+    assert not g.db.execute("SELECT 1 FROM open_builds").fetchone()
+    await g.submit(late, g.r.K, residence_input="Late")
+    refused(g)
+
+
+async def pulp(g):
+    r = g.r
+    page = await g.submit(await r.new_sheet(g, "free"), **r.BIO)
+    page = await g.press(page, "pulp_nav", value="sheet")
+    prompt = await g.press(page, "build_open_button")
+    page = await g.press(prompt, 0)
+    visible(g)
+    page = await g.press(page, "archetype_button", "peer")
+    page = await g.press(page, "arch_select", g.r.K, "beefcake")
+    page = await g.press(page, "core_buttons.0", "peer")
+    visible(g)
+    page = await numbers(g, await g.press(page, "pulp_nav", "peer", "sheet"))
+    talents = await g.press(page, "talents_button", g.r.K)
+    talents = await g.option(talents, 1, 7, who="peer")
+    choices = await g.press(talents, "~Talent choices", g.r.K)
+    detail = await g.option(choices, "pick", 0, who="peer")
+    form = await g.press(detail, "~Type it…", "peer")
+    talents = await g.submit(form, "peer", value_input="Sea lights")
+    visible(g)
+    talents = await g.option(talents, 1, (), who="peer")
+    await g.press(talents, 0, "peer", ("keen_vision", "quick_healer"))
+    visible(g)
+    page = await r.accountant(g, await g.edit(r.HERO))
+    page = await g.submit(await g.press(page, "edit_select", "peer", "credit_rating"), "peer",
+                          occ_input="40", int_input="0")
+    if page.has("save_button"):
+        await g.press(page, "save_button", g.r.K)
+    review = await g.press(await g.edit(r.HERO), "finish_button", "peer")
+    visible(g)
+    done = await g.press(review, "finish_btn", g.r.K)
+    if done.has("finish_btn"):
+        await g.press(done, "finish_btn", "peer")
+    visible(g)
+    assert not any(m.get("controls") for m in g.line["messages"])
+    assert tuple(g.db.execute("SELECT owner_user_id, status FROM investigators WHERE name=?",
+                              (r.HERO,)).fetchone()) == (str(g.uid("hero")), "ready")
+    assert not g.db.execute("SELECT 1 FROM open_builds").fetchone()
+
+
+async def boundaries(g):
+    r = g.r
+    page = await start(g)
+    await g.press(page, "build_open_button", "peer")
+    refused(g)
+    await g.cmd("character edit", r.HERO, who="peer")
+    refused(g)
+    g.ch = r.rs.TABLE
+    exit_card = await g.edit(r.HERO)
+    refused(g)
+    assert exit_card.has("~Stop sharing")
+    await g.press(page, "story_button", "peer")
+    refused(g)
+    g.ch = r.rs.LOUNGE
+    await g.dead(page, "bio_button", "peer", False)
+    refused(g)
+    await g.restart()
+    await g.dead(page, "bio_button", g.r.K, True)
+    refused(g)
+    page = await g.edit(r.HERO)
+    visible(g)
+    await g.click(page.get("roll_button"), "roll_button", "peer", feed=r.ROLLS, fail_edit=True)
+    refused(g)
+    assert any("Saved." in m.get("content", "") for m in g.line["messages"])
+    assert g.db.execute("SELECT char_str FROM investigators WHERE name=?", (r.HERO,)).fetchone()[0] == 60
+    await g.again("peer", same=True)
+    refused(g)
+    page = await g.edit(r.HERO)
+    form = await g.press(page, "bio_button", "peer")
+    saved = await g.submit(form, "peer", residence_input="Dover")
+    visible(g)
+    await g.again("peer", same=True)
+    refused(g)
+    await g.press(saved, "build_open_button")
+    private = await g.edit(r.HERO)
+    assert private.has("build_open_button") and g.line["messages"][-1]["private"]
+    prompt = await g.press(private, "build_open_button")
+    page = await g.press(prompt, 0)
+    archive = await g.press(page, "archive_button", "peer")
+    await g.press(archive, 0, g.r.K)
+    visible(g)
+    assert not g.db.execute("SELECT 1 FROM open_builds").fetchone()
+    assert any("/character restore" in m.get("content", "") for m in g.line["messages"])
+    assert not g.db.execute("SELECT 1 FROM build_presses").fetchone()
+
+
+async def earlier_private(g):
+    r = g.r
+    g.ch = r.rs.LOUNGE
+    page = await r.numbers(g, await g.submit(await r.new_sheet(g, "free"), **r.BIO), "manual")
+    g.ch = r.rs.TABLE
+    prompt = await g.press(await g.edit(r.HERO), "build_open_button")
+    public = await g.press(prompt, 0)
+    visible(g)
+    await g.cmd("character occupation", "ZZZzzDUMMY", r.HERO)
+    refused(g)
+    assert any("No occupation matching" in m.get("content", "") for m in g.line["messages"])
+    g.ch = r.rs.LOUNGE
+    await g.press(page, "build_open_button")
+    refused(g)
+    assert any(str(r.rs.TABLE) in m.get("content", "") for m in g.line["messages"])
+    pending = "SELECT question_id FROM questions WHERE kind='sheet.step' AND channel_id=?"
+    before = list(g.db.execute(pending, (str(g.ch),)))
+    await g.cmd("character creation", r.HERO)
+    refused(g)
+    assert list(g.db.execute(pending, (str(g.ch),))) == before
+    await g.form(page, "bio_button", residence_input="Bristol")
+    assert g.db.execute("SELECT residence FROM investigators WHERE name=?", (r.HERO,)).fetchone()[0] == "Bristol"
+    g.ch = r.rs.TABLE
+    await g.press(public, "story_button", "peer")
+    refused(g)
+    assert any("another screen" in m.get("content", "") and r.HERO in m["content"] for m in g.line["messages"])
+
+
+async def workshop(g):
+    r = g.r
+    page = await start(g)
+    rolled = await g.press(page, "roll_button", "peer", feed=r.ROLLS)
+    arrange = await g.press(rolled, "arrange_button", r.K)
+    swap = await g.option(arrange, "pick", (3, 4), who="peer")
+    leave = await g.press(swap, "back_button", r.K)
+    visible(g)
+    page = await g.press(leave, "save_button", "peer")
+    visible(g)
+    page = await g.edit(r.HERO)
+    group = await r.occupation(g, page, "Antiquarian")
+    visible(g)
+    form = await g.press(group, "form_buttons.0", "peer")
+    await g.submit(form, "peer", **{"0": g.form_choice(form, 0, 1), "1": "French", "2": g.form_choice(form, 2, 1)})
+    visible(g)
+    preview = await g.cmd("character allocate", "Fast Talk", 20, investigator=r.HERO)
+    visible(g)
+    await g.press(preview, "save_button", r.K)
+    visible(g)
+    choices = await g.press(await g.edit(r.HERO), "creation_button", "peer")
+    form = await g.press(choices, "form_buttons.0", r.K)
+    refund = await g.submit(form, r.K, **{"2": g.form_choice(form, 2, 3)})
+    await g.press(refund, "cancel_button", "peer")
+    visible(g)
+
+
+async def methods(g):
+    r = g.r
+    page = await start(g)
+    for key, box in (("point_buy_button", r.BUY), ("quick_fire_button", r.QUICK[True])):
+        form = await g.press(page, key, "peer")
+        preview = await g.submit(form, "peer", box=box)
+        visible(g)
+        page = await g.press(preview, "save_button", r.K)
+        visible(g)
+        page = await g.edit(r.HERO)
+
+
+async def pools(g):
+    r = g.r
+    page = await r.numbers(g, await start(g), "manual")
+    visible(g)
+    options = await g.press(page, "pulp_options_button", "peer")
+    switch = await g.press(options, "switch_button", r.K)
+    await g.press(switch, "~Cancel", "peer")
+    visible(g)
+    points = await r.accountant(g, await g.edit(r.HERO))
+    package = await g.press(points, r.emoji(points, "\U0001f396\ufe0f"), "peer")
+    chosen = await g.option(package, "pick", 1, who=r.K)
+    form = await g.press(chosen, "edit_button", "peer")
+    changed = await g.submit(form, "peer", **{next(iter(form.form()[0].inputs)): "15"})
+    visible(g)
+    await g.press(await g.option(changed, "pick", 2, who=r.K), "~Keep the package", "peer")
+    visible(g)
+
+
+async def approvals(g):
+    """The card belongs to a player. The request is a separate campaign decision."""
+    r, campaign = g.r, g.ch
+    rolls = (3, 3, 3, 4, 4, 4, 2, 3, 6, 5, 5, 2, 2, 2, 4, 4, 3, 3, 4, 3, 4, 3, 3, 3)
+
+    def logged(text):
+        lines = [m for m in g.line["messages"] if not m["private"] and text in (m.get("content") or "")]
+        assert len(lines) == 1 and lines[0]["channel"] == campaign, lines
+        assert not lines[0].get("controls")
+
+    async def swap(page):
+        card = await g.press(page, "arrange_button", "peer")
+        tried = await g.press(card, "pick", value=("STR", "SIZ"))
+        assert tried.get("save_button")[2].disabled and "Not saved" in str(g.line["messages"])
+        return tried
+
+    await g.keep("rules", skill_cap=0)
+    form = await g.cmd("character create", r.play.choice("coc7e"), str(g.cid), True)
+    page = await g.submit(form, **r.BIO)
+    rolled = await g.press(page, "roll_button", "peer", feed=rolls)
+    logged("Rolled · STR 45")
+    await g.again("peer", same=True, feed=rolls)
+    refused(g)
+    tried = await swap(rolled)
+    back = await g.press(tried, "revert_button", "peer")
+    visible(g)
+    assert "Reverted" in str(g.line["messages"])
+    tried = await g.press(back, "pick", value=("STR", "SIZ"))
+    asked = await g.press(tried, "approval_button", "peer")
+    owner, by, prompt = g.db.execute(
+        "SELECT user_id, json_extract(snapshot,'$.presser'), json_extract(snapshot,'$.prompt') "
+        "FROM question_records WHERE kind='creation.arrange' AND status='open'").fetchone()
+    assert owner == str(g.uid("hero")) and by == str(g.uid("peer")) and owner in prompt and r.HERO in prompt
+    assert any("Waiting for the Keeper" in str(m.get("embeds")) and f"<@{by}>" in m["content"]
+               for m in g.line["messages"])
+    await g.press(asked, "approve_button", "peer")
+    refused(g)
+    await g.press(asked, "refuse_button", r.K)
+    await g.press(asked, "back_button", "peer")
+    assert "refused" in str(g.line["messages"]) and "Waiting for the Keeper" not in str(g.line["messages"])
+
+    # A separate build channel must not move the campaign decision or its log.
+    await g.press(await g.edit(r.HERO), "build_open_button")
+    g.ch = r.rs.LOUNGE
+    opened = await g.press(await g.press(await g.edit(r.HERO), "build_open_button"), 0)
+    asked = await g.press(await swap(opened), "approval_button", "peer")
+    assert any(m.get("channel") == campaign and "asks the Keeper" in (m.get("content") or "")
+               and m.get("controls") for m in g.line["messages"])
+    g.ch = campaign
+    await g.press(asked, "approve_button", r.K)
+    logged("Rearranged · STR 45 → 55")
+    g.ch = r.rs.LOUNGE
+    await g.press(asked, "withdraw_button", "peer")
+    refused(g)
+    assert "another screen" in str(g.line["messages"])
+    assert tuple(g.db.execute("SELECT owner_user_id, char_str, char_siz FROM investigators WHERE name=?",
+                              (r.HERO,)).fetchone()) == (owner, 55, 45)
+
+    typed = await g.press(await g.edit(r.HERO), "chars1_button", "peer")
+    await g.submit(typed, "peer", STR="50")
+    logged("Typed · STR 50")
+    g.ch = campaign
+    await g.keep("rules", creation_log=False)
+    g.ch = r.rs.LOUNGE
+    typed = await g.press(await g.edit(r.HERO), "chars1_button")
+    await g.submit(typed, STR="45")
+    visible(g)
+    assert g.db.execute("SELECT char_str FROM investigators WHERE name=?", (r.HERO,)).fetchone()[0] == 45
+
+    form = await g.cmd("character create", r.play.choice("coc7e"), "none", True)
+    page = await g.submit(form, **dict(r.BIO, name_input="Rowan"))
+    for button in ("discard_button", "save_button"):
+        preview = await g.form(page, "point_buy_button", box=r.BUY)
+        leave = await g.press(preview, 2, "peer")
+        assert "Not saved yet" in str(g.line["messages"])
+        if button == "save_button":
+            preview = await g.press(leave, "keep_button")
+            visible(g)
+            leave = await g.press(preview, 2)
+        page = await g.press(leave, button, "peer")
+        visible(g)
+        assert ("Changes discarded" if button == "discard_button" else "Characteristics saved") in str(g.line["messages"])
+    overwrite = await g.press(page, "roll_button", "peer")
+    tried = await swap(await g.press(overwrite, 0, feed=rolls))
+    confirm = await g.press(tried, "approval_button", "peer")
+    visible(g)
+    await g.press(confirm, "confirm_button", "peer")
+    visible(g)
+    assert "approved by the player" in str(g.line["messages"])
+    assert not g.db.execute("SELECT 1 FROM sheet_outbox WHERE name='Rowan' AND field='creation'").fetchone()
+
+
+def register(add):
+    add("open_approvals", approvals, std=True)
+    add("open_workshop", workshop, std=True)
+    add("open_pools", pools)
+    add("open_methods", methods, std=True)
+    add("open_earlier_private", earlier_private, std=True)
+    add("open_standard", standard, std=True)
+    add("open_pulp", pulp)
+    add("open_boundaries", boundaries, std=True)

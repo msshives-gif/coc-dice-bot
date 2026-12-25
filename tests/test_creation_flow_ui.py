@@ -97,6 +97,150 @@ class CreationFlowUITests(unittest.TestCase):
         from apps.discord_bot.sheet.editor import render_panel
         return self.build(lambda: render_panel(self.ctx(lang, **kw), inv_id))
 
+    def test_shared_form_keeps_first_submit_during_defer(self):
+        from engine.discord import announcer
+
+        async def submit_twice():
+            form = announcer.Modal(title="Name")
+            field = form.add_text("Name")
+            form.build_card = object()
+            seen = []
+
+            async def accept(interaction):
+                await asyncio.sleep(0)  # the other delivery reaches discord.py before we read the field
+                seen.append(field.value)
+
+            form.on_submit = accept
+            first, second = fake_interaction(BOB), fake_interaction(KEEPER)
+            await asyncio.gather(*(form._scheduled_task(it, [dict(type=4, custom_id=field.custom_id, value=value)], {})
+                                   for it, value in ((first, "June"), (second, "May"))))
+            self.assertEqual(seen, ["June"])
+            self.assertTrue(second.response.calls[0][2]["ephemeral"])
+
+        self.arun(submit_twice())
+
+    def test_open_press_requires_displayed_message_and_never_queues(self):
+        from types import SimpleNamespace
+        from engine.discord import delivery, open_build
+        from engine.storage import builds
+        from engine.storage.one_tx import one_tx
+
+        iid = self.seven()
+        with self.conn() as db, one_tx(db) as tx:
+            builds.start(tx, iid, ALICE, GUILD, 12, "original")
+            tx.execute("UPDATE open_builds SET message='40'")
+            card = open_build.Card(builds.read(tx, iid), "en")
+        _, view = self.panel(iid)
+        card.bind(view)
+        button = view.bio_button
+        accepted = []
+
+        async def press(message):
+            it = fake_interaction(BOB)
+            it.client, it.channel_id = self.bot, 12
+            it.message = SimpleNamespace(id=message)
+            it.data = dict(custom_id=button.custom_id)
+            async def accept():
+                accepted.append(builds.owner(BOB, iid))
+            await open_build.dispatch(it, view, accept, (), {})
+            if it.response.calls:
+                self.assertTrue(it.response.calls[0][2]["ephemeral"])
+
+        async def run():
+            await press(41)
+            async with delivery.edit_lock(self.db, 12, 40):
+                await press(40)
+            await press(40)
+
+        self.arun(run())
+        self.assertEqual(accepted, [ALICE])
+
+    def test_creator_keeps_own_input_and_can_revoke_after_channel_refuses(self):
+        import discord
+        from types import SimpleNamespace
+        from apps.discord_bot.sheet.editor import CreateModal
+        from engine.discord import interactions
+
+        async def run():
+            form = CreateModal(self.ctx(channel_id=12), "coc7e", open_build=True)
+            alice, bob = fake_interaction(ALICE, GUILD), fake_interaction(BOB, GUILD)
+            for it in (alice, bob):
+                it.client, it.channel_id, it.message = self.bot, 12, None
+                it.channel = SimpleNamespace(id=12, type=discord.ChannelType.text)
+                it.type = discord.InteractionType.modal_submit
+                it.data = {"custom_id": form.custom_id}
+
+            async def submit(it, name):
+                await form._scheduled_task(it, [dict(type=4, custom_id=form.name_input.custom_id, value=name)], {})
+
+            defer = alice.response.defer
+            async def overlap(*args, **kwargs):
+                await submit(bob, "May")
+                await defer(*args, **kwargs)
+
+            alice.response.defer = overlap
+            with mock.patch.object(interactions, "send_public", side_effect=PermissionError) as post:
+                await submit(alice, "June")
+                with self.conn() as db:
+                    self.assertEqual(db.execute("SELECT name FROM investigators").fetchone()[0], "June")
+                stop = alice.edited[-1]["view"].children[0]
+                revoke = fake_interaction(ALICE, GUILD)
+                revoke.client, revoke.channel_id = self.bot, 13
+                await stop.callback(revoke)
+                post.assert_awaited_once()
+            with self.conn() as db:
+                self.assertIsNone(db.execute("SELECT 1 FROM open_builds").fetchone())
+                self.assertIsNone(db.execute("SELECT 1 FROM build_presses").fetchone())
+
+        self.arun(run())
+
+    def test_open_lifecycle(self):
+        from cocbot.characters.service import InvestigatorService
+        from engine.storage import builds
+        from engine.storage.one_tx import one_tx
+
+        iid = self.seven()
+        with self.conn() as db:
+            svc = InvestigatorService(db)
+            with one_tx(db) as tx:
+                first = builds.start(tx, iid, ALICE, GUILD, 12, "first")
+            for owner, channel in ((BOB, 12), (ALICE, 13), (ALICE, None)):
+                with self.assertRaises(builds.Expired), one_tx(db) as tx:
+                    builds.start(tx, iid, owner, GUILD, channel, "second", reopen=True)
+            with one_tx(db) as tx:
+                new = builds.start(tx, iid, ALICE, GUILD, 12, "second", reopen=True)
+
+            def attempt(build, fail=False):
+                press = builds.Press(build, "save", str(BOB), lambda tx, channel: None)
+                token = builds.current.set(press)
+                try:
+                    with one_tx(db) as tx:
+                        InvestigatorService(tx).select(ALICE, iid, GUILD)
+                        if fail:
+                            raise ValueError("abandon this save")
+                finally:
+                    builds.current.reset(token)
+
+            with self.assertRaises(builds.Expired):
+                attempt(first)
+            with self.assertRaises(ValueError):
+                attempt(new, fail=True)
+            self.assertIsNone(svc.active(BOB, GUILD))
+            attempt(new)
+            with self.assertRaises(builds.Expired):
+                attempt(builds.read(db, iid))
+            self.assertEqual(svc.active(ALICE, GUILD).id, iid)
+            self.assertIsNone(svc.active(BOB, GUILD))
+            self.assertEqual(db.execute("SELECT presser FROM build_presses WHERE request='save'").fetchone()[0],
+                             str(BOB))
+            copy = svc.copy(ALICE, iid, "Other")
+            self.assertIsNone(builds.read(db, copy.id))
+            self.assertIsNone(db.execute("SELECT 1 FROM build_presses WHERE run='first'").fetchone())
+            svc.archive(ALICE, iid)
+            self.assertIsNone(db.execute("SELECT 1 FROM build_presses").fetchone())
+            svc.restore(ALICE, iid)
+            self.assertIsNone(builds.read(db, iid))
+
     def step(self, inv_id, step=None, lang="en", **state):
         from apps.discord_bot.creation.creation_views import render_step
         return self.build(lambda: render_step(self.ctx(lang), inv_id, step, **state))

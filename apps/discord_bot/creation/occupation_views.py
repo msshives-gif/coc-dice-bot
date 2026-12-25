@@ -332,6 +332,13 @@ def occupation_card(r: StepContext, occ: Occupation, back: dict, pending: Option
 
 # --- the step ---------------------------------------------------------------------------------
 
+def require_occupation(conn, inv, channel, card):
+    occ = catalogue.for_investigator(conn, inv, channel, str(card))
+    if occ is None:
+        raise NotFound(Msg("no_occupation_match", ref=repr(str(card))))
+    return occ
+
+
 def occupation_step(r: StepContext, way: Optional[str] = None, query: str = "", browse: Optional[str] = None, page: int = 0,
                     card: Optional[object] = None, pending: Optional[tuple] = None
                     ) -> Tuple[discord.Embed, discord.ui.View]:
@@ -342,9 +349,7 @@ def occupation_step(r: StepContext, way: Optional[str] = None, query: str = "", 
     if pending:
         return occupation_card(r, _homebrew_occupation(pending), back, pending)
     if card is not None:
-        occ = catalogue.for_investigator(r.svc.conn, r.inv, r.ctx.channel_id, str(card))
-        if occ is None:
-            raise NotFound(Msg("no_occupation_match", ref=repr(str(card))))
+        occ = require_occupation(r.svc.conn, r.inv, r.ctx.channel_id, card)
         return occupation_card(r, occ, back)
 
     e = base_embed(r, "occupation", "ou_footer")

@@ -13,6 +13,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
+from engine.storage import builds
 from engine.discord import replies
 from engine.text import limits
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, creation_finished_text, finish_copy_line, render_step
@@ -489,6 +490,8 @@ class ReviewStepView(Question, StepView):
         from apps.discord_bot.campaigns.join_views import offer_join
         done = (render("b16i_finished", self.ctx.lang, name=inv.name, n=sum(self.unspent)) if self.imported
                 else creation_finished_text(inv.name, self.ctx.lang, inv.is_pulp))   # not "checked"
+        if builds.current.get():
+            return await replies.update(interaction, content=done + finish_copy_line(inv, saved, self.ctx.lang))
         await refresh_panel(interaction, self.ctx, inv.id, content=done + finish_copy_line(inv, saved, self.ctx.lang))
         await offer_join(interaction, self.ctx, inv.id)
 
@@ -603,7 +606,8 @@ class ReviewFixView(ReviewStepView):
         elif kind == "choice":
             from apps.discord_bot.creation.pulp_talent_choice import TalentChoiceView, prompt_text
             await interaction.response.defer()            # this message stays the one the answer redraws
-            await replies.private(interaction, prompt_text(where[1], self.ctx.lang),
+            send = replies.screen if builds.current.get() else replies.private
+            await send(interaction, prompt_text(where[1], self.ctx.lang),
                                   view=TalentChoiceView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id,
                                       where[1], redraw=self._redrawer(interaction)))
 
@@ -632,7 +636,9 @@ class ReviewFixView(ReviewStepView):
 
     def _redrawer(self, interaction: discord.Interaction):
         """After the talent's choice is saved, this Review is drawn again (with the revision it now has)."""
-        async def redraw() -> None:
+        async def redraw(it=None, text="") -> None:
+            if it is not None:
+                return await self.show(it, "review", content=text, rev=None)
             try:
                 embed, view = render_step(self.ctx, self.investigator_id, "review")
                 await interaction.edit_original_response(embed=embed, view=view)

@@ -11,6 +11,7 @@ from typing import Dict, List, Mapping, Optional, Tuple
 
 import discord
 
+from engine.storage import builds
 from engine.discord import announcer, confirm, replies
 from apps.discord_bot.creation import arrangement_requests as approvals
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
@@ -47,11 +48,14 @@ async def ask_to_leave(interaction, preview, choices, discard):
     view.keep_button = discord.ui.Button(label=label("creation_keep_editing", lang, 80))
     previous = getattr(getattr(interaction, "message", None), "content", None)
 
+    if builds.current.get():
+        previous = interaction.extras["delivery"].build.body
+
     async def keep(it):
         if isinstance(preview, ArrangeView):
             return await show_arrange(it, preview.ctx, preview.inv.id, preview.pending, preview.rev,
                                       first=preview.first)
-        await it.response.edit_message(content=previous, view=preview)
+        await replies.update(it, content=previous, view=preview)
 
     view.keep_button.callback = keep
     for button in (view.save_button, view.discard_button, view.keep_button):
@@ -61,8 +65,8 @@ async def ask_to_leave(interaction, preview, choices, discard):
     if isinstance(preview, ArrangeView):
         options["embed"], _ = render_arrange(preview.ctx, preview.inv.id, preview.pending, preview.rev,
                                             first=preview.first)
-    await interaction.response.edit_message(content=render("creation_leave_values", lang, values=choices),
-                                            view=view, **options)
+    await replies.update(interaction, content=render("creation_leave_values", lang, values=choices),
+                         view=view, **options)
 
 
 def problem_text(problem: arrangement.Problem, inv: Investigator, rolls: Mapping[str, int],
@@ -182,6 +186,10 @@ class ArrangeView(OwnedView):
     async def interaction_check(self, interaction):
         if not await super().interaction_check(interaction):
             return False
+        return await self.check_build(interaction)
+
+    async def check_build(self, interaction):
+        """A refusal ends the pending request without changing the character revision."""
         key = self.request.key if self.request and self.request.status == "open" else None
         if notice := await approvals.close_changed(interaction, self.ctx, self.inv.id, key):
             await show_arrange(interaction, self.ctx, self.inv.id, notice=notice)
@@ -212,14 +220,15 @@ class ArrangeView(OwnedView):
         view.add_item(view.confirm_button)
         view.add_item(view.cancel_button)
         tag(view, "arrange", self.inv.id, self.detail)
-        await it.response.edit_message(content=render("arr_confirm", lang), view=view)
+        await replies.update(it, content=render("arr_confirm", lang), view=view)
 
     async def _self_approve(self, it):
         await replies.defer_private(it)
         try:
             with service(self.ctx) as svc:
                 svc.approve_arrangement(self.ctx.owner_id, self.inv.id, self.pending, revision=self.rev,
-                                        record=self.inv.char_rolls, campaign=None, approver=it.user.id)
+                                        record=self.inv.char_rolls, campaign=None,
+                                        approver=builds.owner(it.user.id, self.inv.id))
         except StaleScreen:
             return await stale_arrangement(it, self.ctx, self.inv.id, self.pending, self.rolls)
         except CharacterError as exc:

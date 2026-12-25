@@ -8,6 +8,7 @@ from cocbot import event_kinds as ek
 from cocbot.campaigns.membership import Membership, ROLE_PLAYER
 from cocbot.db import question_records as records
 from cocbot.db.question_records import StaleAnswer, expire, finish, withdraw_forms
+from engine.storage import builds
 from engine.errors import InvalidState
 from engine.text.i18n import Msg
 from engine.storage.one_tx import one_tx
@@ -385,7 +386,13 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
             if q["kind"] == "develop":
                 raise InvalidState(Msg("b3_dev_unlinked"))
             raise InvalidState(Msg("screen_channel"))
-        if why := refusal(tx, q, actor, channel):
+        subject = actor
+        if press := builds.current.get():
+            if (not q["kind"].startswith("sheet.") or q["investigator_id"] != press.build.character
+                    or q["user_id"] != press.build.owner or str(actor) != press.actor):
+                raise builds.Expired
+            subject = press.build.owner
+        if why := refusal(tx, q, subject, channel):
             raise InvalidState(refusals.message(why, rule_of(q), name=shown_name(tx, q) if public else None,
                                                 private=public is False))
         try:

@@ -102,6 +102,14 @@ both report changes under the original `investigators` name.
 `character_name_insert` and `character_name_update` check name length.
 `sheet_key_fixed` rejects a change of investigator number, including through a rowid alias.
 
+A row in `open_builds` reserves one guild and channel for a draft. The starting interaction
+ID identifies the run. The screen counter and message identify its current controls.
+A null message disables both old and pending controls until a post has a confirmed address.
+`build_presses` records the actual presser by interaction ID, independent of the owner used
+for sheet access. Replacing or deleting the run removes its claims by cascade. The tables are defined in `engine/schema/018_open_builds.sql`. CoC removes
+the reservation on leaving draft status in `data/sql/107_draft_builds.sql`. The opaque
+`jbuild:` suffix is meaningful only to the live view.
+
 ### Campaigns and roles
 
 `engine/schema/013_campaigns.sql` and `data/sql/102_coc_campaigns.sql` keep five read views.

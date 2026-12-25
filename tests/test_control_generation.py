@@ -38,7 +38,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
             ("ja:", "attack_options"), ("jg:", "action_groups"), ("jr:", "roll_post"), ("jrf:", "roll_form"), ("screen:jpick:", "picker"),
             ("screen:jsec:", "sheet_view"), ("screen:jopen:", "sheet_view"),
             ("screen:jlist:", "sheet_list"), ("screen:jpage:", "sheet_view"), ("screen:jrows:", "sheet_view"),
-            ("screen:jedit:", "sheet_edit"), ("screen:jform:", "sheet_edit"), ("c:", "confirm"), ("x:", "confirm"),
+            ("jbuild:", "sheet_edit"), ("screen:jedit:", "sheet_edit"), ("screen:jform:", "sheet_edit"), ("c:", "confirm"), ("x:", "confirm"),
             ("screen:jtab:", "sheet_view"), ("jd:", "decisions"), ("screen:jwait:", "waiting"),
             ("screen:jh:", "history")])
         # A claim is tried first and takes only what it says is its own: never an engine prefix, never a clash.

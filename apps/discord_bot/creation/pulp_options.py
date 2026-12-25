@@ -79,7 +79,7 @@ async def show_options(interaction: discord.Interaction, ctx: Ctx, investigator_
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
-    await interaction.response.edit_message(content=None, embed=embed, view=view)
+    await replies.update(interaction, content=None, embed=embed, view=view)
 
 
 def switch_pools(conn, investigator_id: int, drops_occupation: bool) -> List[Tuple[str, int]]:
@@ -134,7 +134,7 @@ async def show_ruleset(interaction: discord.Interaction, ctx: Ctx, investigator_
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
-    await interaction.response.edit_message(content=None, embed=embed, view=view)
+    await replies.update(interaction, content=None, embed=embed, view=view)
 
 
 # --- characteristic entry (docs/PULP.md 1.3, 1.5, 1.18) ------------------------------------------

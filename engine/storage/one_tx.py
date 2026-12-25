@@ -8,6 +8,8 @@ from itertools import count
 from typing import Iterator, List
 from uuid import uuid4
 
+from engine.storage import builds
+
 
 _names = count()
 _owners = ContextVar("transaction_owners", default=())
@@ -145,8 +147,13 @@ def one_tx(conn: sqlite3.Connection, dry: bool = False) -> Iterator[Shared]:
     try:
         raw.execute(f"SAVEPOINT {name}" if nested else "BEGIN" if dry else "BEGIN IMMEDIATE")
         try:
+            press = builds.current.get() if not nested and not dry else None
+            if press:
+                press.before(tx)
             yield tx
             owner.check()
+            if press and not tx._discard:
+                fresh = press.outcome(tx)
         except BaseException as error:
             if nested and owner.failure is None and raw.in_transaction:
                 try:
@@ -166,6 +173,8 @@ def one_tx(conn: sqlite3.Connection, dry: bool = False) -> Iterator[Shared]:
             raw.rollback()
         else:
             raw.commit()
+            if press:
+                press.committed(fresh)
     except BaseException as error:
         if nested and name is None:
             raise

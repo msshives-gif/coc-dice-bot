@@ -13,6 +13,11 @@ import re
 import sqlite3
 
 # table -> (fact group, columns in order). A None group is metadata: read and held unchanged, never a fact.
+BUILD_TABLES = {
+    "open_builds": ("build", "character_id run guild channel message screen presser"),
+    "build_presses": ("buildPress", "request run character_id presser"),
+}
+
 SCHEMA = {
     "active_characters": ("selection", "user_id scope character_id updated_at"),
     "campaign_cast": ("cast", "campaign_id character_id user_id status joined_at updated_at"),
@@ -129,6 +134,8 @@ def schema(db, declared):
     names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if not t.startswith("sqlite_")}
     if "posts" in names:
         declared = declared | {"posts": (None, POST_COLUMNS)}
+    if "open_builds" in names:
+        declared = declared | BUILD_TABLES
     if names != declared.keys():
         raise ValueError(f"unclassified or missing tables {sorted(names ^ declared.keys())}")
     result = {}

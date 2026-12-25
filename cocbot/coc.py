@@ -73,6 +73,8 @@ GAME = Game(
     pick_list="cocbot.ui.weapon_card:pick_list", pick_card="cocbot.ui.weapon_card:pick_card",
     commands=Commands(
         editor_return="apps.discord_bot.sheet.editor:return_step",
+        build_text="cocbot.sheet.editor:build_text",
+        open_draft="cocbot.sheet.editor:open_draft",
         editor_link="apps.discord_bot.sheet.editor:link",
         groups=("apps.discord_bot.sheet.characters_cog:CharacterCog",
                 "apps.discord_bot.campaigns.campaign_cog:CampaignCog",

@@ -7,6 +7,7 @@ from functools import partial
 
 import discord
 
+from engine.storage import builds
 from engine.config import GAME
 from engine.discord import announcer, confirm as confirmation, controls, delivery, replies
 from engine.storage.connection import get_conn
@@ -40,7 +41,7 @@ def _destination(it):
         announcer.guard_link(tx, it.channel_id)
 
 
-async def send_public(it, *args, from_private=False, **data):
+async def send_public(it, *args, from_private=False, channel_only=False, **data):
     """Avoid a reply to a message that only the presser can see."""
     flags = getattr(getattr(it, "message", None), "flags", None)
     if from_private or getattr(flags, "ephemeral", False):
@@ -50,6 +51,8 @@ async def send_public(it, *args, from_private=False, **data):
             except discord.HTTPException:
                 pass
         channel = getattr(it, "channel", None)
+        if channel_only and not hasattr(channel, "send"):
+            channel = it.client.get_channel(it.channel_id)
         if hasattr(channel, "send") and str(channel.id) == str(it.channel_id):
             _destination(it)
             try:
@@ -57,8 +60,11 @@ async def send_public(it, *args, from_private=False, **data):
                 delivery.shown(it)
                 return sent
             except (discord.HTTPException, PermissionError):
-                # The interaction may still publish where the bot cannot send.
-                pass
+                # A deferred private answer cannot stand in for a shared channel card.
+                if channel_only:
+                    raise
+        elif channel_only:
+            raise PermissionError("Channel unavailable")
     _destination(it)
     if it.response.is_done():
         return await it.followup.send(*args, wait=True, **data)
@@ -124,6 +130,8 @@ async def ask_confirmation(it, result, lang, answer, *, ask=None, confirm=None, 
         prompt = reason(result.why, lang) + "\n" + prompt
     view = confirmation.Decision(result.confirmation, lang, answer, ask=ask)
     prompts.remember(it.client.db_path, view.button, view.asked, clock=clock)   # the runner's clock
+    if builds.current.get():
+        return await replies.edit_private(it, prompt, view, embed=None)
     # The screen becomes the question: one more try if Discord refuses that first edit, then a new message (the
     # screen's own controls still refuse a stale press). A question has no card, so a card on the screen goes.
     first = bool(ask and ask.in_place and confirm is None and replies.on_private_screen(it))
@@ -169,7 +177,7 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
     async def send():
         path = it.client.db_path
         lang = replies.language(path, it)
-        viewer = _viewer(path, str(it.user.id), result.made.character or character)
+        viewer = _viewer(path, str(builds.owner(it.user.id, character)), result.made.character or character)
         if public and result.status == "done":
             if confirm:
                 await _dismiss(it, _saved(result, lang))
@@ -188,6 +196,12 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
             posted = True
         text = (_saved(result, lang) if "form_retry" in result.redraw and "unchanged" not in result.redraw
                 else _lines(it, result, viewer, "private", lang))
+        if press := builds.current.get():
+            if result.status == "replayed":
+                return await replies.private(it, text)
+            screen, view = redraw(it, result) if redraw and not press.closed else ("", None)
+            await replies.edit_private(it, "\n".join(filter(None, (text, screen))), view, embed=getattr(view, "card", None))
+            return status
         screen, view = redraw(it, result) if redraw else ("", None)
         body = "\n".join(filter(None, (text, screen)))
         # Decided from what this interaction has actually done: in place only while its original response is
@@ -245,6 +259,8 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         await replies.defer_private(it)
     # A separate sheet outbox owns its own destination. Pre-binding that request
     # would silently route ordinary outbox rows to private delivery.
+    if builds.current.get():
+        announce = False
     if (public or announce) and not GAME.facilities.outbox:
         _destination(it)
     path = it.client.db_path
@@ -257,7 +273,7 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
             return saved
         await confirmation.report_end(it, confirm)
         return None
-    request = Request(str(it.id), str(it.user.id), str(it.channel_id), action, expect)
+    request = Request(str(it.id), str(builds.owner(it.user.id, action.character)), str(it.channel_id), action, expect)
     run = partial(actions.run, path, request, write, confirm=confirm, preview=preview)
     result = receipts.submit_form(path, request.request, form_id, run) if form_id and not confirm else run()
     if result.status in ("done", "replayed"):
@@ -268,7 +284,7 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         else:
             await present(it, result, action.character, public=public, confirm=confirm, redraw=redraw,
                           announce=announce)
-            if after and result.status == "done":
+            if after and result.status == "done" and not builds.current.get():
                 await after(it, result)
         return result
     lang = replies.language(path, it)
@@ -281,6 +297,8 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         await ask_confirmation(it, result, lang, resume, ask=ask, confirm=confirm, reopened=reopened)
     else:  # "refused", the runner's only other status
         delivery.record(it).status = delivery.Status.REFUSED
+        if builds.current.get():
+            lang = replies.presser_language(path, it)
         closed = Outcome("refused", "unavailable") if isinstance(result.why, Msg) else result
         if confirm and confirmation.already_dismissed(it, confirm, closed):
             await confirmation.report_end(it, confirm, fallback=result)
@@ -290,6 +308,9 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         else:
             viewer = _viewer(path, request.actor, action.character)
             body = _lines(it, result, viewer, "refusal", lang) or reason(result.why, lang)
+        if builds.current.get():
+            await replies.private(it, body)
+            return result
         view, fields = None, {}
         if ask and ask.stale_key and result.why == "out_of_date":
             body = render(ask.stale_key, lang)

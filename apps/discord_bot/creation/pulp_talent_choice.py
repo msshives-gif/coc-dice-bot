@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from typing import Awaitable, Callable, List, Optional, Sequence
 
+from engine.storage import builds
+from cocbot.characters.service import InvestigatorService
 from engine.discord import announcer, replies
 import discord
 
@@ -69,6 +71,16 @@ class _Owned(announcer.View):
         self.db_path, self.lang, self.owner_id, self.investigator_id = (
             db_path, lang, owner_id, investigator_id)
         self.redraw = redraw
+        self.revision = None
+        if builds.current.get():
+            with get_conn(db_path) as tx:
+                self.revision = InvestigatorService(tx).get(owner_id, investigator_id).rev
+            back = discord.ui.Button(label=label("browse_back", lang, 80), row=2)
+            back.callback = self._back
+            self.add_item(back)
+
+    async def _back(self, it):
+        await self.redraw(it)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return await replies.admit(interaction, audience.ACTOR, audience.About(actor=self.owner_id), self.db_path)
@@ -113,7 +125,7 @@ class TalentChoiceView(_Owned):
 
     async def choose(self, interaction: discord.Interaction, value: str) -> None:
         await set_choice(interaction, self.db_path, self.lang, self.investigator_id, self.talent_key, value,
-                         self.redraw)
+                         self.redraw, revision=self.revision)
 
 
 class TalentChoiceModal(announcer.Modal):
@@ -133,14 +145,15 @@ class TalentChoiceModal(announcer.Modal):
 
 
 async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, investigator_id: int,
-                     talent_key: str, value: str, redraw: Redraw = None) -> None:
+                     talent_key: str, value: str, redraw: Redraw = None, *, revision=None) -> None:
     """Save the choice and reply privately. ``redraw``:
     the screen that asked for it (the creation Talents step) is drawn again, with the choice and the revision it now
     has, so it stays usable."""
     try:
         with get_conn(db_path) as conn:
-            inv, key, before, _ = PulpService(conn).set_talent_choice(interaction.user.id, investigator_id,
-                                                                      talent_key, value)
+            owner = builds.owner(interaction.user.id, investigator_id)
+            inv, key, before, _ = PulpService(conn).set_talent_choice(owner, investigator_id, talent_key, value,
+                                                                      expect_rev=revision)
     except CharacterError as e:
         await replies.reply_error(interaction, e, db_path)
         return
@@ -149,6 +162,8 @@ async def set_choice(interaction: discord.Interaction, db_path: str, lang: str, 
     else:
         now = next(k for k in inv.talents if k == key)
         text = render("hc_set", _dl(lang), name=inv.name, talent=talent_display(now))
+        if builds.current.get():
+            return await redraw(interaction, text)
         await replies.private(interaction, text)
     if redraw is not None:
         await redraw()
@@ -191,7 +206,8 @@ class ChooseTalentView(_Owned):
         if choice_kind(key) == "text":
             await interaction.response.send_modal(TalentChoiceModal(view))
             return
-        await replies.private(interaction, prompt_text(key, self.lang), view=view)
+        send = replies.screen if builds.current.get() else replies.private
+        await send(interaction, prompt_text(key, self.lang), view=view)
 
 
 def choose_view(db_path: str, lang: str, owner_id: int, investigator_id: int, talents: Sequence[str],

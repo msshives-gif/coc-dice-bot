@@ -79,6 +79,7 @@ WHAT: dict[str, str] = {
     "b3": "improvement ticks and development phase",
     "batch": "creation: errors when typing many skill points at once",
     "btn": "creation: generic buttons (search, next page, group)",
+    "build": "sharing a draft in one channel, access warnings, last presser and expiry",
     "camp": "`/campaign` replies: created, info, joined",
     "cb": "combat: damage posts, hits, armour, ammo lines",
     "cf": "creation: the occupation choices form",

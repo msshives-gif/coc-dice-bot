@@ -28,6 +28,8 @@ _CONTROLS = {discord.InteractionType.component, discord.InteractionType.modal_su
 
 def language(db: PathLike | Connection | None, interaction: discord.Interaction) -> str:
     """Use the presser's preference, falling back to Discord's locale on a sheet without a database."""
+    if card := getattr(getattr(interaction, "extras", {}).get("delivery"), "build", None):
+        return card.lang
     locale = getattr(interaction, "locale", None)
     if db is None:
         return language_from_locale(locale)
@@ -72,7 +74,7 @@ async def reply_error(interaction: discord.Interaction, err: Exception, db_path:
     lang = DEFAULT_LANG
     if isinstance(err, CharacterError):
         try:
-            lang = language(db_path, interaction)
+            lang = presser_language(db_path, interaction)
         except Exception:
             log.exception("Could not look up the presser's language")
             lang = language_from_locale(getattr(interaction, "locale", None))
@@ -106,6 +108,9 @@ def presser_language(db_path: PathLike | None, interaction: discord.Interaction)
     if db_path is None:
         db_path = getattr(getattr(interaction, "client", None), "db_path", None)
     try:
+        if delivery.record(interaction).build and db_path:
+            with get_conn(db_path) as conn:
+                return get_language(conn, interaction.user.id, getattr(interaction, "locale", None))
         return language(db_path, interaction)
     except Exception:
         log.exception("Could not look up the presser's language")
@@ -214,7 +219,7 @@ async def settle(interaction: discord.Interaction, where: object = None, db_path
 async def defer_private(it):
     """Keep a private screen in place, or reserve a new private reply for a command."""
     if not it.response.is_done():
-        if on_private_screen(it):
+        if on_private_screen(it) or delivery.record(it).build:
             await it.response.defer()
         else:
             rec = delivery.watch(it)
@@ -227,6 +232,8 @@ async def private(interaction: discord.Interaction, text: str, view: discord.ui.
     """Answer only the presser. None means delivery failed, so leave any receipt unclaimed. A screen drawn as a card
     carries it on its controls (``view.card``), and the card goes with it."""
     rec = delivery.record(interaction)
+    if rec.build and view:
+        view = None  # No private fork of a shared working screen on a refusal.
     if rec.reserved and not rec.shown:
         try:
             sent = await edit_private(interaction, text, view, fallback=True, track=track, **options)
@@ -289,10 +296,21 @@ def on_private_screen(interaction) -> bool:
     return delivery.replaces_pressed(interaction)
 
 
+async def update(interaction, **fields):
+    """Replace the current card, retaining omitted fields on a partial edit."""
+    if card := delivery.record(interaction).build:
+        return await card.draw(interaction, fields.pop("content", None), fields.pop("view", None), **fields)
+    return await interaction.response.edit_message(**fields)
+
+
 async def screen(interaction, text: str, view: discord.ui.View | None = None):
     """Show a screen: in place of the private screen that was pressed, or as a new private message. An in-place
     edit Discord refuses (the screen dismissed or too old) is sent as a new private message, not left to the note.
     A screen's card goes with it (``private``, ``edit_private``)."""
+    if card := delivery.record(interaction).build:
+        if view is None:
+            return await private(interaction, text)
+        return await card.draw(interaction, text, view, embed=getattr(view, "card", None))
     if on_private_screen(interaction):
         clear = view is None and bool(getattr(interaction.message, "embeds", None))
         return await edit_private(interaction, text, view, fallback=True, clear_embed=clear)
@@ -305,6 +323,8 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
     """Replace a private prompt, clearing its old controls. Send overflow privately. With `fallback`, a replacement
     Discord refused (the prompt deleted or too old) is sent as a new private message instead. A new card goes with
     the controls on the last part. Clear an old sheet card on the original edit."""
+    if card := delivery.record(interaction).build:
+        return await card.draw(interaction, text, view, **fields)
     edit = interaction.edit_original_response if interaction.response.is_done() else interaction.response.edit_message
     if clear_embed:
         fields.pop("embed", None)

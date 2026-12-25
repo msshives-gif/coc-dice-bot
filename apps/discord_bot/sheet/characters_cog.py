@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+from engine.discord import open_build as sharing
 from engine.discord import announcer, replies, sheet_open, sheets
 from engine.discord.channels import at_channel
 import discord
@@ -39,6 +40,7 @@ from apps.discord_bot.sheet.sheet_import_command import import_command
 from apps.discord_bot.play.rolls.improvement_views import run_development
 from apps.discord_bot.creation.creation_views import open_creation, render_step
 from apps.discord_bot.creation.points_views import command_preview
+from apps.discord_bot.creation.occupation_views import require_occupation
 
 INVESTIGATOR_DESC = "Your investigator (name or pick from the list)"
 
@@ -120,15 +122,19 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     # --- commands ------------------------------------------------------------
     @announcer.command(name="create", description="Create a new investigator (opens a form)")
     @app_commands.describe(ruleset="Rules it uses (default: its campaign's, else the server's); a campaign that takes no other wins",
-                           campaign="Campaign it is made for (default: this channel's, or your only one here)")
+                           campaign="Campaign it is made for (default: this channel's, or your only one here)",
+                           open_build="Everyone here can see personal details, edit and finish. Use a private server channel.")
     @app_commands.choices(ruleset=[app_commands.Choice(name="Pulp Cthulhu", value="pulp"),
                                    app_commands.Choice(name="Call of Cthulhu 7e", value="coc7e")])
     async def create(self, interaction: discord.Interaction,
-                     ruleset: Optional[app_commands.Choice[str]] = None, campaign: Optional[str] = None) -> None:
+                     ruleset: Optional[app_commands.Choice[str]] = None, campaign: Optional[str] = None,
+                     open_build: bool = False) -> None:
         """The campaign and the ruleset are decided before the form, which has to be the first answer
         (cocbot.campaigns.creation.plan_creation); a ruleset the campaign does not take is replaced by the campaign's,
         and the message after the form says so."""
         ctx = self.ctx(interaction)
+        if open_build and not interaction.guild_id:
+            return await sharing.notice(interaction, "build_server")
         chosen = ruleset.value if ruleset is not None else None
         try:
             with get_conn(self.db_path) as conn:
@@ -137,7 +143,7 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
             await replies.reply_error(interaction, e, ctx.db_path)
             return
         await interaction.response.send_modal(CreateModal(
-            ctx, ruleset=plan.ruleset,
+            ctx, ruleset=plan.ruleset, open_build=open_build,
             campaign_id=plan.campaign.id if plan.campaign is not None else None, campaign_choices=plan.choices,
             campaign_name=plan.campaign.name if plan.campaign is not None else None, ruleset_asked=plan.asked))
 
@@ -184,7 +190,11 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     async def edit(self, interaction: discord.Interaction, investigator: Optional[str] = None) -> None:
         try:
             inv = self._resolve(interaction, investigator)
-            embed, view = render_panel(self.ctx(interaction), inv.id)
+            def draw():
+                return "", *render_panel(self.ctx(interaction), inv.id)
+            if await sharing.resume(interaction, inv.id, draw, path=self.db_path):
+                return
+            _, embed, view = draw()
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.db_path)
             return
@@ -387,7 +397,14 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
         try:
             inv = self._resolve(interaction, investigator, creation=True)
             # the occupation's card with Take and Back, as the Occupation step shows it; nothing is set yet
-            embed, view = render_step(ctx, inv.id, "occupation", card=occupation)
+            def validate(tx):
+                require_occupation(tx, inv, ctx.channel_id, occupation)
+
+            def draw():
+                return "", *render_step(ctx, inv.id, "occupation", card=occupation)
+            if await sharing.resume(interaction, inv.id, draw, path=self.db_path, validate=validate):
+                return
+            _, embed, view = draw()
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return

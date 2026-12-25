@@ -19,6 +19,7 @@ from typing import NamedTuple
 
 import discord
 
+from engine.discord import open_build
 from engine.config import GAME
 from engine.discord import (
     action_groups, announcer, attacks, confirm, controls, decisions, history, picker, replies, roll_posts, rolls,
@@ -265,6 +266,8 @@ register(attacks.PREFIX, "attack_options", attacks.restore)
 register(action_groups.PREFIX, "action_groups", action_groups.restore)
 register(roll_posts.PREFIX, "roll_post", _roll_press)
 register(rolls.FORM, "roll_form", _roll_form, (discord.InteractionType.modal_submit,))
+if GAME.commands.open_draft:
+    register(open_build.PREFIX, "sheet_edit", open_build.expired)
 register("screen:jpick:", "picker", picker.restore)
 for _key, _screen in sheets.SCREENS.items():
     register(f"screen:j{_key}:", _screen, sheet_open.restore)

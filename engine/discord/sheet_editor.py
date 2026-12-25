@@ -6,7 +6,8 @@ from functools import partial
 import discord
 
 from engine import launch
-from engine.discord import announcer, confirm, controls, interactions, replies, screen_tags, sheet_page, sheets
+from engine.storage import builds
+from engine.discord import announcer, confirm, controls, interactions, open_build, replies, screen_tags, sheet_page, sheets
 from engine.discord.channels import at_channel
 from engine.discord.sheet_fields import add_field, capture, operation, submitted
 from engine.errors import CharacterError, StaleScreen
@@ -40,6 +41,8 @@ def panel(path, viewer, index=0):
 
 async def stale(it, lang, redraw, fallback=None):
     """Return to the current page, or the editor if that step no longer exists."""
+    if builds.current.get():
+        return await open_build.expired(it, build=builds.current.get().build)
     for attempt in (redraw, fallback):
         if attempt:
             try:
@@ -135,7 +138,7 @@ class EditorForm(announcer.Modal):
     async def on_submit(self, interaction):
         edits = tuple(operation(f, f.style, submitted(interaction, self.inputs[f.key])) for f in self.form.fields)
         await save(interaction, self.path, self.viewer, self.form, edits, self.redraw,
-                   form_id=controls.bare(self.custom_id))
+                   form_id=getattr(self, "build_ids", {}).get(controls.bare(self.custom_id), controls.bare(self.custom_id)))
 
 
 def _value(field):
@@ -143,6 +146,8 @@ def _value(field):
 
 
 async def _refused(it, path, viewer, form, redraw, error, edits):
+    if builds.current.get():
+        return await replies.reply_error(it, error, path)
     lang = viewer.lang
     old = {f.key: _value(f) for f in form.fields}
     stale_form = isinstance(error, StaleScreen)
@@ -267,7 +272,7 @@ async def write(it, *, character, key, revision, token, index=0, listing=None,
                     await _link(interaction, tag[5:], viewer, revision, path=interaction.client.db_path)
 
     ask = confirm.Ask("editor", terms, danger=True, what=key, stale_key="screen_stale",
-                      in_place=asked.in_place if asked else replies.on_private_screen(it))
+                      in_place=asked.in_place if asked else (replies.on_private_screen(it) or bool(builds.current.get())))
     return await interactions.perform(it, change.action(), writer, expect=expect, preview=preview,
                                       confirm=button, ask=ask, redraw=redraw, after=after, reopened=reopen)
 

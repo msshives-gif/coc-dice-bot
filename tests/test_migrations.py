@@ -59,6 +59,20 @@ def _archive(path):
 
 
 class MigrationTests(unittest.TestCase):
+    def test_draft_guard_before_late_game_migration(self):
+        with closing(connect(":memory:")) as db, tempfile.TemporaryDirectory() as tmp:
+            migrations = [m for m in runner.discover() if m.version <= 107 and m.version != 106]
+            with patch.object(runner, "discover", return_value=migrations):
+                migrate(db, through=105)
+                self.assertIn("107_draft_builds.sql", migrate(db, through=107))
+            late = Path(tmp) / "106_late.sql"
+            late.write_text("CREATE TABLE late_106(id INTEGER);", encoding="utf8")
+            migrations.append(runner.Migration(106, late.name, late))
+            with patch.object(runner, "discover", return_value=sorted(migrations, key=lambda m: m.step)):
+                self.assertEqual(migrate(db), [late.name])
+                self.assertIn("late_106", _tables(db))
+                self.assertEqual(migrate(db), [])
+
     def test_post_upgrade_is_atomic_and_preserves_addresses(self):
         with closing(connect(":memory:")) as db:
             migrate(db, through=16)

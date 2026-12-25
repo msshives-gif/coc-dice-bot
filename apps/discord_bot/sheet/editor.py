@@ -20,6 +20,9 @@ from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
 from cocbot.sheet import editor
 from cocbot.sheet.sections import TOKEN, edit_notice
+from engine.storage import builds
+from engine.discord import announcer, delivery, open_build
+from apps.discord_bot.posts.panels import OwnedView
 from engine.discord import replies, sheet_editor
 from engine.discord.channels import at_channel
 from engine.discord.sheet_fields import add_field
@@ -91,7 +94,8 @@ class CreateModal(OwnedModal):
     """Campaign and ruleset choices for a new investigator, with the same fields as Bio."""
 
     def __init__(self, ctx: Ctx, ruleset: Optional[str] = None, campaign_id: Optional[int] = None, campaign_choices: int = 0,
-                 campaign_name: Optional[str] = None, ruleset_asked: Optional[str] = None):
+                 campaign_name: Optional[str] = None, ruleset_asked: Optional[str] = None, open_build=False):
+        self.sharing = open_build
         spec = fields(None, None, "bio", ctx.lang)
         super().__init__(ctx, spec.title)
         self.ruleset = ruleset      # new investigators only; None = default_ruleset()
@@ -108,11 +112,26 @@ class CreateModal(OwnedModal):
 
     async def on_submit(self, interaction):
         try:
-            with service(self.ctx) as svc:
+            if self.sharing:
+                if not await self.interaction_check(interaction):
+                    return
+                if not interaction.guild_id or (interaction.guild_id, interaction.channel_id) != (
+                        self.ctx.guild_id, self.ctx.channel_id):
+                    return await open_build.notice(interaction, "build_server")
+                await replies.defer_private(interaction)
+            with service(self.ctx, atomic=self.sharing) as svc:
+                if self.sharing:
+                    announcer.guard_link(svc.conn, interaction.channel_id)
                 inv = self.create(svc)
+                if self.sharing:
+                    build = open_build.reserve(svc.conn, interaction, inv.id)
+        except builds.Expired:
+            return await open_build.expired(interaction)
         except CharacterError as exc:
             return await replies.reply_error(interaction, exc, self.ctx.db_path)
         embed, view = self.created_screen(inv)
+        if self.sharing:
+            return await open_build.publish(interaction, build, view, text=self.created_message(inv), embed=embed)
         await interaction.response.send_message(content=self.created_message(inv), embed=embed, view=view, ephemeral=True)
 
     def create(self, svc: InvestigatorService) -> Investigator:
@@ -231,6 +250,8 @@ def page(tx, who, index):
             if key == "belief":
                 text = label(code, lang, limits.BUTTON_LABEL)
             add(key, code, row, route, icon, style, text=text, tab=int(key == "story"), disabled=not enabled[key])
+    if inv.status == "draft":
+        add("build_open", "build_open", 3, disabled=not who.guild)
     return C.Editor(shown, inv.rev, TOKEN, tuple(buttons))
 
 
@@ -272,6 +293,8 @@ async def link(it, key, who, revision, *, path, edits=(), back=None):
     """Leave the editor for another family, retaining the opening revision for a write."""
     ctx = Ctx(path, int(who.user), who.guild, who.lang, who.channel)
     iid = who.character
+    if key == "build_open":
+        return await sharing(it, ctx, iid, revision)
     if key == "age":
         from apps.discord_bot.creation.age_views import asks_first
         with service(ctx) as svc:
@@ -282,10 +305,12 @@ async def link(it, key, who, revision, *, path, edits=(), back=None):
         return await offer_join(it, ctx, iid)
     if key == "select":
         result = journal.select(ctx.db_path, iid, ctx.guild_id, expect_rev=revision)
+        if result and result.status == "done" and (press := builds.current.get()):
+            press.saved = True
         with service(ctx) as svc:
             notice = selection_notice(svc, ctx)
         if result.status == "replayed":
-            return await it.response.edit_message(content=notice)
+            return await replies.update(it, content=notice)
         return await refresh_panel(it, ctx, iid, notice)
     if key in ("point_buy", "quick_fire"):
         from apps.discord_bot.creation.characteristic_methods import MethodModal
@@ -309,3 +334,66 @@ async def link(it, key, who, revision, *, path, edits=(), back=None):
     if key == "creation":
         return await open_creation(it, ctx, iid)
     return await open_creation(it, ctx, iid, "review" if key == "finish" else key)
+
+
+async def sharing(it, ctx, iid, revision, *, review=False):
+    """Only the owner can change the audience. Warn before publishing an existing draft."""
+    if str(it.user.id) != str(ctx.owner_id):
+        return await replies.refuse(it, "not_yours", audience="owner")
+    if not ctx.guild_id or ctx.guild_id != it.guild_id or ctx.channel_id != it.channel_id:
+        return await open_build.notice(it, "build_server")
+    if press := builds.current.get():
+        if press.build.character != iid:
+            raise builds.Expired
+        await it.response.defer()
+        with service(ctx, atomic=True) as svc:
+            svc.conn.execute("DELETE FROM open_builds WHERE run=?", (press.build.run,))
+        token = builds.current.set(None)
+        delivery.record(it).build = None
+        try:
+            embed, view = render_panel(ctx, iid)
+            text = render("build_stopped", ctx.lang, id=iid)
+            await replies.private(it, text, view, embed=embed)
+            await it.message.edit(content=text, embed=None, view=None, allowed_mentions=discord.AllowedMentions.none())
+        finally:
+            builds.current.reset(token)
+        return
+
+    with get_conn(ctx.db_path) as tx:
+        active = builds.read(tx, iid)
+    if active:
+        return await open_build.elsewhere(it, active)
+
+    def draw():
+        return render_step(ctx, iid, "review") if review else render_panel(ctx, iid)
+
+    async def enable(interaction):
+        if (interaction.user.id, interaction.guild_id, interaction.channel_id) != (
+                ctx.owner_id, ctx.guild_id, ctx.channel_id):
+            return await replies.refuse(interaction, "not_yours", audience="owner")
+        await replies.defer_private(interaction)
+        if prompt.is_finished():
+            return await open_build.expired(interaction)
+        try:
+            with service(ctx, atomic=True) as svc:
+                build = open_build.reserve(svc.conn, interaction, iid, revision=revision)
+        except (builds.Expired, CharacterError):
+            with get_conn(ctx.db_path) as tx:
+                active = builds.read(tx, iid)
+            if active:
+                return await open_build.elsewhere(interaction, active)
+            return await open_build.expired(interaction)
+        prompt.stop()
+        card, controls = draw()
+        await open_build.publish(interaction, build, controls, embed=card)
+
+    async def cancel(interaction):
+        card, controls = draw()
+        await replies.edit_private(interaction, "", controls, embed=card, fallback=True)
+
+    prompt = OwnedView(ctx)
+    for key, callback in (("build_open", enable), ("action_cancel", cancel)):
+        button = discord.ui.Button(label=label(key, ctx.lang, 80), style=discord.ButtonStyle.secondary)
+        button.callback = callback
+        prompt.add_item(button)
+    await replies.edit_private(it, render("build_warning", ctx.lang), prompt, clear_embed=True, fallback=True)

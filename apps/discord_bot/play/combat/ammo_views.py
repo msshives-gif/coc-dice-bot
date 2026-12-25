@@ -10,6 +10,7 @@ import dataclasses
 from functools import partial
 from typing import NamedTuple, Optional
 
+from engine.storage import builds
 from engine.discord import announcer, attacks, delivery, replies, sheets
 import discord
 
@@ -134,7 +135,7 @@ class ReloadView(announcer.View):
                 self.refresh(tx, it)
                 if (count or 0) not in self.prompt.data["choices"]:
                     raise InvalidState(refusals.message("changed"))
-            actor = acting_for(tx, it.user.id, self.investigator_id)
+            actor = acting_for(tx, builds.owner(it.user.id, self.investigator_id), self.investigator_id)
             svc = sheet_edit.SheetRestService(tx)
             if self.sheet:
                 svc.investigators.check_current(actor, self.investigator_id, rev)
@@ -285,7 +286,7 @@ class ReloadView(announcer.View):
                 await replies.screen(interaction, text, view)
                 return
         if getattr(interaction, "message", None) is not None or self.sheet:
-            await interaction.response.edit_message(content=text, view=view)
+            await replies.update(interaction, content=text, view=view)
         else:
             await replies.private(interaction, text, view)
 

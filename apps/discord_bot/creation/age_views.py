@@ -10,6 +10,7 @@ checks (and the second Luck for 15-19) and shows each roll.
 from __future__ import annotations
 
 from engine.discord.screen_tags import tag_form
+from engine.storage import builds
 
 from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
@@ -237,6 +238,9 @@ class AgeSplitModal(announcer.Modal):
         raw = {k: ti.value for k, ti in self.inputs.items()}
         split, errors = age_rules.parse_split(self.band, self.chars, raw)
         if errors:
+            if builds.current.get():
+                lang = replies.presser_language(None, interaction)
+                return await replies.private(interaction, render("ag_err_split", lang, errors=errors))
             content = render("ag_err_split", self.parent.ctx.lang, errors=errors)
             await self.parent.show(interaction, "age", content=content, ag_sent=tuple(raw.items()))
             return
@@ -335,7 +339,7 @@ class AgeChangeView(Question, OwnedView):
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
-        await interaction.response.edit_message(content=render("ag_kept", self.ctx.lang), embed=embed, view=view)
+        await replies.update(interaction, content=render("ag_kept", self.ctx.lang), embed=embed, view=view)
 
 
 __all__ = ["AgeChangeView", "AgeModal", "AgeSplitModal", "AgeStepView", "age_step", "asks_first"]

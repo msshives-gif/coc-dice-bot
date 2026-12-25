@@ -6,6 +6,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Iterator, Optional, Union
 
+from engine.storage import builds
 from engine.config import GAME, database_path, settings
 from engine.game import resolve
 from engine.text.i18n import utc_epoch
@@ -41,7 +42,11 @@ def connect(db_path: Optional[PathLike] = None) -> sqlite3.Connection:
     path = database_path(str(db_path) if db_path is not None else str(settings.DB_PATH))
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, timeout=10)
+    # Modal openers need their first response immediately. After an acknowledgement a
+    # short wait tolerates transient file locks without blocking the bot for ten seconds.
+    press = builds.current.get()
+    timeout = (0.5 if press.acknowledged else 0) if press else 10
+    conn = sqlite3.connect(path, timeout=timeout)
     conn.row_factory = sqlite3.Row
     try:
         install_functions(conn, path)

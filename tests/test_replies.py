@@ -15,6 +15,11 @@ if HAVE_DISCORD:
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class Replies(unittest.IsolatedAsyncioTestCase):
+    async def test_replayed_notice_preserves_private_editor_buttons(self):
+        it = fake_interaction(1)
+        await replies.update(it, content="Selected")
+        self.assertEqual(it.response.calls, [("edit_message", (), {"content": "Selected"})])
+
     async def test_joined_pages_keep_the_original_checks_and_hidden_expiry(self):
         import discord
         from engine.discord.post_views import join_views
