@@ -82,12 +82,19 @@ class Module:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 self.functions[node.name] = node
         # Every class, also one written inside a function or another class (by name, the last one wins).
-        self.all_classes = [n for n in ast.walk(self.tree) if isinstance(n, ast.ClassDef)]
-        for node in self.all_classes:
-            self.classes.setdefault(node.name, node)
+        self.all_classes = []
+        # Callback discovery, alias resolution and the plain-view check inspect
+        # the same functions. Keep their nodes in ast.walk order, including
+        # nested functions, for just this scan.
+        self.bodies = {}
         package = self.name.rsplit(".", 1)[0]
         for node in ast.walk(self.tree):
-            if isinstance(node, ast.ImportFrom):
+            if isinstance(node, ast.ClassDef):
+                self.all_classes.append(node)
+                self.classes.setdefault(node.name, node)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self.bodies[node] = tuple(ast.walk(node))
+            elif isinstance(node, ast.ImportFrom):
                 base = node.module or ""
                 if node.level:
                     parts = package.split(".")
@@ -206,7 +213,7 @@ class Scan:
                 return self.method(*found, expr.attr)
         if isinstance(expr, ast.Name):
             if scope is not None:
-                for node in ast.walk(scope):
+                for node in module.bodies[scope]:
                     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == expr.id \
                             and node is not scope:
                         return module, node, cls
@@ -268,15 +275,16 @@ class Paths:
         self.ends = []
         self.guards = {}   # a name bound to a guard's result -> the states before the guard
         # send = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
-        self.aliases = {t.id for n in ast.walk(func) if isinstance(n, ast.Assign)
+        body = module.bodies[func]
+        self.aliases = {t.id for n in body if isinstance(n, ast.Assign)
                         for t in n.targets if isinstance(t, ast.Name)
                         and any(self.response(v) in RESPONSES for v in ast.walk(n.value))}
         # async def publish(part, **kw): ... interaction.response.send_message(...): a local sender
-        self.aliases |= {n.name for n in ast.walk(func) if isinstance(n, ast.AsyncFunctionDef) and n is not func
+        self.aliases |= {n.name for n in body if isinstance(n, ast.AsyncFunctionDef) and n is not func
                          and any(self.response(v) in RESPONSES for v in ast.walk(n))}
         self.owner = f"{cls.name}.{func.name}" if cls is not None and func in cls.body else func.name
         # posts = Posts(interaction, ...), send = partial(send_public, interaction): objects that carry the press.
-        self.carriers = {t.id for n in ast.walk(func) if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call)
+        self.carriers = {t.id for n in body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call)
                          and any(isinstance(a, ast.Name) and a.id == self.it
                                  for a in [*n.value.args, *(k.value for k in n.value.keywords)])
                          for t in n.targets if isinstance(t, ast.Name)} - self.aliases
@@ -571,16 +579,15 @@ def enclosing_class(module, func):
 def walk_callbacks(scan):
     slots = {}  # function name -> (parameter index, parameter name) forwarded to .callback
     for module in scan.modules.values():
-        for node in ast.walk(module.tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                params = [a.arg for a in node.args.posonlyargs + node.args.args]
-                offset = 1 if params and params[0] == "self" else 0
-                params += [a.arg for a in node.args.kwonlyargs]
-                for sub in ast.walk(node):
-                    if isinstance(sub, ast.Assign) and any(isinstance(t, ast.Attribute) and t.attr == "callback"
-                                                          for t in sub.targets):
-                        if isinstance(sub.value, ast.Name) and sub.value.id in params:
-                            slots[node.name] = (params.index(sub.value.id) - offset, sub.value.id)
+        for node, body in module.bodies.items():
+            params = [a.arg for a in node.args.posonlyargs + node.args.args]
+            offset = 1 if params and params[0] == "self" else 0
+            params += [a.arg for a in node.args.kwonlyargs]
+            for sub in body:
+                if isinstance(sub, ast.Assign) and any(isinstance(t, ast.Attribute) and t.attr == "callback"
+                                                      for t in sub.targets):
+                    if isinstance(sub.value, ast.Name) and sub.value.id in params:
+                        slots[node.name] = (params.index(sub.value.id) - offset, sub.value.id)
     for module in scan.modules.values():
         for cls in module.all_classes:
             item = any(resolves_to(module, b, ITEMS) for b in cls.bases)
@@ -591,15 +598,13 @@ def walk_callbacks(scan):
                     scan.callback(module, top, cls, 0, "decorated")
                 if top.name in ("on_submit", "on_error", "interaction_check") or (item and top.name == "callback"):
                     scan.callback(module, top, cls, 0, top.name)
-        for top in ast.walk(module.tree):
-            if not isinstance(top, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
+        for top, body in module.bodies.items():
             cls = enclosing_class(module, top)
             if any(isinstance(d, ast.Call) and short(d.func).endswith(".command")
                    and any(k.arg == "defer_private" and isinstance(k.value, ast.Constant) and k.value.value is True
                            for k in d.keywords) for d in top.decorator_list):
                 scan.callback(module, top, cls, 0, "reserved")
-            for sub in ast.walk(top):
+            for sub in body:
                 if isinstance(sub, ast.Assign) and any(isinstance(t, ast.Attribute) and t.attr == "callback"
                                                       for t in sub.targets):
                     assign(scan, module, cls, top, sub.value)
@@ -693,8 +698,8 @@ def check(root):
     for module in scan.modules.values():
         if module.name == "engine.discord.announcer":
             continue
-        for func in [n for n in ast.walk(module.tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
-            for call in [n for n in ast.walk(func) if isinstance(n, ast.Call)]:
+        for func, body in module.bodies.items():
+            for call in (n for n in body if isinstance(n, ast.Call)):
                 target = module.qualified(call.func)
                 if target.endswith(".from_message"):
                     target = target[:-len(".from_message")]

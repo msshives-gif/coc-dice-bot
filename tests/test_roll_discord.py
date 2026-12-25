@@ -128,7 +128,7 @@ class RollDiscordTests(unittest.TestCase):
             self.assertEqual(_roll_number(SimpleNamespace(embeds=[SimpleNamespace(footer=SimpleNamespace(text=footer))])),
                              "1", footer)
 
-    def test_regular_checks_look_as_before(self):
+        # Without a required difficulty the same card omits the requirement.
         kw = self.check(ALICE, "STR", 10)
         self.assertNotIn("Required", kw["embed"].description)
         self.assertNotIn("view", kw)                    # Extreme success: nothing left to buy

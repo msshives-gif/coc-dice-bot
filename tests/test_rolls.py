@@ -28,7 +28,8 @@ from cocbot.rolls.rules import (
     threshold,
 )
 from cocbot.rolls.service import RollService
-from tests.helpers import SeqRandom, fresh_db
+from tests.helpers import SeqRandom, fresh_db, prepared_image
+from engine.storage.connection import connect
 
 KEEPER, ALICE, BOB = "100", "1001", "1002"
 GUILD, TABLE, LOUNGE, OTHER_TABLE = 42, 5001, 5999, 5002
@@ -52,13 +53,20 @@ def ready(inv_svc, user, name):
     return inv
 
 
+def selected_investigator(conn):
+    return ready(InvestigatorService(conn), ALICE, "Ada").id
+
+
 class Base(unittest.TestCase):
     def setUp(self):
-        self.conn = fresh_db()
+        image, ada_id = prepared_image(selected_investigator)
+        self.conn = connect(":memory:")
+        self.conn.deserialize(image)
+        self.conn.execute("PRAGMA foreign_keys=ON")
         self.inv = InvestigatorService(self.conn)
         self.camps = CampaignService(self.conn)
         self.rolls = RollService(self.conn)
-        self.ada = ready(self.inv, ALICE, "Ada")
+        self.ada = self.inv.get(ALICE, ada_id)
 
     def tearDown(self):
         dice.set_rng(__import__("random").Random())
@@ -437,11 +445,8 @@ class EligibilityTests(Base):
         self.assertEqual([(o.difficulty, o.cost, o.effective, o.level) for o in status.options],
                          [("regular", 2, 60, SuccessLevel.SUCCESS), ("hard", 32, 30, SuccessLevel.HARD),
                           ("extreme", 50, 12, SuccessLevel.EXTREME)])
-
-    def test_required_difficulty_limits_the_options(self):
-        roll = self.check(ALICE, "STR", 45, difficulty="hard")             # regular success, hard required
-        self.assertEqual([o.difficulty for o in self.rolls.luck_status(ALICE, roll.id).options], ["hard", "extreme"])
-        self.assertFalse(roll.met)
+        self.inv.set_resources(ALICE, self.ada.id, luck=1)
+        self.assertEqual(self.reason(self.check(ALICE, "STR", 62)), "luck_not_enough")
 
     def test_ineligible_checks(self):
         cases = [("luck", 70, "luck_not_on_luck"), ("SAN", 70, "luck_not_on_san"),
@@ -464,6 +469,9 @@ class EligibilityTests(Base):
         # Required Extreme, rolled Regular: only Extreme counts
         status = self.rolls.luck_status(ALICE, self.check(ALICE, "STR", 45, difficulty="extreme").id)
         self.assertEqual([o.difficulty for o in status.options], ["extreme"])
+        roll = self.check(ALICE, "STR", 45, difficulty="hard")             # regular success, hard required
+        self.assertEqual([o.difficulty for o in self.rolls.luck_status(ALICE, roll.id).options], ["hard", "extreme"])
+        self.assertFalse(roll.met)
 
     def test_upgrade_spend_keeps_natural_success_and_loses_improvement(self):
         self.inv.set_skill(ALICE, self.ada.id, "Spot Hidden", 60)
@@ -504,10 +512,6 @@ class EligibilityTests(Base):
         # Target below 50: 96-99 are fumbles too (RAW) and cannot be bought off
         self.inv.set_characteristics(ALICE, self.ada.id, {"STR": 40})
         self.assertEqual(self.reason(self.check(ALICE, "STR", 97)), "luck_not_on_fumble")
-
-    def test_not_enough_luck(self):
-        self.inv.set_resources(ALICE, self.ada.id, luck=1)
-        self.assertEqual(self.reason(self.check(ALICE, "STR", 62)), "luck_not_enough")
 
     def test_unreachable_extreme(self):
         self.inv.set_characteristics(ALICE, self.ada.id, {"STR": 15})

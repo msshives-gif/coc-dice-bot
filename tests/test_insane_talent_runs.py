@@ -11,23 +11,28 @@ from tests import test_pulp_discord_play as play
 from tests.fakes import set_input
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, ERIN, TABLE
+from cocbot.characters.service import InvestigatorService
+from cocbot.characters.sheet_edit import SheetRestService
+from cocbot.pulp.service import PulpService
+
+
+def armed_with_talents(c):
+    ids = rs._campaigns(c)
+    ada, _, _, erin, _ = ids
+    InvestigatorService(c).set_skill(ALICE, ada, "Handgun", 60)
+    SheetRestService(c).add_weapon(ALICE, ada, name=".38 revolver", skill="Handgun", damage="1D10")
+    for key in ("insane_accuracy", "insanely_hard_to_hit"):
+        PulpService(c).add_talent(ALICE, ada, key, "insane", "insanity")
+    InvestigatorService(c).set_skill(ALICE, ada, "Dodge", 50)
+    InvestigatorService(c).set_skill(ERIN, erin, "Brawl", 60)
+    return ids
 
 
 class InsaneTalentRunsTests(rs.KeeperAdjustBase):
     check, damage = cb.CombatTests.check, cb.CombatTests.damage         # weapon combat helpers only
 
     def setUp(self):
-        super().setUp()
-        from cocbot.characters.service import InvestigatorService
-        from cocbot.characters.sheet_edit import SheetRestService
-        from cocbot.pulp.service import PulpService
-        with self.conn() as c:
-            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Handgun", 60)
-            SheetRestService(c).add_weapon(ALICE, self.ada_id, name=".38 revolver", skill="Handgun", damage="1D10")
-            for key in ("insane_accuracy", "insanely_hard_to_hit"):
-                PulpService(c).add_talent(ALICE, self.ada_id, key, "insane", "insanity")
-            InvestigatorService(c).set_skill(ALICE, self.ada_id, "Dodge", 50)
-            InvestigatorService(c).set_skill(ERIN, self.erin_id, "Brawl", 60)
+        super().setUp(seed=armed_with_talents)
 
     def dice(self):
         return [r[0] for r in self.reader.execute("SELECT bonus_penalty FROM rolls ORDER BY roll_id")]
@@ -347,7 +352,6 @@ class InsaneTalentRunsTests(rs.KeeperAdjustBase):
         self.assertIn("only for an ordinary Dodge", recovered.response.calls[0][2]["content"])
 
     def test_accuracy_ends_on_empty_even_after_add_or_with_a_single_round(self):
-        from cocbot.characters.sheet_edit import SheetRestService
         from cocbot.pulp import runs
         # Two offers for the same six-round gun. The second Add proves that shot six emptied it.
         first = self.check("Handgun", *([2] * 12), weapon="list:revolver_45", shots=3, declare="insane_accuracy")
@@ -374,7 +378,6 @@ class InsaneTalentRunsTests(rs.KeeperAdjustBase):
     def test_luck_on_a_set_ends_the_run_at_the_shot_that_still_misses(self):
         # (Pulp Cthulhu p. 77): 61 then 96 against Handgun 60; 1 Luck buys shot 1 to a hit, so shot 2,
         # rolled after the run had ended, is the miss that ends it now: the next shot gets no die
-        from cocbot.characters.sheet_edit import SheetRestService
         with self.conn() as c:
             SheetRestService(c).add_weapon(ALICE, self.ada_id, name="Gun", skill="Handgun", damage="1D10", attacks="1 (3)")
         self.check("Handgun", 1, 2, 2, weapon="Gun", declare="insane_accuracy")

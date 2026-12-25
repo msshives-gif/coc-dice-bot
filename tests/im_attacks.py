@@ -8,7 +8,9 @@ answer's two. An Apply rolls nothing: what it writes is what the post showed.
 """
 import __main__ as kit
 import json
+from contextlib import nullcontext
 
+from helpers import shared_file_schema
 from roll_screen_game import A, B, C, body, click, key, names, reply, restart, submit
 
 # Spark 40 (the Kiting and Whistling tests), Tide 52 (StrB 5), Bloom 43 (TB 4), Flint 61: Maximum Wounds 19.
@@ -28,10 +30,10 @@ def one(sql):
 
 
 def sheet(name, owner, **scores):
-    execute("INSERT INTO characters(owner,name,variant) VALUES (?,?,'im')", [(str(owner), name)])
-    n = one("SELECT max(character_id) FROM characters")
-    execute(f"INSERT INTO im_sheets(character_id,fate_total,fate_now,finished) VALUES ({n},3,3,1)")
-    execute(f"INSERT INTO im_characteristics VALUES ({n},?,?)", list((SCORES | scores).items()))
+    with kit.get_conn(kit.DB) as tx, tx:
+        n = tx.execute("INSERT INTO characters(owner,name,variant) VALUES (?,?,'im')", (str(owner), name)).lastrowid
+        tx.execute("INSERT INTO im_sheets(character_id,fate_total,fate_now,finished) VALUES (?,3,3,1)", (n,))
+        tx.executemany(f"INSERT INTO im_characteristics VALUES ({n},?,?)", (SCORES | scores).items())
     return n
 
 
@@ -758,11 +760,12 @@ async def card_edit(bot):
     assert "10 → 6" in changed["body"] and "Cleared" in changed["body"], changed
     assert "10 → 6" not in changed["posted"] and "Cleared" not in changed["posted"], changed
     assert wounds(mob) == 6 and one(f"SELECT allowance FROM im_combatants WHERE character_id={mob}") is None
-    for i in range(50):
-        execute("INSERT INTO characters(owner,name,variant) VALUES (?,?, 'combatant')", [("922", f"{i}"+ "Q"*34)])
-        n = one("SELECT max(character_id) FROM characters")
-        execute(f"INSERT INTO im_sheets(character_id,finished,fate_total,fate_now) VALUES ({n},1,0,0)")
-        execute(f"INSERT INTO im_combatants(character_id,role,maximum,channel) VALUES ({n},'Pawn',10,'1')")
+    with kit.get_conn(kit.DB) as tx, tx:
+        for i in range(50):
+            n = tx.execute("INSERT INTO characters(owner,name,variant) VALUES ('922',?,'combatant')",
+                           (f"{i}" + "Q"*34,)).lastrowid
+            tx.execute("INSERT INTO im_sheets(character_id,finished,fate_total,fate_now) VALUES (?,1,0,0)", (n,))
+            tx.execute("INSERT INTO im_combatants(character_id,role,maximum,channel) VALUES (?,'Pawn',10,'1')", (n,))
     listed = reply(await kit.command(bot, "combatant list", 922))["body"]
     assert f"{50-listed.count('· Wounds')} more cards omitted" in listed and len(listed) <= 2000
 
@@ -961,6 +964,7 @@ CHECKS = (card_audience, card_range, card_pieces, two_makers, later_defeat, inco
 
 async def check(bot):
     for run in CHECKS:
-        bot = await run(bot) or bot
+        with nullcontext() if run in (burn_location, melee_struck_back) else shared_file_schema(kit.DB):
+            bot = await run(bot) or bot
     print("Attacks", *(run.__name__ for run in CHECKS))
     return bot

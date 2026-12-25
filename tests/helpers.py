@@ -5,11 +5,43 @@ import os
 import sqlite3
 from contextlib import closing, contextmanager
 from functools import lru_cache
+from pathlib import Path
 from typing import Iterable, List, Optional
 
 
 
 _TEMPLATES: dict = {}
+_real_mkdir = Path.mkdir
+
+
+def mkdir_unless_there(self, mode=0o777, parents=False, exist_ok=False):
+    """Skip failed mkdir calls for existing folders, including in offline child processes."""
+    if exist_ok and mode == 0o777 and os.path.isdir(self):
+        return
+    _real_mkdir(self, mode, parents, exist_ok)
+
+
+@contextmanager
+def shared_file_schema(path):
+    """Share SQLite's parsed schema for serial presses between restarts.
+
+    Each press still opens a separate connection to the file. Shared caches have
+    different locks, so keep them out of concurrency checks and close the last
+    connection before a restart.
+    """
+    from unittest.mock import patch
+
+    name = str(Path(path).resolve())
+    uri = Path(name).as_uri() + "?mode=rw&cache=shared"
+    connect = sqlite3.connect
+
+    def open_db(database, *args, **kwargs):
+        if database == name:
+            return connect(uri, *args, uri=True, **kwargs)
+        return connect(database, *args, **kwargs)
+
+    with closing(connect(uri, uri=True)), patch.object(sqlite3, "connect", open_db):
+        yield
 
 
 @contextmanager
@@ -30,7 +62,7 @@ def fixed_database_path(path):
             return checked()
         return original(candidate)
 
-    with patch.object(connection, "database_path", resolve):
+    with patch.object(connection, "database_path", resolve), patch.object(Path, "mkdir", mkdir_unless_there):
         yield
 
 
@@ -157,8 +189,15 @@ def _prepared(template, seed):
         return conn.serialize(), ids
 
 
+def prepared_image(seed=None):
+    """A seeded starting point for fixtures that open their own connections."""
+    if seed is None:
+        return _template(), None
+    return _prepared(_template(), seed)
+
+
 @contextmanager
-def prepared_db(seed=lambda conn: None, *, in_memory=False):
+def prepared_db(seed=None, *, in_memory=False):
     """Give each play test a private copy, shared by its command connections.
 
     Without a seed it is the bootstrapped database. Use a normal file by default, including for
@@ -172,7 +211,7 @@ def prepared_db(seed=lambda conn: None, *, in_memory=False):
     from unittest.mock import patch
     from uuid import uuid4
 
-    image, ids = _prepared(_template(), seed)
+    image, ids = prepared_image(seed)
     if not in_memory:
         with TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "bot.sqlite3")

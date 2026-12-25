@@ -18,10 +18,14 @@ from tests.helpers import fresh_db
 
 
 FIXTURE = Path(__file__).with_name("im_fixture.json")
+# A busy machine can take over 30s for one full play script. Bound hangs
+# separately from the suite's unchanged 150s performance budget.
+PLAY_TIMEOUT = 60
 
 
 def test_content():
     data = read_file(FIXTURE)
+    original = FIXTURE.read_text(encoding="utf8")
     assert data.default == "Cloudy"
     assert data.band_name(Level(0, True)) == "Dew"
     assert data.band_name(Level(0, False)) == "Soot"
@@ -106,7 +110,7 @@ def test_content():
             ("xp_rewards.0.max", 4, "below min"),
             ("talent_cost", True, "integer"),
         ):
-            raw = json.loads(FIXTURE.read_text(encoding="utf8"))
+            raw = json.loads(original)
             *parts, last = key.split(".")
             node = raw
             for part in parts:
@@ -120,12 +124,12 @@ def test_content():
         # The picker offers a list's types as at most 25 categories (24 for armour, with force fields); a file made
         # before the armoury lists is named as the wrong version.
         for key, many, reason in (("weapon_types", 26, "at most 25"), ("armour_types", 25, "at most 24")):
-            raw = json.loads(FIXTURE.read_text(encoding="utf8"))
+            raw = json.loads(original)
             raw[key] += [dict(raw[key][0], name=f"Kind {i}") for i in range(many - len(raw[key]))]
             path.write_text(json.dumps(raw), encoding="utf8")
             with pytest.raises(SystemExit, match=reason):
                 read_file(path)
-        raw = json.loads(FIXTURE.read_text(encoding="utf8"))
+        raw = json.loads(original)
         for key in ("availability", "ranges", "traits", "qualities", "weapon_types", "weapons", "ammunition",
                     "modifications", "armour_areas", "armour_types", "armour", "force_fields", "gear", "item_tables",
                     "encumbrance", "trait_roles", "gear_notes"):
@@ -133,7 +137,7 @@ def test_content():
         path.write_text(json.dumps(raw), encoding="utf8")
         with pytest.raises(SystemExit, match="earlier version of the bot"):
             read_file(path)
-        raw = json.loads(FIXTURE.read_text(encoding="utf8"))  # a file made before the attack's lists
+        raw = json.loads(original)  # a file made before the attack's lists
         for key in ("cover", "npc_roles", "attack_traits", "defence"):
             del raw[key]
         path.write_text(json.dumps(raw), encoding="utf8")
@@ -143,7 +147,7 @@ def test_content():
         # Both pairs would produce spec:Wing:Tip:Arc.
         for parent, name, field in (("Wing:Tip", "Arc", "skills[0].name"),
                                     ("Wing", "Tip:Arc", "specialisations[0].name")):
-            raw = json.loads(FIXTURE.read_text(encoding="utf8"))
+            raw = json.loads(original)
             raw["skills"][0]["name"] = parent
             raw["skills"][0]["specialisations"][0]["name"] = name
             path.write_text(json.dumps(raw), encoding="utf8")
@@ -158,7 +162,7 @@ def _table_installation(env):
         with closing(fresh_db(str(other))) as db:
             assert not db.execute("SELECT 1 FROM sqlite_master WHERE name GLOB 'im_*'").fetchall()
         outcome = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "tests/im_table.py", folder],
-                                 cwd=FIXTURE.parents[1], env=env, capture_output=True, encoding="utf8", timeout=30)
+                                 cwd=FIXTURE.parents[1], env=env, capture_output=True, encoding="utf8", timeout=PLAY_TIMEOUT)
         assert outcome.returncode == 0, outcome.stderr + outcome.stdout
         with closing(connect(Path(folder, "main.db"))) as db:
             with pytest.raises(SystemExit, match="Wrong database"):
@@ -171,7 +175,7 @@ def test_installations():
 
     def run(mode):
         outcome = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "tests/im_screens.py", mode],
-                                 cwd=FIXTURE.parents[1], env=env, capture_output=True, encoding="utf8", timeout=30)
+                                 cwd=FIXTURE.parents[1], env=env, capture_output=True, encoding="utf8", timeout=PLAY_TIMEOUT)
         assert outcome.returncode == 0, outcome.stderr + outcome.stdout
         return outcome.stdout.strip()
 

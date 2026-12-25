@@ -3,11 +3,11 @@ import ast
 from collections import Counter
 from pathlib import Path
 import re
-import subprocess
-import sys
+import tempfile
 import tokenize
 
 from tools.packages import LARGE
+from tools.selfcheck import answer, run, tree
 
 
 def test_engine_names():
@@ -31,9 +31,13 @@ def test_engine_names():
 
 
 def test_package_order():
-    """The package order, and the hard boundaries of engine and cocbot (tools/imports.py::boundary)."""
-    root = Path(__file__).resolve().parents[1]
-    subprocess.run([sys.executable, "tools/layers.py", ".", "--check"], cwd=root, check=True)
+    """A type-only game import still crosses the boundary. Selfcheck scans the checkout."""
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        tree(root, {"engine/rolling/dice.py": "if TYPE_CHECKING:\n    import cocbot"})
+        ok, detail = answer("layers", run("layers.py", root, "--check"), 1,
+                            "forbidden import: engine.rolling.dice -> cocbot")
+        assert ok, detail
 
 
 def test_discord_file_size():

@@ -99,6 +99,14 @@ class HiddenAndEnglishTests(unittest.TestCase):
 
     # --- hidden rolls ------------------------------------------------------------------------------
     def test_check_is_public_unless_hidden(self):
+        cmd = self.bot.tree.get_command("roll")
+        shown, hidden = it(ALICE), it(ALICE)
+        self.arun(cmd.callback(shown, "1d6"))
+        self.arun(cmd.callback(hidden, "1d6", True))
+        self.assertFalse(shown.response.calls[0][2].get("ephemeral"))
+        self.assertTrue(hidden.response.calls[0][2]["ephemeral"])
+        self.assertEqual(self.visibility(), [])                   # /roll is never stored
+
         self.assertFalse(self.check(ALICE, "50", 40).get("ephemeral"))
         self.assertTrue(self.check(ALICE, "50", 40, hidden=True)["ephemeral"])
         self.assertTrue(self.check(KEEPER, "50", 40, hidden=True)["ephemeral"])     # no investigator at all
@@ -172,16 +180,6 @@ class HiddenAndEnglishTests(unittest.TestCase):
     def personal_luck(self):
         with self.conn() as c:
             return c.execute("SELECT luck FROM investigators WHERE investigator_id=?", (self.ada_id,)).fetchone()[0]
-
-
-    def test_roll_is_public_unless_hidden(self):
-        cmd = self.bot.tree.get_command("roll")
-        shown, hidden = it(ALICE), it(ALICE)
-        self.arun(cmd.callback(shown, "1d6"))
-        self.arun(cmd.callback(hidden, "1d6", True))
-        self.assertFalse(shown.response.calls[0][2].get("ephemeral"))
-        self.assertTrue(hidden.response.calls[0][2]["ephemeral"])
-        self.assertEqual(self.visibility(), [])                   # /roll is never stored
 
 
     def test_skill_lists_follow_the_users_language(self):

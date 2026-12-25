@@ -14,20 +14,28 @@ from tests.fakes import HAVE_DISCORD, set_input
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, KEEPER, TABLE
 from engine.discord.controls import bare
+from cocbot.campaigns.records import COLUMNS
+from cocbot.characters.service import InvestigatorService
+
+
+def psychic_campaigns(conn):
+    ids = rs._campaigns(conn)
+    ada = ids[0]
+    with conn:
+        conn.execute("INSERT INTO investigator_talents (investigator_id, talent_key, kind, source, note) "
+                     "VALUES (?, 'psychic_power', 'pulp', 'award', 'divination')", (ada,))
+    InvestigatorService(conn).set_skill(ALICE, ada, "Divination", 50)
+    with conn:
+        conn.execute(f"UPDATE coc_sheets SET {COLUMNS['mp']}=9 WHERE investigator_id=?", (ada,))
+    return ids
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PsychicPowerCostsTests(rs.KeeperAdjustBase):
     def setUp(self):
-        super().setUp()
-        self.reader.execute("INSERT INTO investigator_talents (investigator_id, talent_key, kind, source, note) "
-                            "VALUES (?, 'psychic_power', 'pulp', 'award', 'divination')", (self.ada_id,))   # the one power
-        self.reader.commit()
-        self.skill("Divination", 50)
-        self.put(mp=9)
+        super().setUp(seed=psychic_campaigns)
 
     def skill(self, name, value):
-        from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             InvestigatorService(c).set_skill(ALICE, self.ada_id, name, value)
 
@@ -311,7 +319,6 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
 
     def test_deleted_hero_keeps_the_unpaid_cost_in_roll_detail(self):
         from cocbot.campaigns.service import CampaignService
-        from cocbot.characters.service import InvestigatorService
         self.put(mp=2)
         view = self.check("Divination", 30)
         play.feed(6)

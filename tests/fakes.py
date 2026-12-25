@@ -30,10 +30,14 @@ def check_controls(view, args=(), sent=None):
     sent = sent or {}
     content = args[0] if args and isinstance(args[0], str) else sent.get("content")
     embeds = [*(sent.get("embeds") or ()), *((sent["embed"],) if sent.get("embed") is not None else ())]
-    if not isinstance(view, discord.ui.Modal):
+    if isinstance(view, discord.ui.Modal):
+        payload = view.to_dict()
+        limits.preflight(payload)
+    else:
+        payload = {"components": view.to_components() if view is not None else []}
         limits.preflight({"content": content if isinstance(content, str) else None,
                           "embeds": [e.to_dict() for e in embeds if hasattr(e, "to_dict")],
-                          "components": view.to_components() if view is not None else []})
+                          **payload})
     if view is None:
         return
 
@@ -47,11 +51,7 @@ def check_controls(view, args=(), sent=None):
         for child in part.get("components", ()):
             check(child)
 
-    if isinstance(view, discord.ui.Modal):
-        limits.preflight(view.to_dict())
-        check(view.to_dict())
-    else:
-        check({"components": view.to_components()})
+    check(payload)
 
 
 def source_message(it, view, index=0):

@@ -13,6 +13,7 @@ from fractions import Fraction
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as MAX, bp_candidates_from
 from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD
+from tests.helpers import fresh_db
 
 ALICE, BOB, KEEPER = play.ALICE, play.BOB, play.KEEPER
 
@@ -78,11 +79,8 @@ class NamedRollTests(unittest.TestCase):
     def test_validate_refuses_a_bad_except(self):
         import copy
         from unittest import mock
-        from engine.bootstrap import bootstrap
-        from engine.storage.connection import connect
         from cocbot.pulp import data
-        conn = connect(":memory:")
-        bootstrap(conn)
+        conn = fresh_db()
         self.assertEqual(data.validate(conn), [])
         raw = data._raw("talents.json")
         real = data._raw

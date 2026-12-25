@@ -71,7 +71,9 @@ This is a hobby game bot built quickly, not critical infrastructure, so process 
 - Read `CONTRIBUTING.md` first: where each moment of play lives, the pages for changing the code
   (`docs/code/`), and the conventions for new code (names, text keys, imports, layers).
 - Tests: `python -m pytest -q` from the project's virtual environment. A builder runs the test
-  files its change touched; the whole suite runs once per batch of work, before a push.
+  files its change touched. Before a push, run the whole suite once per batch of work, along with
+  `python tools/selfcheck.py` (scans the checkout for table owners, transaction writers, layers
+  and patch targets).
   `tests/test_docs.py` checks the docs' links, paths and `file.py::name` references, so moving or
   renaming code, or editing a doc, needs it too.
 - Suite time: the run ends with its wall time against a budget (`BUDGET_SECONDS` in

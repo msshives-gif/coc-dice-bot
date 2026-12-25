@@ -85,7 +85,8 @@ Refunding a copy of a purchase leaves the source event alone.
 
 These checks scan the source or the schema. None of them proves that a callback behaves correctly.
 
-**`tests/test_transaction_writers.py`** also runs `tools/owners.py`. It checks literal SQL in
+`tools/selfcheck.py` runs `tools/owners.py` over the checkout.
+`tests/test_transaction_writers.py` keeps a small failing example. The tool checks literal SQL in
 `cocbot/` and `apps/discord_bot/` for writes to the two roll detail tables outside
 `cocbot/db/roll_details.py`. It also checks the writers of tests, versions, contests
 and payments across the game, scripts and engine. It cannot follow table names assembled at run time.

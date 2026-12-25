@@ -242,8 +242,13 @@ def test_wounds():
     assert [w.gain(None, 2), w.gain(1, 2), w.gain(2, 2), w.gain(2, 3), w.gain(None, 1)] == [1, 2, 2, 3, 1]
 
 
-def test_advancement():
-    data = read_file(Path(__file__).with_name("im_fixture.json"))
+@pytest.fixture(scope="module")
+def installation():
+    return read_file(Path(__file__).with_name("im_fixture.json"))
+
+
+def test_advancement(installation):
+    data = installation
     # p. 90. Price the new score at a band edge, even on the first paid step.
     assert xp.characteristic_price(data, 43) == 11
     assert xp.characteristic_price(data, 44) == 17
@@ -269,10 +274,10 @@ def test_advancement():
         xp.talent_price(data, xp.Talent(True, 1))
 
 
-def test_gear():
+def test_gear(installation):
     """Weapon profiles, armour by location and encumbrance, on the invented fixture's items."""
     from imbot import gear as g
-    data = read_file(Path(__file__).with_name("im_fixture.json")).armoury
+    data = installation.armoury
 
     def weapon(key, **changes):
         e = data["weapons"][key]

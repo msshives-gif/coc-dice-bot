@@ -468,9 +468,15 @@ def control_captions() -> dict:
         for function in ast.walk(tree):
             if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
-            literals = {n.value for n in ast.walk(function) if isinstance(n, ast.Constant) and n.value in CATALOG}
+            # One traversal supplies the calls and all possible values for a variable caption.
+            literals = set()
+            variable = False
             for call in ast.walk(function):
-                name = getattr(call.func, "id", getattr(call.func, "attr", None)) if isinstance(call, ast.Call) else None
+                if isinstance(call, ast.Constant) and call.value in CATALOG:
+                    literals.add(call.value)
+                if not isinstance(call, ast.Call):
+                    continue
+                name = getattr(call.func, "id", getattr(call.func, "attr", None))
                 if name == "Offer" and len(call.args) > 4:
                     caption = call.args[4]
                     if isinstance(caption, ast.Call) and getattr(caption.func, "id", None) == "Msg":
@@ -481,7 +487,9 @@ def control_captions() -> dict:
                         if isinstance(arg, ast.Constant) and arg.value in CATALOG:
                             keys.add(arg.value)
                         elif isinstance(arg, ast.Name):
-                            keys |= literals
+                            variable = True
+            if variable:
+                keys |= literals
     captions = {"en": set(), "zh": set()}
     for key in keys - {k for k in CATALOG if k.startswith("help_")}:
         for lang, value in zip(("en", "zh"), CATALOG[key]):

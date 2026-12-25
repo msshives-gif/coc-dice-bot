@@ -1,7 +1,7 @@
 """Interrupt real, composed writers after each SQLite statement that changes rows."""
 import sqlite3
 import tempfile
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pytest
@@ -24,7 +24,7 @@ from engine.rolling import dice
 from engine.storage.connection import get_conn, install_functions, using_connection
 from engine.storage.one_tx import one_tx
 from tests.fakes import HAVE_DISCORD
-from tests.helpers import SeqRandom, fresh_db, store_rules
+from tests.helpers import SeqRandom, prepared_image, store_rules
 from tests.test_keeper_adjust import ALICE, BOB, ERIN, GUILD, KEEPER, LAMP_CH, TABLE, _campaigns
 from tests.test_pulp_discord_play import FULL, it
 from tests.test_rolls import d100
@@ -35,9 +35,15 @@ if HAVE_DISCORD:
 
 
 def test_no_manual_transactions():
-    root = Path(__file__).resolve().parents[1]
-    assert list(owners.check(root)) == []
-    assert transaction_writers.check(root) == []
+    # Keep a small failing example here. Selfcheck runs both on the whole checkout.
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "cocbot").mkdir()
+        (root / "cocbot" / "other.py").write_text('db.execute("DELETE FROM posts")\ndb.commit()')
+        violation, = owners.check(root)
+        assert "write posts through" in violation
+        violation, = transaction_writers.check(root)
+        assert "use one_tx instead of commit" in violation
     assert list(transaction_writers.problems("if db.in_transaction: db.commit()"))
     for source in ("with self.conn: save()", "with get_conn(p) as c, c: save()", "sqlite3.connect(p)",
                    "async with conn: pass", "fn(conn.commit)", "conn.isolation_level = None",
@@ -77,19 +83,31 @@ class Interruptible(sqlite3.Connection):
         return cursor
 
 
-@pytest.fixture
-def db():
+@contextmanager
+def interruptible_db(seed):
+    image, ids = prepared_image(seed)
     rng = dice.current_rng()
     try:
         with closing(sqlite3.connect(":memory:", factory=Interruptible)) as conn:
             conn.row_factory = sqlite3.Row
             install_functions(conn)
-            with closing(fresh_db()) as src:
-                conn.deserialize(src.serialize())
+            conn.deserialize(image)
             conn.execute("PRAGMA foreign_keys=ON")
-            yield conn
+            yield conn, ids
     finally:
         dice.set_rng(rng)
+
+
+@pytest.fixture
+def db():
+    with interruptible_db(None) as (conn, _):
+        yield conn
+
+
+@pytest.fixture
+def campaign_db():
+    with interruptible_db(_campaigns) as pair:
+        yield pair
 
 
 def interrupt_each(db, press):
@@ -150,8 +168,8 @@ def tie(db, ada, erin, readings=(4, 5)):
     return first.id
 
 
-def test_opposed_payment(db):
-    ada, _, cid, erin, _ = _campaigns(db)
+def test_opposed_payment(campaign_db):
+    db, (ada, _, cid, erin, _) = campaign_db
     first = tie(db, ada, erin)
 
     def spend(tx):
@@ -166,11 +184,11 @@ def test_opposed_payment(db):
 
 
 @pytest.mark.skipif(not HAVE_DISCORD, reason="Discord adapter")
-def test_side_luck_refunds_heavy_hitter(db):
+def test_side_luck_refunds_heavy_hitter(campaign_db):
     import asyncio
     from apps.discord_bot.play.combat.combat_luck_views import open_luck
 
-    ada, _, _, erin, _ = _campaigns(db)
+    db, (ada, _, _, erin, _) = campaign_db
     first = tie(db, ada, erin, (34, 45))
     inv = InvestigatorService(db)
     assert inv.get(ALICE, ada).luck == 40 and improvement.is_ticked(db, ada, "brawl")
@@ -191,8 +209,8 @@ def test_side_luck_refunds_heavy_hitter(db):
     assert inv.get(ERIN, erin).luck == 35
 
 
-def test_failed_refund_only_undoes_refund(db):
-    ada, _, cid, erin, _ = _campaigns(db)
+def test_failed_refund_only_undoes_refund(campaign_db):
+    db, (ada, _, cid, erin, _) = campaign_db
     first = tie(db, ada, erin)
     db.execute(f"""CREATE TEMP TRIGGER decline BEFORE UPDATE OF luck ON coc_sheets
                    WHEN NEW.investigator_id={ada} BEGIN SELECT RAISE(ABORT,'declined'); END""")
@@ -219,8 +237,8 @@ def test_failed_refund_only_undoes_refund(db):
     assert db.execute("SELECT count(*) FROM pulp_events WHERE kind='talent_spend'").fetchone()[0] == 1
 
 
-def test_end(db):
-    ada, _, cid, erin, other = _campaigns(db)
+def test_end(campaign_db):
+    db, (ada, _, cid, erin, other) = campaign_db
     pending = ask(db, ALICE, cid)
     answer_once(db, ask(db, KEEPER, cid, "campaign.end"), KEEPER, lambda tx: lifecycle.end(tx, KEEPER, cid))
     assert questions.get(db, pending)["status"] == "stale"
@@ -228,8 +246,8 @@ def test_end(db):
     assert lifecycle.released(db, other) == ["Bob"]
 
 
-def test_selection(db):
-    ada, *_ = _campaigns(db)
+def test_selection(campaign_db):
+    db, (ada, *_) = campaign_db
     svc = InvestigatorService(db)
     copy = svc.copy(ALICE, ada)
     before = svc.get(ALICE, ada).rev
@@ -275,8 +293,8 @@ def test_optional_archive_inside_answer(db):
             assert db.execute("SELECT count(*) FROM investigators").fetchone()[0] == 1
 
 
-def test_adjust_and_revert(db):
-    ada, _, cid, *_ = _campaigns(db)
+def test_adjust_and_revert(campaign_db):
+    db, (ada, _, cid, *_) = campaign_db
     answer_once(db, ask(db, KEEPER, cid), KEEPER, lambda tx: CampaignService(tx).adjust(
         KEEPER, cid, ada, {"hp": 20, "mp": 5}, confirmed=True))
     assert InvestigatorService(db).get(ALICE, ada).hp == 20
@@ -285,15 +303,15 @@ def test_adjust_and_revert(db):
     assert InvestigatorService(db).get(ALICE, ada).mp == 9
 
 
-def test_recovery(db):
-    ada, _, cid, erin, _ = _campaigns(db)
+def test_recovery(campaign_db):
+    db, (ada, _, cid, erin, _) = campaign_db
     answer_once(db, ask(db, KEEPER, cid), KEEPER, lambda tx: PulpService(tx).recover_luck_campaign(
         KEEPER, cid, SeqRandom([2] * 30), request_id="recover"))
     assert all(InvestigatorService(db).get(user, iid).luck > 50 for user, iid in [(ALICE, ada), (ERIN, erin)])
 
 
-def test_roll_and_luck(db):
-    ada, _, cid, *_ = _campaigns(db)
+def test_roll_and_luck(campaign_db):
+    db, (ada, _, cid, *_) = campaign_db
     InvestigatorService(db).set_skill(ALICE, ada, "Listen", 60)
 
     def roll(tx):
@@ -318,8 +336,8 @@ def settle_luck(db, cid, actor, channel, roll):
 
 
 @pytest.mark.skipif(not HAVE_DISCORD, reason="Discord adapter")
-def test_recovery_luck(db):
-    _, bob, _, _, lamp = _campaigns(db)
+def test_recovery_luck(campaign_db):
+    db, (_, bob, _, _, lamp) = campaign_db
     store_rules(db, lamp, KEEPER, luck_spending=True)
     CampaignService(db).adjust(KEEPER, lamp, bob, {"hp": 6}, confirmed=True)
     post = wounds.post_recovery(db, KEEPER, lamp)
@@ -338,8 +356,8 @@ def test_recovery_luck(db):
 
 
 @pytest.mark.skipif(not HAVE_DISCORD, reason="Discord adapter")
-def test_psychic_luck(db):
-    ada, _, cid, *_ = _campaigns(db)
+def test_psychic_luck(campaign_db):
+    db, (ada, _, cid, *_) = campaign_db
     with db:
         db.execute("INSERT INTO investigator_talents(investigator_id,talent_key,kind,source,note) "
                    "VALUES (?, 'psychic_power', 'pulp', 'award', 'divination')", (ada,))
@@ -368,8 +386,8 @@ def test_psychic_luck(db):
     assert psychic.stored(db, power.id).con == psychic.PASSED
 
 
-def test_push(db):
-    ada, _, cid, *_ = _campaigns(db)
+def test_push(campaign_db):
+    db, (ada, _, cid, *_) = campaign_db
     d100(80)
     first = RollService(db).roll_check(plan_check(db, ALICE, GUILD, TABLE, "Listen"), ALICE,
                                        guild_id=GUILD, channel_id=TABLE)
@@ -382,8 +400,8 @@ def test_push(db):
     assert RollService(db)._get(first.id).pushed_by
 
 
-def test_opposed_and_tick(db):
-    ada, _, cid, *_ = _campaigns(db)
+def test_opposed_and_tick(campaign_db):
+    db, (ada, _, cid, *_) = campaign_db
 
     def challenge(tx):
         d100(10)
@@ -402,16 +420,16 @@ def test_opposed_and_tick(db):
     assert improvement.is_ticked(db, ada, "listen")
 
 
-def test_day_and_rest(db):
-    ada, _, cid, *_ = _campaigns(db)
+def test_day_and_rest(campaign_db):
+    db, (ada, _, cid, *_) = campaign_db
     CampaignService(db).adjust(KEEPER, cid, ada, {"hp": 18}, confirmed=True)
     answer_once(db, ask(db, KEEPER, cid), KEEPER, lambda tx: sanity_day.begin_day(tx, KEEPER, cid))
     answer_once(db, ask(db, KEEPER, cid), KEEPER, lambda tx: wounds.day_rest(tx, KEEPER, cid))
     assert InvestigatorService(db).get(ALICE, ada).hp > 18
 
 
-def test_shots(db):
-    ada, _, cid, *_ = _campaigns(db)
+def test_shots(campaign_db):
+    db, (ada, _, cid, *_) = campaign_db
     pick = from_list(weapon_list.get("revolver_38"), "pulp", "en")
     args = CheckArgs("Handgun", shots=2, pick=pick)
 
@@ -424,8 +442,8 @@ def test_shots(db):
 
 
 @pytest.mark.skipif(not HAVE_DISCORD, reason="Discord adapter")
-def test_volley_luck(db):
-    ada, _, cid, *_ = _campaigns(db)
+def test_volley_luck(campaign_db):
+    db, (ada, _, cid, *_) = campaign_db
     InvestigatorService(db).set_skill(ALICE, ada, "Submachine Gun", 60)
     args = CheckArgs("Submachine Gun", bullets=3, pick=from_list(weapon_list.get("mp18"), "pulp", "en"))
 
@@ -457,8 +475,8 @@ def test_occupation_and_no_op(db):
                       "AND skill_key='archaeology'", (inv.id,)).fetchone()[0] == 30
 
 
-def test_dry_and_raw_ownership(db):
-    ada, _, cid, *_ = _campaigns(db)
+def test_dry_and_raw_ownership(campaign_db):
+    db, (ada, _, cid, *_) = campaign_db
     original = db.serialize()
     db.execute("BEGIN IMMEDIATE")
     key = ask(db, ALICE, cid)

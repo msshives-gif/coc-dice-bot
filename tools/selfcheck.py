@@ -2,7 +2,7 @@
 
 Run small good and broken examples in temporary folders. Check exit codes
 and diagnostic text so a crash cannot pass for a rejection. Unless --quick,
-also run the current checker on the original moves exported by git archive.
+also check the current checkout and the original moves exported by git archive.
 A source download or shallow clone may lack some or all of the history.
 Exit 1 for any wrong answer. Skipped history is reported separately.
 """
@@ -563,6 +563,12 @@ def main():
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 record((False, f"FAIL {group.__name__}: {exc}"))
     if not args.quick:
+        for tool, flags in (("owners.py", ()), ("transaction_writers.py", ()),
+                            ("layers.py", ("--check",)), ("patch_targets.py", ())):
+            try:
+                record(answer("checkout " + tool, run(tool, TOOLS.parent, *flags), 0))
+            except (OSError, subprocess.SubprocessError) as exc:
+                record((False, f"FAIL checkout {tool}: {exc}"))
         with ThreadPoolExecutor(max_workers=2) as pool:
             jobs = [(case, pool.submit(history, case)) for case in HISTORY]
             for case, job in jobs:

@@ -12,20 +12,25 @@ from tests import test_pulp_discord_play as play
 from tests.fakes import HAVE_DISCORD, set_input
 from tests.test_keeper_adjust import ALICE, BOB, KEEPER, LAMP_CH, TABLE
 from tests.test_roll_discord import FakeMessage, d100
+from cocbot.campaigns.service import CampaignService
+from cocbot.characters.service import InvestigatorService
+
+
+def combined_skills(c):
+    ids = rs._campaigns(c)
+    ada, bob, _, _, lamp = ids
+    s = InvestigatorService(c)
+    for uid, iid in ((ALICE, ada), (BOB, bob)):
+        s.set_skill(uid, iid, "Spot Hidden", 60)
+        s.set_skill(uid, iid, "Psychology", 30)
+    CampaignService(c).set_rules(KEEPER, lamp, luck_spending=True)
+    return ids
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class CombinedRollTests(rs.KeeperAdjustBase):
     def setUp(self):
-        super().setUp()
-        from cocbot.campaigns.service import CampaignService
-        from cocbot.characters.service import InvestigatorService
-        with self.conn() as c:
-            s = InvestigatorService(c)
-            for uid, iid in ((ALICE, self.ada_id), (BOB, self.bob_id)):
-                s.set_skill(uid, iid, "Spot Hidden", 60)
-                s.set_skill(uid, iid, "Psychology", 30)
-            CampaignService(c).set_rules(KEEPER, self.lamp, luck_spending=True)
+        super().setUp(seed=combined_skills)
 
     def roll(self, uid, channel, natural, first="Spot Hidden", **kw):
         d100(natural)
@@ -64,7 +69,6 @@ class CombinedRollTests(rs.KeeperAdjustBase):
         self.assertIn("Luck was spent", play.text_of(stale.response.calls[0]))
 
     def test_combined_tick_tells_exclusion_even_when_edit_fails(self):
-        from cocbot.campaigns.service import CampaignService
         with self.conn() as tx:
             CampaignService(tx).set_rules(KEEPER, self.cid, modern_game=True)
         view = self.roll(ALICE, TABLE, 1, also="Electronics")["view"]
@@ -89,7 +93,6 @@ class CombinedRollTests(rs.KeeperAdjustBase):
                             for args, opts in press.followup.calls))
 
     def test_narrow_used(self):
-        from cocbot.campaigns.service import CampaignService
         from cocbot.rolls import improvement
         campaigns = CampaignService(self.reader)
         campaigns.set_rules(KEEPER, self.cid, modern_game=True)
@@ -118,7 +121,6 @@ class CombinedRollTests(rs.KeeperAdjustBase):
 
     def test_tick_and_push_compete_for_the_same_post(self):
         import asyncio
-        from cocbot.campaigns.service import CampaignService
         from engine.discord import delivery
 
         with self.conn() as c:
@@ -214,8 +216,6 @@ class CombinedRollTests(rs.KeeperAdjustBase):
         import re
         from cocbot.campaigns.checks import plan_check
         from cocbot.campaigns.concealed import concealed_check
-        from cocbot.campaigns.service import CampaignService
-        from cocbot.characters.service import InvestigatorService
         from cocbot.pulp.roll_talent_service import RollTalentService
         from cocbot.rolls import opposed, push
         from cocbot.rolls.service import RollService
@@ -354,7 +354,6 @@ class CombinedRollTests(rs.KeeperAdjustBase):
     def test_a_healing_skill_is_never_part_of_a_combined_roll(self):
         """First Aid, Medicine and Psychoanalysis, in either position, are refused before any dice (a
         Luck-bought success once left a fumble's Patient dies beside a successful verdict)."""
-        from cocbot.characters.service import InvestigatorService
         with self.conn() as c:
             for skill in ("First Aid", "Medicine", "Psychoanalysis"):
                 InvestigatorService(c).set_skill(ALICE, self.ada_id, skill, 30)

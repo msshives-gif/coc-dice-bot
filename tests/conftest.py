@@ -17,11 +17,12 @@ The suite also prints where its time went, by test file, so growth is seen when 
 """
 from __future__ import annotations
 
-import os
 import sqlite3
 import time
 from collections import defaultdict
 from pathlib import Path
+
+from tests.helpers import mkdir_unless_there
 
 _real_connect = sqlite3.connect
 _real_mkdir = Path.mkdir
@@ -36,15 +37,9 @@ def _connect_without_disk_waits(*args, **kwargs):
     return conn
 
 
-def _mkdir_unless_there(self, mode=0o777, parents=False, exist_ok=False):
-    if exist_ok and mode == 0o777 and os.path.isdir(self):
-        return
-    _real_mkdir(self, mode, parents, exist_ok)
-
-
 def pytest_configure(config):
     sqlite3.connect = _connect_without_disk_waits
-    Path.mkdir = _mkdir_unless_there
+    Path.mkdir = mkdir_unless_there
 
 
 def pytest_unconfigure(config):
