@@ -583,19 +583,39 @@ class ScreenTests(spec_tests.ScreenTests):
         self.click(panel_b._save)
         self.assertEqual(self.picks(a), {(6, 0): "medicine"})
 
-    def test_reproduction_a_navigation_after_a_change_elsewhere_keeps_the_old_revision(self):
+    def test_picker_navigation_warns_on_the_first_stale_press(self):
         """Navigation with a retry after the refusal."""
         a, panel_a = self.accountant_with_history()
         self.b_saves_medicine(a)
-        _, _, kw = self.click(panel_a.picker_navigate, "physical", "", 0)   # A: the Physical category
-        self.assertEqual(kw["view"].draft, ("history",))                    # the old selection, with its revision
-        self.assertNotEqual(kw["view"].rev, self.rev(a))
-        kw = self.stale_save(kw["view"].picker_selected_many, ["climb"])    # A: tick Climb
+        panel_a.category_select._values = ["physical"]
+        kw = self.stale_save(panel_a.category_select.callback)
         redrawn = kw["view"]
         self.assertEqual((redrawn.saved, redrawn.draft), (("medicine",), ("medicine",)))   # B's, nothing of A's
         self.assertEqual(redrawn.rev, self.rev(a))
-        self.click(redrawn.picker_selected_many, ["climb"])                 # the retry
+        _, _, kw = self.click(redrawn.picker_navigate, "physical", "", 0)
+        self.click(kw["view"].picker_selected_many, ["climb"])
         self.assertEqual(self.picks(a), {(6, 0): "medicine", (6, 1): "climb"})
+
+    def test_picker_navigation_warns_on_stale_name_page_and_search(self):
+        from cocbot.specializations import ensure
+        from apps.discord_bot.creation.skill_picker_views import SkillSearchModal
+        a = self.hero(occupation="accountant")
+        with self.conn() as conn, conn:
+            for i in range(30):
+                ensure(conn, "language_foreign", f"Zone {i:02}")
+        _, names = self.step(a, "choices", group=0, naming="language_foreign", draft=(), before=())
+        _, group = self.step(a, "choices", group=0, category="physical", draft=("climb",))
+        search = self.build(lambda: SkillSearchModal(group))
+        set_input(search.query_input, "Swim")
+        _, group = self.step(a, "choices", group=0, category="physical", draft=("climb",))
+        self.b_saves_medicine(a)
+        turn = next(x for x in names.children if getattr(x, "label", "") == "Page ▶")
+        for callback in (turn.callback, search.on_submit, group.skill_select.callback):
+            with self.subTest(callback=callback):
+                group.skill_select._values = ["swim"]
+                fresh = self.stale_save(callback)["view"]
+                self.assertEqual(fresh.draft, ("medicine",))
+                self.assertNotIn("before_specs", fresh.drawn[1])
 
 
     def pick_two(self, view, a, b):

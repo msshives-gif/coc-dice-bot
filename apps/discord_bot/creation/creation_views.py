@@ -50,6 +50,8 @@ class StepContext:
     names: Dict[str, str]                  # skill key -> name in ctx.lang
     nbl: Dict[str, Dict[str, str]]         # names by language, for localizing Msg
 
+    suggestion_page: int = 0
+
     @property
     def lang(self) -> str:
         return self.ctx.lang
@@ -68,7 +70,7 @@ class StepContext:
 UNSAVED = frozenset({
     "pending",                                          # occupation: a change awaiting confirmation
     "draft", "naming", "named_specs", "queue", "before",  # choices (and naming on the allocation screens)
-    "follow",                                           # choices: further groups' ticked families to name
+    "follow", "before_specs",                           # further groups and the pre-tick name snapshot
     "named", "confirm_remove",                          # allocation: names carried, a removal awaiting confirmation
     "confirm",                                          # review: finishing with unspent points
     "preview", "reroll", "previous_core",               # archetype: a choice awaiting its button, a write's notes
@@ -116,6 +118,7 @@ def _draw(ctx: Ctx, inv_svc: InvestigatorService, svc: CreationService, investig
         state, origin = {}, None
     r = with_pending(StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                       state.get("named_specs"))
+    r.suggestion_page = state.pop("suggestion_page", 0)
     from apps.discord_bot.creation.age_views import age_step
     builder = {"age": age_step, "occupation": _occupation_step, "choices": _choices_step,
                "allocation": allocation_step, "review": _review_step}
@@ -254,7 +257,7 @@ class StepView(OwnedView):
         return cb
 
     async def show(self, interaction: discord.Interaction, step: Optional[str] = None, content: Optional[str] = None,
-                   **state) -> None:
+                   *, reuse=None, **state):
         """Draw a step in place. A state that carries unsaved values (UNSAVED) keeps this screen's revision with
         them, unless the caller gives ``rev`` (None after a write: the values were read again)."""
         if step == "characteristics":  # Take or Keep before rolling: show the receipt where the player rolls
@@ -269,7 +272,13 @@ class StepView(OwnedView):
             return
         if step in ("review", "allocation") and view.drawn[0] == "occupation" and not content:
             content = self.t("choose_occupation_first")
-        await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
+        if reuse and reuse.matches(view):
+            view = reuse
+        sent = await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
+        if sent is not None:
+            if view is reuse:
+                view.renew()
+            return view
 
     def compare_first(self) -> None:
         """Before this screen checks the investigator's state on the way to a save, and before a form opened

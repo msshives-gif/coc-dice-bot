@@ -5,6 +5,7 @@ route, with a fixed destination or result, independent of the new renderer.
 """
 import json
 import re
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -41,8 +42,16 @@ SCREENS = {
     "choices": ("choices", "", "Choose: any 2 other skills", "Skill choices", "Accountant", "0/2 choices made"),
     "mixed": ("choices", "", "Fill in choices", "Skill choices", "Antiquarian", "0/4 choices made"),
     "group": ("choices", r"0\.", "All groups", "Accountant", "Group 1/1: any 2 other skills", "Choose a category below"),
+    "group search": ("choices", r"0\.", "Search", "Accountant", "Group 1/1: any 2 other skills", "Choose a category below"),
+    "interest search": OVERVIEW,
+    "group name": ("choices", r"0\.", "All groups", "Accountant", "Group 1/1: any 2 other skills", "Choose a category below"),
+    "second family": ("choices", r"1\.(knowledge)?", "All groups", "Doctor", "Group 2/2: any 2 other skills"),
+    "interest name": OVERVIEW,
     "category": ("choices", r"0\.social", "All categories", "Accountant", "Group 1/1", "Category: Social (7)"),
     "allocation": OVERVIEW,
+    "edit one": OVERVIEW,
+    "remove skill": ("allocation", "interest", "Add skill", "Your personal interest skills",
+                     "Climb: 20 interest → 40", "20 of 160"),
     "points": OVERVIEW,
     "box": OVERVIEW,
     "interest": ("allocation", "interest", "Add skill", "Your personal interest skills", "0 of 160"),
@@ -190,19 +199,48 @@ async def prepare(g, kind):
         if kind == "search":
             return g.mark(search, "form")
         return g.mark(await g.submit(search, query_input="Accountant"), "take_button")
-    if kind in ("choices", "group", "category", "mixed"):
+    if kind == "second family":
+        choices = await D.occupation(g, page, "Doctor")
+        first = await g.press(choices, "panels_button")
+        group = await g.press(first, "~Group ▶")
+        knowledge = await g.press(group, "category_select", value="knowledge")
+        language = await g.press(knowledge, "skill_select", value=("language_foreign", "lore"))
+        lore = await g.form(language, "type_button", name_input="Arabic")
+        return g.mark(await g.press(lore, "type_button"), "form")
+    if kind in ("choices", "group", "group search", "group name", "category", "mixed"):
         choices = await D.occupation(g, page, "Antiquarian" if kind == "mixed" else "Accountant")
         if kind == "choices":
             return g.mark(choices, "picker_buttons.0")
         if kind == "mixed":
             return g.mark(await g.press(choices, "form_buttons.0"), "form")
         group = await g.press(choices, "picker_buttons.0")
+        if kind == "group name":
+            found = await g.form(group, D.emoji(group, "🔎"), query_input="Pilot")
+            naming = await g.press(found, "skill_select", value="pilot")
+            return g.mark(await g.press(naming, "type_button"), "form")
+        if kind == "group search":
+            return g.mark(await g.press(group, D.emoji(group, "🔎")), "form")
         if kind == "group":
             return g.mark(group, "category_select")
         return g.mark(await g.press(group, "category_select", value="social"), "skill_select")
     points = await D.accountant(g, page)
+    if kind in ("interest search", "interest name"):
+        picker = await g.press(await g.press(points, D.emoji(points, "🎯")), "add_button")
+        if kind == "interest name":
+            found = await g.form(picker, D.emoji(picker, "🔎"), query_input="Survival")
+            naming = await g.press(found, "skill_select", value="survival")
+            return g.mark(await g.press(naming, "type_button"), "form")
+        return g.mark(await g.press(picker, D.emoji(picker, "🔎")), "form")
     if kind == "allocation":
         return g.mark(points, "edit_select")
+    if kind == "edit one":
+        return g.mark(await g.press(points, "edit_select", value="accounting"), "form")
+    if kind == "remove skill":
+        panel = await g.press(points, D.emoji(points, "🎯"))
+        picker = await g.press(panel, "add_button")
+        found = await g.form(picker, D.emoji(picker, "🔎"), query_input="Climb")
+        panel = await g.submit(await g.press(found, "skill_select", value="climb"), points_input="20")
+        return g.mark(await g.press(panel, "remove_button"), "remove_button")
     if kind == "review":
         return g.mark(await g.press(await g.edit(D.HERO), "finish_button"), "~Sheet")
     if kind in ("points", "box"):
@@ -347,8 +385,12 @@ def issued(g, kind):
         from engine.discord.step_place import parse
         from engine.table.steps import Subpage
         part = {"preview": Subpage(2), "card": Subpage(1, 1), "typed card": Subpage(1, 1), "group": Subpage(1),
+                "group search": Subpage(1), "group name": Subpage(1), "remove skill": Subpage(1),
                 "category": Subpage(1, 0, 1), "interest": Subpage(1), "archetype points": Subpage(2),
                 "package detail": Subpage(3)}.get(kind, "")
+        if kind == "second family":
+            # Before the shared picker the second name lost the category of the first.
+            part = Subpage(1, 1, 3) if Path("engine/discord/pick_controls.py").is_file() else Subpage(1, 1)
         here, at = parse(raw, unbound=True)
         assert (here, at.character, at.revision, at.code, at.detail) == (
             channel, iid, row["rev"], codes.index(screen), part), raw
@@ -409,6 +451,11 @@ async def check(g, kind, recovery):
                     text = shown(messages[-1])
                     for part in ("Morgan", *identity):
                         assert part in text, (kind, part)
+                    if kind == "second family":
+                        from engine.discord.step_place import parse
+                        part = parse(raw, unbound=True)[1].detail
+                        assert ("Category: Knowledge" if part.second else "Choose a category below") in text
+                        assert "Arabic" not in text
                     button = action(page, caption)
                     if modal:
                         assert "expired form saved nothing" in body

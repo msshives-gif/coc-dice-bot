@@ -35,6 +35,19 @@ class CreationReviewTests(unittest.TestCase):
         n = next(i for i, f in enumerate(view.fixes) if f.button.startswith(start))
         return view.fix_buttons[n].callback
 
+    def test_age_next_names_its_actual_destination(self):
+        seven = self.seven(picks=0)
+        pulp = base.PulpDiscordTests.pulp_hero(self, archetype="adventurer", core="DEX")
+        for iid, en, zh in ((seven, "Skill choices", "技能选择"), (pulp, "Occupation", "职业")):
+            for lang in ("en", "zh", "both"):
+                with self.subTest(iid=iid, lang=lang):
+                    _, view = self.step(iid, "age" if iid == seven else "talents", lang)
+                    button = view.age_buttons["ag_btn_next"] if iid == seven else view.next_button
+                    _, _, result = self.click(button.callback)
+                    for word in ([en, zh] if lang == "both" else [zh] if lang == "zh" else [en]):
+                        self.assertIn(word, result["embed"].title)
+                        self.assertIn(word.lower(), button.label.lower())
+
     def test_full_points_row_keeps_age_and_direct_neighbours(self):
         iid = self.seven(picks=0)
         for lang in ("en", "zh", "both"):
@@ -247,6 +260,7 @@ class CreationReviewTests(unittest.TestCase):
         age, _ = self.build(lambda: recover(self.db, ALICE, None, "en", custom=undo))
         package, _ = self.build(lambda: recover(self.db, ALICE, None, "en", custom=bare(held.pick.custom_id)))
         self.assertEqual([o.label for o in package.pick.options], ["No package"])
+        self.assertEqual(package.pick.placeholder, "Change or drop the package…")
         self.assertFalse(package.pick.disabled)
         self.click(age.age_buttons["ag_btn_undo_confirm"].callback)
         self.click(package.choose, "none")
@@ -280,7 +294,7 @@ class CreationReviewTests(unittest.TestCase):
             CreationService(conn).allocate(ALICE, iid, "credit_rating", occupation_points=50)
         fresh, prompt = self.build(lambda: recover(self.db, ALICE, None, "en", custom=raw))
         self.assertIn("Pending decision · Review", prompt)
-        self.assertIn("This press saved nothing", prompt)
+        self.assertIn("This draft changed. Use the latest screen below.", prompt)
         self.assertIn("Alma", fresh.card.title)
         self.assertNotEqual(fresh.finish_btn.label, original.finish_btn.label)
         self.assertEqual(bare(fresh.finish_btn.custom_id).rsplit(":", 1)[0], raw.rsplit(":", 1)[0])

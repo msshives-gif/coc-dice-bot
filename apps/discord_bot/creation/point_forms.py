@@ -136,6 +136,8 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
                 _, result = svc.allocate_batch(view.ctx.owner_id, view.investigator_id, proposals, mode,
                                                pending=tuple(p for p in carry if p[0] in proposals),
                                                expect_rev=view.rev)
+                if result.changes and hasattr(view, "edition"):
+                    view.edition.saved = True
             except BatchRejected as e:
                 result = e.result
             except CharacterError as e:

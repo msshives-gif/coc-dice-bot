@@ -336,7 +336,7 @@ class SpecializationIdentityScreenTests(spec_tests.ScreenTests):
         _, view = self.step(a, "allocation", picking=True, query="lore")
         _, _, kw = self.click(view.picker_selected, "lore")
         kw["view"].spec_select._values = ["UFO"]
-        _, (modal,), _ = self.click(kw["view"]._on_select)
+        _, (modal,), _ = self.click(kw["view"].spec_select.callback)
         set_input(modal.points_input, "10")
         _, _, kw = self.click(modal.on_submit)
         self.assertIn("Lore (UFO)", kw["content"])

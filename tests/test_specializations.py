@@ -366,7 +366,7 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(modal.name_input.placeholder, "Aircraft")
         self.assertTrue(hasattr(spec, "back_button"))
         spec.spec_select._values = ["Aircraft"]
-        self.click(spec._on_select)
+        self.click(spec.spec_select.callback)
         self.assertEqual(self.picks(a)[(ANTIQUARIAN_ANY_SLOT, 0)], "pilot__aircraft")
         with self.conn() as conn:
             CreationService(conn).allocate_batch(ALICE, a, {"pilot__aircraft": (20, None)})
@@ -376,7 +376,7 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(spec.spec_select.options[0].value, "Aircraft")    # the hero's own first
         self.assertEqual(spec.spec_select.options[0].description, "Yours")
         spec.spec_select._values = ["Boat"]
-        _, _, kw = self.click(spec._on_select)
+        _, _, kw = self.click(spec.spec_select.callback)
         self.assertEqual(self.picks(a)[(ANTIQUARIAN_ANY_SLOT, 0)], "pilot__aircraft")   # not saved yet
         self.assertIn("20 occupation points", kw["embed"].description)
         self.assertFalse(kw["view"].save_button.disabled)
@@ -405,11 +405,23 @@ class ScreenTests(unittest.TestCase):
 
     # the Interest picker
     def test_interest_picker_offers_plain_survival(self):
+        from cocbot.specializations import ensure
         a = self.hero()
+        with self.conn() as conn, conn:
+            for i in range(28):
+                ensure(conn, "survival", f"Zone {i:02}")
         _, view = self.step(a, "allocation", picking=True, query="Survival")
         self.assertIn("survival", view.picker.keys)
         _, _, kw = self.click(view.picker_selected, "survival")
         spec = kw["view"]
+        def turn(view, title):
+            button = next(x for x in view.children if getattr(x, "label", None) == title)
+            return self.click(button.callback)[2]["view"]
+
+        second = turn(spec, "Page ▶")
+        self.assertIn("page 2/2", second.spec_select.placeholder)
+        self.assertIn("Zone 27", [o.value for o in second.spec_select.options])
+        spec = turn(second, "◀ Page")
         spec.spec_select._values = [next(o.value for o in spec.spec_select.options if o.label == "Survival")]
         _, (modal,), _ = self.click(spec.spec_select.callback)
         self.assertEqual(modal.key, "survival")
@@ -423,7 +435,7 @@ class ScreenTests(unittest.TestCase):
         spec = kw["view"]
         self.assertIsInstance(spec, InterestSpecView)
         spec.spec_select._values = ["Arctic"]
-        kind, (modal,), _ = self.click(spec._on_select)
+        kind, (modal,), _ = self.click(spec.spec_select.callback)
         self.assertEqual(kind, "send_modal")
         self.assertIsInstance(modal, InterestPointsModal)
         self.assertEqual(modal.key, "survival__arctic")

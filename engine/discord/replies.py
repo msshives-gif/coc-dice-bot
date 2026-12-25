@@ -367,6 +367,8 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
                     getattr(interaction, "id", None))
         sent = await _send_private(interaction, text, view, track=track, log_failure=log_failure,
                                    **{k: v for k, v in fields.items() if v is not None})
+    if sent is not None and view is not None:
+        delivery.record(interaction).replaced = True
     return sent
 
 

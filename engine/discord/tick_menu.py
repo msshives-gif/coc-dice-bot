@@ -25,12 +25,23 @@ class Replacement:
     shown: tuple[str, ...]
     selected: tuple[str, ...]
 
+    def apply(self, keys, *, page_last=False):
+        return ticks.replaced(keys, self.shown, self.selected, page_last=page_last)
 
-@dataclass
-class Draft:
-    """One live edition. A successful redraw hands off to a fresh edition, never reactivating this one."""
-    revision: int
-    keys: tuple[str, ...]
+
+def addition(keys):
+    """A name form may add keys but never clear earlier ticks."""
+    if isinstance(keys, str):
+        raise TypeError("added must be a sequence of keys")
+    keys = tuple(keys)
+    if not all(isinstance(k, str) and k for k in keys) or len(set(keys)) != len(keys):
+        raise ValueError("added must contain distinct text keys")
+    return Replacement(keys, keys)
+
+
+@dataclass(kw_only=True)
+class Edition:
+    """A list and the forms it opened compete for the same transition."""
     claimed: bool = False
     saved: bool = False
 
@@ -40,8 +51,15 @@ class Draft:
         self.claimed = True
         return True
 
-    async def old(self, it):
-        return await replies.refuse(it, "used" if self.saved else "changed", it.client.db_path)
+    async def old(self, it, path=None):
+        return await replies.refuse(it, "used" if self.saved else "changed", path or it.client.db_path)
+
+
+@dataclass
+class Draft(Edition):
+    """The origin and ticks of one hosted list."""
+    revision: int
+    keys: tuple[str, ...]
 
 
 def read(picks, revision, draft, change, lang, notes):
@@ -57,8 +75,8 @@ def read(picks, revision, draft, change, lang, notes):
     else:
         keys, missing = offered(picks, draft.keys)
         if change is not None:
-            incoming, gone = offered(picks, change.selected)
-            proposed = ticks.replaced(keys, change.shown, incoming)
+            _, gone = offered(picks, change.selected)
+            proposed = change.apply(keys)
             if gone:
                 missing = tuple(dict.fromkeys((*missing, *gone)))
             elif not ticks.allowed(many, keys, proposed):
@@ -116,30 +134,36 @@ def lines(picks, ticked, shown, lang):
     return out
 
 
-def menu(view, options, many, ticked, placeholder, tick, *, disabled=False, transition=False):
+def menu(view, options, many, ticked, placeholder, tick, *, disabled=False, transition=False,
+         row=None, page_only=False):
     """The page's menu: one option per (key, label, line) shown, the ticked ones checked. A press replaces this
     page's ticks and keeps the others (ticks.replaced); `tick(interaction, ticked)` gets the ticks after it. A
-    value the page did not offer changes nothing, and neither does a press that would tick more than the most."""
+    value the page did not offer changes nothing, and neither does a press that would tick more than the most.
+    A host resolving selected keys in stages (such as naming) can bound just this page, receive its raw
+    keys and check the complete selection itself once resolved."""
     here = [key for key, _, _ in options]
     ticks.checked(many)
     ticks.checked(replace(many, ticked=ticked))
     if (not 1 <= len(here) <= limits.OPTIONS or not all(isinstance(k, str) and 0 < len(k) <= 90 for k in here)
             or len(set(here)) != len(here)):
         raise ValueError("tick_menu.menu options require 1 to 25 unique keys of 1 to 90 characters")
-    room, on_page = _room(many, ticked, here)
+    prefix = "" if page_only else "e:"
+    room, on_page = _room(many, [k for k in ticked if k in here] if page_only else ticked, here)
     labels = limits.distinct([label or key for key, label, _ in options], limits.OPTION_TEXT, separators=())
     select = discord.ui.Select(
-        placeholder=limits.fit(placeholder, limits.PLACEHOLDER, separators=()), min_values=0,
+        placeholder=limits.fit(placeholder, limits.PLACEHOLDER, separators=()), min_values=0, row=row,
         max_values=max(1, on_page, min(len(options), room)), disabled=disabled or (room <= 0 and not on_page),
-        options=[discord.SelectOption(label=text, value=f"e:{key}", default=key in ticked,
+        options=[discord.SelectOption(label=text, value=prefix + key, default=key in ticked,
                                       description=limits.fit(line, limits.OPTION_TEXT) or None)
                  for (key, _, line), text in zip(options, labels)])
 
     async def pressed(interaction):
         values = select.values
-        keys = [value[2:] for value in values if isinstance(value, str) and value.startswith("e:")]
+        keys = [value[len(prefix):] for value in values if isinstance(value, str) and value.startswith(prefix)]
         if len(keys) != len(values) or len(set(keys)) != len(keys) or not set(keys) <= set(here):
             return await replies.refuse(interaction, "gone", interaction.client.db_path)
+        if page_only:
+            return await tick(interaction, keys)  # the host explains its own bound
         after = ticks.replaced(ticked, here, keys)
         if not ticks.allowed(many, ticked, after):
             lang = replies.presser_language(interaction.client.db_path, interaction)

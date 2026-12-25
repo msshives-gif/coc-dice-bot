@@ -49,6 +49,8 @@ def tag_item(item, screen, character_id=0, detail="", *, ctx=None):
 
 
 def tag_form(form, parent):
+    if guard := getattr(parent, "private_control", None):
+        form.private_control = guard  # capture the edition that opened the form
     prefix = getattr(parent, "recovery_prefix", None)
     if prefix:
         form.custom_id = (prefix + form.custom_id.split(":")[-1])[:BARE_LIMIT]

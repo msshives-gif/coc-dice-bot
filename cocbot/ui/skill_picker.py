@@ -12,7 +12,9 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
-PAGE_SIZE = 25
+from engine.text import limits
+
+PAGE_SIZE = limits.OPTIONS
 
 # (group key, English, Chinese, skills in display order). Every group has <= 25 skills.
 GROUPS: Tuple[Tuple[str, str, str, Tuple[str, ...]], ...] = (
@@ -155,7 +157,7 @@ def picker_page(available: Sequence[str], index: Mapping[str, Sequence[str]], ca
     else:
         keys, mode, category = [], "categories", None
 
-    pages = max(1, -(-len(keys) // page_size))
-    page = min(max(0, page), pages - 1)
-    return PickerPage(mode, keys[page * page_size:(page + 1) * page_size], page, pages, len(keys), len(avail),
+    windows = limits.pages(keys, page_size)
+    page = min(max(0, page), len(windows) - 1)
+    return PickerPage(mode, list(windows[page]), page, len(windows), len(keys), len(avail),
                       category if mode == "category" else None, query.strip() if mode == "search" else "", cats)

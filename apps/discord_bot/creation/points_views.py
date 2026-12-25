@@ -17,7 +17,8 @@ from apps.discord_bot.creation.points_box import (
     BOTH, BOX_MAX, Change, Outcome, Reading, _apply_totals, _proposals, box_language, box_text, evaluate,
     interest_rows, occupation_rows, pool_code, pool_left, pool_points, pools_for, read_box, resolve_name, save,
 )
-from engine.discord import open_build
+from engine.discord import open_build, picker
+from apps.discord_bot.creation.skill_picker_views import page_labels, position
 from engine.storage import builds
 from engine.discord import announcer, replies, sheet_fields
 from engine.table.contracts import FormField
@@ -367,7 +368,7 @@ def _pack(lines: Sequence[str], rooms: Sequence[int], total: int, more: str) -> 
     return fit(lines, rooms, total, more)[0] or ["—"]
 
 
-def overview(r: StepContext, check) -> Tuple[discord.Embed, "AllocationStepView"]:
+def overview(r: StepContext, check, page=0) -> Tuple[discord.Embed, "AllocationStepView"]:
     """The Skill points overview: the balance block, the skills that matter with where their points came from,
     and one box per pool."""
     e = base_embed(r, "allocation", "pts_footer_overview")
@@ -430,7 +431,7 @@ def overview(r: StepContext, check) -> Tuple[discord.Embed, "AllocationStepView"
         spent = False
     return e, AllocationStepView(
         r.ctx, r.inv.id, r.names, {row.key: (row.base, row.occupation_points, row.interest_points) for row in check.rows},
-        pools, stat_options, [(row.key, row.is_occupation_skill) for row in editable][:25],
+        pools, stat_options, [(row.key, row.is_occupation_skill) for row in editable], page=page,
         pulp=pulp, archetype_points={row.key: row.archetype_points for row in check.rows},
         package_points={row.key: row.package_points for row in check.rows}, show_all=full, unknown=unknown,
         switch=switch, spent=spent)
@@ -445,10 +446,11 @@ class AllocationStepView(StepView):
                  stat_options: Optional[list] = None, editable: Optional[List[Tuple[str, bool]]] = None,
                  pulp: bool = False, archetype_points: Optional[dict] = None,
                  package_points: Optional[dict] = None, show_all: bool = False, unknown=(), switch: bool = False,
-                 spent: bool = False):
+                 spent: bool = False, page: int = 0):
         super().__init__(ctx, investigator_id, "allocation")
         lang = ctx.lang
         self.names, self.values, self.mode, self.pools = names, values, MODE_SET, tuple(pools)
+        self.page = page
         self.unknown = set(unknown)             # skills whose base cannot be worked out: value shown as ?
         self.show_all = show_all
         self.archetype_points = dict(archetype_points or {}) if pulp else {}
@@ -512,11 +514,13 @@ class AllocationStepView(StepView):
                 total = "?" if key in self.unknown else (base or 0) + o + i + a + p
                 code = ("edit_one_desc_pulp" if pulp else "edit_one_desc") + ("_xp" if p else "")
                 text = label(code, lang, 100, occ=o, interest=i, arch=a, pkg=p, total=total)
-                opts.append(discord.SelectOption(label=limits.fit(names.get(key, key), limits.OPTION_TEXT, separators=()), value=key,
-                                                 description=text))
-            self.edit_select = discord.ui.Select(placeholder=label("edit_one_ph", lang, 150), row=3, options=opts)
-            self.edit_select.callback = self._on_edit_one  # type: ignore[assignment]
-            self.add_item(self.edit_select)
+                opts.append((key, names.get(key, key), text))
+            self.edit_select = picker.page_menu(
+                self, opts, label("edit_one_ph", lang, 110), self._on_edit_one, row=3, spot=picker.Spot(page=page),
+                move=self._edit_page, labels=page_labels(lang), position=lambda p, n: position(lang, p, n))
+
+    async def _edit_page(self, interaction, there):
+        await self.show(interaction, "allocation", page=there.page)
 
     def _open(self, pool: str):
         async def cb(interaction: discord.Interaction) -> None:
@@ -567,13 +571,12 @@ class AllocationStepView(StepView):
         """Points on a skill besides occupation and interest: archetype (Pulp) and experience package."""
         return self.archetype_points.get(key, 0) + self.package_points.get(key, 0)
 
-    async def _on_edit_one(self, interaction: discord.Interaction) -> None:
+    async def _on_edit_one(self, interaction: discord.Interaction, key: str) -> None:
         from apps.discord_bot.creation.point_forms import SkillEditModal
-        key = self.edit_select.values[0]
         await interaction.response.send_modal(SkillEditModal(self, key, key in self.occupation_keys))
 
     async def submit_batch(self, interaction: discord.Interaction, proposals: dict, parse_errors: list) -> None:
-        await submit_batch(self, interaction, proposals, parse_errors, 0, MODE_SET)
+        await submit_batch(self, interaction, proposals, parse_errors, self.page, MODE_SET)
 
 
 __all__ = ["AllocationStepView", "PointsBoxModal", "PointsPreviewView", "command_preview", "overview",

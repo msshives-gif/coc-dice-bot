@@ -583,7 +583,7 @@ def held(conn: sqlite3.Connection, investigator_id: int) -> List[str]:
 
 
 def name_options(conn: sqlite3.Connection, parent_key: str, investigator_id: Optional[int] = None,
-                 limit: int = 25) -> List[Tuple[str, Optional[str]]]:
+                 limit: Optional[int] = 25) -> List[Tuple[str, Optional[str]]]:
     """What the naming screen offers for a family, at most ``limit``: the book's suggestions first (with
     the key when one is defined), then (label, key) for the other specializations defined now, the
     investigator's own first. No name twice."""

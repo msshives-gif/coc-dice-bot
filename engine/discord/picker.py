@@ -32,6 +32,7 @@ from engine.storage.one_tx import one_tx
 from engine.table import contracts, ticks
 from engine.table.records import Viewer
 from engine.text.i18n import localize, render
+from engine.discord.pick_controls import arrows, embedded, menu, page_menu, window
 from engine.discord.pick_layout import _listed, _marked
 
 PAGE = limits.OPTIONS  # a page of the list is one select
@@ -63,7 +64,8 @@ class Host:
     `full(tx, viewer)`, the reason Type it is unavailable, or an empty string. With `many`, the list's entries are
     ticked several at a time (its pick_list returns Picks.many) and Save writes them together: `take(tx, viewer,
     keys, "choose", revision)` with the tuple of ticked keys in order, perhaps empty. Multi-pick Type it gets
-    a third argument, resume(interaction), to recheck and restore this edition on form return."""
+    a third argument, resume(interaction, added=()), to restore this edition on form return. Stage any
+    new keys in the offer without writing or advancing revision. The same checks as a menu press apply."""
     key: str
     list: str  # the list key pick_list and pick_card read
     revision: Callable
@@ -354,7 +356,6 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
                                                  choose_line, page_size, buttons, ticked, many)
     if buttons:
         return lines, spot
-    page = spot.page
 
     async def chosen(interaction, value):
         if raw_pick is not None:
@@ -367,14 +368,11 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
         if address:
             item.custom_id = address(key)
 
-    if shown and many:
-        tag("entry", tick_menu.menu(view, [(e.key, _marked(e), " · ".join(p for p in (e.disabled, e.line) if p))
-                                           for e in shown], many, ticked, title, tick, disabled=disabled, transition=transition))
-    elif shown:
-        select = view.choose_keys([(f"e:{e.key}", _marked(e), " · ".join(p for p in (e.disabled, e.line) if p)) for e in shown],
-                                  "", title, chosen)
-        select.disabled = disabled  # browsing stays available
-        tag("entry", select)
+    if shown:
+        options = [(e.key if many else f"e:{e.key}", _marked(e), " · ".join(p for p in (e.disabled, e.line) if p))
+                   for e in shown]
+        tag("entry", menu(view, options, title, tick if many else chosen, many=many, ticked=ticked,
+                          disabled=disabled, transition=transition))
     if picks.categories:
         # One select holds 25 options: with a full set of categories, "every category" becomes a button.
         every = [("c:", render("browse_all", lang), "")] if len(picks.categories) < PAGE else []
@@ -387,11 +385,9 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
         tag("search", view.add(render("browse_search", lang), partial(search, there=spot)))
     if spot.words:
         tag("clear", view.add(render("browse_clear", lang), partial(move, there=spot._replace(words="", page=0, room=0))))
-    if count > 1:       # a list of pages shows both, each greyed at its end
-        tag("previous", view.add(render("sheets_previous", lang), partial(move, there=spot._replace(page=max(page - 1, 0))),
-                 disabled=not page))
-        tag("next", view.add(render("sheets_next", lang), partial(move, there=spot._replace(page=min(page + 1, count - 1))),
-                 disabled=page + 1 >= count))
+    labels = (render("sheets_previous", lang), render("sheets_next", lang))
+    for key, button in zip(("previous", "next"), arrows(view, spot, count, move, labels)):
+        tag(key, button)
     if many:
         async def cleared(interaction):
             await tick(interaction, tick_menu.Replacement(ticked, ()) if transition else ())
@@ -446,7 +442,10 @@ def _many_screen(it, character, spot, frame, picks, draft, dirty, notes, title, 
     async def typed(interaction):
         if draft.claimed:
             return await draft.old(interaction)
-        await _host(spot).type_it(interaction, character, partial(move, there=spot))
+        async def resume(it, added=()):
+            await move(it, spot, tick_menu.addition(added))
+
+        await _host(spot).type_it(interaction, character, resume)
 
     async def cancel(interaction):
         if not draft.claim():

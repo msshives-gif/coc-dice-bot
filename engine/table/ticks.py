@@ -33,11 +33,11 @@ def checked(many) -> Many:
     return many
 
 
-def replaced(ticked: tuple[str, ...], shown, values) -> tuple[str, ...]:
+def replaced(ticked: tuple[str, ...], shown, values, *, page_last=False) -> tuple[str, ...]:
     """One page's press: the ticks of the entries `shown` become `values`. Every other tick stays where it was;
     a new tick joins the end, in the page's order."""
     shown, chosen = tuple(shown), set(values)
-    kept = tuple(key for key in ticked if key not in shown or key in chosen)
+    kept = tuple(key for key in ticked if key not in shown or (not page_last and key in chosen))
     return kept + tuple(key for key in shown if key in chosen and key not in kept)
 
 

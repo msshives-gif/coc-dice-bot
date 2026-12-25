@@ -41,6 +41,9 @@ def _step(ctx, iid, at, screen, detail, form):
         step, state = places.destination(at)
         if not recoverable(inv, step, state):
             raise ValueError("Step unavailable")
+        group_form = form and "group" in state
+        if group_form:
+            notices.append("☑️ " + render("u1_step_choices", lang) + " · " + render("spec_modal_label", lang))
         if "group" in state and at.revision not in (-1, inv.rev):
             notices.append(render("steps_stale", lang))
             state = {}  # An old group position can now mean a different choice.
@@ -49,7 +52,7 @@ def _step(ctx, iid, at, screen, detail, form):
                 or state.get("category") and getattr(getattr(view, "picker", None), "category", None) != state["category"]):
             notices.append(render("action_gone", lang))
         if not view.resume_in_editor:
-            hint = "screen_resume_creation"
+            hint = "screen_creation" if group_form else "screen_resume_creation"
     except (CharacterError, KeyError, ValueError, IndexError, OverflowError):
         notices.append(render("action_gone", lang))
         embed, view = editor.render_panel(ctx, iid)

@@ -22,6 +22,7 @@ from apps.discord_bot.posts.questions import Question
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, render_step
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, service, OwnedView
 from cocbot.characters import age as age_rules
+from cocbot.occupations import creation_steps
 from cocbot.characters.service import AGE_MAX, AGE_MIN
 from cocbot.characters.characteristics import parse_int
 from engine.errors import CharacterError, InvalidState
@@ -137,6 +138,10 @@ def age_step(r: StepContext, ag_split: Optional[Sequence[Tuple[str, int]]] = Non
     can = band is not None and age_rules.room(band, inv.characteristics) >= band.take
     view = AgeStepView(r.ctx, inv.id, s, band if can else None, split, dict(ag_sent or ()), ag_undo,
                        s == age_rules.PENDING and not blank and age_rules.hand_typed(inv))
+    if s != age_rules.PENDING:
+        destination = creation_steps.next_step(r.svc, inv)
+        if destination != "occupation":
+            view.age_buttons["ag_btn_next"].label = r.lbl("u5_why_next", 80, what=Msg("u1_step_" + destination))
     return e, view
 
 

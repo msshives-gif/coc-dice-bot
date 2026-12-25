@@ -186,21 +186,64 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
                 self.assertEqual(self.defined(key), value != "0")
 
     # no part-way save while the families ticked together are named
+    def test_back_restores_the_base_before_a_repeated_name(self):
+        a = self.hero(occupation="actor_film_actor")
+        _, view = self.step(a, "choices", group=1, category="fighting")
+        for base, selected in (("12", ["fighting"]), ("65", ["fighting", "firearms"])):
+            view.skill_select._values = selected
+            _, _, kw = self.click(view.skill_select.callback)
+            _, (form,), _ = self.click(kw["view"].type_button.callback)
+            set_input(form.name_input, "Foilwork")
+            set_input(form.base_input, base)
+            _, _, kw = self.click(form.on_submit)
+            view = kw["view"]
+            if base == "12":
+                _, _, kw = self.click(view.picker_navigate, None, "fi", 0)
+                view = kw["view"]
+        self.assertEqual(view.family, "firearms")
+        _, _, kw = self.click(view.back_button.callback)
+        self.click(kw["view"].save_button.callback)
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT base FROM skill_defs WHERE key='fighting__foilwork'").fetchone()[0], 12)
+
     def test_save_is_disabled_until_every_family_ticked_is_named(self):
         a = self.hero(occupation="doctor")
         _, view = self.step(a, "choices", group=1, category="knowledge")
-        _, _, kw = self.click(view.picker_selected_many, ["language_foreign", "lore"])
+        search = next(x for x in view.children if getattr(x, "label", "") == "Search")
+        _, (old,), _ = self.click(search.callback)
+        set_input(old.query_input, "History")
+        view.skill_select._values = ["language_foreign", "lore"]
+        _, _, kw = self.click(view.skill_select.callback)
         self.assertTrue(kw["view"].save_button.disabled)
         _, (modal,), _ = self.click(kw["view"].type_button.callback)
         set_input(modal.name_input, "Arabic")
         _, _, kw = self.click(modal.on_submit)
         self.assertEqual(kw["view"].family, "lore")
         self.assertTrue(kw["view"].save_button.disabled)                   # premature Save
-        _, _, kw = self.click(kw["view"]._back)                             # Back: nothing written
+        self.assertIn("needs naming", kw["embed"].description)
+        self.assertNotIn("press Save choices", kw["embed"].footer.text)
+        self.assertNotIn("press **Save choices**", kw["embed"].description)
+        _, _, kw = self.click(kw["view"].back_button.callback)
+        self.assertTrue(self.click(old.on_submit)[2].get("ephemeral"))
+        self.assertIn("lore", [o.value for o in kw["view"].skill_select.options])
+        self.assertNotIn("Arabic", kw["embed"].description)
         self.assertEqual({k for (s, _), k in self.picks(a).items() if s == 6}, set())
         with self.conn() as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM skill_defs WHERE parent_key IS NOT NULL")
                              .fetchone()[0], 0)
+
+        # A new tick can temporarily remove a name staged by an earlier tick. Back restores
+        # the name as well as its key, so a subsequent partial Save can still define it.
+        _, _, kw = self.click(kw["view"].picker_selected_many, ["language_foreign"])
+        _, _, kw = self.click(kw["view"].named, "Arabic")
+        _, _, kw = self.click(kw["view"].picker_navigate, "knowledge", "", 0)
+        _, _, kw = self.click(kw["view"].picker_selected_many, ["lore"])
+        _, _, kw = self.click(kw["view"].back_button.callback)
+        self.assertIn("Arabic", kw["embed"].description)
+        self.assertFalse(self.defined("language_foreign__arabic"))
+        self.click(kw["view"].save_button.callback)
+        self.assertIn("language_foreign__arabic", self.picks(a).values())
+        self.assertTrue(self.defined("language_foreign__arabic"))
 
     # a receipt names what the save removed, through every batch path
     def test_receipts_name_the_specialization_a_save_removed(self):

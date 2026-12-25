@@ -19,7 +19,7 @@ from apps.discord_bot.creation.creation_display import balance
 from apps.discord_bot.posts.questions import Question
 
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, render_step
-from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
+from apps.discord_bot.creation.specialization_views import SpecNameView, Suggestions, merge_pending, spec_lines, spec_options
 from apps.discord_bot.creation.point_forms import carry_specializations, skill_receipt_names, points_field_labels, signed_in_set
 from apps.discord_bot.posts.panels import Ctx, OwnedModal
 from cocbot import specializations as specs
@@ -179,8 +179,6 @@ class PackageView(Question, StepView):
         if current:
             opts.append(discord.SelectOption(label=label("xp_opt_none", lang, 100), value=NONE))
         placeholder = "xp_change_ph" if current else "xp_pick_ph"
-        if current and not allowed:
-            placeholder = "xp_opt_none"
         self.pick = discord.ui.Select(placeholder=label(placeholder, lang, 150), row=0, options=opts,
                                       disabled=not allowed and not current)
         self.pick.callback = self._on_pick  # type: ignore[assignment]
@@ -443,8 +441,8 @@ class PackageSpecView(SpecNameView):
     """Package points on a family (Language, Survival): the specialization named is listed on the package screen
     until points are saved on it."""
 
-    def __init__(self, ctx: Ctx, investigator_id: int, family: str, options, ppage: int, alloc_page: int, mode: str,
-                 named: Sequence[str], named_specs=()):
+    def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Suggestions, ppage: int,
+                 alloc_page: int, mode: str, named: Sequence[str], named_specs=()):
         super().__init__(ctx, investigator_id, "allocation", family, options)
         self.ppage, self.alloc_page, self.mode, self.named_keys = ppage, alloc_page, mode, tuple(named)
         self.named_specs = tuple(named_specs)

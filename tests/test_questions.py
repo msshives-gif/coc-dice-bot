@@ -78,7 +78,7 @@ EXCEPTIONS = {
     "action_groups": "ReopenForm",
     "review_views": "ReviewFixView",
     "sanity_reduce_views": "ResilientModal",
-    "skill_picker_views": "SkillSearchModal",
+    "skill_picker_views": "PickerStep SkillSearchModal",
     "specialization_views": "SpecNameView SpecNameModal",
     "weapon_pick_views": "AddView",
 }

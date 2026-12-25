@@ -86,6 +86,7 @@ class Record:
     status: Status | None = None
     sent: int = 0
     shown: bool = False          # the person saw a result of this press
+    replaced: bool = False       # a replacement view reached them, including by private fallback
     reserved: bool = False       # a new private answer reserved by defer_private
     selection: bool = False      # a deliberate defer that only remembers a choice on the screen
     control: bool = False        # a button, menu or form

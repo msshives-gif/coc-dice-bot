@@ -5,14 +5,15 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-from engine.discord import replies
+from engine.discord import replies, tick_menu
 from apps.discord_bot.creation import creation_display
-from apps.discord_bot.creation.creation_views import Pending, StepContext, StepView, base_embed, creation
-from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_status
-from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
+from apps.discord_bot.creation.creation_views import Pending, StepContext, base_embed, creation
+from apps.discord_bot.creation.skill_picker_views import PickerStep, add_picker, picker_status
+from apps.discord_bot.creation.specialization_views import SpecNameView, Suggestions, merge_pending, spec_lines, spec_options
 from apps.discord_bot.posts.panels import Ctx
 from cocbot import specializations as specs
 from engine.errors import CharacterError, InvalidState
+from engine.table import ticks
 from engine.text.i18n import Msg, label
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import choice_count, named_slot, pick_positions, slot_picks, weapon_families
@@ -33,7 +34,8 @@ from cocbot.ui.skill_picker import PickerPage, build_search_index, picker_page
 def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
                   category: Optional[str] = None, query: str = "", page: int = 0,
                   pos: Optional[int] = None, naming: Optional[str] = None, named_specs: Pending = (),
-                  queue: Sequence[str] = (), before: Optional[Sequence[str]] = None, follow: Sequence = ()
+                  queue: Sequence[str] = (), before: Optional[Sequence[str]] = None, follow: Sequence = (),
+                  before_specs: Pending = ()
                   ) -> Tuple[discord.Embed, discord.ui.View]:
     """``named_specs``: specializations named for the draft and not saved yet; ``queue``: family skills ticked
     together with ``naming``, named next, in order (docs/PULP.md "Specializations"); ``before``: the draft as it
@@ -42,7 +44,7 @@ def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[S
     occ = r.svc.occupation_of(r.inv)
     slots = occupation_choices.choice_slots(occ)
     picks = load_picks(r.svc.conn, r.inv.id)
-    e = base_embed(r, "choices", "footer_choices")     # ticks are not saved as they are made (see above)
+    e = base_embed(r, "choices", "footer_saves" if naming and before is not None else "footer_choices")
     if not slots:
         e.description = r.t("choices_none", occ=occupation_label(occ, r.lang))
         return e, ChoicesStepView(r.ctx, r.inv.id, [], 0, None, (), (), r.names, {}, 0)
@@ -86,7 +88,10 @@ def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[S
     chosen = ", ".join(r.names.get(k, k) for k in draft)
     lines.append(r.t("fx18u_selected" if count is None else "group_selected", k=len(draft), n=count, skills=chosen) if draft
                  else r.t("group_selected_none"))
-    lines.append(r.t("group_unsaved") if draft != saved else r.t("group_saved_state") if saved else "")
+    if draft != saved and naming and not named_slot(slot):
+        lines.append(r.t("survival_slot" if naming == "survival" else "cf_needs_naming", skill=naming))
+    else:
+        lines.append(r.t("group_unsaved") if draft != saved else r.t("group_saved_state") if saved else "")
     for skill, points in refunds:
         lines.append("↩️ " + r.t("group_refund", skill=r.names.get(skill, skill), points=points))
     if naming:                                       # the naming screen (docs/PULP.md "Specializations")
@@ -94,7 +99,7 @@ def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[S
         e.description = "\n".join(x for x in lines if x is not None)[:4096]
         return e, ChoiceSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), slots, group, draft, saved,
                                  count, back=not named_slot(slot), named_specs=named_specs, queue=queue, refunds=refunds,
-                                 before=before, follow=follow)
+                                 before=before, before_specs=before_specs, follow=follow)
     status = picker_status(r, pp)
     if status:
         lines += ["", status]
@@ -109,20 +114,20 @@ def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[S
     return e, view
 
 
-class ChoicesStepView(PickerMixin, StepView):
+class ChoicesStepView(PickerStep):
     def __init__(self, ctx: Ctx, investigator_id: int, slots: List[int], group: int, pp: Optional[PickerPage],
                  draft: Sequence[str], saved: Sequence[str], names: Dict[str, str],
                  bases: Dict[str, Optional[int]], count: Optional[int], named_specs: Pending = (),
                  refunds: Sequence[Tuple[str, int]] = (), follow: Sequence = ()):
-        StepView.__init__(self, ctx, investigator_id, "choices")
+        super().__init__(ctx, investigator_id, "choices")
         self.follow = tuple(follow)
         self.slots, self.group, self.draft, self.saved, self.count = slots, group, tuple(draft), tuple(saved), count
         self.named_specs, self.refunds = tuple(named_specs), tuple(refunds)    # refunds: as shown for this draft
         lang = ctx.lang
         if pp is not None:
             hint = "fx18u_weapon_hint" if count is None else "group_ph"
-            self.add_picker(pp, names, bases, label(hint, lang, 120, i=group + 1, n=len(slots), k=count),
-                            multi=(self.draft, count or len(pp.keys)))
+            add_picker(self, pp, names, bases, label(hint, lang, 120, i=group + 1, n=len(slots), k=count),
+                            many=ticks.Many(count or len(pp.keys), ticked=self.draft))
         if len(slots) > 1:
             for code, target in (("btn_prev_group", group - 1), ("btn_next_group", group + 1)):
                 b = discord.ui.Button(label=label(code, lang, 80), row=2, style=discord.ButtonStyle.secondary,
@@ -143,6 +148,12 @@ class ChoicesStepView(PickerMixin, StepView):
                                                 style=discord.ButtonStyle.secondary)
             self.all_button.callback = self._goto_all  # type: ignore[assignment]
             self.add_item(self.all_button)
+
+    def matches(self, view):
+        # Back can offer the same live controls again only for the exact original draft and list.
+        return (isinstance(view, ChoicesStepView) and not self.is_finished() and self.rev == view.rev
+                and self.picker == view.picker and self._state() == view._state()
+                and self.saved == view.saved and self.refunds == view.refunds and self.count == view.count)
 
     async def _goto_all(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "choices")
@@ -167,12 +178,15 @@ class ChoicesStepView(PickerMixin, StepView):
     async def picker_selected_many(self, interaction: discord.Interaction, keys: List[str]) -> None:
         """Ticks on this page replace this page's part of the draft; the rest of the draft stays."""
         on_page = set(self.picker.keys)
-        new = [k for k in self.draft if k not in on_page] + [k for k in self.picker.keys if k in keys]
+        new = ticks.replaced(self.draft, self.picker.keys, keys, page_last=True)
         families = [k for k in new if specs.is_family(k) and k in on_page]
-        if families:                 # a family's own skill is not a pick: name each one ticked, in order
+        if families and (self.count is None or len(keys) <= self.count):
             kept = tuple(k for k in new if k not in families)
-            await self.show(interaction, "choices", **self._state(draft=kept, naming=families[0],
-                                                                  queue=tuple(families[1:]), before=self.draft))
+            view = await self.show(interaction, "choices", **self._state(
+                draft=kept, naming=families[0], queue=tuple(families[1:]), before=self.draft,
+                before_specs=self.named_specs))
+            if isinstance(view, ChoiceSpecView) and not getattr(self, "build_card", None):
+                view.return_group = self
             return
         if self.count is not None and len(new) > self.count:
             await replies.reply_error(interaction, InvalidState(Msg("group_too_many", n=self.count)), self.ctx.db_path)
@@ -231,6 +245,7 @@ class ChoicesStepView(PickerMixin, StepView):
             with creation(self.ctx) as (inv_svc, svc):
                 svc.set_slot_picks(self.ctx.owner_id, self.investigator_id, slot_i, list(keys), pending=named_specs,
                                    expect=expect, expect_rev=self.rev)
+                self.edition.saved = True
                 inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
                 occ = svc.occupation_of(inv)
                 picks = load_picks(svc.conn, inv.id)
@@ -275,16 +290,17 @@ class ChoiceSpecView(SpecNameView):
     """Choices step: the specialization named is this group's pick. It is saved at once unless saving
     would return occupation points (then **Save choices**), the rule of the other groups."""
 
-    def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Sequence[Tuple[str, str]],
+    def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Suggestions,
                  slots: List[int], group: int, draft: Sequence[str], saved: Sequence[str], count: Optional[int],
                  back: bool = False, named_specs: Pending = (), queue: Sequence[str] = (),
                  refunds: Sequence[Tuple[str, int]] = (), before: Optional[Sequence[str]] = None,
-                 follow: Sequence = ()):
+                 follow: Sequence = (), before_specs: Pending = ()):
         super().__init__(ctx, investigator_id, "choices", family, options)
         self.follow = tuple(follow)
         self.slots, self.group, self.draft, self.saved, self.count = slots, group, tuple(draft), tuple(saved), count
         self.named_specs, self.queue, self.refunds = tuple(named_specs), tuple(queue), tuple(refunds)
         self.before = None if before is None else tuple(before)     # the draft before the tick (Back)
+        self.before_specs = tuple(tuple(spec) for spec in before_specs)
         lang = ctx.lang
         if back:                                  # opened by ticking the family in a group: back to its menu
             self.add_back(self._back)
@@ -312,27 +328,37 @@ class ChoiceSpecView(SpecNameView):
     _after_save = ChoicesStepView._after_save
 
     def _state(self, **kw):
-        state = {"group": self.group, "draft": self.draft, "named_specs": self.named_specs, "before": self.before,
-                 "follow": self.follow}
+        state = {"group": self.group, "draft": self.draft, "named_specs": self.named_specs, "follow": self.follow}
         state.update(kw)
         return state
 
-    def _goto_group(self, target: int):
-        async def cb(interaction: discord.Interaction) -> None:
-            await self.show(interaction, "choices", group=target)
-        return cb
+    _goto_group = ChoicesStepView._goto_group
+
+    return_group = None   # Live controls only. Never put these in the draft or an address.
+
+    async def show(self, *args, **kwargs):
+        view = await super().show(*args, **kwargs)
+        if isinstance(view, ChoiceSpecView) and view.group == self.group and view.before is not None:
+            view.return_group = self.return_group
+        return view
+
+    def _parent(self, **kw):
+        # Only a return or a continuation of this naming queue needs the original filter.
+        origin = self.drawn[1]
+        return self._state(**{k: origin[k] for k in ("category", "query", "page") if k in origin}, **kw)
 
     async def _back(self, interaction: discord.Interaction) -> None:
         """Back abandons the whole tick that opened the naming: every family ticked with it, the names given
         to the ones before it, and the other skills ticked with it; the draft is as it was before the tick."""
         draft = self.draft if self.before is None else self.before
-        await self.show(interaction, "choices", **self._state(draft=draft, before=None))
+        await self.show(interaction, "choices", reuse=self.return_group, **self._parent(
+            draft=draft, named_specs=self.before_specs if self.before is not None else self.named_specs))
 
     async def _save(self, interaction: discord.Interaction) -> None:
         await self.save_group(interaction, self.draft, self.refunds)
 
     async def use(self, interaction: discord.Interaction, key: str, points: Optional[str], pend: Pending) -> None:
-        new = tuple(k for k in self.draft if k != key) + (key,)
+        new = tick_menu.addition((key,)).apply(self.draft, page_last=True)
         if self.count is not None and len(new) > self.count:
             if self.count == 1:
                 new = (key,)
@@ -344,7 +370,8 @@ class ChoiceSpecView(SpecNameView):
         content = self.t("spec_named_msg", skill={"en": name, "zh": name})
         if self.queue:               # more family skills were ticked with this one: name the next
             await self.show(interaction, "choices", content=content,
-                            **self._state(draft=new, named_specs=named_specs, naming=self.queue[0], queue=self.queue[1:]))
+                            **self._parent(draft=new, named_specs=named_specs, before=self.before,
+                                           before_specs=self.before_specs, naming=self.queue[0], queue=self.queue[1:]))
             return
         if (self.count is None or len(new) == self.count) and new == self.saved:
             await self.save_group(interaction, new, [], named_specs, settle=True)

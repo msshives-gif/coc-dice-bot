@@ -1,117 +1,88 @@
 """Skill menus, search and paging shared by occupation choices and personal interests."""
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from functools import partial
 
 import discord
 
-from apps.discord_bot.creation.creation_views import StepContext
-from engine.discord import announcer
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
+from apps.discord_bot.creation.creation_views import StepContext, StepView
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT
+from cocbot.ui.skill_picker import PickerPage, group_label
+from engine.discord import announcer, delivery, picker, tick_menu
+from engine.errors import StaleScreen
 from engine.discord.screen_tags import tag_form
 from engine.text.i18n import label, render
-from cocbot.ui.skill_picker import PickerPage, group_label
-
-OPTIONS_PER_PAGE = 25          # Discord select-menu limit
 
 
-# --- shared skill picker ---------------------------------------------------------------------
+class PickerStep(StepView):
+    """Private transitions are claimed here. A shared card already has a dispatcher."""
 
-class PickerMixin:
-    """Adds category select, skill select, search and paging to a StepView.
+    def __init__(self, ctx, investigator_id, step):
+        super().__init__(ctx, investigator_id, step)
+        self.renew()
 
-    Subclasses implement ``picker_navigate(interaction, category, query, page)``
-    and ``picker_selected(interaction, skill_key)``.
-    """
+    def renew(self):
+        self.edition = tick_menu.Edition()
+        self.private_control = partial(self._press, self.edition)
 
-    ctx: Ctx
+    async def _press(self, edition, it, callback, args, kwargs):
+        if not edition.claim():
+            return await edition.old(it, self.ctx.db_path)
+        try:
+            self.compare_first()
+            return await callback(*args, **kwargs)
+        except StaleScreen as error:
+            await self.on_error(it, error, None)
+        finally:
+            # Opening a form, rejecting an input and failing both sends all leave the list live.
+            if not edition.saved and not delivery.record(it).replaced:
+                edition.claimed = False
 
-    def add_picker(self, pp: PickerPage, names: Dict[str, str], bases: Dict[str, Optional[int]],
-                   placeholder: str, current: Optional[str] = None,
-                   extra_desc: Optional[Dict[str, str]] = None, nav_row: int = 2,
-                   multi: Optional[Tuple[Sequence[str], int]] = None) -> None:
-        """``multi=(selected keys, max)`` turns the skill menu into a multi-select (grouped choices)."""
-        lang = self.ctx.lang
-        self.picker = pp
-        self.multi = multi
-        if pp.available > OPTIONS_PER_PAGE and pp.categories:
-            cat = discord.ui.Select(
-                placeholder=label("picker_category_ph", lang, 150, n=pp.available), row=0,
-                options=[discord.SelectOption(label=f"{group_label(g, lang)} ({n})"[:100], value=g,
-                                              default=g == pp.category) for g, n in pp.categories[:25]])
-            cat.callback = self._on_category  # type: ignore[assignment]
-            self.category_select = cat
-            self.add_item(cat)  # type: ignore[attr-defined]
-        if pp.keys:
-            ph = placeholder + (render("picker_page_suffix", lang, p=pp.page + 1, pages=pp.pages)
-                                if pp.pages > 1 else "")
-            opts = []
-            for k in pp.keys:
-                desc = render("picker_option_desc", lang, base=bases.get(k) if bases.get(k) is not None else "?")
-                if extra_desc and extra_desc.get(k):
-                    desc += f" · {extra_desc[k]}"
-                chosen = (k in multi[0]) if multi else k == current
-                opts.append(discord.SelectOption(label=names.get(k, k)[:100], value=k, description=desc[:100],
-                                                 default=chosen))
-            if multi:
-                sel = discord.ui.Select(placeholder=ph[:150], row=1, options=opts, min_values=0,
-                                        max_values=max(1, min(len(opts), multi[1])))
-            else:
-                sel = discord.ui.Select(placeholder=ph[:150], row=1, options=opts)
-            sel.callback = self._on_skill  # type: ignore[assignment]
-            self.skill_select = sel
-            self.add_item(sel)  # type: ignore[attr-defined]
-        search = discord.ui.Button(label=label("btn_search", lang, 80), emoji="🔎", row=nav_row,
-                                   style=discord.ButtonStyle.secondary)
-        search.callback = self._on_search  # type: ignore[assignment]
-        self.add_item(search)  # type: ignore[attr-defined]
-        if pp.mode in ("category", "search"):
-            clear = discord.ui.Button(label=label("btn_all_categories", lang, 80), row=nav_row,
-                                      style=discord.ButtonStyle.secondary)
-            clear.callback = self._on_clear  # type: ignore[assignment]
-            self.add_item(clear)  # type: ignore[attr-defined]
-        if pp.pages > 1:
-            for code, delta in (("btn_prev_page", -1), ("btn_next_page", 1)):
-                b = discord.ui.Button(label=label(code, lang, 80), row=3, style=discord.ButtonStyle.secondary,
-                                      disabled=not (0 <= pp.page + delta < pp.pages))
-                b.callback = self._on_page(delta)  # type: ignore[assignment]
-                self.add_item(b)  # type: ignore[attr-defined]
 
-    async def _on_category(self, interaction: discord.Interaction) -> None:
-        await self.picker_navigate(interaction, category=self.category_select.values[0], query="", page=0)
+def page_labels(lang):
+    return tuple(label(code, lang, 80) for code in ("btn_prev_page", "btn_next_page"))
 
-    async def _on_skill(self, interaction: discord.Interaction) -> None:
-        if getattr(self, "multi", None):
-            await self.picker_selected_many(interaction, list(self.skill_select.values))
-            return
-        await self.picker_selected(interaction, self.skill_select.values[0])
 
-    async def _on_search(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_modal(SkillSearchModal(self))
+def position(lang, page, pages):
+    return render("picker_page_suffix", lang, p=page, pages=pages) if pages > 1 else ""
 
-    async def _on_clear(self, interaction: discord.Interaction) -> None:
-        await self.picker_navigate(interaction, category=None, query="", page=0)
 
-    def _on_page(self, delta: int):
-        async def cb(interaction: discord.Interaction) -> None:
-            pp = self.picker
-            await self.picker_navigate(interaction, category=pp.category, query=pp.query, page=pp.page + delta)
-        return cb
+def add_picker(view, pp, names, bases, placeholder, *, extra_desc=None, many=None):
+    """The game supplies ranked matches, localized names, and the form's example."""
+    lang = view.ctx.lang
+    view.picker = pp
+    categories = [(g, f"{group_label(g, lang)} ({n})", "") for g, n in pp.categories
+                  if pp.available > picker.PAGE]
+    options = []
+    for key in pp.keys:
+        base = bases.get(key)
+        desc = render("picker_option_desc", lang, base=base if base is not None else "?")
+        if extra_desc and extra_desc.get(key):
+            desc += f" · {extra_desc[key]}"
+        options.append((key, names.get(key, key), desc))
 
-    async def picker_navigate(self, interaction: discord.Interaction, category: Optional[str], query: str,
-                              page: int) -> None:  # pragma: no cover - overridden
-        raise NotImplementedError
+    async def search(it):
+        await it.response.send_modal(SkillSearchModal(view))
 
-    async def picker_selected(self, interaction: discord.Interaction, skill_key: str) -> None:  # pragma: no cover
-        raise NotImplementedError
+    async def move(it, there):
+        await view.picker_navigate(it, category=there.category or None, query=there.words, page=there.page)
 
-    async def picker_selected_many(self, interaction: discord.Interaction,
-                                   keys: List[str]) -> None:  # pragma: no cover
-        raise NotImplementedError
+    category, entries = picker.embedded(
+        view, picker.Spot(category=pp.category or "", words=pp.query, page=pp.page),
+        options, placeholder + position(lang, pp.page + 1, pp.pages),
+        view.picker_selected_many if many else view.picker_selected, row=1,
+        many=many, ticked=many.ticked if many else (), move=move, pages=pp.pages,
+        labels=page_labels(lang), turns_row=3, categories=categories,
+        category_title=label("picker_category_ph", lang, 150, n=pp.available),
+        search=search, search_label=label("btn_search", lang, 80), clear_label=label("btn_all_categories", lang, 80))
+    if category:
+        view.category_select = category
+    if entries:
+        view.skill_select = entries
 
 
 class SkillSearchModal(announcer.Modal):
-    def __init__(self, parent: PickerMixin):
+    def __init__(self, parent):
         lang = parent.ctx.lang
         super().__init__(title=label("picker_search_title", lang, 45), timeout=PANEL_TIMEOUT)
         tag_form(self, parent)

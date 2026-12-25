@@ -5,9 +5,9 @@ from typing import List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.creation.creation_views import Pending, StepContext, StepView, creation, pending_name
-from apps.discord_bot.creation.skill_picker_views import OPTIONS_PER_PAGE
-from engine.discord import announcer, replies
+from apps.discord_bot.creation.creation_views import Pending, StepContext, creation, pending_name
+from apps.discord_bot.creation.skill_picker_views import PickerStep, page_labels, position
+from engine.discord import announcer, picker, replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from engine.discord.screen_tags import tag_form
 from cocbot import specializations as specs
@@ -35,15 +35,18 @@ def merge_pending(old: Sequence[Tuple[str, str, str]], new: Sequence[Tuple[str, 
 PLAIN = ":"  # cannot occur in a saved label
 
 
-def spec_options(r: StepContext, family: str) -> List[Tuple[str, str, str]]:
-    """(name, description, label) for the naming menu, at most 25; the label is what the player would
+Suggestions = Tuple[Tuple[Tuple[str, str, str], ...], int, int]
+
+
+def spec_options(r: StepContext, family: str) -> Suggestions:
+    """(value, label, description) and the page position; the label is what the player would
     roll first and the base beside it ("French 41 (base 1)"), or the name when the base is not known."""
     from apps.discord_bot.creation.creation_display import skill_values
     mine = set(specs.held(r.svc.conn, r.inv.id))
     suggested = {specs.key_for(family, s) for s in specs.suggestions(family)}
     value = skill_values(r)
     family_base = value(family)[1]
-    named = list(specs.name_options(r.svc.conn, family, r.inv.id))
+    named = specs.name_options(r.svc.conn, family, r.inv.id, limit=None)
     values = [value(key) if key else (family_base, family_base) for _, key in named]
     with_base = [n for n, (_, base) in enumerate(values) if base is not None]
     shown = dict(zip(with_base, skill_total_labels([(named[n][0], *values[n]) for n in with_base], r.lang)))
@@ -51,11 +54,11 @@ def spec_options(r: StepContext, family: str) -> List[Tuple[str, str, str]]:
     for n, (text, key) in enumerate(named):    # the labels give way together: two names never read the same
         code = ("spec_opt_yours" if key in mine else "spec_opt_suggested" if key is None or key in suggested
                 else "spec_opt_named")
-        out.append((text, r.lbl(code, 100), shown.get(n, text)))
+        out.append((text, shown.get(n, text), r.lbl(code, 100)))
     if family == "survival":
-        out = out[:OPTIONS_PER_PAGE - 1]
-        out.append((PLAIN, r.lbl("survival_plain", 100), r.lbl("survival_label", 100)))
-    return out
+        # Keep the plain choice on the first page without losing the displaced suggestion.
+        out.insert(picker.PAGE - 1, (PLAIN, r.lbl("survival_label", 100), r.lbl("survival_plain", 100)))
+    return picker.window(out, r.suggestion_page)
 
 
 def spec_lines(r: StepContext, family: str, intro: str) -> List[str]:
@@ -67,27 +70,28 @@ def spec_lines(r: StepContext, family: str, intro: str) -> List[str]:
     return lines
 
 
-class SpecNameView(StepView):
+class SpecNameView(PickerStep):
     """The naming menu and the **Type another…** button; subclasses say what choosing one does (``use``)."""
 
     two_fields = False             # the typed form also asks for interest points
 
-    def __init__(self, ctx: Ctx, investigator_id: int, step: str, family: str, options: Sequence[Tuple[str, str]]):
+    def __init__(self, ctx: Ctx, investigator_id: int, step: str, family: str, options: Suggestions):
         super().__init__(ctx, investigator_id, step)
         self.family = family
         lang = ctx.lang
-        if options:
-            self.spec_select = discord.ui.Select(
-                placeholder=label("survival_select" if family == "survival" else "spec_select_ph", lang, 150), row=0,
-                options=[discord.SelectOption(label=(shown[0] if shown else text)[:100], value=text[:100],
-                                              description=desc[:100])
-                         for text, desc, *shown in list(options)[:OPTIONS_PER_PAGE]])
-            self.spec_select.callback = self._on_select  # type: ignore[assignment]
-            self.add_item(self.spec_select)
+        shown, page, pages = options
+        if shown:
+            title = label("survival_select" if family == "survival" else "spec_select_ph", lang, 120)
+            self.spec_select = picker.menu(self, shown, title + position(lang, page + 1, pages), self._on_select, row=0)
         self.type_button = discord.ui.Button(label=label("spec_btn_type", lang, 80), emoji="✏️", row=1,
                                              style=discord.ButtonStyle.primary)
         self.type_button.callback = self._on_type  # type: ignore[assignment]
         self.add_item(self.type_button)
+        picker.arrows(self, picker.Spot(page=page), pages, self._turn, page_labels(lang), row=1)
+
+    async def _turn(self, interaction, there):
+        step, state = self.drawn
+        await self.show(interaction, step, **state, suggestion_page=there.page, rev=self.rev)
 
     def add_back(self, callback) -> None:
         self.back_button = discord.ui.Button(label=label("btn_back", self.ctx.lang, 80), emoji="↩️", row=1,
@@ -95,8 +99,7 @@ class SpecNameView(StepView):
         self.back_button.callback = callback  # type: ignore[assignment]
         self.add_item(self.back_button)
 
-    async def _on_select(self, interaction: discord.Interaction) -> None:
-        value = self.spec_select.values[0]
+    async def _on_select(self, interaction: discord.Interaction, value: str) -> None:
         if self.family == "survival" and value == PLAIN:
             self.pending_name = self.t("survival_label")
             await self.use(interaction, self.family, None, ())

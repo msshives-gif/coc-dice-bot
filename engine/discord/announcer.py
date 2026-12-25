@@ -433,6 +433,8 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
         try:
             if getattr(source_view, "build_card", None):
                 result = await open_build.dispatch(it, source_view, callback, args, kwargs)
+            elif guard := getattr(source_view, "private_control", None):
+                result = await guard(it, callback, args, kwargs)
             else:
                 result = await callback(*args, **kwargs)
             settle = True

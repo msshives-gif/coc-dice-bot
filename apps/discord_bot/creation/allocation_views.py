@@ -10,15 +10,15 @@ from apps.discord_bot.creation.creation_views import Pending, StepContext, StepV
 from apps.discord_bot.creation.point_forms import (
     carry_specializations, skill_receipt_names, point_mode, signed_in_set, skill_value, submit_batch,
 )
-from apps.discord_bot.creation.skill_picker_views import PickerMixin, picker_status
-from apps.discord_bot.creation.specialization_views import SpecNameView, merge_pending, spec_lines, spec_options
-from engine.discord import announcer, replies
+from apps.discord_bot.creation.skill_picker_views import PickerStep, add_picker, page_labels, picker_status, position
+from apps.discord_bot.creation.specialization_views import SpecNameView, Suggestions, merge_pending, spec_lines, spec_options
+from engine.discord import announcer, picker, replies
 from engine.text import limits
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from engine.discord.screen_tags import tag_form
 from cocbot import specializations as specs
 from engine.errors import CharacterError
-from engine.text.i18n import Msg, label, render
+from engine.text.i18n import Msg, label
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import CTHULHU_MYTHOS, MODE_SET, BatchResult
 from cocbot.occupations.allocation import BatchRejected
@@ -34,7 +34,7 @@ class InterestSpecView(SpecNameView):
 
     two_fields = True
 
-    def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Sequence[Tuple[str, str]],
+    def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Suggestions,
                  alloc_page: int, mode: str, left: Tuple[Optional[int], Optional[int]],
                  points: Dict[str, Tuple[int, int]], names: Dict[str, str], origin: str = "overview",
                  last: Optional[str] = None, picker_state: Optional[dict] = None):
@@ -80,7 +80,7 @@ class ArchetypeSpecView(SpecNameView):
     """Archetype points: the specialization named is listed on the archetype points screen (carried in
     that screen's state) until points are saved on it."""
 
-    def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Sequence[Tuple[str, str]],
+    def __init__(self, ctx: Ctx, investigator_id: int, family: str, options: Suggestions,
                  apage: int, alloc_page: int, mode: str, named: Sequence[str], named_specs: Pending = ()):
         super().__init__(ctx, investigator_id, "allocation", family, options)
         self.apage, self.alloc_page, self.mode, self.named_keys = apage, alloc_page, mode, tuple(named)
@@ -141,7 +141,7 @@ def allocation_step(r: StepContext, page: int = 0, mode: Optional[str] = None, p
         return _interest_screen(r, check, MODE_SET, page, selected, last, confirm_remove, named_specs, ipage)
     from apps.discord_bot.creation.points_views import overview
     # Preview one box per pool before saving.
-    return overview(r, check)
+    return overview(r, check, page)
 
 
 # --- allocation: personal interest skill picker -------------------------------------------------
@@ -165,17 +165,17 @@ def _interest_picker_step(r: StepContext, check, mode: str, page: int, category:
                                  named_specs)
 
 
-class InterestPickerView(PickerMixin, StepView):
+class InterestPickerView(PickerStep):
     def __init__(self, ctx: Ctx, investigator_id: int, pp: PickerPage, names: Dict[str, str],
                  bases: Dict[str, Optional[int]], extra: Dict[str, str], alloc_page: int, mode: str,
                  left: Tuple[Optional[int], Optional[int]], points: Dict[str, Tuple[int, int]],
                  origin: str = "overview", last: Optional[str] = None, named_specs: Pending = ()):
-        StepView.__init__(self, ctx, investigator_id, "allocation")
+        super().__init__(ctx, investigator_id, "allocation")
         self.alloc_page, self.mode, self.left, self.points, self.names = alloc_page, mode, left, points, names
         self.origin, self.last = origin, last
         self.named_specs: Pending = tuple(named_specs)   # carried from the screen it came from (Edit ... again)
         self.bases = bases
-        self.add_picker(pp, names, bases, label("picker_skill_ph_any", ctx.lang, 120), extra_desc=extra)
+        add_picker(self, pp, names, bases, label("picker_skill_ph_any", ctx.lang, 120), extra_desc=extra)
         back = discord.ui.Button(label=label("btn_back", ctx.lang, 80), emoji="↩️", row=2,
                                  style=discord.ButtonStyle.secondary)
         back.callback = self._back  # type: ignore[assignment]
@@ -275,9 +275,9 @@ def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Opti
     def line(row) -> str:
         return r.t("interest_row", skill=r.names.get(row.key, row.key), interest=row.interest_points, total=value(row))
     # A page is what one menu and one field hold; the selected skill's page is the one shown.
-    windows = limits.pages(rows, limits.OPTIONS, measure=lambda row: len(line(row)) + 3, limit=limits.FIELD_VALUE)
-    ipage = limits.page_of(windows, by_key[selected]) if selected else min(max(0, ipage), len(windows) - 1)
-    listing = [("👉 " if row.key == selected else "• ") + line(row) for row in windows[ipage]] or [r.t("interest_none")]
+    shown, ipage, ipages = picker.window(rows, ipage, selected=by_key.get(selected),
+                                        measure=lambda row: len(line(row)) + 3, limit=limits.FIELD_VALUE)
+    listing = [("👉 " if row.key == selected else "• ") + line(row) for row in shown] or [r.t("interest_none")]
     e.add_field(name=limits.fit(r.t("interest_screen_field"), limits.FIELD_NAME, separators=()), value=limits.fit("\n".join(listing), limits.FIELD_VALUE),
                 inline=False)
     if selected:
@@ -292,7 +292,7 @@ def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Opti
     e.add_field(name=limits.fit(r.t("alloc_how_field"), limits.FIELD_NAME, separators=()),
                 value=limits.fit(how, limits.FIELD_VALUE), inline=False)
     points = load_points(r.svc.conn, r.inv.id)
-    keys = [row.key for row in windows[ipage]]
+    keys = [row.key for row in shown]
     carry = carry_specializations(r.svc.conn, [*keys, *[k for k in (selected, last) if k]], named_specs)   # Edit again
     # Edit ... again is offered only when pressing it can save: the skill is defined in storage now, or the
     # screen carries its family and label to make it with the save; otherwise the key is not kept either
@@ -302,7 +302,7 @@ def _interest_screen(r: StepContext, check, mode: str, page: int, selected: Opti
     with_pending(r, carry)                  # every key it may offer has its display name, never the key itself
     return e, InterestScreenView(r.ctx, r.inv.id, keys, selected, last, confirm_remove,
                                  page, mode, r.names, points, (check.occupation_remaining, check.interest_remaining),
-                                 named_specs=carry, ipage=ipage, ipages=len(windows))
+                                 named_specs=carry, ipage=ipage, ipages=ipages)
 
 
 class InterestScreenView(StepView):
@@ -319,14 +319,10 @@ class InterestScreenView(StepView):
         self.alloc_page, self.mode, self.names, self.points, self.left = alloc_page, mode, names, points, left
         lang = ctx.lang
         if keys:
-            suffix = render("picker_page_suffix", lang, p=ipage + 1, pages=ipages) if ipages > 1 else ""
-            self.skill_select = discord.ui.Select(
-                placeholder=label("interest_pick_ph", lang, limits.PLACEHOLDER - len(suffix)) + suffix, row=0,
-                options=[discord.SelectOption(label=limits.fit(names.get(k, k), limits.OPTION_TEXT, separators=()), value=k,
-                                              default=k == selected,
-                                              description=f"+{points.get(k, (0, 0))[1]}") for k in keys])
-            self.skill_select.callback = self._on_select  # type: ignore[assignment]
-            self.add_item(self.skill_select)
+            suffix = position(lang, ipage + 1, ipages)
+            options = [(k, names.get(k, k), f"+{points.get(k, (0, 0))[1]}") for k in keys]
+            self.skill_select = picker.menu(self, options, label("interest_pick_ph", lang, limits.PLACEHOLDER - len(suffix))
+                                            + suffix, self._on_select, row=0, selected=selected)
         self.edit_button = discord.ui.Button(label=label("btn_edit_skill", lang, 80), emoji="✏️", row=1,
                                              style=discord.ButtonStyle.primary, disabled=selected is None)
         self.edit_button.callback = self._edit  # type: ignore[assignment]
@@ -349,7 +345,7 @@ class InterestScreenView(StepView):
                                                  style=discord.ButtonStyle.secondary)
         self.overview_button.callback = self._overview  # type: ignore[assignment]
         self.add_item(self.overview_button)
-        creation_display.page_buttons(self, lang, ipage, ipages, self._to_page)
+        picker.arrows(self, picker.Spot(page=ipage), ipages, self._to_page, page_labels(lang), row=3)
 
     def _here(self, **kw):
         state = {"page": self.alloc_page, "mode": self.mode, "screen": "interest", "selected": self.selected,
@@ -357,13 +353,11 @@ class InterestScreenView(StepView):
         state.update(kw)
         return state
 
-    async def _on_select(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "allocation", **self._here(selected=self.skill_select.values[0]))
+    async def _on_select(self, interaction: discord.Interaction, key: str) -> None:
+        await self.show(interaction, "allocation", **self._here(selected=key))
 
-    def _to_page(self, ipage: int):
-        async def cb(interaction: discord.Interaction) -> None:
-            await self.show(interaction, "allocation", **self._here(ipage=ipage, selected=None, confirm_remove=False))
-        return cb
+    async def _to_page(self, interaction, there):
+        await self.show(interaction, "allocation", **self._here(ipage=there.page, selected=None, confirm_remove=False))
 
     async def _edit(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(InterestPointsModal(self, self.selected))

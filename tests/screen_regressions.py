@@ -194,14 +194,50 @@ async def clean_restart(bot, number):
 
 
 async def typed(bot, number):
+    before = loom.rows(number)
+    added = ()
+
     async def type_it(it, character, resume):
-        await resume(it)
+        await resume(it, added)
     host = replace(picker.HOSTS["loom"], type_it=type_it)
     with patch.dict(picker.HOSTS, loom=host):
         _, view = await loom.opened(bot, number)
         _, view = await loom.tick(bot, view, "reel-2")
         _, again = await kit.press(bot, view, "Type it")
         assert loom.ticked(again) == ["reel-2"]
+        added = ("reel-3",)
+        _, again = await kit.press(bot, again, "Type it")
+        for added in (("unknown",), ("reel-4", "reel-5", "reel-6")):
+            text, again = await kit.press(bot, again, "Type it")
+            assert ("unknown" in text or "At most 4" in text) and loom.ticked(again) == ["reel-2", "reel-3"]
+        assert loom.rows(number) == before
+        reset_loom(number)
+        added = ("reel-4",)
+        text, again = await kit.press(bot, again, "Type it")
+        assert "Showing the saved choice (0)" in text and not loom.ticked(again)
+
+    moves = []
+
+    async def moved(it, there):
+        moves.append(there)
+
+    view = sheets.Controls(kit.interaction(bot))
+    spot = picker.Spot(words="loom")
+    _, choices = picker.embedded(view, spot, [("a", "Red", ""), ("b", "Blue", "")], "Colours",
+                                 moved, row=1, move=moved, pages=2, labels=("Prev", "More"), turns_row=3,
+                                 clear_label="Reset", many=Many(2), ticked=("a",))
+    assert choices.options[0].default and kit.button(view, "Prev").disabled
+    choices._values = []
+    await choices.callback(kit.interaction(bot))
+    await kit.button(view, "More").callback(kit.interaction(bot))
+    await kit.button(view, "Reset").callback(kit.interaction(bot))
+    assert moves == [[], spot._replace(page=1), picker.Spot()]
+    page = picker.page_menu(view, [(str(i), str(i), "") for i in range(26)], "Rows", moved, row=0,
+                            spot=spot, move=moved, labels=("Prev", "More"), position=lambda p, n: f" {p}/{n}")
+    assert page.placeholder == "Rows 1/2"
+    page._values = [page.options[-1].value]
+    await page.callback(kit.interaction(bot))
+    assert moves[-1] == spot._replace(page=1)
 
 
 def game(panel="step_journeys:proposals", **commands):

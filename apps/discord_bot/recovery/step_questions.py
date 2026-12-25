@@ -19,7 +19,7 @@ def present(conn, path, q, lang, hint):
     if not inv:
         return None, hint
     if inv.rev != data["rev"]:
-        hint = render("screen_picks_expired", lang) + "\n" + hint
+        hint = render("steps_stale" if step == "review" else "screen_picks_expired", lang) + "\n" + hint
         if step != "review":
             return None, hint
     if step == "allocation" and state.get("screen") == "package":
