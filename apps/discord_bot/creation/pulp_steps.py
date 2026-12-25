@@ -124,8 +124,12 @@ def talents_step(r: StepContext) -> Tuple[discord.Embed, "TalentsStepView"]:
     chosen = hero_creation.creation_talents(r.svc.conn, inv.id)
     # The campaign's talent count binds the draft.
     errors, warnings = pulp_rules.talent_problems(chosen, arch, n, talents_bound(r.svc.conn, inv))
+    view = TalentsStepView(r.ctx, inv.id, chosen, n, held=inv.talents)
     lines = [r.t("ha_tal_intro_0" if n == 0 else "pc_tal_intro", n=n), "",      # at 0, nothing to choose
              r.t("pc_tal_count", have=len(chosen), n=n)]
+    if view.full:                   # why the other tables are greyed: at the count, the shared words
+        lines.append(render("ticks_full", r.lang) if len(chosen) == n
+                     else r.t("pc_tal_over_untick", n=len(chosen) - n + 1))     # above it, what opens one
     if r.svc.occupation_of(inv) is not None:          # the balance block, once there are budgets
         lines[:0] = [creation_display.balance(r), ""]
     required = pulp_rules.required_talents(arch, n)          # the creation check's own rule
@@ -153,4 +157,4 @@ def talents_step(r: StepContext) -> Tuple[discord.Embed, "TalentsStepView"]:
     if not errors:
         lines += ["", "**" + r.t("pc_btn_next_occupation") + "** ▶"]
     e.description = limits.fit("\n".join(lines), limits.DESCRIPTION)
-    return e, TalentsStepView(r.ctx, inv.id, chosen, n, held=inv.talents)
+    return e, view

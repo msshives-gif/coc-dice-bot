@@ -1,10 +1,27 @@
 """Filter and partition a list once, keeping tick summaries outside the row budget."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from engine.discord import tick_menu
 from engine.text import limits
 from engine.text.i18n import localize, render
 from engine.text.post_text import escape_markdown
+
+
+_SPACE = ContextVar("listing_space", default=None)
+
+
+@contextmanager
+def space(text):
+    """Lay out the listings drawn inside this block for `text` characters instead of one message: for a host that
+    puts the lines in a larger field (an embed description), after its own lines."""
+    token = _SPACE.set(text)
+    try:
+        yield
+    finally:
+        _SPACE.reset(token)
 
 
 def _folded(text, split):
@@ -63,7 +80,7 @@ def rows(picks, spot, lang, title, notes, above, after, choose_line, page_size, 
     summary = (lambda here: tick_menu.lines(picks, ticked, here, lang)) if many else (lambda here: ())
     heading, details, tail = joined((*above, f"**{title}**")), joined(lines), joined((*summary(()), *after))
     choose = render("ticks_choose" if many else "browse_choose", lang) if entries and choose_line else ""
-    space = limits.MESSAGE - (2 * len(str(len(entries))) + 3 if entries else 0)
+    space = (_SPACE.get() or limits.MESSAGE) - (2 * len(str(len(entries))) + 3 if entries else 0)
     surrounding = joined((heading, picks.note, details, choose, tail))
     if many:
         # Budget for a full off-page summary and both possible limit notices, even when initially empty.
@@ -83,8 +100,14 @@ def rows(picks, spot, lang, title, notes, above, after, choose_line, page_size, 
     tail = joined((*summary(shown), *after)) if many else tail
     # Keep all the entries and the page number. Fit the optional note into what the other lines leave.
     rows = [limits.fit((tick_menu.MARK if many and e.key in ticked else "") + _listed(e), room) for e in shown]
-    available = space - len(joined(rows))
     fixed = joined((heading, details, choose, tail))
+    if _SPACE.get() is not None and not many and rows and len(fixed) > space - len(joined(rows)):
+        # Inside space(): the heading and the closing line stay, and rows the text cannot hold stay in the menu,
+        # marked as left out. Outside it a list keeps its rows and trims the lines around them, as before.
+        while rows and len(fixed) > space - len(joined((*rows, limits.MARK))):
+            rows.pop()
+        rows.append(limits.MARK)
+    available = space - len(joined(rows))
     note = limits.fit(picks.note, available - len(fixed) - 1)
     before = joined((heading, note, details))
     if not many and len(fixed) > available:

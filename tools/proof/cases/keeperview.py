@@ -198,7 +198,7 @@ async def core(g):
     page = await r.numbers(g, page, "manual")
     # numbers() has already saved this pair.
     talents = await g.press(await g.edit(r.HERO), "talents_button")
-    await g.press(talents, 0, value=("keen_vision", "quick_healer"))
+    await g.press(talents, 0, value=r.ticked(talents, 0, "Keen Vision", "Quick Healer"))
     assert not public(g)
     arch = await g.press(page, "archetype_button")
     preview = await g.press(arch, "arch_select", value="egghead")

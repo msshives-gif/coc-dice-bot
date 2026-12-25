@@ -309,7 +309,11 @@ as no campaign.
   message after creation and the archetype preview give the number this draft takes. A hero holding more talents than
   the number in force (the Keeper lowered it, even to 0) can remove them on the Talents step: a choice that only
   removes is always accepted; one that adds is judged against the number, and while the hero holds more than the
-  number the refusal says to take talents away first. At 0 the step asks for no choice. Since sweep O the campaign's
+  number the refusal says to take talents away first. On the Talents step an empty list's menu allows only what the
+  number leaves after the other lists' talents, a list holding a talent is a tick list that can be emptied, and each
+  press is judged by that rule against the sheet and number as they are when pressed. Once the number is reached the
+  lists holding none are greyed with the reason; above the number the step says how many to untick before an empty
+  list opens. At 0 the step asks for no choice. Since sweep O the campaign's
   number binds a guided, basic or imported draft. Finish reads the current count even after a warning.
   Too many creation talents stop Finish. The message names them and says how many to drop.
   Fewer stop Finish too, at every number: the campaign's number is exactly the talents a hero takes at creation, 0
@@ -2327,6 +2331,8 @@ Other limits:
   the roll's eligibility. Open the sheet again to navigate its pages.
 - a talent's choice answered after the creation message has moved on to another step draws the Talents step again
   there (the choice is saved; **Next** leads on as before);
+- a Keeper who raises the number of talents while a player's full Talents step is open leaves that message's empty
+  lists greyed until it is drawn again (opening the step again does it); nothing is saved wrongly;
 - the sheet as a PDF, sweep K: starting Sanity is kept from Finish on as starting Luck is (migration 127), so a later
   POW change does not move it; for an investigator finished before, it is POW less the package's Sanity, what the PDF
   printed until then. The Insane box holds the number the bot enforces: in a campaign, a fifth of the game day's

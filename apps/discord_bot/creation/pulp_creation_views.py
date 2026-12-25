@@ -19,7 +19,8 @@ from apps.discord_bot.creation.pulp_options import (
 )
 from apps.discord_bot.creation.pulp_steps import _talent_names, archetype_step, talents_step
 from engine.storage import builds
-from engine.discord import replies, step_layout
+from engine.discord import replies, step_layout, tick_menu
+from engine.table import ticks
 from engine.text import limits
 from apps.discord_bot.posts.panels import Ctx, OwnedView, service
 from apps.discord_bot.posts.questions import Question
@@ -218,21 +219,20 @@ class TalentsStepView(StepView):
         self.open = max(0, n - len(self.chosen))     # talents "Roll randomly" adds
         talents = pulp_data.talents().values()
         self.table_selects: Dict[str, discord.ui.Select] = {}
+        # One shared menu a table, its whole row. Bounds: up to the number in force across the four, and a table
+        # holding more than that (a campaign lowered it, even to 0) only unticks. A full table greys the others.
+        # A press saves at once: the service judges it against the sheet and count as they are then (judged).
+        many = ticks.Many(n, 0, tuple(self.chosen))
         for row, (table, _) in enumerate(_tables()):
             entries = sorted((t for t in talents if t.table == table), key=lambda t: t.roll)
-            options = [discord.SelectOption(label=t.name[:100], value=t.key, description=limits.fit(t.summary, limits.OPTION_TEXT, separators=()),
-                                            default=t.key in self.chosen) for t in entries]
-            # a list holding more of the hero's talents than the number in force (its campaign lowered
-            # it, even to 0) stays usable, so they can be removed; adding is judged by the service
-            held_here = sum(1 for t in entries if t.key in self.chosen)
-            sel = discord.ui.Select(
-                # Give each language once.
-                placeholder=label("pc_tal_ph", lang, 150, table=each(f"pc_table_{table}")), row=row,
-                options=options[:25], min_values=0, max_values=max(1, min(len(options), max(n, held_here))),
-                disabled=n == 0 and held_here == 0)
-            sel.callback = self._on_table(table)  # type: ignore[assignment]
+            # A summary is prose: fitted here as prose, so the menu keeps it as it is.
+            sel = tick_menu.menu(self, [(t.key, t.name, limits.fit(t.summary, limits.OPTION_TEXT, separators=()))
+                                        for t in entries], many, many.ticked,
+                                 # Give each language once.
+                                 label("pc_tal_ph", lang, 150, table=each(f"pc_table_{table}")),
+                                 self._on_table(table), transition=True, judged=True)
+            sel.row = row
             self.table_selects[table] = sel
-            self.add_item(sel)
         rnd = discord.ui.Button(label=label("pc_btn_random_open", lang, 80, n=self.open), emoji="🎲", row=4,
                                 style=discord.ButtonStyle.secondary, disabled=self.open == 0)
         rnd.callback = self._random  # type: ignore[assignment]
@@ -273,9 +273,14 @@ class TalentsStepView(StepView):
                               view=ChooseTalentView(self.ctx.db_path, self.ctx.lang, self.ctx.owner_id, self.investigator_id, self.held,
                                   redraw=self._redrawer(interaction)))
 
+    @property
+    def full(self) -> bool:
+        """Whether a table is greyed because the talents in force are all chosen (said on the screen)."""
+        return self.n > 0 and any(s.disabled for s in self.table_selects.values())
+
     def _on_table(self, table: str):
-        async def cb(interaction: discord.Interaction) -> None:
-            await self.save_table(interaction, table, list(self.table_selects[table].values))
+        async def cb(interaction: discord.Interaction, change: tick_menu.Replacement) -> None:
+            await self.save_table(interaction, table, list(change.selected))
         return cb
 
     async def save_table(self, interaction: discord.Interaction, table: str, picked: Sequence[str]) -> None:

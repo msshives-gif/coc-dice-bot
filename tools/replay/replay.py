@@ -1760,6 +1760,16 @@ async def new_sheet(g, where):
     return await g.cmd("character create", play.choice("pulp" if g.standard else "coc7e"))
 
 
+def ticked(posts, key, *labels):
+    """The values of a menu's options shown with these labels, one each in the order asked: what a value holds is
+    the screen's own business. A label the menu lacks, or shows twice, stops the case."""
+    options = posts.get(key)[2].options
+    found = [[o.value for o in options if o.label == label] for label in labels]
+    if any(len(values) != 1 for values in found):
+        raise Missing(f"{key} labels {labels} not each on the menu once")
+    return tuple(values[0] for values in found)
+
+
 async def numbers(g, page, method, archetype="beefcake"):
     if not g.standard:
         arch = await g.press(page, "arch_select", value=archetype)
@@ -1780,7 +1790,7 @@ async def numbers(g, page, method, archetype="beefcake"):
         page = await g.form(page, "chars2_button", LUCK="55")
     if not g.standard:
         talents = await g.press(page, "talents_button")
-        await g.press(talents, 0, value=("keen_vision","quick_healer"))
+        await g.press(talents, 0, value=ticked(talents, 0, "Keen Vision", "Quick Healer"))
         page = await g.edit(HERO)
     return page
 
@@ -1912,9 +1922,10 @@ async def draft(g, mode):
     elif mode == "talent":
         talents = await g.press(page, "talents_button")
         cleared = await g.press(talents, 0, value=())
-        choose = await g.press(cleared, 1, value="lore")
+        choose = await g.press(cleared, 1, value=ticked(cleared, 1, "Lore"))
         await g.form(choose, emoji(choose, "✏️"), value_input="Sea legends")
-        choose = await g.press(await g.press(await g.edit(HERO), "talents_button"), 2, value="fast_load")
+        talents = await g.press(await g.edit(HERO), "talents_button")
+        choose = await g.press(talents, 2, value=ticked(talents, 2, "Fast Load"))
         await g.option(choose, 0)
     elif mode == "homebrew":
         occ = await g.cmd("character occupation", "Accountant", HERO)

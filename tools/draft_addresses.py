@@ -37,6 +37,7 @@ SCREENS = {
     "options": ("options", "", "Talents at creation: 2", "Pulp options", "double hit points", "24"),
     "occupation": BROWSE,
     "search": BROWSE,
+    "list": BROWSE,         # the menu of a search's results itself
     "card": ("occupation", "1", "Take Accountant", "Accountant", "300 (EDU×4)", "Credit Rating 30–70"),
     "typed card": ("occupation", "Accountant", "Take Accountant", "Accountant", "300 (EDU×4)", "Credit Rating 30–70"),
     "choices": ("choices", "", "Choose: any 2 other skills", "Skill choices", "Accountant", "0/2 choices made"),
@@ -176,11 +177,11 @@ async def prepare(g, kind):
         return g.mark(await g.press(page, "talents_button"), 0)
     if kind == "talent form":
         cleared = await g.press(await g.press(page, "talents_button"), 0, value=())
-        lore = await g.press(cleared, 1, value=("lore",))
+        lore = await g.press(cleared, 1, value=D.ticked(cleared, 1, "Lore"))
         return g.mark(await g.press(lore, D.emoji(lore, "✏️")), "form")
     if kind == "typed card":
         return g.mark(await g.cmd("character occupation", "Accountant", D.HERO), "take_button")
-    if kind in ("age", "split", "bio undo", "occupation", "search", "card"):
+    if kind in ("age", "split", "bio undo", "occupation", "search", "list", "card"):
         age_page = await g.press(page, "creation_button")
         if kind == "age":
             return g.mark(await g.press(age_page, "age_buttons.ag_btn_age"), "form")
@@ -198,6 +199,8 @@ async def prepare(g, kind):
         search = await g.press(jobs, "search_button")
         if kind == "search":
             return g.mark(search, "form")
+        if kind == "list":
+            return g.mark(await g.submit(search, query_input="a"), "sel")
         return g.mark(await g.submit(search, query_input="Accountant"), "take_button")
     if kind == "second family":
         choices = await D.occupation(g, page, "Doctor")
@@ -459,6 +462,8 @@ async def check(g, kind, recovery):
                     button = action(page, caption)
                     if modal:
                         assert "expired form saved nothing" in body
+                    if kind == "list":      # the old result menu applies no pick, and says so
+                        assert "This screen expired. This press saved nothing." in body, body
                     if kind == "swap":
                         assert "Check the arrangement" in body and not page.get(button)[2].disabled
                     if kind == "withdraw":
@@ -467,7 +472,7 @@ async def check(g, kind, recovery):
                         await g.press(page, button)
                         visible(g.line)
                         assert not g.line["dice"] and draft(g)["occupation_id"] == 1
-                    if kind == "search":
+                    if kind in ("search", "list"):
                         fresh = await g.form(page, button, query_input="Accountant")
                         await g.press(fresh, action(fresh, "Take Accountant"))
                         assert draft(g)["occupation_id"] == 1

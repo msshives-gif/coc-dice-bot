@@ -135,12 +135,14 @@ def lines(picks, ticked, shown, lang):
 
 
 def menu(view, options, many, ticked, placeholder, tick, *, disabled=False, transition=False,
-         row=None, page_only=False):
+         row=None, page_only=False, judged=False):
     """The page's menu: one option per (key, label, line) shown, the ticked ones checked. A press replaces this
     page's ticks and keeps the others (ticks.replaced); `tick(interaction, ticked)` gets the ticks after it. A
     value the page did not offer changes nothing, and neither does a press that would tick more than the most.
     A host resolving selected keys in stages (such as naming) can bound just this page, receive its raw
-    keys and check the complete selection itself once resolved."""
+    keys and check the complete selection itself once resolved. A host that saves each press at once through a
+    writer judging the current state (`judged`) gets the page's checked keys without the count drawn here, so a
+    bound changed since the draw is the writer's to apply and word."""
     here = [key for key, _, _ in options]
     ticks.checked(many)
     ticks.checked(replace(many, ticked=ticked))
@@ -150,9 +152,12 @@ def menu(view, options, many, ticked, placeholder, tick, *, disabled=False, tran
     prefix = "" if page_only else "e:"
     room, on_page = _room(many, [k for k in ticked if k in here] if page_only else ticked, here)
     labels = limits.distinct([label or key for key, label, _ in options], limits.OPTION_TEXT, separators=())
+    most = max(1, on_page, min(len(options), room))
+    if on_page and len(options) > 1 and len(ticked) > many.least:
+        most = max(2, most)     # a tick that may go alone: a tick list every client can empty (the press is bounded)
     select = discord.ui.Select(
         placeholder=limits.fit(placeholder, limits.PLACEHOLDER, separators=()), min_values=0, row=row,
-        max_values=max(1, on_page, min(len(options), room)), disabled=disabled or (room <= 0 and not on_page),
+        max_values=most, disabled=disabled or (room <= 0 and not on_page),
         options=[discord.SelectOption(label=text, value=prefix + key, default=key in ticked,
                                       description=limits.fit(line, limits.OPTION_TEXT) or None)
                  for (key, _, line), text in zip(options, labels)])
@@ -165,7 +170,7 @@ def menu(view, options, many, ticked, placeholder, tick, *, disabled=False, tran
         if page_only:
             return await tick(interaction, keys)  # the host explains its own bound
         after = ticks.replaced(ticked, here, keys)
-        if not ticks.allowed(many, ticked, after):
+        if not judged and not ticks.allowed(many, ticked, after):
             lang = replies.presser_language(interaction.client.db_path, interaction)
             return await replies.private(interaction, "⚠️ " + render("ticks_most", lang, most=many.most))
         await tick(interaction, Replacement(tuple(here), tuple(keys)) if transition else after)

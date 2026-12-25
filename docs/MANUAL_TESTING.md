@@ -98,7 +98,7 @@ Use a fresh draft with characteristics entered (account A).
 
 ### Occupation
 - [ ] Editor shows **🧭 Occupation & skills**; on a draft without characteristics it explains they come first.
-- [ ] The Occupation step opens on its ways in, not on a list: **Browse by letter** (ranges of at most 25), **Search**, **Custom occupation**; a Pulp hero with an archetype also sees the archetype's suggestions first. After a letter or a search the message itself leads with what was found (the count and the names, or a bold "No occupation matches") and says to pick from the first menu. With an occupation held, it is shown at the top with the points balance and a **Keep** button.
+- [ ] The Occupation step opens on its ways in, not on a list: **Browse by letter** (ranges of at most 25), **Search**, **Custom occupation**; a Pulp hero with an archetype also sees the archetype's suggestions first. After a letter or a search the message itself leads with what was found (the count and the names, or a bold "No occupation matches") and lists them under the menu's caption, each with its Credit Rating range and formula, ending "Choose an entry to see its card." With an occupation held, it is shown at the top with the points balance and a **Keep** button.
 - [ ] **Search** finds by English (`doctor`) and Chinese (`医生`) names; a single match goes straight to its card.
 - [ ] Choosing **Accountant** shows its card and changes nothing. Check the occupation points for each formula, Credit Rating 30–70 with the money at each end, skills with their current values, choices in words and the "not yet verified" note. **Back to the list** returns to the same list. **Take Accountant** confirms the save and opens the first unfinished step. With characteristics filled and Age pending, Take and Keep both show Age.
 - [ ] With occupation points spent, another occupation's card lists what would be returned and its button reads "Take … and return N points".
@@ -615,7 +615,7 @@ tester with another active investigator gets the stated result.
 3. On Hal: the Talents step lets three talents be chosen (one from each of three lists); with two, Review reports too
    few.
 4. K: `/keeper rules talents:1` in C2. On Hal's Talents step, clear one list, then another: each removal is saved;
-   with two held, picking in the fourth list is refused ("Take talents away first."); Review's line about too many
+   with two held, the lists holding none are greyed ("To pick from an empty list, untick 2 first."); Review's line about too many
    talents (it stops Finish and names the talents held and how many to drop) goes once one is left.
    K: `/keeper rules talents:0`; Hal's last talent's list can still be cleared.
 5. K: `/keeper rules talents:3` again; Hal takes three talents, finishes, and `/campaign join` Beta after K's

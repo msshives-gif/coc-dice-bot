@@ -136,7 +136,7 @@ async def pulp(g):
     talents = await g.submit(form, "peer", value_input="Sea lights")
     visible(g)
     talents = await g.option(talents, 1, (), who="peer")
-    await g.press(talents, 0, "peer", ("keen_vision", "quick_healer"))
+    await g.press(talents, 0, "peer", r.ticked(talents, 0, "Keen Vision", "Quick Healer"))
     visible(g)
     page = await r.accountant(g, await g.edit(r.HERO))
     page = await g.submit(await g.press(page, "edit_select", "peer", "credit_rating"), "peer",

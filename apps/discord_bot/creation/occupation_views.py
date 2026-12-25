@@ -14,7 +14,9 @@ from engine.discord.screen_tags import tag_form
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from engine.discord import announcer, replies
+from engine.discord import announcer, pick_layout, picker, replies, sheets
+from engine.table import contracts
+from engine.table.contracts import Viewing
 from engine.text import limits
 import discord
 
@@ -30,12 +32,13 @@ from cocbot.occupations import catalogue
 from cocbot.occupations.catalogue import Occupation, SlotDef, occupation_name
 from cocbot.occupations.rules import alternative_stats, named_slot, occupation_budget, weapon_families
 from cocbot.occupations.choices import load_picks, load_points, creation_bases
-from apps.discord_bot.creation.creation_display import balance, once
+from apps.discord_bot.creation.creation_display import EMBED_ROOM, balance, once
 from cocbot.ui.creation_text import occupation_detail, occupation_label, slot_extras, slot_text
 from cocbot.pulp import data as pulp_data, quick_skills
 from cocbot.characters.sheet_values import money_for, skill_values
 
 MENU = limits.OPTIONS
+WHOLE_PAGE = MENU * (2 * limits.OPTION_TEXT + 4)      # more than any page's rows: a label and a line each
 WORDS = {"en": ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"),
          "zh": ("零", "一", "两", "三", "四", "五", "六", "七", "八", "九", "十")}
 
@@ -382,19 +385,19 @@ def occupation_step(r: StepContext, way: Optional[str] = None, query: str = "", 
     pages = len(windows)
     page = min(max(0, page), pages - 1)
     on_page = list(windows[page])
-    # the result is said in the message itself: a closed menu alone read as "nothing happened" in a real client
-    listed = [r.t("ou_list_pick")] + [r.t("ou_list_line", name=occupation_label(o, r.lang), min=o.credit_min,
-                                          max=o.credit_max) for o in on_page] if on_page else []
-    top = ([intro] if way in (None, "suggested") else []) + status
-    e.description = limits.fit("\n".join(x for x in top + listed + lines if x), limits.DESCRIPTION)
+    top = [x for x in ([intro] if way in (None, "suggested") else []) + status if x]
+    lines = [x for x in lines if x]
     if held:
         for name, value in occupation_detail(held, r.names, r.lang):
             e.add_field(name=name[:256], value=value, inline=False)
-    if listed and len(e) > 5900:            # Discord's 6000 for a whole embed: the menu still holds the list
-        e.description = limits.fit("\n".join(x for x in top + listed[:1] + lines if x), limits.DESCRIPTION)
+    # The list's room: the description, within Discord's 6000 for the whole embed (5900 kept for safety), less this
+    # screen's own lines. The shared list keeps its heading and closing line and marks rows it leaves to the menu.
+    room = min(limits.DESCRIPTION, EMBED_ROOM - len(e)) - len("\n".join(top + lines)) - 2
     view = OccupationStepView(r.ctx, r.inv.id, way=way, query=query, browse=browse, page=page, pages=pages,
                               shown=on_page, ranges=[rg[0] for rg in ranges],
-                              arch_name=arch_name if sugg else None, held=held)
+                              arch_name=arch_name if sugg else None, held=held, room=room)
+    # The shared list says the result in the message too: a closed menu alone read as "nothing happened".
+    e.description = limits.fit("\n".join(top + view.listed + lines), limits.DESCRIPTION)
     return e, view
 
 
@@ -411,22 +414,17 @@ class OccupationStepView(StepView):
 
     def __init__(self, ctx: Ctx, investigator_id: int, way: Optional[str], query: str, browse: Optional[str],
                  page: int, pages: int, shown: Sequence[Occupation], ranges: Sequence[str],
-                 arch_name: Optional[str], held: Optional[Occupation]):
+                 arch_name: Optional[str], held: Optional[Occupation], room: int = limits.DESCRIPTION):
         super().__init__(ctx, investigator_id, "occupation")
         self.way, self.query, self.browse, self.page, self.pages = way, query, browse, page, pages
         lang = ctx.lang
+        self.listed: List[str] = []
         if shown:
             ph = {"suggested": ("ou_ph_suggested", {"arch": arch_name}), "search": ("ou_ph_search", {"query": query}),
                   "browse": ("ou_ph_browse", {"range": browse})}[way or "browse"]
             more = label("ou_ph_page", lang, 40, page=page + 1, pages=pages) if pages > 1 else ""
-            sel = discord.ui.Select(placeholder=(label(ph[0], lang, 150 - len(more) - 1, **ph[1]) + " " + more).strip(),
-                                    row=0, options=[discord.SelectOption(label=occupation_label(o, lang)[:100],
-                                                                         value=str(o.id),
-                                                                         description=_option_desc(o, lang))
-                                                    for o in shown])
-            sel.callback = self._on_pick  # type: ignore[assignment]
-            self.sel = sel
-            self.add_item(sel)
+            self.listed, self.sel = self._list(shown, (label(ph[0], lang, 150 - len(more) - 1, **ph[1]) + " " + more).strip(),
+                                               room)
         if ranges:
             # More ranges than one menu holds: the menu shows the page of the range being browsed, and options
             # added after its ranges turn to the pages before and after (by browsing that page's first range).
@@ -472,6 +470,26 @@ class OccupationStepView(StepView):
                 b.callback = self._page(delta)  # type: ignore[assignment]
                 self.add_item(b)
 
+    def _list(self, shown: Sequence[Occupation], title: str, room: int) -> Tuple[List[str], discord.ui.Select]:
+        """This page of the list on the shared picker's listing: its menu (captioned ``title``) and its lines, laid
+        out in ``room`` characters of the embed. The step pages the list itself, 25 to a page, so no page is cut
+        again (WHOLE_PAGE). Ranges, Search and the arrows stay this screen's own controls."""
+        lang = self.ctx.lang
+        picks = contracts.Picks(tuple(contracts.Entry(str(o.id), occupation_label(o, lang)[:100], _option_desc(o, lang))
+                                      for o in shown))
+        drawn = sheets.Controls(Viewing(str(self.ctx.owner_id), self.investigator_id, lang, channel=self.ctx.channel_id))
+
+        async def stay(interaction: discord.Interaction, there=None) -> None:     # no category, search or page
+            await self.show(interaction, "occupation", **self._state())
+        with pick_layout.space(room):
+            listed, _ = picker.listing(drawn, picks, picker.Spot(room=WHOLE_PAGE), lang, title=title, move=stay,
+                                       search=None, pick=lambda interaction, key: self.look(interaction, int(key)))
+        menu, = drawn.children          # one page, no category, search or arrows: the menu alone
+        drawn.remove_item(menu)
+        menu.row = 0
+        self.add_item(menu)
+        return [line for line in listed if line], menu
+
     def _state(self, **kw) -> dict:
         return {"way": self.way, "query": self.query, "browse": self.browse, "page": self.page, **kw}
 
@@ -479,9 +497,6 @@ class OccupationStepView(StepView):
         async def cb(interaction: discord.Interaction) -> None:
             await self.show(interaction, "occupation", **self._state(page=self.page + delta))
         return cb
-
-    async def _on_pick(self, interaction: discord.Interaction) -> None:
-        await self.look(interaction, int(self.sel.values[0]))
 
     async def look(self, interaction: discord.Interaction, occupation_id: int) -> None:
         """An occupation's card; nothing is written."""

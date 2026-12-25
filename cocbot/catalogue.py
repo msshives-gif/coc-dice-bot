@@ -1514,6 +1514,7 @@ CATALOG: Dict[str, tuple] = {
                      "或随机掷骰（1D4 决定列表，1D10 决定天赋）。"),
     "pc_tal_count": ("Chosen: **{have} of {n}**.", "已选择：**{have}/{n}**。"),
     "pc_tal_none": ("No talents chosen yet.", "尚未选择天赋。"),
+    "pc_tal_over_untick": ("To pick from an empty list, untick {n} first.", "要从空的列表中选择，请先取消勾选 {n} 项。"),
     "pc_tal_line": ("**{name}**: {summary}", "**{name}**：{summary}"),
     "pc_tal_problems": ("**Still to do:**", "**尚需处理：**"),
     "pc_table_physical": ("Physical", "身体"),
