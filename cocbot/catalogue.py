@@ -2209,6 +2209,7 @@ CATALOG: Dict[str, tuple] = {
     "creation_log_age_kept": ("Age {age} · Earlier rolls kept", "年龄 {age} · 已保留之前的掷骰结果"),
     "creation_log_age_some": ("Age {age} · Earlier rolls kept for {kept} · Rolled now: {fresh}",
                               "年龄 {age} · 沿用之前的掷骰结果：{kept} · 本次新掷：{fresh}"),
+    "creation_log_age_back": ("{head} · Put back first: {parts}", "{head} · 先行恢复：{parts}"),
     "creation_log_undo": ("Age changes undone", "已撤销年龄调整"),
     "creation_log_skip": ("Age already included", "已计入年龄调整"),
     "creation_log_choices": ("Skill choices · {names_list}", "技能选择 · {names_list}"),
@@ -4065,6 +4066,8 @@ CATALOG: Dict[str, tuple] = {
     "ag_dice_checks_1": ("EDU check {nums}", "教育检定 {nums}"),
     "ag_dice_d10s": ("the 1D10s of EDU checks {nums}", "教育检定 {nums} 的 1D10"),
     "ag_dice_d10s_1": ("the 1D10 of EDU check {nums}", "教育检定 {nums} 的 1D10"),
+    "ag_dice_d100s": ("the 1D100s of EDU checks {nums}", "教育检定 {nums} 的 1D100"),
+    "ag_dice_d100s_1": ("the 1D100 of EDU check {nums}", "教育检定 {nums} 的 1D100"),
     "ag_dice_and": ("{a} and {b}", "{a}，以及{b}"),
     "ag_preview_checks": ("Then the EDU checks are rolled.", "随后进行教育增强检定。"),
     "ag_preview_luck": ("Then Luck is rolled again.", "随后再掷一次幸运。"),
@@ -4080,6 +4083,10 @@ CATALOG: Dict[str, tuple] = {
     "ag_check_none": ("• EDU check {i}: rolled {roll} against {edu}: no gain.",
                       "• 教育检定 {i}：掷出 {roll}，对比 {edu}：未提升。"),
     "ag_luck_result": ("• Luck: {first} and {second}: {kept} kept.", "• 幸运：{first} 与 {second}：保留 {kept}。"),
+    "ag_luck_result_now": ("• Luck: {first} and {second}: {kept} kept. Luck on the sheet now: {now}.",
+                           "• 幸运：{first} 与 {second}：保留 {kept}。角色卡上当前幸运：{now}。"),
+    "ag_applied_restored": ("• Put back first (still as the earlier application left them): {parts}.",
+                            "• 先行恢复（仍是之前那次调整后的数值）：{parts}。"),
     "ag_mov_now": ("• MOV {n} lower for age (MOV {mov} now).", "• 因年龄 MOV 降低 {n}（当前 MOV {mov}）。"),
     "ag_applied_once": ("Applied once. Changing the age to another band asks first, then undoes this.",
                         "仅应用一次。将年龄改到其他档位时会先询问，然后撤销这些调整。"),
@@ -4162,6 +4169,10 @@ CATALOG: Dict[str, tuple] = {
                       "these numbers, so the step is to be done again for them: apply the band if they are the numbers "
                       "before age, or **Skip** if they already include it.",
                       "⚠️ 年龄步骤完成后（{was}），特征值又被重新填写。原记录已不适用于这些数值，因此需为它们重新进行此步骤：若这些是年龄调整前的数值，请应用该档；若已包含年龄调整，请按 **跳过**。"),
+    "ag_restore_first": ("Still as that application left them, so put back first when you save: {parts}. The band is "
+                         "then applied once, to the numbers below.",
+                         "以下数值仍是那次调整后的结果，保存时会先恢复：{parts}。随后按下方的数值只应用一次该档。"),
+    "ag_restore_typed": ("Typed since, so kept as typed: {parts}.", "以下数值此后已重新填写，按填写保留：{parts}。"),
     "ag_err_undo_blank": ("The Age step cannot be undone: {stats} is blank now, and the undo would have to make up a value. "
                           "Enter {stats} on the sheet first (the number as it stands with age {age} taken), then undo.",
                           "无法撤销年龄步骤：{stats} 当前为空，撤销将不得不凭空填入数值。请先在角色卡上填写 {stats}（已计入年龄 {age} 调整后的数值），再撤销。"),

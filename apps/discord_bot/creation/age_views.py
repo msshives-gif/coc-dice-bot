@@ -36,9 +36,21 @@ def _split_of(pairs: Optional[Sequence[Tuple[str, int]]]) -> Dict[str, int]:
     return {k: int(v) for k, v in (pairs or ())}
 
 
+def _put_back_lines(r: StepContext) -> list:
+    """Before the press, on a stale application: what Apply puts back first, and what it keeps as typed."""
+    back, typed = age_rules.put_back(r.inv)
+    if not back:
+        return []
+    lines = [r.t("ag_restore_first", parts=age_rules.moves_text(back))]
+    if typed:
+        lines.append(r.t("ag_restore_typed", parts=age_rules.moves_text(typed)))
+    return [*lines, ""]
+
+
 def _pending_lines(r: StepContext, band: age_rules.Band, split: Dict[str, int]) -> list:
-    inv, chars = r.inv, {k: int(r.inv.characteristics[k]) for k in CHARACTERISTICS}
-    lines = [r.t("ag_head", age=inv.age, band=band.key)]
+    inv = age_rules.before_age(r.inv)            # judged on the numbers after a stale application is put back
+    chars = {k: int(inv.characteristics[k]) for k in CHARACTERISTICS}
+    lines = [*_put_back_lines(r), r.t("ag_head", age=inv.age, band=band.key)]
     if band.take:
         lines.append(r.t("ag_take", n=band.take, keys="/".join(band.split),
                          now=", ".join(f"{k} {chars[k]}" for k in band.split)))
@@ -62,7 +74,7 @@ def _pending_lines(r: StepContext, band: age_rules.Band, split: Dict[str, int]) 
         lines.append(r.t("ag_mov", n=band.mov, mov=inv.derived().mov))
     if age_rules.room(band, chars) < band.take:
         lines.append("❌ " + r.t("ag_cannot", keys="/".join(band.split), need=band.take, floor=age_rules.FLOOR))
-    if age_rules.hand_typed(inv):
+    if age_rules.hand_typed(r.inv):
         lines.append(r.t("ag_typed"))
     if inv.occupation_id:
         lines.append(r.t("ag_points_follow"))
@@ -87,6 +99,8 @@ def _applied_lines(r: StepContext, rec: Mapping[str, object]) -> list:
     kept = age_rules.rolls_line(rec)
     if kept is not None:
         lines.append(localize(kept, r.lang, r.nbl))
+    if rec.get("restored"):
+        lines.append(r.t("ag_applied_restored", parts=age_rules.moves_text(rec["restored"])))    # type: ignore[arg-type]
     taken = {k: n for k, n in dict(rec.get("taken") or {}).items() if n}
     if taken:
         lines.append(r.t("ag_applied_taken", parts=", ".join(f"{k} −{n}" for k, n in taken.items())))
@@ -102,7 +116,10 @@ def _applied_lines(r: StepContext, rec: Mapping[str, object]) -> list:
         else:
             lines.append(r.t("ag_check_gain", i=i, roll=roll, edu=against, gain=gain, after=against + gain))
     luck = rec.get("luck")
-    if luck:
+    if luck and r.inv.luck != luck[2]:                       # typed since: the result, and the Luck now
+        lines.append(r.t("ag_luck_result_now", first=luck[0], second=luck[1], kept=luck[2],     # type: ignore[index]
+                         now="—" if r.inv.luck is None else r.inv.luck))
+    elif luck:
         lines.append(r.t("ag_luck_result", first=luck[0], second=luck[1], kept=luck[2]))     # type: ignore[index]
     if band is not None and band.mov:
         mov = r.inv.derived().mov
@@ -147,7 +164,7 @@ def age_step(r: StepContext, ag_split: Optional[Sequence[Tuple[str, int]]] = Non
         lines = [localize(Msg("ag_stale_body", was=age_rules.stale_what(was)), r.lang, r.nbl), "", *lines]
     e = base_embed(r, "age")
     e.description = "\n".join(lines)[:4096]
-    can = band is not None and age_rules.room(band, inv.characteristics) >= band.take
+    can = band is not None and age_rules.room(band, age_rules.before_age(inv).characteristics) >= band.take
     view = AgeStepView(r.ctx, inv.id, s, band if can else None, split, dict(ag_sent or ()), ag_undo,
                        s == age_rules.PENDING and not blank and age_rules.hand_typed(inv))
     if s != age_rules.PENDING:
@@ -207,7 +224,7 @@ class AgeStepView(Question, StepView):
 
     async def _open_split(self, interaction: discord.Interaction) -> None:
         with creation(self.ctx) as (inv_svc, _):
-            inv = inv_svc.get(self.ctx.owner_id, self.investigator_id)
+            inv = age_rules.before_age(inv_svc.get(self.ctx.owner_id, self.investigator_id))
         await interaction.response.send_modal(AgeSplitModal(self, self.band, inv.characteristics))
 
     async def _write(self, interaction: discord.Interaction, fn, content_code: str, **kw) -> None:

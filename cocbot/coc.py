@@ -123,6 +123,7 @@ GAME = Game(
             "b15c_err_spare": "b15c_err_spare_1",
             "ag_dice_checks": "ag_dice_checks_1",
             "ag_dice_d10s": "ag_dice_d10s_1",
+            "ag_dice_d100s": "ag_dice_d100s_1",
         },
         refusals={"push_actor": "push_not_yours", "used": "nb_used", "ended": "fx13k_ended", "not_playing": "not_in_campaign"},
     ),

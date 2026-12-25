@@ -250,7 +250,7 @@ class AgeStepTests(unittest.TestCase):
             s.update_bio(ALICE, d10, age=45, undo_age=True)
             s.set_characteristics(ALICE, d10, {"EDU": 60})
             heading, said = apply(s, d10, {"STR": 3, "CON": 1, "DEX": 1}, [6, 78, 7])
-            self.assertEqual(heading, "Age 45 · Earlier rolls kept for EDU check 1 · "
+            self.assertEqual(heading, "Age 45 · Earlier rolls kept for the 1D100 of EDU check 1 · "
                                       "Rolled now: the 1D10 of EDU check 1 and EDU check 2")
             self.assertIn("• EDU check 1: rolled 70 against 60: +6 → 66.", said)
 
@@ -280,6 +280,66 @@ class AgeStepTests(unittest.TestCase):
                          (json.dumps({"state": "stale", "was": old}), iid))
             conn.commit()
             self.assertEqual(json.loads(s.apply_age(ALICE, iid, split, rng=SeqRandom([])).age_band)["edu"], old["edu"])
+
+    def test_a_partial_edit_then_apply_puts_back_first_and_applies_once(self):
+        """Age 45 applied (3/1/1, EDU 93: +7, then 40), then only STR typed back to 60. Applying again puts back
+        what is still as that application left it, keeps STR as typed, and applies once with the kept dice: the
+        numbers of one application to 60/55/50/50/75. Undo then returns to those numbers before age."""
+        from cocbot.characters.service import InvestigatorService
+        from engine.text.i18n import localize
+        iid, split = self.draft(45), {"STR": 3, "CON": 1, "DEX": 1}
+        keys = ("STR", "CON", "DEX", "APP", "EDU")
+        with self.svc() as conn:
+            s = InvestigatorService(conn)
+            s.apply_age(ALICE, iid, split, rng=SeqRandom([93, 7, 40]))
+            s.set_characteristics(ALICE, iid, {"STR": 60})
+        pending = self.step(iid, "age", ag_split=tuple(split.items()))[0].description
+        self.assertIn("Still as that application left them, so put back first when you save: CON 54 → 55, "
+                      "DEX 49 → 50, APP 45 → 50, EDU 82 → 75. The band is then applied once", pending)
+        self.assertIn("Typed since, so kept as typed: STR 60.", pending)
+        self.assertIn("• CON 55 → 54 (−1)", pending)                    # the preview, from the numbers put back
+        with self.svc() as conn, mock.patch("cocbot.characters.creation_log.record") as log:
+            inv = InvestigatorService(conn).apply_age(ALICE, iid, split, rng=SeqRandom([]))     # no die drawn
+        once = {"STR": 60 - 3, "CON": 55 - 1, "DEX": 50 - 1, "APP": 50 - 5, "EDU": 75 + 7}
+        self.assertEqual({k: inv.characteristics[k] for k in keys}, once)
+        self.assertEqual(json.loads(inv.age_band)["edu"], [[93, 75, 7, 7], [40, 82, None, 0]])
+        self.assertEqual(localize(log.call_args[0][2], "en"), "Age 45 · Earlier rolls kept · Put back first: "
+                         "CON 54 → 55, DEX 49 → 50, APP 45 → 50, EDU 82 → 75")
+        self.assertEqual(log.call_args[0][3], "STR 60 → 57, CON 55 → 54, DEX 50 → 49, APP 50 → 45, EDU 75 → 82")
+        applied = self.step(iid, "age", ag_undo=True)[0].description
+        self.assertIn("• Put back first (still as the earlier application left them): CON 54 → 55, DEX 49 → 50, "
+                      "APP 45 → 50, EDU 82 → 75.", applied)
+        self.assertIn("Undo puts back: STR 57 → 60, CON 54 → 55, DEX 49 → 50, APP 45 → 50, EDU 82 → 75.", applied)
+        with self.svc() as conn:
+            back = InvestigatorService(conn).undo_age(ALICE, iid)
+        self.assertEqual({k: back.characteristics[k] for k in keys}, {k: FULL[k] for k in keys})
+
+    def test_putting_back_keeps_typed_values_and_skip_puts_nothing_back(self):
+        """EDU typed over alone: the rest is put back and the kept checks are judged on the typed EDU. Every
+        changed value typed over: nothing is put back (as before). Skip after a partial edit changes nothing."""
+        from cocbot.characters.service import InvestigatorService
+        split, keys = {"STR": 3, "CON": 1, "DEX": 1}, ("STR", "CON", "DEX", "APP", "EDU")
+        edu, every, skip = self.draft(45), self.draft(45, "Ida"), self.draft(45, "Jo")
+        with self.svc() as conn:
+            s = InvestigatorService(conn)
+            for iid in (edu, every, skip):
+                s.apply_age(ALICE, iid, split, rng=SeqRandom([93, 7, 40]))
+            s.set_characteristics(ALICE, edu, {"EDU": 70})
+            s.set_characteristics(ALICE, every, {"STR": 61, "CON": 56, "DEX": 51, "APP": 52, "EDU": 76})
+            s.set_characteristics(ALICE, skip, {"DEX": 50})
+        self.assertNotIn("put back first", self.step(every, "age")[0].description)
+        with self.svc() as conn:
+            s = InvestigatorService(conn)
+            got = s.apply_age(ALICE, edu, split, rng=SeqRandom([]))
+            self.assertEqual({k: got.characteristics[k] for k in keys},
+                             {"STR": 57, "CON": 54, "DEX": 49, "APP": 45, "EDU": 77})     # 93 over 70: +7
+            got = s.apply_age(ALICE, every, split, rng=SeqRandom([]))
+            self.assertEqual({k: got.characteristics[k] for k in keys},
+                             {"STR": 58, "CON": 55, "DEX": 50, "APP": 47, "EDU": 83})
+            self.assertNotIn("restored", json.loads(got.age_band))
+            got = s.skip_age(ALICE, skip)
+            self.assertEqual({k: got.characteristics[k] for k in keys},
+                             {"STR": 57, "CON": 54, "DEX": 50, "APP": 45, "EDU": 82})
 
     def test_typed_characteristics_after_the_step_ask_for_it_again(self):
         """A new set typed after age 52 was applied left it "applied", and an age change then undid the old
@@ -361,6 +421,33 @@ class AgeDecisionTests(unittest.TestCase):
         self.assertIn("Earlier rolls kept.", saved["embed"].description)
         self.assertIn("Luck: 50 and 45: 50 kept.", saved["embed"].description)
         self.assertEqual((self.inv(inv_id).luck, self.inv(inv_id).characteristics), (after.luck, after.characteristics))
+        from cocbot.characters.service import InvestigatorService
+        with self.svc() as conn:
+            InvestigatorService(conn).set_characteristics(ALICE, inv_id, {"LUCK": 40})
+        self.assertIn("Luck: 50 and 45: 50 kept. Luck on the sheet now: 40.", self.step(inv_id, "age")[0].description)
+
+    def test_two_copies_after_a_partial_edit_apply_once(self):
+        """Two copies of the Age step after only STR was typed over: the first Save puts back and applies once;
+        the second is out of date and changes nothing, drawing no die."""
+        inv_id, split = self.draft(45), (("STR", 3), ("CON", 1), ("DEX", 1))
+        from cocbot.characters.service import InvestigatorService
+        with self.svc() as conn:
+            s = InvestigatorService(conn)
+            s.apply_age(ALICE, inv_id, dict(split), rng=SeqRandom([93, 7, 40]))
+            s.set_characteristics(ALICE, inv_id, {"STR": 60})
+        _, first = self.step(inv_id, "age", ag_split=split)
+        _, second = self.step(inv_id, "age", ag_split=split)
+        with mock.patch("cocbot.characters.age.random.Random") as source:
+            saved = self.click(first.age_buttons["ag_btn_save"].callback)[2]
+            after = self.inv(inv_id)
+            reply = self.click(second.age_buttons["ag_btn_save"].callback)
+            source.return_value.randint.assert_not_called()
+        self.assertIn("Put back first", saved["embed"].description)
+        self.assertEqual(after.characteristics["EDU"], 82)
+        self.assertIn("out of date", self.said(reply))
+        again = self.inv(inv_id)
+        self.assertEqual((again.characteristics, again.age_band, again.rev),
+                         (after.characteristics, after.age_band, after.rev))
 
     def test_undo_cancelled_on_one_copy_is_closed_on_every_other_before_and_after_a_restart(self):
         from cocbot.characters.service import InvestigatorService

@@ -332,7 +332,13 @@ What the bot does:
   Characteristics typed (or cleared, or placed anew) after the step was done, changing one it took from (any one, for
   a skip), leave the step to be done again: the step and Review say what was done before, and the player applies the
   band to the new numbers or skips it when they already include age (ours: the bot cannot tell which the typed
-  numbers are). A change only to characteristics the band did not touch leaves the record as it is; EDU counts as
+  numbers are). When only some were typed over, applying again first puts back every value the earlier application
+  changed that is still as it left it (and Luck while it is still the value kept), to its value from before that
+  application, keeps every value typed since as typed, then applies the band once with the kept dice; the step says
+  what will be put back before the save, and the applied step and the campaign log say what was. Undo of that
+  application returns to the numbers after the putting back (ours: the numbers before age, as every other Undo of an
+  age). A value typed over with exactly the number the application left counts as still left (ours: the bot cannot
+  tell them apart). A change only to characteristics the band did not touch leaves the record as it is; EDU counts as
   touched whenever the band made EDU checks, even ones that gained nothing (they were judged against the old EDU). An undo never
   writes into a characteristic that is blank now: it is refused, saying what to enter. An age moved within the band
   is kept on the record and shown.

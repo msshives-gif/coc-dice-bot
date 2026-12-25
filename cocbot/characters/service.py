@@ -243,7 +243,9 @@ class InvestigatorService(Characteristics):
                   rng: Optional[random.Random] = None, expect_rev: Optional[int] = None) -> Investigator:
         """Apply the age band of a standard 7e draft once: the split the player chose (exactly the band's points,
         none below the floor), APP and the 15-19 EDU reduction, then the EDU checks and the 15-19 second Luck,
-        rolled here. The record says what was done (Investigator.age_band)."""
+        rolled here. The record says what was done (Investigator.age_band). Applied again after the numbers were
+        typed over, what is still as the earlier application left it is put back first (age.put_back); the split is
+        judged on those numbers, and the campaign log says what was put back, then the moves from there."""
         from cocbot.characters import age as age_rules
         with self.writing(actor_id, investigator_id, expect_rev) as inv:
             self._age_draft(inv)
@@ -251,16 +253,19 @@ class InvestigatorService(Characteristics):
             if s != age_rules.PENDING:
                 raise InvalidState(Msg(f"ag_err_{s}"))
             band = age_rules.band_for(inv.age)
-            if age_rules.room(band, inv.characteristics) < band.take:
+            base = age_rules.before_age(inv)
+            if age_rules.room(band, base.characteristics) < band.take:
                 raise InvalidState(Msg("ag_err_cannot", keys="/".join(band.split), floor=age_rules.FLOOR,
                                        need=band.take))
-            parsed, errors = age_rules.parse_split(band, inv.characteristics, dict(split or {}))
+            parsed, errors = age_rules.parse_split(band, base.characteristics, dict(split or {}))
             if errors:
                 raise ValidationError(Msg("ag_err_split", errors=errors))
             changes, rec = age_rules.apply_changes(inv, parsed, rng)
+            after = {col: changes.get(col, inv.characteristics.get(k)) for k, col in CHAR_COLUMNS.items()}
+            after["luck"] = changes.get("luck", inv.luck)
             changes.update(_clamp_resources_for(inv, changes))
             self._write(inv, changes, sync=True)
-            creation_log.moves(self.conn, inv, changes, age_rules.log_heading(rec))
+            creation_log.moves(self.conn, base, after, age_rules.log_heading(rec))
         return self.get(actor_id, inv.id)
 
     def skip_age(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
