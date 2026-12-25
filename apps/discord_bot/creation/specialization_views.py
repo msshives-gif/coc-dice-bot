@@ -148,7 +148,8 @@ class SpecNameModal(announcer.Modal):
     def __init__(self, parent: SpecNameView):
         lang = parent.ctx.lang
         super().__init__(title=label("spec_modal_title", lang, 45), timeout=PANEL_TIMEOUT)
-        tag_form(self, parent)
+        # Group search and naming share a restart destination. Only the latter gets the name hint.
+        tag_form(self, parent, marker="f" if hasattr(parent, "group") else "")
         self.parent = parent
         sug = specs.suggestions(parent.family)
         example = "spec_example_language" if parent.family == "language_foreign" else f"b2_example_{parent.family}"

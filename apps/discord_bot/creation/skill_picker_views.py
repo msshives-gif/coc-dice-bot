@@ -34,8 +34,8 @@ class PickerStep(StepView):
         except StaleScreen as error:
             await self.on_error(it, error, None)
         finally:
-            # Opening a form, rejecting an input and failing both sends all leave the list live.
-            if not edition.saved and not delivery.record(it).replaced:
+            # If a save reached storage but neither send worked, the next press redraws at compare_first.
+            if not delivery.record(it).replaced:
                 edition.claimed = False
 
 

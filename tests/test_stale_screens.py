@@ -583,6 +583,65 @@ class ScreenTests(spec_tests.ScreenTests):
         self.click(panel_b._save)
         self.assertEqual(self.picks(a), {(6, 0): "medicine"})
 
+    def test_picker_save_without_delivery_allows_a_private_stale_redraw(self):
+        import discord
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from engine.discord import replies
+
+        # A delivered stale redraw retires the old controls, so exercise each retry separately.
+        for owner, retry in ((OWNER, "tick"), (spec_tests.BOB, "navigate")):
+            with self.subTest(retry=retry):
+                a = self.hero(occupation="doctor", owner=owner)
+                _, group = self.step(a, "choices", user=owner, group=1, category="knowledge")
+                menu = group.skill_select
+                menu._values = ["history", "law"]
+                it = on_private_button(fake_interaction(owner), menu)
+                refused = discord.HTTPException(SimpleNamespace(status=503, reason="busy"), "unavailable")
+                edit = it.edit_original_response = AsyncMock(side_effect=refused)
+                fallback = it.followup.send = AsyncMock(side_effect=refused)
+                rev_before = self.rev(a)
+                with self.assertLogs(replies.log, "WARNING"):
+                    self.arun(menu.callback(it))
+                edit.assert_awaited_once()
+                self.assertTrue(fallback.await_args_list[0].kwargs["ephemeral"])
+                self.assertIsNotNone(fallback.await_args_list[0].kwargs["view"])
+                self.assertEqual(self.rev(a), rev_before + 1)
+                self.assertEqual(self.picks(a), {(6, 0): "history", (6, 1): "law"})
+                saved = self.dump()
+                menu._values = ["law"]
+                control = menu if retry == "tick" else group.all_button
+                again = on_private_button(fake_interaction(owner), control)
+                self.arun(control.callback(again))
+                kind, _, kw = visible_reply(again)
+                self.assertEqual((kind, kw.get("content")), ("edit_message", STALE_EN))
+                self.assertEqual(kw["view"].draft, ("history", "law"))
+                self.assertEqual(self.dump(), saved)
+
+    def test_expired_group_form_names_only_the_naming_form(self):
+        from apps.discord_bot.recovery.screen_recovery import recover
+        from engine.discord import controls, step_place
+
+        a = self.hero(occupation="doctor")
+        for lang, heading, name, repeat in (
+                ("en", "☑️ Skill choices", "Name of the specialization", "Repeat any unsaved choices or entries."),
+                ("zh", "☑️ 技能选择", "专精名称", "未保存的选择或输入请重做。")):
+            _, group = self.step(a, "choices", lang, group=1, category="knowledge")
+            search = next(x for x in group.children if str(getattr(x, "emoji", "")) == "🔎")
+            _, (query,), _ = self.click(search.callback)
+            group.skill_select._values = ["language_foreign"]
+            _, _, kw = self.click(group.skill_select.callback)
+            _, (naming,), _ = self.click(kw["view"].type_button.callback)
+            for modal in (query, naming):
+                with self.subTest(lang=lang, title=modal.title):
+                    raw = controls.bare(modal.custom_id)
+                    _, at = step_place.parse(raw, unbound=True)
+                    text, _ = self.build(lambda: recover(self.db, fake_interaction(OWNER), raw.split(":"),
+                                                         lang, at=at, form=True))
+                    self.assertIn(heading, text)
+                    self.assertIn(repeat, text)
+                    self.assertEqual(name in text, modal is naming)
+
     def test_picker_navigation_warns_on_the_first_stale_press(self):
         """Navigation with a retry after the refusal."""
         a, panel_a = self.accountant_with_history()

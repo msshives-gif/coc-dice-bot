@@ -20,6 +20,13 @@ def marked(custom, marker):
     return tail.startswith(marker) and len(tail) == min(32, BARE_LIMIT - len(head) - 1) - 1
 
 
+def _tagged(prefix, tail, marker):
+    if marker:
+        # Older readers ignore this hex suffix. Reserve the one-short length for a marked route.
+        tail = (marker + tail)[:min(32, BARE_LIMIT - len(prefix)) - 1]
+    return (prefix + tail)[:BARE_LIMIT]
+
+
 def tag(view, screen, character_id=0, detail="", *, ctx=None, marker=""):
     """Keep the random component suffix and leave stored decisions alone."""
     ctx = ctx or getattr(view, "ctx", None)
@@ -30,11 +37,7 @@ def tag(view, screen, character_id=0, detail="", *, ctx=None, marker=""):
     view.recovery_prefix = prefix
     for item in ([view] if isinstance(view, discord.ui.Modal) else view.children):
         if item.custom_id and ":" not in item.custom_id:
-            tail = item.custom_id
-            if marker:
-                # Older readers ignore this hex suffix. Reserve the one-short length for a marked route.
-                tail = (marker + tail)[:min(32, BARE_LIMIT - len(prefix)) - 1]
-            item.custom_id = (prefix + tail)[:BARE_LIMIT]
+            item.custom_id = _tagged(prefix, item.custom_id, marker)
     return view
 
 
@@ -48,9 +51,9 @@ def tag_item(item, screen, character_id=0, detail="", *, ctx=None):
     return item
 
 
-def tag_form(form, parent):
+def tag_form(form, parent, *, marker=""):
     if guard := getattr(parent, "private_control", None):
         form.private_control = guard  # capture the edition that opened the form
     prefix = getattr(parent, "recovery_prefix", None)
     if prefix:
-        form.custom_id = (prefix + form.custom_id.split(":")[-1])[:BARE_LIMIT]
+        form.custom_id = _tagged(prefix, form.custom_id.split(":")[-1], marker)

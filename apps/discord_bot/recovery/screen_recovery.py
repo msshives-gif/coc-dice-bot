@@ -9,6 +9,7 @@ from apps.discord_bot.keeper.history_posts import render_history
 from apps.discord_bot.keeper.roster_views import console
 from apps.discord_bot.posts.panels import Ctx, service
 from apps.discord_bot.sheet import editor
+from engine.discord import screen_tags
 from engine.errors import CharacterError
 from engine.table import audience
 from engine.text import refusals
@@ -16,7 +17,7 @@ from engine.text.i18n import render
 from cocbot.mechanics.derived import CHARACTERISTICS
 
 
-def _step(ctx, iid, at, screen, detail, form):
+def _step(ctx, iid, at, screen, detail, form, *, naming):
     """Old hints and shared places use one current draw. Never replay a choice or a form."""
     from apps.discord_bot.creation.creation_views import attach, draw_step
     from cocbot.occupations.creation_steps import recoverable
@@ -43,7 +44,9 @@ def _step(ctx, iid, at, screen, detail, form):
             raise ValueError("Step unavailable")
         group_form = form and "group" in state
         if group_form:
-            notices.append("☑️ " + render("u1_step_choices", lang) + " · " + render("spec_modal_label", lang))
+            # Older unmarked forms could be either Search or a name. Give only the shared advice.
+            suffix = " · " + render("spec_modal_label", lang) if naming else ""
+            notices.append("☑️ " + render("u1_step_choices", lang) + suffix)
         if "group" in state and at.revision not in (-1, inv.rev):
             notices.append(render("steps_stale", lang))
             state = {}  # An old group position can now mean a different choice.
@@ -109,7 +112,8 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
         if at or screen in STEPS:
             if not at and not re.fullmatch(r"[a-f0-9]+", parts[5]):
                 return render("screen_gone", lang), {}
-            return _step(ctx, iid, at, screen, detail, form)
+            naming = form and screen == "jstep" and screen_tags.marked(":".join(parts), "f")
+            return _step(ctx, iid, at, screen, detail, form, naming=naming)
         if screen in ("console", "history"):
             cid = int(detail)
             if screen == "history":
