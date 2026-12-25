@@ -17,6 +17,14 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q --junitxml=pytest-report.xml
+      - name: Check table owners, transaction writers, layers and patch targets
+        if: matrix.python-version == '3.12'
+        shell: bash
+        run: |
+          python tools/owners.py .
+          python tools/transaction_writers.py .
+          python tools/layers.py . --check
+          python tools/patch_targets.py .
       - name: Report test results as annotations
         if: always()
         run: python scripts/ci_annotate.py pytest-report.xml
