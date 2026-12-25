@@ -7,6 +7,25 @@ show: modal rendering, ephemeral visibility, autocomplete and button behaviour.
 **Setup:** a private test server (commands register globally; `DISCORD_GUILD_ID` is not needed), two Discord
 accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 
+## Imperium Maledictum guided creation
+
+Use the separate [IM test application](im-setup.md) on two phones.
+
+1. Open `/sheet` in the same channel on both accounts. Page forward and back.
+   Check both ways to start on every page. Restart the test bot with a name form open.
+   Submit the form. Check for private instructions to reopen `/sheet` and no new sheet.
+2. Use **Guided creation** on A and `/sheet name guided:True` on B. Roll and keep
+   scores. Check that each account resumes its own draft. Try a test and an XP award
+   on A's draft. Both should direct A privately to **Continue to editor**.
+3. Roll origin and faction, take a duty, enter a patron's choice and apply the role.
+   In **Review**, change the score order. Check the other three awards and their picks.
+   Reset the duty picks. Redo the origin, restart, then **Use saved roll**. Check the
+   old dice, including any talent results, and try a stale control on another panel.
+4. Check the GM decisions on the completed step and **Review**. Block public posting
+   for a roll. Look for a private direction to the stored result and no duplicate post.
+   Restore posting. Press **Continue to editor** twice and check one XP credit.
+   Read **Details**, edit a kit weight without changing its description and **Finish**.
+
 ## Imperium Maledictum experience
 
 Use a separate test application and the [IM setup](im-setup.md) for this check.

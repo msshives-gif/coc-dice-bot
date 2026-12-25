@@ -11,6 +11,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
+from imbot import creation
 from imbot.content import content
 from imbot.payments import revise
 from imbot.sheet import (
@@ -576,6 +577,8 @@ def make(call, change):
 
 def fumble(call):
     """Roll the Fumble table (pp. 213, 355). The GM decides what it means in the scene."""
+    if why := creation.busy(call.tx, call.character):
+        return Outcome("refused", why)
     face, = call.dice(1, 10)
     call.journal.event("fumble", call.character, lines=(Line("fumble", None, face),))
     return Outcome("done")

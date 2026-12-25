@@ -8,7 +8,7 @@ from engine.text.i18n import Msg, render
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
-from imbot import talents
+from imbot import creation, talents
 from imbot.talent_content import valid_topic
 from imbot.content import content, find_name  # noqa: F401 (read from here too)
 from imbot.rules import PROFILE, VERSION
@@ -215,7 +215,11 @@ def target_problem(call, character, target):
         """, (call.channel, target)).fetchone()
         if row:
             owner, name, card, channel, seated = row
+            if owner == call.actor and (why := creation.busy(call.tx, target)):
+                return why
             if (card and channel == call.channel) or (not card and seated):
+                if creation.active(call.tx, target):
+                    return Msg("attack_no_target")
                 return None
             if not card and owner == call.actor:
                 return Msg("attack_seat_sheet", name=escape_markdown(name))
@@ -224,6 +228,8 @@ def target_problem(call, character, target):
 
 def resolve_subject(call, text, character, number, purpose):
     action = getattr(call, "action", None)
+    if why := creation.busy(call.tx, character):
+        return Outcome("refused", why)
     if action and action.contest == "named":
         if why := target_problem(call, character, action.data["options"].get("target")):
             return Outcome("refused", why)

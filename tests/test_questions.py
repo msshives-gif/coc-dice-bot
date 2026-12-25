@@ -31,6 +31,9 @@ JOURNAL_CONTROLS = {
     ("engine/discord/rolls.py", "Input"),
     ("engine/discord/sheets.py", "Controls"),
     ("engine/discord/sheets.py", "SheetForm"),
+    ("engine/discord/steps.py", "Name"),  # opening-specific receipt, no record until submission
+    ("engine/discord/steps.py", "Frame"),  # navigate by address, write against the draft revision
+    ("engine/discord/steps.py", "Inputs"),
     ("engine/discord/picker.py", "SearchForm"),
     ("engine/discord/history.py", "View"),  # navigation and selection only, the decision owns the write
     # the shared decision post: every control answers its stored question row by id, live or after a restart

@@ -230,6 +230,12 @@ The same address serves `table` (choices `apply`, `robbed`, `pick`, `talent`), `
 settle one mark as `condition`. The list roll stores `roll` and the drawn name on the mark. Talent awards
 store the talent key. Older `question:` controls use `apps/discord_bot/play/sanity/table_legacy.py`.
 
+Guided drafts use `screen:jstep:<channel>:<character>:<step>.<detail>.<revision>.<fix>.<page>`
+before the random suffix. Keep step and detail keys stable. The location helps redraw the
+screen, and the revision guards the write. The game derives the next unfinished step from
+its rows. Restarting loses unsubmitted form text. A start form has no draft yet, so
+`screen:jbegin:<channel>:0:<owner>` expires and the player opens the list again.
+
 The waiting list uses `screen:jwait:<viewer>:<channel>:<campaign>:<character>:<start>`. All five
 numbers are hexadecimal. A zero character means the roster and the range starts at a zero-based offset.
 `engine/discord/waiting.py::press` reads it live and after restart. Older waiting buttons share the
@@ -242,7 +248,7 @@ the first range. A revert keeps the `console` question with its event, range and
 decision answers it with `confirm` or `cancel`. A linked heal also saves its event number in `data.hp_event`.
 
 Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
-for sheet controls (`jlist`, `jpage`, `jtab`, `jedit`, `jform`, `jrows`, `jopen`, `jsec`, and `jpick` for the list picker). A `jopen` names a card section to enter.
+for sheet controls (`jlist`, `jpage`, `jtab`, `jedit`, `jform`, `jrows`, `jopen`, `jsec`, `jbegin`, `jstep`, and `jpick` for the list picker). A `jopen` names a card section to enter.
 `jsec` restores the card or its form with the same place as `jrows`. A positional choice also
 carries `.r<revision>`. A missing or superseded revision clears the choice. A `jrows`
 ID's position is `user.code.window.row` with a final `.campaign` on a GM's copy. The first game's

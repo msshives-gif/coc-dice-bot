@@ -10,6 +10,7 @@ from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
 from imbot.content import content
+from imbot import creation, creation_changes
 from imbot.payments import balances, lines, other_use, revise, save
 from imbot.sheet import (
     COLUMNS, DETAILS, FACTS, POINTS, SPECIAL, balance, creation_state, derived, fact_text, missing_scores, name_of,
@@ -39,10 +40,14 @@ def start_sheet(call, name, variant):
     fate = content().starting_fate  # pp. 88, 108
     call.tx.execute("INSERT INTO im_sheets(character_id,fate_total,fate_now) VALUES (?,?,?)",
                     (call.character, fate, fate))
+    if (call.action.data.get("values") or {}).get("guided"):
+        call.tx.execute("INSERT INTO im_creation(character_id) VALUES(?)", (call.character,))
     return _done(call.character)
 
 
 def finish_sheet(call):
+    if why := creation.busy(call.tx, call.character):
+        return Outcome("refused", why)
     state = creation_state(call.tx, call.character)
     if not state.next:
         return Outcome("refused", Msg("sheet_ready"))
@@ -61,10 +66,16 @@ def copy_sheet(call, source, target):
     card = combatants.card(call.tx, source) is not None
     for table, fields in (("im_sheets", "finished,"+",".join(COLUMNS)),
                           ("im_xp_log", ",".join(xp_sheet.LOG)),
+                          *((k, v.replace(" ", ",")) for k, v in creation.TABLES.items()),
                           ("im_characteristics", "short_name,score"), ("im_skills", "name,advances"),
                           ("im_combatants", ",".join(combatants.FIELDS))):
         call.tx.execute(f"INSERT INTO {table}(character_id,{fields}) "
                         f"SELECT ?,{fields} FROM {table} WHERE character_id=?", (target, source))
+    if creation.draft_problem(call.tx, source):
+        # A copy must not turn a stopped draft into a fresh, writable guided one.
+        call.tx.execute("UPDATE im_creation SET guided_revision=-1 WHERE character_id=?", (target,))
+    else:
+        creation_changes.stamp(call.tx, target)
     if card:
         # A copied card is a fresh one of the same kind, offered as a target where the copy was made.
         call.tx.execute("UPDATE im_combatants SET channel=? WHERE character_id=?", (call.channel, target))
@@ -315,6 +326,10 @@ def _experience(call, change):
 def make_change(call, change):
     if not call.character:
         return Outcome("refused", "unavailable")
+    if change.kind == "step":
+        return creation_changes.make(call, change)
+    if why := creation.busy(call.tx, call.character):
+        return Outcome("refused", why)
     if (change.kind in ("xp_award", "xp_manual", "refund") and not change.fields
             or change.kind == "edit" and change.data.get("form") == xp_sheet.FORM):
         return _experience(call, change)
@@ -419,6 +434,9 @@ def tell(tx, result, viewer, place):
         if not row:
             continue
         owner, kind, raw, payment = row
+        if kind == "creation":
+            output.extend(creation_changes.tell(tx, owner, json.loads(raw), public))
+            continue
         if not public and kind in ("xp_award", "xp_manual", "xp_spend", "xp_refund"):
             lines = json.loads(raw)
             output.append(lines[0]["asked"])

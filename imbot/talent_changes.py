@@ -62,7 +62,7 @@ def _draw(call, table):
     return roll, next(row for row in table if row["max"] >= roll)
 
 
-def _random(call, sheet, parent, count, lines):
+def _random(call, sheet, parent, count, lines, creation_draw):
     """pp. 74, 112. Give clear grants immediately. The GM settles unavailable results."""
     data = content().talents
     pending = count
@@ -78,7 +78,7 @@ def _random(call, sheet, parent, count, lines):
             continue
         names = " / ".join(data.entries[k]["name"] for k in choices)
         key = choices[0]
-        row = talents.prepare(sheet, key, source="random")
+        row = talents.prepare(sheet, key, source="random", creation_draw=creation_draw)
         if len(choices) > 1:
             answer = render("talent_decide")
         elif any(r["entry"] == key for r in sheet.held):
@@ -96,12 +96,12 @@ def _random(call, sheet, parent, count, lines):
         yield render("talent_remaining", count=pending)
 
 
-def _gain(call, sheet, row, lines):
+def _gain(call, sheet, row, lines, record_draws=None):
     number = _insert(call, row, lines)
     effect = talents.effects(row)
     drawn = []
     if "draw" in effect:
-        drawn.extend(_random(call, sheet, number, effect["draw"], lines))
+        drawn.extend(_random(call, sheet, number, effect["draw"], lines, row["source"] in talents.CREATION))
     if effect.get("mutate"):  # guide p. 66
         for sign in ("positive", "negative"):
             die, result = _draw(call, content().talents.mutations)
@@ -110,15 +110,19 @@ def _gain(call, sheet, row, lines):
     if drawn:
         row["rolled"] = "\n".join(drawn)
         call.tx.execute("UPDATE im_talents SET rolled=? WHERE talent_id=?", (row["rolled"], number))
-        for text in drawn:
-            lines.append(Line("talent_draw", None, text, talents.label(row), number))
+        if record_draws:
+            record_draws(drawn)
+        else:
+            for text in drawn:
+                lines.append(Line("talent_draw", None, text, talents.label(row), number))
     for note in talents.taking_notes(sheet, row, effect, receipt=True):
         lines.append(Line("talent_warning", None, note, row=number))
     for warning in sheet.warnings(row):
         lines.append(Line("talent_warning", None, warning, row=number))
 
 
-def take(call, entry, *, option="", subject="", source="play", count=1, legacy=None, approved=False, manual=False):
+def take(call, entry, *, option="", subject="", source="play", count=1, legacy=None, approved=False,
+         manual=False, creation_draw=False, record_draws=None):
     """The Add and purchase seam. Stable catalogue id, one or more takings, inside the caller's
     transaction. Refusals write nothing. On success the caller can charge in this same request.
     Use source="xp" with approved=True for a GM-approved purchase. Only the form sets manual.
@@ -131,7 +135,7 @@ def take(call, entry, *, option="", subject="", source="play", count=1, legacy=N
     before = list(sheet.held)
     proposed = []
     for _ in range(count):
-        row = talents.prepare(sheet, entry, option, subject, source, approved=approved)
+        row = talents.prepare(sheet, entry, option, subject, source, approved=approved, creation_draw=creation_draw)
         if isinstance(row, str):
             return refuse(row)
         proposed.append(row)
@@ -157,7 +161,7 @@ def take(call, entry, *, option="", subject="", source="play", count=1, legacy=N
         lines.append(Line("talent_warning", None, render("talent_recorded"), row=number))
     else:
         for row in proposed:
-            _gain(call, sheet, row, lines)
+            _gain(call, sheet, row, lines, record_draws)
     if manual and source == "xp":
         lines.append(Line("talent_warning", None, render("talent_no_xp")))
     _changed(call, before, sheet.held, lines, conversion=legacy is not None)

@@ -293,7 +293,7 @@ def _listed(entry):
 
 
 def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=(), above=(), after=(),
-            choose_line=True, page_size=PAGE, buttons=None, address=None, raw_pick=None):
+            choose_line=True, page_size=PAGE, buttons=None, address=None, raw_pick=None, disabled=False):
     """Draw one page of a list on `view` (a sheets.Controls): the entries' select, the categories, Search, Clear
     search, and Previous and Next when it has pages. Returns the screen's lines and the spot as drawn.
 
@@ -366,8 +366,10 @@ def listing(view, picks, spot, lang, *, title, move, search, pick=None, notes=()
             item.custom_id = address(key)
 
     if shown:
-        tag("entry", view.choose_keys([(f"e:{e.key}", _marked(e), " · ".join(p for p in (e.disabled, e.line) if p)) for e in shown],
-                         "", title, chosen))
+        select = view.choose_keys([(f"e:{e.key}", _marked(e), " · ".join(p for p in (e.disabled, e.line) if p)) for e in shown],
+                                  "", title, chosen)
+        select.disabled = disabled  # browsing stays available
+        tag("entry", select)
     if picks.categories:
         # One select holds 25 options: with a full set of categories, "every category" becomes a button.
         every = [("c:", render("browse_all", lang), "")] if len(picks.categories) < PAGE else []

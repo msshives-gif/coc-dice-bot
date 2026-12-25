@@ -36,6 +36,7 @@ class ControlGeneration(rs.KeeperAdjustBase):
         # Each is stored on posts already made (docs/code/stored-names.md): renaming one strands them.
         self.assertCountEqual([(route.prefix, route.screen) for route in recovery.ROUTES], [
             ("ja:", "attack_options"), ("jg:", "action_groups"), ("jr:", "roll_post"), ("jrf:", "roll_form"), ("screen:jpick:", "picker"),
+            ("screen:jbegin:", "steps"), ("screen:jstep:", "steps"),
             ("screen:jsec:", "sheet_view"), ("screen:jopen:", "sheet_view"),
             ("screen:jlist:", "sheet_list"), ("screen:jpage:", "sheet_view"), ("screen:jrows:", "sheet_view"),
             ("jbuild:", "sheet_edit"), ("screen:jedit:", "sheet_edit"), ("screen:jform:", "sheet_edit"), ("c:", "confirm"), ("x:", "confirm"),

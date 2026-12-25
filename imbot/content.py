@@ -6,8 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from engine.config import checked_input_path, setting
+from engine.table.contracts import sheet_storage
 
-from imbot import attack_content, gear_content, talent_content
+from imbot import attack_content, creation_content, gear_content, talent_content
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,7 @@ class Content:
     training_discount: int = 0
     xp_sources: tuple = ()
     xp_prerequisites: tuple = ()
+    creation: dict = None
 
     def band_name(self, level):
         return next(b["name"] for b in self.bands if b["passed"] == level.passed
@@ -352,7 +354,7 @@ def _experience(data, skills):
 def validate(data):
     _require(isinstance(data, dict), "root", "expected an object")
     _known(data, (_FIELDS.keys() - _PARTS) | set(gear_content.KEYS) | set(attack_content.KEYS)
-           | set(talent_content.KEYS)
+           | set(talent_content.KEYS) | set(creation_content.KEYS)
            | {"starting_fate", "reminders", "wound_scores", "wound_notes", "talent_cost", "training_discount"}, "root")
     stats, skills, difficulties, uses = {}, {}, {}, {}
     aliases = set()
@@ -412,9 +414,10 @@ def validate(data):
     armoury = gear_content.validate(data, CHECK, stats, skills, wounds[3], wounds[1])
     combat = attack_content.validate(data, CHECK, armoury, skills, wounds[3], wounds[1])
     armoury["adding"] = (combat["attack_traits"]["pierces"],)  # W36: ammunition's piercing adds to the weapon's
+    talents = talent_content.validate(data, CHECK, stats, skills, armoury)
     return Content(stats, skills, difficulties, defaults[0], tuple(data["bands"]), fate, uses, reminders,
-                   *wounds, armoury, combat, talent_content.validate(data, CHECK, stats, skills, armoury),
-                   *_experience(data, skills))
+                   *wounds, armoury, combat, talents, *_experience(data, skills),
+                   creation_content.validate(data, CHECK, stats, skills, talents))
 
 
 CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named)
@@ -458,6 +461,13 @@ def load_content(conn, settings, log):
     global _loaded
     path = content_path(settings)
     data = read_file(path)
+    # Check the schema before checking saved catalogue references.
+    required = {item.table for item in sheet_storage()}
+    missing = required - {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if missing:
+        raise SystemExit("Missing IM tables: " + ", ".join(sorted(missing)))
+    if "guided_revision" not in {col[1] for col in conn.execute("PRAGMA table_info(im_creation)")}:
+        raise SystemExit("Incompatible draft schema. Restore the backup from before the preview of migration 105.")
     # A catalogue replacement must still identify the inputs on existing sheets.
     for table, column, entries, key in (
         ("im_characteristics", "short_name", data.characteristics, "characteristics.short"),

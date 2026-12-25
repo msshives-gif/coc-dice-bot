@@ -1,9 +1,7 @@
-"""Sheet screens for commands that use the journal: a page, its sections, the editor and the list.
+"""Sheet pages, sections, editor and list. Recheck access on every press.
 
-Who may see a sheet is checked at every press (engine/table/audience.py::sheet_access): its owner reads and edits
-it; a GM of the campaign it plays in reads it, read-only; anyone else is refused. A page draws only the controls of
-the screens and writers the game declares (engine/game.py::SCREENS), so every control it shows answers after a
-restart. Opening a page from a command, by its tabs and after a restart is engine/discord/sheet_open.py.
+Owners edit their sheets. Campaign GMs have read-only access. Only declared screens get controls.
+See engine/discord/sheet_open.py for command, tab and restart entry.
 """
 from __future__ import annotations
 
@@ -18,8 +16,7 @@ import discord
 
 from engine import launch
 from engine.storage import builds
-from engine.discord import open_build
-from engine.discord import announcer, controls, replies, screen_tags, sheet_page
+from engine.discord import announcer, controls, open_build, replies, screen_tags, sheet_page
 from engine.discord.confirm import Ask
 from engine.discord.sheet_fields import add_field, capture, operation, submitted
 from engine.discord.post_views import drop_buttons
@@ -382,12 +379,14 @@ def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, 
                 or viewer.access != audience.EDIT and key not in ("page", "rows")):
             return gone
         if key == "list":
-            if character is not None:
-                return gone
             from engine.discord import sheet_list  # the list uses Controls and opens sheets
-            return sheet_list.draw(tx, it, viewer, index, listing)
+            return sheet_list.draw(tx, it, viewer, index, listing) if character is None else gone
         if character is None:
             return gone
+        if key == "page" and not public and not press and viewer.access == audience.EDIT and _uses("steps"):
+            from engine.discord import steps  # the step frame uses sheet controls
+            if draft := steps.draw(tx, it, character):
+                return draft
         if key in ("edit", "form"):
             if launch.current().sheet_editor:
                 from engine.discord import sheet_editor
@@ -462,15 +461,13 @@ def redraw(it, result, *, character=None, removed=False, editor_index=0):
     return "\n".join(lines), view
 
 
-async def start(it, name, variant, *, limit, data=None, confirm=None, asked=None):
-    """Create a sheet with the command's collection limit and open it. ``data``: the new record's first values, for
-    the game's start_sheet to read from the action's data["values"] (a record its command makes whole). A question the
-    game asks first is stored like every other, so its Confirm still answers after a restart."""
+async def start(it, name, variant, *, limit, data=None, confirm=None, asked=None, form_id=None):
+    """Open a sheet with the supplied initial values and collection limit."""
     action = Action("start", data=dict(name=name, variant=variant, limit=limit, **({"values": data} if data else {})))
     write = partial(contracts.start_sheet, name=name, variant=variant, limit=limit)
     ask = _ask(it, {"do": "start", "character": None, "name": name, "variant": variant, "limit": limit,
                     **({"data": data} if data else {})}, asked=asked)
-    return await perform(it, action, write, redraw=redraw, confirm=confirm, ask=ask,
+    return await perform(it, action, write, redraw=redraw, confirm=confirm, ask=ask, form_id=form_id,
                          preview=lambda ctx: actions.preview_input(ctx, write, Expect()))
 
 
@@ -501,9 +498,10 @@ def _ask(it, terms, *, danger=False, asked=None):
     return Ask(name, terms, danger=danger, in_place=in_place, what=f"{terms['do']}:{section or ''}")
 
 
-async def finish(it, character, *, confirm=None, index=None, asked=None):
+async def finish(it, character, *, confirm=None, index=None, asked=None, revision=None):
     """The game rechecks completion, including any reasons to ask first."""
     return await perform(it, Action("finish", character), contracts.finish_sheet, confirm=confirm,
+                         expect=Expect.sheet(character, revision) if revision is not None else Expect(),
                          preview=_finish_terms, redraw=partial(redraw, character=character),
                          ask=_ask(it, {"do": "finish", "character": character, "page": index}, asked=asked))
 

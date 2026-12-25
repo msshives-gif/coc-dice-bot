@@ -1,5 +1,6 @@
 """English messages. List entries come from the installation's content file."""
 from imbot.catalogue_attacks import ATTACKS
+from imbot.catalogue_creation import CREATION
 from imbot.catalogue_talents import TALENTS
 
 RECENT = "Use /rolls to spend newly available Fate on a roll made within 30 minutes."
@@ -12,7 +13,8 @@ ENGLISH = {
     "fate_recent": RECENT,
     "jr_sheet_denied": "That number doesn’t match any of your sheets.",
     "jr_invalid": "Enter a subject for your only sheet, give a name and value, or select a sheet with /answer.",
-    "sheets_empty": "No sheets yet. Use /sheet with a name to start one.",
+    "sheets_empty": "No sheets yet. Use /sheet name with guided:True for guidance or omit guided to enter a finished sheet.",
+    **CREATION,
     "select_sheet": "Choose your sheet by number. See /sheet to list or create sheets.",
     "select_test": "Choose your sheet by number or enter a value to roll without a sheet.",
     "sheet_conflict": "Choose one sheet for both your subject (#{selected}) and the sheet option (#{sheet}).",

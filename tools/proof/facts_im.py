@@ -9,6 +9,11 @@ else:
 readonly = journal_facts.readonly
 
 SCHEMA = journal_facts.SCHEMA | {
+    "im_creation": ("creation", "character_id guided_revision reminders handed"),
+    "im_steps": ("step", "character_id step method xp choice duty complete influence level reminders contact"),
+    "im_parts": ("part", "character_id step short_name amount"),
+    "im_picks": ("pick", "character_id step slot kind value option subject"),
+    "im_creation_rolls": ("creation_roll", "character_id ordinal step label dice result chart"),
     "im_armour": ("armour", "armour_id character_id entry name type areas armour worn_encumbrance carried_encumbrance "
                             "traits qualities rend protection overload worn outer powered note collapsed"),
     "im_characteristics": ("score", "character_id short_name score"),

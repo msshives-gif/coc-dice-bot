@@ -162,6 +162,78 @@ class Table(unittest.TestCase):
         display = c.show_result(self.tx, self.state(about), who or self.a, "private", "full")
         return "\n".join(display.lines)
 
+    def test_guided(self):
+        # Core pp. 48, 50, 55, 74, 90. Re-key the all-random award and duty using the invented amounts.
+        req = request(self.a, r.Action("start", data={"values": {"guided": True}}))
+        n = actions.run(self.path, req, lambda call: c.start_sheet(call, "Plum", "im", limit=5)).made.character
+        who = r.Viewer(A, n)
+
+        def one(sql):
+            return self.tx.execute(sql, (n,)).fetchone()[0]
+
+        def act(step, key, choice="", *, fail="", detail="", **values):
+            change = c.Change("step", n, tuple(c.Edit(k, "set", v) for k, v in values.items()), "",
+                              dict(step=step, control=key, choice=choice, detail=detail))
+            writer = partial(c.make_change, change=change)
+            answer = actions.run(self.path, request(who, change.action()), writer, dice=lambda count, sides: [2]*count)
+            if fail:
+                assert answer.status == "refused" and answer.why.code == fail, answer
+            else:
+                assert answer.status == "done", answer
+            return one("SELECT coalesce(sum(xp),0) FROM im_steps WHERE character_id=?")
+
+        act("scores", "roll")
+        assert act("scores", "keep") == 31
+        assert act("scores", "redo") == 0
+        assert act("scores", "arrange", numbers="23 23 23 23 23 23 23 23 23") == 14
+        act("scores", "redo")
+        act("scores", "roll")
+        assert act("scores", "keep") == 0
+        act("scores", "redo")
+        act("scores", "buy", numbers="7 7 7 7 7 7 7 7 7")
+        assert act("origin", "roll_core") == 13
+        assert act("origin", "redo") == 0
+        act("origin", "choose_core", "reed-bank")
+        act("origin", "stat", "Ti")
+        act("origin", "apply")
+        act("role", "choose", "rover", fail="build_input")
+        assert act("faction", "roll_core") == 43
+        act("faction", "duty", "reed-cutter")
+        act("faction", "apply")
+        assert one("SELECT solars FROM im_sheets WHERE character_id=?") == 93
+        assert one("SELECT score FROM im_characteristics WHERE short_name='Ec' AND character_id=?") == 28
+        assert one("SELECT score FROM im_characteristics WHERE short_name='Ti' AND character_id=?") == 28
+        assert act("role", "patron", "caller", detail="patron") == 70
+        act("role", "skill", "Kiting")
+        act("role", "skill", "Kiting")
+        act("role", "talent", "deep_pockets")
+        act("role", "spec", "Kiting:Tails")
+        act("role", "spec", "Whistling:Lilt")
+        act("role", "apply", fail="build_cap")
+        assert act("role", "redo") == 43
+        act("role", "choose", "rover")
+        assert act("role", "apply") == 43
+        assert act("faction", "redo") == 0
+        assert not one("SELECT count(*) FROM im_talents WHERE character_id=?")
+        assert act("faction", "choose", "pipers") == 0
+        act("faction", "duty", "box")
+        for skill in ("Kiting", "Kiting", "Whistling", "Whistling"):
+            act("faction", "skill", skill)
+        act("faction", "talent", "canvas")
+        act("faction", "details", option="Blue Weft")
+        act("faction", "kit", "Silk cord")
+        act("faction", "kit", "Tin cup")
+        act("faction", "details", subject="Cloud, Bell")
+        act("faction", "apply")
+        assert one("SELECT solars FROM im_sheets WHERE character_id=?") == 6
+        assert one("SELECT score FROM im_characteristics WHERE short_name='Ti' AND character_id=?") == 32
+        assert one("SELECT score FROM im_characteristics WHERE short_name='Ec' AND character_id=?") == 24
+        assert act("scores", "redo") == 0
+        act("scores", "buy", numbers="7 7 7 7 7 7 7 7 7")
+        act("review", "continue")
+        assert c.creation_state(self.tx, n).next == "entry"
+        assert self.finish(who).status == "done"
+
     def test_taking(self):
         a = self.a
 
@@ -627,6 +699,9 @@ class Table(unittest.TestCase):
 
     def test_stale_selection_and_data(self):
         a = self.a
+        draft = actions.run(self.path, request(self.a, r.Action("start", data={"values": {"guided": True}})),
+                            lambda call: c.start_sheet(call, "Ripple", "im", limit=5)).made.character
+        other = self.create(B)
         prepared = r.Subject("stat", "stat:Sp", "Spark", 90, {})
         test = self.roll(a, 41, prepared)
         assert self.state(test).result.detail.target == 38
@@ -637,7 +712,14 @@ class Table(unittest.TestCase):
         assert self.state(test).result.passed == "waiting"
         text = self.show(test)
         assert "installed rules" in text and "4 / 1" in text
-        self.tx.execute("INSERT INTO im_skills VALUES (1,'Vanished',2)")
+        # An older release can edit a guided draft. Preserve the sheet and let other players start.
+        self.tx.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (draft,))
+        bootstrap(self.tx)
+        fallback = c.creation_state(self.tx, draft)
+        assert fallback.next == "entry" and "XP from rolled steps" in str(fallback.notes[0])
+        assert not c.creation_state(self.tx, other.character).notes
+        # Applied rows on a draft still have to match the catalogue at startup.
+        self.tx.execute("INSERT INTO im_skills VALUES (?,'Vanished',2)", (draft,))
         with self.assertRaisesRegex(SystemExit, "skills.name.*Vanished"):
             bootstrap(self.tx)
 

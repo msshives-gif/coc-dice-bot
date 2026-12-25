@@ -9,7 +9,7 @@ from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from imbot import combatants, gear_sheet, talent_sheet, talents, xp_sheet
+from imbot import combatants, creation, gear_sheet, talent_sheet, talents, xp_sheet
 from imbot.content import content
 from imbot.rules import Fate, advanced
 from imbot.wounds import allowance, bonus, dying, initiative, maximum, untreated
@@ -28,6 +28,7 @@ SPECIAL_PAGE = "special"
 def sheet_storage():
     return (
         c.Storage("characters", "owner", ("name", "variant", "revision"), True, True),
+        *(c.Storage(k, "character_id", tuple(v.split()), True, False) for k, v in creation.TABLES.items()),
         c.Storage("im_sheets", "character_id", ("finished", *COLUMNS), True, False),
         c.Storage("im_xp_log", "character_id", xp_sheet.LOG, True, False),
         c.Storage("im_characteristics", "character_id", ("short_name", "score"), True, False),
@@ -332,13 +333,20 @@ def read_values(tx, character, keys, viewer, place, purpose):
 
 
 def creation_state(tx, character):
+    if guided := creation.state(tx, character):
+        return guided
+    problem = creation.draft_problem(tx, character)
+    notes = ()
+    if problem:
+        notes = (creation.stopped(tx, character, problem),)
     if combatants.card(tx, character):  # a card is made whole by /combatant; on its page only its sections' forms
-        return c.Creation(("entry",), None, forms=("critical", "condition"))
+        return c.Creation(("entry",), None, notes=notes, forms=("critical", "condition"))
     finished, = tx.execute("SELECT finished FROM im_sheets WHERE character_id=?", (character,)).fetchone()
     scores = dict(tx.execute("SELECT short_name,score FROM im_characteristics WHERE character_id=?", (character,)))
     missing = len(content().characteristics) - len(scores)
     high = [short for short in content().characteristics if scores.get(short, 0) > 60]  # p. 90
-    notes = (render("sheet_high", fields=", ".join(high)),) if high else ()
+    if high:
+        notes += (render("sheet_high", fields=", ".join(high)),)
     if finished:
         return c.Creation(("entry",), None, notes=notes)
     need = Need(("blanks",), render("sheet_finish", count=missing), {"count": missing}) if missing else None
@@ -377,6 +385,8 @@ def sheet_view(tx, character, page, viewer, place):
     for i in range(0, len(reminders), 5):
         sections["reminders"+str(i//5)] = reminders[i:i+5]
     sections["details"] = [(render("field_"+k), escape_markdown(fields[k]) or "—") for k in ("talents", "notes")]
+    if page == "details":
+        sections[page].extend(creation.details(tx, character))
     sections[WOUNDS_PAGE] = []
     for key in gear_sheet.PAGES:  # after the earlier pages, so their positions stay as they were
         sections[key] = []

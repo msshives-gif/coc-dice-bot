@@ -2363,5 +2363,328 @@
     {"name": "Winning a race", "min": 87, "max": 87}
   ],
   "talent_cost": 43,
-  "training_discount": 6
+  "training_discount": 6,
+  "creation_constants": {
+    "base": 17,
+    "dice": 3,
+    "sides": 6,
+    "pool": 63,
+    "minimum": 3,
+    "maximum": 12,
+    "increase": 4,
+    "skill_cap": 3,
+    "spec_cap": 2,
+    "keep": 31,
+    "arrange": 14,
+    "origin": 13,
+    "faction": 43,
+    "patron": 27,
+    "roll": 12,
+    "restricted": "Drumming",
+    "requires": "canvas"
+  },
+  "origins": [
+    {
+      "name": "Reed Bank",
+      "id": "reed-bank",
+      "groups": [
+        {
+          "kind": "stat",
+          "options": [
+            "Sp"
+          ],
+          "count": 1
+        },
+        {
+          "kind": "stat",
+          "options": [
+            "Ti",
+            "Ec"
+          ],
+          "count": 1
+        },
+        {
+          "kind": "kit",
+          "options": [
+            "Reed flute"
+          ],
+          "count": 1
+        }
+      ],
+      "book": "core",
+      "max": 7
+    },
+    {
+      "name": "Hilltop",
+      "id": "hilltop",
+      "groups": [
+        {
+          "kind": "skill",
+          "options": [
+            "Whistling"
+          ],
+          "count": 1
+        },
+        {
+          "kind": "spec",
+          "options": [
+            "Kiting:Tails"
+          ],
+          "count": 1
+        }
+      ],
+      "book": "core",
+      "max": 12
+    },
+    {
+      "name": "Cloud Town",
+      "id": "cloud-town",
+      "groups": [
+        {
+          "kind": "stat",
+          "options": [
+            "Pe",
+            "Bl"
+          ],
+          "count": 1
+        },
+        {
+          "kind": "skill",
+          "options": [
+            "Whistling",
+            "Carving"
+          ],
+          "count": 1
+        }
+      ],
+      "book": "guide",
+      "max": 12,
+      "suppress": true
+    }
+  ],
+  "faction_rolls": [
+    {
+      "column": "reed-bank",
+      "max": 8,
+      "faction": "pipers"
+    },
+    {
+      "column": "reed-bank",
+      "max": 12,
+      "faction": "glaziers"
+    },
+    {
+      "column": "hilltop",
+      "max": 12,
+      "faction": "pipers"
+    },
+    {
+      "column": "guide",
+      "max": 12,
+      "faction": "glaziers"
+    }
+  ],
+  "factions": [
+    {
+      "name": "Pipers",
+      "id": "pipers",
+      "groups": [
+        {
+          "kind": "stat",
+          "options": [
+            "Ti"
+          ],
+          "count": 1
+        },
+        {
+          "kind": "skill",
+          "options": [
+            "Kiting",
+            "Whistling",
+            "Drumming"
+          ],
+          "count": 4
+        },
+        {
+          "kind": "talent",
+          "options": [
+            "canvas",
+            "knot_reader"
+          ],
+          "count": 1
+        },
+        {
+          "kind": "kit",
+          "options": [
+            "Silk cord",
+            "Tin cup"
+          ],
+          "count": 2
+        }
+      ],
+      "influence": "Pipers",
+      "level": 2,
+      "solars": [
+        3,
+        6
+      ],
+      "contact": true
+    },
+    {
+      "name": "Glaziers",
+      "id": "glaziers",
+      "redirect": true,
+      "groups": [
+        {
+          "kind": "skill",
+          "options": [
+            "Carving",
+            "Chiming"
+          ],
+          "count": 2
+        },
+        {
+          "kind": "kit",
+          "options": [
+            "Pane"
+          ],
+          "count": 1
+        }
+      ],
+      "influence": "Glaziers",
+      "level": 3,
+      "solars": 86
+    }
+  ],
+  "duties": [
+    {
+      "name": "Reed cutter",
+      "id": "reed-cutter",
+      "groups": [
+        {
+          "kind": "stat",
+          "options": [
+            "Ec"
+          ],
+          "count": 1
+        },
+        {
+          "kind": "skill",
+          "options": [
+            "Kiting"
+          ],
+          "count": 2
+        },
+        {
+          "kind": "talent",
+          "options": [
+            "bright_threads"
+          ],
+          "count": 1
+        },
+        {
+          "kind": "kit",
+          "options": [
+            "Paper shears"
+          ],
+          "count": 1
+        }
+      ],
+      "influence": "Pipers",
+      "level": 2,
+      "solars": 93,
+      "faction": "pipers"
+    },
+    {
+      "name": "Bell maker",
+      "id": "bell-maker",
+      "groups": [
+        {
+          "kind": "skill",
+          "options": [
+            "Chiming"
+          ],
+          "count": 2
+        }
+      ],
+      "influence": "Glaziers",
+      "level": 3,
+      "solars": 81,
+      "faction": "glaziers"
+    }
+  ],
+  "roles": [
+    {
+      "name": "Caller",
+      "id": "caller",
+      "groups": [
+        {
+          "kind": "skill",
+          "options": [
+            "Kiting",
+            "Whistling"
+          ],
+          "count": 2
+        },
+        {
+          "kind": "talent",
+          "options": [
+            "knot_reader",
+            "deep_pockets"
+          ],
+          "count": 1
+        },
+        {
+          "kind": "spec",
+          "options": [
+            "Kiting:Tails",
+            "Whistling:Lilt",
+            "Piping:Tune"
+          ],
+          "count": 2
+        },
+        {
+          "kind": "kit",
+          "options": [
+            "Almanac"
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "Rover",
+      "id": "rover",
+      "groups": [
+        {
+          "kind": "skill",
+          "options": [
+            "Whistling"
+          ],
+          "count": 1
+        },
+        {
+          "kind": "kit",
+          "options": [
+            "Gloves"
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "weaver",
+      "name": "Weaver",
+      "excludes": "bright_threads",
+      "groups": [
+        {
+          "kind": "kit",
+          "count": 1,
+          "options": [
+            "Button"
+          ]
+        }
+      ]
+    }
+  ]
 }

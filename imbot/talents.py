@@ -282,7 +282,7 @@ def repeat_problem(item, earlier, duplicate, approved):
         return "talent_duplicate"
 
 
-def prepare(sheet, key, option="", subject="", source="play", *, approved=False):
+def prepare(sheet, key, option="", subject="", source="play", *, approved=False, creation_draw=False):
     """Check one proposed taking, without writing. Return a row or a refusal text key."""
     data = content().talents
     item = data.entries.get(key)
@@ -290,7 +290,7 @@ def prepare(sheet, key, option="", subject="", source="play", *, approved=False)
         return "talent_unknown"
     if len(sheet.held) >= LIMIT:
         return "talent_full"
-    if item["source"] == "creation" and source not in CREATION:
+    if item["source"] == "creation" and source not in CREATION and not (creation_draw and source == "random"):
         return "talent_creation"
     approved = approved or source == "gm"
     if item["source"] == "permission" and source not in CREATION and not approved:

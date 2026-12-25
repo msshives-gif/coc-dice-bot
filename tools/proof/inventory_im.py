@@ -17,7 +17,7 @@ KIND_ARGUMENT = {"event": 0, "_record": 1}
 
 
 class Inventory(inventory.Inventory):
-    TEXT_STEMS = (*inventory.Inventory.TEXT_STEMS, "catalogue_talents")
+    TEXT_STEMS = (*inventory.Inventory.TEXT_STEMS, "catalogue_talents", "catalogue_creation")
     FOLDERS = ("apps/im_bot", "imbot", "engine")
     UI_PATHS = ("apps/im_bot/", "engine/discord/")
     FORM_MODULES = ("apps.im_bot.", "engine.discord.")

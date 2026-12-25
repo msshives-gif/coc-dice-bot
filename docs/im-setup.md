@@ -144,10 +144,80 @@ stops the new code at startup. Back up both the content and the database first.
 - `xp_rewards` holds up to six suggestions for `/help`, each with a `name` and positive `min` and `max`
   amounts. Use equal bounds for a fixed amount (pp. 85, 312).
 
+### Guided creation data
+
+Use the same version of code and private content. Back up both with the database before
+upgrading. Startup checks the catalogue against saved sheet entries, including grants
+already applied to drafts. An incompatible file stops startup and the error identifies
+the file and the fault. Keep IDs, short codes and choices stable when updating content.
+
+An older release sees guided sheets as ordinary sheets. Keep it offline against an
+upgraded database. For a rollback, restore the matching code, content and database
+backup together before allowing writes. Preserve a copy of any newer data first.
+If the older release edited or finished a guided draft, the bot can still start.
+Opening that sheet takes the owner to the ordinary editor. The private warning lists
+the steps recorded as applied. Check the actual sheet and XP log with the GM before
+entering any outstanding grants or XP by hand. The operator log identifies the sheet.
+The same fallback applies to incompatible pending picks. Keep the original records for
+comparison. An older release can also copy a sheet without its guided history.
+
+- `creation_constants` supplies the starting base, dice count and sides, pool and per-score
+  minimum and maximum, increase, skill and specialisation caps, award amounts, chart die
+  size, restricted skill and its required talent ID. See the example for the field names.
+- `origins`, `factions`, `duties` and `roles` are ordered arrays of packages with an `id`,
+  a display `name`, optional `note` and ordered `groups`. Give each group a `kind`, a positive
+  `count` and an array of distinct `options`. One option grants it automatically.
+  Use short codes for `stat`, names for `skill`, skill and specialisation joined with a colon
+  for `spec`, and IDs for `talent`. Append a colon and option to fix a talent choice.
+  Join simultaneous talents with `+`. Use `kit` for equipment names (space plus space
+  separates simultaneous items) or `item` for equipment needing a description.
+- Each origin has a `book` of `core` or `guide` and inclusive `max`. For `faction_rolls`,
+  supply `column` (core origin ID or `guide`), inclusive `max` and `faction` ID.
+  In each chart, use increasing upper bounds ending at the highest die face.
+- Each faction and duty supplies its own full grants, `influence` name, `level` and
+  `solars` (an amount or a pair of dice count and sides). Link each duty by `faction` ID.
+  Flags cover a `contact`, an origin that can `suppress` Influence and a faction that can
+  `redirect` it with GM approval. Roles can name a talent ID in `automatic`, `excludes`
+  or `unlock`. The last opens `extra` specialisations for the matching field and topic.
+  Use catalogue IDs for all talents. Optional draws use the catalogue's random table.
+
+## Creating a character
+
+For ordinary entry use `/sheet name` or **Enter a finished sheet**. For guidance use
+`/sheet name guided:True` or **Guided creation**. Open your sheet again with `/sheet`
+to resume. Only the owner can press. Rolls go to the channel. If delivery fails, check
+**Review** or **Details** for the recorded results. Reopen an interrupted form to type again.
+
+1. Choose how to set characteristics (core p. 50). After rolling, keep the order,
+   arrange the latest set or replace the whole set. Point buy takes additions in
+   the displayed order. Each method shows its award.
+2. Choose or roll an origin, then a faction (core pp. 51–73, Guide pp. 38–55). Agree on
+   the chart with the GM. Select the whole duty or make the faction picks. **Reset picks**
+   retains the method. Apply each package together. Resolve variable increases and contact
+   ratings with the GM. Record permission for restricted training when prompted.
+3. Choose a role or enter the patron's decision. Fill in options and subjects as requested
+   (core pp. 74–80, Guide pp. 56–59). Check the creation limits across steps.
+4. **Back** and **Review** let you inspect the work. **Redo** removes only that step's
+   grants and award. **Reset picks** keeps its method and award. The dice stay recorded,
+   including rolls made by a talent. The history keeps the rolled name. Check the
+   current grant for the result. If a later pick needs the grant you want to remove,
+   use **Review** to reset that later step first. **Use saved roll** restores the rolled origin or
+   faction and its award. Choosing instead earns no award for that step. If an earlier
+   correction affects later training, review the flagged picks. Ask the GM about keeping
+   a faction rolled on a different origin's chart. Agree when to draw an optional talent
+   with the GM (core p. 74). Check **Review** and later **Details** for decisions to
+   record in Notes and unresolved results to enter in **Talents**.
+5. **Continue to editor** locks the guided steps and credits their total once. Leave the
+   draft at review to keep revising. Until Continue, play, ordinary edits and XP awards
+   are blocked. Starting kit rows have zero weight and no combat statistics. Enter weights
+   and replace weapons and armour with catalogue rows where needed (core p. 81). Complete the remaining details
+   in the ordinary editor and use **Finish**. Agree any experienced start with the GM
+   (core p. 90). Include only additional XP in a manual award.
+
 ## Experience at the table
 
-1. The GM sets the award. On your character or draft, use `/xp award` with the amount and an optional
-   reason. Choose the sheet, check the new totals and confirm. Include starting XP or a goal reward once. The GM
+1. The GM sets the award. On a character or a draft outside guided creation, use `/xp award` with the amount and an optional
+   reason. Choose the sheet, check the new totals and confirm. Include manually entered starting XP or a goal reward once. The GM
    settles transfers on retirement or death by hand (pp. 85, 89). Combatant cards have no XP.
 2. Use `/xp spend` or open **XP log** on the details page and press **Spend XP**. Type a characteristic
    name or code, or a skill. For a specialisation, give the parent skill, specialisation and any required
@@ -188,7 +258,8 @@ for the format. Keep the real tables private. Back up data and content together 
   calculation and whether it always applies. Each trigger is an alternative. Join conditions
   with `&` to require all of them. Summaries and reminders accept `{bonus:Sp}`,
   `{mul:3:adv:Whistling}` and `{add:2:bonus:Sp}` in the example installation.
-  Keep ids and choices stable. Startup reports the saved row if a taking or choice disappears.
+  Keep ids and choices stable. Startup checks saved talents, ranks, options and subjects.
+  Restore compatible content if an existing entry can no longer be read.
 - `random_talents` and `talent_mutations` use increasing inclusive percentile upper bounds
   ending at 100. The first has choices of ids, the second has positive and negative entries.
   Use `positive_note` or `negative_note` for manual steps that belong on the row and receipt.

@@ -6,7 +6,7 @@ from engine.table.results import position
 
 from engine.text.i18n import Msg, render
 
-from imbot import attack_apply, attack_changes, attack_records, combatants, talent_changes, talents
+from imbot import attack_apply, attack_changes, attack_records, combatants, creation, talent_changes, talents
 from imbot.content import content
 from imbot.gear_sheet import weapons
 from imbot.history import reconstruct
@@ -87,6 +87,8 @@ def _session_event(tx, character):
 
 
 def start_test(call, subject, options, contest, replaces):
+    if why := creation.busy(call.tx, call.character):
+        return Outcome("refused", why)
     profile = call.rules.values
     attack = extra = None
     if "target" in options or "weapon" in options:
@@ -184,6 +186,8 @@ def write_side(call, subject, favour, lacking, sl, more, incoming):
 
 
 def answer_with(call, contest, kind):
+    if why := creation.busy(call.tx, call.character):
+        return Outcome("refused", why)
     return attack_changes.answer_with(call, contest, kind, write_side)
 
 
@@ -267,6 +271,8 @@ def answer(call, about, key, typed):
     test = current.test
     number = typed.choice.value if typed.choice else None
     attack = attack_records.of_test(call.tx, test.id)
+    if why := creation.busy(call.tx, test.character, attack.target if attack else None):
+        return Outcome("refused", why)
     if key == "fumble":
         return attack_changes.roll_fumble(call, test)
     if key.startswith(("apply", "decline", "manual")):

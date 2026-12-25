@@ -1,0 +1,531 @@
+"""Guided drafts. The first unfinished grant, including its option, comes from the saved rows."""
+from __future__ import annotations
+
+from collections import Counter
+import logging
+from dataclasses import dataclass
+
+from engine.table import contracts as c
+from engine.table.steps import Control, Panel, Step
+from engine.text.i18n import Msg
+from engine.text.post_text import escape_markdown
+
+from imbot import creation_content, talents
+from imbot.content import content
+from imbot.talent_content import choice_kind
+
+
+TABLES = {
+    "im_creation": "handed guided_revision reminders",
+    "im_steps": "step method xp choice duty complete influence level contact reminders",
+    "im_parts": "step short_name amount",
+    "im_picks": "step slot kind value option subject",
+    "im_creation_rolls": "ordinal step label dice result chart",
+}
+TITLES = dict(scores="Characteristics", origin="Origin", faction="Faction or duty", role="Role")
+ORDER = tuple(TITLES)
+PATRON = "Enter the patron’s decision (ask the GM)."
+VARIANT = "For variable increases, agree the dice with the GM and adjust by hand in the editor (p. 52)."
+CONTACT = "Name the contact and faction. The GM sets the rating."
+EXPERIENCED = ("Experienced start only (p. 90) · GM sets extra XP. Add the matching solars by hand. "
+               "Agree bonus Influence and any optional rivalry for XP with the GM. Record in Notes.")
+KIT = "Kits have zero weight and no combat stats. Set weights in Gear and replace weapons and armour from the catalogue."
+SUPPRESS = "This origin grants no starting Influence. Agree any contact with the GM. Record the decision in Notes."
+POWERS = "Choose a discipline. Record a minor power and one power from that discipline in Notes (p. 114)."
+TRAINED = "Already trained · record another minor power and a power from a known discipline in Notes (p. 76)."
+COVER = "Get GM permission for the cover faction and a matching duty. Record cover Influence in Notes (p. 115)."
+ACCESS = "Extra restricted training needs matching field and topic. Agree exceptions with the GM for manual entry."
+REPLACE = "Redo clears only this step and its XP. Reset picks keeps the award. Rolls stay on record."
+RANDOM = "If your group uses random talents, roll once here or handle it with the GM during details."
+RESTRICTED = "The required talent is missing. Ask the GM for permission or reset your picks."
+
+
+def rules():
+    return content().creation["creation_constants"]
+
+
+def draft_problem(tx, character):
+    """None for ordinary entry, empty for a usable draft, otherwise the local reason to stop."""
+    row = tx.execute("SELECT finished,revision,guided_revision FROM im_creation JOIN characters USING(character_id) "
+                     "JOIN im_sheets USING(character_id) WHERE character_id=? AND handed=0", (character,)).fetchone()
+    if row is None:
+        return None
+    if row[0] or row[1] != row[2]:
+        return "finished or changed outside guided creation"
+    return creation_content.stored_problem(tx, content(), character)
+
+
+def active(tx, character):
+    return draft_problem(tx, character) == ""
+
+
+def stopped(tx, character, problem):
+    """Read only the recorded completion flags. Old IDs may no longer be in the catalogue."""
+    logging.getLogger(__name__).warning("Guided creation stopped for sheet #%s: %s", character, problem)
+    rows = records(tx, character)
+    applied = [title for key, title in TITLES.items() if rows.get(key, {}).get("complete")]
+    return Msg("build_stopped", applied=", ".join(applied) or "none")
+
+
+def busy(tx, *characters):
+    """A draft cannot enter play, including as a target or through an outstanding offer."""
+    if any(type(n) is int and active(tx, n) for n in characters):
+        return Msg("build_busy")
+
+
+def records(tx, character):
+    return {r["step"]: dict(r) for r in tx.execute("SELECT * FROM im_steps WHERE character_id=?", (character,))}
+
+
+def picks(tx, character, step):
+    return [dict(r) for r in tx.execute("SELECT * FROM im_picks WHERE character_id=? AND step=? ORDER BY slot",
+                                        (character, step))]
+
+
+def dice(tx, character, step=None):
+    return [dict(r) for r in tx.execute("SELECT * FROM im_creation_rolls WHERE character_id=? ORDER BY ordinal",
+                                        (character,)) if step is None or r["step"] == step]
+
+
+def show_roll(r, *, history=False):
+    value = r["result"]
+    if history and r["step"].startswith("talent_"):
+        # The grant on the current sheet owns the disposition, even for old saved rolls.
+        value = value.partition(" · ")[0]
+    if r["label"].startswith("Roll "):
+        value = content().creation.get(r["step"]+"s", {}).get(value, {}).get("name", value)
+    return f"{r['label']} · {r['dice']} → {value}"
+
+
+def package(row):
+    if duty := row.get("duty"):
+        return content().creation["duties"][duty]
+    return content().creation[row["step"]+"s"][row["choice"]]
+
+
+def label(kind, value):
+    if kind == "held":
+        return "Already held · "+label("talent", value)
+    if kind != "talent":
+        return value
+    return " + ".join(content().talents.entries[k.partition(":")[0]]["name"] for k in value.split("+"))
+
+
+def describe(p):
+    return " · ".join(escape_markdown(s) for s in (label(p["kind"], p["value"]), p["option"], p["subject"]) if s)
+
+
+def summary(tx, character, key, row):
+    if not row:
+        return "—"
+    parts = [row["method"].rstrip("?"), f"{row['xp']} XP"]
+    if key == "scores":
+        parts.extend(f"{k} {n}" for k, n in tx.execute(
+            "SELECT short_name,amount FROM im_parts WHERE character_id=? AND step='scores'", (character,)))
+    elif row["choice"]:
+        parts.append(content().creation[key+"s"][row["choice"]]["name"])
+        if row["duty"]:
+            parts.append(package(row)["name"])
+        if row["influence"]:
+            parts.append(f"{row['influence']} {row['level']:+} Influence")
+        if row["contact"]:
+            parts.append("Contact · "+row["contact"])
+    return escape_markdown(" · ".join(parts))
+
+
+def details(tx, character):
+    rows = records(tx, character)
+    if not rows:
+        return []
+    if draft_problem(tx, character) or creation_content.stored_problem(tx, content(), character):
+        return [("Creation roll", show_roll(r, history=True)) for r in reversed(dice(tx, character))]
+    result = [(title, summary(tx, character, k, rows[k])) for k, title in TITLES.items() if k in rows]
+    result.extend(("By hand", note) for note in dict.fromkeys(reminders(tx, character, rows)))
+    result.extend(("Creation roll", show_roll(r, history=True)) for r in reversed(dice(tx, character)))
+    return result
+
+
+def prior(tx, n, step):
+    return next((r for r in dice(tx, n, step) if r["label"] == "Roll "+step), None)
+
+
+def taking(tx, n, pick):
+    held = Counter(r["entry"] for r in talents.rows(tx, n))
+    for part in pick["value"].split("+"):
+        key, _, fixed = part.partition(":")
+        mode = choice_kind(content().talents.entries[key], held[key]+1)
+        yield key, fixed or (pick["option"] if mode else ""), pick["subject"] if mode else ""
+
+
+def access(tx, n, row, selected):
+    """Core pp. 76, 97, 110. Access is to one field and topic, including a grant still being chosen."""
+    unlock = package(row)["unlock"]
+    sheet = talents.Sheet.read(tx, n)
+    held = [t for t in sheet.held if t["entry"] == unlock]
+    if not row["complete"]:
+        for p in selected:
+            if p["kind"] == "talent" and p["value"] == unlock and p["subject"]:
+                proposed = talents.prepare(sheet, unlock, p["option"], p["subject"], row["step"])
+                if isinstance(proposed, dict):
+                    held.append(proposed)
+    return talents.grants(held)
+
+
+def authorized(tx, n, row, selected):
+    extra = package(row).get("extra", ())
+    return all((p["value"]+":"+p["subject"]).casefold() in access(tx, n, row, selected)
+               for p in selected if p["kind"] == "spec" and p["value"] in extra)
+
+
+def dependency(tx, n, row):
+    """A correction can invalidate an earlier permission. Keep the package visible for repair."""
+    selected = picks(tx, n, row["step"])
+    held = {r["entry"] for r in talents.rows(tx, n)}
+    required = {part.partition(":")[0] for p in selected if p["kind"] in ("talent", "held")
+                for part in p["value"].split("+")}
+    if (not required <= held or not authorized(tx, n, row, selected)
+            or needs_permission(tx, n, selected) and not any(p["kind"] == "permission" for p in selected)):
+        return "Access changed. Reset picks here or restore the earlier grant."
+
+
+def repeat_note(key):
+    return (label("talent", key)+" · keep the existing grant. If the GM approves a repeat, "
+            "use Talents → Add by name with source creation gm after Continue.")
+
+
+def step_notes(tx, n, row, selected):
+    step = row["step"]
+    if step == "scores":
+        return
+    data = package(row)
+    if data.get("note") and not data.get("automatic"):
+        yield data["note"]
+    if step == "faction":
+        origin = records(tx, n).get("origin")
+        if origin and package(origin).get("suppress"):
+            yield SUPPRESS
+        elif data.get("contact"):
+            yield CONTACT+" Record it in Notes."
+        roll = prior(tx, n, step)
+        if origin and row["method"].startswith("rolled") and roll and roll["chart"] not in ("guide", origin["choice"]):
+            yield "Origin changed. Ask the GM whether to keep the faction roll or redo Faction by choice."
+    if data.get("unlock"):
+        yield ACCESS
+    for p in selected:
+        if p["kind"] == "held":
+            yield TRAINED
+        if p["kind"] == "talent":
+            for key, option, subject in taking(tx, n, p):
+                item = content().talents.entries[key]
+                if item["effects"].get("powers"):
+                    yield POWERS
+                if item["option"] == "pair":
+                    yield COVER
+                if not row["complete"]:
+                    test = talents.prepare(talents.Sheet.read(tx, n), key, option, subject, step)
+                    if test == "talent_repeat_gm":
+                        yield repeat_note(key)
+    if data.get("redirect"):
+        yield "Agree a change of Influence with the GM and record it in Notes."
+    if any(g["kind"] in ("kit", "item") for g in data["groups"]):
+        yield KIT
+    yield from row["reminders"].splitlines()
+
+
+def reminders(tx, n, rows):
+    yield VARIANT
+    yield EXPERIENCED
+    if not dice(tx, n, "bonus"):
+        yield RANDOM
+    for step, row in rows.items():
+        yield from step_notes(tx, n, row, picks(tx, n, step))
+    saved, = tx.execute("SELECT reminders FROM im_creation WHERE character_id=?", (n,)).fetchone()
+    yield from saved.splitlines()
+    for t in talents.rows(tx, n):
+        if t["rolled"] and t["source"] in ORDER:
+            yield label("talent", t["entry"])+" · check these results in Talents and record GM decisions in Notes."
+            yield from t["rolled"].splitlines()
+
+
+def origin_options(book):
+    return [r for r in content().creation["origins"].values() if r["book"] == book]
+
+
+def columns(origin):
+    # Core p. 55, Guide pp. 38–40, 46. The table chooses which applicable chart to use.
+    return [key for key in (origin, "guide") if key in content().creation["faction_rolls"]]
+
+
+def roll_options(tx, character, key):
+    if key == "origin":
+        return {"core": "Core", "guide": "Guide"}
+    if key == "faction":
+        origin = records(tx, character)["origin"]["choice"]
+        return {"guide" if k == "guide" else "core": "Guide" if k == "guide" else "Core" for k in columns(origin)}
+    return {}
+
+
+def field(key, caption, size=60, hint="", default=None):
+    return c.FormField(key, "", caption=caption, maximum=size, required=True, placeholder=hint, initial=default)
+
+
+def menu(key, title, pairs):
+    return Control(key, title, choices=tuple(c.Entry(value, name) for value, name in pairs))
+
+
+def _spec(value):
+    skill, _, name = value.partition(":")
+    return next(s for s in content().skills[skill]["specialisations"] if s["name"] == name)
+
+
+@dataclass
+class Grant:
+    kind: str
+    values: list
+    title: str
+
+
+def grants(tx, character, row, selected):
+    """Each duty replaces the entire box, even the common items and currency (pp. 55–73, Guide 50–55)."""
+    data = package(row)
+    held = {r["entry"] for r in talents.rows(tx, character)}
+    if auto := data.get("automatic"):
+        kind = "held" if auto in held else "talent"
+        if selected:
+            kind = selected[0]["kind"]
+        yield Grant(kind, [auto], "Talent")
+    for group in data["groups"]:
+        kind = group["kind"]
+        values = list(group["options"])
+        if kind == "spec" and "unlock" in data:
+            paths = access(tx, character, row, selected)
+            values.extend(e for e in data["extra"] if any(path.startswith(e.casefold()+":") for path in paths))
+        for i in range(group["count"]):
+            yield Grant(kind, values, f"{kind.title()} · {i+1}/{group['count']}")
+    if data.get("contact"):
+        yield Grant("contact", ["Contact"], CONTACT)
+    if data.get("redirect"):
+        yield Grant("influence", list(dict.fromkeys(r["influence"] for r in content().creation["factions"].values())),
+                    "Influence · GM approval to change faction")
+
+
+def talent_fields(tx, character, value):
+    """Core pp. 102–117 and Guide pp. 62–67. Use the same taking and options as the sheet."""
+    data = content().talents
+    held = Counter(r["entry"] for r in talents.rows(tx, character))
+    for part in value.split("+"):
+        key, _, fixed = part.partition(":")
+        mode = choice_kind(data.entries[key], held[key]+1)
+        if not mode:
+            continue
+        powers = data.entries[key]["effects"].get("powers")
+        lines, fields = [], []
+        if powers:
+            lines.append(POWERS)
+        if mode == "pair":
+            lines.append(COVER)
+        if mode.startswith("choice") and not fixed:
+            lines.append("Options · "+", ".join(data.options[key]))
+        if mode != "subject" and not fixed:
+            fields.append(field("option", "Cover faction" if mode == "pair" else "Option"))
+        if mode in ("subject", "choice_subject", "pair"):
+            caption = "Matching duty" if mode == "pair" else "Discipline" if powers else "Subject"
+            fields.append(field("subject", caption))
+        if fields:
+            return tuple(fields), lines
+    return (), []
+
+
+def more(tx, character, p):
+    kind, value = p["kind"], p["value"]
+    if p["option"] or p["subject"]:
+        return (), []
+    if kind == "talent":
+        return talent_fields(tx, character, value)
+    if kind == "spec" and _spec(value)["subject"]:
+        return (field("subject", "Specialisation topic", 32),), []
+    if kind in ("item", "contact"):
+        return (field("subject", "Name and faction" if kind == "contact" else "Your choice", 40),), []
+    return (), []
+
+
+def needs_permission(tx, character, selected):
+    """Core pp. 55 and 98. No general skill waiver. Record a table ruling before applying."""
+    required = rules()["requires"]
+    if any(t["entry"] == required for t in talents.rows(tx, character)):
+        return False
+    if any(part.partition(":")[0] == required for p in selected if p["kind"] == "talent"
+           for part in p["value"].split("+")):
+        return False
+    return any(p["kind"] == "skill" and p["value"] == rules()["restricted"] for p in selected)
+
+
+def progress(tx, character, row):
+    """Next input and any fixed grants preceding it. Used for display and checked again by the writer."""
+    key = row["step"]
+    selected = picks(tx, character, key)
+    if key == "faction" and row["method"].endswith("?"):
+        options = [("box", "Choose from the faction box")]
+        options.extend((k, v["name"]) for k, v in content().creation["duties"].items() if v["faction"] == row["choice"])
+        return selected, menu("duty", "Box or complete duty", options), []
+    data = package(row)
+    lines = []
+    for slot, grant in enumerate(grants(tx, character, row, selected)):
+        kind, values = grant.kind, grant.values
+        if slot == len(selected):
+            if len(values) > 1:
+                options = [(v, label(kind, v)) for v in values]
+                return selected, menu(kind, grant.title, options), list(step_notes(tx, character, row, selected))
+            selected.append(dict(kind=kind, value=values[0], option="", subject=""))
+        p = selected[slot]
+        fields, notes = more(tx, character, p)
+        if fields:
+            return selected, Control("details", "Add details", fields), list(dict.fromkeys([*step_notes(tx, character, row, selected), grant.title, *notes]))
+    if needs_permission(tx, character, selected):
+        if selected[-1]["kind"] != "permission":
+            selected.append(dict(kind="permission", value="GM permission", option="", subject=""))
+        if not selected[-1]["subject"]:
+            return selected, Control("details", "Add details", (field("subject", "Who allowed this training?"),)), lines+[RESTRICTED]
+    if "solars" in data:
+        amount = data["solars"]
+        price = "d".join(map(str, amount)) if isinstance(amount, list) else str(amount)
+        lines.append(f"{price} solars · {data['influence']}")
+    return selected, Control("apply", "Apply grants"), [*step_notes(tx, character, row, selected), *lines]
+
+
+def creation_steps(tx, character):
+    if not active(tx, character):
+        return ()
+    rows = records(tx, character)
+    order = []
+    available = True
+    for key, title in TITLES.items():
+        row = rows.get(key)
+        missing = ()
+        if not row or not row["complete"]:
+            need = "Choose a method"
+            if row and key != "scores":
+                need = progress(tx, character, row)[1].label
+            elif key == "scores" and dice(tx, character, key):
+                need = "Keep, arrange, reroll or buy"
+            missing = (need,)
+        elif key != "scores" and (problem := dependency(tx, character, row)):
+            missing = (problem,)
+        order.append(Step(key, title, summary(tx, character, key, row), missing, available))
+        available = available and not missing
+    return tuple(order)
+
+
+def state(tx, character):
+    order = creation_steps(tx, character)
+    if order:
+        return c.Creation(tuple(s.key for s in order if not s.missing),
+                          next((s.key for s in order if s.missing), "review"),
+                          tuple(f"{s.title} · {m}" for s in order for m in s.missing), forms=())
+
+
+def _panel(controls, *lines):
+    return Panel(tuple(controls), c.Page("", (), tuple(lines), "", ()))
+
+
+def last_scores(tx, character):
+    count = len(content().characteristics)
+    return [int(r["result"]) for r in dice(tx, character, "scores")[-count:]]
+
+
+def score_panel(tx, character):
+    r = rules()
+    stats = ", ".join(content().characteristics)
+    rolled = last_scores(tx, character)
+    again = len(dice(tx, character, "scores")) > len(rolled)
+    lines = [stats, f"Point buy · start at {r['base']}, split {r['pool']} points ({r['minimum']}–{r['maximum']} each)."]
+    buttons = []
+    if rolled:
+        scores = " ".join(map(str, rolled))
+        lines.append("Roll · "+scores)
+        buttons.extend([Control("keep", f"Keep · {0 if again else r['keep']} XP"),
+                        Control("arrange", f"Arrange · {0 if again else r['arrange']} XP",
+                                (field("numbers", "Scores in order", 100, default=scores),))])
+    buttons.extend([Control("roll", "Reroll · 0 XP" if rolled else "Roll"),
+                    Control("buy", "Point buy · 0 XP", (field("numbers", "Points to add in order", 100, stats),))])
+    return _panel(buttons, *lines, "Rolls are public. A reroll replaces the full set.")
+
+
+def _select(tx, character, key, detail):
+    table = content().creation[key+"s"]
+    if key == "role":
+        patron = detail == "patron"
+        return _panel([menu("patron" if patron else "choose", "Patron’s choice" if patron else "Choose",
+                            [(k, v["name"]) for k, v in table.items()])] +
+                      ([] if patron else [Control("assigned", f"Patron decides · {rules()['patron']} XP", detail="patron")]),
+                      PATRON if patron else "Choose your own role for 0 XP, or record the patron’s choice.")
+    books = roll_options(tx, character, key)
+    buttons = [Control("roll_"+name, f"Roll · {title} · {rules()[key]} XP", disabled=bool(
+        [r for r in dice(tx, character, key) if r["label"].startswith("Roll ")])) for name, title in books.items()]
+    if key == "origin":
+        for book, title in books.items():
+            buttons.append(menu("choose_"+book, "Choose · "+title, [(v["id"], v["name"]) for v in origin_options(book)]))
+    else:
+        buttons.append(menu("choose", "Choose", [(k, v["name"]) for k, v in table.items()]))
+    hint = ""
+    if result := prior(tx, character, key):
+        buttons.append(Control("reuse", "Use saved roll"))
+        hint = f"Keep {table[result['result']]['name']} for {rules()[key]} XP or choose for 0 XP."
+    return _panel(buttons, "Choose for 0 XP. Ask the GM which chart to roll on. Rolls are public.", hint, VARIANT)
+
+
+def random_choices(value):
+    return next(r["choices"] for r in content().talents.random if value <= r["max"])
+
+
+def bonuses(tx, character):
+    """Core p. 74. Resolve duplicates and open choices at the table, with the final build in view."""
+    sheet = talents.Sheet.read(tx, character)
+    for roll in dice(tx, character, "bonus"):
+        choices = random_choices(int(roll["dice"]))
+        if not choices:
+            continue
+        key = choices[0]
+        proposal = talents.prepare(sheet, key, source="random", creation_draw=True)
+        if len(choices) > 1:
+            yield None, roll["result"]+" · agree a legal choice with the GM and add it in Talents."
+        elif any(t["entry"] == key for t in sheet.held):
+            yield None, roll["result"]+" · choose an eligible replacement and add it in Talents."
+        elif isinstance(proposal, str) or sheet.warnings(proposal) and not talents.effects(proposal).get("random_exception"):
+            yield None, roll["result"]+" · settle details with the GM and add in Talents."
+        else:
+            sheet.held.append(proposal)
+            yield key, roll["result"]+" · added when you continue."
+
+
+def step_view(tx, character, key, detail):
+    rows = records(tx, character)
+    if key == "review":
+        total = sum(r["xp"] for r in rows.values())
+        complete = all(not step.missing for step in creation_steps(tx, character))
+        rolls = dice(tx, character)
+        history = [show_roll(r, history=True) for r in rolls[-16:]]
+        if len(rolls) > 16:
+            history.insert(0, "Latest rolls · see Details after continuing for earlier rolls.")
+        if complete:
+            history.extend(note for _, note in bonuses(tx, character))
+        controls = [Control("continue", "Continue to editor", disabled=not complete)]
+        controls.append(Control("random", "Roll random talent", disabled=not complete or bool(dice(tx, character, "bonus"))))
+        return _panel(controls, f"Creation · {total} XP", *dict.fromkeys(reminders(tx, character, rows)), *history,
+                      "Continue locks these grants and credits XP once. Finish later in the editor.")
+    row = rows.get(key)
+    if row and row["complete"]:
+        selected = picks(tx, character, key)
+        controls = [Control("redo", "Redo")]
+        if key != "scores":
+            controls.append(Control("clear", "Reset picks"))
+        return _panel(controls, *step_notes(tx, character, row, selected),
+                      *(describe(p) for p in selected), REPLACE)
+    if key == "scores":
+        return score_panel(tx, character)
+    if not row:
+        return _select(tx, character, key, detail)
+    selected, action, lines = progress(tx, character, row)
+    can_reset = picks(tx, character, key) or key == "faction" and not row["method"].endswith("?")
+    return _panel([action, Control("clear", "Reset picks", disabled=not can_reset),
+                   Control("redo", "Redo")], *lines, *(describe(p) for p in selected), REPLACE)

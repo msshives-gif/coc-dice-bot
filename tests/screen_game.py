@@ -43,7 +43,9 @@ game = Game(
     texts=Texts({"en": "English"}, "__main__:entries"),
     schema=Schema((str(root), "engine/schema"), functions=("__main__:temporary_connection",)),
     # The shared screens one by one, as a game moving onto them does; the second game names the families.
-    operations=("sheet_list", "sheet_view", "sheet_edit", "confirm", "pick_screens", "sheet_storage", "write_test"),
+    operations=("sheet_list", "sheet_view", "sheet_edit", "confirm", "pick_screens", "sheet_storage", "write_test", "steps"),
+    sheet_starts=("tucked", 100, "tucked", "tucked", "sheets_value"),
+    creation_steps="__main__:order", step_view="__main__:panel",
     load_content=None, read_values="__main__:values", rules_in_force="__main__:rules",
     start_sheet="__main__:start", copy_sheet="__main__:copy", forget_sheet="__main__:forget",
     make_change="__main__:edit", sheet_forms="__main__:forms", value_list="__main__:definitions",
@@ -54,7 +56,7 @@ game = Game(
 )
 rolling = sys.argv[2:] == ["rolls"]
 # A game that only shows its sheets: the page and nothing that writes, chosen like any game before anything loads.
-WRITERS = ("start_sheet", "copy_sheet", "forget_sheet", "make_change", "finish_sheet", "creation_state", "sheet_forms",
+WRITERS = ("creation_steps", "step_view", "start_sheet", "copy_sheet", "forget_sheet", "make_change", "finish_sheet", "creation_state", "sheet_forms",
            "value_list", "name_of", "tell", "pick_list", "pick_card", "sheet_storage", "read_result")
 viewing = sys.argv[2:] == ["view"]
 if viewing:
@@ -75,7 +77,7 @@ from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.storage.requests import prune
 from engine.storage.migrate import migrate
-from engine.table import audience, contracts as c, prompts
+from engine.table import audience, contracts as c, prompts, steps
 from engine.storage import campaigns
 from engine.table.confirmation import Button
 from engine.table.journal import Line
@@ -280,6 +282,8 @@ def take(call, change):
 
 
 def edit(call, change):
+    if change.kind == "step":
+        change = replace(change, fields=(c.Edit(change.data["step"], "set", "thread"),))
     if change.kind == "take":
         return take(call, change)
     if change.kind in ("remove", "press") or change.data.get("form") == "tuck":
@@ -1239,7 +1243,61 @@ async def check():
     await read_only(bot, 2)
     await delivery_errors(bot, log)
     await decision_orders(bot, log)
+    await guided(bot)
     await bot.close()
+
+
+def order(tx, character):
+    fringe, trim, sewn = tx.execute("SELECT fringe,trim,sewn FROM hems WHERE owner=?", (character,)).fetchone()
+    if sewn or not tx.execute("SELECT 1 FROM characters WHERE character_id=? AND name='Wrap'", (character,)).fetchone():
+        return ()
+    return (steps.Step("fringe", "Ends", fringe, () if fringe else ("Add fringe",)),
+            steps.Step("trim", "Edge", trim, () if trim else ("Add trim",), bool(fringe)))
+
+
+def panel(tx, character, key, detail):
+    if key != "review":
+        choices = tuple(c.Entry(str(i), f"Thread {i}") for i in range(26))
+        return steps.Panel((steps.Control("sew", "Sew"),
+                            steps.Control("small", "Small", choices=choices[:25], disabled=True),
+                            steps.Control("large", "Large", choices=choices, disabled=True)))
+
+
+async def guided(bot):
+    with get_conn(DB) as tx, tx:
+        for user in (USER, 412):
+            number = tx.execute("INSERT INTO characters(owner,name,variant) VALUES (?, 'Wrap', 'tucked')",
+                                (str(user),)).lastrowid
+            tx.execute("INSERT INTO hems(owner,fringe,trim,sewn) VALUES (?, '', '', 0)", (number,))
+    mine = number - 1
+    text, first = sheets._draw(interaction(bot), mine)
+    assert "Step 1 of 2" in text and button(first, "Back").disabled
+    assert [m.disabled for m in first.children if isinstance(m, discord.ui.Select)] == [True, True]
+    assert any(x.row == 4 and getattr(x, "label", "") == "Next" and x.disabled for x in first.children)
+    _, listing = sheets._draw(interaction(bot), key="list")
+    assert bare(button(listing, "Tucked").custom_id).startswith("screen:jbegin:")
+    assert button(listing, "Thread")
+    _, second = sheets._draw(interaction(bot, user=412), number)
+    assert (await press(bot, second, "Sew"))[1] is None
+    text, edge = await press(bot, first, "Sew")
+    assert "Add trim" in text and "Step 2" in text
+    assert "changed" in (await press(bot, first, "Sew"))[0]
+    assert "Step 1" in (await press(bot, edge, "Back"))[0]
+    restart = await boot()
+    text, edge = await stale(restart, button(edge, "Sew").custom_id)
+    assert "Step 2" in text
+    text, review = await press(restart, edge, "Review")
+    assert "Add trim" in text and button(review, "Finish").disabled
+    _, fix = await press(restart, review, "Edit Edge")
+    text, ready = await press(restart, fix, "Sew")
+    assert "Review" in text and not button(ready, "Finish").disabled
+    assert query(f"SELECT trim FROM hems WHERE owner={number}") == [("",)]
+    hint, _ = await stale(restart, button(listing, "Tucked").custom_id, modal=True)
+    assert "/sheet" in hint and "Nothing was saved" in hint
+    with get_conn(DB) as tx, tx:
+        tx.execute("DELETE FROM characters WHERE character_id=?", (mine,))
+    assert "/sheet" in (await press(restart, ready, "Finish"))[0]
+    await restart.close()
 
 
 def choice(view, value):

@@ -664,7 +664,84 @@ async def aimed(g):
                        aim=True, feed=(3, 5, 1, 1, 1, 1))
 
 
+async def opening(g):
+    return await g.cmd("sheet")
+
+
+async def guided(g):
+    name = "July" if g.has("characters", name="June") else "June"
+    return await g.cmd("sheet", name=name, guided=True)
+
+
+def guided_controls(add):
+    def path(slug, reach, key, value=None, feed=()):
+        add("guided."+slug, button(reach, key, value=value, feed=feed))
+        return press_then(reach, key, value=value, feed=feed)
+
+    def typed(slug, reach, key, answer):
+        open_form = path(slug, reach, key)
+        add("guided."+slug+"-form", form(reach, key, (answer,)))
+
+        async def submitted(g):
+            return await g.fill(await open_form(g), answer)
+        return submitted
+
+    typed("start", opening, "Guided creation", "Flute")
+    typed("ordinary", opening, "Enter a finished sheet", "Chime")
+    path("delete", guided, "Delete")
+    path("review", guided, "Review")
+    typed("buy", guided, "Point buy · 0 XP", "7 7 7 7 7 7 7 7 7")
+    rolled = path("roll", guided, "Roll")
+    again = path("again", rolled, "Reroll · 0 XP")
+    for slug, reach, xp in (("arrange", rolled, 14), ("reorder", again, 0)):
+        typed(slug, reach, f"Arrange · {xp} XP", "20 20 20 20 20 20 20 20 20")
+    path("accept", again, "Keep · 0 XP")
+    origin = path("keep", rolled, "Keep · 31 XP")
+    back = path("back", origin, "Back")
+    path("next", back, "Next")
+    path("redo", back, "Redo")
+    rolled_origin = path("roll-core", origin, "Roll · Core · 13 XP")
+    path("reuse", press_then(rolled_origin, "Redo"), "Use saved roll")
+    path("roll-guide", origin, "Roll · Guide · 13 XP")
+    guide = path("guide", origin, "Choose · Guide", "cloud-town")
+    path("training", press_then(guide, "Stat · 1/1", value="Pe"), "Skill · 1/1", "Carving")
+    core = path("core", origin, "Choose · Core", "reed-bank")
+    ready = path("increase", core, "Stat · 1/1", "Ti")
+    path("clear", ready, "Reset picks")
+    faction = path("apply", ready, "Apply grants")
+    path("from-origin", faction, "Roll · Core · 43 XP")
+    path("from-guide", faction, "Roll · Guide · 43 XP")
+    glass = press_then(press_then(faction, "Choose", value="glaziers"), "Box or complete duty", value="box")
+    glass = press_then(press_then(glass, "Skill · 1/2", value="Chiming"), "Skill · 2/2", value="Carving")
+    path("influence", glass, "Influence · GM approval to change faction", "Pipers")
+    selected = path("faction", faction, "Choose", "pipers")
+    box = path("box", selected, "Box or complete duty", "box")
+    for i, skill in enumerate(("Kiting", "Whistling", "Whistling", "Kiting"), 1):
+        box = path(f"box-{i}", box, f"Skill · {i}/4", skill)
+    talent = path("talent", box, "Talent · 1/1", "canvas")
+    kit = typed("details", talent, "Add details", "Blue Weft")
+    second = path("kit", kit, "Kit · 1/2", "Tin cup")
+    contact = path("second", second, "Kit · 2/2", "Silk cord")
+    typed("contact", contact, "Add details", "Fife, Hill")
+    duty = path("duty", selected, "Box or complete duty", "reed-cutter")
+    role = press_then(duty, "Apply grants")
+    patron = path("assigned", role, "Patron decides · 27 XP")
+    path("patron", patron, "Patron’s choice", "rover")
+    caller = path("role", role, "Choose", "caller")
+    for i in (1, 2):
+        caller = path(f"skill-{i}", caller, f"Skill · {i}/2", "Whistling")
+    caller = press_then(caller, "Talent · 1/1", value="deep_pockets")
+    for i in (1, 2):
+        caller = path(f"spec-{i}", caller, f"Spec · {i}/2", "Kiting:Tails")
+    review = press_then(press_then(role, "Choose", value="rover"), "Apply grants")
+    for title in ("Characteristics", "Origin", "Faction or duty", "Role"):
+        path("edit-"+title.lower().split()[0], review, "Edit "+title)
+    path("continue", review, "Continue to editor")
+    path("random", review, "Roll random talent", feed=(61,))
+
+
 def register(add):
+    guided_controls(add)
     for name, reach in (("notes", long_roll), ("copy", long_copy)):
         add("talent." + name + "-next", button(reach, "Next"))
         add("talent." + name + "-previous", button(press_then(reach, "Next"), "Previous"))

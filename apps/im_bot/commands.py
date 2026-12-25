@@ -19,7 +19,7 @@ from imbot.gear_sheet import recharges
 from imbot.rolls import COUNT_LIMIT, KINDS, MODIFIER_LIMIT, SL_LIMIT
 from imbot.subjects import VALUE_LIMIT, finished_sheets, split_selection
 from imbot.wound_changes import AMOUNT_LIMIT, fumble
-from imbot import xp_sheet
+from imbot import creation, xp_sheet
 
 
 PositiveID = app_commands.Range[int, 1]
@@ -129,9 +129,15 @@ def register(bot):
 
     @bot.tree.command(name="sheet", description="List or view sheets. Add a name to create or copy one.")
     @app_commands.describe(sheet="View this sheet, or copy it if you also supply a name.",
-                           name="Name for a new sheet or a copy.")
+                           name="Name for a new sheet or a copy.",
+                           guided="True for guided creation. Otherwise enter a finished sheet.")
     @app_commands.autocomplete(sheet=_sheets)
-    async def sheet_command(interaction, sheet: PositiveID = None, name: str = None):
+    async def sheet_command(interaction, sheet: PositiveID = None, name: str = None, guided: bool = False):
+        if guided:
+            if sheet is not None or not name:
+                return await replies.private(interaction, render("build_start"))
+            await replies.defer_private(interaction)
+            return await sheets.start(interaction, name, "im", limit=100, data={"guided": True})
         if sheet is not None and not _owned(interaction, sheet):
             return await replies.private(interaction, render("jr_sheet_denied"))
         if name is not None:
@@ -217,7 +223,10 @@ def register(bot):
         if sheet is None or not _owned(interaction, sheet):
             return await replies.private(interaction, render("attack_weapon"))
         with get_conn(interaction.client.db_path) as tx:
-            subject = subject_key(tx, sheet, weapon)
+            why = creation.busy(tx, sheet)
+            subject = None if why else subject_key(tx, sheet, weapon)
+        if why:
+            return await replies.private(interaction, str(why))
         if subject is None:
             return await replies.private(interaction, render("attack_weapon"))
         await attacks.start(interaction, subject, dict(
@@ -544,12 +553,16 @@ def xp_commands(bot, db_path):
             target = await _xp_target(interaction, sheet)
             if target is None:
                 return
+            with get_conn(interaction.client.db_path) as tx:
+                why = creation.busy(tx, target)
+            if why:
+                return await replies.private(interaction, str(why))
             await sheets.edit(interaction, target, xp_sheet.FORM, place=place)
 
     return Experience()
 
 
-HELP = ("sheets", "tests", "opposed", "fate", "wounds", "gear", "attacks", "byhand", "talents")
+HELP = ("sheets", "tests", "opposed", "fate", "wounds", "gear", "attacks", "byhand", "talents", "creation")
 
 
 def _rewards():
