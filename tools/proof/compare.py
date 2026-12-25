@@ -71,11 +71,14 @@ class Compare:
         self.count = self.accepted = 0
         for change in intended:
             missing = any(encode(change.get(k)) == encode(MISSING) for k in ("before", "after"))
+            # A nullable fact has no child paths until it holds an object. Match the entire object.
+            filled = (change.get("field", "").startswith("/facts/") and change.get("before") is None
+                      and isinstance(change.get("after"), dict))
             if (set(change) != set(KEY) or not (change["field"].startswith(("/messages/", "/facts/"))
                                                or missing and change["field"] == "/messages")
                     or not change["step"] or type(change["step"]) is not int
                     or not isinstance(change["occurrence"], list)
-                    or (not missing and any(isinstance(change[k], (list, dict)) for k in ("before", "after")))
+                    or (not missing and not filled and any(isinstance(change[k], (list, dict)) for k in ("before", "after")))
                     or encode(change) in self.unused):
                 raise ValueError(f"invalid or duplicate intention {change}")
             secrecy(change)

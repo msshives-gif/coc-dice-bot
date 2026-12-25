@@ -461,6 +461,40 @@ class ReviewReturnTests(unittest.TestCase):
         self.assertIn("only available while the investigator is a draft", kw.get("content") or args[0])
         self.assertEqual(self.inv(iid).rev, before.rev)
 
+    def test_a_points_fix_still_opens_when_its_amount_crosses_one(self):
+        """A quick-fire hero shares 1 of Credit Rating's remainder; another panel makes it 2; the still-open
+        Review's Fix opens Skill points (the problem is the same whether its words say 1 point or 2)."""
+        from apps.discord_bot.creation.points_views import AllocationStepView
+        from cocbot import specializations as specs
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.choices import load_picks
+        from cocbot.occupations.rules import occupation_skills, pick_positions
+        from cocbot.occupations.service import CreationService
+        from cocbot.pulp.service import PulpService
+        from tests.test_quick_fire_skills import QUICK
+        with self.svc() as conn:
+            inv, svc = InvestigatorService(conn), CreationService(conn)
+            iid = inv.create(ALICE, "Ann", "pulp").id
+            PulpService(conn).set_archetype(ALICE, iid, "adventurer", "DEX")
+            inv.set_characteristics(ALICE, iid, QUICK)
+            inv.update_bio(ALICE, iid, age=30)
+            PulpService(conn).set_creation_talents(ALICE, iid, ["keen_vision", "lucky"])
+            svc.set_occupation(ALICE, iid, "pulp_author")
+            occ = svc.occupation_of(inv.get(ALICE, iid))
+            for s, p in pick_positions(occ):
+                opts = svc.pick_options(inv.get(ALICE, iid), s, p)
+                pick = next((o for o in opts if not specs.is_family(o) and o != "language_own"), None)
+                svc.set_pick(ALICE, iid, s, p, pick or specs.ensure(conn, opts[0], "French"))
+            skills = [k for k in occupation_skills(occ, load_picks(conn, iid)) if k != "credit_rating"]
+            svc.set_quick_skills(ALICE, iid, dict(zip(skills, (80, 70, 70, 60, 60, 50, 50, 51)), credit_rating=30))
+            conn.commit()
+        _, view = self.step(iid, "review")
+        with self.svc() as conn:
+            CreationService(conn).set_quick_skills(ALICE, iid, {skills[-1]: 52})
+        _, args, kw = self.click(self.fix(view, "Fix the skill points"))
+        self.assertNotIn("no longer available", kw.get("content") or (args[0] if args else ""))
+        self.assertIsInstance(kw["view"], AllocationStepView)
+
     def test_a_stale_fix_on_a_shared_card_answers_privately(self):
         from types import SimpleNamespace
         from engine.discord import delivery

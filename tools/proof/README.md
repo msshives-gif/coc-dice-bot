@@ -208,6 +208,7 @@ A trailer detects incomplete files. For a full set also run
 
 The default intended.jsonl is empty. Pass a separate owner-approved file with
 `--intended FILE`. Copy individual scalar differences, one JSON object per line.
+When a null fact becomes an object, declare `null` before and the entire object after.
 For an addition or removal, use exactly `{"missing":true}` on the absent
 side and the complete value on the other, including any nested fields.
 The required keys are scenario, step, actor, language, field, occurrence,

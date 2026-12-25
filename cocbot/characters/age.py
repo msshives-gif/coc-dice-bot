@@ -10,6 +10,13 @@ with the points taken and the rolls made, so it is applied once and can be undon
 skipped it (numbers typed by hand that already include age). Pulp heroes do not use the table (docs/PULP.md 1.4).
 A campaign's Keeper can switch it off for drafts made for the campaign (CampaignRules.age_modifiers).
 
+The same JSON keeps the draft's dice in "rolls", independent of the current application. EDU pairs
+belong to their check positions, Luck to its second roll. Undo, Skip and manual edits keep them.
+Rolling new characteristics or switching rulesets clears the entire field. A record written before the dice were
+kept has no "rolls": its own dice (or those of the record a stale one replaced) are the kept ones. An application
+that kept dice says so ("reused"), and per check which of its dice were saved before ("kept"), so the screen and the
+campaign log can tell kept dice from those rolled now.
+
 Rules only; the writes are InvestigatorService's (apply_age, skip_age, undo_age, and update_bio's age check).
 """
 from __future__ import annotations
@@ -74,26 +81,60 @@ def band_by_key(key: Optional[str]) -> Optional[Band]:
     return next((b for b in BANDS if b.key == key), None)
 
 
-def record(inv) -> Optional[dict]:
-    """What the Age step did (None: nothing yet)."""
-    raw = getattr(inv, "age_band", None)
-    if not raw:
-        return None
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        return None
-    return data if isinstance(data, dict) and data.get("state") in (APPLIED, SKIPPED) else None
-
-
-def stale_of(inv) -> Optional[dict]:
-    """What the Age step had done before the characteristics it was done for were typed again (None: not so)."""
+def _data(inv) -> dict:
     raw = getattr(inv, "age_band", None)
     try:
         data = json.loads(raw) if raw else None
     except ValueError:
-        return None
-    if isinstance(data, dict) and data.get("state") == STALE and isinstance(data.get("was"), dict):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def record(inv) -> Optional[dict]:
+    """What the Age step did (None: nothing yet, even if dice are kept)."""
+    data = _data(inv)
+    return data if data.get("state") in (APPLIED, SKIPPED) else None
+
+
+def _rolls(inv) -> dict:
+    """The draft's kept dice. A record written before they were kept holds its own dice: those of the applied
+    record, or of the one a stale record replaced (the 1D100 of each check, its 1D10 when it was used, the second
+    Luck roll); they are the kept dice."""
+    data = _data(inv)
+    if "rolls" in data:
+        return data["rolls"] if isinstance(data["rolls"], dict) else {}
+    rec = data.get("was") if data.get("state") == STALE else data
+    if not isinstance(rec, dict) or rec.get("state") != APPLIED:
+        return {}
+    out: dict = {}
+    if rec.get("edu"):
+        out["edu"] = [[c[0], c[2]] for c in rec["edu"]]
+    if rec.get("luck"):
+        out["luck"] = rec["luck"][1]
+    return out
+
+
+def _with_rolls(inv, **fields) -> Optional[str]:
+    """Replace the application without losing dice."""
+    rolls = _rolls(inv)
+    if rolls:
+        fields["rolls"] = rolls
+    return json.dumps(fields) if fields else None
+
+
+def skip_changes(inv) -> dict:
+    band = band_for(inv.age)
+    return {"age_band": _with_rolls(inv, state=SKIPPED, age=inv.age, band=band.key if band else None)}
+
+
+def has_rolls(inv, band: Band) -> bool:
+    return bool(_rolls(inv).get("luck" if band.luck_twice else "edu"))
+
+
+def stale_of(inv) -> Optional[dict]:
+    """What the Age step had done before the characteristics it was done for were typed again (None: not so)."""
+    data = _data(inv)
+    if data.get("state") == STALE and isinstance(data.get("was"), dict):
         return data["was"]
     return None
 
@@ -121,7 +162,8 @@ def after_new_numbers(inv, new: Mapping[str, Optional[int]]) -> Optional[str]:
     changed = {k for k, v in new.items() if k in CHARACTERISTICS and v != inv.characteristics.get(k)}
     if not changed & set(relied_on(rec)):
         return None
-    return json.dumps({"state": STALE, "was": rec})
+    rec.pop("rolls", None)
+    return _with_rolls(inv, state=STALE, was=rec)
 
 
 def relied_on(rec: Mapping[str, object]) -> Tuple[str, ...]:
@@ -230,24 +272,39 @@ def after_fixed(band: Band, chars: Mapping[str, Optional[int]], split: Mapping[s
 
 
 def apply_changes(inv, split: Mapping[str, int], rng: Optional[random.Random] = None) -> Tuple[Dict[str, object], dict]:
-    """The columns the band changes and its record. The EDU checks (and the 15-19 second Luck) are rolled here:
-    1D100, then 1D10 when it is over the present EDU, check by check; then 3D6 for Luck."""
-    rng = rng or random.Random()
+    """Judge the saved dice against today's values. Draw each die only when first needed."""
     band = band_for(inv.age)
     assert band is not None
     chars = {k: int(inv.characteristics[k]) for k in CHARACTERISTICS}
     new = after_fixed(band, chars, split)
-    checks = []
-    for _ in range(band.checks):
-        roll, against = rng.randint(1, 100), new["EDU"]
-        d10 = rng.randint(1, 10) if roll > against else None
+    rolls = _rolls(inv)
+    saved = rolls.setdefault("edu", []) if band.checks else []
+    reused = bool(saved or (band.luck_twice and "luck" in rolls))
+    checks, marks = [], []
+    for i in range(band.checks):
+        had_d100 = i < len(saved)
+        if not had_d100:
+            rng = rng or random.Random()
+            saved.append([rng.randint(1, 100), None])
+        roll, against = saved[i][0], new["EDU"]
+        had_d10 = saved[i][1] is not None
+        # A lower typed EDU can call for a d10 for the first time. A higher one can
+        # leave a saved d10 unused, in which case it stays out of this application.
+        if roll > against and not had_d10:
+            rng = rng or random.Random()
+            saved[i][1] = rng.randint(1, 10)
+        d10 = saved[i][1] if roll > against else None
         gain = max(0, min(d10, EDU_MAX - against)) if d10 is not None else 0
         new["EDU"] += gain
         checks.append([roll, against, d10, gain])
+        marks.append([had_d100, had_d10 if d10 is not None else None])
     changes: Dict[str, object] = {CHAR_COLUMNS[k]: new[k] for k in CHARACTERISTICS if new[k] != chars[k]}
     luck = None
     if band.luck_twice:
-        second = sum(rng.randint(1, 6) for _ in range(3)) * 5
+        if "luck" not in rolls:
+            rng = rng or random.Random()
+            rolls["luck"] = sum(rng.randint(1, 6) for _ in range(3)) * 5
+        second = rolls["luck"]
         kept = max(int(inv.luck or 0), second)
         luck = [inv.luck, second, kept]
         if kept != inv.luck:
@@ -256,14 +313,62 @@ def apply_changes(inv, split: Mapping[str, int], rng: Optional[random.Random] = 
            "taken": {k: int(split.get(k, 0)) for k in band.split},
            "app": min(band.app, chars["APP"]),
            "edu_minus": min(band.edu_minus, chars["EDU"]), "edu": checks, "luck": luck}
-    changes["age_band"] = json.dumps(rec)
+    if reused:
+        rec["reused"] = True
+        if marks:
+            rec["kept"] = marks         # per check: [its 1D100 was saved, its 1D10 was (None: none used)]
+    changes["age_band"] = json.dumps({**rec, "rolls": rolls})
     return changes, rec
+
+
+def _nums(positions: List[int]) -> Dict[str, str]:
+    return {"en": ", ".join(map(str, positions)), "zh": "、".join(map(str, positions))}
+
+
+def _kept_parts(rec: Mapping[str, object]) -> Optional[Tuple[Optional[Msg], Optional[Msg]]]:
+    """For an application that kept earlier dice, (the checks kept, the dice rolled now), both None when every die
+    it used was kept; None when it kept none."""
+    if not rec.get("reused"):
+        return None
+    marks = list(rec.get("kept") or ())
+    kept = [i for i, (d100, _) in enumerate(marks, 1) if d100]
+    new_d10 = [i for i, (d100, d10) in enumerate(marks, 1) if d100 and d10 is False]
+    new = [i for i, (d100, _) in enumerate(marks, 1) if not d100]
+    if not (new or new_d10):
+        return None, None           # every die kept (the second Luck roll, or every check's)
+    if not kept:
+        return None
+    fresh = [Msg("ag_dice_d10s", n=len(new_d10), nums=_nums(new_d10))] if new_d10 else []
+    if new:
+        fresh.append(Msg("ag_dice_checks", n=len(new), nums=_nums(new)))
+    now = fresh[0] if len(fresh) == 1 else Msg("ag_dice_and", a=fresh[0], b=fresh[1])
+    return Msg("ag_dice_checks", n=len(kept), nums=_nums(kept)), now
+
+
+def rolls_line(rec: Mapping[str, object]) -> Optional[Msg]:
+    """The applied screen's line on kept dice: which were kept and which rolled now (None: none was kept)."""
+    parts = _kept_parts(rec)
+    if parts is None:
+        return None
+    kept, now = parts
+    return Msg("ag_rolls_kept") if now is None else Msg("ag_rolls_some", kept=kept, fresh=now)
+
+
+def log_heading(rec: Mapping[str, object]) -> Msg:
+    """The campaign log's heading for an application, saying the same about kept dice."""
+    parts = _kept_parts(rec)
+    if parts is None:
+        return Msg("creation_log_age", age=rec.get("age"))
+    kept, now = parts
+    if now is None:
+        return Msg("creation_log_age_kept", age=rec.get("age"))
+    return Msg("creation_log_age_some", age=rec.get("age"), kept=kept, fresh=now)
 
 
 def undo_changes(inv, rec: Mapping[str, object]) -> Dict[str, object]:
     """The columns that put back what ``rec`` did (from the values the sheet has now; 0 to 99), and the record
     cleared. Luck goes back only while it is still the value kept."""
-    changes: Dict[str, object] = {"age_band": None}
+    changes: Dict[str, object] = {"age_band": _with_rolls(inv)}
     if rec.get("state") != APPLIED:
         return changes
     chars = {k: int(inv.characteristics.get(k) or 0) for k in CHARACTERISTICS}
@@ -361,5 +466,6 @@ def change_question(inv, new_age: Optional[int]) -> Optional[Msg]:
 
 __all__ = ["after_new_numbers", "blank_for_undo", "relied_on", "stale_of", "stale_what", "touched", "STALE",
            "APPLIED", "BANDS", "Band", "FLOOR", "SKIPPED", "apply_changes", "band_by_key", "band_for",
-           "campaign_allows", "change_question", "even_split", "hand_typed", "parse_split", "record", "review_note",
+           "campaign_allows", "change_question", "even_split", "hand_typed", "has_rolls", "skip_changes",
+           "log_heading", "parse_split", "record", "review_note", "rolls_line",
            "room", "status", "undo_changes", "undo_lines", "what"]

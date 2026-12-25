@@ -189,14 +189,14 @@ def problems(f: Fit, complete: bool) -> List[Msg]:
         out.append(Msg("b15c_err_unfit", values=", ".join(map(str, f.unfit)), array=array,
                        left=", ".join(map(str, f.missing)) or "—", book=Msg(m.book)))
     if f.spare is not None and f.extra > f.spare:
-        out.append(Msg("b15c_err_extra", extra=f.extra, spare=f.spare))
+        out.append(Msg("b15c_err_extra", extra=f.extra, spare=f.spare, n=f.extra))
     if complete and f.owed and f.left_out:
         out.append(Msg("fx16d_err_unassigned", values=", ".join(map(str, f.missing)), n=len(f.left_out),
                        more=len(f.missing) - len(f.left_out)))
     elif complete and f.owed:
         out.append(Msg("b15c_err_unassigned", values=", ".join(map(str, f.missing)), array=array, book=Msg(m.book)))
     elif complete and f.spare is not None and f.extra < f.spare and not f.high_bases:
-        out.append(Msg("b15c_err_spare", spare=f.spare, extra=f.extra))
+        out.append(Msg("b15c_err_spare", spare=f.spare, extra=f.extra, n=f.extra))
     return out
 
 

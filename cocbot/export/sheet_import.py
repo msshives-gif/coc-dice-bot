@@ -474,10 +474,12 @@ def live_warnings(conn, inv) -> List[Tuple[Msg, str]]:
                     parts.append(str(arch.bonus_points))
             spent = sum(max(0, v - int(bases.get(k) or 0)) for k, v in skills.items() if k != CTHULHU_MYTHOS)
             if spent > budget:
-                out.append((Msg("b16i_w_over_budget", spent=spent, budget=budget, parts=" + ".join(parts),
+                code = "b16i_w_over_budget_1" if spent == 1 else "b16i_w_over_budget"
+                out.append((Msg(code, spent=spent, budget=budget, parts=" + ".join(parts),
                                 n=spent - budget), GO_ALLOC))
             elif spent < budget:
-                out.append((Msg("b16i_w_under_budget", spent=spent, budget=budget, parts=" + ".join(parts),
+                code = "b16i_w_under_budget_1" if spent == 1 else "b16i_w_under_budget"
+                out.append((Msg(code, spent=spent, budget=budget, parts=" + ".join(parts),
                                 n=budget - spent), GO_ALLOC))
         cr = skills.get(CREDIT_RATING, int(bases.get(CREDIT_RATING) or 0))
         if not occ.credit_min <= cr <= occ.credit_max:

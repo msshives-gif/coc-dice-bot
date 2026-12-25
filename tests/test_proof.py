@@ -445,3 +445,9 @@ class ProofTests(unittest.TestCase):
             compare.Compare([dict(allow, before={"missing": 1})])
         changes = list(compare.differences({"x": None, "style": 1}, {"style": True}))
         self.assertEqual({d[0] for d in changes}, {"/x", "/style"})
+        filled = dict(ctx, field="/facts/sheet/rolls", occurrence=[], before=None, after={"dice": [87, 8]})
+        check = compare.Compare([filled], lambda _: None)
+        check.check({"facts": {"sheet": {"rolls": None}}}, {"facts": {"sheet": {"rolls": {"dice": [87, 9]}}}}, ctx)
+        self.assertEqual((check.count, len(check.unused)), (1, 1))
+        with self.assertRaises(ValueError):
+            compare.Compare([dict(filled, field="/messages/embeds")])

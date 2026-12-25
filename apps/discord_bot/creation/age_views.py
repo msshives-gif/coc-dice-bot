@@ -49,9 +49,14 @@ def _pending_lines(r: StepContext, band: age_rules.Band, split: Dict[str, int]) 
     if band.edu_minus:
         lines.append(r.t("ag_edu_minus", before=chars["EDU"], after=max(0, chars["EDU"] - band.edu_minus),
                          n=band.edu_minus))
+    reuse = age_rules.has_rolls(inv, band)
     if band.checks:
         lines.append(r.t("ag_checks_1" if band.checks == 1 else "ag_checks", n=band.checks, edu=chars["EDU"]))
-    if band.luck_twice:
+        if reuse:
+            lines.append(r.t("ag_checks_kept"))
+    elif reuse and band.luck_twice:
+        lines.append(r.t("ag_luck_kept", luck=inv.luck))
+    elif band.luck_twice:
         lines.append(r.t("ag_luck_twice", luck=inv.luck))
     if band.mov:
         lines.append(r.t("ag_mov", n=band.mov, mov=inv.derived().mov))
@@ -66,9 +71,11 @@ def _pending_lines(r: StepContext, band: age_rules.Band, split: Dict[str, int]) 
         lines += ["", r.t("ag_preview_head")]
         lines += [r.t("ag_preview_line", stat=k, before=chars[k], after=new[k], n=chars[k] - new[k])
                   for k in CHARACTERISTICS if new[k] != chars[k]]
-        if band.checks:
+        if reuse:
+            lines.append(r.t("ag_preview_kept"))
+        elif band.checks:
             lines.append(r.t("ag_preview_checks"))
-        if band.luck_twice:
+        elif band.luck_twice:
             lines.append(r.t("ag_preview_luck"))
         lines.append(r.t("ag_preview_mov", mov=movement_rate(new["STR"], new["DEX"], new["SIZ"], inv.age)))
     return lines
@@ -77,6 +84,9 @@ def _pending_lines(r: StepContext, band: age_rules.Band, split: Dict[str, int]) 
 def _applied_lines(r: StepContext, rec: Mapping[str, object]) -> list:
     band = age_rules.band_by_key(rec.get("band"))           # type: ignore[arg-type]
     lines = [r.t("ag_applied_head", age=rec.get("age"), band=rec.get("band"))]
+    kept = age_rules.rolls_line(rec)
+    if kept is not None:
+        lines.append(localize(kept, r.lang, r.nbl))
     taken = {k: n for k, n in dict(rec.get("taken") or {}).items() if n}
     if taken:
         lines.append(r.t("ag_applied_taken", parts=", ".join(f"{k} −{n}" for k, n in taken.items())))

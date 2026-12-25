@@ -257,10 +257,10 @@ class InvestigatorService(Characteristics):
             parsed, errors = age_rules.parse_split(band, inv.characteristics, dict(split or {}))
             if errors:
                 raise ValidationError(Msg("ag_err_split", errors=errors))
-            changes, _ = age_rules.apply_changes(inv, parsed, rng)
+            changes, rec = age_rules.apply_changes(inv, parsed, rng)
             changes.update(_clamp_resources_for(inv, changes))
             self._write(inv, changes, sync=True)
-            creation_log.moves(self.conn, inv, changes, Msg("creation_log_age", age=inv.age))
+            creation_log.moves(self.conn, inv, changes, age_rules.log_heading(rec))
         return self.get(actor_id, inv.id)
 
     def skip_age(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
@@ -273,9 +273,7 @@ class InvestigatorService(Characteristics):
                 raise InvalidState(Msg(f"ag_err_{s}"))
             if not age_rules.hand_typed(inv):
                 raise InvalidState(Msg("ag_err_rolled"))
-            band = age_rules.band_for(inv.age)
-            self._write(inv, {"age_band": json.dumps({"state": age_rules.SKIPPED, "age": inv.age,
-                                                       "band": band.key if band else None})})
+            self._write(inv, age_rules.skip_changes(inv))
             creation_log.record(self.conn, inv, Msg("creation_log_skip"))
         return self.get(actor_id, inv.id)
 

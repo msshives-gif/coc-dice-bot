@@ -35,6 +35,38 @@ class FinishTermsTests(unittest.TestCase):
     ctx, svc, click, step, inv = base.ctx, base.svc, base.click, base.step, base.inv
     seven, check_quote = base.seven, base.check_quote
 
+    def test_review_and_its_finish_quote_count_the_last_interest_points(self):
+        from cocbot.occupations.service import CreationService
+        iid = self.seven(credit=40)
+        for left, word in ((1, "point"), (2, "points")):
+            with self.svc() as conn:
+                CreationService(conn).allocate_batch(ALICE, iid, {
+                    "accounting": (60, 0), "law": (55, 0), "library_use": (45, 0),
+                    "listen": (50, 0), "spot_hidden": (50, 0), "climb": (0, 50),
+                    "charm": (0, 50), "persuade": (0, 60 - left)})
+            embed, view = self.step(iid, "review")
+            note = f"{left} personal interest {word} unspent."
+            self.assertIn(note, embed.description)
+            self.assertIn(f"Spend {left} interest {word}", [b.label for b in view.fix_buttons])
+            self.assertEqual(view.finish_btn.label, f"Finish ({left} {word} unspent)…")
+            armed = self.click(view.finish_btn.callback)[2]["view"]
+            self.assertIn(note, "\n".join(armed.terms["notes"]))
+            self.assertEqual(armed.finish_btn.label, f"Confirm: finish and lose {left} {word}")
+
+    def test_an_import_with_one_warning_says_one_warning(self):
+        from cocbot.export import sheet_import as si
+        from tests.test_character_sheet_import import as_fields
+        source = self.inv(self.seven(credit=40))
+        with self.svc() as conn:
+            fields = dict(as_fields(conn, source), investigator_name="Lou")
+            iid = si.import_sheet(conn, ALICE, si.read_fields(fields)).investigator.id
+            conn.commit()
+            self.assertEqual(len(si.finish_warnings(conn, self.inv(iid))), 1)
+        _, view = self.step(iid, "review")
+        self.assertEqual(view.finish_btn.label, "Finish (1 warning)")
+        armed = self.click(view.finish_btn.callback)[2]["view"]
+        self.assertEqual(armed.finish_btn.label, "Finish anyway (1 warning)")
+
     def test_named_language_note_finishes_on_the_second_press(self):
         from cocbot.export import sheet_import as si
         from cocbot.rolls.improvement import ticks
