@@ -262,14 +262,14 @@ async def _roll_form(it, custom):
     return await rolls.recover(it)
 
 
-register("screen:jbegin:", "steps", steps.expired_start)
+register("screen:jbegin:", "step_start", steps.expired_start)
 register("screen:jstep:", "steps", steps.restore)
 register(attacks.PREFIX, "attack_options", attacks.restore)
 register(action_groups.PREFIX, "action_groups", action_groups.restore)
 register(roll_posts.PREFIX, "roll_post", _roll_press)
 register(rolls.FORM, "roll_form", _roll_form, (discord.InteractionType.modal_submit,))
 if GAME.commands.open_draft:
-    register(open_build.PREFIX, "sheet_edit", open_build.expired)
+    register(open_build.PREFIX, "sheet_edit" if GAME.uses("sheet_edit") else "steps", open_build.expired)
 register("screen:jpick:", "picker", picker.restore)
 for _key, _screen in sheets.SCREENS.items():
     register(f"screen:j{_key}:", _screen, sheet_open.restore)

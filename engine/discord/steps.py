@@ -1,6 +1,7 @@
-"""One private step at a time. Posted addresses restore navigation only."""
+"""One step at a time. Posted addresses restore navigation only."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 from functools import partial
 import re
 from typing import NamedTuple
@@ -9,6 +10,7 @@ import discord
 
 from engine import launch
 from engine.discord import announcer, delivery, interactions, picker, replies, screen_tags, sheet_fields, sheets
+from engine.storage import builds
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import audience, contracts, steps
@@ -83,31 +85,57 @@ def _owner(tx, character):
 
 
 async def _admit(it, place, channel):
+    if builds.current.get():
+        _checked(it, place)
+        return True
     with get_conn(it.client.db_path) as tx:
         row = _owner(tx, place.character)
     if not row:
         lang = replies.language(it.client.db_path, it)
         await replies.private(it, render("action_gone", lang)+" "+render("steps_open", lang))
         return False
-    return await replies.admit(it, audience.OWNER, audience.About(channel=channel, owner=row[0],
-                                                                 private=True), channel=True)
+    about = audience.About(channel=channel, owner=row[0], private=True)
+    if not await replies.admit(it, audience.OWNER, about, channel=True):
+        return False
+    delivery.record(it).sheet = delivery.SheetPress(str(it.user.id), str(channel), place.character, place.revision)
+    return True
+
+
+def _checked(it, at):
+    subject = delivery.record(it).sheet
+    if subject is None:
+        raise builds.Expired
+    return subject.check(it, at.character, at.revision)
 
 
 class Frame(sheets.Controls):
-    async def interaction_check(self, interaction):
-        return await _admit(interaction, self.place, self.channel)
+    async def check_build(self, it):
+        return await _admit(it, self.place, self.channel)
+
+    interaction_check = check_build
 
 
 def draw(tx, it, character, at=None, *, saved=False):
     """In one snapshot, read the summary, missing work, panel and revision together."""
+    revision = at.revision if at else None
+    at = at or Place(character)
+    subject = delivery.record(it).sheet
+    if subject is None and not builds.current.get():
+        # Initial sheet draw, with no component or form to admit.
+        subject = delivery.SheetPress(str(it.user.id), str(it.channel_id), character, at.revision)
+    if not subject or at.character != character:
+        raise builds.Expired
+    subject.check(it, character, revision)
     with one_tx(tx, dry=True) as snapshot:
         owner = _owner(snapshot, character)
-        if not owner or str(it.user.id) != str(owner[0]):
+        if subject.sharing:
+            subject.sharing.check(snapshot)
+        if not owner or subject.owner != str(owner[0]):
             return None
         order = steps.ordered(snapshot, character)
         if not order:
             return None
-        return _frame(snapshot, it, at or Place(character), owner, order, saved, replies.language(tx, it))
+        return _frame(snapshot, it, at, owner, order, saved, replies.language(tx, it))
 
 
 def _frame(tx, it, at, owner, order, saved, lang):
@@ -153,7 +181,7 @@ def _frame(tx, it, at, owner, order, saved, lang):
                "fix", not step.available, row=(i-start)//5)
         previous = next(s.key for s in reversed(order) if s.available)
         go(back, Place(at.character, step=previous), "back")
-        if panel is None:
+        if panel is None and launch.current().uses("step_finish"):
             view.add(render("sheets_finish", lang), partial(finish, at=at), row=4,
                      disabled=any(s.missing for s in order))
     else:
@@ -175,7 +203,7 @@ def _frame(tx, it, at, owner, order, saved, lang):
                 caption += " · "+destination
             go(caption, Place(at.character, step=following), "next", bool(step.missing))
         go(review, Place(at.character, step="review"), "review")
-    if launch.current().forget_sheet:
+    if launch.current().uses("step_delete"):
         view.add(render("sheets_delete", lang), partial(discard, at=at), row=4)
     if panel:
         if page := panel.page:
@@ -201,6 +229,26 @@ def _frame(tx, it, at, owner, order, saved, lang):
     return "\n".join(localize(line, lang) for line in lines if line), _tag(view, it, at)
 
 
+async def show(it, character):
+    """Explicit entry on a fixed sheet. The game's order selects the resume point."""
+    if not launch.current().uses("steps"):
+        return await replies.refuse(it, "gone", it.client.db_path)
+    subject = delivery.record(it).sheet
+    at = Place(character, subject.revision if subject and subject.sharing else -1)
+    if await _admit(it, at, it.channel_id):
+        await _show(it, at)
+
+
+async def _show(it, at, notice=None):
+    """Serialize the draw and edit of a host message. Fresh replies have no shared target."""
+    edit = delivery.record(it).build or replies.on_private_screen(it)
+    async with replies.host_lock(it) if edit else nullcontext():
+        text, view = _screen(it, at)
+        if notice:
+            text = render(notice, replies.language(it.client.db_path, it)) + "\n" + text
+        await replies.screen(it, text, view)
+
+
 def _screen(it, at, *, saved=False):
     with get_conn(it.client.db_path) as tx:
         page = draw(tx, it, at.character, at, saved=saved)
@@ -208,9 +256,10 @@ def _screen(it, at, *, saved=False):
 
 
 def _fresh(it, at):
+    subject = _checked(it, at)
     with get_conn(it.client.db_path) as tx:
-        row = _owner(tx, at.character)
-    return row and row[2] == at.revision
+        row = _owner(tx, subject.character)
+    return row and row[2] == subject.revision
 
 
 async def _stale(it, at):
@@ -220,7 +269,7 @@ async def _stale(it, at):
 
 
 async def navigate(it, *, at, destination, key):
-    async with delivery.card_edit(it, it.client.db_path, it.channel_id):
+    async with replies.host_lock(it):
         if not _fresh(it, at):
             return await _stale(it, at)
         await replies.screen(it, *_screen(it, destination._replace(revision=at.revision)))
@@ -264,6 +313,11 @@ async def choose(it, value, *, at, key):
 
 
 class Inputs(announcer.Modal):
+    capture_submission = sheet_fields.capture
+
+    async def check_build(self, it):
+        return await _admit(it, self.at, self.channel)
+
     def __init__(self, it, at, control):
         lang = replies.language(it.client.db_path, it)
         super().__init__(title=limits.fit(localize(control.label, lang), 45))
@@ -272,7 +326,7 @@ class Inputs(announcer.Modal):
         _tag(self, it, at)
 
     async def interaction_check(self, interaction):
-        sheet_fields.capture(self, interaction)
+        self.capture_submission(interaction)
         return await _admit(interaction, self.at, self.channel)
 
     async def on_submit(self, interaction):
@@ -282,11 +336,12 @@ class Inputs(announcer.Modal):
 
 
 async def save(it, at, key, fields=(), choice="", form_id=None):
+    subject = _checked(it, at)
     await _update(it)
-    change = contracts.Change("step", at.character, fields, "",
+    change = contracts.Change("step", subject.character, fields, "",
                               dict(step=at.step, detail=at.detail, control=key, choice=choice))
     await interactions.perform(it, change.action(), partial(contracts.make_change, change=change),
-                               expect=Expect.sheet(at.character, at.revision), announce=True, form_id=form_id,
+                               expect=Expect.sheet(subject.character, subject.revision), announce=True, form_id=form_id,
                                redraw=lambda ctx, result: _screen(ctx, at, saved=result.status in ("done", "replayed")))
 
 
@@ -297,6 +352,4 @@ async def restore(it, custom):
     at = Place(int(found[2]), int(found[5]), found[3], found[4], found[6] == "1", int(found[7]))
     if await _admit(it, at, int(found[1])):
         await _update(it)
-        text, view = _screen(it, at)
-        code = "sheets_unsaved" if it.type is discord.InteractionType.modal_submit else "sheets_again"
-        await replies.screen(it, render(code, replies.language(it.client.db_path, it)) + "\n" + text, view)
+        await _show(it, at, "sheets_unsaved" if it.type is discord.InteractionType.modal_submit else "sheets_again")

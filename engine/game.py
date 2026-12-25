@@ -41,7 +41,12 @@ OPERATIONS = {
     "show_result": ("read_result", "show_result"),
     "check_options": ("check_options",),
     "attack_options": ("check_options", "attack_prompt"),
-    "steps": (*_CHARACTER, "creation_steps", "step_view", "make_change", "tell", "finish_sheet", "creation_state"),
+    "steps": (*_CHARACTER, "creation_steps", "step_view", "make_change", "tell"),
+    # A host can open the frame itself and keep its existing list, editor and final action.
+    "step_entry": (),
+    "step_start": ("start_sheet",),
+    "step_delete": ("forget_sheet",),
+    "step_finish": ("finish_sheet", "creation_state"),
     "sheet_screens": _SHEET_SCREENS,
     "roll_screens": _ROLL_SCREENS,
     "pick_screens": (*_CHARACTER, "start_sheet", "copy_sheet", "forget_sheet", "make_change",
@@ -63,7 +68,8 @@ OPERATIONS = {
 }
 # The screens a game switches on one by one. engine/discord/recovery.py routes each one's controls.
 SCREENS = {name: OPERATIONS[name] for name in
-           ("steps", "attack_options", "action_groups", "sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm",
+           ("steps", "step_entry", "step_start", "step_delete", "step_finish",
+            "attack_options", "action_groups", "sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm",
             "decisions", "waiting", "history")}
 # Names for a family's screens together with the commands that open them.
 FAMILIES = {
@@ -82,6 +88,10 @@ for _family, _members in FAMILIES.items():  # a family needs every callback its 
 # A hosted picker returns to the game's own screen, which the game recovers.
 LEADS = {
     "steps": ("sheet_view", "confirm"),
+    "step_entry": ("steps",),
+    "step_start": ("steps", "sheet_list"),
+    "step_delete": ("steps",),
+    "step_finish": ("steps",),
     "attack_options": (),
     "sheet_list": ("sheet_view",),
     "sheet_view": (),
@@ -363,6 +373,9 @@ class Game:
                 if not getattr(self, field_name):
                     raise SystemExit(f"{self.title} needs field {field_name} for {operation}.")
         screens = self.screens()
+        if "step_start" in screens and (not isinstance(self.sheet_starts, tuple) or len(self.sheet_starts) != 5):
+            raise SystemExit(f"{self.title} needs field sheet_starts for step_start as a five-entry tuple "
+                             "(variant, limit, caption, guided, ordinary).")
         for screen in sorted(screens, key=tuple(SCREENS).index):
             for lead in LEADS[screen]:
                 if lead not in screens:

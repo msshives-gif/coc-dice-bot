@@ -74,6 +74,7 @@ if __name__ == "__main__" and sys.argv[1:2] != ["--worker"]:
 # Only in the worker. Replay isolates imports, disables dotenv and installs
 # the clock before importing the checkout's fixtures or bot modules.
 from replay import replay as D
+import draft_addresses
 announcer = D.bot_module("announcer")
 if Path("engine/bootstrap.py").is_file():
     from engine.bootstrap import bootstrap
@@ -96,6 +97,7 @@ TABLE_POSTS = ("table mark", "table picked", "table apply", "table hit", "table 
 
 
 def sequences():
+    yield from draft_addresses.sequences()
     for kind in TABLE_POSTS:
         yield kind, False, kind == "table robbed"
         if kind in ("table mark", "table picked"):
@@ -180,7 +182,7 @@ class Table(D.SheetGame):
 
     async def click(self, button, key, who, value=None, feed=()):
         view, msg, item = button
-        if not D.bare_id(item.custom_id).startswith("jd:"):
+        if not D.bare_id(item.custom_id).startswith(("jd:", "jbuild:")):
             return await super().click(button, key, who, value, feed)
 
         async def invoke(i):
@@ -206,7 +208,7 @@ class Table(D.SheetGame):
             self.forms[item.custom_id] = item.to_dict()
         else:
             _, msg, item = posts.get(key)
-        self.targets[key] = (msg.id, item.custom_id, who)
+        self.targets[key] = (msg.id if msg else None, item.custom_id, who)
         return posts
 
     def state(self):
@@ -662,7 +664,7 @@ class Recovery:
         fight = (self.kind == "fight picker" and (mid, cid) not in self.pressed
                  and (mid, cid, who) == tuple(self.saved["targets"]["select"])
                  and D.bare_id(cid).startswith("ja:") and has_options())
-        msg = g.messages[mid]
+        msg = g.messages[mid] if mid is not None else None
         item = self.items[mid, cid]
         self.pressed.add((mid, cid))
         form = cid in self.saved["forms"]
@@ -704,6 +706,8 @@ class Recovery:
         if fight:
             if not picked_result(g.line, mid, 2, fight=True):
                 self.problems.append("expected the menu edit, one comparison, Roll damage and the original post edit")
+        elif self.kind in draft_addresses.CASES:
+            draft_addresses.visible(g.line)
         elif not any(m["kind"] in ("send_message", "followup", "send_modal") and
                    (m.get("content") or m.get("embeds") or m.get("controls"))
                    or self.kind in ("tick", "price", "starter price", "roll buttons", "fight search") and m["kind"] == "edit_message"
@@ -1381,7 +1385,10 @@ async def make(file, kind, std, zh, result):
         try:
             await g.characters()
             with patch.object(D.play, "it", g.interaction):
-                if kind in RANDOM_POSTS:
+                if kind in draft_addresses.CASES:
+                    with draft_addresses.dice():
+                        await draft_addresses.prepare(g, kind)
+                elif kind in RANDOM_POSTS:
                     await random_posts(g, kind)
                 else:
                     live = await prepare(g, kind)
@@ -1391,6 +1398,8 @@ async def make(file, kind, std, zh, result):
                              messages={str(mid): m.save() for mid, m in g.messages.items()},
                              forms=g.forms, targets=g.targets)
                 result["saved"] = saved
+                if kind in draft_addresses.CASES:
+                    return
                 if kind in TABLE_POSTS or kind in RANDOM_POSTS or kind in ("waiting", "history"):
                     return
                 start = g.state()
@@ -1448,6 +1457,9 @@ async def press(file, kind, std, zh, result, *, rollback=False):
         try:
             with patch.object(D.play, "it", g.interaction):
                 await g.restart()
+                if kind in draft_addresses.CASES:
+                    with draft_addresses.dice():
+                        return await draft_addresses.check(g, kind, recovery)
                 if (kind in ("single", "shots", "shooter luck")
                         and not Path("apps/discord_bot/play/combat/damage_offers.py").exists()
                         and D.bare_id(saved["targets"]["apply_button"][1]).startswith("jd:")):

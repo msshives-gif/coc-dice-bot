@@ -56,5 +56,5 @@ def ordered(tx, character):
 
 
 def panel(tx, character, key, detail):
-    """The review key can supply a different final action. None there uses ordinary sheet Finish."""
+    """Review can supply its own final action. None uses sheet Finish only with step_finish."""
     return c._read("step_view", tx, character, key, detail)

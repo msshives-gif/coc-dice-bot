@@ -398,6 +398,9 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
     # Channel resolution can itself need Discord. A list press or a submitted editor form
     # can acknowledge now, unlike a button whose first answer may have to open a form.
     if getattr(source_view, "build_card", None) and isinstance(source_view, discord.ui.Modal):
+        # Bound forms skip interaction_check. Freeze their inputs before even the acknowledgement can wait.
+        if capture := getattr(source_view, "capture_submission", None):
+            capture(it)
         if not it.response.is_done():
             await it.response.defer()
     elif defer_private:

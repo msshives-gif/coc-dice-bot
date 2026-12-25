@@ -91,7 +91,7 @@ def draw(tx, it, viewer, index, listing):
     title = picks.title or render("sheets_list", lang)
     view = sheets.Controls(it)
     menu = bool(picks.categories or any(e.card for e in picks.entries))
-    starts = launch.current().sheet_starts if launch.current().uses("steps") else None
+    starts = launch.current().sheet_starts if launch.current().uses("step_start") else None
     if not menu and not picks.entries:
         return render("sheets_empty", lang), steps.starts(it, view, lang, starts) if starts else None
     state = listing or {}

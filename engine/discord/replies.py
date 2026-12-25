@@ -268,7 +268,11 @@ async def _send_private(interaction, text, view, *, track=False, **options):
 
 @asynccontextmanager
 async def host_lock(it):
-    """Serialize replacing a private question with the next use of its message, including modal answers."""
+    """Serialize a screen edit. A dispatched card already owns its message lock, even for a sourceless form."""
+    if (subject := delivery.record(it).sheet) and subject.sharing:
+        subject.check(it, subject.character)
+        yield
+        return
     path = getattr(getattr(it, "client", None), "db_path", None)
     async with delivery.card_edit(it, path, getattr(it, "channel_id", None)):
         yield

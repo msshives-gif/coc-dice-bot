@@ -354,6 +354,7 @@ async def dispatch(it, view, callback, args, kwargs):
             with get_conn(it.client.db_path) as tx:
                 press.check(tx)
                 check_draft(tx, b.character, b.owner)
+            rec.sheet = delivery.SheetPress(press.actor, b.channel, b.character, b.revision, press)
             # A decision attached to the view may have ended without a revision change.
             if (check := getattr(view, "check_build", None)) and not await check(it):
                 return
@@ -369,5 +370,6 @@ async def dispatch(it, view, callback, args, kwargs):
         except (discord.HTTPException, OSError):
             return await card.failed(it, press)
         finally:
+            rec.sheet = None
             rec.build = None
             builds.current.reset(token)

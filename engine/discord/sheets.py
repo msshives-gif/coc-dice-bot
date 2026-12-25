@@ -383,7 +383,7 @@ def _draw(it, character=None, key="page", index=0, *, place=None, restore=None, 
             return sheet_list.draw(tx, it, viewer, index, listing) if character is None else gone
         if character is None:
             return gone
-        if key == "page" and not public and not press and viewer.access == audience.EDIT and _uses("steps"):
+        if key == "page" and not public and not press and viewer.access == audience.EDIT and _uses("step_entry"):
             from engine.discord import steps  # the step frame uses sheet controls
             if draft := steps.draw(tx, it, character):
                 return draft

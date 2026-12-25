@@ -1,0 +1,431 @@
+"""Old draft addresses carried between the two cross_version workers.
+
+Random suffixes carry no verb. One example per distinct address and form
+route, with a fixed destination or result, independent of the new renderer.
+"""
+import json
+import re
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from replay import replay as D
+from proof import game_coc
+from cocbot.characters import age
+from cocbot.mechanics import generation
+from engine.storage import questions
+from engine.text import i18n
+
+
+def dice():
+    return game_coc.randomness(SimpleNamespace(generation=generation, age=age, game_dice=D.game_dice,
+                                              pulp_views=D.bot_module("pulp_creation_views")))
+
+
+# Address kind and detail, visible action (button or menu), then distinguishing text.
+# The three points inputs lose their preview and all return to the same saved overview.
+OVERVIEW = ("allocation", "", "Edit one skill…", "Occupation skills", "0 of 300", "Accounting 5", "Credit Rating 0")
+BROWSE = ("occupation", "", "Search", "Occupation", "Find an occupation")
+EDITOR = ("Bio", "Draft", "age 30", "from Leeds", "Characteristics")
+SCREENS = {
+    "archetype": ("archetype", "", "Choose an archetype…", "Archetype", "No archetype chosen yet"),
+    "preview": ("archetype", "beefcake", "Take Beefcake (core STR)", "Beefcake", "Core characteristic", "STR"),
+    "talents": ("talents", "", "Roll randomly (0 left)", "Talents", "2 talents at creation"),
+    "campaign": ("campaign", "", "Make this investigator for…", "Campaign", "Now: no campaign"),
+    "options": ("options", "", "Talents at creation: 2", "Pulp options", "double hit points", "24"),
+    "occupation": BROWSE,
+    "search": BROWSE,
+    "card": ("occupation", "1", "Take Accountant", "Accountant", "300 (EDU×4)", "Credit Rating 30–70"),
+    "choices": ("choices", "", "Choose: any 2 other skills", "Skill choices", "Accountant", "0/2 choices made"),
+    "mixed": ("choices", "", "Fill in choices", "Skill choices", "Antiquarian", "0/4 choices made"),
+    "group": ("choices", r"0\.", "All groups", "Accountant", "Group 1/1: any 2 other skills", "Choose a category below"),
+    "category": ("choices", r"0\.social", "All categories", "Accountant", "Group 1/1", "Category: Social (7)"),
+    "allocation": OVERVIEW,
+    "points": OVERVIEW,
+    "box": OVERVIEW,
+    "interest": ("allocation", "interest", "Add skill", "Your personal interest skills", "0 of 160"),
+    "archetype points": ("allocation", "archetype", "Spend on this page", "Archetype skills, page 1/2",
+                         "Beefcake", "Climb 20"),
+    "review": ("review", "", "Finish creation", "Review", "Accountant", "0 of 300", "0 of 160"),
+    "half": ("arrange", "", "Pick two characteristics to trade places", "Rearrange rolls", "DEX 70", "APP 50"),
+    "swap": ("arrange", r"\d+\.6055655070705570", "Save", "Rearrange rolls", "DEX 50", "APP 70", "Not saved yet"),
+    "leave": ("arrange", "leave", *EDITOR),
+    "undo": ("arrange", "undo", *EDITOR),
+    "withdraw": ("arrange", r"w\d+", "Withdraw request", "Waiting for the Keeper", "STR 55, CON 60, SIZ 45"),
+    "age": ("age", "", "Change age", "Age 30", "EDU", "75"),
+    "package detail": ("allocation", "package", "Take an experience package…", "Experience package", "0 of 300"),
+}
+# Stored kind, step, visible action, claim and saved value.
+QUESTIONS = {
+    "split": ("sheet.step", "age", "Save these", "ag_saved", "char_str", 58),
+    "roll now": ("sheet.step", "archetype", "Roll characteristics", "roll", "char_str", 85),
+    "package": ("sheet.step", "allocation", "Take an experience package…", "medical", "experience_package", "medical"),
+    "unspent": ("sheet.step", "review", "Confirm: finish and lose 145 points", "finish", "status", "ready"),
+    "method": ("sheet.method", None, "Save these", "save", "char_str", 60),
+    "switch": ("sheet.ruleset", None, "Switch to Pulp Cthulhu", "switch", "ruleset", "pulp"),
+    "bio undo": ("sheet.undo_age", None, "Undo and change the age", "age", "age", 25),
+}
+OLD = ("sheet.roll", "sheet.finish", "sheet.skill", "sheet.resources", "sheet.characteristics")
+ROWS = {"row Gear": 3006, "row Treasured": 8059, "row Weapons": 4897, "row Talents": 5338}
+OTHER = (*OLD, *ROWS, "start", "open card", "open form", "approve", "refuse", "editor pages", "sections", "catalogue",
+         "basic confirm", "basic cancel")
+CASES = tuple("draft " + k for k in (*SCREENS, *QUESTIONS, *OTHER))
+
+
+def sequences():
+    for case in CASES:
+        yield case, case[6:] not in ("archetype", "preview", "roll now", "talents", "options", "archetype points",
+                                    "package", *OLD, *ROWS, "sections", "catalogue", "editor pages"), False
+
+
+async def prepare(g, kind):
+    kind = kind[6:]
+    if kind in OLD:
+        g.r = SimpleNamespace(i18n=i18n)
+        post = await g.act(D.P, "legacy", lambda it: game_coc.Mixin.legacy_prompt(g, it, kind, False))
+        return g.mark(post, 0 if kind in game_coc.OLD_EDITOR_QUESTIONS else "form")
+    if kind in ROWS:
+        kind = kind[4:]
+        story = await g.press(await g.cmd("character view", g.name[D.P], False), 2)
+        g.mark(story, "~"+kind)
+        section = await g.press(story, "~"+kind)
+        return g.mark(section, "~Back")
+    if kind == "editor pages":
+        for n, stage in enumerate(("", "people", "story")):
+            page = await D.rest_page(g, await g.edit(), stage) if n else await g.edit()
+            key = 3 if n else "bio_button"
+            g.mark(page, key)
+            g.targets[f"tab{n}"] = g.targets.pop(key)
+            g.mark(await g.press(page, key), "form")
+            g.targets[f"form{n}"] = g.targets.pop("form")
+        return
+    if kind == "sections":
+        chosen = await g.option(await D.rest_page(g, await g.edit(), "add"), 0)
+        g.mark(chosen, "~Edit")
+        return g.mark(await g.press(chosen, "~Edit"), "form")
+    if kind == "catalogue":
+        listing = await D.rest_page(g, await g.edit(), "list")
+        g.mark(listing, "~Search")
+        g.mark(await g.press(listing, "~Search"), "form")
+        return g.mark(await g.option(listing, 0, 11), "~Add to sheet")
+    if kind in ("approve", "refuse", "withdraw"):
+        await g.keep("rules", skill_cap=0)
+        form = await g.cmd("character create", D.play.choice("coc7e"), str(g.cid))
+        page = await g.submit(form, **D.BIO)
+        rolls = (3, 3, 3, 4, 4, 4, 2, 3, 6, 5, 5, 2, 2, 2, 4, 4, 3, 3, 4, 3, 4, 3, 3, 3)
+        page = await g.press(page, "roll_button", feed=rolls)
+        card = await g.press(page, "arrange_button")
+        tried = await g.press(card, "pick", value=("STR", "SIZ"))
+        asked = await g.press(tried, "approval_button")
+        return g.mark(asked, kind+"_button", D.P if kind == "withdraw" else D.K)
+    if kind.startswith("open "):
+        g.ch = D.rs.LOUNGE
+        form = await g.cmd("character create", D.play.choice("coc7e"), "none", True)
+        card = await g.submit(form, **D.BIO)
+        if kind == "open card":
+            return g.mark(card, "bio_button", D.E)
+        return g.mark(await g.press(card, "bio_button"), "form")
+    if kind == "unspent":
+        page, key, *_ = await D.pause_sheet(g, D.wizard, ("free", "point_buy", "review"), "finish_btn", 2)
+        return g.mark(page, key)
+    form = await D.new_sheet(g, "free")
+    if kind == "start":
+        return g.mark(form, "form")
+    page = await g.submit(form, **D.BIO)
+    if kind == "archetype":
+        return g.mark(page, "arch_select")
+    if kind in ("preview", "roll now"):
+        page = await g.press(page, "arch_select", value="beefcake")
+        if kind == "preview":
+            return g.mark(page, "core_buttons.0")
+        return g.mark(await g.press(page, "core_buttons.0"), "roll_button")
+    if kind == "switch":
+        return g.mark(await g.press(page, "rules_button"), "confirm_button")
+    if kind == "method":
+        return g.mark(await g.form(page, "point_buy_button", box=D.BUY), "save_button")
+    if kind in ("half", "swap", "undo", "leave"):
+        rolled = await g.press(page, "roll_button", feed=D.ROLLS)
+        card = await g.press(rolled, "arrange_button")
+        if kind == "half":
+            return g.mark(await g.press(card, "pick", value="DEX"), "pick")
+        swap = await g.press(card, "pick", value=("DEX", "APP"))
+        if kind == "leave":
+            return g.mark(await g.press(swap, "back_button"), "discard_button")
+        if kind == "undo":
+            return g.mark(await g.press(swap, "reset_button"), "undo_button")
+        return g.mark(swap, "save_button")
+    page = await D.numbers(g, page, "manual")
+    if kind.startswith("basic "):
+        return g.mark(await g.press(page, "finish_button"), int(kind == "basic cancel"))
+    if kind == "options":
+        return g.mark(await g.press(page, "pulp_options_button"), "switch_button")
+    if kind == "campaign":
+        return g.mark(await g.press(page, "campaign_button"), "campaign_select")
+    if kind == "talents":
+        return g.mark(await g.press(page, "talents_button"), 0)
+    if kind in ("age", "split", "bio undo", "occupation", "search", "card"):
+        age_page = await g.press(page, "creation_button")
+        if kind == "age":
+            return g.mark(await g.press(age_page, "age_buttons.ag_btn_age"), "form")
+        if kind in ("split", "bio undo"):
+            age_page = await g.form(age_page, "age_buttons.ag_btn_age", age_input="45")
+            split = await g.form(age_page, "age_buttons.ag_btn_split", STR="2", CON="2", DEX="1")
+            if kind == "split":
+                return g.mark(split, "age_buttons.ag_btn_save")
+            await g.press(split, "age_buttons.ag_btn_save", feed=(99, 3, 10))
+            return g.mark(await g.form(await g.edit(D.HERO), "bio_button", age_input="25"), 0)
+        aged = await g.press(age_page, "age_buttons.ag_btn_apply", feed=(10,))
+        jobs = await g.press(aged, "age_buttons.ag_btn_next")
+        if kind == "occupation":
+            return g.mark(jobs, "search_button")
+        search = await g.press(jobs, "search_button")
+        if kind == "search":
+            return g.mark(search, "form")
+        return g.mark(await g.submit(search, query_input="Accountant"), "take_button")
+    if kind in ("choices", "group", "category", "mixed"):
+        choices = await D.occupation(g, page, "Antiquarian" if kind == "mixed" else "Accountant")
+        if kind == "choices":
+            return g.mark(choices, "picker_buttons.0")
+        if kind == "mixed":
+            return g.mark(await g.press(choices, "form_buttons.0"), "form")
+        group = await g.press(choices, "picker_buttons.0")
+        if kind == "group":
+            return g.mark(group, "category_select")
+        return g.mark(await g.press(group, "category_select", value="social"), "skill_select")
+    points = await D.accountant(g, page)
+    if kind == "allocation":
+        return g.mark(points, "edit_select")
+    if kind == "review":
+        return g.mark(await g.press(await g.edit(D.HERO), "finish_button"), "~Sheet")
+    if kind in ("points", "box"):
+        form = await g.press(points, "box_buttons.occupation")
+        if kind == "box":
+            return g.mark(form, "form")
+        return g.mark(await g.submit(form, box="Credit Rating: 35"), "save_button")
+    if kind == "package detail":
+        package = await g.press(points, D.emoji(points, "🎖️"))
+        return g.mark(await g.press(package, "pick", value="mythos"), "form")
+    symbol = {"interest": "🎯", "archetype points": "🦸", "package": "🎖️"}[kind]
+    target = {"package": "pick", "interest": "add_button", "archetype points": "edit_button"}[kind]
+    return g.mark(await g.press(points, D.emoji(points, symbol)), target)
+
+
+def visible(line):
+    assert any(m["kind"] != "defer" and (m.get("content") or m.get("embeds") or m.get("controls"))
+               for m in line["messages"]), line
+
+
+def state(g):
+    # A repeat must also leave questions, receipts and the other player's sheet alone.
+    return {table: list(map(tuple, g.db.execute("SELECT * FROM " + table)))
+            for table in ("characters", "investigators", "investigator_skill_points", "investigator_skills",
+                          "investigator_occupation_picks", "investigator_weapons", "investigator_talents",
+                          "open_builds", "build_presses", "question_records", "receipts", "sheet_outbox")}
+
+
+def question(g, qid):
+    return g.db.execute("SELECT * FROM question_records WHERE question_id=?", (qid,)).fetchone()
+
+
+def draft(g):
+    row, = g.db.execute("SELECT * FROM investigators WHERE name='Morgan'")
+    assert row["owner_user_id"] == str(g.uid(D.P))
+    return row
+
+
+def action(page, label):
+    """Find the unique visible action without depending on a view class or its attribute names."""
+    items = page.views[-1][0].children
+    hits = [i for i, item in enumerate(items)
+            if label in (getattr(item, "label", None), getattr(item, "placeholder", None))]
+    assert len(hits) == 1, (label, hits)
+    return hits[0]
+
+
+def shown(message):
+    parts = [message.get("content") or ""]
+    for embed in message["embeds"]:
+        parts.extend((embed.get("title", ""), embed.get("description", "")))
+        for field in embed.get("fields", ()):
+            parts.extend((field["name"], field["value"]))
+    return "\n".join(parts).replace("**", "")
+
+
+async def pending(g, kind, raw, page, before):
+    family, step, label, answer, field, expected = QUESTIONS[kind]
+    assert re.fullmatch(r"question:\d+:[a-f0-9]+", raw), raw
+    qid = int(raw.split(":")[1])
+    q = question(g, qid)
+    assert (q["kind"], q["status"], q["character_id"]) == (family, "open", draft(g)["investigator_id"])
+    data = json.loads(q["snapshot"])["data"]
+    assert q["user_id"] == str(g.uid(D.P)) and data.get("step") == step
+    key = action(page, label)
+    assert D.bare_id(page.get(key)[2].custom_id).startswith(f"question:{qid}:")
+    if kind == "split":
+        assert dict(data["state"]["ag_split"]) == {"STR": 2, "CON": 2, "DEX": 1}
+    elif kind == "roll now":
+        assert (draft(g)["archetype_key"], draft(g)["core_characteristic"]) == ("beefcake", "STR")
+    elif kind == "package":
+        assert data["state"]["screen"] == "package"
+        assert ("medical", "Medical experience") in [(o.value, o.label) for o in page.get(key)[2].options]
+    elif kind == "unspent":
+        terms = shown(g.line["messages"][-1])
+        assert "Accountant" in terms and "85 occupation points" in terms and "60 personal interest points" in terms
+    elif kind == "switch":
+        assert data["target"] == "pulp"
+    elif kind == "bio undo":
+        assert data["bio"]["age"] == "25" and data["bio"]["name"] == "Morgan"
+    if kind == "method":
+        assert "STR 60, CON 55, SIZ 65, DEX 50, APP 40, INT 70, POW 50, EDU 70" in shown(g.line["messages"][-1])
+        # Fail the claim after the writer ran. The same proposal must still work.
+        with patch.object(questions, "finish", return_value=False) as fail:
+            await g.press(page, key)
+        assert fail.called and state(g) == before and not g.line["dice"]
+        visible(g.line)
+    feed = {"roll now": D.ROLLS[:21], "split": (99, 3, 10), "package": (1,)}.get(kind, ())
+    await g.press(page, key, value="medical" if kind == "package" else None, feed=feed)
+    visible(g.line)
+    assert tuple(face for _, _, face in g.line["dice"]) == feed, g.line["dice"]
+    assert draft(g)[field] == expected, dict(draft(g))
+    q = question(g, qid)
+    assert (q["status"], q["answer"]) == ("answered", answer), dict(q)
+
+
+async def withdraw(g, recovery, raw, page, key, before):
+    # Use the Keeper's original public post as the independent source of the request id.
+    (mid, cid), = [(mid, cid) for mid, cid in recovery.items if re.fullmatch(r"jd:\d+:approve", D.bare_id(cid))]
+    qid = int(D.bare_id(cid).split(":")[1])
+    q = question(g, qid)
+    owner = str(g.uid(D.P))
+    assert (q["kind"], q["status"], q["user_id"], q["message_id"], q["character_id"]) == (
+        "creation.arrange", "open", owner, str(mid), draft(g)["investigator_id"])
+    assert f":w{qid}:" in raw and f":w{qid}:" in D.bare_id(page.get(key)[2].custom_id)
+    await g.press(page, key)
+    visible(g.line)
+    q = question(g, qid)
+    assert (q["status"], q["answer"], q["answered_by"]) == ("withdrawn", "withdraw", owner), tuple(q)[-4:]
+    saved = state(g)
+    assert not g.line["dice"] and all(saved[k] == before[k] for k in before if k != "question_records")
+    await recovery.press(mid, cid, D.K)
+    assert not g.line["dice"] and state(g) == saved
+    assert any(m["private"] and "withdrawn" in (m.get("content") or "") for m in g.line["messages"])
+
+
+async def check(g, kind, recovery):
+    kind = kind[6:]
+    for label, target in recovery.saved["targets"].items():
+        mid, cid, who = target
+        raw = D.bare_id(cid)
+        modal = cid in recovery.saved["forms"]
+        before = state(g)
+        page = await recovery.press(*target)
+        messages = [m for m in g.line["messages"] if m["kind"] != "defer"]
+        body = messages[-1].get("content") or ""
+        assert not g.line["dice"]
+        if kind in ("approve", "refuse"):
+            assert re.fullmatch(r"jd:\d+:" + kind, raw)
+            q = question(g, int(raw.split(":")[1]))
+            assert (q["kind"], q["status"], q["answer"], q["answered_by"]) == (
+                "creation.arrange", "answered", kind, str(g.uid(D.K)))
+            assert draft(g)["char_str"] == (55 if kind == "approve" else 45)
+            assert any(m["kind"] == "edit" and m["message"] == mid and not m["private"]
+                       and kind in m["content"] for m in messages), messages
+        else:
+            assert all(m["private"] for m in messages)
+            if kind.startswith("basic "):
+                confirm = kind == "basic confirm"
+                assert raw.startswith("c:editor:" if confirm else "x:editor:")
+                assert draft(g)["status"] == "draft"
+                assert page.has("~Confirm") if confirm else "Cancelled" in body
+            else:
+                after = state(g)
+                if kind in ("age", "package detail"):
+                    # A navigation-only tag into a waiting view issues a fresh question.
+                    assert len(after["question_records"]) == len(before["question_records"]) + 1
+                    assert after["question_records"].pop()[1] == "sheet.step"
+                assert before == after, [k for k in before if before[k] != after[k]]
+                if kind in QUESTIONS:
+                    await pending(g, kind, raw, page, before)
+                elif kind in SCREENS:
+                    screen, detail, caption, *identity = SCREENS[kind]
+                    iid = draft(g)["investigator_id"]
+                    assert re.fullmatch(fr"screen:{screen}:{g.ch}:{iid}:{detail}:[a-f0-9]+", raw), raw
+                    text = shown(messages[-1])
+                    for part in ("Morgan", *identity):
+                        assert part in text, (kind, part)
+                    button = action(page, caption)
+                    if modal:
+                        assert "expired form saved nothing" in body
+                    if kind == "swap":
+                        assert "Check the arrangement" in body and not page.get(button)[2].disabled
+                    if kind == "withdraw":
+                        await withdraw(g, recovery, raw, page, button, before)
+                    if kind == "card":
+                        await g.press(page, button)
+                        visible(g.line)
+                        assert not g.line["dice"] and draft(g)["occupation_id"] == 1
+                    if kind == "search":
+                        fresh = await g.form(page, button, query_input="Accountant")
+                        await g.press(fresh, action(fresh, "Take Accountant"))
+                        assert draft(g)["occupation_id"] == 1
+                elif kind in OLD:
+                    assert re.fullmatch(r"question:\d+:[a-f0-9]+", raw)
+                    assert question(g, raw.split(":")[1])["kind"] == kind and page.has("~Bio")
+                    if modal:
+                        assert "Nothing was saved" in body
+                elif kind in ROWS:
+                    tag = "jsec" if label == "~Back" else "jopen"
+                    head = f"screen:{tag}:{g.ch}:{g.iid[D.P]}:{g.uid(D.P)}.{ROWS[kind]}.0.0"
+                    assert raw.startswith(head), raw
+                    assert page.has("~Back") and kind[4:] in str(messages[-1]["embeds"]), messages
+                    if tag == "jsec":
+                        old = cid.replace("jsec:", "jrows:").rsplit(":", 1)[0] + ":abcd1234"
+                        recovery.items[mid, old] = recovery.items[mid, cid]
+                        assert (await recovery.press(mid, old, who)).has("~Back")
+                        assert state(g) == before and not g.line["dice"]
+                elif kind.startswith("open "):
+                    assert re.fullmatch(r"jbuild:[0-9a-f]{32}", raw) and not page.views
+                    assert "expired. Ask the owner" in body
+                elif kind == "start":
+                    assert raw.startswith(f"screen:create:{g.ch}:0::") and "/character create" in body
+                else:
+                    editor(g, kind, label, raw, page, modal, body)
+                    # Pre-shared tabs, weapon selection and search form on the same subject.
+                    old = {"editor pages": "editor", "sections": "weapons", "catalogue": "catalogue"}[kind]
+                    legacy = game_coc.LEGACY[old](cid, None)
+                    recovery.items[mid, legacy] = recovery.items[mid, cid]
+                    if modal:
+                        recovery.saved["forms"][legacy] = recovery.saved["forms"][cid]
+                    previous = await recovery.press(mid, legacy, who)
+                    expected = (("~Bio", "~Who they are", "~My story")[int(label[-1])] if old == "editor"
+                                else "~Edit" if old == "weapons" else "~Search")
+                    assert previous.has(expected) and state(g) == before and not g.line["dice"]
+                    assert all(m["private"] for m in g.line["messages"] if m["kind"] != "defer")
+
+        saved = state(g)
+        await recovery.press(*target)
+        assert not g.line["dice"]
+        again = state(g)
+        if kind in ("age", "package detail"):
+            assert again["question_records"].pop()[1] == "sheet.step"
+        assert again == saved, [k for k in saved if saved[k] != again[k]]
+        assert all(m["private"] for m in g.line["messages"] if m["kind"] != "defer")
+
+
+def editor(g, kind, label, raw, page, modal, body):
+    user = g.uid(D.P)
+    if kind == "editor pages":
+        n = int(label[-1])
+        tag, hint = ("jform" if modal else "jedit"), fr"{user}\.{n}"
+        button = ("~Bio", "~Who they are", "~My story")[n]
+    elif kind == "sections":
+        tag, hint = "jsec", fr"{user}\.4897\.0\.1" + (r"\.r\d+" if modal else "")
+        button = "~Edit"
+    else:
+        assert kind == "catalogue"
+        card = label == "~Add to sheet"
+        tag, hint = "jpick", fr"{user}\.27250\.0\.0\." + (r"[1-9]\d*" if card else "0")
+        button = "~Add to sheet" if card else "~Search"
+    assert re.fullmatch(fr"screen:{tag}:{g.ch}:{g.iid[D.P]}:{hint}:[a-f0-9]+", raw), raw
+    assert page.has(button), (label, body)
+    if modal:
+        assert "not applied" in body if kind == "catalogue" else "Nothing was saved" in body

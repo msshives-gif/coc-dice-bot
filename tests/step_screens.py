@@ -1,0 +1,230 @@
+"""A host with its own entry and completion, using the same step controls."""
+import __main__ as kit
+import asyncio
+from dataclasses import replace
+from functools import partial
+import json
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import discord
+
+from engine import launch
+from engine.discord import delivery, open_build, sheets, steps
+from engine.discord.controls import bare
+from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
+
+
+def wrap(user):
+    with get_conn(kit.DB) as conn, one_tx(conn) as tx:
+        number = tx.execute("INSERT INTO characters(owner,name,variant) VALUES (?, 'Wrap', 'tucked')",
+                            (str(user),)).lastrowid
+        tx.execute("INSERT INTO hems(owner,fringe,trim,sewn) VALUES (?, '', '', 0)", (number,))
+        return number
+
+
+async def enter(bot, number, **kwargs):
+    it = kit.interaction(bot, **kwargs)
+    await steps.show(it, number)
+    return kit.answer(it)
+
+
+async def check():
+    bot = await kit.boot()
+    try:
+        number = wrap(kit.USER)
+        text, page = sheets._draw(kit.interaction(bot), number)
+        assert "Hem 1" in text and not kit.game.forget_sheet
+        assert not any(getattr(item, "label", None) == "Delete" for item in page.children)
+        _, listing = sheets._draw(kit.interaction(bot), key="list")
+        assert not any(bare(b.custom_id).startswith("screen:jbegin:") for b in listing.children)
+
+        async with delivery.edit_lock(kit.DB, kit.CHANNEL, None):
+            text, first = await asyncio.wait_for(enter(bot, number), 3)
+        assert "Step 1 of 11" in text
+        assert not any(getattr(item, "label", None) == "Delete" for item in first.children)
+        # A host can still offer cleanup elsewhere without enabling draft Delete in steps.
+        with patch.object(launch, "_game", replace(kit.game, forget_sheet="__main__:forget")):
+            assert kit.button(sheets._draw(kit.interaction(bot), number)[1], "Delete")
+            _, frame = await enter(bot, number)
+            _, review = await kit.press(bot, frame, "Review")
+            assert not any(getattr(item, "label", None) == "Delete" for v in (frame, review) for item in v.children)
+        await private_entry(bot, number, page)
+        before = kit.saved()
+        assert "Only" in (await kit.press(bot, first, "Review", user=412))[0]
+        assert kit.saved() == before
+        _, review = await kit.press(bot, first, "Review")
+        assert kit.button(review, "Edit Ends")
+        assert not {"Delete", "Finish"}.intersection(b.label for b in review.children)
+        _, first = await kit.stale(bot, kit.button(review, "Back").custom_id)
+        _, fix = await kit.press(bot, first, "Edit Ends")
+        _, updated = await kit.press(bot, fix, "Sew")
+        assert kit.button(updated, "Edit Ends")
+        assert "Step 11" in (await enter(bot, number))[0]
+        assert "changed" in (await kit.press(bot, fix, "Sew"))[0]
+        await shared(bot, number)
+    finally:
+        await bot.close()
+
+
+async def private_entry(bot, number, page):
+    it = kit.on_private_button(kit.interaction(bot), kit.button(page, "Next"))
+    it.message.id = 4242
+    delivery.watch(it, control=True)
+    async with delivery.edit_lock(kit.DB, kit.CHANNEL, it.message.id):
+        queued = asyncio.create_task(steps.show(it, number))
+        await asyncio.sleep(0)
+        waiting = not queued.done() and not it.edited and it.response.calls[0][0] == "defer"
+    await queued
+    assert waiting and "Step 1" in it.edited[0]["content"]
+
+
+async def independent_replies(bot, number, other):
+    async def submission(user, sheet):
+        _, page = await enter(bot, sheet, user=user)
+        form = await kit.press(bot, page, "Type", user=user)
+        it = kit.interaction(bot, user=user)
+        it.type = discord.InteractionType.modal_submit
+        it.data = {"custom_id": bare(form.custom_id)}
+        return it
+
+    one = await submission(kit.USER, number)
+    two = await submission(412, other)
+    started, release = asyncio.Event(), asyncio.Event()
+    send = one.followup.send
+
+    async def hold(*args, **kwargs):
+        started.set()
+        await release.wait()
+        return await send(*args, **kwargs)
+
+    one.followup.send = hold
+    first = asyncio.create_task(kit.recovery._recover(one, steps.restore, one.data["custom_id"]))
+    try:
+        await asyncio.wait_for(started.wait(), 3)
+        await asyncio.wait_for(kit.recovery._recover(two, steps.restore, two.data["custom_id"]), 3)
+        text, view = kit.answer(two)
+        assert "Nothing was saved" in text and "Step 1 of 11" in text and view.place.character == other
+        assert not first.done()
+    finally:
+        release.set()
+        await first
+    assert kit.answer(one)[1].place.character == number
+
+
+def open_draft(tx, character, user, revision):
+    return tx.execute("""SELECT 1 FROM characters c JOIN hems h ON h.owner=c.character_id
+                          WHERE c.character_id=? AND c.owner=? AND NOT h.sewn
+                            AND (? IS NULL OR c.revision=?)""",
+                      (character, str(user), revision, revision)).fetchone()
+
+
+def build_text(key, lang, **values):
+    return key + (" " + str(values["actor"]) if "actor" in values else "")
+
+
+class Post:
+    """Only Discord's network calls are fake. Use the actual binding, dispatcher and writer."""
+    flags = SimpleNamespace(ephemeral=False)
+    fail = False
+
+    async def publish(self, bot, number, other, *, reopen=False):
+        it = kit.interaction(bot)
+        self.bot, self.id = bot, it.id + 10000
+        self.channel = it.channel
+        self.channel.send = self.send
+        view = sheets.Controls(it)
+        view.add("Create", partial(steps.show, character=number))
+        view.add("Other", partial(steps.show, character=other))
+        with get_conn(kit.DB) as conn, one_tx(conn) as tx:
+            build = open_build.reserve(tx, it, number, reopen=reopen)
+        await open_build.publish(it, build, view, text="Wrap")
+        assert kit.answer(it)[0] == "build_posted"
+
+    async def send(self, content, **options):
+        self.text = content
+        if "view" in options:
+            self.view = options["view"]
+            self.view.to_components()
+        return self
+
+    async def edit(self, **options):
+        assert delivery.edit_lock(kit.DB, kit.CHANNEL, self.id).locked()
+        if self.fail:
+            raise OSError("offline")
+        return await self.send(**options)
+
+    async def press(self, label, *, form=None, request=None, user=412):
+        it = kit.interaction(self.bot, user=user, request=request)
+        view = form or self.view
+        item = form or kit.button(view, label)
+        it.message = None if form else self
+        it.data = dict(custom_id=item.custom_id, component_type=2)
+        it.type = discord.InteractionType.modal_submit if form else discord.InteractionType.component
+        if form:
+            field = form.parts[0][1]
+            kit.set_input(field, label)
+            original = it.response.defer
+
+            async def defer(**kwargs):
+                kit.set_input(field, "later submission")
+                await original(**kwargs)
+            it.response.defer = defer
+        assert await view.interaction_check(it)
+        await asyncio.wait_for((form.on_submit if form else item.callback)(it), 3)
+        assert not delivery.edit_lock(kit.DB, kit.CHANNEL, self.id).locked()
+        assert delivery.record(it).sheet is None
+        return it
+
+
+async def shared(bot, number):
+    other = wrap(412)
+    await independent_replies(bot, number, other)
+    post = Post()
+    await post.publish(bot, number, other)
+    before = kit.saved()
+    assert kit.answer(await post.press("Other"))[0] == "build_elsewhere"
+    await post.press("Create")
+    assert "Step 11" in post.text and post.view.place.character == number
+    await post.press("Review")
+    assert "build_banner 412" in post.text and kit.button(post.view, "Edit Ends")
+    await post.press("Back")
+    assert "Step 11" in post.text and kit.saved() == before
+    form = kit.answer(await post.press("Type"))
+    # Only the opaque address remains after restart, for both the button and its modal.
+    with patch.object(open_build.builds, "read", side_effect=AssertionError("opaque lookup")):
+        assert (await kit.stale(bot, kit.button(post.view, "Type").custom_id))[0] == "build_expired"
+        assert (await kit.stale(bot, form.custom_id, modal=True))[0] == "build_expired"
+    form.at = form.at._replace(character=other)
+    assert kit.answer(await post.press("wrong", form=form))[0] == "build_elsewhere"
+    form = kit.answer(await post.press("Type"))
+    form.at = form.at._replace(revision=form.at.revision + 1)
+    assert kit.answer(await post.press("wrong", form=form))[0] == "build_elsewhere"
+    old = kit.answer(await post.press("Type"))
+    await post.press("Review")
+    assert kit.answer(await post.press("late", form=old))[0] == "build_elsewhere"
+    assert kit.saved() == before
+    await post.press("Back")
+    form = kit.answer(await post.press("Type"))
+    it = await post.press("blue", form=form)
+    assert kit.query("SELECT owner,fringe FROM hems ORDER BY owner") == [(number, "blue"), (other, "")]
+    assert kit.query(f"SELECT presser FROM build_presses WHERE request='{it.id}'") == [("412",)]
+    outcome, = kit.query(f"SELECT outcome FROM receipts WHERE request='{it.id}'")
+    assert json.loads(outcome[0])["presser"] == "412"
+    saved = kit.saved()
+    assert kit.answer(await post.press("Sew", request=it.id))[0] == "build_elsewhere"
+
+    post.fail = True
+    assert kit.answer(await post.press("Review"))[0] == "build_failed"
+    assert kit.saved() == saved and kit.query("SELECT message FROM open_builds") == [(None,)]
+    post.fail = False
+    await post.publish(bot, number, other, reopen=True)
+    await post.press("Create", user=kit.USER)
+    assert "Step 11" in post.text and post.view.place.character == number
+    form = kit.answer(await post.press("Type"))
+    post.fail = True
+    text, _ = kit.answer(await post.press("gold", form=form))
+    assert "Stitched" in text and "build_failed" in text
+    assert kit.query("SELECT message FROM open_builds") == [(None,)]
+    assert kit.query("SELECT owner,fringe FROM hems ORDER BY owner") == [(number, "gold"), (other, "")]

@@ -52,6 +52,35 @@ async def card_edit(it, path, channel):
         yield it.edit_original_response if it.response.is_done() else it.response.edit_message
 
 
+@dataclass(frozen=True)
+class SheetPress:
+    """Identity and version on the control, scoped to one interaction.
+
+    A private press acts for itself. Only dispatch supplies the checked,
+    already locked sharing. Its revision can advance after a commit, while
+    the version the person saw must never advance with it.
+    """
+    actor: str
+    channel: str
+    character: int
+    revision: int
+    sharing: builds.Press | None = None
+
+    @property
+    def owner(self):
+        return self.sharing.build.owner if self.sharing else self.actor
+
+    def check(self, it, character, revision=None):
+        if (self.character != character or self.actor != str(it.user.id)
+                or self.channel != str(it.channel_id) or self.sharing is not builds.current.get()
+                or revision is not None and revision != self.revision):
+            raise builds.Expired
+        if self.sharing and (record(it).sheet is not self or self.sharing.request != str(it.id)
+                             or not record(it).build):
+            raise builds.Expired
+        return self
+
+
 @dataclass
 class Record:
     status: Status | None = None
@@ -64,6 +93,7 @@ class Record:
     noted: bool = False          # the one delivery note was sent (or tried)
     build: object = None
     build_id: str | None = None
+    sheet: SheetPress | None = None
     watched: bool = False        # the recorder is installed, so the record alone says what was shown
     refused: list = field(default_factory=list)   # sends and edits Discord refused, in order
     # What the interaction's original response became: "" not used yet, "update" the pressed message itself

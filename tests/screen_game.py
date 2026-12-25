@@ -43,7 +43,8 @@ game = Game(
     texts=Texts({"en": "English"}, "__main__:entries"),
     schema=Schema((str(root), "engine/schema"), functions=("__main__:temporary_connection",)),
     # The shared screens one by one, as a game moving onto them does; the second game names the families.
-    operations=("sheet_list", "sheet_view", "sheet_edit", "confirm", "pick_screens", "sheet_storage", "write_test", "steps"),
+    operations=("sheet_list", "sheet_view", "sheet_edit", "confirm", "pick_screens", "sheet_storage", "write_test",
+                "steps", "step_entry", "step_start", "step_delete", "step_finish"),
     sheet_starts=("tucked", 100, "tucked", "tucked", "sheets_value"),
     creation_steps="__main__:order", step_view="__main__:panel",
     load_content=None, read_values="__main__:values", rules_in_force="__main__:rules",
@@ -55,6 +56,13 @@ game = Game(
     pick_list="__main__:shelf", pick_card="__main__:label",
 )
 rolling = sys.argv[2:] == ["rolls"]
+explicit = sys.argv[2:] == ["frame"]
+if explicit:
+    game = replace(game, operations=("steps", "sheet_list", "sheet_view", "confirm", "sheet_storage"),
+                   commands=replace(game.commands, open_draft="step_screens:open_draft",
+                                    build_text="step_screens:build_text"),
+                   creation_state=None, finish_sheet=None, start_sheet=None, forget_sheet=None,
+                   pick_list=None, pick_card=None)
 # A game that only shows its sheets: the page and nothing that writes, chosen like any game before anything loads.
 WRITERS = ("creation_steps", "step_view", "start_sheet", "copy_sheet", "forget_sheet", "make_change", "finish_sheet", "creation_state", "sheet_forms",
            "value_list", "name_of", "tell", "pick_list", "pick_card", "sheet_storage", "read_result")
@@ -87,6 +95,7 @@ from engine.text.i18n import Msg, render
 from engine.errors import CharacterError
 from engine.text.preferences import language_from_locale
 import roll_screen_game
+import step_screens
 
 USER, CHANNEL = 2**64-1, 2**64-2
 DB = str(root / "shelf.db")
@@ -282,7 +291,7 @@ def take(call, change):
 
 
 def edit(call, change):
-    if change.kind == "step":
+    if change.kind == "step" and not change.fields:
         field = "fringe" if change.data["control"] == "large" else change.data["step"]
         change = replace(change, fields=(c.Edit(field, "set", change.data["choice"] or "thread"),))
     if change.kind == "take":
@@ -1259,6 +1268,8 @@ def order(tx, character):
 
 def panel(tx, character, key, detail):
     if key == "review":
+        if explicit:
+            return None
         return steps.Panel(finish=steps.Control("close", "Finish"))
     if key == "trim" and detail == "sample":
         return steps.Panel(preview=steps.Preview(steps.Control("sew", "Save"),
@@ -1266,12 +1277,15 @@ def panel(tx, character, key, detail):
                            steps.Control("drop", "Cancel", detail="")))
     if key != "review":
         choices = tuple(c.Entry(str(i), f"Thread {i}") for i in range(26))
-        return steps.Panel((steps.Control("sew", "Sew"), steps.Control("sample", "Preview", detail="sample"),
+        more = (steps.Control("type", "Type", (c.FormField("fringe", "Leave bare", caption="Fringe"),)),) if explicit else ()
+        return steps.Panel((*more, steps.Control("sew", "Sew"), steps.Control("sample", "Preview", detail="sample"),
                             steps.Control("small", "Small", choices=choices[:25], disabled=True),
                             steps.Control("large", "Large", choices=choices, disabled=key != "trim")))
 
 
 async def guided(bot):
+    with TestCase().assertRaisesRegex(SystemExit, "sheet_starts.*step_start"):
+        replace(game, sheet_starts=game.sheet_starts[:4]).resolve_startup()
     with get_conn(DB) as tx, tx:
         for user in (USER, 412):
             number = tx.execute("INSERT INTO characters(owner,name,variant) VALUES (?, 'Wrap', 'tucked')",
@@ -1280,6 +1294,7 @@ async def guided(bot):
     mine = number - 1
     text, first = sheets._draw(interaction(bot), mine)
     assert "Step 1 of 11" in text and button(first, "Back").disabled
+    assert button(first, "Delete")
     assert [m.disabled for m in first.children if isinstance(m, discord.ui.Select)] == [True, True]
     assert button(first, "Next · Pin 0").disabled
     assert not button(first, "Next").disabled
@@ -1867,4 +1882,5 @@ with get_conn(DB) as db:
 if not viewing:
     limits()
 with fixed_database_path(DB):
-    asyncio.run(roll_screen_game.check() if rolling else view_check() if viewing else check())
+    exercise = step_screens.check if explicit else roll_screen_game.check if rolling else view_check if viewing else check
+    asyncio.run(exercise())

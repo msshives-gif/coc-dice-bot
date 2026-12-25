@@ -148,6 +148,14 @@ def reason(why, lang, *, roll=False):
     return render(refusals.runner_key(why, roll=roll), lang)
 
 
+def _owner(it, character):
+    """Use the same subject for a step's request and its committed redraw."""
+    subject = delivery.record(it).sheet
+    if subject and character is not None:
+        return subject.check(it, character).owner
+    return str(builds.owner(it.user.id, character))
+
+
 def _viewer(path, actor, character):
     if character is not None:
         with get_conn(path) as tx:
@@ -177,7 +185,7 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
     async def send():
         path = it.client.db_path
         lang = replies.language(path, it)
-        viewer = _viewer(path, str(builds.owner(it.user.id, character)), result.made.character or character)
+        viewer = _viewer(path, _owner(it, character), result.made.character or character)
         if public and result.status == "done":
             if confirm:
                 await _dismiss(it, _saved(result, lang))
@@ -199,8 +207,10 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
         if press := builds.current.get():
             if result.status == "replayed":
                 return await replies.private(it, text)
-            screen, view = redraw(it, result) if redraw and not press.closed else ("", None)
-            await replies.edit_private(it, "\n".join(filter(None, (text, screen))), view, embed=getattr(view, "card", None))
+            async with replies.host_lock(it):
+                screen, view = redraw(it, result) if redraw and not press.closed else ("", None)
+                await replies.edit_private(it, "\n".join(filter(None, (text, screen))), view,
+                                           embed=getattr(view, "card", None))
             return status
         screen, view = redraw(it, result) if redraw else ("", None)
         body = "\n".join(filter(None, (text, screen)))
@@ -273,7 +283,7 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
             return saved
         await confirmation.report_end(it, confirm)
         return None
-    request = Request(str(it.id), str(builds.owner(it.user.id, action.character)), str(it.channel_id), action, expect)
+    request = Request(str(it.id), _owner(it, action.character), str(it.channel_id), action, expect)
     run = partial(actions.run, path, request, write, confirm=confirm, preview=preview)
     result = receipts.submit_form(path, request.request, form_id, run) if form_id and not confirm else run()
     if result.status in ("done", "replayed"):
