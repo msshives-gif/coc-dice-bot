@@ -72,7 +72,8 @@ limits are ages read from the database.
 | Damage in the Console's waiting list | From the original question, 2 hours if untouched or 24 hours if partly applied | `cocbot/campaigns/waiting.py::_damage_waiting` |
 | Opposed rolls, failed pushes, failed Sanity rolls and successful Sanity rolls awaiting loss | 30 minutes from the roll | `cocbot/campaigns/waiting.py::_roll_reminders` |
 | Weapon pick, empty-weapon Reload, shotgun targets and Add | 10 minutes | `apps/discord_bot/play/combat/weapon_pick_views.py::PICK_WINDOW`, `apps/discord_bot/play/combat/ammo_views.py::WINDOW` |
-| Private panels and their forms | 15 minutes (a Discord interaction token's life) | `apps/discord_bot/posts/panels.py::PANEL_TIMEOUT` |
+| Private panels and their forms by default | 15 minutes | `apps/discord_bot/posts/panels.py::PANEL_TIMEOUT` |
+| Rearrange and its questions | 30 minutes of inactivity. Each press updates its own message with a fresh token. | `apps/discord_bot/creation/arrange_views.py::PREVIEW_TIMEOUT` |
 | A development phase's post | 12 hours | `apps/discord_bot/play/rolls/improvement_views.py::DEVELOPMENT_WINDOW_SECONDS` |
 | A stored question left open | 60 days, then marked `stale` with answer `expired` | `cocbot/db/question_records.py::expire`, run in `on_ready` |
 | Delivered sheet-change rows | deleted after 30 days; pending rows never | `engine/storage/requests.py::prune` |

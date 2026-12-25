@@ -344,12 +344,16 @@ async def show(self, interaction, written, note, difficulty, *, source=None, res
     # owns the menu, even when it was opened from a newly redrawn detail.
     target = source or interaction
     later = target is not interaction
-    if (later or resumed) and replies.on_private_control(interaction):
+    if later and getattr(target, "is_expired", lambda: False)():
+        target = interaction
+    elif (later or resumed) and replies.on_private_control(interaction):
         try:
             async with delivery.card_edit(interaction, self.db_path, r.channel_id) as edit:
                 await edit(content=render("fx14l_choice_recorded", self.lang), embed=None, view=None)
         except (OSError, discord.HTTPException):
             log.warning("Could not dismiss the resistance question on roll %s", r.id)
+    if target is not interaction and not interaction.response.is_done():
+        await interaction.response.defer()
 
     def card():
         if private:

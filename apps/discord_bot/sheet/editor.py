@@ -183,7 +183,7 @@ def page(tx, who, index):
     def add(key, code, row, route="link", icon="", style="secondary", *, disabled=False, tab=0, text=""):
         buttons.append(C.EditorButton(key, text or label(code, lang, LABEL_MAX), row, route, icon,
                                       style, disabled, tab, "story" if route == "section" else "",
-                                      refresh_terms=key in ("roll", "finish")))
+                                      refresh_terms=key in ("roll", "finish"), defer_update=key == "arrange"))
 
     if index and not inv.is_archived:
         shown = story_page(tx, inv, PAGES[index], lang)

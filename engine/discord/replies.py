@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from contextlib import nullcontext
+from contextlib import asynccontextmanager, nullcontext
 from sqlite3 import Connection
 
 import discord
@@ -219,10 +219,10 @@ async def settle(interaction: discord.Interaction, where: object = None, db_path
 async def defer_private(it):
     """Keep a private screen in place, or reserve a new private reply for a command."""
     if not it.response.is_done():
-        if on_private_screen(it) or delivery.record(it).build:
+        rec = delivery.watch(it)
+        if on_private_screen(it) or rec.build:
             await it.response.defer()
         else:
-            rec = delivery.watch(it)
             await it.response.defer(ephemeral=True, thinking=True)
             rec.reserved = True
 
@@ -251,8 +251,13 @@ async def private(interaction: discord.Interaction, text: str, view: discord.ui.
     return sent
 
 
+def sender(interaction):
+    """Send a new message with the current press, including after a deferred update."""
+    return interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+
+
 async def _send_private(interaction, text, view, *, track=False, **options):
-    first = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+    first = sender(interaction)
     if getattr(view, "card", None) is not None and "embed" not in options:
         options["embed"] = view.card
     sent = await send_parts(first, interaction.followup.send, text, view, track=track, ephemeral=True, **options)
@@ -261,10 +266,12 @@ async def _send_private(interaction, text, view, *, track=False, **options):
     return sent
 
 
-def host_lock(it):
+@asynccontextmanager
+async def host_lock(it):
     """Serialize replacing a private question with the next use of its message, including modal answers."""
-    return delivery.edit_lock(getattr(getattr(it, "client", None), "db_path", None),
-                              getattr(it, "channel_id", None), getattr(getattr(it, "message", None), "id", None))
+    path = getattr(getattr(it, "client", None), "db_path", None)
+    async with delivery.card_edit(it, path, getattr(it, "channel_id", None)):
+        yield
 
 
 async def in_place(interaction, text: str | None, view: discord.ui.View | None = None, *, log_failure: bool = True,
@@ -300,7 +307,11 @@ async def update(interaction, **fields):
     """Replace the current card, retaining omitted fields on a partial edit."""
     if card := delivery.record(interaction).build:
         return await card.draw(interaction, fields.pop("content", None), fields.pop("view", None), **fields)
-    return await interaction.response.edit_message(**fields)
+    if not interaction.response.is_done():
+        return await interaction.response.edit_message(**fields)
+    if delivery.record(interaction).original == "update":
+        return await interaction.edit_original_response(**fields)
+    raise discord.InteractionResponded(interaction)
 
 
 async def screen(interaction, text: str, view: discord.ui.View | None = None):

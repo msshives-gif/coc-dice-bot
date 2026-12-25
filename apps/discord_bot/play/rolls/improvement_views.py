@@ -416,6 +416,7 @@ class SelfHelpView(QuestionView):
 
     def _press(self, key: bool, skip: bool, extra_for=None):
         async def cb(interaction) -> None:
+            await interaction.response.defer()
             try:
                 with self.answering(interaction, (key, skip, extra_for)) as conn:
                     res = self_help(conn, interaction.user.id, self.campaign_id, self.investigator_id, key, skip,
@@ -430,7 +431,11 @@ class SelfHelpView(QuestionView):
             message = getattr(interaction, "message", None)
             if message is not None:
                 try:
-                    await message.edit(view=None)
+                    if replies.on_private_control(interaction):
+                        await interaction.edit_original_response(view=None)
+                        delivery.not_an_answer(interaction)
+                    else:
+                        await message.edit(view=None)
                 except discord.HTTPException:       # pragma: no cover - message gone
                     log.warning("Could not remove the self-help buttons")
             from apps.discord_bot.play.luck.pulp_cog import send_result

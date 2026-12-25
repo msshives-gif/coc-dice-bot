@@ -22,6 +22,7 @@ class EditorButton:
     index: int = 0
     page: str = ""
     refresh_terms: bool = False  # a stale Confirm can offer fresh terms on the new revision
+    defer_update: bool = False  # a private link that always redraws and never opens a form
 
 
 @dataclass(frozen=True)

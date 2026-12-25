@@ -121,6 +121,8 @@ def insane_talent_view(conn, db_path, lang, target, entry, result, roll, channel
         async def show():
             check = destination(db_path, decisions.read(db_path, offer.question_id), it.channel_id)
             await announcer.post(it, check=check)
+            if not it.response.is_done():
+                await it.response.defer()
             failed = None
             pressed = getattr(it, "message", None)
             if replies.on_private_control(it):

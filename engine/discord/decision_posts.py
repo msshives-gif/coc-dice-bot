@@ -177,6 +177,9 @@ async def grey(it, path, view, *, message=None, expected=None, private=False, re
     message = message or getattr(it, "message", None)
     if not message:
         return
+    if not it.response.is_done() and (not private or (
+            view is None and not getattr(message, "components", None) and hasattr(message, "fetch"))):
+        await it.response.defer()
     lock = (delivery.card_edit(it, path, it.channel_id) if private else
             delivery.edit_lock(path, it.channel_id, getattr(message, "id", None)))
     async with lock as edit:

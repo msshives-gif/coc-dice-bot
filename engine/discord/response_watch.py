@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from time import monotonic
 
 import discord
@@ -15,6 +16,142 @@ def _warn(*args):
         log.warning(*args)
     except Exception:
         pass
+
+
+def _background_warning(*args):
+    try:
+        asyncio.get_running_loop().run_in_executor(None, _warn, *args)
+    except RuntimeError:
+        pass  # The loop or its executor is shutting down.
+
+
+SLOW = 0.5
+
+
+def watch_loop(closed):
+    """Schedule from the actual wake-up so one stall produces one warning."""
+    loop = asyncio.get_running_loop()
+
+    def tick(due):
+        if closed():
+            return
+        now = loop.time()
+        if now - due > SLOW:
+            _background_warning("Event loop wake-up delayed %.3fs", now - due)
+        loop.call_at(now + 0.1, tick, now + 0.1)
+
+    tick(loop.time())
+
+
+@dataclass
+class _Attempt:
+    start: float
+    status: int | str = "pending"
+    end: float | None = None
+    backoff: bool = False
+
+
+# Only the task awaiting the first response owns these measurements. Neither
+# child tasks nor later follow-ups inherit them. Never retain URLs or headers.
+_attempts = {}
+
+
+def _details(attempts, start, now):
+    parts = []
+    for i, attempt in enumerate(attempts):
+        part = f"+{attempt.start - start:.3f}s status={attempt.status}"
+        if attempt.end is not None:
+            part += f" http={attempt.end - attempt.start:.3f}s"
+            if attempt.backoff:
+                # discord.py sleeps after reading the body. This interval
+                # includes any delay resuming the task after the sleep.
+                until = attempts[i + 1].start if i + 1 < len(attempts) else now
+                part += f" backoff_gap={until - attempt.end:.3f}s"
+        parts.append(part)
+    return " | ".join(parts) or "no HTTP attempt observed"
+
+
+def _quiet(hook):
+    """A diagnostic hook runs inside the request it observes: it must never fail that request."""
+    async def guarded(session, ctx, params):
+        try:
+            await hook(session, ctx, params)
+        except Exception:
+            pass
+    return guarded
+
+
+def http_trace():
+    """Diagnostics never stop startup: None leaves the session untraced."""
+    try:
+        return _http_trace()
+    except Exception:
+        _warn("HTTP timing is off: the installed HTTP client has no usable trace hooks")
+        return None
+
+
+def _http_trace():
+    """Observe the existing session. Connection creation includes DNS and TLS in aiohttp."""
+    # Use the HTTP implementation loaded by discord.py 2.7.1.
+    trace = discord.http.aiohttp.TraceConfig()
+
+    async def start(session, ctx, params):
+        ctx.host = params.url.raw_host
+        ctx.phases = {}
+        ctx.attempt = None
+        attempts = _attempts.get(asyncio.current_task())
+        if attempts is not None and params.url.path.endswith("/callback"):
+            ctx.attempt = _Attempt(monotonic())
+            attempts.append(ctx.attempt)
+
+    def finish(ctx, phase):
+        began = ctx.phases.pop(phase, None)
+        if began is None:
+            return
+        duration = monotonic() - began
+        if phase == "DNS" and "connect/TLS" in ctx.phases:
+            ctx.phases["connect/TLS"] += duration  # report the lookup only once
+        if duration > SLOW:
+            _background_warning("HTTP %s %s took %.3fs", ctx.host, phase, duration)
+
+    def phase(name, begin, end):
+        async def entered(session, ctx, params):
+            ctx.phases[name] = monotonic()
+
+        async def left(session, ctx, params):
+            finish(ctx, name)
+
+        begin.append(_quiet(entered))
+        end.append(_quiet(left))
+
+    async def headers(session, ctx, params):
+        if attempt := ctx.attempt:
+            response = params.response
+            attempt.status = response.status
+            attempt.end = monotonic()
+            attempt.backoff = (response.status >= 500 or response.status == 429 and "Via" in response.headers
+                               or response.headers.get("X-Ratelimit-Remaining") == "0")
+
+    async def body(session, ctx, params):
+        if ctx.attempt:
+            ctx.attempt.end = monotonic()
+
+    async def failed(session, ctx, params):
+        if attempt := ctx.attempt:
+            attempt.end = monotonic()
+            attempt.status = type(params.exception).__name__
+            attempt.backoff = getattr(params.exception, "errno", None) in (54, 10054)
+        for name in reversed(tuple(ctx.phases)):
+            finish(ctx, name)
+
+    trace.on_request_start.append(_quiet(start))
+    trace.on_request_end.append(_quiet(headers))
+    trace.on_response_chunk_received.append(_quiet(body))
+    trace.on_request_exception.append(_quiet(failed))
+    phase("DNS", trace.on_dns_resolvehost_start, trace.on_dns_resolvehost_end)
+    phase("connect/TLS", trace.on_connection_create_start, trace.on_connection_create_end)
+    phase("pool", trace.on_connection_queued_start, trace.on_connection_queued_end)
+    return trace
 
 
 def _control(it):
@@ -56,6 +193,7 @@ class _TimedResponse:
         self.late = max(0.0, (discord.utils.utcnow() - it.created_at).total_seconds())
         self.it = it
         self.response = it.response
+        self.attempted = False
         self.deadline = asyncio.get_running_loop().call_later(90, self.finish, False)
 
     def __getattr__(self, name):
@@ -64,7 +202,37 @@ class _TimedResponse:
             return method
 
         async def answer(*args, **kwargs):
-            result = await method(*args, **kwargs)
+            first = not self.attempted
+            self.attempted = True
+            started = monotonic()
+            task = asyncio.current_task()
+            if first:
+                attempts = _attempts[task] = []
+            try:
+                result = await method(*args, **kwargs)
+            except Exception as exc:
+                if first:
+                    try:
+                        now = monotonic()
+                        _background_warning(
+                            "Interaction %s %r first %s failed, %.3fs before call, %.3fs in call, "
+                            "%s status=%s code=%s, attempts %s", self.it.id, _control(self.it), name,
+                            started - self.start, now - started, type(exc).__name__, getattr(exc, "status", None),
+                            getattr(exc, "code", None), _details(attempts, self.start, now))
+                    except Exception:
+                        pass
+                raise
+            finally:
+                if first:
+                    _attempts.pop(task, None)
+            try:
+                now = monotonic()
+                if first and attempts and (now - self.start > SLOW or len(attempts) > 1):
+                    _background_warning("Interaction %s first %s, %.3fs before call, %.3fs in call, attempts %s",
+                                        self.it.id, name, started - self.start, now - started,
+                                        _details(attempts, self.start, now))
+            except Exception:
+                pass  # Discord already accepted the answer.
             self.finish()
             return result
         return answer

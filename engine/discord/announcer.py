@@ -120,10 +120,6 @@ def private_only():
         req.private_only = True
 
 
-def _sender(it):
-    return it.followup.send if it.response.is_done() else it.response.send_message
-
-
 def _announcement_channel(it, channel_id):
     if channel_id is not None and str(getattr(it, "channel_id", None)) != channel_id:
         raise DestinationChanged
@@ -163,7 +159,7 @@ async def _announce(it, channel_id, *args, check=None, standalone=False, fallbac
         return await it.response.send_message(*args, **options)
     channel = _announcement_channel(it, channel_id)
     if channel is None:
-        return await _sender(it)(*args, **options)
+        return await replies.sender(it)(*args, **options)
     payload = {k: v for k, v in options.items() if k not in ("ephemeral", "wait")}
     try:
         sent = await channel.send(*args, **payload)
@@ -217,7 +213,7 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
                 return await announce(it, channel, *args, check=check, **kwargs)
             if receipt.text:
                 return await _announce(it, receipt.req.channel, *args, check=check, **kwargs)
-        return await _sender(it)(*args, **kwargs)
+        return await replies.sender(it)(*args, **kwargs)
 
     try:
         sent = await replies.send_parts(send, send, body, view, ephemeral=quiet, parts=parts,
@@ -408,7 +404,9 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
         await replies.defer_private(it)
     elif control and not it.response.is_done():
         custom = (getattr(it, "data", None) or {}).get("custom_id")
-        if isinstance(custom, str) and controls.bare(custom).startswith(("screen:jlist:", "screen:jform:")):
+        update = getattr(source_view, "defer_update", False) or getattr(callback, "defer_update", False)
+        if (update and replies.on_private_screen(it)
+                or isinstance(custom, str) and controls.bare(custom).startswith(("screen:jlist:", "screen:jform:"))):
             await it.response.defer()
     path = getattr(getattr(it, "client", None), "db_path", None)
     here = getattr(it, "channel_id", None)
@@ -445,6 +443,10 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
             await replies.reply_error(it, exc, req.path)
         finally:
             try:
+                # Ending a shared screen and routing a receipt can both contact
+                # a different channel, even when the callback sent no text.
+                if control and (ended or req.targets is not None) and not it.response.is_done():
+                    await it.response.defer()
                 if ended:
                     await open_build.ended(it, ended)
             except Exception:
@@ -545,6 +547,10 @@ def _wrap_check(cls, base):
 
 
 class View(discord.ui.View):
+    # Opt in only when every private control can update in place. A form
+    # needs the initial response and cannot follow a deferred update.
+    defer_update = False
+
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
         _wrap_check(cls, discord.ui.View)

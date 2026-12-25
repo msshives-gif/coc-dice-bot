@@ -295,6 +295,8 @@ class StepView(OwnedView):
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
+        if step in ("review", "allocation") and view.drawn[0] == "occupation" and not content:
+            content = self.t("choose_occupation_first")
         await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
 
     def compare_first(self) -> None:

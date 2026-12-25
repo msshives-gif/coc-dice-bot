@@ -67,7 +67,9 @@ class EditorView(sheets.Controls):
         self.rev = model.revision
         self.card = sheet_page.card(model.page, model.page.lines)
         for item in model.buttons:
-            button = self.add(item.title, partial(self.press, item=item, model=model), row=item.row,
+            press = partial(self.press, item=item, model=model)
+            press.defer_update = item.defer_update
+            button = self.add(item.title, press, row=item.row,
                               emoji=item.emoji, style=discord.ButtonStyle[item.style], disabled=item.disabled)
             setattr(self, item.key + "_button", button)
         if model.options:

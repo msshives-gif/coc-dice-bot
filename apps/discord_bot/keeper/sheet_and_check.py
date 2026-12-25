@@ -177,6 +177,8 @@ class PostConcealedView(announcer.View):
 
     async def _post(self, interaction: discord.Interaction) -> None:
         lock = _posting.setdefault((self.db_path, self.roll_id), asyncio.Lock())
+        if lock.locked() and not interaction.response.is_done():
+            await interaction.response.defer()
         async with lock:
             await self._publish(interaction)
 
@@ -197,7 +199,8 @@ class PostConcealedView(announcer.View):
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
-        await interaction.response.defer()
+        if not interaction.response.is_done():
+            await interaction.response.defer()
         embed = _embed(self.db_path, roll, self.keeper_name, self.lang, "ks_posted_line", interaction.user.id)
         here = getattr(interaction, "channel_id", None)
         try:

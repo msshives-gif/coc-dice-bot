@@ -25,6 +25,17 @@ from cocbot.mechanics.derived import CHARACTERISTICS
 from engine.discord.screen_tags import tag, tag_item
 
 
+# A preview can outlive the interaction that opened it. Every button updates
+# the pressed message, including the two questions. None opens a form.
+PREVIEW_TIMEOUT = 30 * 60
+
+
+def _prompt(preview):
+    view = OwnedView(preview.ctx, timeout=preview.timeout)
+    view.defer_update = True
+    return view
+
+
 def _core(inv: Investigator) -> Optional[str]:
     return inv.core_characteristic if inv.is_pulp else None
 
@@ -40,7 +51,7 @@ def named_values(values) -> str:
 async def ask_to_leave(interaction, preview, choices, discard):
     """Keep the card and its original revision. Only a deliberate Save can write."""
     lang = preview.ctx.lang
-    view = OwnedView(preview.ctx)
+    view = _prompt(preview)
     view.save_button, view.discard_button = confirm.buttons(
         preview.save_button.label, label("creation_discard_values", lang, 80))
     view.save_button.disabled = preview.save_button.disabled
@@ -115,13 +126,16 @@ def arrange_embed(inv: Investigator, rolls: Mapping[str, int], pending: Mapping[
 
 
 class ArrangeView(OwnedView):
+    defer_update = True
+
     def __init__(self, ctx: Ctx, inv: Investigator, rolls: Mapping[str, int], pending: Mapping[str, int],
                  rev: Optional[int] = None, *, first=None, undo=None, request=None):
-        super().__init__(ctx)
+        super().__init__(ctx, timeout=PREVIEW_TIMEOUT)
         self.inv = inv
         self.rev = inv.rev if rev is None else rev     # the revision the arrangement being tried came from
         self.rolls: Dict[str, int] = dict(rolls)
         self.pending: Dict[str, int] = dict(pending)
+        self._saved = None  # None while editing, False after discard, (revision, receipt) after save
         self.first = first
         lang = ctx.lang
         core = _core(inv)
@@ -191,6 +205,8 @@ class ArrangeView(OwnedView):
 
     async def check_build(self, interaction):
         """A refusal ends the pending request without changing the character revision."""
+        if replies.on_private_screen(interaction):
+            await replies.defer_private(interaction)
         key = self.request.key if self.request and self.request.status == "open" else None
         if notice := await approvals.close_changed(interaction, self.ctx, self.inv.id, key):
             await show_arrange(interaction, self.ctx, self.inv.id, notice=notice)
@@ -213,7 +229,7 @@ class ArrangeView(OwnedView):
             except CharacterError as exc:
                 return await replies.reply_error(it, exc, self.ctx.db_path)
             return await show_arrange(it, self.ctx, self.inv.id, self.pending, self.rev)
-        view = OwnedView(self.ctx)
+        view = _prompt(self)
         view.confirm_button, view.cancel_button = confirm.buttons(
             label("arr_approve", lang, 80), label("arr_cancel", lang, 80))
         view.confirm_button.callback = self._self_approve
@@ -273,6 +289,9 @@ class ArrangeView(OwnedView):
         from apps.discord_bot.sheet.editor import refresh_panel
         if notice := await approvals.close_changed(interaction, self.ctx, self.inv.id):
             return await show_arrange(interaction, self.ctx, self.inv.id, notice=notice)
+        if self._saved:
+            return await replies.private(interaction, self._saved[1])
+        self._saved = False
         notice = render("creation_discarded", self.ctx.lang) if self.dirty else None
         await refresh_panel(interaction, self.ctx, self.inv.id, content=notice)
 
@@ -283,6 +302,8 @@ class ArrangeView(OwnedView):
         if self.first:
             return await replies.private(interaction, render("arr_incomplete", self.ctx.lang, key=self.first))
         await replies.defer_private(interaction)
+        if self._saved is False:
+            return await replies.private(interaction, render("arr_discarded", self.ctx.lang))
         try:
             with service(self.ctx) as svc:
                 before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
@@ -298,8 +319,14 @@ class ArrangeView(OwnedView):
             return
         changed = [f"{k} {before.characteristics[k]} → {after.characteristics[k]}" for k in CHARACTERISTICS
                    if before.characteristics[k] != after.characteristics[k]]
-        content = (render("arr_done", self.ctx.lang, list=", ".join(changed)) if changed
-                   else render("arr_already_saved", self.ctx.lang))
+        if changed:
+            content = render("arr_done", self.ctx.lang, list=", ".join(changed))
+        elif self._saved and self._saved[0] == after.rev:
+            # A second press on this very preview, including a lost first reply.
+            content = self._saved[1]
+        else:
+            content = render("arr_already_saved", self.ctx.lang)
+        self._saved = after.rev, content
         closed = await approvals.close_changed(interaction, self.ctx, after.id)
         await refresh_panel(interaction, self.ctx, after.id, content=content + ("\n" + closed if closed else ""))
 

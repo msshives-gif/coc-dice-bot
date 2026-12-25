@@ -54,6 +54,7 @@ class GameBot(commands.Bot):
         # no message the bot sends notifies anyone (none relies on it; names chosen by users, such as a
         # hero named "@everyone", are shown as text only)
         super().__init__(tree_cls=announcer.Tree, command_prefix=commands.when_mentioned, intents=intents,
+                         http_trace=response_watch.http_trace(),
                          activity=discord.Game(render("kit_activity")) if kit_bot_id() is not None else None,
                          allowed_mentions=discord.AllowedMentions.none())
         self.db_path = str(db_path or settings.DB_PATH)
@@ -135,6 +136,8 @@ class GameBot(commands.Bot):
                 log.info("Cleared the old per-server copies in guild %s", settings.DISCORD_GUILD_ID)
             except Exception as e:     # noqa: BLE001 - a refusal, a timeout, a dropped connection: none may stop the start
                 log.warning("Could not clear the per-server copies in guild %s: %s", settings.DISCORD_GUILD_ID, e)
+
+        response_watch.watch_loop(self.is_closed)
 
     async def on_ready(self) -> None:
         for action in GAME.commands.after_ready:

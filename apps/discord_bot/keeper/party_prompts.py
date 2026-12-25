@@ -322,6 +322,9 @@ class PromptView(QuestionView):
             await replies.private(interaction, f"⚠️ {why}")
             return
         if self._regrouped:                             # the post names who rolls now
+            # Regrouping can redraw other parts of the post before anyone rolls.
+            if not interaction.response.is_done():
+                await interaction.response.defer()
             if not await self._redraw(interaction, interaction):
                 return
             if uid not in self.prompted and not self._is_keeper(uid):

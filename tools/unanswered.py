@@ -29,7 +29,8 @@ ending it has; `if not await guard(it): return` and `x = await guard(it)` then `
 return` are read as a guard that answered when it refused. What it cannot see is counted and
 printed: awaited calls with the interaction it cannot resolve (a stored callable, a method of
 another object), and callback assignments it cannot resolve. Each such call counts as a possible
-answer.
+answer. A fetch inside a helper that receives no interaction is invisible here.
+For example, slash commands and modal openers can resolve a channel that way.
 """
 from __future__ import annotations
 
@@ -276,6 +277,8 @@ class Paths:
         self.guards = {}   # a name bound to a guard's result -> the states before the guard
         # send = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
         body = module.bodies[func]
+        self.senders = {t.id for n in body if isinstance(n, ast.Assign)
+                        for t in n.targets if isinstance(t, ast.Name) and self.sender(n.value)}
         self.aliases = {t.id for n in body if isinstance(n, ast.Assign)
                         for t in n.targets if isinstance(t, ast.Name)
                         and any(self.response(v) in RESPONSES for v in ast.walk(n.value))}
@@ -287,7 +290,7 @@ class Paths:
         self.carriers = {t.id for n in body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call)
                          and any(isinstance(a, ast.Name) and a.id == self.it
                                  for a in [*n.value.args, *(k.value for k in n.value.keywords)])
-                         for t in n.targets if isinstance(t, ast.Name)} - self.aliases
+                         for t in n.targets if isinstance(t, ast.Name)} - self.aliases - self.senders
 
     def result(self, entry):
         if self.it is None:
@@ -318,6 +321,16 @@ class Paths:
         return any(isinstance(a, ast.Name) and a.id in self.carriers for a in args) or (
             isinstance(base, ast.Name) and base.id in self.carriers) or (
             isinstance(base, ast.Call) and self.mentions(base))
+
+    def sender(self, node):
+        return isinstance(node, ast.Call) and short(node.func) == "replies.sender" and self.mentions(node)
+
+    def uses_sender(self, call):
+        """Selecting a sender does nothing until it or a known send helper is awaited."""
+        target = call.func
+        if short(target) == "replies.send_parts" and call.args:
+            target = call.args[0]
+        return self.sender(target) or isinstance(target, ast.Name) and target.id in self.senders
 
     def response(self, node):
         """interaction.response.<name>, as a value or a call: the name, else None."""
@@ -374,9 +387,16 @@ class Paths:
             answer = self.response(func)
             nxt = set()
             for s in states:
+                if (awaited and s.level == NO and
+                        (name.endswith((".fetch_channel", ".fetch_message", ".original_response",
+                                        ".edit_original_response", ".followup.send", ".message.edit",
+                                        ".message.delete", ".channel.send"))
+                         or name in ("message.edit", "message.delete", "channel.send"))):
+                    self.scan.report(self.module, self.func, call.lineno, f"awaits {name} before answering", self.owner)
                 if awaited and (answer == "defer" or name == "replies.defer_private" and self.mentions(call)):
                     nxt.add(s.to(DEFERRED))
-                elif awaited and (answer in RESPONSES or any(self.response(a) in RESPONSES for a in call.args)
+                elif awaited and (answer in RESPONSES or self.uses_sender(call)
+                                  or any(self.response(a) in RESPONSES for a in call.args)
                                   or any(isinstance(a, ast.Name) and a.id in self.aliases for a in call.args)
                                   or (isinstance(func, ast.Name) and func.id in self.aliases)):
                     nxt.add(s.to(SHOWN))
@@ -629,6 +649,11 @@ def returned_callback(scan, module, cls, factory):
 
 
 def assign(scan, module, cls, scope, value):
+    if isinstance(value, ast.Name):
+        bindings = [n.value for n in module.bodies[scope] if isinstance(n, ast.Assign)
+                    and any(isinstance(t, ast.Name) and t.id == value.id for t in n.targets)]
+        if len(bindings) == 1 and isinstance(bindings[0], ast.Call) and short(bindings[0].func) == "partial":
+            value = bindings[0]
     if isinstance(value, ast.Lambda):
         body = value.body
         if isinstance(body, ast.Call) and value.args.args:

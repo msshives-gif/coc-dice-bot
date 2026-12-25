@@ -10,7 +10,7 @@ from engine.text.i18n import render
 from cocbot.pulp.service import PulpService
 from tests import test_keeper_adjust as rs
 from tests import test_pulp_discord_play as play
-from tests.fakes import HAVE_DISCORD
+from tests.fakes import HAVE_DISCORD, visible_reply
 from tests.test_roll_followups import Message
 from tests.test_keeper_adjust import ALICE, ERIN, KEEPER, TABLE
 from engine.discord.controls import bare
@@ -406,7 +406,7 @@ class PartyPromptTests(rs.KeeperAdjustBase):
             states._remove(CampaignService(c), self.cid, self.erin_id, dying, KEEPER, ("Erin", str(ERIN)))
             c.commit()
         refused = self.press(post, ALICE, 3, 6)
-        self.assertIn("rolls for the group instead of **Ada**", play.text_of(refused.response.calls[0]))
+        self.assertIn("rolls for the group instead of **Ada**", play.text_of(visible_reply(refused)))
         self.assertEqual(self.q("SELECT roll_id FROM rolls"), [])
         self.press(post, ERIN, 3, 6)
         self.assertEqual(self.q("SELECT investigator_id, subject_key, target FROM rolls"), [(self.erin_id, "LUCK", 40)])

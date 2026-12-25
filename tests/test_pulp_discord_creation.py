@@ -166,6 +166,17 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertEqual(self.inv(kw["view"].investigator_id).ruleset, "pulp")
 
     # --- full Pulp creation through the views ---------------------------------------------------
+    def test_step_menu_explains_why_it_stayed_on_occupation(self):
+        iid = self.pulp_hero()
+        for lang, target, words in (("en", "review", "Choose an occupation first."),
+                                    ("zh", "allocation", "请先选择职业。")):
+            with self.subTest(target=target):
+                menu = self.step(iid, "occupation", lang)[1].pulp_nav
+                menu._values = [target]
+                result = self.click(menu.callback)[2]
+                self.assertEqual(result["view"].drawn[0], "occupation")
+                self.assertEqual(result["content"], words)
+
     def test_full_pulp_creation_through_the_views(self):
         """Create -> archetype -> roll -> talents -> occupation -> choices -> three budgets -> review -> sheet.
         Expected values: docs/PULP.md 1.1-1.3, 1.5, 1.7, 1.8, 1.11, 1.13; archetypes.json (Adventurer:

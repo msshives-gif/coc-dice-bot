@@ -66,7 +66,7 @@ import discord.ui as dui
 from discord import ui
 from discord.ui import View as Raw, button as tagged
 from functools import partial
-from engine.discord import announcer, delivery
+from engine.discord import announcer, delivery, replies
 
 
 @announcer.command(defer_private=True)
@@ -126,6 +126,20 @@ class Card(announcer.View):
 
     async def by_keyword(self, it):
         return
+
+    @ui.button()
+    async def slow(self, it, button):
+        await it.message.edit(view=None)
+        await it.response.send_message("late")
+
+    @ui.button()
+    async def ignored_sender(self, it, button):
+        await self.ignore(replies.sender(it))
+
+    @ui.button()
+    async def called_alias(self, it, button):
+        send = replies.sender(it)
+        await send("ok")
 
     def made(self):
         async def cb(it):
@@ -197,6 +211,9 @@ class Scan(unittest.TestCase):
             (folder / "silent.py").write_text(BROKEN, "utf8")
             problems, _ = unanswered.check(tmp)
         found = "\n".join(problems)
+        self.assertIn("slow awaits it.message.edit before answering", found)
+        self.assertIn("ignored_sender falls off the end without answering", found)
+        self.assertNotIn("called_alias", found)
         for what in ("reserved returns after only a defer", "Outside bypasses", "Aliased bypasses", "Dotted bypasses",
                      "Layout bypasses", "Dyn bypasses",
                      "Dyn.callback returns without", "bound returns without", "Card.early returns without",
@@ -246,6 +263,35 @@ class Net(unittest.TestCase):
             async def go(self, it):
                 await body(self, it)
         return Card()
+
+    def test_private_updates_answer_before_the_host_lock(self):
+        from engine.discord import confirm, delivery, replies
+
+        async def run():
+            for number, update in enumerate((replies.in_place, confirm.deliver)):
+                with self.subTest(update=update):
+                    message = SimpleNamespace(id=91 + number, flags=SimpleNamespace(ephemeral=True))
+                    it = self.press(type=discord.InteractionType.component, message=message)
+                    delivery.watch(it, control=True)
+                    lock = delivery.edit_lock(self.path, None, message.id)
+                    acquire = lock.acquire
+                    entered = asyncio.Event()
+
+                    async def waiting():
+                        acknowledged.append(it.response.is_done())
+                        entered.set()
+                        return await acquire()
+
+                    async with lock:
+                        acknowledged = []
+                        lock.acquire = waiting
+                        task = asyncio.create_task(update(it, "done"))
+                        await asyncio.wait_for(entered.wait(), 2)
+                    await task
+                    self.assertEqual(acknowledged, [True])
+                    self.assertEqual(it.edited[0]["content"], "done")
+
+        asyncio.run(run())
 
     def test_a_saved_change_whose_receipt_was_refused_gets_the_note_not_a_guess(self):
         from engine.discord import replies

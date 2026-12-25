@@ -173,12 +173,20 @@ async def complete(path, number, *, it=None, live=None, bot=None, channel=None, 
         if key == "copy":
             if not it:
                 return False
+            # A later choice has its own three-second window. The submission
+            # that opened it can no longer edit its private copy after expiry.
+            origin = live.origin if live else None
+            if origin is not None and origin is not it and not it.response.is_done():
+                await it.response.defer()
+            expired = origin is not None and origin is not it and getattr(origin, "is_expired", lambda: False)()
             if (live and not getattr(live.parent, "private_origin", False) and source is not None
-                    and getattr(live.origin, "message", None) is source):
-                async with delivery.card_edit(live.origin, path, dest) as edit:
+                    and getattr(origin, "message", None) is source
+                    and (not expired or replies.on_private_screen(it))):
+                target = it if expired else origin
+                async with delivery.card_edit(target, path, dest) as edit:
                     embed, view = current_card(path, first, name, lang, extra)
                     await edit(content=None, embed=embed, view=view)
-                    hold(view, source)
+                    hold(view, target.message)
             else:
                 # An expired token cannot edit an ephemeral message through the channel endpoint.
                 embed, view = current_card(path, first, name, lang, extra)
@@ -186,6 +194,8 @@ async def complete(path, number, *, it=None, live=None, bot=None, channel=None, 
                     raise OSError("Private copy unavailable")
             return
         if key == "original":
+            if it and not it.response.is_done():
+                await it.response.defer()
             with get_conn(path) as tx:
                 stored = results.post_id(tx, first, dest)
                 address = roll_posts.public_address(dest, source)

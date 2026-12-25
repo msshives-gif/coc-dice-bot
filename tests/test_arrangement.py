@@ -13,6 +13,7 @@ on Keeper Rulebook p. 48 (checked in the owner's copy).
 import asyncio
 import json
 import unittest
+from unittest.mock import patch
 
 from tests.helpers import SeqRandom, fresh_db
 from tests.fakes import HAVE_DISCORD, visible_reply, as_discord, fake_interaction
@@ -504,6 +505,93 @@ class DiscordTests(unittest.TestCase):
         self.assertIn("INT 65", text)
         self.assertIn("EDU 70", text)
         self.assertEqual(self.chars()["EDU"], 40)
+
+    def test_private_preview_answers_before_lookup(self):
+        from engine.discord import announcer
+        from tests.fakes import on_private_button
+
+        preview = self.pick(self.open()["view"], "STR", "CON")["view"]
+        def question():
+            trade = self.pick(self.open()["view"], "STR", "CON")["view"]
+            return self.click(trade.back_button.callback)[2]["view"]
+
+        keep, discard, save = question(), question(), question()
+        refused = self.pick(preview, "APP", "EDU")["view"]
+        resolve = announcer.channel_scope
+
+        async def lookup(it):
+            # Observe the press inside a possible network wait, before it can return.
+            self.assertTrue(it.response.is_done(), "channel lookup preceded the acknowledgement")
+            return await resolve(it)
+
+        with patch.object(announcer, "channel_scope", lookup):
+            saved = None
+            for button, expected in (
+                (self.panel().arrange_button, None),
+                (preview.back_button, "Save or discard"),
+                (keep.keep_button, None),
+                (refused.revert_button, None),
+                (refused.approval_button, None),
+                (discard.discard_button, "Changes discarded"),
+                (save.save_button, "STR 45 → 60"),
+                (save.save_button, "CON 60 → 45"),
+            ):
+                with self.subTest(button=button.label, expected=expected):
+                    it = on_private_button(fake_interaction(ALICE), button)
+                    self.assertTrue(self.arun(button.view.interaction_check(it)))
+                    self.arun(button.callback(it))
+                    result, = it.edited
+                    if expected:
+                        self.assertIn(expected, result["content"])
+                    if button is keep.keep_button:
+                        self.assertEqual(result["view"].pending, preview.pending)
+                    if button is discard.discard_button:
+                        self.assertEqual(self.chars(), ROLLS)
+                    if button is save.save_button:
+                        self.assertEqual(self.chars(), dict(ROLLS, STR=60, CON=45))
+                        receipt = result["content"], result["view"].rev
+                        if saved is not None:
+                            self.assertEqual(receipt, saved)
+                        saved = receipt
+
+    def test_opposite_press_while_the_winning_edit_is_in_flight(self):
+        from tests.fakes import on_private_button
+
+        async def overlap(first, second):
+            a, b = (on_private_button(fake_interaction(ALICE), button) for button in (first, second))
+            editing, finish = asyncio.Event(), asyncio.Event()
+            edit = a.edit_original_response
+
+            async def hold(**fields):
+                editing.set()
+                await finish.wait()
+                return await edit(**fields)
+
+            a.edit_original_response = hold
+            task = asyncio.create_task(first.callback(a))
+            try:
+                await asyncio.wait_for(editing.wait(), 2)
+                await second.callback(b)
+            finally:
+                finish.set()
+                await task
+            _, args, fields = visible_reply(b)
+            return a.edited[0]["content"], args[0] if args else fields["content"]
+
+        for saving in (True, False):
+            with self.subTest(saving=saving):
+                before = self.chars()
+                trade = self.pick(self.open()["view"], "STR", "CON")["view"]
+                ask = self.click(trade.back_button.callback)[2]["view"]
+                buttons = ask.save_button, ask.discard_button
+                first, second = self.arun(overlap(*(buttons if saving else buttons[::-1])))
+                if saving:
+                    self.assertIn("STR 45 → 60", first)
+                    self.assertEqual(second, first)
+                    self.assertEqual(self.chars()["STR"], 60)
+                else:
+                    self.assertIn("already discarded", second)
+                    self.assertEqual(self.chars(), before)
 
     def test_second_save_of_same_trade_reports_no_change(self):
         def leave():

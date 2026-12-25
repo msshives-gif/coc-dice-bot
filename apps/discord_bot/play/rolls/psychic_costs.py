@@ -425,15 +425,18 @@ class PsychicConView(Question, OwnedView):
                 await post_stored_check(interaction, db, con_roll, lang)
             self.con_button.disabled = True
             self.stop()
+            nxt = _hit_view(db, interaction, lang, s, hit, f"ps:{self.roll_id}")
+            text = payment_text(s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra + ("\n" + note if note else "")
+            if con_roll is None:
+                await _send(interaction, text, bool(roll.private), nxt)
             message = self.message or getattr(interaction, "message", None)
             if message is not None:
                 try:
                     await message.edit(content=cost_line(s.payment, self.lang, posted=True), view=self)
                 except discord.HTTPException:
                     log.warning("Could not disable Roll CON")
-            nxt = _hit_view(db, interaction, lang, s, hit, f"ps:{self.roll_id}")
-            await _send(interaction, payment_text(s.payment, lang, hp_max=_hp_max(db, s.payment)) + extra + ("\n" + note if note else ""),
-                        bool(roll.private), nxt)
+            if con_roll is not None:
+                await _send(interaction, text, bool(roll.private), nxt)
             await redraw_roll(self.parent, self.roll_message, interaction)
 
         try:

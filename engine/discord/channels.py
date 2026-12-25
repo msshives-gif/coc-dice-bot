@@ -52,9 +52,9 @@ async def channel_scope(interaction):
         client = getattr(interaction, "client", None)
         if client is not None:
             try:
-                resolved = client.get_channel(here)
-                if resolved is None or isinstance(resolved, discord.PartialMessageable):
-                    resolved = await client.fetch_channel(here)
+                # Controls that can defer do so in the dispatcher. A form
+                # opener still needs its initial response after this lookup.
+                resolved = await _resolve(client, here)
                 thread = thread or getattr(resolved, "type", None) in THREADS
                 parent = getattr(resolved, "parent_id", None) if thread else None
             except (discord.HTTPException, discord.InvalidData, PermissionError):
@@ -67,6 +67,13 @@ async def channel_scope(interaction):
             if not linked_channel(conn, here):
                 return None
     return in_channel(here, parent, thread=thread)
+
+
+async def _resolve(client, here):
+    cached = client.get_channel(here)
+    if cached is not None and not isinstance(cached, discord.PartialMessageable):
+        return cached
+    return await client.fetch_channel(here)
 
 
 def at_channel(index, *, autocomplete=True):

@@ -546,6 +546,7 @@ class CreationFlowUITests(unittest.TestCase):
         self.assertIn("saved nothing", text)
         self.assertIn("EDU 70", text)
         leave = self.click(restored.children[2].callback)[2]["view"]
+        self.assertLessEqual(leave.timeout, restored.timeout, "Keep editing must not outlive its preview")
         self.click(leave.discard_button.callback)
         closed, text = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=custom))
         self.assertIsNone(closed)

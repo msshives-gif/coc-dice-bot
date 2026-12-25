@@ -2274,6 +2274,7 @@ CATALOG: Dict[str, tuple] = {
     "creation_discard_values": ("Discard changes", "放弃修改"),
     "creation_keep_editing": ("Keep editing", "继续编辑"),
     "creation_discarded": ("Changes discarded. Nothing was saved.", "已放弃修改。未保存任何内容。"),
+    "arr_discarded": ("You already discarded these changes. Nothing was saved.", "你已放弃这些修改，未保存任何内容。"),
     "creation_unsaved_values": ("Your unsaved entries", "你尚未保存的输入"),
     "creation_review_values": ("Review my changes", "核对我的修改"),
     "creation_review_warning": ("Compare your choices with the current sheet before saving.\n{values}",

@@ -143,7 +143,7 @@ async def keeper_roll_for_player(interaction: discord.Interaction, db_path: str,
             kwargs["view"] = view
         changes = announcer.Receipt()
         changes.attach(embed)
-        await sent_roll(interaction, db_path, roll, view, await interaction.response.send_message(**kwargs), context=context)
+        await sent_roll(interaction, db_path, roll, view, await replies.sender(interaction)(**kwargs), context=context)
         changes.claim()
         if args is not None:            # a list weapon not on the player's sheet: asked of the Keeper
             from apps.discord_bot.play.combat.weapon_pick_views import offer_add_for

@@ -324,8 +324,10 @@ class ToughGuyButtons:
             await self._redraw(interaction)
             return
         from apps.discord_bot.play.wounds.wound_followups import cancel_replaced_con
-        await cancel_replaced_con(self.db_path, old)
-        await self._posted(interaction, iid, done, lang)
+        try:
+            await self._posted(interaction, iid, done, lang)
+        finally:
+            await cancel_replaced_con(self.db_path, old)
 
     async def _end(self, interaction, iid: int, name: str, drawn: int, lang: str, question) -> None:
         try:

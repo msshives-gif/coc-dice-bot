@@ -218,7 +218,7 @@ def register_check(bot) -> app_commands.Command:
                                            request_id=getattr(interaction, "id", None))
             if args.weapon or args.pick:
                 contests.check_destination(bot.db_path, channel_id)
-            await interaction.response.send_message(text, view=request)
+            await replies.sender(interaction)(text, view=request)
             request.sent()                      # its window counts from the posting
             return
         roll = out.roll
@@ -240,7 +240,7 @@ def register_check(bot) -> app_commands.Command:
                 changes.attach(embed)
                 if args.weapon or args.pick:
                     contests.check_destination(bot.db_path, channel_id)
-            sent = await interaction.response.send_message(**kwargs)
+            sent = await replies.sender(interaction)(**kwargs)
             await sent_roll(interaction, bot.db_path, roll, view, sent)
             if not roll.private:
                 changes.claim(attack=f"roll:{roll.id}")

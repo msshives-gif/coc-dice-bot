@@ -214,6 +214,11 @@ class ThreadTests(rs.KeeperAdjustBase):
         choices = self.arun(self.keeper_cog._adjust_investigators(it, "Ada"))
         self.assertEqual([c.name for c in choices], ["Ada"])
         it.client.fetch_channel.assert_awaited_once_with(SCENE)
+        # An editor control can need the same lookup and still have to open a form.
+        from engine.discord.channels import channel_scope
+        it.type = discord.InteractionType.component
+        self.assertIsNotNone(self.arun(channel_scope(it)))
+        self.assertEqual(it.client.fetch_channel.await_count, 2)
         invite = self.scene(KEEPER)
         self.keeper_cmd("invite", invite, SimpleNamespace(id=1234567))
         self.assertIn("<@1234567>", invite.followup.calls[0][0][0])

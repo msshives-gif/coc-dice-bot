@@ -94,7 +94,7 @@ async def send_result(interaction: discord.Interaction, text: str, public: bool 
     if changes.text:
         await announcer.post(interaction, text, view, receipt=changes)
         return
-    await replies.send_parts(interaction.response.send_message, interaction.followup.send, text, view,
+    await replies.send_parts(replies.sender(interaction), interaction.followup.send, text, view,
                              ephemeral=False, parts=parts, **mentions)
 
 

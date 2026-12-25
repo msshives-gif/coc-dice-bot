@@ -124,6 +124,38 @@ class SanityAndHealingTests(rs.KeeperAdjustBase):
         self.arun(button.callback(play.it(KEEPER, TABLE)))
         self.assertEqual(self.values()[2], 41)
 
+    def test_private_self_help_cleanup_cannot_hide_a_refused_result(self):
+        self._skip_privately(refused=True)
+
+    def test_private_self_help_posts_once(self):
+        self._skip_privately(refused=False)
+
+    def _skip_privately(self, refused):
+        import discord
+        from types import SimpleNamespace
+        from apps.discord_bot.play.rolls.improvement_views import self_help_view
+        from cocbot.campaigns.sanity_used import development_phase
+        from tests.fakes import on_private_button
+
+        development_phase(self.reader, KEEPER, self.cid, [self.ada_id])
+        with request(ALICE, TABLE, None):
+            view = self_help_view(self.db, self.cid, self.ada_id, "en")
+        skip = next(b for b in view.children if b.label == "Skip self-help")
+        it = on_private_button(play.it(ALICE, TABLE), skip)
+        it.client = self.bot
+        send = it.followup.send
+
+        async def deliver(*args, **kw):
+            if refused and not kw.get("ephemeral"):
+                raise discord.Forbidden(SimpleNamespace(status=403, reason="denied"), "denied")
+            return await send(*args, **kw)
+
+        it.followup.send = deliver
+        self.arun(view._scheduled_task(skip, it))
+        (args, fields), = it.followup.calls
+        self.assertEqual(fields["ephemeral"], refused)
+        self.assertIn("Discord refused" if refused else "skips self-help", args[0])
+
     def test_continued_medicine_and_natural_healing_share_one_point_in_either_order(self):
         self.put(hp=10)
         self.medicine(ERIN, TABLE, self.ada_id)  # 14 after treatment

@@ -110,6 +110,9 @@ class ReduceView(QuestionView):
 
         async def confirm(it: discord.Interaction) -> None:
             close_confirmation(view)
+            recovered = hasattr(self, "sanity_post_id")
+            if recovered:
+                await it.response.defer()
             try:
                 with view.answering(it, "reduce") as conn:
                     current = SL.stored(conn, self.roll_id)
@@ -125,15 +128,14 @@ class ReduceView(QuestionView):
                 await replies.reply_error(it, e, ctx.db_path)
                 return
             if res.replayed:
-                await it.response.edit_message(content=f"{render('rs3_reduce_done_already', lang)}\n{text}"[:2000],
-                                               embed=None, view=None)
+                await replies.update(it, content=f"{render('rs3_reduce_done_already', lang)}\n{text}"[:2000],
+                                     embed=None, view=None)
                 return
             changes = announcer.Receipt(message=message)
             text = changes.with_text(text)
-            recovered = hasattr(self, "sanity_post_id")
             parts = split_message(text)
             if not parts:
-                await it.response.edit_message(view=None)
+                await replies.update(it, view=None)
                 return
             if not recovered:
                 await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
@@ -147,7 +149,7 @@ class ReduceView(QuestionView):
                     log.warning("Could not edit the Sanity loss message after a reduction")
             if updated:
                 if recovered:
-                    await it.response.edit_message(content=render("rs3_reduce_done", lang), embed=None, view=None)
+                    await it.edit_original_response(content=render("rs3_reduce_done", lang), embed=None, view=None)
                 if len(parts) > 1:
                     sent = await replies.send_parts(it.followup.send, it.followup.send, "\n".join(parts[1:]), keep,
                                             allowed_mentions=discord.AllowedMentions.none())

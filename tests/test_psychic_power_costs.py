@@ -608,10 +608,10 @@ class PsychicPowerCostsTests(rs.KeeperAdjustBase):
         self.assertEqual(len(original.edits), 1)
         self.assertEqual(len(edits), 1)
         self.assertIn("second attempt is roll #3", edits[0]["embed"].description)
-        self.assertIn("15/55", play.text_of(answer.response.calls[0]))
-        self.assertEqual(len(answer.followup.calls), 2)
-        self.assertIn("push succeeded", answer.followup.calls[0][0][0])
-        self.assertIn("made CON", answer.followup.calls[1][0][0])
+        roll, pushed, made = answer.followup.calls
+        self.assertIn("15/55", play.text_of(("followup", *roll)))
+        self.assertIn("push succeeded", pushed[0][0])
+        self.assertIn("made CON", made[0][0])
         self.assertIn("roll #3", play.text_of(self.press(choice.resist).response.calls[0]))
         self.assertEqual(self.q("SELECT natural FROM rolls ORDER BY roll_id"), [(30,), (60,), (20,), (15,)])
 
