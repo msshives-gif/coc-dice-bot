@@ -2686,5 +2686,421 @@
         }
       ]
     }
+  ],
+  "detail_charts": [
+    {
+      "group": "name",
+      "title": "Lake",
+      "rows": [
+        {
+          "max": 39,
+          "text": "Beryl"
+        },
+        {
+          "max": 100,
+          "text": "Ochre"
+        }
+      ],
+      "repeat": 0
+    },
+    {
+      "group": "eyes",
+      "title": "Glass",
+      "rows": [
+        {
+          "max": 39,
+          "text": "Beryl"
+        },
+        {
+          "max": 100,
+          "text": "Ochre"
+        }
+      ],
+      "repeat": 0
+    },
+    {
+      "group": "colour",
+      "title": "Dye",
+      "rows": [
+        {
+          "max": 39,
+          "text": "Beryl"
+        },
+        {
+          "max": 100,
+          "text": "Ochre"
+        }
+      ],
+      "repeat": 39
+    },
+    {
+      "group": "style",
+      "title": "Feathers",
+      "rows": [
+        {
+          "max": 39,
+          "text": "Beryl"
+        },
+        {
+          "max": 100,
+          "text": "Ochre"
+        }
+      ],
+      "repeat": 0
+    },
+    {
+      "group": "feature",
+      "title": "Ribbon",
+      "rows": [
+        {
+          "max": 39,
+          "text": "Beryl"
+        },
+        {
+          "max": 100,
+          "text": "Ochre"
+        }
+      ],
+      "repeat": 0
+    },
+    {
+      "group": "short",
+      "title": "Week",
+      "rows": [
+        {
+          "max": 39,
+          "text": "Beryl"
+        },
+        {
+          "max": 100,
+          "text": "Ochre"
+        }
+      ],
+      "repeat": 0
+    },
+    {
+      "group": "long",
+      "title": "Decade",
+      "rows": [
+        {
+          "max": 39,
+          "text": "Beryl"
+        },
+        {
+          "max": 100,
+          "text": "Ochre"
+        }
+      ],
+      "repeat": 0
+    },
+    {
+      "group": "bond",
+      "title": "Bridge",
+      "rows": [
+        {
+          "max": 39,
+          "text": "Beryl"
+        },
+        {
+          "max": 100,
+          "text": "Ochre"
+        }
+      ],
+      "repeat": 0
+    },
+    {
+      "group": "omen",
+      "title": "Forecast",
+      "rows": [
+        {
+          "max": 39,
+          "text": "Beryl"
+        },
+        {
+          "max": 54,
+          "text": "Ochre"
+        },
+        {
+          "max": 55,
+          "text": "Tulip"
+        },
+        {
+          "max": 57,
+          "text": "Walnut"
+        },
+        {
+          "max": 59,
+          "text": "Bramble"
+        },
+        {
+          "max": 61,
+          "text": "Fennel"
+        },
+        {
+          "max": 63,
+          "text": "Oak"
+        },
+        {
+          "max": 65,
+          "text": "Elm"
+        },
+        {
+          "max": 67,
+          "text": "Poppy"
+        },
+        {
+          "max": 69,
+          "text": "Dahlia"
+        },
+        {
+          "max": 71,
+          "text": "Lily"
+        },
+        {
+          "max": 73,
+          "text": "Marigold"
+        },
+        {
+          "max": 75,
+          "text": "Orchid"
+        },
+        {
+          "max": 77,
+          "text": "Cherry"
+        },
+        {
+          "max": 79,
+          "text": "Apple"
+        },
+        {
+          "max": 81,
+          "text": "Mistletoe"
+        },
+        {
+          "max": 83,
+          "text": "Jasmine"
+        },
+        {
+          "max": 85,
+          "text": "Violet"
+        },
+        {
+          "max": 87,
+          "text": "Fern"
+        },
+        {
+          "max": 89,
+          "text": "Rose"
+        },
+        {
+          "max": 91,
+          "text": "Moss"
+        },
+        {
+          "max": 93,
+          "text": "Plum"
+        },
+        {
+          "max": 95,
+          "text": "Buttercup"
+        },
+        {
+          "max": 97,
+          "text": "Onion"
+        },
+        {
+          "max": 99,
+          "text": "Larch"
+        },
+        {
+          "max": 100,
+          "text": "Clover"
+        }
+      ],
+      "repeat": 0
+    }
+  ],
+  "detail_dice": [
+    {
+      "group": "age",
+      "title": "Spring",
+      "base": 21,
+      "dice": 3,
+      "sides": 6
+    },
+    {
+      "group": "height",
+      "title": "Spans",
+      "base": 19,
+      "dice": 1,
+      "sides": 8
+    }
+  ],
+  "archetypes": [
+    {
+      "name": "Liner",
+      "origin": "Reed Bank",
+      "faction": "Pipers",
+      "role": "Rover"
+    }
+  ],
+  "implants": [
+    {
+      "name": "Spindle",
+      "cost": 17,
+      "availability": "Dear"
+    }
+  ],
+  "questions": [
+    "What makes you dance?",
+    "Where is your garden?",
+    "Who grows your oats?",
+    "Which cake won?",
+    "Who keeps the key?",
+    "What will you bake?",
+    "Where is the mill?"
+  ],
+  "kit_entries": [
+    {
+      "name": "Gloves",
+      "section": "armour",
+      "entry": "woolly-hat",
+      "qualities": [],
+      "mod": ""
+    },
+    {
+      "name": "Paper shears",
+      "section": "gear",
+      "entry": "satchel",
+      "qualities": [],
+      "mod": ""
+    },
+    {
+      "name": "Reed flute",
+      "section": "weapons",
+      "entry": "pinwheel",
+      "qualities": [],
+      "mod": ""
+    }
+  ],
+  "supplies": [
+    {
+      "name": "Tinsel",
+      "cost": 13,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Taffeta",
+      "cost": 19,
+      "availability": "Dear"
+    },
+    {
+      "name": "Ribbons",
+      "cost": 2,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Buttons",
+      "cost": 3,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Badges",
+      "cost": 4,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Tiles",
+      "cost": 5,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Feathers",
+      "cost": 6,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Tassels",
+      "cost": 7,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Buckles",
+      "cost": 8,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Pompons",
+      "cost": 9,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Shuttles",
+      "cost": 10,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Bobbins",
+      "cost": 11,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Squares",
+      "cost": 12,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Stencils",
+      "cost": 13,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Spools",
+      "cost": 14,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Snaps",
+      "cost": 15,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Beads",
+      "cost": 16,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Bows",
+      "cost": 17,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Hoops",
+      "cost": 18,
+      "availability": "Plentiful"
+    },
+    {
+      "name": "Fringes",
+      "cost": 19,
+      "availability": "Plentiful"
+    }
+  ],
+  "manual_loads": [
+    "peashooter"
+  ],
+  "manual_results": [
+    {
+      "side": "positive",
+      "max": 71
+    }
+  ],
+  "kit_bundles": [
+    "Gloves + Reed flute"
+  ],
+  "kit_uses": [
+    {
+      "name": "Paper shears",
+      "count": 11
+    }
   ]
 }

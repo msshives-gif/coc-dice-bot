@@ -136,6 +136,10 @@ def stored_problem(tx, data, n):
             "SELECT step,choice,duty,complete FROM im_steps WHERE character_id=?", (n,)):
         if step == "scores":
             continue
+        if step == "role" and not key and complete and tx.execute(
+                "SELECT 1 FROM im_steps WHERE character_id=? AND step='role' AND method='prelude' AND xp=0",
+                (n,)).fetchone():
+            continue
         if step not in ("origin", "faction", "role") or key not in data.creation[step+"s"]:
             return f"{step}s lacks saved id {key!r}"
         if duty and (step != "faction" or data.creation["duties"].get(duty, {}).get("faction") != key):

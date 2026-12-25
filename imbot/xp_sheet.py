@@ -38,6 +38,14 @@ def summary(target, label, amount, previous, current, note, refund_of):
     return text + (" · " + escape_markdown(note) if note else "")
 
 
+def paid_talent(tx, character, row):
+    if row["source"] == "xp":
+        paid = tx.execute("SELECT -amount FROM im_xp_active WHERE character_id=? AND target=? AND current=?",
+                          (character, "talent:"+row["entry"], row["taking"])).fetchone()
+        if paid:
+            return render("build_debit", amount=paid[0])
+
+
 def page(tx, character, title, fields, footer, pages):
     amounts = balance(*totals(tx, character))
     rows = []
@@ -53,6 +61,8 @@ def page(tx, character, title, fields, footer, pages):
         greyed = ()
         if returned:
             line += render("xp_reversed" if target else "xp_withdrawn")
+        elif not undo and target.startswith("talent:"):
+            line += " · "+render("build_debit", amount=-amount)
         elif active and target != "manual" and n != (latest if target else award):
             line += render("xp_later" if target else "xp_later_award")
             greyed = ("refund",)

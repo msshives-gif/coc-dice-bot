@@ -355,7 +355,17 @@ def item_row(item, counted=True):
     if item["adds"]:
         parts.append(render("gear_adds", value=item["adds"]) if counted else render("gear_adds_not", value=item["adds"]))
     entry = armoury()["gear"].get(item["entry"])
-    detail = [escape_markdown(text) for text in (entry["note"] if entry else "", item["note"]) if text]
+    detail = []
+    # Starting tool variants retain their exact kit label in the row note (core p. 122, Guide p. 57).
+    name = item["note"].rsplit(" · ", 1)[-1] if item["note"].startswith("Starting kit · ") else ""
+    kit = content().creation["kit_entries"].get(name)
+    if kit and kit["entry"] == item["entry"]:
+        for quality in kit["qualities"]:
+            detail.append(escape_markdown(quality+" · "+armoury()["qualities"][quality]["summary"]))
+        for uses in content().creation["kit_uses"]:
+            if uses["name"] == name:
+                detail.append(f"Kit starts with {uses['count']} uses instead of the standard supply. Track in Notes.")
+    detail.extend(escape_markdown(text) for text in (entry["note"] if entry else "", item["note"]) if text)
     actions = (("wear", render("gear_take_off" if item["worn"] else "gear_put_on")),)
     return c.Row(item["gear_id"], escape_markdown(item["name"]), " · ".join(p for p in parts if p), actions,
                  tuple(detail))

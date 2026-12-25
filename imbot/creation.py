@@ -3,20 +3,22 @@ from __future__ import annotations
 
 from collections import Counter
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from engine.table import contracts as c
 from engine.table.steps import Control, Panel, Step
 from engine.text.i18n import Msg
 from engine.text.post_text import escape_markdown
 
-from imbot import creation_content, talents
+from imbot import creation_content, details as personal, outfitting, talents
 from imbot.content import content
 from imbot.talent_content import choice_kind
 
 
 TABLES = {
     "im_creation": "handed guided_revision reminders",
+    "im_details": "section field value",
+    "im_purchases": "ordinal name cost limited",
     "im_steps": "step method xp choice duty complete influence level contact reminders",
     "im_parts": "step short_name amount",
     "im_picks": "step slot kind value option subject",
@@ -29,14 +31,16 @@ VARIANT = "For variable increases, agree the dice with the GM and adjust by hand
 CONTACT = "Name the contact and faction. The GM sets the rating."
 EXPERIENCED = ("Experienced start only (p. 90) · GM sets extra XP. Add the matching solars by hand. "
                "Agree bonus Influence and any optional rivalry for XP with the GM. Record in Notes.")
-KIT = "Kits have zero weight and no combat stats. Set weights in Gear and replace weapons and armour from the catalogue."
-SUPPRESS = "This origin grants no starting Influence. Agree any contact with the GM. Record the decision in Notes."
+KIT = ("Check kit weights. Agree fitting augmetics and assigning loose modifications with the GM. "
+       "Check tool flaws in Gear and apply their test effects by hand.")
+SUPPRESS = "This origin grants no starting Influence. Agree contacts with the GM. The GM may privately note secret positive and negative Influence."
 POWERS = "Choose a discipline. Record a minor power and one power from that discipline in Notes (p. 114)."
 TRAINED = "Already trained · record another minor power and a power from a known discipline in Notes (p. 76)."
 COVER = "Get GM permission for the cover faction and a matching duty. Record cover Influence in Notes (p. 115)."
 ACCESS = "Extra restricted training needs matching field and topic. Agree exceptions with the GM for manual entry."
 REPLACE = "Redo clears only this step and its XP. Reset picks keeps the award. Rolls stay on record."
-RANDOM = "If your group uses random talents, roll once here or handle it with the GM during details."
+RANDOM = "Optional random talent · use Roll random talent on Review after Role, or ask the GM."
+MANUAL_RANDOM = "If your group uses random talents, resolve the draw with the GM and add the grant in Talents."
 RESTRICTED = "The required talent is missing. Ask the GM for permission or reset your picks."
 
 
@@ -52,6 +56,12 @@ def draft_problem(tx, character):
         return None
     if row[0] or row[1] != row[2]:
         return "finished or changed outside guided creation"
+    proposal = personal.pending(tx, character)
+    if proposal:
+        kind = proposal.get("kind")
+        required = {"talent", "option", "subject"} if kind == "talent" else set(personal.xp_sheet.FIELDS)
+        if kind not in ("advance", "talent") or not required | {"terms", "target"} <= proposal.keys():
+            return "incomplete purchase proposal"
     return creation_content.stored_problem(tx, content(), character)
 
 
@@ -64,6 +74,8 @@ def stopped(tx, character, problem):
     logging.getLogger(__name__).warning("Guided creation stopped for sheet #%s: %s", character, problem)
     rows = records(tx, character)
     applied = [title for key, title in TITLES.items() if rows.get(key, {}).get("complete")]
+    if personal.totals(tx, character)[1]:
+        return Msg("build_paid_stop", applied=", ".join(applied) or "none")
     return Msg("build_stopped", applied=", ".join(applied) or "none")
 
 
@@ -98,6 +110,8 @@ def show_roll(r, *, history=False):
 
 
 def package(row):
+    if row["step"] == "role" and row["method"] == "prelude":
+        return {"groups": []}
     if duty := row.get("duty"):
         return content().creation["duties"][duty]
     return content().creation[row["step"]+"s"][row["choice"]]
@@ -140,6 +154,7 @@ def details(tx, character):
     if draft_problem(tx, character) or creation_content.stored_problem(tx, content(), character):
         return [("Creation roll", show_roll(r, history=True)) for r in reversed(dice(tx, character))]
     result = [(title, summary(tx, character, k, rows[k])) for k, title in TITLES.items() if k in rows]
+    result.extend(personal.shown(tx, character))
     result.extend(("By hand", note) for note in dict.fromkeys(reminders(tx, character, rows)))
     result.extend(("Creation roll", show_roll(r, history=True)) for r in reversed(dice(tx, character)))
     return result
@@ -200,6 +215,8 @@ def step_notes(tx, n, row, selected):
     data = package(row)
     if data.get("note") and not data.get("automatic"):
         yield data["note"]
+    if step == "origin" and data.get("suppress"):
+        yield SUPPRESS
     if step == "faction":
         origin = records(tx, n).get("origin")
         if origin and package(origin).get("suppress"):
@@ -217,7 +234,7 @@ def step_notes(tx, n, row, selected):
         if p["kind"] == "talent":
             for key, option, subject in taking(tx, n, p):
                 item = content().talents.entries[key]
-                if item["effects"].get("powers"):
+                if item["effects"].get("powers") and not row["complete"]:
                     yield POWERS
                 if item["option"] == "pair":
                     yield COVER
@@ -233,16 +250,39 @@ def step_notes(tx, n, row, selected):
 
 
 def reminders(tx, n, rows):
+    guided = active(tx, n)
+    if guided:
+        if personal.pending(tx, n):
+            first = next(s for s in creation_steps(tx, n) if s.missing)
+            if first.key != "xp":
+                yield f"Complete {first.title} and any earlier unfinished steps before editing Creation XP."
+            yield "Before handoff use Edit Creation XP to Save or Cancel the proposed purchase."
+        yield from personal.warnings(tx, n)
+    yield from personal.payments(tx, n)
     yield VARIANT
     yield EXPERIENCED
+    yield personal.BONDS
+    if personal.values(tx, n, "final").get("omen"):
+        yield personal.OMEN
+    yield from outfitting.manual(tx, n, guided=guided)
+    for name, in tx.execute("SELECT label FROM im_xp_active WHERE character_id=? AND "
+                            "(target LIKE 'spec:%' OR target LIKE 'steps:%') ORDER BY entry", (n,)):
+        yield escape_markdown(name)+" · "+personal.SUITABILITY
     if not dice(tx, n, "bonus"):
-        yield RANDOM
+        yield RANDOM if guided else MANUAL_RANDOM
     for step, row in rows.items():
         yield from step_notes(tx, n, row, picks(tx, n, step))
     saved, = tx.execute("SELECT reminders FROM im_creation WHERE character_id=?", (n,)).fetchone()
     yield from saved.splitlines()
     for t in talents.rows(tx, n):
-        if t["rolled"] and t["source"] in ORDER:
+        if talents.effects(t).get("powers"):
+            owed = "one minor power and " if t["taking"] == 1 else ""
+            yield (f"Taking {t['taking']} · {escape_markdown(talents.label(t))} · record {owed}"
+                   "one power from this discipline in Notes (p. 114).")
+        if t["source"] == "xp":
+            if content().talents.entries[t["entry"]]["option"] == "pair":
+                yield COVER
+        if t["rolled"] and t["source"] in (*ORDER, "xp"):
             yield label("talent", t["entry"])+" · check these results in Talents and record GM decisions in Notes."
             yield from t["rolled"].splitlines()
 
@@ -413,6 +453,7 @@ def creation_steps(tx, character):
             missing = (problem,)
         order.append(Step(key, title, summary(tx, character, key, row), missing, available))
         available = available and not missing
+    order.extend(personal.order(tx, character, available))
     return tuple(order)
 
 
@@ -448,6 +489,7 @@ def score_panel(tx, character):
                                 (field("numbers", "Scores in order", 100, default=scores),))])
     buttons.extend([Control("roll", "Reroll · 0 XP" if rolled else "Roll"),
                     Control("buy", "Point buy · 0 XP", (field("numbers", "Points to add in order", 100, stats),))])
+    buttons.append(personal.suggestions(""))
     return _panel(buttons, *lines, "Rolls are public. A reroll replaces the full set.")
 
 
@@ -457,7 +499,7 @@ def _select(tx, character, key, detail):
         patron = detail == "patron"
         return _panel([menu("patron" if patron else "choose", "Patron’s choice" if patron else "Choose",
                             [(k, v["name"]) for k, v in table.items()])] +
-                      ([] if patron else [Control("assigned", f"Patron decides · {rules()['patron']} XP", detail="patron")]),
+                      ([] if patron else [Control("prelude", "No role · prelude"), Control("assigned", f"Patron decides · {rules()['patron']} XP", detail="patron")]),
                       PATRON if patron else "Choose your own role for 0 XP, or record the patron’s choice.")
     books = roll_options(tx, character, key)
     buttons = [Control("roll_"+name, f"Roll · {title} · {rules()[key]} XP", disabled=bool(
@@ -502,25 +544,37 @@ def step_view(tx, character, key, detail):
     rows = records(tx, character)
     if key == "review":
         total = sum(r["xp"] for r in rows.values())
-        complete = all(not step.missing for step in creation_steps(tx, character))
+        order = creation_steps(tx, character)
+        complete = all(not s.missing for s in order if s.key in ORDER)
+        ready = all(not s.missing for s in order)
         rolls = dice(tx, character)
         history = [show_roll(r, history=True) for r in rolls[-16:]]
         if len(rolls) > 16:
             history.insert(0, "Latest rolls · see Details after continuing for earlier rolls.")
         if complete:
             history.extend(note for _, note in bonuses(tx, character))
-        controls = [Control("continue", "Continue to editor", disabled=not complete)]
+        blocked = personal.unsettled(tx, character)
+        can_leave = complete and not personal.pending(tx, character) and not (blocked and personal.paid_advance(tx, character))
+        controls = [Control("continue", "Continue to editor", disabled=not can_leave)]
         controls.append(Control("random", "Roll random talent", disabled=not complete or bool(dice(tx, character, "bonus"))))
-        return _panel(controls, f"Creation · {total} XP", *dict.fromkeys(reminders(tx, character, rows)), *history,
-                      "Continue locks these grants and credits XP once. Finish later in the editor.")
+        if complete:
+            history.insert(0, personal.measurements(tx, character))
+        panel = _panel(controls, f"Creation · {total} XP", *dict.fromkeys(reminders(tx, character, rows)), *history,
+                       "Finish starts play. Continue locks the guided steps for manual completion in the editor.")
+        return replace(panel, finish=Control("finish", "Finish", disabled=not ready or blocked))
+    if key in personal.TITLES:
+        return personal.panel(tx, character, key)
+    if key == "scores" and detail == "ideas":
+        return personal.suggestions(detail)
     row = rows.get(key)
     if row and row["complete"]:
         selected = picks(tx, character, key)
         controls = [Control("redo", "Redo")]
-        if key != "scores":
+        if key != "scores" and row["method"] != "prelude":
             controls.append(Control("clear", "Reset picks"))
         return _panel(controls, *step_notes(tx, character, row, selected),
-                      *(describe(p) for p in selected), REPLACE)
+                      *(describe(p) for p in selected), REPLACE if len(controls) > 1 else
+                      "Redo clears only this step and its XP. Rolls stay on record.")
     if key == "scores":
         return score_panel(tx, character)
     if not row:

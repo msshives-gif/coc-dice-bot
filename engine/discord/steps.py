@@ -118,8 +118,13 @@ def _frame(tx, it, at, owner, order, saved, lang):
     if stale:
         at = Place(at.character)
     if saved:
-        at = Place(at.character, step="review" if at.fixing and at.step in keys
-                   and not order[keys.index(at.step)].missing else "", fixing=at.fixing)
+        target = "review" if at.step == "review" else here
+        page = at.page if target == at.step else 0
+        if at.fixing and at.step in keys:
+            index = keys.index(at.step)
+            target = at.step if order[index].missing else "review"
+            page = at.page if target == at.step else index//10
+        at = Place(at.character, step=target, fixing=at.fixing and target != "review", page=page)
     if at.step != "review" and (at.step not in keys or not order[keys.index(at.step)].available):
         at = at._replace(step=here, detail="", page=0)
     at = at._replace(revision=owner[2])
@@ -135,12 +140,17 @@ def _frame(tx, it, at, owner, order, saved, lang):
 
     if at.step == "review":
         lines.append(f"**{name} · {review}**")
-        for i, step in enumerate(order):
+        # Two rows for fixes, one for paging, one for host actions and one for navigation.
+        start = min(at.page, (len(order)-1)//10)*10
+        if len(order) > 10:
+            go(render("sheets_previous", lang), at._replace(page=start//10-1), "previous", not start, row=2)
+            go(render("sheets_next", lang), at._replace(page=start//10+1), "more", start+10 >= len(order), row=2)
+        for i, step in enumerate(order[start:start+10], start):
             title = localize(step.title, lang)
             lines.append(f"{i+1}. **{title}** · {localize(step.summary, lang)}")
             lines.extend(localize(m, lang) for m in step.missing)
             go(render("steps_fix", lang, title=title), Place(at.character, step=step.key, fixing=True),
-               "fix", not step.available, row=None)
+               "fix", not step.available, row=(i-start)//5)
         previous = next(s.key for s in reversed(order) if s.available)
         go(back, Place(at.character, step=previous), "back")
         if panel is None:
@@ -155,17 +165,24 @@ def _frame(tx, it, at, owner, order, saved, lang):
         lines.extend(render("steps_needed", lang, what=localize(m, lang)) for m in step.missing)
         previous = next((s.key for s in reversed(order[:i]) if s.available), "")
         following = next((s.key for s in order[i+1:] if s.available), "review")
-        go(back, at._replace(detail="", page=0) if at.detail else Place(at.character, step=previous),
-           "back", not (previous or at.detail))
+        parent = Place(at.character, step="review" if at.fixing else previous, page=i//10 if at.fixing else 0)
+        go(back, at._replace(detail="", page=0) if at.detail else parent,
+           "back", not (previous or at.detail or at.fixing))
         if not at.fixing:
-            go(render("sheets_next", lang), Place(at.character, step=following), "next", bool(step.missing))
+            caption = render("sheets_next", lang)
+            if panel and any(len(a.choices) > limits.OPTIONS for a in panel.actions()):
+                destination = localize(order[i+1].title, lang) if i+1 < len(order) else review
+                caption += " · "+destination
+            go(caption, Place(at.character, step=following), "next", bool(step.missing))
         go(review, Place(at.character, step="review"), "review")
     if launch.current().forget_sheet:
         view.add(render("sheets_delete", lang), partial(discard, at=at), row=4)
     if panel:
         if page := panel.page:
             lines.extend((page.title, *(f"{k} · {v}" for k, v in page.fields), *page.lines, page.footer))
-        for control in panel.controls:
+        for control in panel.actions():
+            if control is panel.finish and (at.step != "review" or any(s.missing for s in order)):
+                control = steps.Control(control.key, control.label, disabled=True)
             label = localize(control.label, lang)
             if control.detail is not None:
                 go(label, at._replace(detail=control.detail, page=0), control.key, control.disabled, row=None)
@@ -177,7 +194,7 @@ def _frame(tx, it, at, owner, order, saved, lang):
                 else:
                     rows, _ = picker.listing(view, contracts.Picks(control.choices), picker.Spot(page=at.page),
                                               lang, title=label, move=partial(turn, at=at), search=None, pick=pick,
-                                              disabled=control.disabled)
+                                              disabled=control.disabled, choose_line=False)
                     lines.extend(rows)
             else:
                 view.add(label, partial(press, at=at, key=control.key, control=control), disabled=control.disabled)

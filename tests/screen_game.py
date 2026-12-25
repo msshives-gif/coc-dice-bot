@@ -283,7 +283,8 @@ def take(call, change):
 
 def edit(call, change):
     if change.kind == "step":
-        change = replace(change, fields=(c.Edit(change.data["step"], "set", "thread"),))
+        field = "fringe" if change.data["control"] == "large" else change.data["step"]
+        change = replace(change, fields=(c.Edit(field, "set", change.data["choice"] or "thread"),))
     if change.kind == "take":
         return take(call, change)
     if change.kind in ("remove", "press") or change.data.get("form") == "tuck":
@@ -1252,15 +1253,22 @@ def order(tx, character):
     if sewn or not tx.execute("SELECT 1 FROM characters WHERE character_id=? AND name='Wrap'", (character,)).fetchone():
         return ()
     return (steps.Step("fringe", "Ends", fringe, () if fringe else ("Add fringe",)),
+            *(steps.Step(f"pin{i}", f"Pin {i}", "Pinned", available=False) for i in range(9)),
             steps.Step("trim", "Edge", trim, () if trim else ("Add trim",), bool(fringe)))
 
 
 def panel(tx, character, key, detail):
+    if key == "review":
+        return steps.Panel(finish=steps.Control("close", "Finish"))
+    if key == "trim" and detail == "sample":
+        return steps.Panel(preview=steps.Preview(steps.Control("sew", "Save"),
+                           steps.Control("change", "Edit again", detail=""),
+                           steps.Control("drop", "Cancel", detail="")))
     if key != "review":
         choices = tuple(c.Entry(str(i), f"Thread {i}") for i in range(26))
-        return steps.Panel((steps.Control("sew", "Sew"),
+        return steps.Panel((steps.Control("sew", "Sew"), steps.Control("sample", "Preview", detail="sample"),
                             steps.Control("small", "Small", choices=choices[:25], disabled=True),
-                            steps.Control("large", "Large", choices=choices, disabled=True)))
+                            steps.Control("large", "Large", choices=choices, disabled=key != "trim")))
 
 
 async def guided(bot):
@@ -1271,26 +1279,45 @@ async def guided(bot):
             tx.execute("INSERT INTO hems(owner,fringe,trim,sewn) VALUES (?, '', '', 0)", (number,))
     mine = number - 1
     text, first = sheets._draw(interaction(bot), mine)
-    assert "Step 1 of 2" in text and button(first, "Back").disabled
+    assert "Step 1 of 11" in text and button(first, "Back").disabled
     assert [m.disabled for m in first.children if isinstance(m, discord.ui.Select)] == [True, True]
-    assert any(x.row == 4 and getattr(x, "label", "") == "Next" and x.disabled for x in first.children)
+    assert button(first, "Next · Pin 0").disabled
+    assert not button(first, "Next").disabled
     _, listing = sheets._draw(interaction(bot), key="list")
     assert bare(button(listing, "Tucked").custom_id).startswith("screen:jbegin:")
     assert button(listing, "Thread")
     _, second = sheets._draw(interaction(bot, user=412), number)
     assert (await press(bot, second, "Sew"))[1] is None
     text, edge = await press(bot, first, "Sew")
-    assert "Add trim" in text and "Step 2" in text
+    assert "Add trim" in text and "Step 11" in text
     assert "changed" in (await press(bot, first, "Sew"))[0]
     assert "Step 1" in (await press(bot, edge, "Back"))[0]
     restart = await boot()
     text, edge = await stale(restart, button(edge, "Sew").custom_id)
-    assert "Step 2" in text
+    assert "Step 11" in text
     text, review = await press(restart, edge, "Review")
+    assert "Add trim" not in text and button(review, "Finish").disabled
+    text, review = await press(restart, review, "Next")
     assert "Add trim" in text and button(review, "Finish").disabled
     _, fix = await press(restart, review, "Edit Edge")
-    text, ready = await press(restart, fix, "Sew")
+    assert button((await press(restart, fix, "Back"))[1], "Edit Edge")
+    text, page = await press(restart, fix, "Next")
+    direct = "see its card" not in text
+    text, fix = await chosen(restart, page, "e:25")
+    stayed = "Thread 25" in text
+    _, sample = await press(restart, fix, "Preview")
+    for label in ("Edit again", "Cancel"):
+        _, edit_again = await press(restart, sample, label)
+        _, sample = await press(restart, edit_again, "Preview")
+    assert button(sample, "Cancel") and button(sample, "Edit again")
+    _, sample = await stale(restart, button(sample, "Save").custom_id)
+    _, parent = await press(restart, sample, "Back")
+    assert button((await press(restart, parent, "Back"))[1], "Edit Edge")
+    text, ready = await press(restart, sample, "Save")
     assert "Review" in text and not button(ready, "Finish").disabled
+    assert (direct, stayed, "11. **Edge**" in text) == (True, True, True)
+    _, earlier = await press(restart, ready, "Previous")
+    assert not button(earlier, "Finish").disabled and button(earlier, "Edit Ends")
     assert query(f"SELECT trim FROM hems WHERE owner={number}") == [("",)]
     hint, _ = await stale(restart, button(listing, "Tucked").custom_id, modal=True)
     assert "/sheet" in hint and "Nothing was saved" in hint

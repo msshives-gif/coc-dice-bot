@@ -9,6 +9,8 @@ else:
 readonly = journal_facts.readonly
 
 SCHEMA = journal_facts.SCHEMA | {
+    "im_details": ("detail", "character_id section field value"),
+    "im_purchases": ("purchase", "character_id ordinal name cost limited"),
     "im_creation": ("creation", "character_id guided_revision reminders handed"),
     "im_steps": ("step", "character_id step method xp choice duty complete influence level reminders contact"),
     "im_parts": ("part", "character_id step short_name amount"),

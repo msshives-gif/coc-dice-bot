@@ -27,9 +27,27 @@ class Control:
 
 
 @dataclass(frozen=True)
+class Preview:
+    """A durable proposal. Leaving the page does not accept or discard it."""
+    save: Control
+    edit: Control
+    cancel: Control
+
+
+@dataclass(frozen=True)
 class Panel:
     controls: tuple[Control, ...] = ()
     page: c.Page | None = None
+    preview: Preview | None = None
+    finish: Control | None = None
+
+    def actions(self):
+        items = self.controls
+        if self.preview:
+            items += (self.preview.save, self.preview.edit, self.preview.cancel)
+        if self.finish:
+            items += (self.finish,)
+        return items
 
 
 def ordered(tx, character):

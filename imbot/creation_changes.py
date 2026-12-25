@@ -9,8 +9,8 @@ from engine.table.journal import Line
 from engine.table.records import Outcome
 from engine.text.i18n import Msg
 from engine.text.post_text import escape_markdown
-from imbot import creation as flow, creation_content, experience, gear_changes, gear_forms, payments
-from imbot import talent_changes, talents
+from imbot import creation as flow, creation_content, gear_changes, gear_forms, payments
+from imbot import details, outfitting, starting_xp, talent_changes, talents
 from imbot.content import content
 from imbot.talent_content import valid_topic
 
@@ -215,7 +215,7 @@ def _apply(call, row, selected):
         if faction and faction["complete"]:
             level = 0 if data.get("suppress") else flow.package(faction)["level"]
             tx.execute("UPDATE im_steps SET level=? WHERE character_id=? AND step='faction'", (level, n))
-    gear_changes.settle(call)
+    return outfitting.equip(call)
 
 
 def sum_value(total):
@@ -280,15 +280,25 @@ def _subtract(tx, n, step):
 def _redo(call, row, *, keep):
     """C6. Drop one package only. Reset picks keeps its method and award. Never delete dice."""
     tx, n, step = call.tx, call.character, row["step"]
+
+    def before(target):
+        for s in flow.creation_steps(tx, n):
+            if s.key == target:
+                return ""
+            if s.missing:
+                return f"First complete {s.title} and any other earlier steps on Review. "
+
+    if details.totals(tx, n)[2] or details.pending(tx, n):
+        return _refuse("build_paid", first=before("xp"))
+    if step == "faction" and outfitting.bought(tx, n):
+        return _refuse("build_spent", first=before("kit"))
     if row["complete"]:
         _subtract(tx, n, step)
         tx.execute("DELETE FROM im_talents WHERE character_id=? AND source=?", (n, step))
         if tx.execute("SELECT 1 FROM im_talents WHERE character_id=? GROUP BY entry HAVING max(taking)<>count(*)",
                       (n,)).fetchone():
             return _refuse("build_conflict")
-        prefix = "Starting kit · "+step
-        tx.execute("DELETE FROM im_gear WHERE character_id=? AND (note=? OR note LIKE ?)",
-                   (n, prefix, prefix+" · %"))
+        outfitting.remove(tx, n, outfitting.KIT+step)
         total = content().starting_fate + sum(talents.effects(t).get("fate", 0) for t in talents.rows(tx, n))
         tx.execute("UPDATE im_sheets SET fate_now=max(0,?-fate_total+fate_now),fate_total=? WHERE character_id=?",
                    (total, total, n))
@@ -309,18 +319,69 @@ def stamp(tx, n):
 
 
 def after_role(call):
-    """The continuation point. Credit the agreed creation award once (core p. 90)."""
+    """Bring older kits into the second half too. Entry itself never writes."""
+    return outfitting.equip(call)
+
+
+def _handoff(call, finish):
+    """Core pp. 81, 88–90. Only a complete review can enter play directly."""
+    tx, n = call.tx, call.character
+    order = flow.creation_steps(tx, n)
+    if not order or details.pending(tx, n) or any(s.missing for s in order if finish or s.key in flow.ORDER):
+        return _refuse("build_input")
     reminders = []
     for key, note in flow.bonuses(call.tx, call.character):
         if not key:
             reminders.append(note)
         elif (outcome := talent_changes.take(call, key, source="random", creation_draw=True)).status != "done":
             return outcome
-    total = sum(v["xp"] for v in flow.records(call.tx, call.character).values())
     call.tx.execute("UPDATE im_creation SET handed=1,reminders=? WHERE character_id=?",
                     ("\n".join(reminders), call.character))
-    if total:
-        experience.record(call, experience.Move("", "", total, note="Guided creation"))
+    starting_xp.credit(call)
+    if finish:
+        _fate(call)
+        gear_changes.settle(call)
+        tx.execute("UPDATE im_sheets SET finished=1 WHERE character_id=?", (n,))
+        call.journal.event("finish", n, lines=(Line("finished", 0, 1),))
+
+
+def _fate(call):
+    total = content().starting_fate + sum(talents.effects(t).get("fate", 0)
+                                          for t in talents.rows(call.tx, call.character))
+    call.tx.execute("UPDATE im_sheets SET fate_now=?,fate_total=? WHERE character_id=?",
+                    (total, total, call.character))
+
+
+def _later(call, step, key, choice, fields, apply_move):
+    tx, n = call.tx, call.character
+    if key == "done":
+        details.store(tx, n, step, done="yes")
+        return
+    tx.execute("DELETE FROM im_details WHERE character_id=? AND section=? AND field='done'", (n, step))
+    if step == "kit":
+        return outfitting.change(call, key, choice)
+    if step == "xp":
+        if issue := starting_xp.change(call, key, fields, apply_move, _take):
+            return issue
+        _fate(call)
+        gear_changes.settle(call)
+        return
+    if key in ("roll", "omen_roll"):
+        if key == "roll" and details.tables()[int(choice)]["group"] == "bond" and len(
+                details.values(tx, n, step).get("bond", "")) > 146:
+            return _refuse("build_long")
+        field, answer = details.roll(call, step, choice, _record)
+        fields = {field: answer}
+    if key == "select":
+        chart = next(r for r in details.tables() if r["group"] == "omen")
+        fields = {"omen": chart["rows"][int(choice)]["text"]}
+    if key == "hand":
+        fields = {"hand": choice}
+    if "hand" in fields:
+        tx.execute("UPDATE im_sheets SET dominant_hand=? WHERE character_id=?", (choice, n))
+    if "name" in fields:
+        tx.execute("UPDATE characters SET name=? WHERE character_id=?", (fields["name"], n))
+    details.store(tx, n, step, **fields)
 
 
 def _random(call):
@@ -343,7 +404,7 @@ def _random(call):
                         (f" · Ask the GM to resolve {pending} remaining draws.", call.character, call.character))
 
 
-def make(call, change):
+def make(call, change, apply_move):
     tx, n = call.tx, call.character
     step, key = change.data.get("step"), change.data.get("control")
     choice = change.data.get("choice", "")
@@ -353,23 +414,36 @@ def make(call, change):
         return Outcome("refused", flow.stopped(tx, n, problem))
     if not order or step != "review" and not any(s.available and s.key == step for s in order):
         return _refuse("build_input")
+    if (step, key) in (("review", "finish"), ("review", "continue"), ("xp", "advance")) and details.unsettled(tx, n):
+        if key == "continue" and details.paid_advance(tx, n):
+            return _refuse("build_reverse")
+        if key != "continue":
+            return _refuse("build_manual")
     panel = flow.step_view(tx, n, step, detail)
-    control = next((a for a in panel.controls if a.key == key and not a.disabled and a.detail is None), None)
+    control = next((a for a in panel.actions() if a.key == key and not a.disabled and a.detail is None), None)
     if not control or choice not in ([e.key for e in control.choices] or [""]):
         return _refuse("build_input")
     fields = {e.key: e.value for e in change.fields}
     if (len(fields) != len(change.fields) or fields.keys() != {f.key for f in control.fields} or any(
-            not isinstance(fields[f.key], str) or not fields[f.key].strip() or not fields[f.key].isprintable()
+            not isinstance(fields[f.key], str) or (f.required and not fields[f.key].strip()) or not fields[f.key].isprintable()
             or len(fields[f.key]) > f.maximum for f in control.fields)):
         return _refuse("build_input")
     first = len(flow.dice(tx, n))
     row = flow.records(tx, n).get(step)
-    if key in ("redo", "clear"):
+    if step in details.TITLES or step == "review" and key in ("continue", "finish"):
+        if issue := after_role(call):
+            return issue
+    if step in details.TITLES:
+        issue = _later(call, step, key, choice, fields, apply_move)
+    elif key == "prelude":  # Core p. 74. No grants or award.
+        tx.execute("INSERT INTO im_steps(character_id,step,method,complete) VALUES(?,'role','prelude',1)", (n,))
+        issue = None
+    elif key in ("redo", "clear"):
         issue = _redo(call, row, keep=key == "clear")
     elif step == "scores":
         issue = _scores(call, key, fields)
     elif step == "review":
-        issue = after_role(call) if key == "continue" else _random(call)
+        issue = _random(call) if key == "random" else _handoff(call, key == "finish")
     elif row:
         issue = _grant(call, row, key, choice, fields)
     else:
@@ -377,7 +451,7 @@ def make(call, change):
     if issue:
         return issue
     # A changed taking can invalidate another step's saved option even before it grants a row.
-    if key in ("redo", "clear", "apply") and creation_content.stored_problem(tx, content(), n):
+    if key in ("redo", "clear", "apply", "save") and creation_content.stored_problem(tx, content(), n):
         return _refuse("build_conflict")
     lines = [Line("creation", step, key, choice)]
     lines.extend(Line("creation_roll", None, flow.show_roll(r)) for r in flow.dice(tx, n)[first:])
@@ -393,4 +467,8 @@ def tell(tx, n, changes, public):
         row = tx.execute("SELECT name FROM characters WHERE character_id=?", (n,)).fetchone()
         name = escape_markdown(row[0]) if row else "Character"
         return [f"{name} · creation · /sheet #{n}", *rolls]
-    return [] if public else ["Saved · /sheet"]
+    if public:
+        return []
+    if any(line["key"] == "creation" and line["new"] in ("continue", "finish") for line in changes):
+        return ["Saved · /sheet", *details.payments(tx, n)]
+    return ["Saved · /sheet"]

@@ -151,7 +151,7 @@ upgrading. Startup checks the catalogue against saved sheet entries, including g
 already applied to drafts. An incompatible file stops startup and the error identifies
 the file and the fault. Keep IDs, short codes and choices stable when updating content.
 
-An older release sees guided sheets as ordinary sheets. Keep it offline against an
+Older releases may allow edits to guided sheets or miss later steps. Keep them offline against an
 upgraded database. For a rollback, restore the matching code, content and database
 backup together before allowing writes. Preserve a copy of any newer data first.
 If the older release edited or finished a guided draft, the bot can still start.
@@ -181,6 +181,19 @@ comparison. An older release can also copy a sheet without its guided history.
   or `unlock`. The last opens `extra` specialisations for the matching field and topic.
   Use catalogue IDs for all talents. Optional draws use the catalogue's random table.
 
+- `kit_entries` links each known kit label to a section and catalogue entry. List extra
+  qualities and a modification ID if fitted. Use an empty string for no modification.
+  `implants` and `supplies` give name, cost and availability. Put weapon IDs with
+  disputed load prices in `manual_loads`. List compound labels in `kit_bundles` and supply exceptions
+  in `kit_uses` (name, count). Mark rolls requiring manual settlement in `manual_results`
+  by side and upper bound. Service prices are agreed separately.
+- `archetypes` gives names and suggested origin, faction and role. Each `detail_charts`
+  entry has a title, field group and results with text and an inclusive maximum up to
+  100. Set repeat to zero for a single draw. For a last result calling for two draws,
+  give the highest acceptable face on those draws. Use `detail_dice` for age and
+  height formulas with a base, dice count and sides. Keep the order of `questions`
+  stable because answers use their position.
+
 ## Creating a character
 
 For ordinary entry use `/sheet name` or **Enter a finished sheet**. For guidance use
@@ -188,14 +201,14 @@ For ordinary entry use `/sheet name` or **Enter a finished sheet**. For guidance
 to resume. Only the owner can press. Rolls go to the channel. If delivery fails, check
 **Review** or **Details** for the recorded results. Reopen an interrupted form to type again.
 
-1. Choose how to set characteristics (core p. 50). After rolling, keep the order,
+1. **Suggest** shows starting combinations (core p. 362). Choose how to set characteristics (core p. 50). After rolling, keep the order,
    arrange the latest set or replace the whole set. Point buy takes additions in
    the displayed order. Each method shows its award.
 2. Choose or roll an origin, then a faction (core pp. 51–73, Guide pp. 38–55). Agree on
    the chart with the GM. Select the whole duty or make the faction picks. **Reset picks**
    retains the method. Apply each package together. Resolve variable increases and contact
    ratings with the GM. Record permission for restricted training when prompted.
-3. Choose a role or enter the patron's decision. Fill in options and subjects as requested
+3. Choose a role, enter the patron's decision or start a prelude without a role. Fill in options and subjects as requested
    (core pp. 74–80, Guide pp. 56–59). Check the creation limits across steps.
 4. **Back** and **Review** let you inspect the work. **Redo** removes only that step's
    grants and award. **Reset picks** keeps its method and award. The dice stay recorded,
@@ -207,12 +220,32 @@ to resume. Only the owner can press. Rolls go to the channel. If delivery fails,
    a faction rolled on a different origin's chart. Agree when to draw an optional talent
    with the GM (core p. 74). Check **Review** and later **Details** for decisions to
    record in Notes and unresolved results to enter in **Talents**.
-5. **Continue to editor** locks the guided steps and credits their total once. Leave the
-   draft at review to keep revising. Until Continue, play, ordinary edits and XP awards
-   are blocked. Starting kit rows have zero weight and no combat statistics. Enter weights
-   and replace weapons and armour with catalogue rows where needed (core p. 81). Complete the remaining details
-   in the ordinary editor and use **Finish**. Agree any experienced start with the GM
-   (core p. 90). Include only additional XP in a manual award.
+5. Check **Equipment** (core pp. 81, 119, 132–133). New grants use catalogue
+   statistics for linked items. On sheets handed over earlier, replace placeholder
+   weapons and armour from the catalogue and set weights by hand. A selection buys one item at its displayed price from your starting
+   money. **Redo** returns all purchases together. Do this before replacing your
+   faction. Check manual items, loose loads, fitting, weights and disputed prices
+   with the GM. Update Gear after handoff.
+6. Roll or type personal details. Each roll replaces the field except connections,
+   which accumulate. Agree ties with the other players, who may object. Check goals
+   with the GM. The free text questions are optional (core pp. 81–88, Guide pp. 60–61).
+7. Check derived values, choose a hand and agree with the GM whether to roll once,
+   choose or skip Divination (core pp. 88–89). Accept the step.
+8. **Price advance** or **Price talent** shows one purchase (core pp. 90–92, 102).
+   **Edit again** revises it. **Cancel** discards the proposal. **Save** checks the
+   terms again and pays. Saved proposals survive restart. The first payment credits
+   the rolled award. **Redo** here reverses every payment and that credit in the log.
+   Do this before changing grants. Ask the GM about waivers and unusual prices.
+   If a rolled effect needs a manual correction (Guide p. 66, core pp. 222–223),
+   advances and direct Finish pause. Return any paid advances with Creation XP
+   **Redo**, reselect wanted talents and continue to the editor before spending.
+   Removing a talent after handoff leaves its XP spent. Agree corrections with the GM.
+9. Use **XP ready** and **Review**. Open a step to fix it and return. **Finish** hands
+   the sheet to play. After the role, **Continue to editor** locks the guided steps
+   for manual completion instead. Save or cancel any preview first. Either handoff
+   credits the award if still due. Until then, play, ordinary edits and XP awards
+   are blocked. Read saved answers in **Details** and use Notes for later amendments.
+   Agree any experienced start with the GM (core p. 90). Award only additional XP.
 
 ## Experience at the table
 

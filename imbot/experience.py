@@ -76,7 +76,7 @@ def _quote(call, move, check="", options=""):
     return Outcome("needs", need=Need(("xp",), text, shown))
 
 
-def _training(call, parent, name, subject, adjustment, source):
+def _training(call, parent, name, subject, adjustment, source, quote):
     data = content()
     skill = data.skills[parent]
     check = skill["requirement"]
@@ -110,7 +110,7 @@ def _training(call, parent, name, subject, adjustment, source):
     if choices:
         lines = [render("xp_option", source=escape_markdown(k), change=abs(v-base), cost=v)
                  for k, v in choices.items()]
-        options = "\n" + render("xp_options", choices=" · ".join(lines))
+        options = "\n" + render("xp_options" if quote is _quote else "build_options", choices=" · ".join(lines))
     if adjustment is not None or source:
         selected = find_name(choices, source)
         if not selected or adjustment != abs(choices[selected]-base):
@@ -118,7 +118,7 @@ def _training(call, parent, name, subject, adjustment, source):
         price = choices[selected]
         note = render("xp_boon" if price < base else "xp_extra", boon=selected, discount=adjustment, base=base)
         options = "\n" + render("xp_agree")
-    return _quote(call, Move(key, label, -price, old, (old or 0)+1, note, row=row), check, options)
+    return quote(call, Move(key, label, -price, old, (old or 0)+1, note, row=row), check, options)
 
 
 def dependency(call, skill, name=""):
@@ -135,7 +135,7 @@ def dependency(call, skill, name=""):
             return Msg("xp_dependency", training=escape_markdown(label), required=escape_markdown(needed))
 
 
-def spend(call, fields):
+def spend(call, fields, *, quote=_quote):
     """One typed purchase. Invoked for both the question and its locked recheck."""
     values = {}
     for edit in fields:
@@ -153,7 +153,7 @@ def spend(call, fields):
     parent = find_name(data.skills, typed)
     try:
         if parent:
-            return _training(call, parent, name, subject, discount, boon)
+            return _training(call, parent, name, subject, discount, boon, quote)
         short = next((k for k, v in data.characteristics.items()
                       if typed.casefold() in (k.casefold(), v.casefold())), None)
         if not short or name:
@@ -164,7 +164,7 @@ def spend(call, fields):
                               (call.character, short)).fetchone()
         old = row[0] if row else None
         price = rules.characteristic_price(data, old)
-        return _quote(call, Move("stat:"+short, data.characteristics[short], -price, old, old+1))
+        return quote(call, Move("stat:"+short, data.characteristics[short], -price, old, old+1))
     except rules.Limit as error:
         return _refuse(str(error), limit=rules.HUMAN_MAX)
 
@@ -174,10 +174,14 @@ def refund(call, entry):
     return move if isinstance(move, Outcome) else _quote(call, move)
 
 
-def _refund_move(call, entry):
+def _refund_move(call, entry, *, whole_step=False):
     """Only the latest live purchase of this target. A later advance depends on its price band or ordinal."""
     if type(entry) is not int or not 0 < entry < 2**63:
         return _refuse("xp_unavailable")
+    paid = call.tx.execute("SELECT -amount FROM im_xp_active WHERE character_id=? AND entry=? AND target LIKE 'talent:%'",
+                           (call.character, entry)).fetchone()
+    if paid:
+        return _refuse("build_debit", amount=paid[0])
     found = call.tx.execute("""
         SELECT p.target,p.label,p.amount,p.previous,p.current,p.note,p.event_id,e.character_id
         FROM im_xp_active p JOIN events e USING(event_id)
@@ -204,7 +208,7 @@ def _refund_move(call, entry):
         result = sql and call.tx.execute(sql, (call.character, key)).fetchone()
         if not result or result[0] != after:
             return _refuse("xp_unavailable")
-    if not before and target.startswith(("steps:", "spec:")):
+    if not whole_step and not before and target.startswith(("steps:", "spec:")):
         if reason := dependency(call, *target.split(":")[1:3]):
             return Outcome("refused", reason)
     # A copied purchase refers to its source for provenance only. Never reverse the source's own event.

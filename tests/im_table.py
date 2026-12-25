@@ -213,6 +213,31 @@ class Table(unittest.TestCase):
         assert act("role", "redo") == 43
         act("role", "choose", "rover")
         assert act("role", "apply") == 43
+        # Core pp. 81, 88, 90, 132. One limited purchase across sections. The kit is free.
+        assert one("SELECT loaded FROM im_weapons WHERE character_id=?") == 3
+        assert one("SELECT spares FROM im_weapons WHERE character_id=?") == 1
+        act("kit", "buy", "gear:kettle:9:Dear")
+        act("kit", "buy", "weapons:pinwheel:41:Dear", fail="build_limited")
+        for _ in range(2):
+            act("kit", "buy", "weapons:catapult:30:Plentiful")
+        act("kit", "buy", "weapons:catapult:30:Plentiful", fail="build_money")
+        assert one("SELECT solars FROM im_sheets WHERE character_id=?") == 24
+        act("faction", "redo", fail="build_spent")
+        act("kit", "redo")
+        assert one("SELECT solars FROM im_sheets WHERE character_id=?") == 93
+        assert one("SELECT count(*) FROM im_weapons WHERE character_id=?") == 1
+        for step in ("kit", "story", "answers"):
+            act(step, "done")
+        act("final", "hand", "left")
+        act("final", "done")
+        act("review", "finish", fail="build_input")
+        act("xp", "talent", talent="Deep Pockets", option="", subject="")
+        assert one("SELECT xp_spent FROM im_sheets WHERE character_id=?") == 0
+        act("xp", "save")
+        assert one("SELECT xp_spent FROM im_sheets WHERE character_id=?") == 43
+        assert one("SELECT count(*) FROM im_talents WHERE character_id=? AND source='xp'") == 1
+        act("xp", "redo")
+        assert one("SELECT count(*) FROM im_xp_active WHERE character_id=?") == 0
         assert act("faction", "redo") == 0
         assert not one("SELECT count(*) FROM im_talents WHERE character_id=?")
         assert act("faction", "choose", "pipers") == 0

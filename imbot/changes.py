@@ -71,6 +71,8 @@ def copy_sheet(call, source, target):
                           ("im_combatants", ",".join(combatants.FIELDS))):
         call.tx.execute(f"INSERT INTO {table}(character_id,{fields}) "
                         f"SELECT ?,{fields} FROM {table} WHERE character_id=?", (target, source))
+    call.tx.execute("UPDATE im_details SET value=? WHERE character_id=? AND section='story' AND field='name'",
+                    (name, target))
     if creation.draft_problem(call.tx, source):
         # A copy must not turn a stopped draft into a fresh, writable guided one.
         call.tx.execute("UPDATE im_creation SET guided_revision=-1 WHERE character_id=?", (target,))
@@ -302,6 +304,10 @@ def _experience(call, change):
         move = experience.spend(call, change.fields)
     if isinstance(move, Outcome):
         return move
+    return apply_move(call, move)
+
+
+def apply_move(call, move):
     if move.target in ("", "manual"):
         return experience.record(call, move)
 
@@ -327,7 +333,7 @@ def make_change(call, change):
     if not call.character:
         return Outcome("refused", "unavailable")
     if change.kind == "step":
-        return creation_changes.make(call, change)
+        return creation_changes.make(call, change, apply_move)
     if why := creation.busy(call.tx, call.character):
         return Outcome("refused", why)
     if (change.kind in ("xp_award", "xp_manual", "refund") and not change.fields
@@ -427,6 +433,13 @@ def tell(tx, result, viewer, place):
         return (result.why,) if isinstance(result.why, Msg) else ()
     events = result.events if isinstance(result, Outcome) else result
     public = place == "channel"
+    if public and len(events) > 1:
+        # A guided purchase can journal XP, talent and load changes in the same action.
+        # Only its creation dice go to the channel, even on replay after handoff.
+        creation_events = [event for event in events if tx.execute(
+            "SELECT 1 FROM events WHERE event_id=? AND kind='creation' AND actor=?", (event, viewer.user)).fetchone()]
+        if creation_events:
+            events = creation_events
     output = []
     for event in events:
         row = tx.execute("SELECT character_id,kind,lines,pays FROM events WHERE event_id=? AND actor=?",

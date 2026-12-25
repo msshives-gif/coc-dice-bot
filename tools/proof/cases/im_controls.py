@@ -733,11 +733,55 @@ def guided_controls(add):
     caller = press_then(caller, "Talent · 1/1", value="deep_pockets")
     for i in (1, 2):
         caller = path(f"spec-{i}", caller, f"Spec · {i}/2", "Kiting:Tails")
-    review = press_then(press_then(role, "Choose", value="rover"), "Apply grants")
+    equipment = press_then(press_then(role, "Choose", value="rover"), "Apply grants")
+    review = press_then(equipment, "Review")
     for title in ("Characteristics", "Origin", "Faction or duty", "Role"):
         path("edit-"+title.lower().split()[0], review, "Edit "+title)
     path("continue", review, "Continue to editor")
     path("random", review, "Roll random talent", feed=(61,))
+    path("ideas", guided, "Suggest")
+    path("prelude", role, "No role · prelude")
+    more = path("more", equipment, "Next")
+    path("previous", more, "Previous")
+    bought = path("shop", equipment, "Buy equipment", "e:gear:kettle:9:Dear")
+    path("return", bought, "Redo")
+    funded = press_then(press_then(patron, "Patron’s choice", value="rover"), "Apply grants")
+    story = path("kit-ready", funded, "Equipment ready")
+    path("to-story", press_then(story, "Back"), "Next · Adding detail")
+    path("appearance-roll", story, "Roll a detail", "1")
+    answers = path("personal", story, "Accept step")
+    end = path("questions", answers, "Accept step")
+    path("omen", end, "Roll Divination")
+    path("choose-chart", end, "Pick a Divination", "e:1")
+    handed = path("hand", end, "Dominant hand", "right")
+    xp = path("touches", handed, "Accept step")
+    path("to-xp", press_then(xp, "Back"), "Next · Creation XP")
+
+    def submit(slug, reach, title, *values):
+        opened = path(slug, reach, title)
+        add("guided."+slug+"-form", form(reach, title, values))
+
+        async def submitted(g):
+            return await g.fill(await opened(g), *values)
+        return submitted
+
+    submit("identity", story, "Name, goals and connections", "Sky", "Trek", "Rise", "Band")
+    submit("look", story, "Appearance", "Budding", "Tall", "Bright", "Azure", "Short")
+    submit("mark", story, "Features", "Speckles")
+    submit("reply", answers, "Questions 1–5", "Chips", "Kites", "School", "", "")
+    submit("last", answers, "Questions 6–7", "Pies", "")
+    submit("choose-omen", end, "Choose Divination", "Park")
+    pending = submit("advance", xp, "Price advance", "Sp", "", "", "", "")
+    talent = submit("talent-price", xp, "Price talent", "Deep Pockets", "", "")
+    submit("change-talent", talent, "Edit again", "Deep Pockets", "", "")
+    submit("change", pending, "Edit again", "Ti", "", "", "", "")
+    path("cancel", pending, "Cancel")
+    saved = path("save", pending, "Save")
+    path("undo", saved, "Redo")
+    ready = path("ready", xp, "XP ready")
+    for i, title in enumerate(("Equipment", "Adding detail", "Questions", "Finishing touches", "Creation XP")):
+        path(f"fix-{i}", ready, "Edit "+title)
+    path("finish", ready, "Finish")
 
 
 def register(add):

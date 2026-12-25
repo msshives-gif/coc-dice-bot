@@ -108,6 +108,14 @@ def take(call, data):
     if _count(call, section) >= gs.ROW_LIMIT:
         return _refuse("gear_full", limit=gs.ROW_LIMIT)
     before = _maximum(call, section)
+    added = insert_item(call, section, entry)
+    if isinstance(added, Outcome):
+        return added
+    return _record(call, [added], added.row, before=before)
+
+
+def insert_item(call, section, entry):
+    """One catalogue row for ordinary entry or a guided grant. Caller records and settles the load."""
     armoury, tx, character = gs.armoury(), call.tx, call.character
     if section == "weapons" and entry in armoury["weapons"]:
         found = armoury["weapons"][entry]
@@ -152,7 +160,7 @@ def take(call, data):
         name = found["name"]
     else:
         return _refuse("gear_gone")
-    return _record(call, [Line("added", None, name, section, row)], row, before=before)
+    return Line("added", None, name, section, row)
 
 
 # --- buttons on a row ---------------------------------------------------------------------------------------------

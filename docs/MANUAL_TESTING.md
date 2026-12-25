@@ -25,6 +25,12 @@ Use the separate [IM test application](im-setup.md) on two phones.
    for a roll. Look for a private direction to the stored result and no duplicate post.
    Restore posting. Press **Continue to editor** twice and check one XP credit.
    Read **Details**, edit a kit weight without changing its description and **Finish**.
+5. On B, buy equipment. Check the limit and balance refusals. Return purchases and
+   check that kits stay. Roll appearance, type goals and answer a question. Choose
+   a hand, roll a Divination and price an advance. Restart before **Save**. Check that
+   the preview survived. Revise, save twice, buy a talent and try a blocked grant change.
+6. Redo XP and check the log after buying again. Fix one answer from **Review**,
+   **Finish**, then try the old panel. Test and attack with the finished sheet.
 
 ## Imperium Maledictum experience
 

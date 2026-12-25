@@ -24,7 +24,7 @@ ENGLISH = {
         "Record your GM’s award with /xp award. Suggested XP • {rewards}.\n"
         "Use /xp spend for one characteristic or skill. For a specialisation, enter its skill first. "
         "Check the price, any agreed adjustment and the balance before confirming. "
-        "The bot cannot buy talents or powers yet. Use /xp manual for their cost or a price the GM settles. "
+        "Outside guided creation you cannot buy talents here. Handle powers by hand. Use /xp manual for their cost or a price the GM settles. "
         "It changes only XP. Add the details yourself. The GM decides transfers and combined discounts. "
         + COMBINED_PRICE + " "
         "In XP log, select an entry and press Take back. Undo the newest award or newest advance on that value first."
@@ -77,7 +77,7 @@ ENGLISH = {
     "xp_owner": "Only the player who owns a character sheet can record or spend its XP. Choose your own sheet.",
     "xp_card": "Combatant cards have no XP. Choose one of your character sheets.",
     "xp_amount": "Use a positive whole XP amount and a single line of up to 100 characters. Manual spending needs a reason.",
-    "xp_input": "Enter a characteristic or skill. Only a skill can have a specialisation. The bot cannot buy talents or powers yet. Record their cost with /xp manual.",
+    "xp_input": "Enter a characteristic or skill. Only a skill can have a specialisation. Outside guided creation you cannot buy talents here. Handle powers by hand. Record their cost with /xp manual.",
     "xp_short": "That costs {price} XP. You have {left} XP available.{options}",
     "xp_blank": "Enter the starting characteristic on your sheet before buying an advance.",
     "xp_unpriced": "The table gives no price for that score. Ask the GM, then use /xp manual and edit the score by hand.",

@@ -28,6 +28,7 @@ class Inventory(inventory.Inventory):
         # a sheet's own rows: the fixed table lists of copy_sheet and the score and advance edits; and a gear row's
         # update and insertion in its section's table (imbot/gear_sheet.py::TABLES); none of them names a kind
         return (path == "imbot/changes.py" and sql.startswith(("INSERT INTO {}(character_id,", "INSERT INTO {} VALUES"))
+                or path == "imbot/outfitting.py" and sql.startswith(("UPDATE {} SET note=", "UPDATE {} SET qualities="))
                 or path == "imbot/gear_changes.py"
                 and sql.startswith(("UPDATE {} SET ", "INSERT INTO {}(character_id,")))
 

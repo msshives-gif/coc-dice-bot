@@ -5,7 +5,7 @@ from engine.table.journal import Line
 from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from imbot import combatants, gear_changes, payments, talents
+from imbot import combatants, gear_changes, payments, talents, xp_sheet
 from imbot.content import content
 from imbot.sheet import balance
 
@@ -224,7 +224,10 @@ def make(call, change):
     removed = [r for r in held if r == row or r["parent_id"] == number]
     if not call.confirmed:
         names = ", ".join(escape_markdown(talents.label(r)) for r in removed)
-        return Outcome("needs", need=Need(("remove",), render("talent_remove", choices=names), {"row": number}))
+        prompt = render("talent_remove", choices=names)
+        if warning := xp_sheet.paid_talent(call.tx, call.character, row):
+            prompt += " "+warning
+        return Outcome("needs", need=Need(("remove",), prompt, {"row": number}))
     call.tx.execute("DELETE FROM im_talents WHERE talent_id=? AND character_id=?", (number, call.character))
     lines = [Line("talent_drop", talents.label(r), None, row=r["talent_id"]) for r in removed]
     _changed(call, held, talents.rows(call.tx, call.character), lines)
