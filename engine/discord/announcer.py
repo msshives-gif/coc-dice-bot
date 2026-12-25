@@ -1,6 +1,7 @@
 """Delivery belongs to the interaction that wrote the sheet, including a resumed answer."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 from contextvars import ContextVar
 import inspect
 import logging
@@ -14,6 +15,7 @@ from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
 from engine.game import resolve
 from engine.discord.response_watch import watch_response
+from engine.storage import builds
 from engine.storage.channel_links import current_channel, in_thread, linked_channel
 from engine.storage.connection import get_conn
 from engine.storage.requests import current, prune, request
@@ -413,7 +415,9 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
     scope = await channel_scope(it)
     if scope is None:
         return await replies.private(it, render("channel_unresolved", replies.language(path, it)))
-    with scope, request(it.user.id, here, getattr(it, "locale", None), getattr(it, "id", None), path) as req:
+    ending = builds.collecting() if GAME.commands.open_draft else nullcontext([])
+    with scope, request(it.user.id, here, getattr(it, "locale", None), getattr(it, "id", None), path) as req, \
+            ending as ended:
         # Inheriting a link must never make a thread's controls portable to its parent
         # or siblings. Leave ordinary channels' own retry and refusal paths intact.
         if isinstance(source_view, View) and (source_view.post_in_thread or in_thread()):
@@ -440,6 +444,11 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
             # A locked thread can refuse a public response but still accept a private one.
             await replies.reply_error(it, exc, req.path)
         finally:
+            try:
+                if ended:
+                    await open_build.ended(it, ended)
+            except Exception:
+                log.exception("Could not end the shared card after interaction %s", getattr(it, "id", None))
             outbox = not req.private_only and bool(req.path and announce and GAME.facilities.outbox)
             try:
                 if outbox and req.targets is not None:

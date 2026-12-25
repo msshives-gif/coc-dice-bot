@@ -2613,3 +2613,6 @@ Other limits:
   Battered result. An insanity set by a loss kept private can be named with a talent roll its post never offered. A mark is paired with the one the hero carries now by its kind, so after a detour through
   another campaign a lookalike set there counts as the same mark; a treatment ruling asked again posts the same lines
   in two messages where the original made one.
+- an open build's card that Archive or Finish away from the card has edited keeps that text: after a later Delete it
+  still names `/character restore`, since the sharing and its card's address ended at Archive. A card the bot could not
+  edit at that moment keeps its live look; its controls no longer work. Neither is edited again.

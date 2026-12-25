@@ -134,6 +134,22 @@ async def retire(it, old, text):
         return False
 
 
+async def ended(it, pending):
+    """A write outside the card ended its sharing: edit that card once, after the commit, and send
+    nothing else. A failed edit stays failed, as for the private Stop."""
+    for end in pending:
+        try:
+            with get_conn(it.client.db_path) as tx:
+                if not builds.gone(tx, end):
+                    continue  # rolled back
+                lang = replies.language(tx, it)
+                banner = words("build_ended", lang if lang != "both" else "en", actor=end.presser)
+                text = banner + "\n" + words("build_stopped", lang, tx=tx, build=end.build, id=end.build.character)
+        except sqlite3.OperationalError:
+            continue
+        await retire(it, end.build, text)
+
+
 async def resume(it, character, draw, *, path=None, validate=None):
     """Resolve the owner's draft first. Construct a waiting question only after reserving this run."""
     if not GAME.commands.open_draft or builds.current.get():

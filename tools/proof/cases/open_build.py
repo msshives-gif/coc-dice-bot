@@ -253,6 +253,49 @@ async def earlier_private(g):
             refused(g)
 
 
+async def elsewhere(g, route, fail=False):
+    """The owner ends sharing away from the card: that card is edited once and nothing new is posted."""
+    r = g.r
+    g.ch = r.rs.LOUNGE
+    page = await r.numbers(g, await g.submit(await r.new_sheet(g, "free"), **r.BIO), "manual")
+    g.ch = r.rs.TABLE
+    card = (await g.press(await g.press(await g.edit(r.HERO), "build_open_button"), 0)).get("bio_button")[1]
+    g.ch = r.rs.LOUNGE
+    if route == "command":
+        await g.cmd("character archive", r.HERO)
+    else:
+        if route == "list":
+            group = await g.option(await g.cmd("character list", True), 1, 1)
+            names = [o.label for o in group.get(0)[2].options]
+            page = await g.option(group, 0, next(i for i, n in enumerate(names) if r.HERO in n))
+        confirm = await g.press(page, 4 if route == "list" else route + "_button")
+        await g.click(confirm.get(0), 0, "hero", fail_edit=fail)
+    posts = [m for m in g.line["messages"] if m.get("to") == "everyone" and m["kind"] != "defer"]
+    answer = " ".join(m.get("content") or "" for m in g.line["messages"] if m["private"])
+    assert not g.db.execute("SELECT 1 FROM open_builds").fetchone()
+    status = g.db.execute("SELECT status FROM investigators WHERE name=?", (r.HERO,)).fetchone()[0]
+    assert status == ("ready" if route == "finish" else "archived") and answer, answer
+    if fail:
+        assert not posts and "Anyone here can press" in card.content and card.view is not None
+        assert "no longer work" not in answer
+        return
+    assert len(posts) == 1 and posts[0]["kind"] == "edit" and posts[0]["post"] == card.handle, "missing card edit"
+    assert card.view is None and not card.embeds, "live controls"
+    head, *lines = card.content.split("\n")
+    assert head == f"Sharing ended · Last press by <@{g.uid('hero')}>", card.content
+    number = g.db.execute("SELECT investigator_id FROM investigators WHERE name=?", (r.HERO,)).fetchone()[0]
+    if route == "finish":
+        assert lines == [f"This investigator is finished. The owner can use `/character edit investigator:{number}` "
+                         "privately and /campaign join to join a campaign."], lines
+    else:
+        assert lines ==[f"🗄️ **{r.HERO}** archived.", f"Restore with `/character restore investigator:{number}`."], lines
+    if route == "list":
+        shown = card.content
+        await g.press(await g.cmd("character delete", r.HERO), 0)
+        assert not [m for m in g.line["messages"] if m.get("to") == "everyone" and m["kind"] != "defer"]
+        assert card.content == shown and not g.db.execute("SELECT 1 FROM investigators WHERE name=?", (r.HERO,)).fetchone()
+
+
 async def workshop(g):
     r = g.r
     page = await start(g)
@@ -419,6 +462,9 @@ def register(add):
     add("open_pools", pools)
     add("open_methods", methods, std=True)
     add("open_earlier_private", earlier_private, std=True)
+    for route in ("command", "list", "archive", "finish"):
+        add("open_ended_" + route, elsewhere, route, std=True)
+    add("open_ended_failed", elsewhere, "list", True, std=True)
     add("open_standard", standard, std=True)
     add("open_pulp", pulp)
     add("open_boundaries", boundaries, std=True)

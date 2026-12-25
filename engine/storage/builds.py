@@ -1,4 +1,4 @@
-"""A shared draft's live address and the identity behind one press."""
+"""A shared draft's live address, the identity behind one press, and sharings ended elsewhere."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -92,6 +92,40 @@ class Press:
 
 
 current: ContextVar[Press | None] = ContextVar("build_press", default=None)
+_ending: ContextVar[list | None] = ContextVar("build_ending", default=None)
+
+
+@dataclass(frozen=True)
+class Ended:
+    build: Build
+    presser: str
+
+
+def ending(tx, character):
+    """Inside the write that ends a sharing from elsewhere, keep its card's address for one edit
+    after the commit. A press on the card itself redraws its own card."""
+    pending = _ending.get()
+    press = current.get()
+    if pending is None or not (build := read(tx, character)) or press and press.build.run == build.run:
+        return
+    row = tx.execute("SELECT presser FROM open_builds WHERE run=?", (build.run,)).fetchone()
+    pending.append(Ended(build, row[0]))
+
+
+@contextmanager
+def collecting():
+    """Gather the sharings one interaction ends. Only those whose run is gone were committed."""
+    pending = []
+    token = _ending.set(pending)
+    try:
+        yield pending
+    finally:
+        _ending.reset(token)
+
+
+def gone(tx, ended):
+    build = read(tx, ended.build.character)
+    return not build or build.run != ended.build.run
 
 
 @contextmanager

@@ -34,14 +34,19 @@ def campaign_control_shown(conn, inv, user_id, guild_id):
 
 
 def build_text(key, lang, *, tx=None, build=None, **values):
-    """Only the game knows the commands available for an archived or completed sheet."""
+    """Only the game knows the commands available for an archived or completed sheet. With a sheet,
+    ``build_stopped`` asks what became of a draft whose sharing ended away from its card."""
     if tx is not None and build is not None:
+        elsewhere = key == "build_stopped"
         try:
             inv = InvestigatorService(tx).get(build.owner, build.character)
         except CharacterError:
-            return render("build_expired", lang)
+            return render("delete_done" if elsewhere else "build_expired", lang)
         if inv.is_archived:
-            return render("screen_restore", lang, id=inv.id)
+            restore = render("screen_restore", lang, id=inv.id)
+            if elsewhere:
+                return render("editor_archived", lang, name=escape_markdown(inv.name)) + "\n" + restore
+            return restore
         if inv.status != STATUS_DRAFT:
             return render("build_closed", lang, id=inv.id)
         if key == "build_changed":

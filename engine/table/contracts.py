@@ -8,6 +8,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from engine.launch import current
+from engine.storage import builds
 from engine.storage.one_tx import Shared
 from engine.table import audience
 from engine.table.editor import Editor, EditorButton, Form, FormField
@@ -493,6 +494,7 @@ def forget_sheet(call: Call | SheetWrite) -> Outcome:
     """Run game cleanup first and remove just the character on success."""
     result = _function("forget_sheet")(call, call.character)
     if result.status == "done":
+        builds.ending(call.tx, call.character)
         call.tx.execute("DELETE FROM characters WHERE character_id=?", (call.character,))
     return result
 

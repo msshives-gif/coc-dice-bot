@@ -8,6 +8,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
+from engine.storage import builds
 from engine.storage.one_tx import one_tx
 from engine.storage.requests import copying
 from engine.table import contracts
@@ -269,6 +270,8 @@ def _update_sheet(conn, iid, values):
             notes = approval.retained(row[0], values)
             if notes != row[0]:
                 values = dict(values, creation_notes=notes)
+    if values.get("status", "draft") != "draft":
+        builds.ending(conn, iid)  # data/sql/107_draft_builds.sql ends the sharing in this update
     assignments = [*(f"{c}=?" for c in values), f"updated_at={NOW}"]
     conn.execute(f"UPDATE coc_sheets SET {', '.join(assignments)} WHERE investigator_id=?",
                  (*values.values(), iid))

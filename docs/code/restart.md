@@ -333,6 +333,11 @@ supply the number because a bare Edit can select the character in play.
 If the bot cannot post, or the original channel is unavailable, the owner can use
 `/character edit` with that number in another channel and press the private Stop sharing button. It only cancels
 that run. A second Edit opens the private sheet. This works without visiting the old channel.
+When a write away from the card ends the sharing (Archive or Finish from a private screen, the
+sheet list or a command), `engine/storage/builds.py::ending` reads the card's address inside that
+write, and `engine/discord/announcer.py::run` has `engine/discord/open_build.py::ended` edit the card
+once after the commit: controls removed, the ended banner and what became of the investigator. A
+card that cannot be edited keeps its old look, with no new post and no retry; its controls no longer work.
 
 `engine/discord/screen_tags.py::tag` puts a `screen:` prefix on the plain controls of a screen, and
 `engine/discord/screen_tags.py::tag_form` on its forms. The id carries navigation only: the screen, the
