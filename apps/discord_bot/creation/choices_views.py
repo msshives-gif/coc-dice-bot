@@ -5,7 +5,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-from engine.discord import replies, tick_menu
+from engine.discord import replies, step_preview, tick_menu
+from engine.table import steps
+from apps.discord_bot.creation.places import tag_step
 from apps.discord_bot.creation import creation_display
 from apps.discord_bot.creation.creation_views import Pending, StepContext, base_embed, creation
 from apps.discord_bot.creation.skill_picker_views import PickerStep, add_picker, picker_status
@@ -16,6 +18,7 @@ from engine.errors import CharacterError, InvalidState
 from engine.table import ticks
 from engine.text.i18n import Msg, label
 from cocbot.db.repo_skill_defs import skill_names
+from cocbot.occupations import creation_steps
 from cocbot.occupations.rules import choice_count, named_slot, pick_positions, slot_picks, weapon_families
 from cocbot.occupations import choices as occupation_choices
 from cocbot.occupations.choices import ChoicesChanged, load_picks
@@ -29,13 +32,13 @@ from cocbot.ui.skill_picker import PickerPage, build_search_index, picker_page
 # player ticks skills in a multi-select — across categories, search results and pages.
 # Ticks that fill the group are saved at once unless saving would return occupation points;
 # a partly filled group, or a change that returns points (shown first), waits for
-# **Save choices**. Switching group discards unsaved ticks.
+# **Save choices**. Ask before leaving a changed group.
 
 def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[Sequence[str]] = None,
                   category: Optional[str] = None, query: str = "", page: int = 0,
                   pos: Optional[int] = None, naming: Optional[str] = None, named_specs: Pending = (),
                   queue: Sequence[str] = (), before: Optional[Sequence[str]] = None, follow: Sequence = (),
-                  before_specs: Pending = ()
+                  before_specs: Pending = (), queued: bool = False
                   ) -> Tuple[discord.Embed, discord.ui.View]:
     """``named_specs``: specializations named for the draft and not saved yet; ``queue``: family skills ticked
     together with ``naming``, named next, in order (docs/PULP.md "Specializations"); ``before``: the draft as it
@@ -97,15 +100,22 @@ def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[S
     if naming:                                       # the naming screen (docs/PULP.md "Specializations")
         lines += ["", *spec_lines(r, naming, "spec_intro_choice")]
         e.description = "\n".join(x for x in lines if x is not None)[:4096]
-        return e, ChoiceSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), slots, group, draft, saved,
-                                 count, back=not named_slot(slot), named_specs=named_specs, queue=queue, refunds=refunds,
-                                 before=before, before_specs=before_specs, follow=follow)
+        view = ChoiceSpecView(r.ctx, r.inv.id, naming, spec_options(r, naming), slots, group, draft, saved,
+                              count, back=not named_slot(slot), named_specs=named_specs, queue=queue, refunds=refunds,
+                              before=before, before_specs=before_specs, follow=follow)
+        view.group_card = e
+        # The last form of a multi-name tick has no further families in queue.
+        view.defer_name = queued or bool(queue)
+        if view.save_button.disabled:
+            view.save_reason = r.t("survival_slot" if naming == "survival" else "cf_needs_naming", skill=naming)
+        return e, view
     status = picker_status(r, pp)
     if status:
         lines += ["", status]
     e.description = "\n".join(x for x in lines if x is not None)[:4096]
     view = ChoicesStepView(r.ctx, r.inv.id, slots, group, pp, draft, saved, r.names,
                            bases, count, named_specs=named_specs, refunds=refunds, follow=follow)
+    view.group_card = e
     if options:
         # Search is restricted to this slot. Offer a name in it, in just one language.
         view.search_example = r.nbl.get("zh" if r.lang == "zh" else "en", {}).get(options[0], options[0])[:40]
@@ -114,7 +124,66 @@ def choices_panel(r: StepContext, group: Optional[int] = None, draft: Optional[S
     return e, view
 
 
-class ChoicesStepView(PickerStep):
+class ChoiceExits:
+    """Only links out of a changed group or form ask. Save and Discard share the requested exit."""
+
+    save_reason = ""
+    suggestion_page = 0
+
+    def _leave(self, destination, caption):
+        async def ask(it):
+            if not self._pending():
+                return await destination(it)
+
+            async def save(it):
+                await self._save_then(it, destination)
+
+            # A separate edition keeps late presses and old forms off the question.
+            view = PickerStep(self.ctx, self.investigator_id, "choices")
+            view.rev, view.drawn = self.rev, self.drawn
+            preview = steps.Preview(steps.Control("save", Msg("btn_save_group")),
+                                    pending=steps.Pending(self.rev, self.group_card.description),
+                                    dirty=True, reason=self.save_reason, discard="creation_discard_values")
+            lines = step_preview.strip(view, preview, self.ctx.lang, save=save, discard=destination,
+                                       turn=self._keep, leaving=True, embedded=True)
+            if getattr(self, "build_card", None):
+                lines.insert(0, f"→ **{caption}**")
+            tag_step(view, self.investigator_id, *self.drawn)
+            await replies.edit_private(it, "\n".join(filter(None, lines)), view, embed=self.group_card, fallback=True)
+        return ask
+
+    async def _keep(self, it, *, leaving):
+        await self.show(it, "choices", **self.drawn[1], suggestion_page=self.suggestion_page, rev=self.rev)
+
+    def _goto(self, step, caption=None):
+        async def move(it, *, content=None):
+            await self.show(it, step, content=content)
+        code = "ag_nav_other" if step == "age" else creation_steps.TITLES[step]
+        return self._leave(move, caption or self.t(code))
+
+    async def _to_sheet(self, interaction, *, content=None):
+        sheet = super()._to_sheet
+
+        async def move(it, *, content=content):
+            await sheet(it, content=content)
+        await self._leave(move, self.t("nav_sheet"))(interaction)
+
+
+class GroupExits(ChoiceExits):
+    def _pending(self):
+        # Naming an existing pick again can leave a definition but no change to write.
+        return self.draft != self.saved or self.follow
+
+    async def _save_then(self, it, destination):
+        await self.save_group(it, self.draft, self.refunds, then=destination)
+
+    def _goto_group(self, target):
+        async def move(it, *, content=None):
+            await self.show(it, "choices", group=target, content=content)
+        return self._leave(move, self.t("btn_prev_group" if target < self.group else "btn_next_group"))
+
+
+class ChoicesStepView(GroupExits, PickerStep):
     def __init__(self, ctx: Ctx, investigator_id: int, slots: List[int], group: int, pp: Optional[PickerPage],
                  draft: Sequence[str], saved: Sequence[str], names: Dict[str, str],
                  bases: Dict[str, Optional[int]], count: Optional[int], named_specs: Pending = (),
@@ -146,7 +215,7 @@ class ChoicesStepView(PickerStep):
             self.add_item(self.clear_button)
             self.all_button = discord.ui.Button(label=label("cf_btn_all", lang, 80), row=3,
                                                 style=discord.ButtonStyle.secondary)
-            self.all_button.callback = self._goto_all  # type: ignore[assignment]
+            self.all_button.callback = self._goto("choices", self.all_button.label)  # type: ignore[assignment]
             self.add_item(self.all_button)
 
     def matches(self, view):
@@ -155,9 +224,6 @@ class ChoicesStepView(PickerStep):
                 and self.picker == view.picker and self._state() == view._state()
                 and self.saved == view.saved and self.refunds == view.refunds and self.count == view.count)
 
-    async def _goto_all(self, interaction: discord.Interaction) -> None:
-        await self.show(interaction, "choices")
-
     def _state(self, **kw):
         pp = getattr(self, "picker", None)
         state = {"group": self.group, "draft": self.draft, "category": pp.category if pp else None,
@@ -165,11 +231,6 @@ class ChoicesStepView(PickerStep):
                  "follow": self.follow}
         state.update(kw)
         return state
-
-    def _goto_group(self, target: int):
-        async def cb(interaction: discord.Interaction) -> None:
-            await self.show(interaction, "choices", group=target)
-        return cb
 
     async def picker_navigate(self, interaction: discord.Interaction, category: Optional[str], query: str,
                               page: int) -> None:
@@ -221,7 +282,8 @@ class ChoicesStepView(PickerStep):
 
     async def save_group(self, interaction: discord.Interaction, keys: Sequence[str],
                          shown_refunds: Optional[Sequence[Tuple[str, int]]] = None,
-                         named_specs: Optional[Sequence[Tuple[str, str, str]]] = None, settle: bool = False) -> None:
+                         named_specs: Optional[Sequence[Tuple[str, str, str]]] = None, settle: bool = False,
+                         *, then=None) -> None:
         """Save the group. ``shown_refunds``: the refund the player saw (or [] for a save made without
         showing one); the service saves only when the saved state still gives exactly that. ``settle``: a
         family was named with the pick already saved; that settles the group, so the queue moves on."""
@@ -236,7 +298,7 @@ class ChoicesStepView(PickerStep):
                 picks = load_picks(svc.conn, self.investigator_id)
                 names = skill_names(svc.conn, self.ctx.lang)
             await self._after_save(interaction, self.t("fx2_group_kept", skills=", ".join(names.get(k, k) for k in keys)
-                                                       or "—"), follow, occ, picks)
+                                                       or "—"), follow, occ, picks, then, names)
             return
         slot_i = self.slots[self.group]
         named_specs = merge_pending(self.named_specs if named_specs is None else named_specs, (), keys)
@@ -258,16 +320,21 @@ class ChoicesStepView(PickerStep):
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         saved = self.t("group_saved_msg", skills=", ".join(names.get(k, k) for k in keys) or "—")
-        await self._after_save(interaction, saved, follow, occ, picks)
+        await self._after_save(interaction, saved, follow, occ, picks, then, names)
 
-    async def _after_save(self, interaction: discord.Interaction, saved: str, follow: Sequence, occ, picks) -> None:
+    async def _after_save(self, interaction, saved: str, follow: Sequence, occ, picks, then, names) -> None:
         if follow:                                   # another group of the same form send has a family to name
             group, kept, families = follow[0]
             slot_n = self.slots[group]
             before = slot_picks(picks, slot_n)
+            if then:
+                saved += "\n" + self.t("survival_select" if families[0] == "survival" else "cf_needs_naming",
+                                        skill=names.get(families[0], families[0]))
             await self.show(interaction, "choices", content=saved, rev=None, saved=True, group=group, draft=tuple(kept),
                             naming=families[0], queue=tuple(families[1:]), before=before, follow=follow[1:])
             return
+        if then:
+            return await then(interaction, content=saved)
         open_groups = [g for g, i in enumerate(self.slots)
                        if any((i, p) not in picks for p in range(choice_count(occ.slots[i])))]
         if not open_groups:
@@ -286,7 +353,7 @@ class ChoicesStepView(PickerStep):
         await self.save_group(interaction, keys)
 
 
-class ChoiceSpecView(SpecNameView):
+class ChoiceSpecView(GroupExits, SpecNameView):
     """Choices step: the specialization named is this group's pick. It is saved at once unless saving
     would return occupation points (then **Save choices**), the rule of the other groups."""
 
@@ -296,6 +363,7 @@ class ChoiceSpecView(SpecNameView):
                  refunds: Sequence[Tuple[str, int]] = (), before: Optional[Sequence[str]] = None,
                  follow: Sequence = (), before_specs: Pending = ()):
         super().__init__(ctx, investigator_id, "choices", family, options)
+        self.suggestion_page = options[1]
         self.follow = tuple(follow)
         self.slots, self.group, self.draft, self.saved, self.count = slots, group, tuple(draft), tuple(saved), count
         self.named_specs, self.queue, self.refunds = tuple(named_specs), tuple(queue), tuple(refunds)
@@ -303,7 +371,7 @@ class ChoiceSpecView(SpecNameView):
         self.before_specs = tuple(tuple(spec) for spec in before_specs)
         lang = ctx.lang
         if back:                                  # opened by ticking the family in a group: back to its menu
-            self.add_back(self._back)
+            self.add_back(self._leave(self._back, self.t("btn_back")))
         if len(slots) > 1:
             for code, target in (("btn_prev_group", group - 1), ("btn_next_group", group + 1)):
                 b = discord.ui.Button(label=label(code, lang, 80), row=2, style=discord.ButtonStyle.secondary,
@@ -318,7 +386,7 @@ class ChoiceSpecView(SpecNameView):
         self.add_item(self.save_button)
         self.all_button = discord.ui.Button(label=label("cf_btn_all", lang, 80), row=3,
                                             style=discord.ButtonStyle.secondary)
-        self.all_button.callback = ChoicesStepView._goto_all.__get__(self)  # type: ignore[assignment]
+        self.all_button.callback = self._goto("choices", self.all_button.label)  # type: ignore[assignment]
         self.add_item(self.all_button)
 
     # the Choices step's own rules for saving a group (the view supplies slots, group, saved, _state)
@@ -332,7 +400,11 @@ class ChoiceSpecView(SpecNameView):
         state.update(kw)
         return state
 
-    _goto_group = ChoicesStepView._goto_group
+    def _pending(self):
+        # A single unanswered naming prompt alone has no pick yet. A tick can also
+        # have temporarily displaced a previously staged pick or definition.
+        return (super()._pending() or self.queue or self.defer_name or self.named_specs or self.before_specs
+                or self.before is not None and self.before != self.saved)
 
     return_group = None   # Live controls only. Never put these in the draft or an address.
 
@@ -370,7 +442,7 @@ class ChoiceSpecView(SpecNameView):
         content = self.t("spec_named_msg", skill={"en": name, "zh": name})
         if self.queue:               # more family skills were ticked with this one: name the next
             await self.show(interaction, "choices", content=content,
-                            **self._parent(draft=new, named_specs=named_specs, before=self.before,
+                            **self._parent(draft=new, named_specs=named_specs, before=self.before, queued=True,
                                            before_specs=self.before_specs, naming=self.queue[0], queue=self.queue[1:]))
             return
         if (self.count is None or len(new) == self.count) and new == self.saved:

@@ -81,6 +81,9 @@ class ChoicesFormTests(unittest.TestCase):
         _, _, kw = self.click(modal.on_submit)
         self.assertIn("**!!!** was not accepted", kw["content"])
         self.assertEqual(self.picks(inv_id)[(5, 0)], "charm")
+        question = self.click(kw["view"].panels_button.callback)[2]["view"]
+        self.assertTrue(question.save_button.disabled)
+        kw = self.click(question.keep_button.callback)[2]
         _, (modal,), _ = self.click(kw["view"].form_buttons[0].callback)
         crafts, name, people = modal.inputs
         self.assertEqual(([o.value for o in crafts.options if o.default], name.default,
@@ -101,7 +104,10 @@ class ChoicesFormTests(unittest.TestCase):
         family = next(o.value for o in modal.inputs[0].options if specs.is_family(o.value))
         self.fill(modal, family, "French", "persuade")
         _, _, kw = self.click(modal.on_submit)                  # returns Charm's points: asked first
-        _, _, kw = self.click(kw["view"]._confirm)
+        sheet = next(b for b in kw["view"].children if getattr(b, "label", "") == "Sheet")
+        question = self.click(sheet.callback)[2]["view"]
+        self.assertEqual(self.picks(inv_id)[(5, 0)], "charm")
+        _, _, kw = self.click(question.save_button.callback)
         self.assertEqual(self.picks(inv_id)[(5, 0)], "persuade")
         self.assertIn("needs naming", kw["content"])
         self.assertEqual(type(kw["view"]).__name__, "ChoiceSpecView")

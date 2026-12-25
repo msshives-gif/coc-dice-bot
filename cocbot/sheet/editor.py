@@ -72,7 +72,7 @@ def controls(tx, inv, viewer):
     result = dict(bio=True, chars1=True, chars2=True, skill=not (draft and inv.occupation_id),
                   resources=not playing, select=True, archive=not playing, story=True)
     if draft:
-        result.update(roll=True, creation=True, finish=bool(inv.is_complete), quick_fire=True)
+        result.update(roll=True, creation=inv.is_pulp or inv.is_complete, finish=bool(inv.is_complete), quick_fire=True)
         if arrangement.live_rolls(inv) is not None:
             result["arrange"] = True
         if campaign_control_shown(tx, inv, viewer.user, viewer.guild):

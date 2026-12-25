@@ -7,7 +7,7 @@ import discord
 
 from apps.discord_bot.creation.creation_views import Pending, StepContext, creation, pending_name
 from apps.discord_bot.creation.skill_picker_views import PickerStep, page_labels, position
-from engine.discord import announcer, picker, replies
+from engine.discord import announcer, delivery, picker, replies, sheet_fields
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from engine.discord.screen_tags import tag_form
 from cocbot import specializations as specs
@@ -74,6 +74,7 @@ class SpecNameView(PickerStep):
     """The naming menu and the **Type another…** button; subclasses say what choosing one does (``use``)."""
 
     two_fields = False             # the typed form also asks for interest points
+    defer_name = False             # acknowledge a naming queue before rebuilding its screen
 
     def __init__(self, ctx: Ctx, investigator_id: int, step: str, family: str, options: Suggestions):
         super().__init__(ctx, investigator_id, step)
@@ -132,8 +133,19 @@ class SpecNameView(PickerStep):
                             raise InvalidState(Msg("spec_base_needed", skill=self.family))
                         pend = ((key, self.family, label_text, int(row[0]) if row else specs.clean_base(given)),)
         except CharacterError as e:
-            await replies.reply_error(interaction, e, self.ctx.db_path)
-            return
+            if selected or not (text.strip() or points and points.strip()):
+                return await replies.reply_error(interaction, e, self.ctx.db_path)
+            lang = replies.presser_language(self.ctx.db_path, interaction)
+            reason = replies.error_text(e, lang, self.ctx.db_path)
+
+            def escaped(value):
+                return discord.utils.escape_mentions(discord.utils.escape_markdown(value, ignore_links=False))
+
+            typed = escaped(text)
+            if points and points.strip():
+                typed += f"\n{label('spec_modal_points', lang, 45)} · {escaped(points)}"
+            return await replies.private(interaction, f"{reason}\n{label('creation_unsaved_values', lang, 80)}\n{typed}",
+                                         allowed_mentions=discord.AllowedMentions.none())
         await self.use(interaction, key, points, pend)
 
     async def use(self, interaction: discord.Interaction, key: str, points: Optional[str],
@@ -151,6 +163,9 @@ class SpecNameModal(announcer.Modal):
         # Group search and naming share a restart destination. Only the latter gets the name hint.
         tag_form(self, parent, marker="f" if hasattr(parent, "group") else "")
         self.parent = parent
+        self.defer_update = parent.defer_name
+        if self.defer_update:
+            self.edition = parent.edition
         sug = specs.suggestions(parent.family)
         example = "spec_example_language" if parent.family == "language_foreign" else f"b2_example_{parent.family}"
         ph = sug[0] if sug else label(example, "en" if lang == "both" else lang, 100)
@@ -173,11 +188,33 @@ class SpecNameModal(announcer.Modal):
                 placeholder=label("field_ph_set" if set_mode else "field_ph_add", lang, 100),
             )
 
+    async def _scheduled_task(self, interaction, *args, **kwargs):
+        # Reserve the issuing list before announcer can wait for the modal acknowledgement.
+        # Shared forms already have the card's own dispatcher and overlap guard.
+        if not self.defer_update or getattr(self, "build_card", None):
+            return await super()._scheduled_task(interaction, *args, **kwargs)
+        if not self.edition.claim():
+            return await self.edition.old(interaction, self.parent.ctx.db_path)
+        try:
+            rec = delivery.record(interaction)
+            interaction.extras["picker_claim"] = self.edition
+            return await super()._scheduled_task(interaction, *args, **kwargs)
+        finally:
+            if not rec.replaced:
+                self.edition.claimed = False
+
+    async def interaction_check(self, interaction):
+        # A retry can refresh this modal's TextInputs while the first defer is in flight.
+        sheet_fields.capture(self, interaction)
+        return await super().interaction_check(interaction)
+
     async def on_submit(self, interaction: discord.Interaction) -> None:
         self.parent.compare_first()                       # out of date before what was typed is judged
-        await self.parent.named(interaction, self.name_input.value,
-                                None if self.points_input is None else (self.points_input.value or ""),
-                                None if self.base_input is None else (self.base_input.value or ""))
+
+        def value(field):
+            return None if field is None else sheet_fields.submitted(interaction, field) or ""
+
+        await self.parent.named(interaction, value(self.name_input), value(self.points_input), value(self.base_input))
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:  # type: ignore[override]
         await self.parent.on_error(interaction, error, None)

@@ -1,13 +1,14 @@
 """The investigator editor's pages and hand-offs to character creation and play."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import partial
 from typing import Optional, Tuple
 
 import discord
 
 from apps.discord_bot.campaigns.campaign_context import campaign_context_for
-from apps.discord_bot.creation.creation_views import render_step
+from apps.discord_bot.creation.creation_views import Fixing, render_step
 from apps.discord_bot.posts.panels import Ctx, OwnedModal, service
 from apps.discord_bot.sheet import weapon_list_views  # register the picker and the section hand-off
 from apps.discord_bot.sheet.editor_fields import fields
@@ -60,12 +61,22 @@ def selection_notice(svc, ctx, everywhere=False):
     return notice + " " + check_line(svc.conn, ctx, kept=True)
 
 
+@dataclass(frozen=True, kw_only=True)
+class _FixingViewer(C.Viewing):
+    """Carry the Fix through the editor to its own Review & finish link."""
+    fixing: Fixing
+
+
 def viewer(ctx, iid):
-    return C.Viewing(str(ctx.owner_id), iid, ctx.lang, ctx.channel_id, ctx.guild_id, audience.EDIT)
+    args = str(ctx.owner_id), iid, ctx.lang, ctx.channel_id, ctx.guild_id, audience.EDIT
+    return _FixingViewer(*args, fixing=ctx.fixing) if ctx.fixing is not None else C.Viewing(*args)
 
 
 def render_panel(ctx, investigator_id, *, back=None):
     """The editor's main page. ``back``: a way back carried through the editor's pages (sheet_editor.panel)."""
+    if ctx.fixing is not None and back is None:
+        from apps.discord_bot.creation.review_views import ReviewReturn
+        back = ReviewReturn(ctx, investigator_id, ctx.fixing.review())
     return sheet_editor.panel(ctx.db_path, viewer(ctx, investigator_id), back=back)
 
 
@@ -213,10 +224,12 @@ def page(tx, who, index):
         return C.Editor(shown, inv.rev, TOKEN, tuple(buttons))
 
     notice = localize(edit_notice(inv), lang)
+    enabled = editor.controls(tx, inv, who)
+    if enabled.get("creation") is False:
+        notice = render("enter_chars_first", lang)
     if not inv.is_archived and (reason := editor.unavailable(tx, inv)):
         notice = "\n".join(filter(None, (notice, localize(reason, lang))))
     shown = owner_sheet(tx, inv, who.guild, who.channel, lang, notice=notice)
-    enabled = editor.controls(tx, inv, who)
     here = campaign_context_for(svc, inv, who.channel) is not None
     review = bool(inv.occupation_id)
     for row, items in enumerate((
@@ -292,7 +305,8 @@ async def ask_before_roll(interaction, ctx, iid, rev, drawn):
 
 async def link(it, key, who, revision, *, path, edits=(), back=None):
     """Leave the editor for another family, retaining the opening revision for a write."""
-    ctx = Ctx(path, int(who.user), who.guild, who.lang, who.channel)
+    fixing = who.fixing if key == "finish" and isinstance(who, _FixingViewer) else None
+    ctx = Ctx(path, int(who.user), who.guild, who.lang, who.channel, fixing=fixing)
     iid = who.character
     if key == "build_open":
         return await sharing(it, ctx, iid, revision)
@@ -333,7 +347,7 @@ async def link(it, key, who, revision, *, path, edits=(), back=None):
         return await (show_ruleset if key == "rules" else show_options)(it, ctx, iid)
     from apps.discord_bot.creation.creation_views import open_creation
     if key == "creation":
-        return await open_creation(it, ctx, iid)
+        return await open_creation(it, ctx, iid, occupation_skills=True)
     return await open_creation(it, ctx, iid, "review" if key == "finish" else key)
 
 

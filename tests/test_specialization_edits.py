@@ -1,12 +1,13 @@
 """Specialization edits and confirmations on the creation screens.
 """
 import unittest
+from types import SimpleNamespace
 
 from tests import test_specializations as spec_tests
 from tests.test_specializations import ALICE, BOB, FULL, Base
 
 try:
-    from tests.fakes import HAVE_DISCORD, set_input
+    from tests.fakes import HAVE_DISCORD, fake_interaction, set_input, visible_reply
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False
 
@@ -185,6 +186,143 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
                 self.assertEqual(self.points(h)[1].get(key, 0), int(value))
                 self.assertEqual(self.defined(key), value != "0")
 
+    def test_group_exit_keeps_ticks_and_leaves_refund_for_save(self):
+        from cocbot.occupations.service import CreationService
+        a = self.hero(occupation="dilettante")
+        with self.conn() as conn:
+            svc = CreationService(conn)
+            svc.set_slot_picks(ALICE, a, 5, ["charm", "fast_talk", "survival"])
+            svc.allocate(ALICE, a, "fast_talk", occupation_points=7)
+        saved = self.picks(a)
+        _, view = self.step(a, "choices", group=4, query="charm")
+        menu = self.click(view.clear_button.callback)[2]["view"].skill_select
+        menu._values = ["charm"]
+        view = self.click(menu.callback)[2]["view"]
+        arrow = next(b for b in view.children if getattr(b, "label", "") == "◀ Group")
+        question = self.click(arrow.callback)[2]
+        self.assertIn("Save before leaving?", question["content"])
+        self.assertIn("returns 7", question["embed"].description)
+        kept = self.click(question["view"].keep_button.callback)[2]
+        self.assertEqual(kept["view"].draft, ("charm",))
+        self.assertIn("Not saved yet", kept["embed"].description)
+        self.assertEqual(self.picks(a), saved)
+        self.assertEqual(self.points(a)[0]["fast_talk"], (7, 0))
+        leave = self.click(kept["view"].all_button.callback)[2]["view"]
+        overview = self.click(leave.save_button.callback)[2]["view"]
+        self.assertTrue(overview.form_buttons)
+        self.assertEqual(list(self.picks(a).values()), ["charm"])
+        self.assertNotIn("fast_talk", self.points(a)[0])
+
+    def test_leave_save_draws_the_requested_screen_once(self):
+        from cocbot.characters.service import InvestigatorService
+        a = self.hero(occupation="students_interns")
+        for target, key in (("Group ▶", "charm"), ("Review", "persuade"), ("Sheet", "charm")):
+            with self.subTest(target=target):
+                _, group = self.step(a, "choices", group=1, query=key)
+                if group.draft:
+                    group = self.click(group.clear_button.callback)[2]["view"]
+                group.skill_select._values = [key]
+                changed = self.click(group.skill_select.callback)[2]["view"]
+                exit_button = next(b for b in changed.children if getattr(b, "label", "") == target)
+                question = self.click(exit_button.callback)[2]["view"]
+                it = fake_interaction(ALICE)
+                self.arun(question.save_button.callback(it))
+                self.assertEqual(len(it.edited), 1)
+                result = it.edited[0]
+                self.assertIn("Saved:", result["content"])
+                if target == "Sheet":
+                    self.assertTrue(result["view"].creation_button)
+                elif target == "Review":
+                    self.assertIn("Review", result["embed"].title)
+                else:
+                    self.assertIn("Group 3/", result["embed"].description)
+                with self.conn() as conn:
+                    rev = InvestigatorService(conn).get(ALICE, a).rev
+                self.assertEqual(rev, group.rev + 1)
+                self.assertEqual(self.picks(a)[group.slots[1], 0], key)
+                self.assertTrue(self.click(question.save_button.callback)[2]["ephemeral"])
+
+    def test_naming_the_saved_pick_again_leaves_without_a_question(self):
+        a = self.hero(occupation="dilettante")
+        _, group = self.step(a, "choices", group=4, query="art")
+        for repeat in (False, True):
+            if repeat:
+                group = self.click(group.clear_button.callback)[2]["view"]
+            group.skill_select._values = ["art_craft"]
+            art = self.click(group.skill_select.callback)[2]["view"]
+            box = self.click(art.type_button.callback)[1][0]
+            set_input(box.name_input, "Painting")
+            group = self.click(box.on_submit)[2]["view"]
+            if not repeat:
+                self.click(group.save_button.callback)
+                _, group = self.step(a, "choices", group=4, query="art")
+        self.assertTrue(group.save_button.disabled)
+        self.assertTrue(self.click(group.all_button.callback)[2]["view"].form_buttons)
+
+    def test_invalid_specialization_returns_the_escaped_name_and_interest_points(self):
+        a = self.hero(occupation="dilettante")
+        _, picker = self.step(a, "allocation", picking=True, query="language")
+        language = self.click(picker.picker_selected, "language_foreign")[2]["view"]
+        box = self.click(language.type_button.callback)[1][0]
+        set_input(box.name_input, "**@everyone**")
+        set_input(box.points_input, "017")
+        _, args, options = self.click(box.on_submit)
+        self.assertTrue(options["ephemeral"])
+        self.assertIn(r"\*\*", args[0])
+        self.assertNotIn("@everyone", args[0])
+        self.assertIn("everyone", args[0])
+        self.assertIn("Interest points", args[0])
+        self.assertIn("017", args[0])
+        self.assertFalse(self.points(a)[0])
+
+    def test_last_name_after_back_acknowledges_before_redraw_and_saves_once(self):
+        import discord
+        a = self.hero(occupation="dilettante")
+        _, group = self.step(a, "choices", group=4)
+        search = next(b for b in group.children if getattr(b, "label", "") == "Search")
+        form = self.click(search.callback)[1][0]
+        set_input(form.query_input, "a")
+        group = self.click(form.on_submit)[2]["view"]
+
+        def paint(view):
+            view.skill_select._values = ["art_craft", "language_foreign"]
+            art = self.click(view.skill_select.callback)[2]["view"]
+            box = self.click(art.type_button.callback)[1][0]
+            set_input(box.name_input, "Painting")
+            return self.click(box.on_submit)[2]["view"]
+
+        leave = self.click(paint(group).back_button.callback)[2]["view"]
+        group = self.click(leave.discard_button.callback)[2]["view"]
+        language = paint(group)
+        french = self.click(language.type_button.callback)[1][0]
+
+        async def submit(name="French", overlap=False):
+            it = fake_interaction(ALICE)
+            it.type = discord.InteractionType.modal_submit
+            it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+            if overlap:
+                defer = it.response.defer
+
+                async def delayed(**kw):
+                    retries.append(await submit("Dutch"))
+                    await defer(**kw)
+
+                it.response.defer = delayed
+            fields = [dict(type=4, custom_id=french.name_input.custom_id, value=name)]
+            await french._scheduled_task(it, fields, {})
+            return it
+
+        retries = []
+        first = self.arun(submit(overlap=True))
+        self.assertTrue(visible_reply(retries[0])[2]["ephemeral"])
+        self.assertEqual([kind for kind, _, _ in first.response.calls], ["defer"])
+        pending = first.edited[0]["view"]
+        self.assertEqual(pending.draft, ("art_craft__painting", "language_foreign__french"))
+        self.assertTrue(visible_reply(self.arun(submit()))[2]["ephemeral"])
+        self.assertFalse(self.picks(a))
+        self.click(pending.save_button.callback)
+        self.assertCountEqual(self.picks(a).values(), ["art_craft__painting", "language_foreign__french"])
+
     # no part-way save while the families ticked together are named
     def test_back_restores_the_base_before_a_repeated_name(self):
         a = self.hero(occupation="actor_film_actor")
@@ -202,6 +340,7 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
                 view = kw["view"]
         self.assertEqual(view.family, "firearms")
         _, _, kw = self.click(view.back_button.callback)
+        _, _, kw = self.click(kw["view"].discard_button.callback)
         self.click(kw["view"].save_button.callback)
         with self.conn() as conn:
             self.assertEqual(conn.execute("SELECT base FROM skill_defs WHERE key='fighting__foilwork'").fetchone()[0], 12)
@@ -224,6 +363,9 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
         self.assertNotIn("press Save choices", kw["embed"].footer.text)
         self.assertNotIn("press **Save choices**", kw["embed"].description)
         _, _, kw = self.click(kw["view"].back_button.callback)
+        self.assertTrue(kw["view"].save_button.disabled)
+        self.assertIn("needs naming", kw["content"])
+        _, _, kw = self.click(kw["view"].discard_button.callback)
         self.assertTrue(self.click(old.on_submit)[2].get("ephemeral"))
         self.assertIn("lore", [o.value for o in kw["view"].skill_select.options])
         self.assertNotIn("Arabic", kw["embed"].description)
@@ -239,6 +381,7 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
         _, _, kw = self.click(kw["view"].picker_navigate, "knowledge", "", 0)
         _, _, kw = self.click(kw["view"].picker_selected_many, ["lore"])
         _, _, kw = self.click(kw["view"].back_button.callback)
+        _, _, kw = self.click(kw["view"].discard_button.callback)
         self.assertIn("Arabic", kw["embed"].description)
         self.assertFalse(self.defined("language_foreign__arabic"))
         self.click(kw["view"].save_button.callback)

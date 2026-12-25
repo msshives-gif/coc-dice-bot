@@ -163,11 +163,13 @@ class CreationUXDiscordTests(unittest.TestCase):
         menu._values = []
         self.assertEqual(self.press(menu.callback)[2]["view"].draft, ("climb",))
 
-    def test_unsaved_ticks_are_not_stored_and_switching_group_discards_them(self):
+    def test_switch_group_only_discards_ticks_when_asked(self):
         _, view = self.step("choices", group=0)
         view.skill_select._values = ["charm"]
         _, _, kw = self.press(view.skill_select.callback)
-        _, _, kw = self.press(lambda it: kw["view"]._goto_group(1)(it))
+        arrow = next(b for b in kw["view"].children if getattr(b, "label", "") == "Group ▶")
+        _, _, kw = self.press(arrow.callback)
+        _, _, kw = self.press(kw["view"].discard_button.callback)
         categories = kw["view"].category_select
         categories._values = ["physical"]
         _, _, kw = self.press(categories.callback)

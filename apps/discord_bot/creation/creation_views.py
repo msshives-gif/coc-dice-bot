@@ -70,7 +70,7 @@ class StepContext:
 UNSAVED = frozenset({
     "pending",                                          # occupation: a change awaiting confirmation
     "draft", "naming", "named_specs", "queue", "before",  # choices (and naming on the allocation screens)
-    "follow", "before_specs",                           # further groups and the pre-tick name snapshot
+    "follow", "before_specs", "queued",                 # further groups, pre-tick names and queue continuation
     "named", "confirm_remove",                          # allocation: names carried, a removal awaiting confirmation
     "confirm",                                          # review: finishing with unspent points
     "preview", "reroll", "previous_core",               # archetype: a choice awaiting its button, a write's notes
@@ -418,13 +418,22 @@ def _review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: in
 
 
 async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
-                        step: Optional[str] = None, *, edit: bool = True, content: Optional[str] = None) -> None:
+                        step: Optional[str] = None, *, edit: bool = True, content: Optional[str] = None,
+                        occupation_skills: bool = False) -> None:
     """Show a creation step, editing the current message (from a button) or as a new ephemeral reply."""
     def draw():
         where, state, text = step, {}, content
         if where is None:  # Review or the first fix
             from apps.discord_bot.creation.review_views import resume  # Review imports StepView
             where, state, why = resume(ctx, investigator_id)
+            if occupation_skills and where is None:
+                # Only Pulp offers explicit wizard jumps before characteristics are rolled.
+                with creation(ctx) as (inv_svc, _):
+                    if inv_svc.get(ctx.owner_id, investigator_id).is_pulp:
+                        where = "choices"
+            elif occupation_skills and where in steps.PULP_ONLY:
+                why = f"{render('pc_tal_problems', ctx.lang)} {render(steps.TITLES[where], ctx.lang)}"
+                where, state = "choices", {}
             if why:
                 text = why if not text else f"{why}\n{text}"
         return text, *render_step(ctx, investigator_id, where, **state)

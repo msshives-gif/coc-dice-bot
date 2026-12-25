@@ -1,5 +1,5 @@
-"""A Fix and the way back to Review: a step opened fixing returns to the Review pages it came from once its own
-save settles the problem, a jump goes where it says, forms and editor pages come back to their page, a page turn
+"""A Fix and the way back to Review: a step opened fixing keeps its Review jump even after a settling save.
+The jump goes where it says, forms and editor pages come back to their page, a page turn
 disarms Finish, and an old Review's Fix checks the draft and its problem first. Mocked interactions against a real
 temporary database (the helpers of tests.test_creation_review)."""
 import unittest
@@ -25,6 +25,20 @@ class ReviewReturnTests(unittest.TestCase):
         self.assertTrue(self.arun(view.interaction_check(it)))
         self.arun(as_discord(callback, it))
         return visible_reply(it)
+
+    def refreshed_choices(self, overview, button):
+        """A different copy wrote since the Fix. The first press explains and refreshes in place."""
+        from apps.discord_bot.creation.choices_form import ChoicesFormView
+        _, _, kw = self.pressed(overview, button.callback)
+        self.assertIn("out of date", kw["content"])
+        self.assertIn("Nothing was saved", kw["content"])
+        fresh = kw["view"]
+        self.assertIsInstance(fresh, ChoicesFormView)
+        self.assertEqual(fresh.rev, self.inv(overview.investigator_id).rev)
+        self.assertEqual(fresh.ctx.fixing, overview.ctx.fixing)
+        review = next(b for b in fresh.children if getattr(b, "label", "") == "Review")
+        self.assertEqual(str(review.emoji), "◀️")
+        return fresh
 
     def test_a_fix_keeps_its_way_back_until_its_problem_is_settled(self):
         """A Fix opens its step fixing: Back (◀️) is Review and survives a restart; every save stays on its step
@@ -65,7 +79,8 @@ class ReviewReturnTests(unittest.TestCase):
         from engine.text.i18n import render
         with self.svc() as conn:
             InvestigatorService(conn).set_characteristics(ALICE, iid, {"CON": 0})
-        _, _, kw = self.click(fixing.picker_buttons[0].callback)
+        fresh = self.refreshed_choices(fixing, fixing.picker_buttons[0])
+        _, _, kw = self.pressed(fresh, fresh.picker_buttons[0].callback)
         menu = next(c for c in kw["view"].children if getattr(c, "placeholder", "").startswith("Choose a category"))
         menu._values = ["social"]
         _, _, kw = self.click(menu.callback)
@@ -122,8 +137,19 @@ class ReviewReturnTests(unittest.TestCase):
         it.type = discord.InteractionType.modal_submit          # a form's submission, as Discord sends it
         editor_press(it, modal.on_submit, self.db)
         self.arun(as_discord(modal.on_submit, it))
-        self.assertIsInstance(visible_reply(it)[2]["view"], ChoicesStepView)
-        self.assertIsInstance(self.click(a.picker_buttons[0].callback)[2]["view"], ChoicesStepView)
+        reply = visible_reply(it)[2]
+        self.assertIn("out of date", reply["content"])
+        current = reply["view"]
+        self.assertIsInstance(current, ChoicesStepView)
+        self.assertEqual(current.ctx.fixing, a.ctx.fixing)
+        # The old overview already opened the group. Retry it, then reopen from the current screen.
+        _, args, kw = self.pressed(a, a.picker_buttons[0].callback)
+        self.assertTrue(kw["ephemeral"])
+        self.assertIn("Something changed", args[0])
+        fresh = self.pressed(current, current.all_button.callback)[2]["view"]
+        reopened = self.pressed(fresh, fresh.picker_buttons[0].callback)[2]["view"]
+        self.assertIsInstance(reopened, ChoicesStepView)
+        self.assertEqual(reopened.ctx.fixing, a.ctx.fixing)
         # the reviewer's occupation search: drawn fixing, its form open, another copy saves, the search is sent
         from dataclasses import replace
         from apps.discord_bot.creation.creation_views import Fixing, render_step
@@ -162,6 +188,19 @@ class ReviewReturnTests(unittest.TestCase):
         _, _, kw = self.click(save.callback)
         self.assertIsInstance(kw["view"], ChoicesStepView)
         self.assertIn("Saved", kw["content"])
+
+    def test_leaving_a_fix_through_sheet_keeps_the_review_page(self):
+        iid = self.seven(picks=0)
+        with self.extra(10):
+            _, start = self.step(iid, "choices", fix=1, group=0, query="charm")
+            start.skill_select._values = ["charm"]
+            group = self.pressed(start, start.skill_select.callback)[2]["view"]
+            sheet = next(b for b in group.children if getattr(b, "label", "") == "Sheet")
+            question = self.pressed(group, sheet.callback)[2]["view"]
+            _, _, result = self.pressed(question, question.save_button.callback)
+            self.assertIn("Saved: Charm", result["content"])
+            back = self.click(result["view"].finish_button.callback)[2]["view"]
+            self.assertEqual((back.drawn[0], back.page, back.ctx.fixing), ("review", 1, None))
 
     def test_the_last_choices_form_save_stays_with_its_message(self):
         """The Choices form that completes the picks (the free pick already saved), opened by a Fix, goes on to Skill
@@ -603,8 +642,14 @@ class ReviewReturnTests(unittest.TestCase):
         fixing = self.click(self.fix(review, "Pick 1 more"))[2]["view"]
         with self.svc() as conn:
             CreationService(conn).set_pick(ALICE, iid, 6, 1, "charm")
-        points = next(b for b in fixing.children if getattr(b, "label", "") == "Points")
-        self.assertIsInstance(self.pressed(fixing, points.callback)[2]["view"], AllocationStepView)
+
+        def points(view):
+            return next(b for b in view.children if getattr(b, "label", "") == "Points")
+
+        fresh = self.refreshed_choices(fixing, points(fixing))
+        allocation = self.pressed(fresh, points(fresh).callback)[2]["view"]
+        self.assertIsInstance(allocation, AllocationStepView)
+        self.assertEqual(allocation.ctx.fixing, fixing.ctx.fixing)
         with self.svc() as conn:
             conn.execute("UPDATE coc_sheets SET occupation_id=NULL WHERE investigator_id=?", (iid,))  # a switch elsewhere
             conn.commit()

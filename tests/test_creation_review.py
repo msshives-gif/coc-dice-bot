@@ -35,6 +35,66 @@ class CreationReviewTests(unittest.TestCase):
         n = next(i for i, f in enumerate(view.fixes) if f.button.startswith(start))
         return view.fix_buttons[n].callback
 
+    def test_editor_occupation_link_skips_the_separate_talent_step(self):
+        from apps.discord_bot.sheet.editor import render_panel
+        from cocbot.occupations.service import CreationService
+        from cocbot.pulp.service import PulpService
+        iid = base.PulpDiscordTests.pulp_hero(self, archetype="adventurer", core="DEX")
+        with self.svc() as conn:
+            PulpService(conn).set_creation_talents(ALICE, iid, ["strong_willed"], allowed=2)
+
+        def opening(lang):
+            _, editor = self.build(lambda: render_panel(self.ctx(lang), iid))
+            return self.click(editor.creation_button.callback)[2]
+
+        self.assertIn("Occupation", opening("en")["embed"].title)
+        with self.svc() as conn:
+            CreationService(conn).set_occupation(ALICE, iid, "pulp_dilettante")
+        for lang, title in (("en", "Skill choices"), ("zh", "技能选择"), ("both", "技能选择")):
+            with self.subTest(lang=lang):
+                result = opening(lang)
+                self.assertIn(title, result["embed"].title)
+                self.assertIn("Talents" if lang == "en" else "天赋", result["content"])
+                self.assertEqual(result["view"].drawn[0], "choices")
+
+    def test_standard_editor_requires_characteristics_and_luck_for_occupation(self):
+        from apps.discord_bot.sheet.editor import render_panel
+        from cocbot.characters.service import InvestigatorService
+        with self.svc() as conn:
+            seven = InvestigatorService(conn).create(ALICE, "Alma", "coc7e").id
+        for lang in ("en", "zh", "both"):
+            embed, editor = self.build(lambda: render_panel(self.ctx(lang), seven))
+            self.assertTrue(editor.creation_button.disabled)
+            if lang != "zh":
+                self.assertIn("Enter or roll all characteristics and Luck first", embed.description)
+            if lang != "en":
+                self.assertIn("请先填写或掷出所有属性和幸运", embed.description)
+        with self.svc() as conn:
+            InvestigatorService(conn).set_characteristics(ALICE, seven, {k: v for k, v in FULL.items() if k != "LUCK"})
+        _, editor = self.build(lambda: render_panel(self.ctx(), seven))
+        self.assertTrue(editor.creation_button.disabled)
+        # Even a callback from an older, enabled copy cannot open the occupation picker.
+        _, args, answer = self.click(editor.creation_button.callback)
+        self.assertTrue(answer["ephemeral"])
+        self.assertIn("Luck first", args[0])
+        self.assertIsNone(self.inv(seven).occupation_id)
+        with self.svc() as conn:
+            InvestigatorService(conn).set_characteristics(ALICE, seven, {"LUCK": 50})
+        _, editor = self.build(lambda: render_panel(self.ctx(), seven))
+        self.assertFalse(editor.creation_button.disabled)
+
+    def test_pulp_editor_opens_occupation_before_characteristics(self):
+        from apps.discord_bot.sheet.editor import render_panel
+        new = base.PulpDiscordTests.pulp_hero(self, "Chris", chars=False)
+        pulp = base.PulpDiscordTests.pulp_hero(self, chars=False, archetype="adventurer", core="DEX")
+        for iid in (new, pulp):
+            _, editor = self.build(lambda: render_panel(self.ctx(), iid))
+            self.assertFalse(editor.creation_button.disabled)
+            result = self.click(editor.creation_button.callback)[2]
+            self.assertIn("Occupation", result["embed"].title)
+            if iid == new:
+                self.assertIn("Still to do:** Archetype", result["content"])
+
     def test_age_next_names_its_actual_destination(self):
         seven = self.seven(picks=0)
         pulp = base.PulpDiscordTests.pulp_hero(self, archetype="adventurer", core="DEX")

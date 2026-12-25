@@ -26,7 +26,8 @@ class PickerStep(StepView):
         self.private_control = partial(self._press, self.edition)
 
     async def _press(self, edition, it, callback, args, kwargs):
-        if not edition.claim():
+        reserved = getattr(it, "extras", {}).get("picker_claim") is edition
+        if not reserved and not edition.claim():
             return await edition.old(it, self.ctx.db_path)
         try:
             self.compare_first()
@@ -35,7 +36,7 @@ class PickerStep(StepView):
             await self.on_error(it, error, None)
         finally:
             # If a save reached storage but neither send worked, the next press redraws at compare_first.
-            if not delivery.record(it).replaced:
+            if not reserved and not delivery.record(it).replaced:
                 edition.claimed = False
 
 

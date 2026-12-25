@@ -31,7 +31,9 @@ from engine.discord import announcer, replies
 import discord
 
 from apps.discord_bot.creation import creation_display
-from apps.discord_bot.creation.creation_views import StepView, base_embed, creation
+from apps.discord_bot.creation.choices_views import ChoiceExits
+from apps.discord_bot.creation.creation_views import base_embed, creation
+from apps.discord_bot.creation.skill_picker_views import PickerStep
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT
 from cocbot import specializations as specs
 from engine.errors import CharacterError
@@ -225,7 +227,11 @@ def choices_step(r, cf_draft: Draft = (), cf_refunds: Sequence[Tuple[str, int]] 
         lines += [r.t("cf_refund", skill=k, points=n) for k, n in cf_refunds]
         lines.append(r.t("cf_confirm_q"))
     e.description = "\n".join(x for x in lines if x is not None)[:4096]
-    return e, ChoicesFormView(r, p, tuple(cf_draft), tuple(cf_refunds), tuple(named_specs))
+    view = ChoicesFormView(r, p, tuple(cf_draft), tuple(cf_refunds), tuple(named_specs))
+    view.group_card = e
+    if cf_draft and not cf_refunds:
+        view.save_reason = f"{r.t('pc_tal_problems')} {r.t('cf_btn_fill')}"
+    return e, view
 
 
 @contextmanager
@@ -234,7 +240,7 @@ def _service(ctx):
         yield svc
 
 
-class ChoicesFormView(StepView):
+class ChoicesFormView(ChoiceExits, PickerStep):
     def __init__(self, r, p: Plan, draft: Draft, refunds: Sequence[Tuple[str, int]], named_specs):
         super().__init__(r.ctx, r.inv.id, "choices")
         self.r, self.plan, self.draft, self.refunds, self.named_specs = r, p, draft, tuple(refunds), named_specs
@@ -274,14 +280,14 @@ class ChoicesFormView(StepView):
             b = discord.ui.Button(label=r.lbl("cf_btn_picker", 80, slot=shown), row=1,
                                   style=discord.ButtonStyle.primary if main is None and p.open(p.slots[g])
                                   else discord.ButtonStyle.secondary)
-            b.callback = self._goto_panel(g)  # type: ignore[assignment]
+            b.callback = self._goto_panel(g, b.label)  # type: ignore[assignment]
             self.add_item(b)
             self.picker_buttons.append(b)
         if forms:                          # every group is on a panel already when no form holds one
             self.panels_button = discord.ui.Button(label=label("cf_btn_panels", lang, 80), row=2,
                                                    style=discord.ButtonStyle.secondary)
             first_open = next((g for g, s in enumerate(p.slots) if p.open(s)), 0)
-            self.panels_button.callback = self._goto_panel(first_open)  # type: ignore[assignment]
+            self.panels_button.callback = self._goto_panel(first_open, self.panels_button.label)  # type: ignore[assignment]
             self.add_item(self.panels_button)
 
     # --- buttons ---
@@ -290,15 +296,22 @@ class ChoicesFormView(StepView):
             await interaction.response.send_modal(ChoicesModal(self, i))
         return cb
 
-    def _goto_panel(self, group: int):
-        async def cb(interaction: discord.Interaction) -> None:
-            await self.show(interaction, "choices", group=group)
-        return cb
+    def _pending(self):
+        return self.draft or self.refunds
+
+    def _goto_panel(self, group: int, caption):
+        async def cb(interaction, *, content=None):
+            await self.show(interaction, "choices", group=group, content=content)
+        return self._leave(cb, caption)
+
+    async def _save_then(self, it, destination):
+        if self.refunds:
+            await self._confirm(it, then=destination)
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "choices", content=self.r.t("cf_cancelled"))
 
-    async def _confirm(self, interaction: discord.Interaction) -> None:
+    async def _confirm(self, interaction: discord.Interaction, *, then=None) -> None:
         """Everything the send held: the changed groups saved, then each ticked family's naming screen, as an
         unconfirmed send does."""
         self.compare_first()
@@ -311,7 +324,7 @@ class ChoicesFormView(StepView):
                 naming.append((part, tuple(k for k in keys if k not in families), families))
             elif keys != self.saved_at_draw.get(slot):
                 changed[slot] = keys
-        await self.write(interaction, changed, self.named_specs, tuple(naming), self.refunds)
+        await self.write(interaction, changed, self.named_specs, tuple(naming), self.refunds, then=then)
 
     # --- the form's answers ---
     def answer(self, part: Part) -> Tuple[Tuple[str, ...], Optional[str]]:
@@ -349,7 +362,8 @@ class ChoicesFormView(StepView):
                         try:
                             key, label_text, _ = specs.prepare_input(svc.conn, part.family, text)
                         except CharacterError as e:
-                            refused.append(self.r.t("cf_refused", text=text, skill=part.family,
+                            typed = discord.utils.escape_mentions(discord.utils.escape_markdown(text, ignore_links=False))
+                            refused.append(self.r.t("cf_refused", text=typed, skill=part.family,
                                                   why=replies.error_text(e, self.ctx.lang, self.ctx.db_path)))
                             continue
                         resolved[part.slot] = (key,)
@@ -364,6 +378,9 @@ class ChoicesFormView(StepView):
                     continue
                 resolved[part.slot] = tuple(keys)
         if refused:
+            if getattr(self, "build_card", None):
+                await replies.private(interaction, "\n".join(refused), allowed_mentions=discord.AllowedMentions.none())
+                refused = []
             await self.show(interaction, "choices", content="\n".join(refused + [self.r.t("cf_kept")]),
                             cf_draft=draft)
             return
@@ -381,7 +398,7 @@ class ChoicesFormView(StepView):
         await self.write(interaction, changed, tuple(pending), tuple(naming), None, draft)
 
     async def write(self, interaction: discord.Interaction, changed: Dict[int, Tuple[str, ...]], pending,
-                    naming, shown: Optional[Sequence[Tuple[str, int]]], draft: Optional[Draft] = None) -> None:
+                    naming, shown: Optional[Sequence[Tuple[str, int]]], draft: Optional[Draft] = None, *, then=None) -> None:
         """Save every changed group in one go. shown: the occupation points the player saw would be returned and
         confirmed; None: not shown yet (any return is shown first, and nothing is written)."""
         await replies.defer_private(interaction)
@@ -435,6 +452,8 @@ class ChoicesFormView(StepView):
             await self.show(interaction, "choices", content="\n".join(said), rev=None, saved=True, group=part.group,
                             draft=kept, naming=families[0], queue=families[1:], before=saved, follow=follow)
             return
+        if then:
+            return await then(interaction, content="\n".join(said))
         occ = self.plan.occ
         if all((s, n) in picks for s in self.plan.slots for n in range(choice_count(occ.slots[s]))):
             await self.show(interaction, "allocation", content=self.r.t("choices_done"), saved=True)

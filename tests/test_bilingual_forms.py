@@ -34,7 +34,7 @@ class BilingualForms(KeeperAdjustBase):
         yield choices_form.ChoicesModal(choices, 0)
         step = SimpleNamespace(ctx=ctx, investigator_id=inv.id, rev=inv.rev, split=None, sent=None,
                                query=None, picker=None, family="language_foreign", two_fields=True,
-                               lang="both", talent_key="lore")
+                               lang="both", talent_key="lore", defer_name=False)
         yield age_views.AgeModal(step, 50)
         yield age_views.AgeSplitModal(step, age.band_for(50), inv.characteristics)
         yield characteristic_methods.MethodModal(ctx, inv, "point_buy")

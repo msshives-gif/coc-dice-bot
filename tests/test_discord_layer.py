@@ -474,10 +474,10 @@ class DiscordLayerTests(unittest.TestCase):
         with get_conn(self.db) as conn:
             return conn.execute("SELECT occupation_id FROM occupations WHERE key=?", (key,)).fetchone()[0]
 
-    def test_creation_requires_characteristics(self):
+    def test_creation_command_requires_characteristics(self):
         panel = self.create(ALICE, "Ada")
         it = fake_interaction(ALICE)
-        self.arun(panel.creation_button.callback(it))
+        self.arun(self.sub("creation").callback(self.cog, it, str(panel.viewer.character)))
         kind, args, kwargs = it.response.calls[0]
         self.assertEqual(kind, "send_message")
         self.assertIn("characteristics", args[0])
