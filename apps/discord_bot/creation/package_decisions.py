@@ -13,8 +13,6 @@ from engine.storage import builds
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
-KIND = "sheet.package"
-
 
 def entries(state):
     return "\n".join(escape_markdown(" ".join(map(str, item[2:]))) for item in state.get("named_specs", ()))
@@ -26,7 +24,7 @@ def resume(conn, path, q, lang, hint):
         hint = "\n".join(filter(None, (render(store.package_receipt(q), lang), hint)))
         while (q["answer"] or "").startswith("next:"):
             child = store.get(conn, int(q["answer"][5:]))
-            if not (child and child["kind"] == KIND and child["question_id"] > q["question_id"]
+            if not (child and child["kind"] == PackageDecision.waiting_kind and child["question_id"] > q["question_id"]
                     and child["investigator_id"] == q["investigator_id"]
                     and store.allowed(conn, child, q["user_id"], q["channel_id"])):
                 break
@@ -58,7 +56,7 @@ def reopen(ctx, q, state):
 
 
 class PackageDecision(Question):
-    waiting_kind = KIND
+    waiting_kind = "sheet.package"     # the stored kind (never renamed), written as a literal
 
     async def refuse(self, it, error, typed=""):
         lang = replies.presser_language(self.ctx.db_path, it)

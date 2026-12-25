@@ -13,6 +13,10 @@ else:
 HELPERS = {"damage_question": (3, "damage."), "damage_form": (2, ""),
            "_confirm_command": (4, "campaign."), "participant_question": (2, "")}
 EVENT_WRITERS = {"_log": 2, "log_sheet_change": 4, "_leave": 3}
+# _leave is the campaign roster's event writer (cocbot/campaigns/roster.py::CampaignRoster._leave) wherever it is
+# called, except in these screens, whose own _leave (a held move, a waiter leaving a queue) names no kind.
+SCREEN_LEAVES = ("apps/discord_bot/creation/choices_views.py", "apps/discord_bot/creation/choices_form.py",
+                 "apps/discord_bot/play/rolls/keeper_pick_views.py")
 # Every file that writes rows naming an event or question kind. The old names are read-only
 # views now, so a write to one is unclassified. build() checks each name against the schema
 # and each allowance against the scan, so a moved table or writer fails instead of hiding.
@@ -24,6 +28,13 @@ SQL_WRITERS = inventory.JOURNAL_WRITERS | {"questions": set(),
 HISTORY_ROUTES = {("cocbot/campaigns/roster.py", "_log"), ("cocbot/characters/sheet_log.py", "log_sheet_change"),
                   ("cocbot/db/history.py", "append")}
 SCHEMA_FOLDERS = ("data/sql", "engine/schema")
+# A creation screen names the stored kind it waits on as its waiting_kind; creation_views.py::declare asks it, or
+# its getattr default when the screen sets none. A restored screen reads back the kind it was saved with.
+WAITING_PATHS = ("apps/discord_bot/creation/",)
+RESTORED_KIND = "q['kind']"
+RESTORED_BY = "apps/discord_bot/recovery/step_questions.py"   # the one caller of declare that passes a saved kind
+CREATION_VIEWS = "apps/discord_bot/creation/creation_views.py"
+CREATION_DECLARE = "apps.discord_bot.creation.creation_views.declare"
 
 
 class Inventory(inventory.Inventory):
@@ -39,12 +50,37 @@ class Inventory(inventory.Inventory):
                 and "FROM {} WHERE investigator_id=?" in sql)
 
     def constant(self, path, n):
+        if path.startswith(WAITING_PATHS):
+            self.waiting(path, n)
         if path == "cocbot/event_kinds.py":
-            if name(n.targets[0]) in ("PULP_PREFIX", "PULP_LUCK"):
+            first = n.targets[0] if isinstance(n, ast.Assign) else n.target
+            if name(first) in ("PULP_PREFIX", "PULP_LUCK"):
                 return
             for value in literals(n.value):
                 self.add("event", "history." + value, f"{path}:{n.lineno}")
-                self.constants[name(n.targets[0])] = value
+                self.constants[name(first)] = value
+
+    def waiting(self, path, n):
+        """The kinds a creation screen waits on: every literal assigned to waiting_kind (alone, annotated, or in a
+        tuple or list)."""
+        for target in n.targets if isinstance(n, ast.Assign) else [n.target]:
+            if isinstance(target, (ast.Tuple, ast.List)):
+                if not (isinstance(n.value, (ast.Tuple, ast.List)) and len(n.value.elts) == len(target.elts)):
+                    if any(name(t) == "waiting_kind" for t in target.elts):
+                        raise ValueError(f"{path}:{n.lineno}: unclassified waiting_kind")
+                    continue
+                bound = zip(target.elts, n.value.elts)
+            else:
+                bound = [(target, n.value)]
+            for t, value in bound:
+                if name(t) != "waiting_kind" or ast.unparse(value) == RESTORED_KIND:
+                    continue
+                try:
+                    keys = literals(value)
+                except ValueError as exc:
+                    raise ValueError(f"{path}:{n.lineno}: {exc}") from exc
+                for key in keys:
+                    self.add("question", key, f"{path}:{n.lineno}")
 
     def factory(self, stem, owner, fn):
         return ((stem, owner) == ("panels", "btn"),
@@ -54,13 +90,27 @@ class Inventory(inventory.Inventory):
         if fn == "append" and target in ("cocbot.db.history.append", "engine.storage.history.append") \
                 and (path, owner) not in HISTORY_ROUTES:
             raise ValueError("unclassified History writer")
-        if fn in EVENT_WRITERS and (fn, stem) != ("_leave", "keeper_pick_views"):
+        if fn in EVENT_WRITERS and (fn != "_leave" or path not in SCREEN_LEAVES):
             index = EVENT_WRITERS[fn]
             expr = n.args[index] if len(n.args) > index else next(
                 (k.value for k in n.keywords if k.arg == "kind"), None)
             self.event(expr, aliases, stem, owner, loc, scopes)
-        if fn in HELPERS or fn in ("ask", "declare"):      # declare names the kind attach later asks
+        if fn == "declare" and (target == CREATION_DECLARE or path == CREATION_VIEWS and isinstance(n.func, ast.Name)):
+            self.screen_declare(n, path, loc)
+        elif fn in HELPERS or fn in ("ask", "declare"):      # declare names the kind attach later asks
             self.question(stem, owner, n, ancestry, loc)
+
+    def screen_declare(self, call, path, loc):
+        """declare(view, iid, step, state, kind): getattr(view, "waiting_kind", default), whose other kinds are
+        read where waiting_kind is set, or, in recovery alone, a restored screen's saved kind read back."""
+        kind = call.args[4] if len(call.args) > 4 else next((k.value for k in call.keywords if k.arg == "kind"), None)
+        if kind is not None and ast.unparse(kind) == RESTORED_KIND and path == RESTORED_BY:
+            return
+        if not (isinstance(kind, ast.Call) and name(kind.func) == "getattr" and len(kind.args) == 3
+                and getattr(kind.args[1], "value", None) == "waiting_kind"):
+            raise ValueError("unclassified waiting kind " + (ast.unparse(kind) if kind else "?"))
+        for key in literals(kind.args[2]):
+            self.add("question", key, loc)
 
     def event(self, expr, aliases, stem, owner, loc, scopes):
         if isinstance(expr, ast.IfExp):
@@ -93,6 +143,9 @@ class Inventory(inventory.Inventory):
                 isinstance(d, FUNCTION) and d.name == "ask" for scope in parents if isinstance(scope, FUNCTION)
                 for d in ast.walk(scope) if d is not scope):
             return  # a local helper named ask; the questions it asks are scanned where it calls them
+        if stem == "creation_views" and owner == "declare" and fn == "declare" and name(
+                call.args[1] if len(call.args) > 1 else None) == "kind":
+            return  # forwards the kind its caller read from the screen
         value = call.args[index] if len(call.args) > index else next(
             (k.value for k in call.keywords if k.arg == "kind"), None)
         if value is None:

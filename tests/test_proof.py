@@ -1,9 +1,12 @@
 """Small checks only. The offline game itself is an on-demand run."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -172,6 +175,62 @@ class ProofTests(unittest.TestCase):
                 inv.scan("cocbot/new.py", "svc._log(campaign, actor, dynamic())")
             with self.assertRaisesRegex(ValueError, "unclassified History writer"):
                 inv.scan("cocbot/new.py", "from cocbot.db import history\nhistory.append(c, 1, 2, 3, 'k', 'f', 0, 1, '')")
+
+    def test_inventory_reads_field_types_screen_kinds_and_screen_leaves(self):
+        inv = inventory_coc.Inventory()
+        # A field's type binds no component; a component bound to a name is still refused.
+        inv.scan("engine/discord/pair.py", "import discord\nclass Guard:\n    accept: discord.ui.Button\n")
+        with self.assertRaisesRegex(ValueError, "unclassified component alias"):
+            inv.scan("engine/discord/pair.py", "import discord\nB: type = discord.ui.Button\n")
+        # A creation screen's stored kind is its waiting_kind literal, or the default creation_views.declare reads.
+        inv.scan("apps/discord_bot/creation/creation_views.py",
+                 "def draw(view):\n    declare(view, 1, 'age', {}, getattr(view, 'waiting_kind', 'sheet.step'))\n"
+                 "def declare(view, iid, step, state, kind):\n    target.declare(db, kind, 'opener')\n")
+        inv.scan("apps/discord_bot/creation/wait.py",
+                 "class A:\n    waiting_kind = 'sheet.wait'\n    typed: str = 'x'\n    def f(self, q):\n"
+                 "        self.waiting, self.waiting_kind = self, 'sheet.later'\n        self.waiting_kind = q['kind']\n"
+                 "        self.waiting_kind: str = 'sheet.typed'\n")
+        self.assertLessEqual({"sheet.step", "sheet.wait", "sheet.later", "sheet.typed"}, set(inv.items["question"]))
+        self.assertNotIn("x", inv.items["question"])
+        for refused in ("class A:\n    waiting_kind = KIND\n", "class A:\n    waiting_kind: str = KIND\n"):
+            with self.subTest(refused), self.assertRaisesRegex(ValueError, "unclassified expression KIND"):
+                inv.scan("apps/discord_bot/creation/wait.py", refused)
+        with self.assertRaisesRegex(ValueError, "unclassified waiting kind"):
+            inv.scan("apps/discord_bot/creation/creation_views.py", "def draw(view, kind):\n"
+                     "    declare(view, 1, 'age', {}, kind)\n")
+        # Recovery alone hands a restored screen back its saved kind.
+        restore = "from apps.discord_bot.creation.creation_views import declare\ndeclare(view, iid, step, state, q['kind'])\n"
+        inv.scan("apps/discord_bot/recovery/step_questions.py", restore)
+        with self.assertRaisesRegex(ValueError, "unclassified waiting kind"):
+            inv.scan("apps/discord_bot/recovery/other.py", restore)
+        # A named screen's own _leave names no event; the roster's _leave must name one wherever it is called.
+        inv.scan("apps/discord_bot/creation/choices_views.py", "class V:\n    def go(self, cb):\n"
+                 "        return self._leave(cb, 'x')\n")
+        with self.assertRaisesRegex(ValueError, "unclassified event"):
+            inv.scan("cocbot/campaigns/service.py", "self._leave(1, 2, 3, dynamic(), None)")
+
+    def test_both_games_inventories_scan_this_checkout(self):
+        # record_all.py starts with the inventory, which refuses code it cannot classify: a landing it refuses
+        # stops every new reference, while replaying an old one still works. The two run side by side.
+        root = Path(__file__).resolve().parents[1]
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+        results = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = {game: subprocess.Popen(
+                [sys.executable, "-W", "ignore", "tools/proof/inventory.py", ".", str(Path(tmp) / game), "--game", game],
+                cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
+                for game in ("coc", "im")}
+            try:
+                for game, run in runs.items():
+                    output = run.communicate(timeout=120)[0].strip()
+                    results[game] = run.returncode, output.splitlines()[-1] if output else ""
+            finally:    # nothing left writing in the folder when it is removed
+                for game, run in runs.items():
+                    if game not in results:
+                        run.kill()
+                        run.communicate()
+        for game, (code, last) in results.items():
+            self.assertEqual(code, 0, f"--game {game}: {last}")
 
     def test_only_a_kind_writing_insert_satisfies_a_writer_allowance(self):
         import ast

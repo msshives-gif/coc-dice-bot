@@ -31,10 +31,6 @@ from engine.errors import CharacterError, InvalidState
 from engine.text.i18n import Msg, label, localize, render
 from cocbot.mechanics.derived import CHARACTERISTICS, movement_rate
 
-# Stored kinds (never renamed): the Age step's split, refused split or undo awaiting its press; the Bio form's undo.
-KIND = "sheet.age"
-UNDO_KIND = "sheet.undo_age"
-
 
 def _split_of(pairs: Optional[Sequence[Tuple[str, int]]]) -> Dict[str, int]:
     return {k: int(v) for k, v in (pairs or ())}
@@ -195,7 +191,9 @@ class AgeStepView(Question, StepView):
         if (split or sent) and band is not None or cancel is not None:
             # Only terms not saved yet wait on a stored decision: a split to save, a refused one to correct, an
             # undo to confirm. Every other press is judged against the sheet as it is (the revision it was drawn at).
-            self.waiting, self.waiting_kind = self, KIND
+            # Stored kinds (never renamed) are written as literals where they are declared: this one is "sheet.age";
+            # the Bio form's undo is "sheet.undo_age" (AgeChangeView).
+            self.waiting, self.waiting_kind = self, "sheet.age"
 
     async def _open_split(self, interaction: discord.Interaction) -> None:
         with creation(self.ctx) as (inv_svc, _):
@@ -353,7 +351,7 @@ class AgeChangeView(Question, OwnedView):
             b.callback = cb  # type: ignore[assignment]
             self.add_item(b)
 
-        self.declare(ctx.db_path, UNDO_KIND, "opener", user=ctx.owner_id, channel=ctx.channel_id,
+        self.declare(ctx.db_path, "sheet.undo_age", "opener", user=ctx.owner_id, channel=ctx.channel_id,
                      investigator=investigator_id, data=dict(guild=ctx.guild_id, bio=bio, rev=rev))
 
     def redraw(self):

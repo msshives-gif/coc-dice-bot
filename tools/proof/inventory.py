@@ -153,7 +153,7 @@ class Inventory:
         return False
 
     def constant(self, path, node):
-        """An assignment that defines event kinds."""
+        """An assignment that defines event kinds (an annotated one only when it assigns a value)."""
 
     def game_call(self, call, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
         """A call that writes an event or asks a question."""
@@ -205,7 +205,9 @@ class Inventory:
                 self.uses[name(n)] += 1
                 if ui and qualified(n, aliases).rpartition(".")[0] in ("discord.ui", "ui"):
                     parent = parents.get(n)
-                    if isinstance(parent, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) or (
+                    # A field's type (accept: discord.ui.Button) binds no component; its assigned value would.
+                    typed = isinstance(parent, ast.AnnAssign) and n is parent.annotation
+                    if isinstance(parent, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and not typed or (
                             isinstance(parent, ast.Call) and name(parent.func) == "partial"):
                         raise ValueError(f"{path}:{n.lineno} unclassified component alias")
             if isinstance(n, ast.ClassDef):
@@ -215,7 +217,7 @@ class Inventory:
                                                    "MentionableSelect", "DynamicItem")):
                     raise ValueError(f"{path}:{n.lineno} unclassified control subclass {n.name}")
                 self.classes[module, n.name] = (bases, f"{path}:{n.lineno}")
-            if isinstance(n, ast.Assign):
+            if isinstance(n, ast.Assign) or isinstance(n, ast.AnnAssign) and n.value is not None:
                 self.constant(path, n)
             if not isinstance(n, ast.Call):
                 continue

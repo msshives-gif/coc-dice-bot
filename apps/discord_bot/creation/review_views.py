@@ -305,9 +305,9 @@ class ReviewStepView(StepView):
             self.add_item(back)
             buttons.append(back)
         # Reattach a pre-upgrade row only on recovery. A fresh draw never emits sheet.step.
-        kind = "sheet.step" if restoring("sheet.step") else "sheet.finish"
         return Decision(*buttons).declare(
-            self.ctx.db_path, kind, "opener", user=self.ctx.owner_id, channel=self.ctx.channel_id,
+            self.ctx.db_path, "sheet.step" if restoring("sheet.step") else "sheet.finish", "opener",
+            user=self.ctx.owner_id, channel=self.ctx.channel_id,
             investigator=self.investigator_id, data=dict(guild=self.ctx.guild_id, rev=self.rev, step="review",
                 state={"confirm": True} if self.confirm else {}, digest=self.guard.quote))
 
