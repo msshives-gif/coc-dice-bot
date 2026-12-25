@@ -101,7 +101,8 @@ def order(tx, n, available):
                 need = "Choose your dominant hand"
                 ready = False
         else:
-            summary = f"{len(saved.keys()-{'done'})} entries"
+            count = sum(1 for field, value in saved.items() if field != "done" and value.strip())
+            summary = render("build_entry" if count == 1 else "build_entries", count=count)
         yield Step(key, title, escape_markdown(summary or "—"), () if ready else (need,), available)
         available = available and ready
 

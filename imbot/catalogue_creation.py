@@ -1,6 +1,8 @@
 """English messages for guided creation."""
 
 CREATION = {
+    "build_entry": "{count} entry",
+    "build_entries": "{count} entries",
     "build_full": "This section is full. Use Redo in Equipment to return all purchases together. Kits stay.",
     "build_kit_full": ("No room for this kit. Redo this step, restore the smaller package and complete any "
                        "remaining grants. Use Review → Edit Equipment → Redo to return all purchases, then retry."),
