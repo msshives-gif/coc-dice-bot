@@ -116,7 +116,9 @@ async def expired(it, custom=None, *, build=None, receipt="", refused_form=None)
             raise
         text = words("build_expired", lang)
     press = builds.current.get()
-    if press and press.saved:
+    if press and press.receipt:
+        text = press.receipt + "\n" + text
+    elif press and press.saved:
         text = (receipt or render("action_saved", lang)) + "\n" + text
     return await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
 
@@ -236,7 +238,9 @@ class Card:
         if press and press.closed:
             return await replies.private(it, text or render("action_saved", lang))
         message = words("build_failed", lang, id=self.build.character)
-        if not press or press.saved:
+        if press and press.receipt:
+            message = press.receipt + "\n" + message
+        elif not press or press.saved:
             receipt = text if press and text else ""
             message = "\n".join(filter(None, (render("action_saved", lang), receipt, message)))
         if not press:
@@ -265,7 +269,7 @@ class Card:
             except builds.Expired:
                 return await expired(it, build=build, receipt=text)
             except sqlite3.OperationalError as exc:
-                if press.saved:
+                if press.saved or press.receipt:
                     return await self.failed(it, press, text)
                 if busy(exc):
                     return await notice(it, "build_busy", id=build.character)
@@ -371,7 +375,7 @@ async def dispatch(it, view, callback, args, kwargs):
         except sqlite3.OperationalError as exc:
             if not busy(exc):
                 raise
-            if press.saved:
+            if press.saved or press.receipt:
                 return await card.failed(it, press)
             return await notice(it, "build_busy", id=b.character)
         except (discord.HTTPException, OSError):

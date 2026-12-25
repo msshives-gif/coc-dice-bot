@@ -19,11 +19,11 @@ from apps.discord_bot.creation.pulp_options import (
 )
 from apps.discord_bot.creation.pulp_steps import _talent_names, archetype_step, talents_step
 from engine.storage import builds
-from engine.discord import replies, step_layout, tick_menu
+from engine.discord import confirm, replies, step_layout, tick_menu
 from engine.table import ticks
 from engine.text import limits
-from apps.discord_bot.posts.panels import Ctx, OwnedView, service
-from apps.discord_bot.posts.questions import Question
+from apps.discord_bot.posts.panels import ConfirmView, Ctx, OwnedView, service
+from apps.discord_bot.posts.questions import Decision, Question
 
 from cocbot.characters.models import Investigator, STATUS_DRAFT
 from cocbot.characters.collection import check_current
@@ -37,6 +37,7 @@ from cocbot.pulp import data as pulp_data, rules as pulp_rules
 from cocbot.pulp.service import PulpService
 from cocbot.pulp.talents import random_talents
 from cocbot.rulesets import PULP
+from cocbot.sheet.editor import switch_terms
 from engine.text.post_text import data_lang
 
 def make_rng() -> random.Random:
@@ -82,15 +83,12 @@ class ArchetypeStepView(Question, StepView):
         if reroll and core:
             text = (label("pc_btn_reroll_core_old", lang, 80, core=core, old=previous_core) if previous_core
                     else label("pc_btn_reroll_core", lang, 80, core=core))
-            b = discord.ui.Button(label=text, emoji="🎲", row=2, style=discord.ButtonStyle.primary)
-            b.callback = self._reroll  # type: ignore[assignment]
-            self.reroll_button = b
-            self.add_item(b)
-            keep = discord.ui.Button(label=label("pc_btn_keep_core", lang, 80, core=core, value=core_value), row=2,
-                                     style=discord.ButtonStyle.secondary)
-            keep.callback = self._keep  # type: ignore[assignment]
-            self.keep_button = keep
-            self.add_item(keep)
+            self.reroll_button, self.keep_button = confirm.buttons(
+                text, label("pc_btn_keep_core", lang, 80, core=core, value=core_value), emoji="🎲", row=2)
+            self.reroll_button.callback = self._reroll
+            self.keep_button.callback = self._keep
+            self.add_item(self.reroll_button)
+            self.add_item(self.keep_button)
         elif current is not None and core:
             if missing:
                 b = discord.ui.Button(label=label("pc_btn_roll_now", lang, 80), emoji="🎲", row=2,
@@ -98,13 +96,21 @@ class ArchetypeStepView(Question, StepView):
                 b.callback = self._roll  # type: ignore[assignment]
                 self.roll_button = b
                 self.add_item(b)
-                self.waiting = b
             else:
                 b = discord.ui.Button(label=label("pc_btn_next_talents", lang, 80), emoji="▶️", row=2,
                                       style=discord.ButtonStyle.primary)
                 b.callback = self._goto("talents")  # type: ignore[assignment]
                 self.next_button = b
                 self.add_item(b)
+
+    def decision(self, state):
+        if hasattr(self, "roll_button"):
+            # Cancel on the overwrite prompt returns to these re-roll choices, even after restart.
+            notes = {k: state[k] for k in ("previous_core", "reroll") if state.get(k)}
+            return Decision(self.roll_button).declare(
+                self.ctx.db_path, "sheet.step", "opener", user=self.ctx.owner_id,
+                investigator=self.investigator_id, channel=self.ctx.channel_id,
+                data=dict(guild=self.ctx.guild_id, rev=self.rev, step="archetype", state=notes))
 
     async def _on_pick(self, interaction: discord.Interaction) -> None:
         await self.show(interaction, "archetype", preview=self.arch_select.values[0])
@@ -425,30 +431,33 @@ class PulpOptionsView(OwnedView):
         return render_options(self.ctx, self.inv.id)
 
 
-class RulesetView(Question, OwnedView):
-    def __init__(self, ctx: Ctx, inv: Investigator, target: str):
-        super().__init__(ctx)
-        lang = ctx.lang
-        self.inv, self.target = inv, target
-        self.rev = inv.rev
-        ok = discord.ui.Button(label=label("pc_btn_switch_pulp" if target == PULP else "pc_btn_switch_coc7e", lang, 80),
-                               row=0, style=discord.ButtonStyle.danger)
-        ok.callback = self._confirm  # type: ignore[assignment]
-        self.confirm_button = ok
-        self.add_item(ok)
-        cancel = discord.ui.Button(label=label("btn_cancel", lang, 80), row=0, style=discord.ButtonStyle.secondary)
-        cancel.callback = self._cancel  # type: ignore[assignment]
-        self.cancel_button = cancel
-        self.add_item(cancel)
-        self.declare(ctx.db_path, "sheet.ruleset", "opener", user=ctx.owner_id, investigator=inv.id,
-                     channel=ctx.channel_id, data=dict(guild=ctx.guild_id, rev=inv.rev, target=target))
+class _TermsChanged(Exception):
+    """Abort the attempted answer before showing the revised campaign terms."""
 
-    async def _confirm(self, interaction: discord.Interaction) -> None:
+
+class RulesetSwitch(ConfirmView):
+    def __init__(self, ctx: Ctx, inv: Investigator, target: str, terms):
+        super().__init__(ctx, self.switch, self.back,
+                         confirm_key="pc_btn_switch_pulp" if target == PULP else "pc_btn_switch_coc7e")
+        self.iid, self.rev, self.target, self.terms = inv.id, inv.rev, target, terms
+        self.title = render("pc_btn_rules", ctx.lang, rules=Msg("pc_rules_pulp" if target == PULP else "pc_rules_coc7e"))
+
+    async def switch(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor import refresh_panel
         lang = self.ctx.lang
         try:
-            with self.answering(interaction, "switch"), service(self.ctx) as svc:
-                switch = svc.switch_ruleset(self.ctx.owner_id, self.inv.id, self.target, expect_rev=self.rev)
+            try:
+                with self.answering(interaction, "switch"), service(self.ctx) as svc:
+                    check_current(svc.conn, self.iid, self.rev)
+                    inv = svc.get(self.ctx.owner_id, self.iid, include_archived=False)
+                    if switch_terms(svc, inv, self.target) != self.terms:
+                        raise _TermsChanged
+                    switch = svc.switch_ruleset(self.ctx.owner_id, self.iid, self.target, expect_rev=self.rev)
+            except _TermsChanged:
+                embed, view = render_ruleset(self.ctx, self.iid, refresh=self)
+                await replies.edit_private(interaction, render("pc_ruleset_terms_changed", lang), view,
+                                           embed=embed, fallback=True)
+                return
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
@@ -458,13 +467,16 @@ class RulesetView(Question, OwnedView):
             content += "\n" + render("pc_ruleset_cleared", lang, list=cleared_text(switch.cleared, lang))
         await refresh_panel(interaction, self.ctx, inv.id, content=limits.fit(content, limits.MESSAGE))
 
-    async def _cancel(self, interaction: discord.Interaction) -> None:
+    async def back(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor import refresh_panel
-        await refresh_panel(interaction, self.ctx, self.inv.id, content=render("pc_cancelled", self.ctx.lang))
+        content = render("action_cancelled", self.ctx.lang) + " " + render("pc_cancelled", self.ctx.lang)
+        if press := builds.current.get():
+            press.receipt = content
+        await refresh_panel(interaction, self.ctx, self.iid, content=content)
 
-    def redraw(self) -> Tuple[discord.Embed, "RulesetView"]:
-        return render_ruleset(self.ctx, self.inv.id)
+    def redraw(self):
+        return render_ruleset(self.ctx, self.iid)
 
 
 __all__ = ["ArchetypeStepView", "PULP_STEPS", "PulpOptionsView",
-           "RulesetView", "TalentsStepView", "rolled_text"]
+           "RulesetSwitch", "TalentsStepView", "rolled_text"]

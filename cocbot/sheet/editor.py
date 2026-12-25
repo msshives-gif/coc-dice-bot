@@ -2,7 +2,7 @@
 from dataclasses import replace
 
 from cocbot.campaigns import questions
-from cocbot.campaigns.creation import choosable_campaigns, creation_rules, hp_in_force, talents_in_force
+from cocbot.campaigns.creation import choosable_campaigns, creation_rules, hp_in_force, low_hp_in_force, talents_in_force
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters import experience, sheet_edit, sheet_values
 from cocbot.export.sheet_import import finish_warnings, kind_label, warning_lines
@@ -97,6 +97,24 @@ def stats(tx, inv, key):
 def roll_warning(inv):
     return (any(v is not None for v in inv.characteristics.values()) or inv.luck is not None,
             inv.is_pulp and not inv.core_characteristic)
+
+
+def switch_terms(svc, inv, target):
+    """Quote the losses and campaign settings for the destination. Recheck under the switch lock."""
+    cleared = svc.preview_switch_ruleset(inv.owner_user_id, inv.id, target)
+    # Losing the occupation removes every pool. Otherwise only the archetype pool is
+    # cleared wholesale. Individual unavailable skills have their own warning.
+    spent = svc.conn.execute(
+        "SELECT SUM(occupation_points), SUM(interest_points), SUM(package_points), SUM(archetype_points) "
+        "FROM investigator_skill_points WHERE investigator_id=?", (inv.id,)).fetchone()
+    pools = tuple((key, n) for key, n in zip(("occupation", "interest", "package", "archetype"), spent)
+                  if n and (key == "archetype" or "occupation" in cleared))
+    destination = replace(inv, ruleset=target)
+    rules = creation_rules(svc.conn, destination)
+    override = None
+    if rules.talents is not None:
+        override = (rules.campaign.name, low_hp_in_force(svc.conn, destination), rules.talents)
+    return cleared, pools, override
 
 
 def snapshot(inv, key, fields=()):

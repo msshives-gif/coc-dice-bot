@@ -13,7 +13,7 @@ from apps.discord_bot.recovery.play_control_recovery import recover_reduction
 from apps.discord_bot.recovery.roll_question_recovery import rebuild_roll
 from apps.discord_bot.recovery.talent_recovery import recover_talent, spent_controls
 from apps.discord_bot.keeper.roster_views import RequestView
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, confirm, delivery, replies, step_layout
 from apps.discord_bot.play.combat.soak_views import SoakView
 from apps.discord_bot.play.wounds import wound_followups
 from apps.discord_bot.play.wounds.wake_views import WakeView
@@ -24,7 +24,7 @@ from engine.discord.post_views import JoinedView
 from apps.discord_bot.creation.characteristic_methods import MethodPreview, closed_code
 from cocbot.campaigns import questions as store
 from cocbot.rolls.check_run import CheckArgs
-from engine.storage.connection import get_conn
+from engine.storage.connection import get_conn, using_connection
 from engine.text import limits
 from engine.text.i18n import age_seconds, localize, render
 from cocbot.campaigns.concealed import concealed_campaign
@@ -105,6 +105,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 code = "screen_resume_creation" if creation else "screen_resume_edit"
                 sheet_hint = Receipt(render(code, lang, id=iid))
                 if linked["status"] != "open":
+                    if store.cancelled_switch(linked):
+                        ended = confirm.settled(linked["status"], linked["answer"], lang)
+                        return None, Receipt(ended + "\n" + sheet_hint)
                     if linked["kind"] == "sheet.method":
                         return None, Receipt("\n".join((render("creation_press_no_save", lang),
                                                        render(closed_code(linked), lang), sheet_hint)))
@@ -218,6 +221,8 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 view.question_kind = q["kind"]
                 prompt = q["snapshot"]["prompt"]
                 if sheet_hint:
+                    if q["kind"] == "sheet.ruleset":
+                        return step_layout.pending(view, view.title, lang, hint=sheet_hint)
                     if q["kind"] == "sheet.method":
                         return view.recovered(sheet_hint)
                     prompt = (prompt or render("con1c_recovered", lang)) + "\n" + sheet_hint
@@ -425,8 +430,10 @@ def rebuild(conn, db_path, q, lang):
         if not inv or inv.rev != data["rev"]:
             return None
         if kind == "sheet.ruleset":
-            from apps.discord_bot.creation.pulp_creation_views import RulesetView
-            return RulesetView(ctx, inv, data["target"]).attach()
+            from apps.discord_bot.creation.pulp_options import render_ruleset
+            with using_connection(db_path, conn):
+                _, view = render_ruleset(ctx, iid)
+            return view if (view.target, view.rev) == (data["target"], data["rev"]) else None
         if kind == "sheet.method":
             return MethodPreview(ctx, inv, data["method"], data["text"], data["rev"], existing=q).attach()
         if kind == "sheet.undo_age":

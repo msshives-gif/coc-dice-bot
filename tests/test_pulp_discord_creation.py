@@ -207,7 +207,6 @@ class PulpDiscordTests(unittest.TestCase):
         _, _, kw = self.click(panel.archetype_button.callback)
         view = kw["view"]
         self.assertIsInstance(view, P.ArchetypeStepView)
-        self.assertEqual(len(view.arch_select.options), 22)
         adv = [o for o in view.arch_select.options if o.value == "adventurer"][0]
         self.assertEqual(adv.description, "Core characteristic: DEX or APP")
         # preview Adventurer: skills, talent rule, suggested occupations; two core buttons
@@ -217,12 +216,13 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("Archetype skills (100 bonus points)", names)
         self.assertIn("Suggested occupations", names)
         self.assertIn("Fighting (any)", kw["embed"].fields[1].value)
+        self.assertIn("choosing the core characteristic", kw["embed"].fields[0].value)
         self.assertEqual([b.label for b in kw["view"].core_buttons],
                          ["Adventurer with core DEX", "Adventurer with core APP"])
         self.assertIsNone(self.inv(inv_id).archetype_key)          # a preview saves nothing
         _, _, kw = self.click(kw["view"].take, "adventurer", "DEX")
         self.assertIn("Archetype set: **Adventurer**, core characteristic **DEX**", kw["content"])
-        self.assertIsNotNone(kw["view"].roll_button)               # characteristics still missing
+        self.assertIn("Pending decision · Archetype", kw["embed"].description)
         # roll from the archetype step: DEX is the core (70-95), Luck (2D6+6)x5 (40-90)
         _, _, kw = self.click(kw["view"]._roll)
         inv = self.inv(inv_id)
@@ -536,7 +536,8 @@ class PulpDiscordTests(unittest.TestCase):
         (HP ÷ 5 against ÷ 10, docs/PULP.md 1.7; Luck dice 3D6x5 / (2D6+6)x5, 1.5) and what the switch
         clears for this hero (preview_switch_ruleset), and the result lists what was cleared. It once showed this hero's HP 12 → 24 and kept
         the characteristics; those values are now cleared, so no HP number is promised."""
-        from apps.discord_bot.creation.pulp_creation_views import RulesetView
+        from apps.discord_bot.recovery.question_recovery import recover
+        from engine.discord.controls import bare
         kw = self.create("Ada", "coc7e")
         inv_id = kw["view"].viewer.character
         with self.svc() as conn:
@@ -546,7 +547,6 @@ class PulpDiscordTests(unittest.TestCase):
         panel = self.build(lambda: render_panel(self.ctx(), inv_id)[1])
         _, _, kw = self.click(panel.rules_button.callback)
         view = kw["view"]
-        self.assertIsInstance(view, RulesetView)
         desc = kw["embed"].description
         self.assertIn("Hit points are doubled: (CON + SIZ) ÷ 5 instead of ÷ 10", desc)
         self.assertIn("Luck is rolled (2D6+6)×5 instead of 3D6×5", desc)
@@ -554,10 +554,24 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("talents", desc)
         self.assertIn("**The switch clears:** characteristics, Luck", desc)       # this hero's, from the preview
         self.assertNotIn("its choices and skill points", desc)                     # no occupation to lose
-        _, _, kw = self.click(view._cancel)                          # cancel changes nothing
+        raw = bare(view.confirm_button.custom_id)
+        def reopen():
+            return self.build(lambda: recover(self.db, ALICE, 900, "en", custom=raw))
+
+        second, _ = reopen()
+        self.assertIn("**The switch clears:** characteristics, Luck", second.card.description)
+        _, _, kw = self.click(view.cancel_button.callback)
+        self.assertIn("Cancelled.", kw["content"])
+        _, (answer,), late = self.click(second.confirm_button.callback)
+        self.assertIn("already cancelled", answer)
+        self.assertTrue(late["ephemeral"])
+        closed, receipt = reopen()
+        self.assertIsNone(closed)
+        self.assertIn("already cancelled", receipt)
         self.assertEqual(self.inv(inv_id).ruleset, "coc7e")
         self.assertEqual(self.inv(inv_id).characteristics["STR"], 60)
-        _, _, kw = self.click(view._confirm)
+        _, _, kw = self.click(kw["view"].rules_button.callback)
+        _, _, kw = self.click(kw["view"].confirm_button.callback)
         self.assertIn("Rules are now **Pulp Cthulhu**", kw["content"])
         self.assertIn("Cleared: characteristics, Luck", kw["content"])
         inv = self.inv(inv_id)
@@ -574,6 +588,72 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertEqual(self.inv(inv_id).ruleset, "coc7e")
         self.assertNotIn("Cleared", kw["content"])
 
+
+    def test_switch_requotes_one_question_until_the_sheet_itself_changes(self):
+        from dataclasses import replace
+        from apps.discord_bot.creation.pulp_options import render_ruleset
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        from engine.discord.controls import bare
+
+        ctx = replace(self.ctx(), channel_id=900)
+        with self.svc() as conn:
+            campaigns = CampaignService(conn)
+            cid = campaigns.create(BOB, "Night").id
+            campaigns.set_rules(BOB, cid, ruleset="pulp", allow_other_ruleset=True,
+                                pulp_low_hp=True, pulp_talents=0)
+            heroes = InvestigatorService(conn)
+            iid = heroes.create(ALICE, "Morgan", "coc7e", creation_campaign_id=cid).id
+            heroes.set_characteristics(ALICE, iid, {"CON": 35})
+
+        def warning():
+            return self.build(lambda: render_ruleset(ctx, iid)[1])
+
+        def rows():
+            with self.svc() as conn:
+                return [tuple(row) for row in conn.execute(
+                    "SELECT question_id,status,answer FROM questions WHERE kind='sheet.ruleset' ORDER BY question_id")]
+
+        raw = bare(warning().confirm_button.custom_id)
+        def reopen():
+            return self.build(lambda: recover(self.db, ALICE, 900, "en", custom=raw))
+
+        a, _ = reopen()
+        with self.svc() as conn:
+            CampaignService(conn).set_rules(BOB, cid, pulp_low_hp=False, pulp_talents=3)
+        b, _ = reopen()
+        _, _, fresh = self.click(a.confirm_button.callback)
+        self.assertIn("campaign’s rules changed", fresh["content"])
+        self.assertIn("**3**", fresh["embed"].description)
+        self.click(fresh["view"].cancel_button.callback)
+        _, (answer,), flags = self.click(b.confirm_button.callback)
+        self.assertTrue(flags["ephemeral"])
+        self.assertIn("already cancelled", answer)
+        closed, receipt = reopen()
+        self.assertIsNone(closed)
+        self.assertIn("already cancelled", receipt)
+        self.assertEqual(rows(), [(int(raw.split(":")[1]), "withdrawn", "cancel")])
+        self.assertEqual(self.inv(iid).characteristics["CON"], 35)
+
+        old = warning()
+        with self.svc() as conn:
+            InvestigatorService(conn).update_bio(ALICE, iid, name="Renamed")
+        _, _, current = self.click(old.confirm_button.callback)
+        self.assertIn("another panel", current["content"])
+        self.assertIn("Renamed", current["embed"].title)
+        before, after = rows()[1:]
+        self.assertEqual(before[1:], ("answered", f"next:{after[0]}"))
+        self.assertEqual(after[1], "open")
+        self.assertEqual(self.inv(iid).characteristics["CON"], 35)
+        second = warning()
+        self.click(current["view"].confirm_button.callback)
+        saved = self.inv(iid)
+        self.assertEqual(saved.ruleset, "pulp")
+        _, (answer,), flags = self.click(second.confirm_button.callback)
+        self.assertIn("used already", answer)
+        self.assertTrue(flags["ephemeral"])
+        self.assertEqual(self.inv(iid), saved)
 
     def test_archetype_after_rolling_offers_to_reroll_just_the_core(self):
         """Characteristics filled first; choosing the archetype says so and re-rolls
@@ -657,6 +737,8 @@ class PulpDiscordTests(unittest.TestCase):
     def test_the_archetype_page_shown_is_not_stored_with_its_question(self):
         """An older release's archetype step takes no page: a stored question must not carry one."""
         from dataclasses import replace
+        from apps.discord_bot.recovery.question_recovery import recover
+        from engine.discord.controls import bare
         from cocbot.pulp import data as pulp_data
         real = pulp_data.archetypes()
         many = {**real, **{f"z{n}": replace(real["adventurer"], key=f"z{n}", code=100+n, name=f"Zz {n}") for n in range(4)}}
@@ -664,12 +746,16 @@ class PulpDiscordTests(unittest.TestCase):
         with mock.patch.object(pulp_data, "archetypes", lambda: many):
             _, view = self.step(inv_id, "archetype")
             nxt = next(b for b in view.children if getattr(b, "label", None) == "Page ▶")
-            self.click(nxt.callback)
+            _, _, kw = self.click(nxt.callback)
+            raw = bare(kw["view"].roll_button.custom_id)
+            again, _ = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=raw))
+        self.assertIn("Adventurer", again.card.description)
+        self.assertIn("**DEX**", again.card.description)
+        self.assertTrue(bare(again.roll_button.custom_id).startswith(raw.rsplit(":", 1)[0] + ":"))
         with self.svc() as conn:
-            states = [json.loads(s)["data"]["state"] for s, in conn.execute(
-                "SELECT snapshot FROM question_records WHERE kind='sheet.step'")]
-        self.assertEqual(len(states), 2)
-        self.assertFalse(any("page" in state for state in states))
+            snapshot, = conn.execute("SELECT snapshot FROM questions WHERE question_id=?",
+                                     (raw.split(":")[1],)).fetchone()
+        self.assertNotIn("page", json.loads(snapshot)["data"]["state"])
 
     def test_turning_the_archetype_menu_changes_nothing_the_next_reroll_writes(self):
         """Page ▶ is display only: after Adventurer (DEX) then Beefcake (STR) the re-roll still rolls both."""

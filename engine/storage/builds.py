@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 class Expired(Exception):
@@ -63,6 +63,9 @@ class Press:
     closed: bool = False
     acknowledged: bool = False
     saved: bool = False
+    # A committed decision can leave the sheet revision untouched. Retain its
+    # receipt for a failed redraw independently of the sheet's saved flag.
+    receipt: str = field(default="", init=False)
 
     def check(self, tx):
         if self.closed or read(tx, self.build.character) != self.build:

@@ -47,4 +47,6 @@ def present(conn, path, q, lang, hint):
     if not waiting:
         # The current card explains why the original choice is no longer offered.
         return view, "\n".join(filter(None, (render("action_gone", lang), hint, terms)))
+    if step == "archetype":  # Roll already carries the pending decision on the card.
+        return view, hint
     return step_layout.pending(view, render(title, lang), lang, prompt=snapshot.get("prompt"), hint=hint, terms=terms)

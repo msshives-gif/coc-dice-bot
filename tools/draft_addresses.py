@@ -73,6 +73,8 @@ SCREENS = {
 QUESTIONS = {
     "split": ("sheet.step", "age", "Save these", "ag_saved", "char_str", 58),
     "roll now": ("sheet.step", "archetype", "Roll characteristics", "roll", "char_str", 85),
+    "roll overwrite": ("sheet.step", "archetype", "Roll characteristics", None, "char_str", 85),
+    "roll moved": ("sheet.step", "archetype", "Roll characteristics", None, "char_app", 75),
     "package": ("sheet.step", "allocation", "Take an experience package…", "medical", "experience_package", "medical"),
     "unspent": ("sheet.step", "review", "Confirm: finish and lose 145 points", "finish", "status", "ready"),
     "method": ("sheet.method", None, "Save these", "save", "char_str", 60),
@@ -80,6 +82,8 @@ QUESTIONS = {
     "method leave": ("sheet.method", None, "Back to the sheet", None, None, None),
     "method replaced": ("sheet.method", None, "Save these", "save", "char_str", 60),
     "switch": ("sheet.ruleset", None, "Switch to Pulp Cthulhu", "switch", "ruleset", "pulp"),
+    "switch back": ("sheet.ruleset", None, "Switch to Call of Cthulhu 7e", "switch", "ruleset", "coc7e"),
+    "switch cancelled": ("sheet.ruleset", None, "Switch to Pulp Cthulhu", "switch", "ruleset", "pulp"),
     "bio undo": ("sheet.undo_age", None, "Undo and change the age", "age", "age", 25),
 }
 OLD = ("sheet.roll", "sheet.finish", "sheet.skill", "sheet.resources", "sheet.characteristics")
@@ -91,7 +95,8 @@ CASES = tuple("draft " + k for k in (*SCREENS, *QUESTIONS, *OTHER))
 
 def sequences():
     for case in CASES:
-        yield case, case[6:] not in ("archetype", "preview", "roll now", "talents", "talent form", "options", "archetype points",
+        yield case, case[6:] not in ("archetype", "preview", "roll now", "roll overwrite", "roll moved", "switch back",
+                                    "talents", "talent form", "options", "archetype points",
                                     "package", *OLD, *ROWS, "sections", "catalogue", "editor pages"), False
 
 
@@ -151,13 +156,33 @@ async def prepare(g, kind):
     page = await g.submit(form, **D.BIO)
     if kind == "archetype":
         return g.mark(page, "arch_select")
-    if kind in ("preview", "roll now"):
-        page = await g.press(page, "arch_select", value="beefcake")
+    if kind in ("preview", "roll now", "roll overwrite", "roll moved"):
+        page = await g.press(page, action(page, "Choose an archetype…"), value="beefcake")
         if kind == "preview":
             return g.mark(page, "core_buttons.0")
-        return g.mark(await g.press(page, "core_buttons.0"), "roll_button")
-    if kind == "switch":
-        return g.mark(await g.press(page, "rules_button"), "confirm_button")
+        page = await g.press(page, "~Take Beefcake (core STR)")
+        if kind in ("roll overwrite", "roll moved"):
+            sheet = await g.press(page, action(page, "Go to another step…"), value="sheet")
+            values = dict(STR="80", APP="50") if kind == "roll moved" else dict(CON="35")
+            sheet = await g.form(sheet, "chars1_button", **values)
+            page = await g.press(sheet, "~Archetype")
+            if kind == "roll moved":
+                card = await g.press(page, action(page, "Choose an archetype…"), value="adventurer")
+                page = await g.press(card, "~Adventurer with core DEX")
+        return g.mark(page, "~Roll characteristics")
+    if kind.startswith("switch"):
+        if kind == "switch back":
+            sheet = await D.numbers(g, page, "manual")
+            options = await g.press(sheet, "~Pulp options")
+            warning = await g.press(options, "~Switch to Call of Cthulhu 7e")
+            return g.mark(warning, "~Cancel")  # old suffix has no verb, so reopen before switching
+        warning = await g.press(page, "~Rules")
+        g.mark(warning, "~Switch to Pulp Cthulhu")
+        if kind == "switch cancelled":
+            other = await g.dead(warning, "~Cancel", D.P, True)
+            await g.press(other, "~Cancel")
+            assert draft(g)["ruleset"] == "coc7e"
+        return warning
     if kind.startswith("method"):
         text = D.BUY[:-2] + "90" if kind == "method invalid" else D.BUY
         preview = await g.form(page, "point_buy_button", box=text)
@@ -371,23 +396,57 @@ async def pending(g, kind, raw, page, before):
     if family == "sheet.step" and getattr(GAME.commands, "step_restore", None):
         terms = shown(g.line["messages"][-1])
         title = {"split": "Age", "roll now": "Archetype", "package": "Experience package", "unspent": "Review"}
-        assert "Pending decision · " + title[kind] in terms and "Morgan" in terms
+        assert "Pending decision · " + title["roll now" if step == "archetype" else kind] in terms and "Morgan" in terms
         if kind == "split":
             assert all(x in terms for x in ("STR 60 → 58", "CON 55 → 53", "DEX 70 → 69"))
-        if kind == "roll now":
+        if kind == "roll moved":
+            assert "Adventurer" in terms and "DEX" in terms
+        elif step == "archetype":
             assert "Beefcake" in terms and "STR" in terms
     if kind == "split":
         assert dict(data["state"]["ag_split"]) == {"STR": 2, "CON": 2, "DEX": 1}
-    elif kind == "roll now":
+    elif kind == "roll moved":
+        assert data["state"] == {"previous_core": "STR", "reroll": ["STR"]}, data
+        row = draft(g)
+        assert (row["core_characteristic"], row["char_str"], row["char_app"], row["char_dex"]) == ("DEX", 80, 50, None)
+        warning = await g.press(page, key)
+        assert "replaces every characteristic and Luck" in shown(g.line["messages"][-1])
+        assert not g.line["dice"] and state(g)["investigators"] == before["investigators"]
+        other = await g.press(await g.edit("Morgan"), "~Archetype")
+        card = await g.press(other, action(other, "Choose an archetype…"), value="adventurer")
+        await g.press(card, "~Adventurer with core APP")
+        back = await g.press(warning, action(warning, "Cancel"))
+        assert not g.line["dice"] and draft(g)["core_characteristic"] == "APP"
+        await g.press(back, action(back, "Re-roll APP and STR"), feed=(2, 3, 3, 3))
+        visible(g.line)
+        assert tuple(face for _, _, face in g.line["dice"]) == (2, 3, 3, 3)
+        assert (draft(g)[field], draft(g)["char_str"], draft(g)["char_dex"]) == (expected, 45, None)
+        return
+    elif step == "archetype":
         assert (draft(g)["archetype_key"], draft(g)["core_characteristic"]) == ("beefcake", "STR")
+        assert data["state"] in ({}, {"previous_core": None, "reroll": []})
+        if kind == "roll overwrite":
+            warning = await g.press(page, key)
+            terms = shown(g.line["messages"][-1])
+            assert "CON 35" in terms and "replaces every characteristic and Luck" in terms
+            assert not g.line["dice"] and state(g)["investigators"] == before["investigators"]
+            await g.press(warning, action(warning, "Confirm"), feed=D.ROLLS[:21])
+            visible(g.line)
+            assert tuple(face for _, _, face in g.line["dice"]) == D.ROLLS[:21]
+            assert (draft(g)[field], draft(g)["char_con"]) == (expected, 55)
+            return
     elif kind == "package":
         assert data["state"]["screen"] == "package"
         assert ("medical", "Medical experience") in [(o.value, o.label) for o in page.get(key)[2].options]
     elif kind == "unspent":
         terms = shown(g.line["messages"][-1])
         assert "Accountant" in terms and "85 occupation points" in terms and "60 personal interest points" in terms
-    elif kind == "switch":
-        assert data["target"] == "pulp"
+    elif family == "sheet.ruleset":
+        assert data["target"] == expected and data["rev"] == draft(g)["rev"]
+        loss = "clears: characteristics, Luck" if kind == "switch back" else "clears nothing"
+        assert loss in shown(g.line["messages"][-1])
+        if kind == "switch back":
+            assert draft(g)["char_str"] == 85 and draft(g)["archetype_key"] == "beefcake"
     elif kind == "bio undo":
         assert data["bio"]["age"] == "25" and data["bio"]["name"] == "Morgan"
     if kind == "method":
@@ -404,8 +463,10 @@ async def pending(g, kind, raw, page, before):
     assert draft(g)[field] == expected, dict(draft(g))
     q = question(g, qid)
     assert (q["status"], q["answer"]) == ("answered", answer), dict(q)
-    if family == "sheet.step":
+    if family in ("sheet.step", "sheet.ruleset"):
         assert q["answered_by"] == str(g.uid(D.P))
+    if kind == "switch back":
+        assert draft(g)["char_str"] is None and draft(g)["archetype_key"] is None
 
 
 async def withdraw(g, recovery, raw, page, key, before):
@@ -431,6 +492,15 @@ async def withdraw(g, recovery, raw, page, key, before):
 def issued(g, kind):
     """Freeze both generations independently of the receiving renderer, including child forms."""
     kind = kind[6:]
+    if kind.startswith("switch"):
+        from cocbot.sheet import editor
+        _, cid, _ = next(iter(g.targets.values()))
+        row = question(g, int(D.bare_id(cid).split(":")[1]))
+        # Earlier Cancel only left the screen. Its still-open row must remain answerable on upgrade.
+        current = hasattr(editor, "switch_terms")
+        assert (json.loads(row["snapshot"])["prompt"] is not None) == current
+        cancelled = current and kind == "switch cancelled"
+        assert (row["status"], row["answer"]) == (("withdrawn", "cancel") if cancelled else ("open", None))
     if kind == "method replaced":
         from cocbot.campaigns import questions as store
         _, cid, _ = next(iter(g.targets.values()))
@@ -482,7 +552,7 @@ async def check(g, kind, recovery):
         raw = D.bare_id(cid)
         modal = cid in recovery.saved["forms"]
         before = state(g)
-        if kind in ("split", "roll now", "package", "unspent"):
+        if kind in ("split", "roll now", "roll overwrite", "roll moved", "package", "unspent") or kind.startswith("switch"):
             await recovery.press(mid, cid, D.E)
             assert state(g) == before and not g.line["dice"]
             nonempty = [m for m in g.line["messages"] if m["kind"] != "defer"]
@@ -522,7 +592,10 @@ async def check(g, kind, recovery):
                     assert len(after["question_records"]) == len(before["question_records"]) + 1
                     assert after["question_records"].pop()[1] == "sheet.step"
                 assert before == after, [k for k in before if before[k] != after[k]]
-                if kind in QUESTIONS:
+                if kind == "switch cancelled" and question(g, int(raw.split(":")[1]))["status"] == "withdrawn":
+                    assert "character edit" in body and not messages[-1].get("controls")
+                    assert draft(g)["ruleset"] == "coc7e"
+                elif kind in QUESTIONS:
                     await pending(g, kind, raw, page, before)
                 elif kind in SCREENS:
                     _, _, caption, *identity = SCREENS[kind]

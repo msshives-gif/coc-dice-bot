@@ -1,7 +1,7 @@
 """Build and open the sheet editor's Pulp options and ruleset switch panels, and label characteristic inputs."""
 from __future__ import annotations
 
-from typing import List, Optional, Sequence, Tuple
+from typing import Optional, Sequence, Tuple
 
 import discord
 
@@ -9,14 +9,17 @@ from apps.discord_bot.campaigns.campaign_context import campaign_context_for
 from engine.discord import replies
 from engine.text import limits
 from apps.discord_bot.posts.panels import Ctx, service
+from apps.discord_bot.posts.questions import restoring
 from engine.discord.screen_tags import tag
 
 from cocbot.campaigns.creation import creation_rules, hp_in_force, low_hp_in_force
+from cocbot.campaigns.questions import refresh_switch
 from cocbot.characters.models import Investigator, STATUS_DRAFT
 from engine.errors import CharacterError, InvalidState
-from engine.text.i18n import Msg, label, render
+from engine.text.i18n import Msg, both, label, render
 from cocbot.mechanics import generation
 from cocbot.rulesets import COC7E, PULP
+from cocbot.sheet.editor import switch_terms
 from cocbot.ui.sheet_text import hp_rule_text
 
 
@@ -82,50 +85,71 @@ async def show_options(interaction: discord.Interaction, ctx: Ctx, investigator_
     await replies.update(interaction, content=None, embed=embed, view=view)
 
 
-def switch_pools(conn, investigator_id: int, drops_occupation: bool) -> List[Tuple[str, int]]:
-    """The pools of points a ruleset switch clears, with the points spent in each now
-    ((pool, points), spent ones only): every pool when the occupation goes (InvestigatorService.switch_ruleset deletes
-    every points row then), else the archetype's alone. Points on skills the new ruleset lacks are in "ruleset_skills"."""
-    r = conn.execute("SELECT COALESCE(SUM(occupation_points), 0), COALESCE(SUM(interest_points), 0), "
-                     "COALESCE(SUM(package_points), 0), COALESCE(SUM(archetype_points), 0) "
-                     "FROM investigator_skill_points WHERE investigator_id=?", (int(investigator_id),)).fetchone()
-    spent = dict(zip(("occupation", "interest", "package", "archetype"), (int(x or 0) for x in r)))
-    pools = ("occupation", "interest", "package", "archetype") if drops_occupation else ("archetype",)
-    return [(p, spent[p]) for p in pools if spent[p]]
-
-
 def cleared_text(codes: Sequence[str], lang: str) -> str:
     """The cleared codes as words, one list."""
     return render("pc_list_sep", lang).join(render(f"pc_cleared_{c}", lang) for c in codes)
 
 
-def render_ruleset(ctx: Ctx, investigator_id: int) -> Tuple[discord.Embed, "RulesetView"]:
+def _consequences(inv, target, override, lang):
+    if lang == "both":
+        return both(*(_consequences(inv, target, override, loc) for loc in ("en", "zh")))
+    text = render("pc_ruleset_to_pulp" if target == PULP else "pc_ruleset_to_coc7e", lang, name=inv.name,
+                  luck_old=generation.formulas(inv.ruleset)["LUCK"], luck_new=generation.formulas(target)["LUCK"])
+    if override is None:
+        return text
+    # The Pulp summary has four bullets in each language. Replace the defaults the campaign sets.
+    campaign, low, n = override
+    title, hp, dice, _, skills = text.rsplit("\n• ", 4)
+    if low:
+        hp = render("cs_k_created_low_hp", lang, campaign=campaign)
+    choices = f"**{render('u1_step_archetype', lang)}** · {render('archetype_required', lang)}"
+    count = render("ha_tal_setting_campaign_1" if n == 1 else "ha_tal_setting_campaign", lang,
+                   n=n, campaign=campaign)
+    return "\n• ".join((title, hp, dice, choices, count, skills))
+
+
+def render_ruleset(ctx: Ctx, investigator_id: int, *, refresh=None) -> Tuple[discord.Embed, "RulesetSwitch"]:
     """The switch confirmation: what the rules change (docs/PULP.md 1.3-1.7) and exactly what the switch
     would clear for this hero (InvestigatorService.preview_switch_ruleset; its refusals,
     such as an age outside 15-90, come before any button)."""
-    from apps.discord_bot.creation.pulp_creation_views import RulesetView
-    with service(ctx) as svc:
+    with service(ctx, atomic=not restoring("sheet.ruleset")) as svc:
         inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("ruleset_draft_only"))
         target = COC7E if inv.is_pulp else PULP
-        will_clear = svc.preview_switch_ruleset(ctx.owner_id, investigator_id, target)
-        pools = switch_pools(svc.conn, investigator_id, "occupation" in will_clear)
+        data = dict(guild=ctx.guild_id, rev=inv.rev, target=target)
+        existing = None
+        if refresh:
+            svc.check_current(ctx.owner_id, investigator_id, refresh.rev)
+            existing = refresh_switch(svc.conn, refresh.question_id, inv.id, ctx.owner_id, ctx.channel_id, data)
+        e, view, warning = _warning(ctx, inv, target, switch_terms(svc, inv, target))
+        view.declare(ctx.db_path, "sheet.ruleset", "opener", user=ctx.owner_id, investigator=inv.id,
+                     channel=ctx.channel_id, data=data, prompt=warning, tx=svc.conn, existing=existing)
+        return e, view.attach()
+
+
+def _warning(ctx, inv, target, terms):
+    from apps.discord_bot.creation.pulp_creation_views import RulesetSwitch
+    will_clear, pools, override = terms
     lang = ctx.lang
-    e = discord.Embed(title=f"{inv.name} — {render('pc_btn_rules', lang, rules=rules_name(target, lang))}"[:256],
-                      color=discord.Color.dark_gold())
-    clears = (render("pc_ruleset_will_clear", lang, list=cleared_text(will_clear, lang)) if will_clear
-              else render("pc_ruleset_clears_nothing", lang))
-    if pools:                           # every pool of points it clears, with what is spent now
-        clears += "\n" + render("cs_p_switch_pools", lang, list=render("pc_list_sep", lang).join(
-            render(f"cs_p_pool_{p}", lang, n=n) for p, n in pools))
-        if any(p == "package" for p, _ in pools):
-            clears += "\n" + render("cs_p_switch_package_kept", lang)
-    e.description = "\n\n".join([
-        render("pc_ruleset_to_pulp" if target == PULP else "pc_ruleset_to_coc7e", lang, name=inv.name,
-               luck_old=generation.formulas(inv.ruleset)["LUCK"], luck_new=generation.formulas(target)["LUCK"]),
-        clears])[:4096]
-    return e, RulesetView(ctx, inv, target).attach()
+    view = RulesetSwitch(ctx, inv, target, terms)
+    e = discord.Embed(title=f"{inv.name} — {view.title}"[:256], color=discord.Color.dark_gold())
+
+    def losses(loc):
+        if not will_clear:
+            return render("pc_ruleset_clears_nothing", loc)
+        lines = ["⚠️ " + render("pc_ruleset_will_clear", loc, list=cleared_text(will_clear, loc))]
+        if pools:
+            lines.append(render("cs_p_switch_pools", loc, list=render("pc_list_sep", loc).join(
+                render(f"cs_p_pool_{p}", loc, n=n) for p, n in pools)))
+            if any(p == "package" for p, _ in pools):
+                lines.append(render("cs_p_switch_package_kept", loc))
+        return "\n".join(lines)
+
+    warning = both(losses("en"), losses("zh")) if lang == "both" else losses(lang)
+    e.description = warning + "\n\n" + _consequences(inv, target, override, lang)
+    view.card = e
+    return e, view, warning
 
 
 async def show_ruleset(interaction: discord.Interaction, ctx: Ctx, investigator_id: int) -> None:

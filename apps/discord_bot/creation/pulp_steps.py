@@ -5,6 +5,7 @@ from typing import Optional, Sequence, Tuple
 
 import discord
 
+from engine.discord import step_layout
 from engine.text import limits
 
 from apps.discord_bot.creation import creation_display
@@ -57,7 +58,6 @@ def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequen
     and keep choices are offered while the stored ``core_pending`` flag is set. ``page``: the page of the
     archetype menu, when there are more than one menu holds (None: the page of the one shown)."""
     from apps.discord_bot.creation.pulp_creation_views import ArchetypeStepView
-    e = base_embed(r, "archetype", "tr3_arch_footer")
     inv = r.inv
     current = pulp_data.archetype(inv.archetype_key) if inv.archetype_key else None
     lines = [r.t("pc_arch_intro", formula=generation.CORE_FORMULA), ""]
@@ -70,6 +70,11 @@ def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequen
     core_value = inv.characteristics.get(core) if core else None
     old = previous_core if previous_core and previous_core != core and previous_core in reroll else None
     offer = core_value is not None and shown is None and inv.core_pending
+    view = ArchetypeStepView(r.ctx, inv.id, preview=shown, current=current, core=core,
+                             missing=bool(inv.missing_characteristics), reroll=offer, core_value=core_value,
+                             previous_core=old, page=page)
+    rolling = hasattr(view, "roll_button")
+    e = base_embed(r, "archetype", "footer_saves" if rolling else "tr3_arch_footer")
     if shown is not None:
         lines += ["", f"**{shown.name}** (p. {shown.page})"]
         if len(shown.core) == 1:
@@ -77,6 +82,8 @@ def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequen
         else:
             core_text = r.t("pc_core_two", options=creation_display.joined("pc_or", shown.core),
                             formula=generation.CORE_FORMULA)
+        hint = creation_display.each("pc_arch_core_hint") if len(shown.core) > 1 else ""
+        core_text += "\n" + r.t("pc_arch_confirm_hint", core_hint=hint)
         e.add_field(name=r.t("pc_f_core"), value=limits.fit(core_text, limits.FIELD_VALUE, separators=()), inline=False)
         e.add_field(name=r.t("pc_f_arch_skills", points=shown.bonus_points)[:256],
                     value=limits.fit(_skill_list(r, shown.skills), limits.FIELD_VALUE), inline=False)
@@ -95,24 +102,20 @@ def archetype_step(r: StepContext, preview: Optional[str] = None, reroll: Sequen
                         inline=False)
         if shown.special:
             e.add_field(name=r.t("pc_f_special"), value=limits.fit(shown.special, limits.FIELD_VALUE, separators=()), inline=False)
-        hint = creation_display.each("pc_arch_core_hint") if len(shown.core) > 1 else ""
-        lines += ["", r.t("pc_arch_confirm_hint", core_hint=hint)]
     elif offer:
         lines += ["", r.t("pc_arch_reroll_prompt", core=core, value=core_value, formula=generation.CORE_FORMULA)]
         if old:
             lines.append(r.t("pc_arch_reroll_old", old=old, value=inv.characteristics.get(old),
                              formula=generation.formulas(inv.ruleset)[old]))
-    if shown is None:
-        if current is None or not core:
-            lines += ["", r.t("pc_next_choose_arch")]
-        elif inv.missing_characteristics:
-            lines += ["", r.t("pc_next_chars")]
-        elif not offer:
-            lines += ["", r.t("pc_next_talents")]
+    elif current is None or not core:
+        lines += ["", r.t("pc_next_choose_arch")]
+    elif rolling:
+        view, prompt = step_layout.pending(view, r.t("u1_step_archetype"), r.lang, prompt=r.t("pc_next_chars"))
+        lines += ["", prompt]
+    else:
+        lines += ["", r.t("pc_next_talents")]
     e.description = limits.fit("\n".join(lines), limits.DESCRIPTION)
-    return e, ArchetypeStepView(r.ctx, inv.id, preview=shown, current=current, core=core,
-                                missing=bool(inv.missing_characteristics), reroll=offer, core_value=core_value,
-                                previous_core=old, page=page)
+    return e, view
 
 
 def talents_step(r: StepContext) -> Tuple[discord.Embed, "TalentsStepView"]:

@@ -80,7 +80,7 @@ UNSAVED = frozenset({
 
 
 # State keys that only say which page of a menu is showing: never stored with a question.
-DISPLAY_ONLY = {"archetype": ("page",), "allocation": ("ipage",)}
+DISPLAY_ONLY = {"allocation": ("ipage",)}
 
 
 def carries_unsaved(state: dict) -> bool:
@@ -137,7 +137,7 @@ def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
     revision its unsaved values came from when it carries some, ``origin``; otherwise the one just read), the
     question it waits on (declared for attach) and how to draw its current version again (StepView.redraw)."""
     view.rev = inv.rev if origin is None else origin     # type: ignore[attr-defined]
-    view.asks = None    # type: ignore[attr-defined]
+    view.asks = view.decision(state) if isinstance(view, StepView) else None
     if getattr(view, "waiting", None):
         from apps.discord_bot.posts.questions import Decision
         target = view if view.waiting is view else Decision(view.waiting)
@@ -216,6 +216,10 @@ def base_embed(r: StepContext, step: str, footer_code: str = "footer_saves") -> 
 
 class StepView(OwnedView):
     extra_nav: Optional[discord.ui.Button] = None
+
+    def decision(self, state):
+        """Declare after the originating revision is known. Only attach asks the question."""
+        return None
 
     def __init__(self, ctx: Ctx, investigator_id: int, step: str):
         super().__init__(ctx, timeout=PANEL_TIMEOUT)

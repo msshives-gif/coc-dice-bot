@@ -182,7 +182,10 @@ class Table(D.SheetGame):
 
     async def click(self, button, key, who, value=None, feed=()):
         view, msg, item = button
-        if not D.bare_id(item.custom_id).startswith(("jd:", "jbuild:")):
+        # A recovered Roll must be a component press for Cancel to return in place.
+        code = D.bare_id(item.custom_id)
+        if not (code.startswith(("jd:", "jbuild:", "c:editor:", "x:editor:"))
+                or code.startswith("question:") and isinstance(item, D.discord.ui.Button)):
             return await super().click(button, key, who, value, feed)
 
         async def invoke(i):

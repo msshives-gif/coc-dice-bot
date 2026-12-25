@@ -37,6 +37,38 @@ def absolute_values(raw, shown):
     return {k: value for k, value in shown.items() if (raw.get(k) or "").strip() and not _relative(raw[k])}
 
 
+def _open_switches(conn, investigator):
+    return [row[0] for row in conn.execute(
+        "SELECT question_id FROM questions WHERE kind='sheet.ruleset' AND investigator_id=? "
+        "AND status='open' ORDER BY question_id DESC", (investigator,))]
+
+
+def _same_switch(q, user, channel, data):
+    press = builds.current.get()
+    return (q["audience"] == "opener" and q["user_id"] == str(user)
+            and q["channel_id"] == (str(channel) if channel is not None else None)
+            and q["snapshot"]["data"] == data
+            and (not press or q["message_id"] in (None, press.build.message)))
+
+
+def cancelled_switch(q):
+    return q["kind"] == "sheet.ruleset" and q["status"] == "withdrawn" and q["answer"] == "cancel"
+
+
+def refresh_switch(conn, key, investigator, user, channel, data):
+    """A refresh can never start another offer, even if Cancel won during the rollback."""
+    q = get(conn, key)
+    if (not q or q["kind"] != "sheet.ruleset" or q["investigator_id"] != investigator
+            or not _same_switch(q, user, channel, data)):
+        raise InvalidState(Msg("screen_gone"))
+    if q["status"] != "open":
+        if cancelled_switch(q):
+            raise InvalidState(Msg("action_already_cancelled"))
+        raise InvalidState(Msg("nb_used"))
+    check_subject(conn, q)
+    return q
+
+
 def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigator=None,
         roll=None, damage=None, event=None, condition=None, bout=None, channel=None, message=None):
     if damage is not None and roll is None:
@@ -79,8 +111,16 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
         snapshot["amounts"] = values.get(str(iid), {}) if iid else values
     if "terms" not in snapshot and kind in ("campaign.leave", "campaign.remove", "campaign.end", "campaign.luck"):
         snapshot["roster"] = roster(conn, campaign, snapshot["data"].get("target"))
-    return records.ask(conn, kind, snapshot, audience, user, campaign, investigator, roll,
-                       damage, event, condition, bout, channel, message)
+    # All copies of one quote share its answer. Forward obsolete offers under the ask's lock.
+    prior = _open_switches(conn, investigator) if kind == "sheet.ruleset" else []
+    key = next((k for k in prior if _same_switch(get(conn, k), user, channel, snapshot["data"])), None)
+    if key is None:
+        key = records.ask(conn, kind, snapshot, audience, user, campaign, investigator, roll,
+                          damage, event, condition, bout, channel, message)
+    for old in prior:
+        if old != key:
+            finish(conn, old, "answered", builds.presser(user), f"next:{key}")
+    return key
 
 
 def roster(conn, cid, target):
@@ -368,6 +408,8 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
                 raise InvalidState(Msg("rejoin_expired"))
             # Explain a still-invalid premise on another copy without reopening the row.
             check(tx, q, selected, answer=answer)
+        if q and cancelled_switch(q):
+            raise InvalidState(Msg("action_already_cancelled"))
         if q and q["status"] == "withdrawn" and q["kind"] == "sheet.method":
             raise InvalidState(Msg(method_withdrawal(q)))
         if q and q["status"] == "withdrawn" and q["kind"].startswith(("keeper.", "sheet.")):
@@ -397,6 +439,10 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
             if (not q["kind"].startswith("sheet.") or q["investigator_id"] != press.build.character
                     or q["user_id"] != press.build.owner or str(actor) != press.actor):
                 raise builds.Expired
+            # Withdrawal skips the answer's premise checks, but still belongs to the same post.
+            if (withdrawn and q["kind"] == "sheet.ruleset" and q["message_id"] is not None
+                    and str(q["message_id"]) != press.build.message):
+                raise builds.Expired
             subject = press.build.owner
         if why := refusal(tx, q, subject, channel):
             raise InvalidState(refusals.message(why, rule_of(q), name=shown_name(tx, q) if public else None,
@@ -410,3 +456,10 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
             raise StaleAnswer(exc) from exc
         tx.answering_id = key
         yield tx
+        if q["kind"] == "sheet.ruleset":
+            # Earlier versions could already have issued several warnings. Settle
+            # siblings in the same transaction, including on withdrawal.
+            for other in _open_switches(tx, q["investigator_id"]):
+                if other != key:
+                    finish(tx, other, "withdrawn" if withdrawn else "answered", actor,
+                           "cancel" if withdrawn else f"next:{key}")

@@ -147,7 +147,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | Kind | What it asks | Audience | Asked in | Rebuilt as |
 |---|---|---|---|---|
 | `sheet.step` | a creation screen waiting on a choice | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/recovery/step_questions.py::present` |
-| `sheet.ruleset` | switch a draft between 7e and Pulp | opener | `apps/discord_bot/creation/pulp_creation_views.py::RulesetView` | the same class |
+| `sheet.ruleset` | switch a draft between 7e and Pulp | opener | `apps/discord_bot/creation/pulp_options.py::render_ruleset` | the same warning and confirmation |
 | `sheet.method` | save, edit or go back on a characteristics method's preview | opener | `apps/discord_bot/creation/characteristic_methods.py::MethodPreview` | the same preview and terms, including invalid entries |
 | `sheet.undo_age` | undo the applied age band, or keep the age | opener | `apps/discord_bot/creation/age_views.py::AgeChangeView` | the same class |
 | `sheet.characteristics` | the characteristics form | opener | `cocbot/sheet/editor.py::opened` | the current editor, with an expired-form notice |
@@ -434,6 +434,18 @@ the ids it says are its own and leaves every other id of its shape to the game's
 An open `sheet.step` reuses its original key and saved inputs after admission. Age, Roll Now and package
 require the same revision. Review refreshes the sheet and totals before offering Finish again.
 Only the fresh action can answer the question.
+On Archetype only Roll characteristics carries that question. The card takes the core from the
+saved draft. Nonempty re-roll notes travel with Roll so that cancelling an overwrite
+can restore the same choices. Older empty notes are accepted. If values would be replaced, the editor
+asks for a separate confirmation before rolling. Keep on a filled core saves the existing value.
+
+Both buttons of a ruleset switch reopen the warning for the stored target and revision.
+The card quotes losses and campaign settings from the current draft, even for an older
+question without a saved warning. Confirm checks those terms again before switching.
+Changed campaign terms refresh the same question, including on a shared build.
+Asking at a new sheet revision forwards the previous question under the same lock.
+Cancel withdraws the question on every copy and returns to the editor without changing the sheet.
+An unsuccessful shared redraw still reports the committed cancellation to the presser.
 
 The method preview and its leave prompt carry the same `question:` key. A press after restart
 rechecks the original text and revision and shows the values on a fresh card. Earlier rows without
@@ -787,13 +799,14 @@ When the sheet has gone
 or can no longer be deleted, dismissing its question marks it stale with the answer `unavailable`.
 
 The first game's `apps/discord_bot/posts/panels.py::ConfirmView` draws its two buttons through the shared one
-(`engine/discord/confirm.py::buttons`, in its own words: red ✔️ Confirm, then Cancel), refuses through the shared
+(`engine/discord/confirm.py::buttons`, red ✔️ Confirm or the named action, then Cancel), refuses through the shared
 audience check (`OwnedView`), and keeps its callers' callbacks and its stored question, whose Cancel withdraws it for
 good. Its callers keep the first game's restart model until their family moves (the campaign confirmations moved onto the
 shared decision post in update 23, above):
 
 | Caller | Confirms | Stored question | Moves with |
 |---|---|---|---|
+| `apps/discord_bot/creation/pulp_creation_views.py::RulesetSwitch` | the named switch and its listed losses | `sheet.ruleset` | creation, with the sheet claim and pending card above |
 | `apps/discord_bot/keeper/keeper_views.py::ask_confirmation` | a Console change | `console` | the Keeper's adjustments and Console, after the stop |
 | `apps/discord_bot/keeper/adjust_commands.py::player_command` | `/adjust` setting a value lower | none (its own `ADJUST_CONFIRM_PREFIX` ids) | adjustments, after the stop |
 | `apps/discord_bot/keeper/party_views.py::ReadoutView._prompt_picked` | a party roll that includes someone down | none | party prompts, after the stop |

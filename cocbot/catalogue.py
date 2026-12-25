@@ -1418,6 +1418,9 @@ CATALOG: Dict[str, tuple] = {
                             "• 不使用原型、天赋和超能力技能；学识需经守密人同意。"),
     "pc_btn_switch_pulp": ("Switch to Pulp Cthulhu", "切换为低俗克苏鲁"),
     "pc_btn_switch_coc7e": ("Switch to Call of Cthulhu 7e", "切换为第七版"),
+    "pc_ruleset_terms_changed": ("The campaign’s rules changed since this warning was shown. Nothing was saved. "
+                                 "Check the new terms before switching.",
+                                 "显示此警告后，战役规则已更改。未保存任何内容。请先核对新规则再切换。"),
     "pc_ruleset_done": ("Rules are now **{rules}**.", "规则已改为 **{rules}**。"),
     "pc_cancelled": ("Nothing changed.", "未作任何更改。"),
     "pc_hp_double": ("double hit points (Pulp): (CON {con} + SIZ {siz}) ÷ 5 = **{hp}**",
