@@ -21,7 +21,8 @@ from cocbot.characters.service import InvestigatorService
 from engine.discord import announcer, replies
 import discord
 
-from apps.discord_bot.posts.panels import PANEL_TIMEOUT
+from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
+from apps.discord_bot.creation.places import tag_step
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render
@@ -32,7 +33,7 @@ from cocbot.pulp import talents as talent_rules
 from cocbot.pulp.talents import CHOICE_TEXT_MAX, text_choice_example
 from cocbot.specializations import name_options, LABEL_MAX
 from cocbot.ui.talent_text import talent_display
-from engine.discord.screen_tags import tag, tag_form
+from engine.discord.screen_tags import tag_form
 from engine.table import audience
 
 OPTIONS_MAX = 25
@@ -69,6 +70,13 @@ class _Owned(announcer.View):
             back.callback = self._back
             self.add_item(back)
 
+    def tag(self):
+        # Private choices previously had an unbound channel. Their write check is unchanged.
+        self.ctx = Ctx(self.db_path, self.owner_id, None, self.lang)
+        with get_conn(self.db_path) as tx:
+            self.rev = InvestigatorService(tx).get(self.owner_id, self.investigator_id).rev
+        tag_step(self, self.investigator_id, "talents", {})
+
     async def _back(self, it):
         await self.redraw(it)
 
@@ -103,7 +111,7 @@ class TalentChoiceView(_Owned):
             b.callback = self._type  # type: ignore[assignment]
             self.add_item(b)
         if not public:
-            tag(self, "talents", investigator_id)
+            self.tag()
 
     def _picked(self, sel: discord.ui.Select):
         async def cb(interaction: discord.Interaction) -> None:
@@ -187,7 +195,7 @@ class ChooseTalentView(_Owned):
         self.pick.callback = self._picked  # type: ignore[assignment]
         self.add_item(self.pick)
         if not public:
-            tag(self, "talents", investigator_id)
+            self.tag()
 
     async def _picked(self, interaction: discord.Interaction) -> None:
         key = self.pick.values[0]

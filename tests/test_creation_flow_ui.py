@@ -325,11 +325,11 @@ class CreationFlowUITests(unittest.TestCase):
             InvestigatorService(conn).set_characteristics(ALICE, iid, FULL)
         _, card = self.step(iid, "occupation", card="accountant")
         _, _, taken = self.click(card.take_button.callback)
-        self.assertIn("Step 2 of 6: Age", taken["embed"].title)
+        self.assertIn("Step 2 of 6 · Age", taken["embed"].title)
         self.assertNotIn("check and finish", taken["content"])
         _, occupations = self.step(iid, "occupation")
         _, _, kept = self.click(occupations.keep_button.callback)
-        self.assertIn("Step 2 of 6: Age", kept["embed"].title)
+        self.assertIn("Step 2 of 6 · Age", kept["embed"].title)
         self.assertNotIn("check and finish", kept["content"])
 
     def test_keep_and_take_on_an_old_screen_show_the_changed_draft(self):

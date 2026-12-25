@@ -1,0 +1,74 @@
+"""Private draft locations. Published codes and positions are append-only, independent of display order."""
+
+from cocbot.pulp import data as pulp_data
+from engine.discord import step_place
+from engine.table.steps import Subpage
+
+STEPS = ("review", "age", "occupation", "choices", "allocation", "archetype", "talents")
+PANELS = ("", "interest", "archetype", "package")
+GROUPS = ("", "social", "perception", "knowledge", "physical", "technical", "craft", "science", "psychic",
+          "fighting", "firearms", "other")
+
+
+def location(iid, revision, step, state):
+    at = step_place.Place(iid, revision, step, code=STEPS.index(step))
+    if step == "occupation" and (card := state.get("card")):
+        # The card is a database key. All four words are available here (no paging).
+        if type(card) is not int or not 0 < card < 2**63:
+            raise ValueError("Invalid occupation card")
+        a, b, c, d = ((card >> shift) & 65535 for shift in (0, 16, 32, 48))
+        return at._replace(detail=Subpage(1, a, b), page=c, window=d)
+    if step == "choices" and state.get("group") is not None:
+        return at._replace(detail=Subpage(1, state["group"], GROUPS.index(state.get("category") or "")))
+    if step == "archetype" and state.get("preview"):
+        return at._replace(detail=Subpage(pulp_data.archetypes()[state["preview"]].code))
+    if step == "allocation" and state.get("screen"):
+        return at._replace(detail=Subpage(PANELS.index(state["screen"])))
+    return at
+
+
+def tag_step(view, iid, step, state, *, source=None):
+    source = source or view
+    if step == "occupation":
+        # Use the resolved card even when the caller searched by name. A typed proposal has no key.
+        state = {"card": getattr(view, "occupation_id", None)}
+    at = location(iid, source.rev, step, state)
+    return step_place.tag(view, source.ctx, at)
+
+
+def legacy(iid, step, detail):
+    state = {}
+    if detail:
+        if step == "choices":
+            group, _, category = detail.partition(".")
+            if not group.isdecimal():
+                raise ValueError("Invalid group")
+            state.update(group=int(group), category=category)
+        elif step == "occupation" and detail.isdecimal() and int(detail):
+            state["card"] = int(detail)
+        elif step == "archetype":
+            state["preview"] = detail
+        elif step == "allocation":
+            state["screen"] = detail
+        else:
+            raise ValueError("Invalid step detail")
+    return location(iid, -1, step, state)
+
+
+def destination(at):
+    step = STEPS[at.code]
+    state = {}
+    if part := at.detail:
+        if not isinstance(part, Subpage):
+            raise ValueError("Not a navigation address")
+        if step == "occupation":
+            state["card"] = part.first | part.second << 16 | at.page << 32 | at.window << 48
+        elif step == "choices":
+            state.update(group=part.first, category=GROUPS[part.second] or None)
+        elif step == "archetype":
+            state["preview"] = pulp_data.archetype_key(part.key)
+        elif step == "allocation":
+            state["screen"] = PANELS[part.key]
+    if location(at.character, at.revision, step, state) != at._replace(step=step):
+        raise ValueError("Unsupported step address")
+    return step, state

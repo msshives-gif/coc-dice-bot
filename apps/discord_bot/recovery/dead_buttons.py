@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Set
 
 import discord
 
-from engine.discord import delivery, replies
+from engine.discord import delivery, recovery, replies
+from apps.discord_bot.creation.places import STEPS
 from engine.discord.controls import bare, on_message
 from engine.discord.channels import at_channel
 from apps.discord_bot.play.sanity.sanity_loss_views import loss_notice
@@ -80,8 +82,24 @@ def _marked(text):
     return "⚠️ " + text
 
 
+async def restore_step(it, channel, place):
+    await reply(it.client, it, at=place)
+
+
+async def _legacy_step(it, custom):
+    await reply(it.client, it)
+
+
+def _issued(bot, custom):
+    return bool(re.fullmatch(r"screen:[a-z]+:[0-9]{1,20}:[0-9]{1,18}:[^:]*:[a-f0-9]+", custom))
+
+
+for _step in STEPS:
+    recovery.claim(f"screen:{_step}:", "sheet_edit", _issued, _legacy_step)
+
+
 @at_channel(1, autocomplete=False)
-async def reply(client, interaction) -> None:
+async def reply(client, interaction, *, at=None) -> None:
     try:
         lang = replies.language(client.db_path, interaction)
     except Exception:  # The restart hint can still go out in English.
@@ -216,7 +234,8 @@ async def reply(client, interaction) -> None:
                 closed = await close_changed(interaction, ctx, int(custom[3]), int(detail[1:]))
             else:
                 closed = await close_changed(interaction, ctx, int(custom[3]))
-        line, controls = recover_screen(client.db_path, interaction, custom, lang)
+        line, controls = recover_screen(client.db_path, interaction, custom, lang,
+                                        at=at, form=why == "b16b_dead_form")
         if closed:
             line = closed + "\n" + line
             if private and component:

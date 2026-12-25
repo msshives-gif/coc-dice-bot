@@ -27,7 +27,7 @@ before loading its content. `engine/storage/requests.py` owns the request and co
 `engine/table/console_text.py::mention` formats a user ID for a post.
 `engine/discord/response_watch.py` times the first reply. `engine/discord/screen_tags.py`
 adds navigation to control IDs. The creation details come from
-`apps/discord_bot/creation/creation_views.py::tag_step`.
+`apps/discord_bot/creation/places.py::tag_step`. Both wizards use `engine/discord/step_layout.py` for headings and jumps.
 
 `engine/text/limits.py` is where Discord's numbers are named (rows, options, label and field lengths),
 with `fit` (text cut at a whole line, else a list entry, else a whole word, when that keeps at least half the
@@ -682,9 +682,9 @@ with `engine/discord/replies.py::private`. When the callback finishes, even if i
 raises, `run` attempts delivery of pending sheet changes and retries older ones in the channel.
 
 After a restart the live views are gone. On a press, `recovery` uses the control's ID and
-the database to offer a fresh control or reopen a saved screen privately. For a stored question,
-`apps/discord_bot/recovery/question_recovery.py::rebuild` ties the new control to the same
-row. If the bot cannot rebuild the control, it tells the presser how to continue.
+the database to offer a fresh control or reopen a saved screen privately. A waiting creation step goes through
+`apps/discord_bot/recovery/step_questions.py::present`. The general reader is
+`apps/discord_bot/recovery/question_recovery.py::rebuild`. Both tie fresh controls to the same row. If the bot cannot rebuild the control, it tells the presser how to continue.
 See [what survives a restart](code/restart.md).
 
 ### Guards

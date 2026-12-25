@@ -596,12 +596,56 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in after.items() if k != "DEX"}, {k: v for k, v in before.items() if k != "DEX"})
         self.assertIsInstance(kw["view"], P.TalentsStepView)
 
+    def test_archetype_preview_addresses_survive_catalogue_insertions_and_reordering(self):
+        from dataclasses import replace
+        from apps.discord_bot.creation import places
+        from cocbot.pulp import data
+        # Published preview addresses. Keep retired codes reserved.
+        expected = {
+            "adventurer": 1,
+            "beefcake": 2,
+            "bon_vivant": 3,
+            "cold_blooded": 4,
+            "dreamer": 5,
+            "egghead": 6,
+            "explorer": 7,
+            "femme_fatale": 8,
+            "grease_monkey": 9,
+            "hard_boiled": 10,
+            "harlequin": 11,
+            "hunter": 12,
+            "mystic": 13,
+            "outsider": 14,
+            "rogue": 15,
+            "scholar": 16,
+            "seeker": 17,
+            "sidekick": 18,
+            "steadfast": 19,
+            "swashbuckler": 20,
+            "thrill_seeker": 21,
+            "two_fisted": 22,
+        }
+        original = data.archetypes()
+        reserved = set(expected.values()) | {a.code for a in original.values()}
+        unused = next(n for n in range(255, 0, -1) if n not in reserved)
+        custom = replace(next(iter(original.values())), key="custom", code=unused)
+        changed = {custom.key: custom, **dict(reversed(original.items()))}
+        with mock.patch.object(data, "archetypes", return_value=changed):
+            for key, code in expected.items():
+                at = places.location(1, 2, "archetype", {"preview": key})
+                self.assertEqual(at.detail.key, code)
+                self.assertEqual(places.destination(at), ("archetype", {"preview": key}))
+            added = places.location(1, 2, "archetype", {"preview": "custom"})
+            self.assertEqual(places.destination(added), ("archetype", {"preview": "custom"}))
+        with self.assertRaises(ValueError):
+            places.destination(added)
+
     def test_more_archetypes_than_one_menu_holds_page_instead_of_dropping(self):
         from dataclasses import replace
         from apps.discord_bot.creation import pulp_creation_views as P
         from cocbot.pulp import data as pulp_data
         first = next(iter(pulp_data.archetypes().values()))
-        many = {f"a{n:02}": replace(first, key=f"a{n:02}", name=f"Archetype {n:02}") for n in range(27)}
+        many = {f"a{n:02}": replace(first, key=f"a{n:02}", code=100+n, name=f"Archetype {n:02}") for n in range(27)}
         inv_id = self.pulp_hero()
         with mock.patch.object(pulp_data, "archetypes", lambda: many):
             _, view = self.step(inv_id)
@@ -615,7 +659,7 @@ class PulpDiscordTests(unittest.TestCase):
         from dataclasses import replace
         from cocbot.pulp import data as pulp_data
         real = pulp_data.archetypes()
-        many = {**real, **{f"z{n}": replace(real["adventurer"], key=f"z{n}", name=f"Zz {n}") for n in range(4)}}
+        many = {**real, **{f"z{n}": replace(real["adventurer"], key=f"z{n}", code=100+n, name=f"Zz {n}") for n in range(4)}}
         inv_id = self.pulp_hero(chars=False, archetype="adventurer", core="DEX")   # Roll waits: a stored question
         with mock.patch.object(pulp_data, "archetypes", lambda: many):
             _, view = self.step(inv_id, "archetype")
@@ -633,7 +677,7 @@ class PulpDiscordTests(unittest.TestCase):
         from apps.discord_bot.creation import pulp_creation_views as P
         from cocbot.pulp import data as pulp_data
         real = pulp_data.archetypes()
-        many = {**real, **{f"z{n}": replace(real["adventurer"], key=f"z{n}", name=f"Zz {n}") for n in range(4)}}
+        many = {**real, **{f"z{n}": replace(real["adventurer"], key=f"z{n}", code=100+n, name=f"Zz {n}") for n in range(4)}}
         inv_id = self.pulp_hero()
         with mock.patch.object(pulp_data, "archetypes", lambda: many):
             _, view = self.step(inv_id)

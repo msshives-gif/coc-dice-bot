@@ -6,7 +6,8 @@ only: every rule is in cocbot.characters.experience.
 """
 from __future__ import annotations
 
-from engine.discord.screen_tags import tag, tag_form
+from engine.discord.screen_tags import tag_form
+from apps.discord_bot.creation.places import tag_step
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -73,8 +74,7 @@ def reminder_text(r: StepContext, t: xp.Taken) -> str:
     return text
 
 
-def permission_text(r: StepContext) -> str:
-    ok, camp = xp.campaign_allows(r.svc.conn, r.inv)
+def permission_text(r: StepContext, ok: bool, camp: Optional[str]) -> str:
     if camp is None:
         return r.t("xp_keeper_agrees")
     return r.t("xp_campaign_on" if ok else "xp_campaign_off", campaign=camp)
@@ -85,7 +85,8 @@ def summary_field(r: StepContext) -> Optional[dict]:
     line about the Keeper's agreement."""
     t = xp.taken(r.svc.conn, r.inv)
     if t is None:
-        return {"name": r.t("xp_review_title")[:256], "value": limits.fit(r.t("xp_review_none") + "\n" + permission_text(r),
+        permission = permission_text(r, *xp.campaign_allows(r.svc.conn, r.inv))
+        return {"name": r.t("xp_review_title")[:256], "value": limits.fit(r.t("xp_review_none") + "\n" + permission,
                                                                      limits.FIELD_VALUE), "inline": False}
     lines = [f"**{localize(Msg('xp_name', package=t.label), r.lang)}**", roll_text(r, t)]
     if t.package.note:
@@ -105,7 +106,8 @@ def package_screen(r: StepContext, check, ppage: int = 0, alloc_page: int = 0, m
     inv = r.inv
     t = xp.taken(r.svc.conn, inv)
     e = base_embed(r, "allocation")
-    lines = [balance(r, check), "", r.t("xp_intro"), permission_text(r)]
+    allowed, campaign = xp.campaign_allows(r.svc.conn, inv)
+    lines = [balance(r, check), "", r.t("xp_intro"), permission_text(r, allowed, campaign)]
     keys: List[str] = []
     families: List[str] = []
     pages = 1
@@ -158,25 +160,29 @@ def package_screen(r: StepContext, check, ppage: int = 0, alloc_page: int = 0, m
     if t is not None:
         current = t.package.key if not t.variant else f"{t.package.key}:{t.variant.key}"
     return e, PackageView(r.ctx, inv.id, current, keys, ppage, pages, r.names, values, left, alloc_page, mode,
-                          families, named, named_specs)
+                          families, named, named_specs, allowed)
 
 
 class PackageView(Question, StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, current: Optional[str], keys: List[str], ppage: int, pages: int,
                  names: Dict[str, str], values, left: Optional[int], alloc_page: int, mode: str,
-                 families: Sequence[str], named: Sequence[str], named_specs: Sequence[Tuple[str, str, str]]):
+                 families: Sequence[str], named: Sequence[str], named_specs: Sequence[Tuple[str, str, str]],
+                 allowed: bool):
         super().__init__(ctx, investigator_id, "allocation")
         lang = ctx.lang
         self.current, self.keys, self.ppage, self.names, self.values, self.left = current, keys, ppage, names, values, left
         self.alloc_page, self.mode, self.named, self.named_specs = alloc_page, mode, tuple(named), tuple(named_specs)
         opts = []
-        for value, p, v in xp.choices():
+        for value, p, v in (xp.choices() if allowed or not current else ()):
             opts.append(discord.SelectOption(label=localize(Msg("xp_name", package=xp.choice_label(p, v)), lang)[:100],
                                              value=value, default=value == current or (p.mythos and current == p.key)))
         if current:
             opts.append(discord.SelectOption(label=label("xp_opt_none", lang, 100), value=NONE))
-        self.pick = discord.ui.Select(placeholder=label("xp_pick_ph" if not current else "xp_change_ph", lang, 150),
-                                      row=0, options=opts)
+        placeholder = "xp_change_ph" if current else "xp_pick_ph"
+        if current and not allowed:
+            placeholder = "xp_opt_none"
+        self.pick = discord.ui.Select(placeholder=label(placeholder, lang, 150), row=0, options=opts,
+                                      disabled=not allowed and not current)
         self.pick.callback = self._on_pick  # type: ignore[assignment]
         self.add_item(self.pick)
         if keys:
@@ -348,7 +354,7 @@ class DiscardConfirmView(announcer.View):
         keep.callback = self._keep  # type: ignore[assignment]
         self.add_item(go)
         self.add_item(keep)
-        tag(self, "allocation", parent.investigator_id, "package", ctx=parent.ctx)
+        tag_step(self, parent.investigator_id, "allocation", {"screen": "package"}, source=parent)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return await self.parent.interaction_check(interaction)

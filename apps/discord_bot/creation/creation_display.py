@@ -1,7 +1,5 @@
 """Where a player stands on the creation screens. Presentation only: every rule stays in the services.
 
-* step_heading: "Step 3 of 6: Talents", among the steps a draft's heading counts
-  (cocbot.occupations.creation_steps.heading);
 * balance: the balance block (cocbot.ui.creation_text.budget_line) for a screen's investigator, with the
   occupation's Credit Rating range and the Credit Rating the sheet has now;
 * fit: whole lines into the room a screen has, counting what does not fit;
@@ -45,15 +43,6 @@ def page_buttons(view, lang: str, page: int, pages: int, to_page: Callable, row:
                               disabled=not 0 <= to < pages)
         b.callback = to_page(to)  # type: ignore[assignment]
         view.add_item(b)
-
-
-def step_heading(step: str, lang: str, steps: Sequence[str]) -> str:
-    """This step's name with its place among the steps the heading counts (creation_steps.heading)."""
-    code = f"u1_step_{step}"
-    if step not in steps:
-        return render(code, lang)
-    return render("u1_step_of", lang, i=steps.index(step) + 1, n=len(steps),
-                  step={"en": render(code, "en"), "zh": render(code, "zh")})
 
 
 def archetype_name(inv) -> Optional[str]:
@@ -186,4 +175,4 @@ def counted(code: str, n: int) -> str:
 
 
 __all__ = ["archetype_name", "balance", "counted", "each", "fit", "joined", "once", "page_buttons", "relabel", "skill_values",
-           "step_heading", "EMBED_ROOM", "PANEL_FIELDS"]
+           "EMBED_ROOM", "PANEL_FIELDS"]

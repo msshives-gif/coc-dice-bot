@@ -87,11 +87,13 @@ def tag(view, it, at):
     return screen_tags.tag(view, "jstep", at.character, text, ctx=it)
 
 
-def parse(custom):
+def parse(custom, *, unbound=False):
     if len(custom) > screen_tags.BARE_LIMIT:
         return None
     found = re.fullmatch(r"screen:jstep:(\d{1,20}):(\d{1,19}):([^:]+):[a-f0-9]+", custom)
-    if not found or not 0 < (character := int(found[2])) < 2**63 or not 0 < int(found[1]) < 2**64:
+    if not found or not 0 < (character := int(found[2])) < 2**63 or not int(found[1]) < 2**64:
+        return None
+    if not unbound and not int(found[1]):
         return None
     channel, text = int(found[1]), found[3]
     if re.fullmatch(r"@[A-Za-z0-9_-]{27}", text):

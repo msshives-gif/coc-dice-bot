@@ -23,9 +23,9 @@ from engine.discord import open_build
 from engine.config import GAME
 from engine.discord import (
     action_groups, announcer, attacks, confirm, controls, decisions, history, picker, replies, roll_posts, rolls,
-    sheet_editor, sheet_open, sheets, steps, waiting,
+    sheet_editor, sheet_open, sheets, step_place, steps, waiting,
 )
-from engine.game import SCREENS
+from engine.game import SCREENS, resolve
 from engine.storage.connection import get_conn
 from engine.table import prompts
 from engine.table.receipts import answered
@@ -310,6 +310,10 @@ def catch(bot, it):
     found = route(custom)
     if found and kind in found.takes and GAME.uses(found.screen):
         handler = _recover(it, found.answer, custom)
+    elif (found and found.screen == "steps" and kind in found.takes and GAME.commands.step_restore
+          and (parsed := step_place.parse(custom, unbound=True)) and parsed[1].code is not None):
+        # A host adopting the frame before its changes move. The host still checks audience and channel.
+        handler = _recover(it, resolve(GAME.commands.step_restore), *parsed)
     elif found and kind in found.takes or not found and ENGINE_SHAPE.match(custom):
         handler = _recover(it, _newer)
     elif bot.dead_press:

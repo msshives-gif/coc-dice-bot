@@ -204,12 +204,11 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
         i = keys.index(at.step)
         step = order[i]
         number = display.index(step)
-        lines.append("**" + render("steps_head", lang, name=name, number=number+1, count=len(order),
-                                    title=localize(step.title, lang)) + "**")
+        lines.append("**" + step_layout.heading(name, localize(step.title, lang), number+1, len(order), lang) + "**")
         lines.append(localize(step.summary, lang))
         lines.extend(render("steps_needed", lang, what=localize(m, lang)) for m in step.missing)
-        previous = next((s.key for s in reversed(order[:i]) if s.available), "")
-        following = next((s.key for s in order[i+1:] if s.available), "review")
+        route = [s.key for s in order if s.available or s.key == at.step] + ["review"]
+        previous, following = step_layout.neighbours(route, at.step)
         page = number//10 if at.review_page is None else at.review_page
         parent = Place(at.character, step="review" if at.fixing else previous, page=page if at.fixing else 0)
         if panel and panel.parent and (at.detail or not at.fixing):
@@ -237,9 +236,10 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
         if panel.jumps:
             allowed = [s for s in display if s.available and s.key in panel.jumps]
             if allowed:
-                targets = {s.key: at.route(steps.Target(s.key)) for s in allowed}
-                view.choose_keys([(s.key, localize(s.title, lang), "") for s in allowed], at.step,
-                                 render("sheets_pick", lang), partial(jump, at=at, targets=targets), row=3)
+                links = [(s.key, localize(s.title, lang),
+                          partial(navigate, at=at, destination=at.route(steps.Target(s.key)), key="jump"), None)
+                         for s in allowed]
+                step_layout.jumps(view, at.step, links, row=3, placeholder=render("sheets_pick", lang))
         for control in (panel.controls if pending else panel.actions()):
             completion = control is panel.finish and panel.findings is not None and at.step == "review"
             row = 4 if completion else None
@@ -449,12 +449,6 @@ async def open_list(it, *, at, source):
     if not _fresh(it, at):
         return await _stale(it, at)
     await picker.open_host(it, at.character, source)
-
-
-async def jump(it, value, *, at, targets):
-    if value not in targets:
-        return await replies.refuse(it, "gone", it.client.db_path)
-    await navigate(it, at=at, destination=targets[value], key="jump")
 
 
 async def show(it, character):

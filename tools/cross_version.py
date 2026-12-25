@@ -1388,6 +1388,7 @@ async def make(file, kind, std, zh, result):
                 if kind in draft_addresses.CASES:
                     with draft_addresses.dice():
                         await draft_addresses.prepare(g, kind)
+                        draft_addresses.issued(g, kind)
                 elif kind in RANDOM_POSTS:
                     await random_posts(g, kind)
                 else:

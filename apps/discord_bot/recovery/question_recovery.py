@@ -172,6 +172,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 shown.add(unique)
             try:
                 store.check_subject(conn, q)
+                if q["kind"] == "sheet.step":
+                    from apps.discord_bot.recovery import step_questions
+                    return step_questions.present(conn, db_path, q, lang, sheet_hint)
                 if q["kind"] in ("tick", "run.end", "run.verdict"):
                     from apps.discord_bot.play.rolls.comparisons import validate_question
                     validate_question(conn, q, writing=False)
@@ -218,8 +221,6 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                         notice = (render("creation_press_no_save", lang) + "\n" + view.refusal()
                                   if view.save_button.disabled else render("creation_recovered_values", lang))
                         prompt = notice + "\n" + view.choices() + "\n" + prompt
-                if q["kind"] == "sheet.step" and hasattr(view, "current_totals"):
-                    prompt = (prompt or render("con1c_recovered", lang)) + "\n" + view.current_totals()
                 found.append((view, prompt))
         if roll:
             # An ordinary roll owns the decision now. Retain the position of the old
@@ -421,17 +422,8 @@ def rebuild(conn, db_path, q, lang):
     if kind.startswith("sheet."):
         from apps.discord_bot.sheet import editor
         inv = repo.get(conn, iid)
-        review = kind == "sheet.step" and data["step"] == "review"
-        if not inv or not review and inv.rev != data["rev"]:
+        if not inv or inv.rev != data["rev"]:
             return None
-        if kind == "sheet.step":
-            from apps.discord_bot.creation.creation_views import render_step
-            embed, view = render_step(ctx, iid, data["step"], rev=None if review else data["rev"], **data["state"])
-            if review:
-                # Recovery has no live comparison snapshot. Always display the
-                # Review that supplied this button's revision and totals.
-                view.card = embed
-            return view
         if kind == "sheet.ruleset":
             from apps.discord_bot.creation.pulp_creation_views import RulesetView
             return RulesetView(ctx, inv, data["target"]).attach()

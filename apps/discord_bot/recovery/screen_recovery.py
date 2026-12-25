@@ -1,6 +1,10 @@
 """Navigation after a restart. A screen id is a hint, never a saved answer."""
 from __future__ import annotations
 
+import re
+
+from apps.discord_bot.creation import places
+from apps.discord_bot.creation.places import STEPS
 from apps.discord_bot.keeper.history_posts import render_history
 from apps.discord_bot.keeper.roster_views import console
 from apps.discord_bot.posts.panels import Ctx, service
@@ -12,7 +16,47 @@ from engine.text.i18n import render
 from cocbot.mechanics.derived import CHARACTERISTICS
 
 
-STEPS = ("age", "occupation", "choices", "allocation", "review", "archetype", "talents")
+def _step(ctx, iid, at, screen, detail, form):
+    """Old hints and shared places use one current draw. Never replay a choice or a form."""
+    from apps.discord_bot.creation.creation_views import attach, draw_step
+    from cocbot.occupations.creation_steps import recoverable
+
+    lang = ctx.lang
+    with service(ctx) as svc:
+        inv = svc.get(ctx.owner_id, iid)
+        if not at and screen == "occupation" and detail and not detail.isdecimal() and not inv.is_archived:
+            # Older command cards carried the typed reference. An ambiguous or retired name returns to browse.
+            from cocbot.occupations import catalogue
+            try:
+                card = catalogue.for_investigator(svc.conn, inv, ctx.channel_id, detail)
+            except (CharacterError, ValueError, OverflowError):
+                card = None
+            detail = str(card.id) if card else ""
+    if inv.is_archived:
+        return render("screen_restore", lang, id=iid), {}
+    hint = "screen_resume_edit"
+    notices = [] if form else [render("screen_picks_expired", lang)]
+    try:
+        at = at or places.legacy(iid, screen, detail)
+        step, state = places.destination(at)
+        if not recoverable(inv, step, state):
+            raise ValueError("Step unavailable")
+        if "group" in state and at.revision not in (-1, inv.rev):
+            notices.append(render("steps_stale", lang))
+            state = {}  # An old group position can now mean a different choice.
+        embed, view = draw_step(ctx, iid, step, **state)
+        if (view.drawn[0] != step or "group" in state and getattr(view, "group", None) != state["group"]
+                or state.get("category") and getattr(getattr(view, "picker", None), "category", None) != state["category"]):
+            notices.append(render("action_gone", lang))
+        if not view.resume_in_editor:
+            hint = "screen_resume_creation"
+    except (CharacterError, KeyError, ValueError, IndexError, OverflowError):
+        notices.append(render("action_gone", lang))
+        embed, view = editor.render_panel(ctx, iid)
+    else:
+        attach(view)
+    notices.append(render(hint, lang, id=iid))
+    return "\n".join(notices), {"view": view, "embed": embed}
 
 
 def _sheet(ctx, screen, iid, detail):
@@ -34,28 +78,14 @@ def _sheet(ctx, screen, iid, detail):
                 pending = {key: int(values[i:i+2]) for i, key in zip(range(0, len(values), 2), CHARACTERISTICS)}
                 return render_arrange(ctx, iid, pending, inv.rev)
             return render_arrange(ctx, iid)
-        if screen in STEPS:
-            from apps.discord_bot.creation.creation_views import render_step
-            state = {}
-            if screen == "choices" and detail:
-                group, _, category = detail.partition(".")
-                if group.isdecimal():
-                    state.update(group=int(group), category=category or None)
-            elif screen == "occupation" and detail.isdecimal():
-                state["card"] = int(detail)
-            elif screen == "archetype" and detail:
-                state["preview"] = detail
-            elif screen == "allocation" and detail in ("interest", "archetype", "package"):
-                state["screen"] = detail
-            return render_step(ctx, iid, screen, **state)
     return editor.render_panel(ctx, iid)
 
 
-def recover(db, interaction, parts, lang):
+def recover(db, interaction, parts, lang, *, at=None, form=False):
     user = interaction.user.id
     channel = getattr(interaction, "channel_id", None)
     ctx = Ctx(db, user, getattr(interaction, "guild_id", None), lang, channel)
-    if len(parts) != 6 or not parts[3].isdecimal() or len(parts[3]) > (19 if parts[1] in ("console", "history") else 18):
+    if len(parts) != 6 or not parts[3].isdecimal() or len(parts[3]) > (19 if at or parts[1] in ("console", "history") else 18):
         return render("screen_gone", lang), {}
     _, screen, here, number, detail, _ = parts
     iid = int(number)
@@ -71,6 +101,12 @@ def recover(db, interaction, parts, lang):
     if screen in ("create", "party", "prompt"):
         return render("screen_" + screen, lang), {}
     try:
+        if screen == "jstep" and not at:
+            return render("screen_gone", lang), {}
+        if at or screen in STEPS:
+            if not at and not re.fullmatch(r"[a-f0-9]+", parts[5]):
+                return render("screen_gone", lang), {}
+            return _step(ctx, iid, at, screen, detail, form)
         if screen in ("console", "history"):
             cid = int(detail)
             if screen == "history":
@@ -102,18 +138,14 @@ def recover(db, interaction, parts, lang):
             if view is None:
                 return render("screen_restore", lang, id=iid), {}
             code = "screen_edit"
-            if screen in STEPS and getattr(view, "drawn", None):
-                code = "screen_edit" if view.resume_in_editor else "screen_creation"
             if screen == "arrange":
                 restored = detail and detail == getattr(view, "detail", None)
                 code = "screen_arrange" if restored else "screen_picks_expired"
         line = render(code, lang, id=iid)
-        if screen == "archetype":
-            line = render("screen_picks_expired", lang) + "\n" + line
         return line, {"view": view, "embed": embed}
     except (CharacterError, KeyError, ValueError, OverflowError):
         # A stale step can be gone even while the sheet still exists.
-        if screen in STEPS or screen in ("arrange", "campaign", "options"):
+        if screen in ("arrange", "campaign", "options"):
             try:
                 embed, view = editor.render_panel(ctx, iid)
                 code = "screen_picks_expired" if screen == "arrange" else "screen_edit"

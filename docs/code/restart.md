@@ -146,7 +146,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 
 | Kind | What it asks | Audience | Asked in | Rebuilt as |
 |---|---|---|---|---|
-| `sheet.step` | a creation screen waiting on a choice | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/creation/creation_views.py::render_step` |
+| `sheet.step` | a creation screen waiting on a choice | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/recovery/step_questions.py::present` |
 | `sheet.ruleset` | switch a draft between 7e and Pulp | opener | `apps/discord_bot/creation/pulp_creation_views.py::RulesetView` | the same class |
 | `sheet.method` | save, edit or go back on a characteristics method's preview | opener | `apps/discord_bot/creation/characteristic_methods.py::MethodPreview` | the same class |
 | `sheet.undo_age` | undo the applied age band, or keep the age | opener | `apps/discord_bot/creation/age_views.py::AgeChangeView` | the same class |
@@ -347,7 +347,9 @@ card that cannot be edited keeps its old look, with no new post and no retry; it
 `engine/discord/screen_tags.py::tag` puts a `screen:` prefix on the plain controls of a screen, and
 `engine/discord/screen_tags.py::tag_form` on its forms. The id carries navigation only: the screen, the
 channel, the investigator and a detail such as the page, the occupation card or the arrangement being made.
-The creation-specific detail comes from `apps/discord_bot/creation/creation_views.py::tag_step`.
+Private creation uses `apps/discord_bot/creation/places.py::tag_step` for coded `screen:jstep:` addresses.
+The shared reader passes a bounded place to `apps/discord_bot/recovery/dead_buttons.py::restore_step`.
+Keep the codes in published order. Both the old tags and these places carry navigation only.
 Treat those details as private. `apps/discord_bot/recovery/screen_recovery.py::recover` draws the screen again from the
 database for the presser: a draft at its creation step, the editor, the Console roster or one
 participant, History. The reply names the command that reopens it, and for a
@@ -403,6 +405,7 @@ address:
 |---|---|---|---|
 | A random 32-digit hexadecimal ID, alone or after `roll:<number>:`, with the Push caption | update 18 | `apps/discord_bot/recovery/roll_controls.py::old_offer` | Open the current form for the check named on the post. Without a reliable address, give the private history hint. |
 | `question:<number>:<suffix>` for an ordinary Tick or a Push form or its Reopen button | update 18 | `apps/discord_bot/recovery/roll_controls.py::old_offer` | Check the saved version and answer the offer under the same lock. Opposed comparisons retain their own Tick. |
+| `screen:<step>:<channel>:<investigator>:<detail>:<suffix>` on buttons, menus and child forms | update 27 | `apps/discord_bot/creation/places.py::legacy` | Age, occupation, choices, allocation, Review, archetype and talents reopen through the current draw, including a card, group and category, points panel or preview when still available. Zero means the channel was unspecified. A lost draft or form has to be entered again. |
 | `screen:weapons:<channel>:<investigator>:<selection>:<suffix>` on a button, a menu or a form | update 13 | `apps/discord_bot/recovery/screen_recovery.py::recover` | The shared weapons section with the saved row selected if it still exists. An empty selection opens the list of held weapons. A form saves nothing. |
 | `screen:history:<channel>:<investigator or 0>:<campaign>:<suffix>` | update 26 | `apps/discord_bot/recovery/screen_recovery.py::recover` | reopens the first visible range privately. The suffix carried neither action nor offset. |
 | `question:<id>:<suffix>` for a History revert | update 26 | `apps/discord_bot/campaigns/campaign_confirmations.py::_old_choice` | reads Confirm, Cancel or Resume from the pressed message. The shared decision checks the event, current role, channel and deadline. |
@@ -419,6 +422,7 @@ address:
 | `jrf:` | `roll_form` | a form (`rolls.recover`) | a press goes on to the game's handler |
 | `screen:jwait:` | `waiting` | a button press through `engine/discord/waiting.py::press` | — |
 | `screen:jpick:` | `picker` (part of `pick_screens`) | a press or a form; `picker.restore` checks which | — |
+| `screen:jstep:` | `steps` or the host's `Commands.step_restore` | a press or a form reopens the saved step. The host accepts only a coded place | — |
 | `screen:jopen:` | `sheet_view` | button opening a section on the named page | — |
 | `screen:jlist:`, `jpage:`, `jrows:`, `jsec:`, `jedit:`, `jform:` | `sheet_list`, `sheet_view`, `sheet_edit` | a press or a form; `sheet_open.restore` checks which | — |
 | `screen:jtab:` | `sheet_view` | a button press: `sheet_open.restore` opens the page the tab names, in place, as the live tab does | a menu or a form goes on to the game's handler |
@@ -426,7 +430,13 @@ address:
 | `jd:` | `decisions` | a press or a form (`decisions.restore`); a menu gets `action_gone` | — |
 
 A claim (`engine/discord/recovery.py::claim`) is tried before these and before the engine's namespace: it takes only
-the ids it says are its own and leaves every other id of its shape to the game's handler. The one claim is
+the ids it says are its own and leaves every other id of its shape to the game's handler.
+An open `sheet.step` reuses its original key and saved inputs after admission. Age, Roll Now and package
+require the same revision. Review refreshes the sheet and totals before offering Finish again.
+Only the fresh action can answer the question.
+
+The editor claims each of the seven older creation prefixes separately for buttons and forms.
+The other claim is
 `question:` (opt-in `decisions`, button presses only): `apps/discord_bot/posts/questions.py::owns_decision` reads the stored row's
 kind and takes the id only when that kind is on the decision post (`engine/game.py::Commands.decisions`). The engine's
 shape test is unchanged, so a `question:` id of any kind that did not move still reaches the game's own handler; a

@@ -8,6 +8,7 @@
  "archetypes": [
   {
    "key": "adventurer",
+   "code": 1,
    "name": "Adventurer",
    "page": 15,
    "core": [
@@ -69,6 +70,7 @@
   },
   {
    "key": "beefcake",
+   "code": 2,
    "name": "Beefcake",
    "page": 16,
    "core": [
@@ -120,6 +122,7 @@
   },
   {
    "key": "bon_vivant",
+   "code": 3,
    "name": "Bon Vivant",
    "page": 16,
    "core": [
@@ -175,6 +178,7 @@
   },
   {
    "key": "cold_blooded",
+   "code": 4,
    "name": "Cold Blooded",
    "page": 16,
    "core": [
@@ -237,6 +241,7 @@
   },
   {
    "key": "dreamer",
+   "code": 5,
    "name": "Dreamer",
    "page": 17,
    "core": [
@@ -296,6 +301,7 @@
   },
   {
    "key": "egghead",
+   "code": 6,
    "name": "Egghead",
    "page": 17,
    "core": [
@@ -345,6 +351,7 @@
   },
   {
    "key": "explorer",
+   "code": 7,
    "name": "Explorer",
    "page": 18,
    "core": [
@@ -407,6 +414,7 @@
   },
   {
    "key": "femme_fatale",
+   "code": 8,
    "name": "Femme Fatale",
    "page": 18,
    "core": [
@@ -471,6 +479,7 @@
   },
   {
    "key": "grease_monkey",
+   "code": 9,
    "name": "Grease Monkey",
    "page": 19,
    "core": [
@@ -524,6 +533,7 @@
   },
   {
    "key": "hard_boiled",
+   "code": 10,
    "name": "Hard Boiled",
    "page": 19,
    "core": [
@@ -577,6 +587,7 @@
   },
   {
    "key": "harlequin",
+   "code": 11,
    "name": "Harlequin",
    "page": 19,
    "core": [
@@ -634,6 +645,7 @@
   },
   {
    "key": "hunter",
+   "code": 12,
    "name": "Hunter",
    "page": 19,
    "core": [
@@ -691,6 +703,7 @@
   },
   {
    "key": "mystic",
+   "code": 13,
    "name": "Mystic",
    "page": 20,
    "core": [
@@ -746,6 +759,7 @@
   },
   {
    "key": "outsider",
+   "code": 14,
    "name": "Outsider",
    "page": 20,
    "core": [
@@ -798,6 +812,7 @@
   },
   {
    "key": "rogue",
+   "code": 15,
    "name": "Rogue",
    "page": 20,
    "core": [
@@ -848,6 +863,7 @@
   },
   {
    "key": "scholar",
+   "code": 16,
    "name": "Scholar",
    "page": 20,
    "core": [
@@ -896,6 +912,7 @@
   },
   {
    "key": "seeker",
+   "code": 17,
    "name": "Seeker",
    "page": 21,
    "core": [
@@ -946,6 +963,7 @@
   },
   {
    "key": "sidekick",
+   "code": 18,
    "name": "Sidekick",
    "page": 21,
    "core": [
@@ -1011,6 +1029,7 @@
   },
   {
    "key": "steadfast",
+   "code": 19,
    "name": "Steadfast",
    "page": 22,
    "core": [
@@ -1075,6 +1094,7 @@
   },
   {
    "key": "swashbuckler",
+   "code": 20,
    "name": "Swashbuckler",
    "page": 22,
    "core": [
@@ -1134,6 +1154,7 @@
   },
   {
    "key": "thrill_seeker",
+   "code": 21,
    "name": "Thrill Seeker",
    "page": 22,
    "core": [
@@ -1204,6 +1225,7 @@
   },
   {
    "key": "two_fisted",
+   "code": 22,
    "name": "Two-Fisted",
    "page": 22,
    "core": [

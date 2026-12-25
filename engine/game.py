@@ -171,6 +171,7 @@ class Commands:
     step_edit_preview: str | None = None  # (interaction, place, pending) -> reopen the host's input
     step_editor: str | None = None  # (interaction, link) -> text and editor with a way back
     step_host: str | None = None  # (interaction, frame, panel, language) -> add the host's own controls
+    step_restore: str | None = None  # (interaction, channel, coded place) -> host admission and fresh screen
 
 
 @dataclass(frozen=True)
@@ -322,6 +323,7 @@ class Game:
             ("commands.step_edit_preview", commands.step_edit_preview),
             ("commands.step_editor", commands.step_editor),
             ("commands.step_host", commands.step_host),
+            ("commands.step_restore", commands.step_restore),
             ("commands.groups", commands.groups),
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),
             ("commands.after_ready", commands.after_ready), ("commands.decisions", commands.decisions),

@@ -1,11 +1,64 @@
 """Compose one step with its host, keeping navigation in place across overflow pages."""
 from __future__ import annotations
 
-from engine.discord import step_place
+import discord
+
+from engine.discord import replies, sheets, step_place
 from engine.discord.step_place import Place
 from engine.table import steps
 from engine.text import limits
-from engine.text.i18n import LANGS, localize, render
+from engine.text.i18n import LANGS, both, localize, render
+
+
+def heading(name, title, number, count, lang, *, name_once=False):
+    if name_once and lang == "both":
+        first, second = (heading(name, title, number, count, loc) for loc in LANGS[:2])
+        return both(first, second.removeprefix(f"{name} · "))
+    return render("steps_head", lang, name=name, number=number, count=count, title=title)
+
+
+def neighbours(order, current):
+    i = order.index(current)
+    return order[i-1] if i else "", order[i+1] if i+1 < len(order) else ""
+
+
+def jumps(view, current, links, *, order=(), row=4, placeholder="", primary=""):
+    """Direct jumps double as Back and Next on a full screen. Host exits can share the row.
+
+    Each link is (key, translated caption, callback, icon). An explicit icon takes priority.
+    """
+    links = list(links)
+    icons = {}
+    if current in order:
+        back, forward = neighbours(order, current)
+        icons = {back: "◀️", forward: "▶️"}
+    icons.update({k: icon for k, _, _, icon in links if icon})
+    if placeholder:
+        if len(links) > limits.OPTIONS:
+            raise ValueError("Too many step jumps")
+        actions = {key: callback for key, _, callback, _ in links}
+
+        async def pick(it, key):
+            if key not in actions:
+                return await replies.refuse(it, "gone", it.client.db_path)
+            await actions[key](it)
+
+        return [sheets.Controls.choose_keys(view, [(k, title, "") for k, title, _, _ in links], current,
+                                            placeholder, pick, row=row, icons=icons)]
+    buttons = []
+    for key, title, callback, _ in links:
+        style = discord.ButtonStyle.primary if key in (primary, current) else discord.ButtonStyle.secondary
+        button = discord.ui.Button(label=title, emoji=icons.get(key), row=row, style=style, disabled=key == current)
+        button.callback = callback
+        view.add_item(button)
+        buttons.append(button)
+    return buttons
+
+
+def pending(view, title, lang, *, prompt="", hint="", terms=""):
+    """Present an already admitted, still open question with its host's original terms and route back."""
+    header = render("waiting_unknown", lang) + " · " + title
+    return view, "\n".join(filter(None, (header, prompt, hint, terms)))
 
 
 def page_lines(page, lang):

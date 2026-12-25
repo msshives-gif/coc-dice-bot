@@ -10,7 +10,7 @@ from unittest.mock import patch
 import discord
 
 from engine import launch
-from engine.discord import delivery, open_build, sheets, steps
+from engine.discord import delivery, open_build, sheets, step_layout, step_place, steps
 from engine.discord.controls import bare
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -116,7 +116,35 @@ def parts(it):
     return "".join(args[0] for args, _ in sent), sent[-1][1]["view"]
 
 
+async def hosted(it, channel, place):
+    assert channel == it.channel_id
+    view = sheets.Controls(it)
+    order = ("pin", "trim", "fringe")
+    links = [(key, key, partial(kit.replies.private, text=key), None) for key in order]
+    step_layout.jumps(view, "trim", links, order=order)
+    _, line = step_layout.pending(view, "Trim", "en", terms=f"{place.character} · {place.revision}")
+    await kit.replies.private(it, line, view=view)
+
+
 async def composed(bot, number):
+    game = replace(kit.game, operations=(), commands=replace(kit.game.commands, step_restore="step_screens:hosted"))
+    it = kit.interaction(bot)
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(label="Open"))
+    step_place.tag(view, it, step_place.Place(number, 8, code=2))
+    it.type = discord.InteractionType.component
+    it.data = {"custom_id": bare(view.children[0].custom_id)}
+    with patch.object(kit.recovery, "GAME", game):
+        assert kit.recovery.catch(bot, it)
+        await asyncio.gather(*kit.recovery._TASKS)
+    text, view = kit.answer(it)
+    assert text == f"Pending decision · Trim\n{number} · 8"
+    back, current, forward = view.children
+    assert current.disabled and str(back.emoji) == "◀️" and str(forward.emoji) == "▶️"
+    it = kit.interaction(bot)
+    await forward.callback(it)
+    assert kit.answer(it)[0] == "fringe"
+
     with sample_game(creation_steps="step_screens:display", step_view="step_screens:crowded",
                      commands=replace(kit.game.commands, step_host="step_screens:host")):
         for lang, hint, heading in (("zh", "选择“角色卡”返回。", "检查"), ("en", "Use Sheet to return.", "Review")):
@@ -130,6 +158,11 @@ async def composed(bot, number):
         assert "Step 3 of 3" in text and view.place.step == "fringe"
         jump, = [c for c in view.children if isinstance(c, discord.ui.Select)]
         assert [o.value for o in jump.options] == ["trim", "fringe"]
+        invalid = kit.interaction(bot)
+        assert await view.interaction_check(invalid)
+        jump._values = ["pin"]
+        await jump.callback(invalid)
+        assert kit.answer(invalid) == ("⚠️ " + kit.replies.refusal("gone", "en"), None)
         it = kit.interaction(bot)
         assert await view.interaction_check(it)
         jump._values = ["trim"]

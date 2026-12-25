@@ -15,14 +15,14 @@ from cocbot.ui.editor import creation_finished_text, finish_copy_line
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Dict, Iterator, Optional, Tuple
 
 import discord
 
-from engine.discord import open_build
+from engine.discord import open_build, step_layout
 from engine.discord import replies
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView
-from engine.discord.screen_tags import tag
+from apps.discord_bot.creation.places import tag_step
 from cocbot import specializations as specs
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
@@ -116,54 +116,16 @@ def _draw(ctx: Ctx, inv_svc: InvestigatorService, svc: CreationService, investig
         state, origin = {}, None
     r = with_pending(StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                       state.get("named_specs"))
-    if inv.is_pulp:
-        from apps.discord_bot.creation import pulp_creation_views as pulp
-        if step in pulp.PULP_STEPS:
-            embed, view = pulp.PULP_STEPS[step](r, **state)
-            pulp.apply_pulp_nav(view, step)
-            return embed, _drawn(view, inv, step, state, origin)
     from apps.discord_bot.creation.age_views import age_step
     builder = {"age": age_step, "occupation": _occupation_step, "choices": _choices_step,
-               "allocation": allocation_step, "review": _review_step}[step]
-    embed, view = builder(r, **state)
+               "allocation": allocation_step, "review": _review_step}
     if inv.is_pulp:
-        pulp.apply_pulp_nav(view, step)
-    else:
-        _age_nav(r, view, step)
+        from apps.discord_bot.creation.pulp_creation_views import PULP_STEPS
+        builder.update(PULP_STEPS)
+    embed, view = builder[step](r, **state)
+    if isinstance(view, StepView) and step != "talents":
+        view.navigation(r, step, steps.heading(svc.conn, inv))
     return embed, _drawn(view, inv, step, state, origin)
-
-
-def _age_nav(r: StepContext, view: discord.ui.View, step: str) -> None:
-    """A way back to the Age step from the other steps of a standard 7e draft, its label saying where it
-    stands ("Age: applied"). The nav row holds five already, so it goes on row 3 when that row has room (a screen
-    whose row 3 is full has Review's Age line and its button instead)."""
-    if step == "age" or not isinstance(view, StepView) or len(view.children) >= 25:
-        return
-    code = steps.age_link(r.svc.conn, r.inv, step)
-    if code is None:
-        return
-    b = discord.ui.Button(label=label(code, r.lang, 80), row=3, style=discord.ButtonStyle.secondary)
-    b.callback = view._goto("age")  # type: ignore[assignment]
-    try:
-        view.add_item(b)
-    except ValueError:              # row 3 is full on this screen
-        return
-    view.nav_items.append(b)
-    view.age_nav = b  # type: ignore[attr-defined]
-
-
-def tag_step(view, iid, step, state):
-    # Carry navigation only. Never put free text, form fields or an answer in a custom id.
-    detail = ""
-    if step == "choices" and state.get("group") is not None:
-        detail = f"{state['group']}.{state.get('category') or ''}"
-    elif step == "occupation":
-        detail = state.get("card") or ""
-    elif step == "archetype":
-        detail = state.get("preview") or ""
-    elif step == "allocation":
-        detail = state.get("screen") or ""
-    return tag(view, step, iid, detail)
 
 
 def _drawn(view: discord.ui.View, inv: Investigator, step: str, state: dict,
@@ -236,10 +198,11 @@ def with_pending(r: StepContext, named_specs: Optional[Pending]) -> StepContext:
 def base_embed(r: StepContext, step: str, footer_code: str = "footer_saves") -> discord.Embed:
     """Default to navigation alone. Many steps carry unsaved input between screens."""
     from apps.discord_bot.creation.campaign_choice_views import header_line
-    from apps.discord_bot.creation.creation_display import step_heading
-    # Show the step number and the total.
-    e = discord.Embed(title=f"{r.inv.name} — {step_heading(step, r.lang, steps.heading(r.svc.conn, r.inv))}"[:256],
-                      color=discord.Color.dark_teal())
+    order = steps.heading(r.svc.conn, r.inv)
+    code = f"u1_step_{step}"
+    title = (step_layout.heading(r.inv.name, Msg(code), order.index(step)+1, len(order), r.lang, name_once=True)
+             if step in order else f"{r.inv.name} · {r.t(code)}")
+    e = discord.Embed(title=title[:256], color=discord.Color.dark_teal())
     footer = r.t(footer_code, resume=Msg(steps.footer_hint(r.inv), id=r.inv.id))
     made_for = header_line(r.svc.conn, r.inv, r.lang)       # the campaign and its cap, read now
     if made_for:
@@ -254,19 +217,33 @@ class StepView(OwnedView):
     def __init__(self, ctx: Ctx, investigator_id: int, step: str):
         super().__init__(ctx, timeout=PANEL_TIMEOUT)
         self.investigator_id = investigator_id
-        self.nav_items: List[discord.ui.Item] = []      # row 4; a Pulp hero's steps replace them
-        for s in steps.ROW:
-            b = discord.ui.Button(label=label(steps.TITLES[s], ctx.lang, 80), row=4,
-                                  style=discord.ButtonStyle.primary if s == step else discord.ButtonStyle.secondary,
-                                  disabled=s == step)
-            b.callback = self._goto(s)  # type: ignore[assignment]
-            self.add_item(b)
-            self.nav_items.append(b)
-        sheet = discord.ui.Button(label=label("nav_sheet", ctx.lang, 80), emoji="📄", row=4,
-                                  style=discord.ButtonStyle.secondary)
-        sheet.callback = self._to_sheet  # type: ignore[assignment]
-        self.add_item(sheet)
-        self.nav_items.append(sheet)
+
+    def navigation(self, r, step, order):
+        # A menu follows the host controls. The direct button row precedes them, as on issued screens.
+        menu = r.inv.is_pulp
+        size = 100 if menu else 80
+        links = [(key, label(steps.TITLES[key], r.lang, size), self._goto(key), None)
+                 for key in (steps.PULP_ORDER if menu else steps.ROW)]
+        links.append(("sheet", label("nav_sheet", r.lang, size), self._to_sheet, "📄"))
+        if menu:
+            if extra := self.extra_nav:
+                links.append(("extra", extra.label, extra.callback, extra.emoji))
+            self.pulp_nav, = step_layout.jumps(self, step, links, order=order,
+                                               placeholder=label("pc_nav_ph", r.lang, 150))
+            return
+        content = self.children
+        self.clear_items()
+        step_layout.jumps(self, step, links, order=order)
+        for item in content:
+            self.add_item(item)
+        if code := steps.age_link(r.svc.conn, r.inv, step):
+            # Leave room for the host's share action on Review.
+            for row in (3, 2, 1, 0):
+                used = sum(item.width for item in content if item.row == row)
+                if used < (4 if step == "review" and row == 0 else 5):
+                    link = ("age", label(code, r.lang, 80), self._goto("age"), None)
+                    self.age_nav, = step_layout.jumps(self, step, [link], order=order, row=row)
+                    break
 
     def t(self, code: str, **kw) -> str:
         return render(code, self.ctx.lang, **kw)

@@ -43,7 +43,9 @@ class ControlGeneration(rs.KeeperAdjustBase):
             ("screen:jtab:", "sheet_view"), ("jd:", "decisions"), ("screen:jwait:", "waiting"),
             ("screen:jh:", "history")])
         # A claim is tried first and takes only what it says is its own: never an engine prefix, never a clash.
-        self.assertEqual([(found.prefix, found.screen) for found in recovery.CLAIMS], [("question:", "decisions")])
+        old = ("age", "occupation", "choices", "allocation", "review", "archetype", "talents")
+        self.assertCountEqual([(found.prefix, found.screen) for found in recovery.CLAIMS],
+                              [("question:", "decisions"), *((f"screen:{s}:", "sheet_edit") for s in old)])
         for clash in ("question:", "question:old", "jd:", "x:"):
             with self.assertRaises(ValueError):
                 recovery.claim(clash, "decisions", None, None)
@@ -52,11 +54,10 @@ class ControlGeneration(rs.KeeperAdjustBase):
             with self.assertRaises(ValueError):
                 recovery.register(route.prefix, route.screen, route.answer)
         from cocbot.occupations.creation_steps import ROW as CREATION
-        from apps.discord_bot.recovery.screen_recovery import STEPS
         from apps.discord_bot.sheet.sheet_view import TABS as PAGES
         screens = {"list", "view", "edit", "create", "delete", "weapons", "catalogue", "options", "campaign",
                    "arrange", "console", "history", "keeper_sheet", "party", "prompt",
-                   *STEPS, *CREATION, *(page for page, _, _ in PAGES)}
+                   *old, *CREATION, *(page for page, _, _ in PAGES)}
         # This game's bespoke shapes, as the prefix table of docs/code/stored-names.md lists them, so a new
         # row is checked too; and the random IDs discord.py gives the rest.
         page = (Path(__file__).parents[1] / "docs/code/stored-names.md").read_text(encoding="utf8")

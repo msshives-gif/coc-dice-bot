@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Optional, Tuple
 
 from cocbot.campaigns.creation import talents_bound, talents_in_force
-from cocbot.characters import age as age_rules
+from cocbot.characters import age as age_rules, experience
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.occupations.service import STEPS
 from cocbot.pulp import data as pulp_data, rules as pulp_rules
@@ -111,6 +111,33 @@ def step_to_draw(svc, inv: Investigator, step: Optional[str]) -> Tuple[str, bool
     return step, True
 
 
+def recoverable(inv: Investigator, step: str, state: dict) -> bool:
+    """A private address is only a hint. Recheck the current ruleset before drawing a detail."""
+    if inv.status != STATUS_DRAFT:
+        return False
+    if not inv.is_pulp and (step in PULP_ONLY or state.get("screen") == "archetype"):
+        return False
+    return not state.get("preview") or pulp_data.archetype(state["preview"]) is not None
+
+
+def decision_available(conn, inv: Investigator, step: str) -> bool:
+    """Age and package screens also tag navigation. Recheck the decision behind those tags.
+
+    A campaign switch leaves Undo and Drop available. Roll and Finish tag only an actionable button.
+    """
+    if step == "age":
+        status = age_rules.status(conn, inv)
+        if status in (age_rules.APPLIED, age_rules.SKIPPED):
+            return inv.is_complete
+        if status != age_rules.PENDING or not inv.is_complete:
+            return False
+        band = age_rules.band_for(inv.age)
+        return age_rules.hand_typed(inv) or age_rules.room(band, inv.characteristics) >= band.take
+    if step == "allocation":
+        return bool(inv.experience_package) or experience.campaign_allows(conn, inv)[0]
+    return True
+
+
 def resume_at(svc, inv: Investigator) -> Optional[Tuple[str, Optional[str]]]:
     """Where /character creation reopens a draft, as far as its steps decide: None when the draw decides alone
     (not a draft; characteristics to enter first); (step, text key of the line saying why) for a step the draft
@@ -139,4 +166,5 @@ def age_link(conn, inv: Investigator, step: str) -> Optional[str]:
 
 
 __all__ = ["AGE_LINK", "PULP_ONLY", "PULP_ORDER", "ROW", "TITLES", "WHY", "age_link", "footer_hint", "heading",
-           "needs_archetype", "next_step", "pulp_next_step", "resume_at", "resume_in_editor", "step_to_draw"]
+           "decision_available", "needs_archetype", "next_step", "pulp_next_step", "recoverable", "resume_at",
+           "resume_in_editor", "step_to_draw"]

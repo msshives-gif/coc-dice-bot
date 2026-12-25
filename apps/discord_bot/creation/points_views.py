@@ -22,7 +22,8 @@ from engine.storage import builds
 from engine.discord import announcer, replies, sheet_fields
 from engine.table.contracts import FormField
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
-from engine.discord.screen_tags import tag, tag_form
+from engine.discord.screen_tags import tag_form
+from apps.discord_bot.creation.places import tag_step
 from engine.text import limits
 
 from cocbot import specializations as specs
@@ -144,7 +145,7 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
         view = PointsPreviewView(ctx, investigator_id, pool, text, outcome, reading, ready, source)
         view.rev = inv.rev if rev is None else rev           # type: ignore[attr-defined]
         view.drawn = ("allocation", {})                       # type: ignore[attr-defined]
-        tag(view, "allocation", investigator_id)
+        tag_step(view, investigator_id, "allocation", {})
         return e, view
 
 
@@ -155,8 +156,6 @@ class PointsPreviewView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, pool: str, text: Optional[str], outcome: Outcome,
                  reading: Reading, ready: bool, source: str = "screen"):
         super().__init__(ctx, investigator_id, "allocation")
-        for item in self.nav_items:                 # one decision on this screen; Cancel goes back
-            self.remove_item(item)
         self.pool, self.text, self.outcome, self.reading, self.source = pool, text, outcome, reading, source
         lang = ctx.lang
         self.save_button = sheet_fields.save_button(label("pts_btn_save", lang, limits.BUTTON_LABEL), ready,

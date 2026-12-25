@@ -64,6 +64,7 @@ def occupations_path() -> Path:
 @dataclass(frozen=True)
 class Archetype:
     key: str
+    code: int  # Published preview address. Assign an unused code to each new entry and never renumber.
     name: str
     page: int
     core: Tuple[str, ...]
@@ -232,13 +233,26 @@ def _raw(name: str) -> dict:
     return data
 
 
+def _check_archetype_codes(entries: Iterable[dict]) -> None:
+    seen = set()
+    for entry in entries:
+        code = entry.get("code")
+        if type(code) is not int or not 1 <= code <= 255:
+            raise ValueError(f"archetype {entry['key']}: code must be an integer from 1 to 255")
+        if code in seen:
+            raise ValueError(f"archetype {entry['key']}: duplicate code {code}")
+        seen.add(code)
+
+
 @lru_cache(maxsize=None)
 def _archetypes() -> Tuple[Archetype, ...]:
+    entries = _raw("archetypes.json")["archetypes"]
+    _check_archetype_codes(entries)
     out = []
-    for a in _raw("archetypes.json")["archetypes"]:
+    for a in entries:
         t = a["talents"]
         out.append(Archetype(
-            key=a["key"], name=a["name"], page=int(a["page"]), core=tuple(a["core"]),
+            key=a["key"], code=a["code"], name=a["name"], page=int(a["page"]), core=tuple(a["core"]),
             bonus_points=int(a["bonus_points"]), skills=tuple(a["skills"]), talent_count=int(t["count"]),
             required_talents=tuple(t["required"]), recommended_talents=tuple(t["recommended"]),
             suggested_occupations=tuple(a["suggested_occupations"]), special=a.get("special"),
@@ -292,6 +306,13 @@ def tables() -> Dict[str, RollTable]:
 
 def archetype(key: str) -> Optional[Archetype]:
     return archetypes().get(key)
+
+
+def archetype_key(code: int) -> str:
+    for entry in archetypes().values():
+        if entry.code == code:
+            return entry.key
+    raise ValueError("Unknown archetype code")
 
 
 def talent(key: str) -> Optional[Talent]:
@@ -368,6 +389,10 @@ def validate(conn: sqlite3.Connection) -> List[str]:
             problems.append(f"{where}: unknown skill '{tok}'")
 
     arch = _raw("archetypes.json")["archetypes"]
+    try:
+        _check_archetype_codes(arch)
+    except ValueError as exc:
+        problems.append(str(exc))
     tal = _raw("talents.json")["talents"]
     talent_keys = {t["key"] for t in tal}
     for k in _dupes([a["key"] for a in arch]):
@@ -523,6 +548,6 @@ def validate(conn: sqlite3.Connection) -> List[str]:
 __all__ = [
     "ANY_SKILL_CHECK", "Archetype", "CHOICE_KINDS", "CHARACTERISTICS", "PART_RESOURCES", "NAMED_ROLLS", "CHECK_EXTRA_SUBJECTS", "CHECK_PREFIX", "GROUP_TOKENS", "PART_APPLY",
     "PART_MODES", "PART_MOMENTS", "Part", "RollTable", "TableEntry", "Talent",
-    "archetype", "archetypes", "data_dir", "expand_skills", "occupations_path", "talent", "talents",
+    "archetype", "archetype_key", "archetypes", "data_dir", "expand_skills", "occupations_path", "talent", "talents",
     "tables", "validate",
 ]

@@ -87,6 +87,7 @@ GAME = Game(
         roll_number="roll", rolls_per_channel=False,
         posted="apps.discord_bot.posts.questions:posted",
         has_open_question="apps.discord_bot.posts.questions:has_open_question",
+        step_restore="apps.discord_bot.recovery.dead_buttons:restore_step",
         dead_press="apps.discord_bot.recovery.dead_buttons:catch",
         decisions=("apps.discord_bot.play.combat.damage_offers:decision_kinds",
                    "apps.discord_bot.campaigns.campaign_confirmations:decision_kinds",

@@ -46,6 +46,50 @@ class ThreadTests(rs.KeeperAdjustBase):
         self.arun(self.bot.add_cog(self.keeper_cog))
         register_commands(self.bot)
 
+    def dead(self, it, custom):
+        import asyncio
+        from apps.discord_bot.recovery import dead_buttons
+        from engine.discord import recovery
+
+        async def dispatch():
+            it.type = discord.InteractionType.component
+            it.data = dict(custom_id=bare(custom), component_type=2)
+            recovery.catch(self.bot, it)
+            await asyncio.gather(*recovery._TASKS, *dead_buttons._TASKS)
+
+        self.arun(dispatch())
+        args, kw = (it.followup.calls[-1] if it.followup.calls else it.response.calls[-1][1:])
+        self.assertTrue(kw["ephemeral"])
+        return play.text_of(("send_message", args, kw)), kw
+
+    def test_dead_button_recognizes_the_parent_campaign_keeper(self):
+        message = SimpleNamespace(created_at=discord.utils.utcnow())
+        text, _ = self.dead(self.scene(KEEPER, message=message), "expired")
+        self.assertIn("**Waiting on you** in `/keeper panel`", text)
+        self.assertNotIn("ask the Keeper", text)
+
+    def test_dead_back_on_a_campaign_only_card_keeps_the_parent_catalogue(self):
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.posts.panels import Ctx
+        from cocbot.characters.service import InvestigatorService
+        from engine.discord.channels import channel_scope
+        CampaignService(self.reader).set_rules(KEEPER, self.cid, allow_other_ruleset=True)
+        inv = InvestigatorService(self.reader).create(ALICE, "Morgan", "coc7e", creation_campaign_id=self.cid)
+
+        async def card():
+            with await channel_scope(self.scene()):
+                return render_step(Ctx(self.db, ALICE, GUILD, "en", SCENE), inv.id, "occupation", card="115")
+
+        _, view = self.arun(card())
+        self.assertTrue(view.take_button.disabled)
+        self.restart()
+        for custom in (view.back_button.custom_id, f"screen:occupation:{SCENE}:{inv.id}:115:abc"):
+            it = on_private_button(self.scene(), view.back_button)
+            it.message.created_at = discord.utils.utcnow()
+            _, reply = self.dead(it, custom)
+            self.assertIn("Actor, Film", str(reply["embed"].to_dict()))
+            self.assertTrue(reply["view"].take_button.disabled)
+
     def test_sanity_loss_in_place_and_from_the_console_after_restart(self):
         post = self.check("SAN", 80)
         self.assertNotIn("Roll in its channels", post["embed"].description)
@@ -338,6 +382,22 @@ class ThreadTests(rs.KeeperAdjustBase):
             return it
 
         blocked = partial()
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.posts.panels import Ctx
+        draft = svc.create(ALICE, "Edna", "coc7e", age=45)
+        svc.set_characteristics(ALICE, draft.id, play.FULL)
+
+        async def split():
+            return render_step(Ctx(self.db, ALICE, GUILD, "en", SCENE), draft.id, "age",
+                               ag_split=(("STR", 2), ("CON", 2), ("DEX", 1)))
+
+        _, view = self.arun(split())
+        save = view.age_buttons["ag_btn_save"]
+        it = on_private_button(partial(), save)
+        it.message.created_at = discord.utils.utcnow()
+        text, reply = self.dead(it, save.custom_id)
+        self.assertIn("verify this channel", text)
+        self.assertNotIn("view", reply)
         response = self.check("SAN", 80, blocked)
         self.assertEqual(self.q("SELECT investigator_id FROM rolls"), [])
         self.assertTrue(response["ephemeral"])

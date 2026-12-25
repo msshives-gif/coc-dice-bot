@@ -14,6 +14,7 @@ from cocbot.characters import age
 from cocbot.mechanics import generation
 from engine.storage import questions
 from engine.text import i18n
+from engine.config import GAME
 
 
 def dice():
@@ -30,11 +31,13 @@ SCREENS = {
     "archetype": ("archetype", "", "Choose an archetype…", "Archetype", "No archetype chosen yet"),
     "preview": ("archetype", "beefcake", "Take Beefcake (core STR)", "Beefcake", "Core characteristic", "STR"),
     "talents": ("talents", "", "Roll randomly (0 left)", "Talents", "2 talents at creation"),
+    "talent form": ("talents", "", "Roll randomly (1 left)", "Talents", "Lore", "2 talents at creation"),
     "campaign": ("campaign", "", "Make this investigator for…", "Campaign", "Now: no campaign"),
     "options": ("options", "", "Talents at creation: 2", "Pulp options", "double hit points", "24"),
     "occupation": BROWSE,
     "search": BROWSE,
     "card": ("occupation", "1", "Take Accountant", "Accountant", "300 (EDU×4)", "Credit Rating 30–70"),
+    "typed card": ("occupation", "Accountant", "Take Accountant", "Accountant", "300 (EDU×4)", "Credit Rating 30–70"),
     "choices": ("choices", "", "Choose: any 2 other skills", "Skill choices", "Accountant", "0/2 choices made"),
     "mixed": ("choices", "", "Fill in choices", "Skill choices", "Antiquarian", "0/4 choices made"),
     "group": ("choices", r"0\.", "All groups", "Accountant", "Group 1/1: any 2 other skills", "Choose a category below"),
@@ -73,7 +76,7 @@ CASES = tuple("draft " + k for k in (*SCREENS, *QUESTIONS, *OTHER))
 
 def sequences():
     for case in CASES:
-        yield case, case[6:] not in ("archetype", "preview", "roll now", "talents", "options", "archetype points",
+        yield case, case[6:] not in ("archetype", "preview", "roll now", "talents", "talent form", "options", "archetype points",
                                     "package", *OLD, *ROWS, "sections", "catalogue", "editor pages"), False
 
 
@@ -162,6 +165,12 @@ async def prepare(g, kind):
         return g.mark(await g.press(page, "campaign_button"), "campaign_select")
     if kind == "talents":
         return g.mark(await g.press(page, "talents_button"), 0)
+    if kind == "talent form":
+        cleared = await g.press(await g.press(page, "talents_button"), 0, value=())
+        lore = await g.press(cleared, 1, value=("lore",))
+        return g.mark(await g.press(lore, D.emoji(lore, "✏️")), "form")
+    if kind == "typed card":
+        return g.mark(await g.cmd("character occupation", "Accountant", D.HERO), "take_button")
     if kind in ("age", "split", "bio undo", "occupation", "search", "card"):
         age_page = await g.press(page, "creation_button")
         if kind == "age":
@@ -260,6 +269,14 @@ async def pending(g, kind, raw, page, before):
     assert q["user_id"] == str(g.uid(D.P)) and data.get("step") == step
     key = action(page, label)
     assert D.bare_id(page.get(key)[2].custom_id).startswith(f"question:{qid}:")
+    if family == "sheet.step" and getattr(GAME.commands, "step_restore", None):
+        terms = shown(g.line["messages"][-1])
+        title = {"split": "Age", "roll now": "Archetype", "package": "Experience package", "unspent": "Review"}
+        assert "Pending decision · " + title[kind] in terms and "Morgan" in terms
+        if kind == "split":
+            assert all(x in terms for x in ("STR 60 → 58", "CON 55 → 53", "DEX 70 → 69"))
+        if kind == "roll now":
+            assert "Beefcake" in terms and "STR" in terms
     if kind == "split":
         assert dict(data["state"]["ag_split"]) == {"STR": 2, "CON": 2, "DEX": 1}
     elif kind == "roll now":
@@ -288,6 +305,8 @@ async def pending(g, kind, raw, page, before):
     assert draft(g)[field] == expected, dict(draft(g))
     q = question(g, qid)
     assert (q["status"], q["answer"]) == ("answered", answer), dict(q)
+    if family == "sheet.step":
+        assert q["answered_by"] == str(g.uid(D.P))
 
 
 async def withdraw(g, recovery, raw, page, key, before):
@@ -310,6 +329,32 @@ async def withdraw(g, recovery, raw, page, key, before):
     assert any(m["private"] and "withdrawn" in (m.get("content") or "") for m in g.line["messages"])
 
 
+def issued(g, kind):
+    """Freeze both generations independently of the receiving renderer, including child forms."""
+    kind = kind[6:]
+    if kind not in SCREENS:
+        return
+    screen, detail, *_ = SCREENS[kind]
+    codes = ("review", "age", "occupation", "choices", "allocation", "archetype", "talents")
+    row = draft(g)
+    channel = 0 if kind == "talent form" else g.ch
+    iid = row["investigator_id"]
+    for _, cid, _ in g.targets.values():
+        raw = D.bare_id(cid)
+        if screen not in codes or not getattr(GAME.commands, "step_restore", None):
+            assert re.fullmatch(fr"screen:{screen}:{channel}:{iid}:{detail}:[a-f0-9]+", raw), raw
+            continue
+        from engine.discord.step_place import parse
+        from engine.table.steps import Subpage
+        part = {"preview": Subpage(2), "card": Subpage(1, 1), "typed card": Subpage(1, 1), "group": Subpage(1),
+                "category": Subpage(1, 0, 1), "interest": Subpage(1), "archetype points": Subpage(2),
+                "package detail": Subpage(3)}.get(kind, "")
+        here, at = parse(raw, unbound=True)
+        assert (here, at.character, at.revision, at.code, at.detail) == (
+            channel, iid, row["rev"], codes.index(screen), part), raw
+        assert not (at.fixing or at.page or at.window or at.live)
+
+
 async def check(g, kind, recovery):
     kind = kind[6:]
     for label, target in recovery.saved["targets"].items():
@@ -317,10 +362,24 @@ async def check(g, kind, recovery):
         raw = D.bare_id(cid)
         modal = cid in recovery.saved["forms"]
         before = state(g)
+        if kind in ("split", "roll now", "package", "unspent"):
+            await recovery.press(mid, cid, D.E)
+            assert state(g) == before and not g.line["dice"]
+            nonempty = [m for m in g.line["messages"] if m["kind"] != "defer"]
+            assert nonempty and all(m["private"] and not m.get("controls") and not m.get("embeds")
+                                    for m in nonempty)
         page = await recovery.press(*target)
         messages = [m for m in g.line["messages"] if m["kind"] != "defer"]
         body = messages[-1].get("content") or ""
         assert not g.line["dice"]
+        if raw.startswith("screen:jstep:") and not getattr(GAME.commands, "step_restore", None):
+            # A rollback cannot render the hosted frame. It must direct the owner back without acting.
+            assert len(messages) == 1 and messages[0]["private"] and not messages[0].get("controls")
+            assert body == i18n.render("control_newer", "en") and state(g) == before
+            await recovery.press(*target)
+            visible(g.line)
+            assert state(g) == before and not g.line["dice"]
+            continue
         if kind in ("approve", "refuse"):
             assert re.fullmatch(r"jd:\d+:" + kind, raw)
             q = question(g, int(raw.split(":")[1]))
@@ -346,9 +405,7 @@ async def check(g, kind, recovery):
                 if kind in QUESTIONS:
                     await pending(g, kind, raw, page, before)
                 elif kind in SCREENS:
-                    screen, detail, caption, *identity = SCREENS[kind]
-                    iid = draft(g)["investigator_id"]
-                    assert re.fullmatch(fr"screen:{screen}:{g.ch}:{iid}:{detail}:[a-f0-9]+", raw), raw
+                    _, _, caption, *identity = SCREENS[kind]
                     text = shown(messages[-1])
                     for part in ("Morgan", *identity):
                         assert part in text, (kind, part)
@@ -359,7 +416,7 @@ async def check(g, kind, recovery):
                         assert "Check the arrangement" in body and not page.get(button)[2].disabled
                     if kind == "withdraw":
                         await withdraw(g, recovery, raw, page, button, before)
-                    if kind == "card":
+                    if kind in ("card", "typed card"):
                         await g.press(page, button)
                         visible(g.line)
                         assert not g.line["dice"] and draft(g)["occupation_id"] == 1

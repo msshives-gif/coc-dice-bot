@@ -15,6 +15,8 @@ class CreationReviewTests(unittest.TestCase):
         base.PulpDiscordTests.setUp, base.PulpDiscordTests.tearDown, base.PulpDiscordTests.arun, base.PulpDiscordTests.build,
         base.PulpDiscordTests.sub, base.PulpDiscordTests.ctx, base.PulpDiscordTests.svc, base.PulpDiscordTests.click, base.PulpDiscordTests.step)
 
+    inv = base.PulpDiscordTests.inv
+
     def seven(self, credit=None, picks=2, name="Alma"):
         from cocbot.characters.service import InvestigatorService
         from cocbot.occupations.service import CreationService
@@ -32,6 +34,49 @@ class CreationReviewTests(unittest.TestCase):
     def fix(self, view, start):
         n = next(i for i, f in enumerate(view.fixes) if f.button.startswith(start))
         return view.fix_buttons[n].callback
+
+    def test_full_points_row_keeps_age_and_direct_neighbours(self):
+        iid = self.seven(picks=0)
+        for lang in ("en", "zh", "both"):
+            embed, view = self.step(iid, "allocation", lang)
+            check_view_limits(self, view)
+            check_embed_limits(self, embed)
+            self.assertLess(view.age_nav.row, 3)
+            _, _, age = self.click(view.age_nav.callback)
+            self.assertIn("年龄" if lang == "zh" else "Age", age["embed"].title)
+            if lang == "both":
+                self.assertEqual(age["embed"].title, "Alma · Step 2 of 6 · Age / 第 2/6 步 · 年龄")
+            back, forward = [i for i in view.children if i.row == 4 and str(i.emoji) in ("◀️", "▶️")]
+            for button, number in ((back, 4), (forward, 6)):
+                _, _, target = self.click(button.callback)
+                self.assertIn(f"第 {number}/6" if lang == "zh" else f"Step {number} of 6", target["embed"].title)
+
+    def test_restart_rechecks_a_stale_group_and_round_trips_the_largest_card(self):
+        from apps.discord_bot.creation import places
+        from apps.discord_bot.recovery import screen_recovery
+        from cocbot.characters.service import InvestigatorService
+        from engine.discord import step_place
+        from engine.discord.controls import bare
+        from engine.discord.screen_tags import fits
+        iid = self.seven(picks=0)
+        _, group = self.step(iid, "choices", group=0, category="social")
+        raw = bare(group.children[0].custom_id)
+        _, at = step_place.parse(raw, unbound=True)
+        with self.svc() as conn:
+            InvestigatorService(conn).update_bio(ALICE, iid, age=37)
+        before = self.inv(iid).rev
+        it = fake_interaction(ALICE)
+        line, options = self.build(lambda: screen_recovery.recover(self.db, it, raw.split(":"), "en", at=at))
+        self.assertIn("This draft changed", line)
+        self.assertIn("Accountant", options["embed"].description)
+        self.assertIn("Choose: any 2 other skills", [getattr(b, "label", "") for b in options["view"].children])
+        self.assertEqual(before, self.inv(iid).rev)
+        maximum = 2**63 - 1
+        card = places.location(maximum, maximum, "occupation", {"card": maximum})
+        code = step_place.address(card)
+        self.assertTrue(fits("jstep", 2**64-1, maximum, code))
+        _, at = step_place.parse(f"screen:jstep:{2**64-1}:{maximum}:{code}:123456789abcd")
+        self.assertEqual(places.destination(at), ("occupation", {"card": maximum}))
 
     def test_each_problem_has_a_button_to_its_screen_and_a_form_comes_back(self):
         from types import SimpleNamespace
@@ -145,6 +190,100 @@ class CreationReviewTests(unittest.TestCase):
         self.assertIsInstance(kw["view"], ReviewStepView)               # unspent points are optional
         self.assertIn("Nothing stops Finish", kw["content"])
 
+
+    def test_old_typed_occupation_reopens_the_card_or_browse_without_taking(self):
+        from apps.discord_bot.recovery.screen_recovery import recover
+        iid = self.seven()
+        for detail, expected in (("Antiquarian", "Take Antiquarian"), ("Unknown trade", "Search")):
+            parts = f"screen:occupation:0:{iid}:{detail}:abc".split(":")
+            text, page = self.build(lambda: recover(self.db, fake_interaction(ALICE), parts, "en"))
+            self.assertIn("This press saved nothing", text)
+            self.assertTrue(any((getattr(item, "label", "") or "").startswith(expected)
+                                for item in page["view"].children))
+            self.assertEqual(self.inv(iid).occupation_id, 1)
+
+    def test_restart_rechecks_campaign_permissions_for_waiting_choices(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        from engine.discord.controls import bare
+        with self.svc() as conn:
+            camp = CampaignService(conn).create(base.BOB, "Masks", guild_id=base.GUILD)
+            CampaignService(conn).set_rules(base.BOB, camp.id, ruleset="pulp", allow_other_ruleset=True)
+            svc = InvestigatorService(conn)
+            a = svc.create(ALICE, "Morgan", "coc7e", creation_campaign_id=camp.id, age=45)
+            p = svc.create(ALICE, "Rita", "pulp", creation_campaign_id=camp.id, age=35)
+            for draft in (a, p):
+                svc.set_characteristics(ALICE, draft.id, FULL)
+            CreationService(conn).set_occupation(ALICE, p.id, "accountant")
+        _, age = self.step(a.id, "age", ag_split=(("STR", 2), ("CON", 2), ("DEX", 1)))
+        _, package = self.step(p.id, "allocation", screen="package")
+        with self.svc() as conn:
+            CampaignService(conn).set_rules(base.BOB, camp.id, age_modifiers=False, experience_packages=False)
+        for item, reason in ((age.age_buttons["ag_btn_save"], "switched age modifiers off"),
+                             (package.pick, "does not allow experience packages")):
+            with self.subTest(reason=reason):
+                view, text = self.build(lambda: recover(self.db, ALICE, None, "en", custom=bare(item.custom_id)))
+                self.assertIn(reason, view.card.description)
+                self.assertIn("no longer available", text)
+                self.assertNotIn("Pending decision", text)
+                if item is package.pick:
+                    self.assertTrue(view.pick.disabled)
+                else:
+                    self.assertNotIn("ag_btn_save", view.age_buttons)
+
+        # A prior record can still be undone or dropped after the same rule change.
+        from cocbot.characters.experience import ExperienceService
+        with self.svc() as conn:
+            CampaignService(conn).set_rules(base.BOB, camp.id, age_modifiers=True, experience_packages=True)
+            InvestigatorService(conn).skip_age(ALICE, a.id)
+            ExperienceService(conn).take(ALICE, p.id, "medical")
+        _, recorded = self.step(a.id, "age", ag_undo=True)
+        _, held = self.step(p.id, "allocation", screen="package")
+        with self.svc() as conn:
+            CampaignService(conn).set_rules(base.BOB, camp.id, age_modifiers=False, experience_packages=False)
+        undo = bare(recorded.age_buttons["ag_btn_undo_confirm"].custom_id)
+        age, _ = self.build(lambda: recover(self.db, ALICE, None, "en", custom=undo))
+        package, _ = self.build(lambda: recover(self.db, ALICE, None, "en", custom=bare(held.pick.custom_id)))
+        self.assertEqual([o.label for o in package.pick.options], ["No package"])
+        self.assertFalse(package.pick.disabled)
+        self.click(age.age_buttons["ag_btn_undo_confirm"].callback)
+        self.click(package.choose, "none")
+        self.assertIsNone(self.inv(a.id).age_band)
+        self.assertIsNone(self.inv(p.id).experience_package)
+
+    def test_restart_explains_a_stale_split_before_the_resume_command(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.characters.service import InvestigatorService
+        from engine.discord.controls import bare
+        iid = self.seven()
+        with self.svc() as conn:
+            InvestigatorService(conn).update_bio(ALICE, iid, age=45)
+        _, age = self.step(iid, "age", ag_split=(("STR", 2), ("CON", 2), ("DEX", 1)))
+        with self.svc() as conn:
+            InvestigatorService(conn).update_bio(ALICE, iid, name="Rita")
+        raw = bare(age.age_buttons["ag_btn_save"].custom_id)
+        view, text = self.build(lambda: recover(self.db, ALICE, None, "en", custom=raw))
+        self.assertIsNone(view)
+        self.assertLess(text.index("This press saved nothing"), text.index("Resume the draft"))
+
+    def test_restart_quotes_current_unspent_points_on_the_original_finish(self):
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.occupations.service import CreationService
+        from engine.discord.controls import bare
+
+        iid = self.seven(credit=40)
+        _, original = self.step(iid, "review", confirm=True)
+        raw = bare(original.finish_btn.custom_id)
+        with self.svc() as conn:
+            CreationService(conn).allocate(ALICE, iid, "credit_rating", occupation_points=50)
+        fresh, prompt = self.build(lambda: recover(self.db, ALICE, None, "en", custom=raw))
+        self.assertIn("Pending decision · Review", prompt)
+        self.assertIn("This press saved nothing", prompt)
+        self.assertIn("Alma", fresh.card.title)
+        self.assertNotEqual(fresh.finish_btn.label, original.finish_btn.label)
+        self.assertEqual(bare(fresh.finish_btn.custom_id).rsplit(":", 1)[0], raw.rsplit(":", 1)[0])
 
     def test_a_long_box_shows_every_change_or_cannot_be_saved(self):
         """Save writes every change of a box, so the preview shows every one, or Save is off and the

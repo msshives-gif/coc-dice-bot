@@ -19,7 +19,7 @@ from apps.discord_bot.creation.pulp_options import (
 )
 from apps.discord_bot.creation.pulp_steps import _talent_names, archetype_step, talents_step
 from engine.storage import builds
-from engine.discord import replies
+from engine.discord import replies, step_layout
 from engine.text import limits
 from apps.discord_bot.posts.panels import Ctx, OwnedView, service
 from apps.discord_bot.posts.questions import Question
@@ -41,42 +41,6 @@ from engine.text.post_text import data_lang
 def make_rng() -> random.Random:
     """Dice for "Roll randomly" and "Re-roll the core characteristic" (tests replace this)."""
     return random.Random()
-
-
-# --- step navigation for Pulp heroes -------------------------------------------------------------
-
-def apply_pulp_nav(view: discord.ui.View, step: str) -> None:
-    """Replace the row of step buttons (five fit; a Pulp hero has six steps plus the sheet) with one
-    select. The talents step uses row 4 for its own buttons."""
-    if not isinstance(view, StepView):
-        return
-    for item in view.nav_items:
-        view.remove_item(item)
-    view.nav_items = []
-    if step == "talents":
-        return
-    lang = view.ctx.lang
-    options = [discord.SelectOption(label=label(steps.TITLES[s], lang, 100), value=s, default=s == step)
-               for s in steps.PULP_ORDER]
-    options.append(discord.SelectOption(label=label("nav_sheet", lang, 100), value="sheet", emoji="📄"))
-    extra = view.extra_nav
-    if extra is not None:
-        options.append(discord.SelectOption(label=extra.label, value="extra", emoji=extra.emoji))
-    sel = discord.ui.Select(placeholder=label("pc_nav_ph", lang, 150), row=4, options=options)
-
-    async def cb(interaction: discord.Interaction) -> None:
-        target = sel.values[0]
-        if target == "extra" and extra is not None:
-            await extra.callback(interaction)
-            return
-        if target == "sheet":
-            await view._to_sheet(interaction)
-            return
-        await view.show(interaction, target)
-    sel.callback = cb  # type: ignore[assignment]
-    view.pulp_nav = sel  # type: ignore[attr-defined]
-    view.add_item(sel)
-    view.nav_items = [sel]
 
 
 class ArchetypeStepView(Question, StepView):
@@ -249,9 +213,6 @@ def _tables() -> List[Tuple[str, int]]:
 class TalentsStepView(StepView):
     def __init__(self, ctx: Ctx, investigator_id: int, chosen: List[str], n: int, held: Sequence[str] = ()):
         super().__init__(ctx, investigator_id, "talents")
-        for item in self.nav_items:          # row 4 holds this step's own buttons
-            self.remove_item(item)
-        self.nav_items = []
         lang = ctx.lang
         self.chosen, self.n, self.held = list(chosen), n, tuple(held)
         self.open = max(0, n - len(self.chosen))     # talents "Roll randomly" adds
@@ -277,19 +238,11 @@ class TalentsStepView(StepView):
         rnd.callback = self._random  # type: ignore[assignment]
         self.random_button = rnd
         self.add_item(rnd)
-        back = discord.ui.Button(label=label("pc_nav_archetype", lang, 80), emoji="◀️", row=4,
-                                 style=discord.ButtonStyle.secondary)
-        back.callback = self._goto("archetype")  # type: ignore[assignment]
-        self.add_item(back)
-        nxt = discord.ui.Button(label=label("pc_btn_next_occupation", lang, 80), emoji="▶️", row=4,
-                                style=discord.ButtonStyle.primary)
-        nxt.callback = self._goto("occupation")  # type: ignore[assignment]
-        self.next_button = nxt
-        self.add_item(nxt)
-        sheet = discord.ui.Button(label=label("nav_sheet", lang, 80), emoji="📄", row=4,
-                                  style=discord.ButtonStyle.secondary)
-        sheet.callback = self._to_sheet  # type: ignore[assignment]
-        self.add_item(sheet)
+        links = [("archetype", label("pc_nav_archetype", lang, 80), self._goto("archetype"), None),
+                 ("occupation", label("pc_btn_next_occupation", lang, 80), self._goto("occupation"), None),
+                 ("sheet", label("nav_sheet", lang, 80), self._to_sheet, "📄")]
+        _, self.next_button, _ = step_layout.jumps(self, "talents", links, order=steps.PULP_ORDER,
+                                                    primary="occupation")
         from apps.discord_bot.creation.pulp_talent_choice import choosable
         if choosable(self.held):                    # make or change a talent's choice
             ch = discord.ui.Button(label=label("hc_btn_choices", lang, 80), emoji="📝", row=4,
@@ -509,4 +462,4 @@ class RulesetView(Question, OwnedView):
 
 
 __all__ = ["ArchetypeStepView", "PULP_STEPS", "PulpOptionsView",
-           "RulesetView", "TalentsStepView", "apply_pulp_nav", "rolled_text"]
+           "RulesetView", "TalentsStepView", "rolled_text"]
