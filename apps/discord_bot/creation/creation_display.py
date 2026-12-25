@@ -169,11 +169,11 @@ def joined(sep_code: str, items) -> Dict[str, str]:
 _SINGULAR = {"pc_tal_setting": "u1_tal_setting_1", "pc_random_none": "u1_random_none_1"}
 
 
-def unsaved_entries(lang, status, text):
+def unsaved_entries(lang, status, text, *, host=""):
     """Explain the earlier preview separately from what was just typed."""
     if status in ("nb_used", "action_already"):
         status = "preview_saved"
-    return "\n".join((render(status, lang), render("creation_press_no_save", lang),
+    return "\n".join((render(status, lang) if status else host, render("creation_press_no_save", lang),
                       render("creation_unsaved_values", lang), discord.utils.escape_markdown(text)))
 
 

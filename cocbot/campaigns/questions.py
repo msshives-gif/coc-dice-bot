@@ -336,6 +336,10 @@ def closed_on_return(conn, q):
     return "rejoin_closed_keeper" if again else "rejoin_closed"
 
 
+def method_withdrawal(q):
+    return "action_replaced" if (q["answer"] or "").startswith("next:") else "action_already_cancelled"
+
+
 @contextmanager
 def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=None, selected=None,
               defer_stale=False, public=None):
@@ -365,7 +369,7 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
             # Explain a still-invalid premise on another copy without reopening the row.
             check(tx, q, selected, answer=answer)
         if q and q["status"] == "withdrawn" and q["kind"] == "sheet.method":
-            raise InvalidState(Msg("action_already_cancelled"))
+            raise InvalidState(Msg(method_withdrawal(q)))
         if q and q["status"] == "withdrawn" and q["kind"].startswith(("keeper.", "sheet.")):
             raise InvalidState(Msg("fxc_form_replaced"))
         return InvalidState(Msg("nb_used"))

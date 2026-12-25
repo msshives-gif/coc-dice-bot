@@ -78,6 +78,7 @@ QUESTIONS = {
     "method": ("sheet.method", None, "Save these", "save", "char_str", 60),
     "method invalid": ("sheet.method", None, "Change them", None, None, None),
     "method leave": ("sheet.method", None, "Back to the sheet", None, None, None),
+    "method replaced": ("sheet.method", None, "Save these", "save", "char_str", 60),
     "switch": ("sheet.ruleset", None, "Switch to Pulp Cthulhu", "switch", "ruleset", "pulp"),
     "bio undo": ("sheet.undo_age", None, "Undo and change the age", "age", "age", 25),
 }
@@ -160,6 +161,14 @@ async def prepare(g, kind):
     if kind.startswith("method"):
         text = D.BUY[:-2] + "90" if kind == "method invalid" else D.BUY
         preview = await g.form(page, "point_buy_button", box=text)
+        if kind == "method replaced":
+            save = action(preview, "Save these")
+            g.mark(preview, save)
+            copy = await g.dead(preview, save, D.P, True)
+            edit = await g.press(copy, action(copy, "Change them"))
+            replacement = await g.submit(edit, box="55 60 65 50 40 70 50 70")
+            leave = await g.press(replacement, action(replacement, "Back to the sheet"))
+            return await g.press(leave, action(leave, "Discard changes"))
         if kind == "method leave":
             leave = await g.press(preview, action(preview, "Back to the sheet"))
             return g.mark(leave, action(leave, "Discard changes"))
@@ -326,6 +335,18 @@ async def pending(g, kind, raw, page, before):
     assert re.fullmatch(r"question:\d+:[a-f0-9]+", raw), raw
     qid = int(raw.split(":")[1])
     q = question(g, qid)
+    if kind == "method replaced":
+        assert q["kind"] == family and q["character_id"] == draft(g)["investigator_id"]
+        assert json.loads(q["snapshot"])["data"]["text"] == D.BUY
+        text = shown(g.line["messages"][-1])
+        if q["status"] == "withdrawn":
+            from cocbot.campaigns import questions as store
+            status = "replaced by a newer one" if hasattr(store, "method_withdrawal") else "already cancelled"
+            assert "saved nothing" in text and status in text
+            assert not g.line["messages"][-1]["controls"] and draft(g)["char_str"] is None
+            return
+        # The earlier emitter left no link. The reader must still recognize that open question.
+        assert "STR 60, CON 55" in text
     assert (q["kind"], q["status"], q["character_id"]) == (family, "open", draft(g)["investigator_id"])
     data = json.loads(q["snapshot"])["data"]
     assert q["user_id"] == str(g.uid(D.P)) and data.get("step") == step
@@ -410,6 +431,16 @@ async def withdraw(g, recovery, raw, page, key, before):
 def issued(g, kind):
     """Freeze both generations independently of the receiving renderer, including child forms."""
     kind = kind[6:]
+    if kind == "method replaced":
+        from cocbot.campaigns import questions as store
+        _, cid, _ = next(iter(g.targets.values()))
+        first = question(g, int(D.bare_id(cid).split(":")[1]))
+        second, = g.db.execute("SELECT * FROM question_records WHERE kind='sheet.method' AND question_id<>?",
+                               (first["question_id"],))
+        assert json.loads(second["snapshot"])["data"]["text"] == "55 60 65 50 40 70 50 70"
+        assert (second["status"], second["answer"]) == ("withdrawn", "discard")
+        expected = ("withdrawn", f"next:{second['question_id']}") if hasattr(store, "method_withdrawal") else ("open", None)
+        assert (first["status"], first["answer"]) == expected
     if kind == "method leave":
         _, cid, _ = next(iter(g.targets.values()))
         prefix = "question:" if Path("engine/discord/step_preview.py").is_file() else "screen:arrange:"

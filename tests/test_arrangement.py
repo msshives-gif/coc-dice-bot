@@ -431,13 +431,18 @@ class DiscordTests(unittest.TestCase):
                 self.assertEqual(self.chars(hero)["EDU"], 65)
 
     def test_one_pick_blocks_even_an_earlier_swap_until_completed_or_cancelled(self):
-        swap = self.pick(self.open()["view"], "DEX", "SIZ")["view"]
+        swap = self.pick(self.open("both")["view"], "DEX", "SIZ")["view"]
         half = self.pick(swap, "EDU")
         self.assertIn("Pick a second", half["embed"].description)
         view = half["view"]
         self.assertTrue(view.save_button.disabled)
         self.assertIn("Not saved", self.click(view.save_button.callback)[1][0])
-        ask = self.click(view.back_button.callback)[2]["view"]
+        question = self.click(view.back_button.callback)[2]
+        self.assertIn("Save before leaving?", question["content"])
+        self.assertIn("离开前要保存吗？", question["content"])
+        self.assertEqual(question["content"].count("DEX 55"), 1)
+        self.assertIn("EDU", question["content"])
+        ask = question["view"]
         self.assertTrue(ask.save_button.disabled)
         kept = self.click(ask.keep_button.callback)[2]["view"]
         complete = self.pick(kept, "INT")["view"]
@@ -528,7 +533,7 @@ class DiscordTests(unittest.TestCase):
             saved = None
             for button, expected in (
                 (self.panel().arrange_button, None),
-                (preview.back_button, "Save or discard"),
+                (preview.back_button, "Save before leaving?"),
                 (keep.keep_button, None),
                 (refused.revert_button, None),
                 (refused.approval_button, None),
@@ -705,8 +710,11 @@ class DiscordTests(unittest.TestCase):
                       "the roll beside it.", text)
         self.assertTrue(view.save_button.disabled)
         # a press that reaches the callback anyway is refused by the service and writes nothing
+        leave = self.click(view.back_button.callback)[2]
+        self.assertTrue(leave["view"].save_button.disabled)
+        self.assertIn("Not allowed", leave["embed"].description)
         it = fake_interaction(ALICE)
-        self.arun(view.save_button.callback(it))
+        self.arun(leave["view"].save_button.callback(it))
         kind, args, kw2 = visible_reply(it)
         self.assertEqual(kind, "send_message")
         self.assertIn("not allowed", args[0])

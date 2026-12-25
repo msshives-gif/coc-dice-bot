@@ -424,6 +424,68 @@ class CreationUXDiscordTests(unittest.TestCase):
                     self.assertIsNone(conn.execute(
                         "SELECT 1 FROM questions WHERE kind='sheet.method' AND status='open'").fetchone())
 
+    def test_helper_gets_the_card_location_and_the_unsaved_entries(self):
+        from dataclasses import replace
+        from types import SimpleNamespace
+        from apps.discord_bot.creation.characteristic_methods import MethodModal
+        from apps.discord_bot.creation.points_views import preview_screen
+        from cocbot.mechanics.methods import POINT_BUY
+        from engine.discord.open_build import expired
+        from engine.storage import builds
+        from engine.storage.one_tx import one_tx
+
+        with self.conn() as conn:
+            inv = InvestigatorService(conn).get(ALICE, self.inv_id)
+        form = self.build(lambda: MethodModal(self.ctx, inv, POINT_BUY))
+        set_input(form.box, "60 55 65 50 40 70 50 70")
+        method = self.press(form.on_submit)[2]["view"]
+        _, points = self.build(lambda: preview_screen(self.ctx, inv.id, "interest", text="Climb: 10"))
+        with self.conn() as conn, one_tx(conn) as tx:
+            active = builds.start(tx, inv.id, ALICE, 1, 12, "new")
+        for view in (method, points):
+            edit = self.press(view.edit_button.callback)[1][0]
+            set_input(edit.box, "**23**")
+            for old, why in ((replace(active, revision=inv.rev - 1), "changed from another screen"),
+                             (replace(active, run="old"), "Sharing is set to <#12>")):
+                it = fake_interaction(222)
+                it.client, it.channel_id = SimpleNamespace(db_path=self.db), 12
+                self.arun(expired(it, build=old, refused_form=edit.refused_submission))
+                _, (text,), fields = visible_reply(it)
+                self.assertTrue(fields["ephemeral"])
+                self.assertIn(why, text)
+                self.assertIn(f"/character edit investigator:{inv.id}", text)
+                self.assertTrue(text.endswith("This press saved nothing.\nYour unsaved entries\n" + r"\*\*23\*\*"))
+
+    def test_discard_after_edit_cannot_leave_the_first_proposal_saveable(self):
+        from unittest.mock import patch
+        from apps.discord_bot.creation.characteristic_methods import MethodModal
+        from cocbot.mechanics.methods import POINT_BUY
+        from engine.storage import questions
+
+        with self.conn() as conn:
+            inv = InvestigatorService(conn).get(ALICE, self.inv_id)
+        form = self.build(lambda: MethodModal(self.ctx, inv, POINT_BUY))
+        set_input(form.box, "60 55 65 50 40 70 50 70")
+        first = self.press(form.on_submit)[2]["view"]
+        edit = self.press(first.edit_button.callback)[1][0]
+        set_input(edit.box, "55 60 65 50 40 70 50 70")
+        with patch.object(questions, "finish", side_effect=RuntimeError("cannot close")):
+            with self.assertRaisesRegex(RuntimeError, "cannot close"):
+                self.press(edit.on_submit)
+        with self.conn() as conn:
+            self.assertEqual([tuple(r) for r in conn.execute(
+                "SELECT status, answer FROM questions WHERE kind='sheet.method'")], [("open", None)])
+        fresh = self.press(edit.on_submit)[2]["view"]
+        leave = self.press(fresh.back_button.callback)[2]["view"]
+        self.press(leave.discard_button.callback)
+        for action in (first.save_button.callback, first.back_button.callback, edit.on_submit):
+            _, (text,), fields = self.press(action)
+            self.assertTrue(fields["ephemeral"])
+            self.assertIn("replaced by a newer one", text)
+        self.assertIn("55 60", text)
+        with self.conn() as conn:
+            self.assertEqual(InvestigatorService(conn).get(ALICE, self.inv_id).rev, inv.rev)
+
     def test_keep_restores_the_recovery_instructions_in_the_readers_language(self):
         from dataclasses import replace
         from apps.discord_bot.creation.characteristic_methods import MethodModal

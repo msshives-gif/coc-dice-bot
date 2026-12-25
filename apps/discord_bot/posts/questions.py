@@ -46,9 +46,9 @@ class Question:
     """A single decision can have several controls and any number of copies."""
 
     @contextmanager
-    def forwarding(self, interaction, *kinds):
+    def forwarding(self, interaction, *kinds, withdrawn=False):
         """Claim a submitted form only if the presenter actually asks its next question."""
-        token = _parent.set((self, interaction, kinds))
+        token = _parent.set((self, interaction, kinds, withdrawn))
         try:
             yield
         finally:
@@ -95,7 +95,7 @@ class Question:
             forward = parent and kind in parent[2]
             writing = nullcontext(tx) if tx is not None else get_conn(db_path)
             if forward:
-                writing = parent[0].answering(parent[1], "forward")
+                writing = parent[0].answering(parent[1], "forward", withdrawn=parent[3])
             with writing as conn, one_tx(conn):
                 request = current.get()
                 if ids.get("channel") is None and request is not None:

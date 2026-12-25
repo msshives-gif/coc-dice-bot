@@ -12,7 +12,8 @@ from typing import Dict, List, Mapping, Optional, Tuple
 import discord
 
 from engine.storage import builds
-from engine.discord import announcer, confirm, replies
+from engine.discord import announcer, confirm, replies, step_preview
+from engine.table.steps import Control, Pending, Preview
 from apps.discord_bot.creation import arrangement_requests as approvals
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot.characters import approval
@@ -46,29 +47,6 @@ def _numbers(values) -> str:
 
 def named_values(values) -> str:
     return ", ".join(f"{k} {values[k]}" for k in CHARACTERISTICS if k in values)
-
-
-async def ask_to_leave(interaction, preview, choices, discard):
-    """Keep the card and its original revision. Only a deliberate Save can write."""
-    lang = preview.ctx.lang
-    view = _prompt(preview)
-    view.save_button, view.discard_button = confirm.buttons(
-        preview.save_button.label, label("creation_discard_values", lang, 80))
-    view.save_button.disabled = preview.save_button.disabled
-    view.save_button.callback = preview.save_button.callback
-    view.discard_button.callback = discard
-    view.keep_button = discord.ui.Button(label=label("creation_keep_editing", lang, 80))
-    async def keep(it):
-        return await show_arrange(it, preview.ctx, preview.inv.id, preview.pending, preview.rev,
-                                  first=preview.first)
-
-    view.keep_button.callback = keep
-    for button in (view.save_button, view.discard_button, view.keep_button):
-        view.add_item(button)
-    tag(view, "arrange", preview.inv.id, "leave")
-    embed, _ = render_arrange(preview.ctx, preview.inv.id, preview.pending, preview.rev, first=preview.first)
-    await replies.update(interaction, content=render("creation_leave_values", lang, values=choices),
-                         view=view, embed=embed)
 
 
 def problem_text(problem: arrangement.Problem, inv: Investigator, rolls: Mapping[str, int],
@@ -158,7 +136,7 @@ class ArrangeView(OwnedView):
         self.reset_button.callback = self._reset  # type: ignore[assignment]
         self.back_button = discord.ui.Button(label=label("arr_btn_back", lang, 80), emoji="📄", row=1,
                                              style=discord.ButtonStyle.secondary)
-        self.back_button.callback = self._back  # type: ignore[assignment]
+        self.back_button.callback = self._turn  # type: ignore[assignment]
         self.cancel_button = discord.ui.Button(label=label("arr_cancel_pick", lang, 80), row=1, disabled=not first)
         self.cancel_button.callback = self._cancel_pick
         self.undo_button = discord.ui.Button(label=label("arr_undo_reset", lang, 80), row=1, disabled=not undo)
@@ -267,13 +245,28 @@ class ArrangeView(OwnedView):
     async def _reset(self, interaction: discord.Interaction) -> None:
         await show_arrange(interaction, self.ctx, self.inv.id, self.rolls, self.rev, undo=self)
 
-    async def _back(self, interaction: discord.Interaction) -> None:
-        if self.dirty:
-            choices = named_values({k: v for k, v in self.pending.items() if v != self.inv.characteristics[k]})
-            if self.first:
-                choices += "\n" + render("arr_incomplete", self.ctx.lang, key=self.first)
-            return await ask_to_leave(interaction, self, choices, self._discard)
-        await self._discard(interaction)
+    async def _turn(self, interaction: discord.Interaction, *, leaving=True) -> None:
+        if not leaving:
+            return await show_arrange(interaction, self.ctx, self.inv.id, self.pending, self.rev, first=self.first)
+        if not self.dirty:
+            return await self._discard(interaction)
+
+        lang = self.ctx.lang
+        choices = named_values({k: v for k, v in self.pending.items() if v != self.inv.characteristics[k]})
+        reason = ""
+        if self.first:
+            reason = render("arr_incomplete", lang, key=self.first)
+            choices += "\n" + reason
+        elif self.save_button.disabled:
+            reason = state_text(self.inv, self.rolls, self.pending, lang)
+        preview = Preview(Control("save", Msg("arr_btn_save")), pending=Pending(self.rev, choices),
+                          reason=reason, dirty=True, discard="creation_discard_values")
+        view = _prompt(self)
+        _, prompt = step_preview.strip(view, preview, lang, save=self._save, turn=self._turn,
+                                       discard=self._discard, leaving=True, embedded=True)
+        tag(view, "arrange", self.inv.id, "leave")
+        embed, _ = render_arrange(self.ctx, self.inv.id, self.pending, self.rev, first=self.first)
+        await replies.update(interaction, content=prompt + "\n" + choices, view=view, embed=embed)
 
     async def _discard(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor import refresh_panel

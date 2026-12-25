@@ -7,6 +7,7 @@ was drawn from. Presentation only.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import Dict, List, Optional
 
 import discord
@@ -73,14 +74,13 @@ class MethodModal(OwnedModal):
                           caption=label("sw_p_m_label", lang, limits.FORM_LABEL))
         self.box = sheet_fields.add_field(self, field, lang)
 
-    def refused_submission(self, tx, lang):
-        if not self.original:
-            return None
-        if tx is None:
-            return unsaved_entries(lang, "action_busy", self.box.value or "")
-        row = questions.get(tx, self.original.question_id)
-        if row and row["status"] in ("withdrawn", "answered"):
-            return unsaved_entries(lang, closed_code(row), self.box.value or "")
+    def refused_submission(self, tx, lang, host=""):
+        status = "action_busy" if tx is None else ""
+        if tx is not None and self.original:
+            row = questions.get(tx, self.original.question_id)
+            if row and row["status"] in ("withdrawn", "answered"):
+                status = closed_code(row)
+        return unsaved_entries(lang, status, self.box.value or "", host=host)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         text = self.box.value or ""
@@ -91,7 +91,8 @@ class MethodModal(OwnedModal):
             self.compare_first()
         except StaleScreen:
             return await stale_entries(interaction, self.ctx, self.inv.id, text)
-        await show_preview(interaction, self.ctx, self.investigator_id, self.method, text, self.rev)
+        await show_preview(interaction, self.ctx, self.investigator_id, self.method, text, self.rev,
+                           original=self.original)
 
 
 async def stale_entries(interaction, ctx, iid, text):
@@ -122,10 +123,11 @@ def preview_embed(inv: Investigator, method: str, values: Dict[str, int], errors
 
 
 async def show_preview(interaction: discord.Interaction, ctx: Ctx, investigator_id: int, method: str, text: str,
-                       rev: Optional[int]) -> None:
+                       rev: Optional[int], *, original=None) -> None:
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id)
-    view = MethodPreview(ctx, inv, method, text, rev).attach()
+    with original.forwarding(interaction, "sheet.method", withdrawn=True) if original else nullcontext():
+        view = MethodPreview(ctx, inv, method, text, rev).attach()
     await replies.update(interaction, content=None, embed=view.card, view=view)
 
 
@@ -249,7 +251,9 @@ class MethodPreview(Question, OwnedView):
 
 
 def closed_code(q):
-    return {"answered": "nb_used", "withdrawn": "action_already_cancelled",
+    if q["status"] == "withdrawn":
+        return questions.method_withdrawal(q)
+    return {"answered": "nb_used",
             "open": "action_changed"}.get(q["status"], "action_expired")
 
 

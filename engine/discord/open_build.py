@@ -107,8 +107,8 @@ async def expired(it, custom=None, *, build=None, receipt="", refused_form=None)
                     text = words("build_elsewhere", lang, channel=active.channel, id=active.character)
                 else:
                     text = words("build_expired", lang)
-                if refused_form and active.run == build.run and active.channel == str(it.channel_id):
-                    text = refused_form(tx, lang) or text
+                if refused_form and active.channel == str(it.channel_id):
+                    text = refused_form(tx, lang, text)
             else:
                 text = words("build_expired", lang, tx=tx, build=build)
     except sqlite3.OperationalError as exc:
