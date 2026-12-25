@@ -331,5 +331,114 @@ class CreationReviewTests(unittest.TestCase):
         self.assertTrue(view.finish_btn.disabled)
 
 
+    def test_review_pages_its_fixes_and_hand_entered_values_and_rechecks_a_fix(self):
+        """Ten Fix buttons a page and eleven hand-entered values a page: the 15th fix (past the 14 buttons that
+        fitted with the values' menu) and the 13th value are reached and pressed; a later page survives restart; a
+        Fix whose problem was settled meanwhile says so and shows Review as it is now."""
+        from unittest import mock
+        from apps.discord_bot.creation import places
+        from apps.discord_bot.creation.points_views import AllocationStepView
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+        from cocbot.sheet import review
+        from engine.discord import step_place
+        from engine.discord.controls import bare
+        from engine.errors import CharacterError
+        from cocbot.characters.skill_bases import skill_bases
+        skills = []
+        with self.svc() as conn:
+            inv = InvestigatorService(conn).create(ALICE, "Hana", "coc7e")
+            InvestigatorService(conn).set_characteristics(ALICE, inv.id, FULL)
+            for k in sorted(skill_bases(conn, inv)):          # thirteen of the game's skills, typed by hand
+                if len(skills) < 13 and k not in ("credit_rating", "cthulhu_mythos"):
+                    try:
+                        InvestigatorService(conn).set_skill(ALICE, inv.id, k, 71)
+                        skills.append(k)
+                    except (CharacterError, ValueError):
+                        pass
+            CreationService(conn).set_occupation(ALICE, inv.id, "accountant")
+        iid, gone, real = inv.id, set(), review.findings
+
+        def more(*a):                      # 21 problems more, each with its own button to Skill points
+            f = real(*a)
+            f.notes += [review.Finding(review.NOTE, (review.Words("u5_fix_spend_occ", {"n": n}),),
+                                       review.Words("u5_fix_spend_occ", {"n": n}), review.ALLOC, key=f"x{n}")
+                        for n in range(1, 22) if f"x{n}" not in gone]
+            return f
+        with mock.patch.object(review, "findings", more):
+            _, first = self.step(iid, "review")
+            self.assertEqual(len(first.manual_names), 13)
+            self.assertEqual((len(first.fixes), first.page), (10, 0))
+            later = [b for b in first.children if getattr(b, "label", None) in ("Previous", "Next")]
+            self.assertEqual([(b.label, b.disabled) for b in later], [("Previous", True), ("Next", False)])
+            menu = first.reconcile_select
+            self.assertEqual(len(menu.options), 23)
+            self.assertEqual(menu.options[-1].value, ">")
+            _, _, two = self.click(later[1].callback)
+            second = two["view"]
+            self.assertEqual(second.page, 1)
+            # the 15th: past the 14 buttons that fitted beside the values' menu before pages
+            fifteenth = second.fix_buttons[4]
+            self.assertNotIn(second.fixes[4].key, [f.key for f in first.fixes])
+            _, _, shown = self.click(fifteenth.callback)
+            self.assertIsInstance(shown["view"], AllocationStepView)
+            _, _, three = self.click(next(b for b in second.children if getattr(b, "label", None) == "Next").callback)
+            third = three["view"]
+            total = len(first.fixes) + len(second.fixes) + len(third.fixes)
+            self.assertEqual(third.page, 2)
+            self.assertGreater(total, 21)                # the draft's own problems and the 21 added
+            self.assertEqual([(b.label, b.disabled) for b in third.children if getattr(b, "label", None) in
+                              ("Previous", "Next")], [("Previous", False), ("Next", True)])
+            # a later page reopens after a restart
+            _, at = step_place.parse(bare(third.fix_buttons[0].custom_id), unbound=True)
+            self.assertEqual(places.destination(at), ("review", {"page": 2}))
+            # the 13th value is on the menu's second page, and converts or discards like the others
+            menu._values = [">"]
+            _, _, kw = self.click(menu.callback)
+            values = [o.value for o in kw["view"].reconcile_select.options]
+            self.assertIn(f"discard:{sorted(skills)[-1]}", values)
+            self.assertEqual(kw["view"].mpage, 1)
+            # a step opened from there keeps both pages for its way back
+            step = self.click(self.fix(kw["view"], "Pick 2 more"))[2]["view"]
+            self.assertEqual((step.ctx.fixing.page, step.ctx.fixing.mpage), (0, 1))
+            back = next(b for b in step.children if getattr(b, "label", "") == "Review")
+            self.assertEqual(self.click(back.callback)[2]["view"].mpage, 1)
+            kw["view"].reconcile_select._values = [f"discard:{sorted(skills)[-1]}"]
+            _, _, kw = self.click(kw["view"].reconcile_select.callback)
+            self.assertEqual(len(kw["view"].manual_names), 12)
+            self.assertEqual((kw["view"].mpage, len(kw["view"].reconcile_select.options)), (0, 24))
+            # settled meanwhile: the old first page's fix says so and shows Review as it is now
+            gone.add(first.fixes[-1].key)
+            before = self.inv(iid).rev
+            kind, args, kw = self.click(first.fix_buttons[-1].callback)
+            self.assertIn("This is no longer available.", kw.get("content") or args[0])
+            self.assertNotIn(first.fixes[-1].key, [f.key for f in kw["view"].fixes])
+            self.assertEqual(self.inv(iid).rev, before)
+
+    def test_imported_credit_rating_converts_once(self):
+        """The imported Credit Rating Fix converts the typed value to points, then opens Skill points; pressed
+        again, on the same or another copy, it writes nothing more."""
+        from cocbot.export import sheet_import as si
+        from tests.test_character_sheet_import import as_fields
+        with self.svc() as conn:
+            source = self.inv(self.seven(credit=40, name="Ida"))
+            fields = as_fields(conn, source)
+            credit = next(k for k, v in fields.items() if "credit" in k.lower() and str(v) == "40")
+            fields.update({"investigator_name": "Ines", credit: "20"})
+            iid = si.import_sheet(conn, ALICE, si.read_fields(fields)).investigator.id
+            conn.commit()
+        _, one = self.step(iid, "review")
+        _, two = self.step(iid, "review")
+        start = next(f.button for f in one.fixes if f.go == ("imported_alloc", "credit_rating"))
+        before = self.inv(iid).rev
+        _, _, kw = self.click(self.fix(one, start))
+        after = self.inv(iid).rev
+        self.assertGreater(after, before)
+        self.assertIn("Credit Rating", kw.get("content") or "")
+        for view in (one, two):
+            self.click(self.fix(view, start))
+            self.assertEqual(self.inv(iid).rev, after)
+
+
 if __name__ == "__main__":
     unittest.main()

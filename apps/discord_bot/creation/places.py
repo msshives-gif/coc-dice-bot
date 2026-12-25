@@ -12,6 +12,9 @@ GROUPS = ("", "social", "perception", "knowledge", "physical", "technical", "cra
 
 def location(iid, revision, step, state):
     at = step_place.Place(iid, revision, step, code=STEPS.index(step))
+    if step != "review" and state.get("fix") is not None:
+        # Opened by a Fix on Review: its way back, to that Review page (creation_views.Fixing).
+        at = at._replace(fixing=True, review_page=state["fix"])
     if step == "occupation" and (card := state.get("card")):
         # The card is a database key. All four words are available here (no paging).
         if type(card) is not int or not 0 < card < 2**63:
@@ -24,6 +27,9 @@ def location(iid, revision, step, state):
         return at._replace(detail=Subpage(pulp_data.archetypes()[state["preview"]].code))
     if step == "allocation" and state.get("screen"):
         return at._replace(detail=Subpage(PANELS.index(state["screen"])))
+    if step == "review":
+        # Its page of fixes and of hand-entered values (none: the first ones, as issued before pages).
+        return at._replace(page=state.get("page", 0), window=state.get("mpage", 0))
     return at
 
 
@@ -32,6 +38,8 @@ def tag_step(view, iid, step, state, *, source=None, preview=False):
     if step == "occupation":
         # Use the resolved card even when the caller searched by name. A typed proposal has no key.
         state = {"card": getattr(view, "occupation_id", None)}
+    if (fixing := getattr(source.ctx, "fixing", None)) is not None and step != "review":
+        state = {**state, "fix": fixing.page}
     at = location(iid, source.rev, step, state)
     if preview:
         # Earlier readers reject the live bit. Keep their saved destination and mark only the suffix.
@@ -76,6 +84,10 @@ def destination(at):
             state["preview"] = pulp_data.archetype_key(part.key)
         elif step == "allocation":
             state["screen"] = PANELS[part.key]
+    if step == "review":
+        state.update({k: v for k, v in (("page", at.page), ("mpage", at.window)) if v})
+    elif at.fixing:
+        state["fix"] = at.review_page or 0
     if location(at.character, at.revision, step, state) != at._replace(step=step):
         raise ValueError("Unsupported step address")
     return step, state

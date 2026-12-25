@@ -120,18 +120,37 @@ def arrange(items, place, go, lang):
     return visible, f"{page+1}/{len(windows)}" if len(windows) > 1 else "", page
 
 
+FINDINGS_PAGE = 10  # entries a Review page holds, whatever else shares the screen
+
+
+def findings_window(count, page, size=FINDINGS_PAGE):
+    """One page of ordered findings: (page, first index, end index, pages). A page past the end is the last one."""
+    pages = max(1, -(-count // size))
+    page = min(max(page, 0), pages-1)
+    return page, page*size, min(count, (page+1)*size), pages
+
+
+def findings_turns(turn, page, pages, lang, *, row=None):
+    """Previous and Next between Review pages, only when there are several: turn(caption, page, key, disabled, row).
+    A host composing its own Review adds them with its own buttons, after the page's controls."""
+    if pages > 1:
+        turn(render("sheets_previous", lang), page-1, "previous", not page, row)
+        turn(render("sheets_next", lang), page+1, "more", page+1 >= pages, row)
+
+
 def review(tx, at, display, findings, go, action, lang):
     """Page the ordered entries themselves, independently of the host's overflow controls."""
     entries = display if findings is None else findings
     if findings is not None:
         if at.code is None:
             raise ValueError("Findings require stable step codes")
-    page = min(at.page, max(0, (len(entries)-1)//10))
-    start = page*10
-    if len(entries) > 10:
-        go(render("sheets_previous", lang), at._replace(page=page-1, window=0), "previous", not page, row=2)
-        go(render("sheets_next", lang), at._replace(page=page+1, window=0), "more", start+10 >= len(entries), row=2)
-    for i, entry in enumerate(entries[start:start+10], start):
+    page, start, stop, pages = findings_window(len(entries), at.page)
+
+    def turn(caption, to, key, disabled, row):
+        go(caption, at._replace(page=to, window=0), key, disabled, row=row)
+
+    findings_turns(turn, page, pages, lang, row=2)
+    for i, entry in enumerate(entries[start:stop], start):
         row = (i-start)//5
         title = localize(entry.title, lang)
         if findings is None:

@@ -402,6 +402,7 @@ class InterestScreenView(StepView):
                     _, result = svc.allocate_batch(self.ctx.owner_id, self.investigator_id, proposals, mode,
                                                    pending=tuple(p for p in carry if p[0] in proposals),
                                                    expect=expect, expect_rev=self.rev)
+                    read["saved"] = True            # committed (a refusal below writes nothing)
                 except ChoicesChanged as e:
                     await self.show(interaction, "allocation", content=replies.error_text(e, self.ctx.lang, self.ctx.db_path),
                                     **self._here(confirm_remove=True, named_specs=carry))

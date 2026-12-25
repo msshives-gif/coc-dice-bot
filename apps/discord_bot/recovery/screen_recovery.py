@@ -40,7 +40,8 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False):
     try:
         at = at or places.legacy(iid, screen, detail)
         step, state = places.destination(at)
-        if preview and step == "allocation" and not state:
+        # A preview opened from a Review Fix is still a preview: only its way back (fix) is set; it stays for the draw.
+        if preview and step == "allocation" and not {k: v for k, v in state.items() if k != "fix"}:
             notices = [render("preview_lost", lang), render("creation_press_no_save", lang)]
         if not recoverable(inv, step, state):
             raise ValueError("Step unavailable")
@@ -51,7 +52,7 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False):
             notices.append("☑️ " + render("u1_step_choices", lang) + suffix)
         if "group" in state and at.revision not in (-1, inv.rev):
             notices.append(render("steps_stale", lang))
-            state = {}  # An old group position can now mean a different choice.
+            state = {k: v for k, v in state.items() if k == "fix"}  # An old group position can now mean another choice.
         embed, view = draw_step(ctx, iid, step, **state)
         if (view.drawn[0] != step or "group" in state and getattr(view, "group", None) != state["group"]
                 or state.get("category") and getattr(getattr(view, "picker", None), "category", None) != state["category"]):

@@ -12,10 +12,11 @@ def window(items, page, *, size=limits.OPTIONS, selected=None, measure=None, lim
     return pages[page], page, len(pages)
 
 
-def page_menu(view, options, title, pick, *, row, spot, move, labels, position):
-    """One row left. Reserve two option slots for turns only when the list overflows."""
+def page_menu(view, options, title, pick, *, row, spot, move, labels, position, group=1):
+    """One row left. Reserve two option slots for turns only when the list overflows. Options that come in
+    groups (say two actions per entry) keep each group on one page."""
     size = limits.OPTIONS
-    shown, page, count = window(options, spot.page, size=size if len(options) <= size else size - 2)
+    shown, page, count = window(options, spot.page, size=size if len(options) <= size else (size - 2) // group * group)
     turns = {}
     if count > 1:
         title += position(page + 1, count)

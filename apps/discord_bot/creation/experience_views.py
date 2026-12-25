@@ -262,7 +262,7 @@ class PackageView(Question, StepView):
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await self.show(interaction, "allocation", screen="package", page=self.alloc_page, mode=self.mode,
-                        content=content, rev=None)
+                        content=content, rev=None, saved=True)
 
     def discard_text(self, value: str) -> Optional[str]:
         """What changing to the choice value (NONE: dropping) would discard; None when no package points are
@@ -299,6 +299,7 @@ class PackageView(Question, StepView):
                     _, result = xp.ExperienceService(svc.conn).allocate(
                         self.ctx.owner_id, self.investigator_id, proposals, MODE_SET, pending=named_specs,
                         expect_rev=self.rev)
+                    read["saved"] = True
                 except xp.PackageRejected as e:
                     errors = list(e.result.errors)
                 except CharacterError as e:
@@ -327,7 +328,7 @@ class PackageView(Question, StepView):
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await self.show(interaction, "allocation", screen="package", page=self.alloc_page, mode=self.mode,
-                        content=self.t("xp_taken", package=t.label) if t else None, rev=None)
+                        content=self.t("xp_taken", package=t.label) if t else None, rev=None, saved=True)
 
 
 def restored_text(lang: str, conn, restored: Dict[str, int], content: Optional[str]) -> Optional[str]:
@@ -471,9 +472,9 @@ class BackstoryReminderModal:
     """Built on demand (BackstoryModal), drawing the Review step again after saving."""
 
     @staticmethod
-    def make(ctx: Ctx, inv, form: int):
+    def make(ctx: Ctx, inv, form: int, pages: Optional[dict] = None):
         from apps.discord_bot.sheet.editor import modal
-        return modal(ctx, inv, f"backstory{form}", review=True)
+        return modal(ctx, inv, f"backstory{form}", review=True, pages=pages)
 
 
 __all__ = ["BackstoryReminderModal", "PackageView", "naming_screen", "package_screen", "summary_field",

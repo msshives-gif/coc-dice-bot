@@ -348,6 +348,24 @@ card that cannot be edited keeps its old look, with no new post and no retry; it
 `engine/discord/screen_tags.py::tag_form` on its forms. The id carries navigation only: the screen, the
 channel, the investigator and a detail such as the page, the occupation card or the arrangement being made.
 Private creation uses `apps/discord_bot/creation/places.py::tag_step` for coded `screen:jstep:` addresses.
+Review's address also carries its page of Fix buttons (the place's page) and of hand-entered values (its
+window), both zero on the first pages as issued before pages; a version that predates them answers a later page
+with "This is no longer available." and the editor, and writes nothing. A step a Review Fix opened carries the
+fixing bit and its Fix page (`apps/discord_bot/creation/creation_views.py::Fixing`) on every control that has a
+step address: Occupation, Skill choices and its groups, Skill points and its panels, Talents, and Archetype except
+its Roll button. After a restart those reopen still fixing, so Back (◀️ on the Review jump) returns to that Review
+page, though to its first page of hand-entered values. No save returns to Review by itself, before or after a
+restart: a save stays on its step with its ordinary message (`creation_views.py::AUTO_RETURN` is off). A screen whose controls answer a stored question keeps that question's
+address instead and loses the way back after a restart: every control of the Age step and of the experience
+package prompt, and Archetype's Roll button. They reopen through their question as without a Fix (the stored
+decision format is unchanged); the cuts that move those decisions onto the shared presenter are to close this.
+A talent's choice prompt opened from Review has the ordinary Talents address, so after a restart it reopens Talents.
+A version older than the Fix return answers a fixing address with "This is no longer available." and the editor.
+The "◀️ Review" a Fix adds to the sheet editor's pages
+(`apps/discord_bot/creation/review_views.py::ReviewReturn`) has that Review page's address. A weapons list opened
+from Review goes back to that Review's pages while it lives, bound to its message for as long as a private screen
+lasts (`apps/discord_bot/sheet/weapon_list_views.py::from_review`); after a restart, once used, or from an older
+control, its Back opens Review's first pages.
 The shared reader passes a bounded place to `apps/discord_bot/recovery/dead_buttons.py::restore_step`.
 Keep the codes in published order. Both the old tags and these places carry navigation only.
 Treat those details as private. `apps/discord_bot/recovery/screen_recovery.py::recover` draws the screen again from the

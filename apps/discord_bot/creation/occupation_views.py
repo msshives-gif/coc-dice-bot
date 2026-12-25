@@ -593,7 +593,7 @@ class OccupationCardView(StepView):
         content = self.t("occ_set", name=name)
         if kept and occ is not None:        # the typed title stays, and the reply says so
             content += "\n" + self.t("sw_p_title_kept", title=kept, rules=occupation_label(occ, self.ctx.lang))
-        await self.show(interaction, step, content=content)
+        await self.show(interaction, step, content=content, saved=True)
 
 
 class OccupationSearchModal(announcer.Modal):
@@ -665,7 +665,7 @@ async def make_homebrew(parent: StepView, interaction: discord.Interaction, name
     content = render("hb_created", parent.ctx.lang, name=occ.name_en if occ is not None else inv.occupation)
     if kept and occ is not None:            # the typed title stays, and the reply says so
         content += "\n" + render("sw_p_title_kept", parent.ctx.lang, title=kept, rules=occupation_label(occ, parent.ctx.lang))
-    await parent.show(interaction, "choices", content=content)
+    await parent.show(interaction, "choices", content=content, saved=True)
 
 
 class HomebrewModal(announcer.Modal):

@@ -151,7 +151,7 @@ class ArchetypeStepView(Question, StepView):
                                      list=", ".join(f"{names.get(k, k)} {v}" for k, v in result.dropped))
         # the service says whether the core value present is a core roll, and what a re-roll would roll.
         reroll = tuple(result.core_reroll) if (result.core_unrolled or result.core_reroll) else ()
-        await self.show(interaction, "archetype", content=limits.fit(content, limits.MESSAGE), reroll=reroll,
+        await self.show(interaction, "archetype", content=limits.fit(content, limits.MESSAGE), saved=True, reroll=reroll,
                         previous_core=result.previous_core, rev=None)    # notes of the write just made
 
     async def _reroll(self, interaction: discord.Interaction) -> None:
@@ -175,7 +175,7 @@ class ArchetypeStepView(Question, StepView):
         if old and old != core and before.characteristics.get(old) != after.characteristics.get(old):
             lines.append(render("pc_rerolled_old", lang, core=old, formula=generation.formulas(after.ruleset)[old],
                                 old=_dash(before.characteristics.get(old)), new=after.characteristics.get(old)))
-        await self.show(interaction, "talents", content="\n".join(lines))
+        await self.show(interaction, "talents", content="\n".join(lines), saved=True)
 
     async def _keep(self, interaction: discord.Interaction) -> None:
         """Keep the core characteristic's present value (InvestigatorService.keep_core). The service
@@ -189,7 +189,7 @@ class ArchetypeStepView(Question, StepView):
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         core = inv.core_characteristic
-        await self.show(interaction, "talents", content=render("pc_core_kept", self.ctx.lang, core=core,
+        await self.show(interaction, "talents", saved=True, content=render("pc_core_kept", self.ctx.lang, core=core,
                                                                 value=inv.characteristics.get(core)))
 
     async def _roll(self, interaction: discord.Interaction) -> None:
@@ -203,7 +203,7 @@ class ArchetypeStepView(Question, StepView):
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
-        await self.show(interaction, "talents", content=rolled_text(inv, self.ctx.lang))
+        await self.show(interaction, "talents", content=rolled_text(inv, self.ctx.lang), saved=True)
 
 
 def _dash(value: Optional[int]) -> str:
@@ -247,9 +247,13 @@ class TalentsStepView(StepView):
         links = [("archetype", label("pc_nav_archetype", lang, 80), self._goto("archetype"), None),
                  ("occupation", label("pc_btn_next_occupation", lang, 80), self._goto("occupation"), None),
                  ("sheet", label("nav_sheet", lang, 80), self._to_sheet, "📄")]
-        _, self.next_button, _ = step_layout.jumps(self, "talents", links, order=steps.PULP_ORDER,
-                                                    primary="occupation")
+        order = steps.PULP_ORDER
         from apps.discord_bot.creation.pulp_talent_choice import choosable
+        if self.ctx.fixing is not None:     # fixing from Review: Back (◀️) is Review; Occupation stays when it fits
+            review = ("review", label(steps.TITLES["review"], lang, 80), self._goto("review"), None)
+            links[1:2] = [review] if choosable(self.held) else [review, links[1]]
+            order = ("review", "talents")
+        self.next_button = step_layout.jumps(self, "talents", links, order=order, primary=links[1][0])[1]
         if choosable(self.held):                    # make or change a talent's choice
             ch = discord.ui.Button(label=label("hc_btn_choices", lang, 80), emoji="📝", row=4,
                                    style=discord.ButtonStyle.secondary)
@@ -308,7 +312,7 @@ class TalentsStepView(StepView):
         saved = (render("pc_tal_saved", data_lang(lang), list=_talent_names(result.talents)) if result.talents
                  else render("pc_tal_cleared", lang))
         await self.show(interaction, "talents", content=limits.fit((content + "\n" if content else "") + saved,
-                                                             limits.MESSAGE))
+                                                             limits.MESSAGE), saved=True)
         if builds.current.get():
             return  # Choices on the new card opens one prompt at a time.
         from apps.discord_bot.creation.pulp_talent_choice import ask_choice

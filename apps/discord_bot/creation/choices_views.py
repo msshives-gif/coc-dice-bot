@@ -265,18 +265,18 @@ class ChoicesStepView(PickerStep):
             group, kept, families = follow[0]
             slot_n = self.slots[group]
             before = slot_picks(picks, slot_n)
-            await self.show(interaction, "choices", content=saved, rev=None, group=group, draft=tuple(kept),
+            await self.show(interaction, "choices", content=saved, rev=None, saved=True, group=group, draft=tuple(kept),
                             naming=families[0], queue=tuple(families[1:]), before=before, follow=follow[1:])
             return
         open_groups = [g for g, i in enumerate(self.slots)
                        if any((i, p) not in picks for p in range(choice_count(occ.slots[i])))]
         if not open_groups:
-            await self.show(interaction, "allocation", content=saved + "\n" + self.t("choices_done"))
+            await self.show(interaction, "allocation", content=saved + "\n" + self.t("choices_done"), saved=True)
             return
         if self.group in open_groups:                # partly filled: stay here
-            await self.show(interaction, "choices", content=saved, group=self.group)
+            await self.show(interaction, "choices", content=saved, group=self.group, saved=True)
             return
-        await self.show(interaction, "choices", content=saved)      # back to every group
+        await self.show(interaction, "choices", content=saved, saved=True)      # back to every group
 
     async def apply_pick(self, interaction: discord.Interaction, skill_key: str) -> None:
         """Add one skill to this group and save it (used by commands and tests)."""

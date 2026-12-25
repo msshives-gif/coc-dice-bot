@@ -223,7 +223,7 @@ def group_problems(conn: sqlite3.Connection, t: Taken, final: Mapping[str, int],
     on its own does not count against a group."""
     fixed = _expand(conn, fixed_tokens(t))
     out: List[Msg] = []
-    for g in groups(t):
+    for i, g in enumerate(groups(t)):
         keys = _expand(conn, g.of)
         used = [k for k, v in final.items() if v and _in(conn, k, keys) and not _in(conn, k, fixed)]
         if len(used) > g.pick:
@@ -232,7 +232,7 @@ def group_problems(conn: sqlite3.Connection, t: Taken, final: Mapping[str, int],
                 n = skill_names(conn, lang)
                 n.update(names_for(conn, used, lang))
                 shown[lang] = ", ".join(n.get(k, k) for k in used)
-            out.append(Msg("xp_group_full", n=g.pick, skills=shown))
+            out.append(Msg("xp_group_full", n=g.pick, skills=shown, group=i))     # group: which one (Review's key)
     return out
 
 

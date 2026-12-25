@@ -88,8 +88,10 @@ QUESTIONS = {
 }
 OLD = ("sheet.roll", "sheet.finish", "sheet.skill", "sheet.resources", "sheet.characteristics")
 ROWS = {"row Gear": 3006, "row Treasured": 8059, "row Weapons": 4897, "row Talents": 5338}
+# Update 30: Review on its second page of hand-entered values, and a step a Fix opened with its way back.
+PLACES = ("review values", "fixing step", "points fixing")
 OTHER = (*OLD, *ROWS, "start", "open card", "open form", "approve", "refuse", "editor pages", "sections", "catalogue",
-         "basic confirm", "basic cancel")
+         "basic confirm", "basic cancel", *PLACES)
 CASES = tuple("draft " + k for k in (*SCREENS, *QUESTIONS, *OTHER))
 
 
@@ -210,6 +212,32 @@ async def prepare(g, kind):
             return g.mark(await g.press(swap, "reset_button"), "undo_button")
         return g.mark(swap, "save_button")
     page = await D.numbers(g, page, "manual")
+    if kind == "review values":
+        # More than twelve values typed before the occupation: the game's own skills, as its data lists them.
+        from cocbot.db.repo_skill_defs import skill_names
+        from cocbot.occupations.choices import load_manual_values
+        names = skill_names(g.db, "en")
+        for key in sorted(names):
+            if key not in ("credit_rating", "cthulhu_mythos") and "(" not in names[key] and names[key].isascii():
+                await g.cmd("character skill", names[key], 71, D.HERO)
+                if len(load_manual_values(g.db, draft(g)["investigator_id"])) == 13:
+                    break
+        assert len(load_manual_values(g.db, draft(g)["investigator_id"])) == 13
+        await D.occupation(g, page)
+        review = await g.press(await g.edit(D.HERO), "finish_button")
+        if ">" in [o.value for o in review.get("reconcile_select")[2].options]:     # a version with pages
+            review = await g.press(review, "reconcile_select", value=">")
+        return g.mark(review, "~Sheet")
+    if kind == "fixing step":
+        await D.occupation(g, page)
+        review = await g.press(await g.edit(D.HERO), "finish_button")
+        return g.mark(await g.press(review, "fix_buttons.0"), "picker_buttons.0")
+    if kind == "points fixing":         # a points preview on the Skill points a Review Fix opened
+        await D.accountant(g, page)
+        review = await g.press(await g.edit(D.HERO), "finish_button")
+        points = await g.press(review, "fix_buttons.0")
+        preview = await g.submit(await g.press(points, "box_buttons.occupation"), box="Credit Rating: 35")
+        return g.mark(preview, action(preview, "Save"))
     if kind.startswith("basic "):
         return g.mark(await g.press(page, "finish_button"), int(kind == "basic cancel"))
     if kind == "options":
@@ -496,6 +524,8 @@ async def withdraw(g, recovery, raw, page, key, before):
 def issued(g, kind):
     """Freeze both generations independently of the receiving renderer, including child forms."""
     kind = kind[6:]
+    if kind in PLACES:
+        return issued_place(g, kind)
     if kind.startswith("switch"):
         from cocbot.sheet import editor
         _, cid, _ = next(iter(g.targets.values()))
@@ -649,6 +679,8 @@ async def check(g, kind, recovery):
                         recovery.items[mid, old] = recovery.items[mid, cid]
                         assert (await recovery.press(mid, old, who)).has("~Back")
                         assert state(g) == before and not g.line["dice"]
+                elif kind in PLACES:
+                    place(g, kind, raw, page, body, before)
                 elif kind.startswith("open "):
                     assert re.fullmatch(r"jbuild:[0-9a-f]{32}", raw) and not page.views
                     assert "expired. Ask the owner" in body
@@ -696,3 +728,53 @@ def editor(g, kind, label, raw, page, modal, body):
     assert page.has(button), (label, body)
     if modal:
         assert "not applied" in body if kind == "catalogue" else "Nothing was saved" in body
+
+
+def _paged():
+    """Whether this checkout pages Review and returns a Fix to it (update 30)."""
+    from engine.discord import step_layout
+    return hasattr(step_layout, "findings_window")
+
+
+def issued_place(g, kind):
+    """Freeze what each generation issues: Review's values page in the window, a fix's way back in the fixing bit."""
+    from engine.discord.step_place import parse
+    row = draft(g)
+    newer = _paged()
+    for _, cid, _ in g.targets.values():
+        here, at = parse(D.bare_id(cid), unbound=True)
+        assert (here, at.character, at.revision) == (g.ch, row["investigator_id"], row["rev"]), cid
+        if kind == "review values":
+            assert (at.code, at.page, at.window, at.fixing) == (0, 0, int(newer), False), at
+        else:
+            code = 4 if kind == "points fixing" else 3
+            assert (at.code, at.fixing, at.review_page) == (code, newer, 0 if newer else None), at
+
+
+def place(g, kind, raw, page, body, before):
+    """Upgrade: the older place opens Review or the step as it is now. Same version: Review's second values page,
+    or the step with ◀️ on Review. Rollback: a newer place is answered privately with the editor, nothing done."""
+    from engine.discord.step_place import parse
+    at = parse(raw, unbound=True)[1]
+    newer = bool(at.window if kind == "review values" else at.fixing)
+    assert state(g) == before and not g.line["dice"]
+    if newer and not _paged():
+        assert "This is no longer available." in body and page.has("~Bio"), body
+        return
+    text = shown([m for m in g.line["messages"] if m["kind"] != "defer"][-1])
+    assert "Morgan" in text
+    items = page.views[-1][0].children
+    if kind == "review values":
+        menu = page.get(action(page, next(getattr(i, "placeholder", "") for i in items
+                                          if getattr(i, "placeholder", "").startswith("Reconcile"))))[2]
+        values = [o.value for o in menu.options]
+        assert "Review" in text and page.has("~Finish creation")
+        # thirteen values, eleven a page: the second page holds two, each to convert or discard, and a turn back
+        assert (values[-1] == "<" and len(values) == 5) if newer else (values[-1] == ">" and len(values) == 23)
+    elif kind == "points fixing":       # an expired preview says so, fixing or not; its press saved nothing
+        assert "This preview expired. Unsaved changes were lost." in body, body
+        assert "This press saved nothing" in body and "Occupation skills" in text and "Credit Rating 35" not in text
+    else:
+        assert "Skill choices" in text and "Accountant" in text
+        icon = {getattr(i, "label", None): str(getattr(i, "emoji", None)) for i in items}
+        assert (icon.get("Review") == "◀️") == newer, icon

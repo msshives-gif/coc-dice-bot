@@ -6,11 +6,15 @@ Add to sheet puts the weapon on the sheet with every field filled, and the weapo
 """
 from __future__ import annotations
 
+import time
+from collections import OrderedDict
+from typing import Optional, Tuple
+
 from engine.storage import builds
 from engine.discord import picker, replies, sections, sheets
 from engine.text.i18n import render
 
-from apps.discord_bot.posts.panels import Ctx
+from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx
 from apps.discord_bot.sheet.sheet_view import PAGES
 from cocbot import weapon_list as WL
 from cocbot.campaigns.modern import modern_on
@@ -108,14 +112,44 @@ async def _review_type(interaction, character):
     await _type_it(interaction, character, place=REVIEW)
 
 
+# The Review pages a weapons page opened from a live Review goes back to, bound to that message (the list is drawn
+# on the Review's own message) for as long as a private screen lives, at most LIMIT of them. Each copy has its own
+# message, so copies never share one. An unknown, expired or old (`ce15`) control opens Review's first pages.
+_FROM_REVIEW: "OrderedDict[int, Tuple[float, int, dict]]" = OrderedDict()
+LIMIT = 512
+
+
+def _message(interaction) -> Optional[int]:
+    return getattr(getattr(interaction, "message", None), "id", None)
+
+
+def from_review(interaction, character, pages) -> None:
+    """Remember, on the message being turned into the weapons page, the Review pages it was opened from."""
+    message, now = _message(interaction), time.monotonic()
+    for key in [k for k, (until, _, _) in _FROM_REVIEW.items() if until <= now]:
+        del _FROM_REVIEW[key]
+    if message is None:
+        return
+    _FROM_REVIEW.pop(message, None)
+    _FROM_REVIEW[message] = (now + PANEL_TIMEOUT, character, dict(pages))
+    while len(_FROM_REVIEW) > LIMIT:
+        _FROM_REVIEW.popitem(last=False)
+
+
+def _pages_back(interaction, character) -> dict:
+    until, whose, pages = _FROM_REVIEW.pop(_message(interaction), (0.0, None, {}))
+    return pages if whose == character and until > time.monotonic() else {}
+
+
 async def _review(interaction, *, character, **kwargs):
     from apps.discord_bot.creation.creation_views import render_step
     from engine.errors import CharacterError
+    pages = _pages_back(interaction, character)
     try:
-        embed, view = render_step(context(interaction), character, "review")
+        embed, view = render_step(context(interaction), character, "review", **pages)
     except CharacterError:
         return await sheets.show(interaction, character, key="edit")
-    await replies.edit_private(interaction, "", view, embed=embed, fallback=True)
+    await replies.edit_private(interaction, getattr(view, "lead", ""), view, embed=embed, fallback=True)
 
 
 sections.link(REVIEW.origin, _review)
@@ -130,4 +164,4 @@ def legacy(interaction, character: int):
     return picker.drawn(interaction, character, HOST)
 
 
-__all__ = ["HOST", "PLACE", "context", "legacy"]
+__all__ = ["HOST", "PLACE", "context", "from_review", "legacy"]

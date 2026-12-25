@@ -64,16 +64,17 @@ def viewer(ctx, iid):
     return C.Viewing(str(ctx.owner_id), iid, ctx.lang, ctx.channel_id, ctx.guild_id, audience.EDIT)
 
 
-def render_panel(ctx, investigator_id):
-    return sheet_editor.panel(ctx.db_path, viewer(ctx, investigator_id))
+def render_panel(ctx, investigator_id, *, back=None):
+    """The editor's main page. ``back``: a way back carried through the editor's pages (sheet_editor.panel)."""
+    return sheet_editor.panel(ctx.db_path, viewer(ctx, investigator_id), back=back)
 
 
-def render_story(ctx, investigator_id, page="backstory"):
-    return sheet_editor.panel(ctx.db_path, viewer(ctx, investigator_id), PAGES.index(page))
+def render_story(ctx, investigator_id, page="backstory", *, back=None):
+    return sheet_editor.panel(ctx.db_path, viewer(ctx, investigator_id), PAGES.index(page), back=back)
 
 
-async def open_story(interaction, ctx, investigator_id, page="backstory"):
-    embed, view = render_story(ctx, investigator_id, page)
+async def open_story(interaction, ctx, investigator_id, page="backstory", *, back=None):
+    embed, view = render_story(ctx, investigator_id, page, back=back)
     await replies.edit_private(interaction, "", view, embed=embed, fallback=True)
 
 
@@ -83,8 +84,8 @@ async def show_stale(interaction, ctx, investigator_id, redraw=None):
 
 
 async def refresh_panel(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
-                        content: Optional[str] = None) -> None:
-    embed, view = render_panel(ctx, investigator_id)
+                        content: Optional[str] = None, *, back=None) -> None:
+    embed, view = render_panel(ctx, investigator_id, back=back)
     await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
 
 
@@ -263,12 +264,12 @@ def form(tx, who, key, preview=False):
     return spec if preview else editor.opened(tx, who, spec)
 
 
-def modal(ctx, inv, key, *, review=False, keys=None):
-    """Open an editor form on the creation path, keeping its return destination."""
+def modal(ctx, inv, key, *, review=False, keys=None, pages=None):
+    """Open an editor form on the creation path, keeping its return destination (Review: on its page)."""
     with service(ctx, atomic=True) as svc:
         spec = fields(svc.conn, inv, key, ctx.lang, keys=keys)
         spec = editor.opened(svc.conn, viewer(ctx, inv.id), spec)
-    back = partial(render_step, ctx, inv.id, "review") if review else None
+    back = partial(render_step, ctx, inv.id, "review", **(pages or {})) if review else None
     index = 1 if key.startswith("backstory") else 2 if key in ("story", "gear", "look", "money") else 0
     return sheet_editor.EditorForm(ctx.db_path, viewer(ctx, inv.id), spec, index, back=back)
 

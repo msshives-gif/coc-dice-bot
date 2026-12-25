@@ -14,8 +14,8 @@ from __future__ import annotations
 from cocbot.ui.editor import creation_finished_text, finish_copy_line
 
 from contextlib import contextmanager
-from dataclasses import dataclass
-from typing import Dict, Iterator, Optional, Tuple
+from dataclasses import dataclass, replace
+from typing import Dict, Iterator, NamedTuple, Optional, Tuple
 
 import discord
 
@@ -80,13 +80,73 @@ UNSAVED = frozenset({
 
 
 # State keys that only say which page of a menu is showing: never stored with a question.
-DISPLAY_ONLY = {"allocation": ("ipage",)}
+DISPLAY_ONLY = {"allocation": ("ipage",), "review": ("page", "mpage", "quoted")}
 
 
 def carries_unsaved(state: dict) -> bool:
     """Whether a screen's state holds a value of UNSAVED: a draft (even an empty one: the group cleared), or any
     other of them that is set."""
     return any((v is not None) if k == "draft" else bool(v) for k, v in state.items() if k in UNSAVED)
+
+
+class Fixing(NamedTuple):
+    """A step opened by a Fix on Review (Ctx.fixing, carried by every screen and form drawn from it): the Review
+    pages to go back to (Fix buttons, hand-entered values), the key of the finding pressed and the step the Fix
+    opened ("" for both when only the page is known: after a restart the address holds neither), and whether the
+    press being drawn committed a save on that step (StepView.show's ``saved``, told by the writer, for one draw)."""
+    page: int = 0
+    key: str = ""
+    mpage: int = 0
+    step: str = ""
+    saved: bool = False
+    quoted: Optional[dict] = None       # the Finish terms an armed Review had quoted (review_views: terms)
+
+    def review(self) -> dict:
+        """The state that draws Review on the pages this fix came from (and the terms it had quoted)."""
+        return {k: v for k, v in (("page", self.page), ("mpage", self.mpage), ("quoted", self.quoted)) if v}
+
+
+# A save's next-step hint that says nothing true once Review is drawn instead of that step (AUTO_RETURN only).
+RETURN_DROPS = ("choices_done", "ag_saved")
+
+
+def for_review(content: Optional[str], lang: str) -> Optional[str]:
+    """A save's message as it reads above Review drawn in place of the next screen: without RETURN_DROPS."""
+    drops = {render(code, lang) for code in RETURN_DROPS}
+    return "\n".join(line for line in (content or "").split("\n") if line not in drops) or None
+
+
+# The automatic return to Review: a save that settles the finding a Fix opened this step for would draw Review in
+# place of the step. OFF: every save stays on its step with its ordinary message, and ◀️ Review is the way back.
+# Before it is turned on, only a callback that really wrote something may ask for it (StepView.show ``saved``), and
+# nothing else may redraw the working message afterwards (a late private talent prompt, for one).
+AUTO_RETURN = False
+
+
+def _fixed(ctx: Ctx, svc: CreationService, inv: Investigator, step: str, state: dict):
+    """While fixing: Review itself is drawn on the pages the fix came from and ends it. Any other screen is drawn
+    as asked (a jump goes where it says, a save stays on its step). Only with AUTO_RETURN on: right after this
+    screen saved on the step the Fix opened and that settled the finding pressed, unless the screen asked for holds
+    unsaved values, Review would be drawn instead. (step, state, ctx) to draw."""
+    fix = ctx.fixing
+    if step != "review":
+        if not (AUTO_RETURN and fix.saved) or carries_unsaved(state) or _listed(ctx, svc, inv, fix.key):
+            return step, state, replace(ctx, fixing=fix._replace(saved=False))
+        state = {}
+    return "review", {**fix.review(), **state}, replace(ctx, fixing=None)
+
+
+def _listed(ctx: Ctx, svc: CreationService, inv: Investigator, key: str) -> bool:
+    """Whether Review still lists the finding with this key (cocbot.sheet.review.find), worded as Review words it.
+    A draft Review cannot be read for (no occupation now) counts as listed: the screen asked for is drawn."""
+    from apps.discord_bot.creation.review_views import _button
+    from cocbot.sheet import review
+    r = StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn))
+    try:
+        found = review.findings(svc, inv, svc.check_for(inv), lambda words: _button(r, words))
+    except CharacterError:
+        return True
+    return review.find(found, key) is not None
 
 
 def render_step(ctx: Ctx, investigator_id: int, step: Optional[str] = None, **state) -> Tuple[discord.Embed,
@@ -112,10 +172,15 @@ def _draw(ctx: Ctx, inv_svc: InvestigatorService, svc: CreationService, investig
           state: dict) -> Tuple[discord.Embed, discord.ui.View]:
     from apps.discord_bot.creation.allocation_views import allocation_step
     origin = state.pop("rev", None)
+    if "fix" in state:          # a restored fixing address: the Review page, no key (Fixing)
+        ctx = replace(ctx, fixing=Fixing(state.pop("fix")))
     inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
     step, kept = steps.step_to_draw(svc, inv, step)
     if not kept:
         state, origin = {}, None
+        ctx = replace(ctx, fixing=None)     # another step stands in (no occupation now): drawn as without a Fix
+    if ctx.fixing is not None:
+        step, state, ctx = _fixed(ctx, svc, inv, step, state)
     r = with_pending(StepContext(ctx, svc, inv, skill_names(svc.conn, ctx.lang), localized_names(svc.conn)),
                       state.get("named_specs"))
     r.suggestion_page = state.pop("suggestion_page", 0)
@@ -229,6 +294,8 @@ class StepView(OwnedView):
         # A menu follows the host controls. The direct button row precedes them, as on issued screens.
         menu = r.inv.is_pulp
         size = 100 if menu else 80
+        if r.ctx.fixing is not None:        # fixing from Review: Back (◀️) is Review, with no Next
+            order = ("review", step)
         links = [(key, label(steps.TITLES[key], r.lang, size), self._goto(key), None)
                  for key in (steps.PULP_ORDER if menu else steps.ROW)]
         links.append(("sheet", label("nav_sheet", r.lang, size), self._to_sheet, "📄"))
@@ -261,19 +328,31 @@ class StepView(OwnedView):
         return cb
 
     async def show(self, interaction: discord.Interaction, step: Optional[str] = None, content: Optional[str] = None,
-                   *, reuse=None, **state):
+                   *, reuse=None, ctx: Optional[Ctx] = None, saved: bool = False, **state):
         """Draw a step in place. A state that carries unsaved values (UNSAVED) keeps this screen's revision with
-        them, unless the caller gives ``rev`` (None after a write: the values were read again)."""
+        them, unless the caller gives ``rev`` (None after a write: the values were read again). ``ctx``: another
+        context to draw it with (Review's Fix: fixing). ``saved``: this press committed a write on this screen's
+        step, said only by the callback that made it; on the step a Fix opened, that alone could return to Review
+        (_fixed, while AUTO_RETURN is off it never does). Nothing is inferred from the revision."""
         if step == "characteristics":  # Take or Keep before rolling: show the receipt where the player rolls
             await self._to_sheet(interaction, content=content)
             return
         if "rev" not in state and carries_unsaved(state):
             state["rev"] = getattr(self, "rev", None)
+        ctx = ctx or self.ctx
+        if ctx.fixing is not None:
+            here = getattr(self, "drawn", (step,))[0]       # a sub-screen without a draw of its own: its step
+            ctx = replace(ctx, fixing=ctx.fixing._replace(
+                saved=bool(saved and ctx.fixing.key and here == ctx.fixing.step)))
         try:
-            embed, view = render_step(self.ctx, self.investigator_id, step, **state)
+            embed, view = render_step(ctx, self.investigator_id, step, **state)
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
+        if ctx.fixing is not None and step != "review" and view.drawn[0] == "review":
+            content = for_review(content, self.ctx.lang)
+        if lead := getattr(view, "lead", ""):        # Review: terms quoted earlier changed meanwhile
+            content = "\n".join(filter(None, (lead, content)))
         if step in ("review", "allocation") and view.drawn[0] == "occupation" and not content:
             content = self.t("choose_occupation_first")
         if reuse and reuse.matches(view):
@@ -330,10 +409,12 @@ def _choices_step(r: StepContext, **state) -> Tuple[discord.Embed, discord.ui.Vi
 
 # --- step: review -------------------------------------------------------------------------
 
-def _review_step(r: StepContext, confirm: bool = False) -> Tuple[discord.Embed, discord.ui.View]:
-    """Review (apps/discord_bot/creation/review_views.py): the summary, what stops Finish and a button to each fix."""
+def _review_step(r: StepContext, confirm: bool = False, page: int = 0, mpage: int = 0,
+                 quoted: Optional[dict] = None) -> Tuple[discord.Embed, discord.ui.View]:
+    """Review (apps/discord_bot/creation/review_views.py): the summary, what stops Finish and a button to each fix,
+    on its page of fixes and of hand-entered values."""
     from apps.discord_bot.creation.review_views import review_step
-    return review_step(r, confirm)
+    return review_step(r, confirm, page, mpage, quoted)
 
 
 async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,

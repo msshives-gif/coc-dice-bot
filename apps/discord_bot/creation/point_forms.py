@@ -132,18 +132,20 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
         if parse_errors:
             result = BatchResult([], list(parse_errors), (None, None), (0, 0), (0, 0), {})
         else:
+            wrote = False
             try:
                 _, result = svc.allocate_batch(view.ctx.owner_id, view.investigator_id, proposals, mode,
                                                pending=tuple(p for p in carry if p[0] in proposals),
                                                expect_rev=view.rev)
                 if result.changes and hasattr(view, "edition"):
                     view.edition.saved = True
+                wrote = True
             except BatchRejected as e:
                 result = e.result
             except CharacterError as e:
                 await replies.reply_error(interaction, e, view.ctx.db_path)
                 return
-            read = {"rev": None}
+            read = {"rev": None, "saved": wrote}
     await view.show(interaction, "allocation", page=page, mode=mode, named_specs=carry,
                     content=batch_result_text(result, names, view.ctx.lang, nbl), **state, **read)
 

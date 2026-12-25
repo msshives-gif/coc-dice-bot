@@ -432,14 +432,14 @@ class ChoicesFormView(StepView):
             said += [self.r.t("survival_slot" if f == "survival" else "cf_needs_naming", skill=f) for _, _, fams in naming for f in fams]
             saved = slot_picks(picks, part.slot)
             follow = tuple((p.group, k, f) for p, k, f in naming[1:])     # the other groups' families, named next
-            await self.show(interaction, "choices", content="\n".join(said), rev=None, group=part.group,
+            await self.show(interaction, "choices", content="\n".join(said), rev=None, saved=True, group=part.group,
                             draft=kept, naming=families[0], queue=families[1:], before=saved, follow=follow)
             return
         occ = self.plan.occ
         if all((s, n) in picks for s in self.plan.slots for n in range(choice_count(occ.slots[s]))):
-            await self.show(interaction, "allocation", content=self.r.t("choices_done"))
+            await self.show(interaction, "allocation", content=self.r.t("choices_done"), saved=True)
             return
-        await self.show(interaction, "choices", content="\n".join(said), rev=None)
+        await self.show(interaction, "choices", content="\n".join(said), rev=None, saved=True)
 
 
 class ChoicesModal(announcer.Modal):

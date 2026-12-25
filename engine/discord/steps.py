@@ -170,7 +170,7 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
     step_layout.validate(panel, at, commands, lang)
     if at.step == "review":
         count = len(panel.findings) if panel and panel.findings is not None else len(display)
-        maximum = max(0, (count-1)//10)
+        maximum = step_layout.findings_window(count, 65535)[0]
     else:
         maximum = 65535 if panel and any(len(c.choices) > limits.OPTIONS for c in panel.actions()) else 0
     if at.page > maximum:

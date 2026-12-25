@@ -219,7 +219,7 @@ class PointsPreviewView(StepView):
         if self.source == "command" and not builds.current.get():
             await replies.edit_private(interaction, content, clear_embed=True, fallback=True)
             return
-        await self.show(interaction, "allocation", content=content, rev=None)
+        await self.show(interaction, "allocation", content=content, rev=None, saved=True)
 
 
 def receipt_names(ctx: Ctx, investigator_id: int, outcome: Outcome) -> Dict[str, str]:
@@ -572,7 +572,7 @@ class AllocationStepView(StepView):
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
-        await self.show(interaction, "allocation", content=self.t("fx15c_switched"))
+        await self.show(interaction, "allocation", content=self.t("fx15c_switched"), saved=True)
 
     async def _on_stat(self, interaction: discord.Interaction) -> None:
         await self.choose_stat(interaction, self.stat_select.values[0])
@@ -584,7 +584,7 @@ class AllocationStepView(StepView):
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
-        await self.show(interaction, "allocation", content=self.t("stat_set", stat=stat))
+        await self.show(interaction, "allocation", content=self.t("stat_set", stat=stat), saved=True)
 
     def extra(self, key: str) -> int:
         """Points on a skill besides occupation and interest: archetype (Pulp) and experience package."""

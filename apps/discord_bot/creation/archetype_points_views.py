@@ -150,6 +150,7 @@ class ArchetypePointsView(StepView):
                 try:
                     _, result = svc.allocate_archetype(self.ctx.owner_id, self.investigator_id, proposals, self.mode,
                                                        pending=named_specs, expect_rev=self.rev)
+                    read["saved"] = True
                 except ArchetypeRejected as e:
                     result = e.result
                 except CharacterError as e:

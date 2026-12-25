@@ -23,17 +23,18 @@ def _tag(view, viewer, key, index):
     return screen_tags.tag(view, key, viewer.character, f"{viewer.user}.{index}", ctx=view)
 
 
-def draw(tx, path, viewer, index):
+def draw(tx, path, viewer, index, back=None):
     if not sheets._owned(tx, viewer):
         return render("action_gone", viewer.lang), None
     model = C.sheet_editor(tx, viewer, index)
-    return "", EditorView(path, viewer, index, model)
+    return "", EditorView(path, viewer, index, model, back)
 
 
-def panel(path, viewer, index=0):
-    """Enter from an adjacent screen, including creation."""
+def panel(path, viewer, index=0, *, back=None):
+    """Enter from an adjacent screen, including creation. ``back``: the host's way back to where it opened the
+    editor, kept through the editor's pages, forms and menu: ``back.attach(view)`` adds it to each page drawn."""
     with get_conn(path) as tx:
-        _, view = draw(tx, path, viewer, index)
+        _, view = draw(tx, path, viewer, index, back)
     if view is None:
         raise CharacterError(render("action_gone", viewer.lang))
     return view.card, view
@@ -60,7 +61,7 @@ async def _link(it, key, viewer, revision, *, path, **kwargs):
 
 
 class EditorView(sheets.Controls):
-    def __init__(self, path, viewer, index, model):
+    def __init__(self, path, viewer, index, model, back=None):
         super().__init__(viewer)
         self.path, self.viewer, self.index = path, viewer, index
         self.channel_id = viewer.channel
@@ -79,9 +80,12 @@ class EditorView(sheets.Controls):
                                     icons={k: icon or None for k, _, icon, _ in model.options})
             setattr(self, model.menu + "_select", menu)
         _tag(self, viewer, "jedit", index)
+        self.back = back
+        if back is not None:
+            back.attach(self)
 
     def redraw(self):
-        return panel(self.path, self.viewer, self.index)
+        return panel(self.path, self.viewer, self.index, back=self.back)
 
     async def choose_one(self, it, value, *, key):
         form = C.Form(key, "menu", (), revision=self.rev)
@@ -91,7 +95,7 @@ class EditorView(sheets.Controls):
         character = self.viewer.character
         try:
             if item.route == "page":
-                embed, view = panel(self.path, self.viewer, item.index)
+                embed, view = panel(self.path, self.viewer, item.index, back=self.back)
                 return await replies.edit_private(it, "", view, embed=embed, fallback=True)
             if item.route == "section":
                 return await sheets.show(it, character, key="rows",
@@ -106,7 +110,8 @@ class EditorView(sheets.Controls):
                 form = C.editor_form(tx, self.viewer, item.key)
             if form is None:
                 return await stale(it, self.viewer.lang, self.redraw)
-            return await it.response.send_modal(EditorForm(self.path, self.viewer, form, self.index))
+            return await it.response.send_modal(EditorForm(self.path, self.viewer, form, self.index,
+                                                           back=self.redraw if self.back is not None else None))
         except StaleScreen:
             return await stale(it, self.viewer.lang, self.redraw)
         except CharacterError as exc:
@@ -207,7 +212,9 @@ async def save(it, path, viewer, form, edits, redraw, *, form_id=None):
 
     async def display():
         embed, view = redraw()
-        text = "\n".join(localize(line, viewer.lang) for line in result.notices)
+        # A screen drawn again may lead with a line of its own (a host's: say, terms that changed meanwhile).
+        text = "\n".join([*filter(None, (getattr(view, "lead", ""),)),
+                          *(localize(line, viewer.lang) for line in result.notices)])
         return await replies.edit_private(it, text, view, embed=embed, fallback=True)
 
     return await replies.committed(it, display(), path=path, stage="private")

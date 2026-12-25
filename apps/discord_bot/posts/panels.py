@@ -30,6 +30,7 @@ class Ctx:
     guild_id: Optional[int]
     lang: str = "en"          # display language: 'en' | 'zh' | 'both'
     channel_id: Optional[int] = None   # a campaign channel: the editor points to /adjust there
+    fixing: Optional[object] = None    # a creation step opened by a Review Fix (creation_views.Fixing)
 
 
 def ctx_for(db_path: str, interaction: discord.Interaction, lang: str) -> Ctx:
