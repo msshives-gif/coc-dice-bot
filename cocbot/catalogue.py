@@ -3384,6 +3384,10 @@ CATALOG: Dict[str, tuple] = {
     "xp_ph": ("Package points this skill holds (blank = 0)", "该技能的经历点数（留空 = 0）"),
     "xp_tag": ("package", "经历"),
     "xp_btn": ("Experience package", "经历背景"),
+    "xp_replaced": ("This decision was replaced by a newer screen.", "此决定已由较新的页面取代。"),
+    "xp_points_saved": ("The package points were already saved.", "经历点数已保存。"),
+    "xp_left_names": ("You left these names unsaved.", "以下名称未保存。"),
+    "xp_stale": ("This package screen is out of date. Reopen Skill points.", "经历背景页面已过期。请重新打开技能点页面。"),
     "xp_spec_intro": ("Package points go to the specialization you name. It is listed on the package screen until you "
                       "save points on it.", "经历点数分配给你指定的专精。在为其保存点数之前，它会列在经历背景界面上。"),
     "xp_mythos_title": ("Mythos experience", "神话经历"),

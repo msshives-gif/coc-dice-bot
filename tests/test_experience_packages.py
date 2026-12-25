@@ -122,7 +122,8 @@ class PackageScreenNamingTests(unittest.TestCase):
                 xp = ExperienceService(conn)
                 xp.take(ALICE, iid, "police")
                 xp.allocate(ALICE, iid, {"law": 20})
-            _, view = render_step(Ctx(db, int(ALICE), 1, "en"), iid, "allocation", screen="package")
+            _, view = render_step(Ctx(db, int(ALICE), 1, "en"), iid, "allocation", screen="package",
+                                  target="mythos" if mythos else xv.NONE)
             it = fake_interaction(int(ALICE))
             original = view.answering
 
@@ -132,9 +133,9 @@ class PackageScreenNamingTests(unittest.TestCase):
 
             view.answering = answering
             if mythos:
-                await view.mythos(it, "10", False)
+                await view.parent.mythos(it, "10", "no", view, "")
             else:
-                await xv.DiscardConfirmView(view, xv.NONE)._go(it)
+                await view._go(it)
             self.assertTrue(it.edited)
 
         for mythos in (False, True):

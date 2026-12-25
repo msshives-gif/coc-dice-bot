@@ -25,7 +25,7 @@ def fresh_rows(kind, raw):
         return 0
     if kind in ("age", "age apply"):
         return int("sheet.age" not in PRIVATE_SOURCES)      # before cut 29.7 every Age draw asked one
-    return int(kind == "package detail")
+    return int(kind.startswith("package") and "sheet.package" not in PRIVATE_SOURCES)
 
 
 def dice():
@@ -111,7 +111,7 @@ ROWS = {"row Gear": 3006, "row Treasured": 8059, "row Weapons": 4897, "row Talen
 # Update 30: Review on its second page of hand-entered values, and a step a Fix opened with its way back.
 PLACES = ("review values", "fixing step", "points fixing")
 OTHER = (*OLD, *ROWS, "start", "open card", "open form", "approve", "refuse", "editor pages", "sections", "catalogue",
-         "basic confirm", "basic cancel", *PLACES)
+         "basic confirm", "basic cancel", "package spent", "package discard", "package name", "package naming", *PLACES)
 CASES = tuple("draft " + k for k in (*SCREENS, *QUESTIONS, *OTHER))
 
 
@@ -360,6 +360,18 @@ async def prepare(g, kind):
         if kind == "points edit":
             return g.mark(await g.press(preview, action(preview, "Edit again")), "form")
         return g.mark(preview, action(preview, "Save"))
+    if kind in ("package spent", "package discard", "package name", "package naming"):
+        menu = await g.press(points, D.emoji(points, "🎖️"))
+        if kind in ("package name", "package naming"):
+            war = await g.press(menu, "pick", value="war:rank_and_file", feed=(1,))
+            named = await g.form(await g.press(war, "add_buttons.0"), "type_button", name_input="Coastal")
+            if kind == "package naming":
+                return g.mark(await g.press(named, "add_buttons.0"), "back_button")
+            return g.mark(named, "edit_button")
+        taken = await g.press(menu, "pick", value="medical", feed=(1,))
+        form = await g.press(taken, "edit_button")
+        spent = await g.submit(form, **{next(iter(form.form()[0].inputs)): "10"})
+        return g.mark(spent, "pick") if kind == "package spent" else g.mark(await g.press(spent, "pick", value="none"), 0)
     if kind == "package detail":
         package = await g.press(points, D.emoji(points, "🎖️"))
         return g.mark(await g.press(package, "pick", value="mythos"), "form")
@@ -571,10 +583,38 @@ async def moved(g, kind, raw, page, before):
     family, step, label, answer, field, expected = QUESTIONS[kind]
     assert raw.startswith("screen:") and "Morgan" in shown(g.line["messages"][-1]), raw
     assert not g.line["dice"]
-    feed = {"age apply": (99, 3)}[kind]
-    await g.press(page, action(page, label), feed=feed)
+    feed = {"age apply": (99, 3), "package": (1,)}[kind]
+    await g.press(page, action(page, label), feed=feed, value="medical" if kind == "package" else None)
     visible(g.line)
     assert tuple(face for _, _, face in g.line["dice"]) == feed and draft(g)[field] == expected
+
+
+async def package_copy(g, kind, raw, page, body):
+    stored = raw.startswith("question:")
+    q = question(g, int(raw.split(":")[1])) if stored else None
+    if stored and q["kind"] not in PRIVATE_SOURCES:
+        assert "character" in body and not page.views
+        return
+    text = shown(g.line["messages"][-1])
+    assert "Morgan" in text and "Experience package" in text
+    if kind == "package detail":
+        action(page, "Take an experience package…")
+    elif kind in ("package name", "package naming"):
+        if stored:
+            assert "Coastal" in text
+            form = await g.press(page, action(page, "Spend on this page"))
+            await g.submit(form, survival__coastal="10")
+            assert draft(g)["rev"] == json.loads(q["snapshot"])["data"]["rev"] + 1
+        else:
+            assert "Coastal" not in text and "saved nothing" in text
+    else:
+        if not stored or kind == "package spent":
+            page = await g.press(page, action(page, "Change or drop the package…"), value="none")
+        assert "discards the 10 package points" in shown(g.line["messages"][-1])
+        await g.press(page, action(page, "Discard them and go on"))
+        assert draft(g)["experience_package"] is None and not g.line["dice"]
+    if stored and kind != "package detail":
+        assert question(g, q["question_id"])["status"] == "answered"
 
 
 async def withdraw(g, recovery, raw, page, key, before):
@@ -640,6 +680,18 @@ def issued(g, kind):
         _, cid, _ = next(iter(g.targets.values()))
         prefix = "question:" if Path("engine/discord/step_preview.py").is_file() else "screen:arrange:"
         assert D.bare_id(cid).startswith(prefix)
+    if kind.startswith("package"):
+        _, cid, _ = next(iter(g.targets.values()))
+        raw = D.bare_id(cid)
+        if raw.startswith("question:"):
+            q = question(g, int(raw.split(":")[1]))
+            data = json.loads(q["snapshot"])["data"]
+            assert q["character_id"] == draft(g)["investigator_id"] and data["state"]["screen"] == "package"
+            if kind in ("package name", "package naming"):
+                assert data["state"]["named"] == ["survival__coastal"]
+            elif kind in ("package detail", "package discard"):
+                assert data["state"]["target"] == ("none" if kind == "package discard" else "mythos")
+            return
     if kind not in SCREENS:
         return
     screen, detail, *_ = SCREENS[kind]
@@ -728,6 +780,8 @@ async def check(g, kind, recovery):
                     await moved(g, kind, raw, page, before)
                 elif kind in QUESTIONS:
                     await pending(g, kind, raw, page, before)
+                elif kind.startswith("package"):
+                    await package_copy(g, kind, raw, page, body)
                 elif kind in SCREENS:
                     _, _, caption, *identity = SCREENS[kind]
                     text = shown(messages[-1])

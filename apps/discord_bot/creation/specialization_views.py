@@ -111,7 +111,7 @@ class SpecNameView(PickerStep):
         await interaction.response.send_modal(SpecNameModal(self))
 
     async def named(self, interaction: discord.Interaction, text: str, points: Optional[str] = None,
-                    base: Optional[str] = None, *, selected: bool = False) -> None:
+                    base: Optional[str] = None, *, selected: bool = False, typed: str = "") -> None:
         """Check the name (nothing is written: the definition is made by the service call that saves the
         pick or the points using it) and hand on (key, family, stored label[, base]). A name that leads to a
         fixed skill (Photography in Art/Craft; any skill in Custom skill) hands on that skill, nothing to define.
@@ -133,6 +133,9 @@ class SpecNameView(PickerStep):
                             raise InvalidState(Msg("spec_base_needed", skill=self.family))
                         pend = ((key, self.family, label_text, int(row[0]) if row else specs.clean_base(given)),)
         except CharacterError as e:
+            if typed:
+                lang = replies.presser_language(self.ctx.db_path, interaction)
+                return await replies.private(interaction, replies.error_text(e, lang, self.ctx.db_path) + typed)
             if selected or not (text.strip() or points and points.strip()):
                 return await replies.reply_error(interaction, e, self.ctx.db_path)
             lang = replies.presser_language(self.ctx.db_path, interaction)

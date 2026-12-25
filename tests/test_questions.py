@@ -58,7 +58,7 @@ EXCEPTIONS = {
     "creation_views": "StepView",
     "editor": "CreateModal",
     "sheet_editor": "EditorView EditorForm",
-    "experience_views": "DiscardConfirmView PackageSpecView MythosModal PackagePointsModal",
+    "experience_views": "MythosModal PackagePointsModal PackageNameModal",  # the issuing view owns the claim
     "sheet_and_check": "PostConcealedView",
     "keeper_views": "DetailView",
     "roster_views": "RosterView",

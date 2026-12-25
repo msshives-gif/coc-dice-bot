@@ -170,7 +170,7 @@ PRIVATE_SOURCES = frozenset("""
     campaign.end campaign.luck spend personal.luck magic personal undo luck push tick roll.effect personal.heal psychic.pay
     therapy.recorded talent psychic.amount psychic psychic.hit tie npc bonus receipt preview conscious san.roll heal
     heal.again fatal.pick therapy therapy.month loss reduce belief belief.luck san.talent san.add confirm
-    sheet.age
+    sheet.age sheet.package
 """.split())
 
 

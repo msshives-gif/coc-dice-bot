@@ -1,0 +1,494 @@
+"""Competing private copies of the experience package menu and its prompts."""
+import random
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from cocbot.campaigns import questions
+from cocbot.campaigns.service import CampaignService
+from cocbot.characters.experience import ExperienceService
+from cocbot.characters.service import InvestigatorService
+from cocbot.occupations.choices import load_package_points
+from cocbot.occupations.service import CreationService
+from engine.rolling import dice
+from engine.storage.connection import get_conn
+from tests.helpers import prepared_db
+from tests.test_experience_packages import ALICE, FULL, HAVE_DISCORD
+
+if HAVE_DISCORD:
+    import discord
+    from apps.discord_bot.recovery import dead_buttons, screen_recovery
+    from engine.discord import step_place, open_build
+    from engine.storage import builds
+    from engine.storage.one_tx import one_tx
+    from apps.discord_bot.creation.creation_views import render_step
+    from apps.discord_bot.posts.panels import Ctx
+    from apps.discord_bot.recovery.question_recovery import recover
+    from engine.discord.controls import bare
+    from tests.fakes import as_discord, fake_interaction, set_input, visible_reply
+
+BOW = "firearms__crossbow"
+
+
+async def press(callback, *args, channel=901):
+    it = fake_interaction(int(ALICE))
+    it.channel_id = channel
+    await as_discord(callback, it, *args)
+    kind, args, kw = visible_reply(it)
+    if kind == "send_modal":
+        return args[0]
+    if kw.get("view"):
+        return kw["view"]
+    assert kw.get("ephemeral")
+    return args[0] if args else kw["content"]
+
+
+async def submit(form, value, believer):
+    set_input(form.value, value)
+    set_input(form.believer, believer)
+    return await press(form.on_submit)
+
+
+@unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
+class PackageDecisions(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.addCleanup(dice.set_rng, dice.current_rng())
+        dice.set_rng(random.Random(3))
+        self.db, _ = self.enterContext(prepared_db(in_memory=True))
+        self.conn = self.enterContext(get_conn(self.db))
+        self.service = InvestigatorService(self.conn)
+        self.ctx = Ctx(self.db, int(ALICE), 1, "en", 901)
+
+    def start(self, package="police", spent=True, campaign=None):
+        name = package + str(getattr(self, "iid", ""))
+        self.iid = self.service.create(ALICE, name, "coc7e", age=30, creation_campaign_id=campaign).id
+        self.service.set_characteristics(ALICE, self.iid, FULL)
+        CreationService(self.conn).set_occupation(ALICE, self.iid, "police_detective")
+        xp = ExperienceService(self.conn)
+        xp.take(ALICE, self.iid, package)
+        if spent:
+            xp.allocate(ALICE, self.iid, {"law": 20} if package == "police" else {"handgun": 10})
+        return self.menu()
+
+    def menu(self, **state):
+        return render_step(self.ctx, self.iid, "allocation", screen="package", **state)[1]
+
+    def inv(self):
+        return self.service.get(ALICE, self.iid)
+
+    def copy(self, view):
+        item = getattr(view, "edit_button", view.children[0])
+        return recover(self.db, int(ALICE), 901, "en", custom=bare(item.custom_id))
+
+    async def add(self, view):
+        return await press(next(b for b in view.add_buttons if "Firearms" in b.label).callback)
+
+    async def named(self, spent=False):
+        return await press((await self.add(self.start("crime", spent))).named, "Crossbow", None, "20")
+
+    async def spend(self, view, key=BOW, value="10", channel=901):
+        form = await press(view.edit_button.callback)
+        set_input(form.inputs[key][0], value)
+        return await press(form.on_submit, channel=channel)
+
+    async def test_keep_recovers_crossbow_after_expired_spend(self):
+        original = await self.named(True)
+        menu, _ = self.copy(original)
+        prompt = await press(menu.choose, "none")
+        kept = await press(prompt.children[1].callback)
+        self.assertIn("replaced by a newer", self.copy(original)[1])
+        self.assertEqual(kept.values[BOW], (20, 0, 20))
+        self.assertEqual(self.copy(kept)[0].values[BOW], (20, 0, 20))
+        self.assertEqual(load_package_points(self.conn, self.iid), {"handgun": 10})
+
+    async def test_spend_then_edit_leaves_no_pending_definition(self):
+        view = await self.spend(await self.named())
+        self.assertEqual(view.values[BOW], (20, 10, 30))
+        await self.spend(self.menu(focus=BOW), value="15")
+        self.assertEqual(self.inv().skills[BOW], 35)
+        self.assertFalse(self.conn.execute("SELECT 1 FROM questions WHERE status='open'").fetchone())
+
+    async def test_two_mythos_forms_return_both_fields_after_keep_or_save(self):
+        menu = self.start()
+        for cancel in (True, False):
+            prompt = await press(menu.choose, "mythos")
+            copy, _ = self.copy(prompt)
+            first = await press(prompt.children[0].callback)
+            if cancel:
+                await press(copy.children[1].callback)
+                reason, late, value, belief = "already cancelled", first, "12", "maybe"
+            else:
+                late = await press(copy.children[0].callback)
+                await submit(first, "11", "yes")
+                reason, value, belief = "used already", "13", "yes"
+            reply = await submit(late, value, belief)
+            for word in (reason, value, belief, "This press saved nothing."):
+                self.assertIn(word, reply)
+        self.assertEqual(self.inv().experience_san, 11)
+
+    async def test_keeper_blocks_live_mythos_change(self):
+        service = CampaignService(self.conn)
+        cid = service.create("1002", "Masks", guild_id=1).id
+        service.set_rules("1002", cid, experience_packages=True)
+        menu = self.start(campaign=cid)
+        prompt = await press(menu.choose, "mythos")
+        form = await press(prompt.children[0].callback)
+        service.set_rules("1002", cid, experience_packages=False)
+        blocked = await press(prompt.children[0].callback)
+        self.assertIn("Masks", blocked)
+        self.assertTrue(blocked.startswith("⚠️"))
+        self.assertTrue(self.copy(prompt)[0].children[0].disabled)
+        reply = await submit(form, "12", "yes")
+        for word in ("Masks", "12", "yes", "This press saved nothing."):
+            self.assertIn(word, reply)
+        drop = await press(menu.choose, "none")
+        await press(drop.children[0].callback)
+        self.assertIsNone(self.inv().experience_package)
+
+    async def test_restart_during_second_name(self):
+        naming = await self.add(await self.named())
+        restored, _ = recover(self.db, int(ALICE), 901, "en", custom=bare(naming.back_button.custom_id))
+        self.assertEqual(restored.values[BOW], (20, 0, 20))
+
+    async def test_wrong_channel_spend(self):
+        for menu, key in ((self.start(), "brawl"), (await self.named(), BOW)):
+            for channel in (900, 902):
+                self.assertIn("channel", await self.spend(menu, key, channel=channel))
+                self.assertNotIn(key, load_package_points(self.conn, menu.investigator_id))
+
+    async def test_spent_receipt_and_rejected_points(self):
+        menu = await self.named()
+        self.assertIn("999", await self.spend(menu, value="999"))
+        restored, _ = self.copy(menu)
+        self.assertEqual((await press(restored.edit_button.callback)).inputs[BOW][0].default, "999")
+        await self.spend(restored)
+        self.assertIn("already saved", self.copy(menu)[1])
+        self.assertIn("already saved", await press(menu.edit_button.callback))
+
+    async def test_forwarded_copy_follows_page_and_prompt(self):
+        old = await self.named(True)
+        page = await press(old._page(-1))
+        current, text = self.copy(old)
+        self.assertIn("replaced by a newer", text)
+        self.assertEqual(current.question_id, page.question_id)
+        prompt = await press(page.choose, "none")
+        self.assertEqual(self.copy(old)[0].question_id, prompt.question_id)
+        self.assertEqual(questions.get(self.conn, old.question_id)["answer"], f"next:{page.question_id}")
+
+    async def test_back_closes_even_a_form_already_open(self):
+        menu = await self.named()
+        copy, _ = self.copy(menu)
+        form = await press(copy.edit_button.callback)
+        await press(menu._back)
+        set_input(form.inputs[BOW][0], "10")
+        self.assertIn("already cancelled", await press(form.on_submit))
+        self.assertIn("already cancelled", self.copy(menu)[1])
+        self.assertNotIn(BOW, self.inv().skills)
+
+    async def test_reselection_refuses_late_mythos_and_spend(self):
+        menu = await self.named()
+        copy, _ = self.copy(menu)
+        await press(menu.choose, "crime")
+        self.assertIn("No changes", self.copy(menu)[1])
+        self.assertIn("No changes", await press(copy.choose, "mythos"))
+        self.assertIn("No changes", await press(copy.edit_button.callback))
+
+    async def test_keep_then_discard_live_and_after_restart(self):
+        prompt = await press(self.start().choose, "none")
+        copy, _ = self.copy(prompt)
+        await press(prompt.children[1].callback)
+        text = await press(copy.children[0].callback)
+        self.assertIn("already cancelled", text)
+        self.assertEqual(text, text.rstrip())
+        self.assertIn("already cancelled", self.copy(prompt)[1])
+        self.assertEqual((await press(copy.children[1].callback)).current, "police")
+        self.assertEqual(load_package_points(self.conn, self.iid), {"law": 20})
+
+    async def test_drop_restores_once_and_retake_uses_cached_roll(self):
+        prompt = await press(self.start().choose, "none")
+        loss = self.inv().experience_san
+        with patch("cocbot.characters.experience._roll", side_effect=AssertionError):
+            copy, _ = self.copy(prompt)
+            await press(copy.children[0].callback)
+            revision = self.inv().rev
+            self.assertIn("used already", await press(prompt.children[0].callback))
+            self.assertIsNone((await press(prompt.children[1].callback)).current)
+            self.assertEqual((self.inv().rev, self.inv().san, self.inv().san_current), (revision, 45, None))
+            self.assertFalse(load_package_points(self.conn, self.iid))
+            await press(self.menu().choose, "police")
+            self.assertEqual(self.inv().experience_san, loss)
+
+    async def test_restart_named_and_stale(self):
+        menu = await self.named()
+        self.assertEqual(self.copy(menu)[0].values[BOW], (20, 0, 20))
+        self.service.update_bio(ALICE, self.iid, age=31)
+        _, text = self.copy(menu)
+        for word in ("out of date", "Crossbow", "20"):
+            self.assertIn(word, text)
+
+    async def test_direct_mythos(self):
+        await submit(await press(self.start(spent=False).choose, "mythos"), "12", "yes")
+        self.assertEqual(self.inv().experience_san, 12)
+
+    async def test_legacy_drop_owns_the_only_claim(self):
+        self.start()
+        with self.conn:
+            key = questions.ask(self.conn, "sheet.step", {"data": dict(guild=1, step="allocation",
+                                rev=self.inv().rev, state={"screen": "package"})}, "opener",
+                                user=ALICE, channel=901, investigator=self.iid)
+        a, b = [recover(self.db, int(ALICE), 901, "en", custom=f"question:{key}:old")[0] for _ in range(2)]
+        prompt = await press(a.choose, "none")
+        self.assertEqual((await press(b.edit_button.callback)).question_id, prompt.question_id)
+        await press(prompt.children[0].callback)
+        self.assertIsNone(self.inv().experience_package)
+
+    async def test_spending_only_one_of_two_names_forwards_the_other(self):
+        first = await self.named()
+        both = await press((await self.add(first)).named, "Arbalest", None, "23")
+        saved = await self.spend(both, "firearms__arbalest")
+        self.assertEqual(self.copy(first)[0].question_id, saved.question_id)
+        self.assertEqual(saved.named, (BOW,))
+        self.assertEqual(self.inv().skills["firearms__arbalest"], 33)
+
+    def interaction(self, actor=None, message=None):
+        it = fake_interaction(int(actor or ALICE), guild_id=1)
+        it.channel_id, it.message, it.client = 901, message, SimpleNamespace(db_path=self.db)
+        return it
+
+    async def test_stale_navigation_and_plain_write(self):
+        menu = self.start(spent=False)
+        self.service.update_bio(ALICE, self.iid, age=31)
+        self.assertEqual((await press(menu._back)).drawn[0], "allocation")
+        self.assertEqual((await press(menu._page(1))).ppage, 1)
+        self.assertEqual((await press(menu._goto("review"))).drawn[0], "review")
+        self.assertTrue((await press(menu._to_sheet)).children)
+        for callback, args in ((menu.choose, ("medical",)), (menu.edit_button.callback, ())):
+            it = self.interaction()
+            await as_discord(callback, it, *args)
+            _, a, kw = visible_reply(it)
+            self.assertIn("out of date", a[0] if a else kw["content"])
+            self.assertEqual(kw["view"].current, "police")
+            self.assertEqual(kw["view"].rev, self.inv().rev)
+
+    async def test_stale_keep_returns_to_police_without_changing_points(self):
+        prompt = await press(self.start().choose, "medical")
+        self.service.update_bio(ALICE, self.iid, age=31)
+        revision = self.inv().rev
+        kept = await press(prompt.children[1].callback)
+        self.assertEqual((kept.current, kept.rev, self.inv().rev), ("police", revision, revision))
+        self.assertEqual(questions.get(self.conn, prompt.question_id)["answer"], "cancel")
+        self.assertIn("already cancelled", await press(prompt.children[0].callback))
+        self.assertEqual(load_package_points(self.conn, self.iid), {"law": 20})
+        self.assertTrue((await press(kept.edit_button.callback)).inputs)
+
+    async def test_stale_terms_and_settled_navigation(self):
+        menu = await self.named(True)
+        prompt = await press(menu.choose, "none")
+        other, _ = self.copy(prompt)
+        self.service.update_bio(ALICE, self.iid, age=31)
+        self.assertIn("Crossbow 20", await press(prompt.children[0].callback))
+        kept = await press(prompt.children[1].callback)
+        self.assertEqual(questions.get(self.conn, prompt.question_id)["answer"], "cancel")
+        self.assertEqual(kept.values[BOW], (20, 0, 20))
+        self.assertEqual(load_package_points(self.conn, self.iid), {"handgun": 10})
+        self.assertFalse((await press(other.children[1].callback)).named)
+        self.assertEqual(self.copy(kept)[0].values[BOW], (20, 0, 20))
+        await self.spend(kept)
+        self.assertEqual(load_package_points(self.conn, self.iid), {"handgun": 10, BOW: 10})
+        self.assertEqual((await press(menu._back)).drawn[0], "allocation")
+        self.assertFalse((await press(menu._page(-1))).named)
+        old = await self.named()
+        self.service.update_bio(ALICE, self.iid, age=31)
+        detour = await self.add(old)
+        self.assertIn("Crossbow 20", await press(detour.type_button.callback))
+        back = await press(detour.back_button.callback)
+        it = self.interaction()
+        await back._back(it)
+        _, args, kw = visible_reply(it)
+        self.assertIn("Crossbow 20", args[0] if args else kw["content"])
+        self.assertEqual(questions.get(self.conn, old.question_id)["answer"], "left")
+        self.assertTrue((await press(old._goto("review"))).children)
+
+    async def test_dismissed_named_mythos_keeps_issuing_menu(self):
+        menu = await self.named()
+        earlier = await press(menu.edit_button.callback)
+        await press(menu.choose, "mythos")
+        set_input(earlier.inputs[BOW][0], "10")
+        await press(earlier.on_submit)
+        self.assertNotIn(BOW, self.inv().skills)
+        self.assertIn(BOW, (await press(menu.edit_button.callback)).inputs)
+        self.assertTrue((await press(menu.choose, "mythos")).believer)
+        await press(menu._back)
+        self.assertIn("already cancelled", await press(menu.edit_button.callback))
+
+    async def test_late_second_name_returns_both_fields(self):
+        for action in ("back", "reselect", "page", "mythos", "spend", "bio", "invalid"):
+            with self.subTest(action=action):
+                old = await self.named()
+                a, b = self.copy(old)[0], self.copy(old)[0]
+                naming = await self.add(a)
+                form = await press(naming.type_button.callback)
+                if action == "bio":
+                    self.service.update_bio(ALICE, self.iid, age=31)
+                elif action != "invalid":
+                    await self.other_press(b, action)
+                set_input(form.name_input, "Arbalest")
+                base = "xx" if action == "invalid" else "23"
+                set_input(form.base_input, base)
+                it = self.interaction()
+                await as_discord(form.on_submit, it)
+                _, args, kw = visible_reply(it)
+                self.assertTrue(kw.get("ephemeral"))
+                for word in ("Arbalest", base, "This press saved nothing."):
+                    self.assertIn(word, args[0])
+                if action in ("bio", "page", "mythos", "invalid", "reselect"):
+                    self.assertIn("Crossbow 20", args[0])
+
+    async def other_press(self, view, action):
+        if action == "spend":
+            await self.spend(view)
+        elif action in ("back", "page"):
+            await press(view._back if action == "back" else view._page(-1))
+        else:
+            await press(view.choose, "crime" if action == "reselect" else action)
+
+    async def test_disabled_legacy_menu_is_unavailable(self):
+        campaigns = CampaignService(self.conn)
+        cid = campaigns.create("1002", "Masks", guild_id=1).id
+        campaigns.set_rules("1002", cid, experience_packages=True)
+        self.start(spent=False, campaign=cid)
+        ExperienceService(self.conn).drop(ALICE, self.iid)
+        with self.conn:
+            key = questions.ask(self.conn, "sheet.step", {"data": dict(guild=1, step="allocation",
+                                rev=self.inv().rev, state={"screen": "package"})}, "opener",
+                                user=ALICE, channel=901, investigator=self.iid)
+        campaigns.set_rules("1002", cid, experience_packages=False)
+        menu, text = recover(self.db, int(ALICE), 901, "en", custom=f"question:{key}:old")
+        self.assertTrue(menu.pick.disabled)
+        self.assertIn("no longer available", text)
+        self.assertNotIn("Pending decision", text)
+
+    async def test_expired_issuing_post_adopts_only_its_own_mythos(self):
+        menu = self.start("crime", False)
+        custom = bare(menu.edit_button.custom_id)
+        it = self.interaction(message=SimpleNamespace(id=43, flags=SimpleNamespace(ephemeral=True)))
+        await menu.choose(it, "mythos")
+        def restore(mid):
+            it.message.id = mid
+            return screen_recovery.recover(self.db, it, custom.split(":"), "en",
+                                           at=step_place.parse(custom)[1])[1]["view"]
+        self.assertIsNone(getattr(restore(44), "question_id", None))
+        restored = restore(43)
+        await press(restored.choose, "mythos")
+        await press(restored._back)
+        self.assertEqual(questions.get(self.conn, menu.question_id)["answer"], "left")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM questions WHERE kind='sheet.package'").fetchone()[0], 1)
+
+    async def test_empty_expired_form_has_no_empty_heading(self):
+        form = await press(self.start(spent=False).choose, "mythos")
+        it = self.interaction()
+        it.type, it.data = discord.InteractionType.modal_submit, dict(custom_id=bare(form.custom_id), components=[])
+        await dead_buttons.reply(it.client, it)
+        text = visible_reply(it)[1][0]
+        self.assertIn("This press saved nothing.", text)
+        self.assertNotIn("Your unsaved entries", text)
+
+    async def test_late_mythos_identifies_saved_points(self):
+        menu = await self.named()
+        form = await press(menu.choose, "mythos")
+        await self.spend(self.copy(menu)[0])
+        text = await submit(form, "12", "yes")
+        self.assertIn("package points", text.lower())
+        self.assertIn("This press saved nothing.", text)
+        receipt = await press(menu.edit_button.callback)
+        self.assertEqual(receipt, receipt.rstrip())
+        empty = await submit(form, "", "")
+        self.assertNotIn("Your unsaved entries", empty)
+
+    async def shared(self, item, actor, value=None):
+        it = self.interaction(actor, self.message)
+        it.data = dict(custom_id=item.custom_id)
+        self.message.edit.reset_mock()
+        if value:
+            item._values = [value]
+        if isinstance(item, discord.ui.Modal):
+            await item.on_submit(it)
+        else:
+            await item.callback(it)
+        for call in self.message.edit.call_args_list:
+            if call.kwargs.get("view"):
+                return call.kwargs["view"]
+        kind, args, kw = visible_reply(it)
+        if kind == "send_modal":
+            form = args[0]
+            self.assertIs(form.build_card, item.view.build_card)
+            return form
+        self.assertTrue(kw.get("ephemeral") and not kw.get("view"))
+        return args[0]
+
+    async def shared_crime(self):
+        from cocbot.pulp.service import PulpService
+        name = "Shared" + str(getattr(self, "iid", ""))
+        self.iid = self.service.create(ALICE, name, "pulp", age=30).id
+        PulpService(self.conn).set_archetype(ALICE, self.iid, "beefcake", "STR")
+        self.service.set_characteristics(ALICE, self.iid, FULL)
+        CreationService(self.conn).set_occupation(ALICE, self.iid, "police_detective")
+        with one_tx(self.conn) as tx:
+            builds.start(tx, self.iid, ALICE, 1, 901, str(self.iid))
+            tx.execute("UPDATE open_builds SET message='40' WHERE character_id=?", (self.iid,))
+        self.message = SimpleNamespace(id=40, edit=AsyncMock(), flags=SimpleNamespace(ephemeral=False))
+        self.message.edit.return_value = self.message
+        menu = self.menu()
+        open_build.Card(builds.read(self.conn, self.iid), "en", message=self.message).bind(menu)
+        menu = await self.shared(menu.pick, 333, "crime")
+        naming = await self.shared(next(b for b in menu.add_buttons if "Firearms" in b.label), 222)
+        form = await self.shared(naming.type_button, 222)
+        set_input(form.name_input, "Crossbow")
+        set_input(form.base_input, "20")
+        return await self.shared(form, 222)
+
+    async def test_public_mythos_dismiss_or_refuse_and_retry(self):
+        for invalid in (False, True):
+            with self.subTest(invalid=invalid):
+                await self.shared_retry(invalid)
+
+    async def shared_retry(self, invalid):
+        menu = await self.shared_crime()
+        form = await self.shared(menu.pick, 333, "mythos")
+        if invalid:
+            set_input(form.value, "12")
+            set_input(form.believer, "maybe")
+            self.assertIn("maybe", await self.shared(form, 333))
+        self.assertIn(BOW, (await self.shared(menu.edit_button, 222)).inputs)
+        self.assertTrue((await self.shared(menu.pick, ALICE, "mythos")).believer)
+        back = await self.shared(next(b for b in menu.children if getattr(b, "label", "") == "Back"), 222)
+        self.assertEqual(back.drawn[0], "allocation")
+        row = questions.get(self.conn, menu.question_id)
+        self.assertEqual((row["answer"], row["message_id"], row["answered_by"]), ("left", "40", "222"))
+
+    async def test_public_naming_form_after_keeper_backs_out(self):
+        menu = await self.shared_crime()
+        naming = await self.shared(next(b for b in menu.add_buttons if "Firearms" in b.label), 222)
+        form = await self.shared(naming.type_button, 222)
+        await self.shared(naming.back_button, 333)
+        set_input(form.name_input, "Arbalest")
+        set_input(form.base_input, "23")
+        reply = await self.shared(form, 222)
+        for value in ("This press saved nothing.", "Arbalest", "23"):
+            self.assertIn(value, reply)
+
+    async def test_refused_points_are_personal_on_shared_card(self):
+        menu = await self.shared_crime()
+        form = await self.shared(menu.edit_button, 222)
+        set_input(form.inputs["listen"][0], "999")
+        set_input(form.inputs[BOW][0], "10")
+        self.assertIn("999", await self.shared(form, 222))
+        keeper = await self.shared(menu.edit_button, 333)
+        set_input(keeper.inputs["listen"][0], "5")
+        saved = await self.shared(keeper, 333)
+        self.assertEqual(load_package_points(self.conn, self.iid), {"listen": 5})
+        self.assertEqual([keeper.inputs[k][0].default for k in ("listen", BOW)], ["0", "0"])
+        retry = await self.shared(saved.edit_button, 222)
+        self.assertEqual([retry.inputs[k][0].default for k in ("listen", BOW)], ["999", "10"])
+        owner = await self.shared(saved.edit_button, ALICE)
+        self.assertEqual([owner.inputs[k][0].default for k in ("listen", BOW)], ["5", "0"])

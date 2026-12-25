@@ -15,7 +15,8 @@ from typing import Set
 
 import discord
 
-from engine.discord import delivery, recovery, replies
+from engine.discord import decisions, delivery, recovery, replies
+from apps.discord_bot.creation.creation_display import unsaved_entries
 from apps.discord_bot.creation.places import STEPS
 from engine.discord.controls import bare, on_message
 from engine.discord.channels import at_channel
@@ -152,6 +153,13 @@ async def reply(client, interaction, *, at=None) -> None:
         return
     view, line = recover(client.db_path, interaction.user.id, getattr(interaction, "channel_id", None), lang,
                          custom=raw)
+    if question and question["kind"] == "sheet.package" and interaction.type is discord.InteractionType.modal_submit:
+        fields = decisions.form_values(interaction.data)
+        typed = "\n".join(v or "" for v in fields.values())
+        if typed.strip():
+            line = unsaved_entries(lang, "", typed, host=line or "")
+        elif line:
+            line += "\n" + render("creation_press_no_save", lang)
     if not view and not line and question is not None:
         # A stored question its presser is not in the audience of: say who can act, never a /rolls hint.
         with get_conn(client.db_path) as conn:

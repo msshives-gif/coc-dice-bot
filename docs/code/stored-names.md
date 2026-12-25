@@ -555,7 +555,10 @@ original question and its source event (a week's recovery post); a question answ
   calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/campaigns/campaign_confirmations.py`), `"damage." + kind`
   (`apps/discord_bot/play/combat/combat_views.py`) and `"run." + kind` (`apps/discord_bot/play/combat/talent_run_controls.py`).
   The creation screens declare theirs through `apps/discord_bot/creation/creation_views.py::declare`: `sheet.step`,
-  and a screen's own `waiting_kind` (`sheet.age` in `apps/discord_bot/creation/age_views.py`).
+  and a screen's own `waiting_kind` (`sheet.age` and `sheet.package`). Package data keeps `rev`, refused entries
+  in `points_by_actor` keyed by the presser's Discord user ID, and the allocation `state` with
+  `named`, `named_specs`, `focus`, `page`, `apage`, `mode` and prompt
+  `target`. Both package kinds read `spent`, `unchanged`, `left`, `cancel` and `next:<question id>` for receipts.
 - **Read:** `apps/discord_bot/recovery/question_recovery.py::recover`, `apps/discord_bot/recovery/question_recovery.py::rebuild` and
   `apps/discord_bot/recovery/roll_question_recovery.py::rebuild_roll` dispatch on the
   kind, often with `startswith("con.")`, `"sheet."`, `"keeper."`, `"damage."`, `"fatal"`, `"heal"`, so a renamed

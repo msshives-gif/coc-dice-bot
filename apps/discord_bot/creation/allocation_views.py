@@ -106,7 +106,7 @@ def allocation_step(r: StepContext, page: int = 0, mode: Optional[str] = None, p
                      screen: str = "overview", selected: Optional[str] = None, last: Optional[str] = None,
                      confirm_remove: bool = False, origin: str = "overview", apage: int = 0,
                      naming: Optional[str] = None, named: Sequence[str] = (), focus: Optional[str] = None,
-                     named_specs: Pending = (), ipage: int = 0,
+                     named_specs: Pending = (), ipage: int = 0, target: Optional[str] = None,
                      ) -> Tuple[discord.Embed, discord.ui.View]:
     """``ipage``: the page of the interest screen's skills (more than one menu holds)."""
     check = r.svc.check_for(r.inv)
@@ -116,7 +116,7 @@ def allocation_step(r: StepContext, page: int = 0, mode: Optional[str] = None, p
         if naming:
             return experience_views.naming_screen(r, check, naming, apage, page, mode, named, named_specs)
         return experience_views.package_screen(r, check, apage, page, mode, named=named, focus=focus,
-                                               named_specs=named_specs)
+                                               named_specs=named_specs, target=target)
     if screen == "archetype":                 # Pulp archetype points (docs/PULP.md 1.13)
         from apps.discord_bot.creation.archetype_points_views import archetype_points_screen
         if naming:

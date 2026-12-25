@@ -1,11 +1,12 @@
 """Translate an admitted, open creation decision into a fresh copy of it, through the shared pending presenter.
 
 sheet.step rows (each draw of Age, the package, the archetype and Review asked one before update 29) and the
-Age step's own kind (sheet.age) reopen the saved step. Review also reopens sheet.finish with step
+Age and package kinds (sheet.age and sheet.package) reopen the saved step. Review also reopens sheet.finish with step
 review. The Bio form uses sheet.undo_age to reopen its confirmation.
 The fresh copy answers the original row, once."""
 
 from apps.discord_bot.creation.creation_views import attach, declare, draw_step
+from apps.discord_bot.creation import package_decisions
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.posts.questions import restoring_question
 from cocbot.characters import age as age_rules
@@ -18,7 +19,7 @@ from engine.errors import CharacterError
 from engine.storage.connection import using_connection
 from engine.text.i18n import localize, render
 
-KINDS = ("sheet.step", "sheet.age")
+KINDS = ("sheet.step", "sheet.age", "sheet.package")
 OWN = ("u1_step_age",)      # the steps whose screens ask only while terms are pending
 
 
@@ -36,13 +37,13 @@ def present(conn, path, q, lang, hint):
         state = dict(state, quoted=data.get("digest"))
     if not inv:
         return None, hint
+    if step == "allocation" and state.get("screen") == "package":
+        return package_decisions.resume(conn, path, q, lang, hint)
     if inv.rev != data["rev"]:
         hint = render("steps_stale" if step == "review" else "screen_picks_expired", lang) + "\n" + hint
         if step != "review":
             return None, hint
-    if step == "allocation" and state.get("screen") == "package":
-        title = "xp_btn"
-    elif step in ("age", "archetype", "review"):
+    if step in ("age", "archetype", "review"):
         title = "u1_step_" + step
     else:
         return None, hint

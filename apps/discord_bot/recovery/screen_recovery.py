@@ -17,7 +17,7 @@ from engine.text.i18n import render
 from cocbot.mechanics.derived import CHARACTERISTICS
 
 
-def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False):
+def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False, post=None):
     """Old hints and shared places use one current draw. Never replay a choice or a form."""
     from apps.discord_bot.creation.creation_views import attach, draw_step
     from cocbot.occupations.creation_steps import recoverable
@@ -45,6 +45,19 @@ def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False):
             notices = [render("preview_lost", lang), render("creation_press_no_save", lang)]
         if not recoverable(inv, step, state):
             raise ValueError("Step unavailable")
+        if post and state.get("screen") == "package":
+            # Direct Mythos opened a form without replacing the issuing menu's plain step address.
+            from apps.discord_bot.creation import package_decisions
+            from cocbot.campaigns import questions
+            with service(ctx) as svc:
+                row = svc.conn.execute(
+                    "SELECT question_id FROM questions WHERE kind='sheet.package' AND status='open' "
+                    "AND investigator_id=? AND message_id=? AND channel_id=? AND user_id=? "
+                    "AND json_extract(snapshot,'$.data.rev')=? AND json_extract(snapshot,'$.data.state.target')='mythos'",
+                    (iid, post, ctx.channel_id, ctx.owner_id, at.revision)).fetchone()
+                if row and questions.allowed(svc.conn, q := questions.get(svc.conn, row[0]), ctx.owner_id, ctx.channel_id):
+                    view, text = package_decisions.resume(svc.conn, ctx.db_path, q, lang, notices[0])
+                    return text, {"view": view, "embed": view.card} if view else {}
         group_form = form and "group" in state
         if group_form:
             # Older unmarked forms could be either Search or a name. Give only the shared advice.
@@ -117,6 +130,7 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
                 return render("screen_gone", lang), {}
             naming = form and screen == "jstep" and screen_tags.marked(":".join(parts), "f")
             return _step(ctx, iid, at, screen, detail, form, naming=naming,
+                         post=getattr(getattr(interaction, "message", None), "id", None) if not form and at else None,
                          preview=bool(at and not form and places.lost_preview(":".join(parts))))
         if screen in ("console", "history"):
             cid = int(detail)

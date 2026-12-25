@@ -294,17 +294,28 @@ class CreationReviewTests(unittest.TestCase):
         _, package = self.step(p.id, "allocation", screen="package")
         with self.svc() as conn:
             CampaignService(conn).set_rules(base.BOB, camp.id, age_modifiers=False, experience_packages=False)
+        from apps.discord_bot.recovery import screen_recovery
+        from engine.discord import step_place
+
+        def reopen(item):
+            raw = bare(item.custom_id)
+            _, at = step_place.parse(raw, unbound=True)
+            return self.build(lambda: screen_recovery.recover(self.db, fake_interaction(ALICE), raw.split(":"), "en", at=at))
+
         for item, reason in ((age.age_buttons["ag_btn_save"], "switched age modifiers off"),
                              (package.pick, "does not allow experience packages")):
             with self.subTest(reason=reason):
+                if item is package.pick:
+                    text, page = reopen(item)
+                    self.assertIn(reason, page["embed"].description)
+                    self.assertTrue(page["view"].pick.disabled)
+                    self.assertIn("This press saved nothing", text)
+                    continue
                 view, text = self.build(lambda: recover(self.db, ALICE, None, "en", custom=bare(item.custom_id)))
                 self.assertIn(reason, view.card.description)
                 self.assertIn("no longer available", text)
                 self.assertNotIn("Pending decision", text)
-                if item is package.pick:
-                    self.assertTrue(view.pick.disabled)
-                else:
-                    self.assertNotIn("ag_btn_save", view.age_buttons)
+                self.assertNotIn("ag_btn_save", view.age_buttons)
 
         # A prior record can still be undone or dropped after the same rule change.
         from cocbot.characters.experience import ExperienceService
@@ -318,7 +329,7 @@ class CreationReviewTests(unittest.TestCase):
             CampaignService(conn).set_rules(base.BOB, camp.id, age_modifiers=False, experience_packages=False)
         undo = bare(recorded.age_buttons["ag_btn_undo_confirm"].custom_id)
         age, _ = self.build(lambda: recover(self.db, ALICE, None, "en", custom=undo))
-        package, _ = self.build(lambda: recover(self.db, ALICE, None, "en", custom=bare(held.pick.custom_id)))
+        package = reopen(held.pick)[1]["view"]
         self.assertEqual([o.label for o in package.pick.options], ["No package"])
         self.assertEqual(package.pick.placeholder, "Change or drop the package…")
         self.assertFalse(package.pick.disabled)

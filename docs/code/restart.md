@@ -146,7 +146,8 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 
 | Kind | What it asks | Audience | Asked in | Rebuilt as |
 |---|---|---|---|---|
-| `sheet.step` | the archetype's Roll Now and every experience package screen, also every Age screen before update 29 and Review's Finish before cut 30.5 | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/recovery/step_questions.py::present` |
+| `sheet.step` | the archetype's Roll Now, Age screens before update 29, package menus before cut 29.8 and Review's Finish before cut 30.5 | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/recovery/step_questions.py::present` |
+| `sheet.package` | unsaved names and bases, Mythos or a discard prompt | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/creation/package_decisions.py::resume` |
 | `sheet.age` | an Age split to save, a refused split to correct, or an undo to confirm (Cancel closes it) | opener | `apps/discord_bot/creation/age_views.py::AgeStepView` | `apps/discord_bot/recovery/step_questions.py::present` |
 | `sheet.finish` with step `review` | Finish on Review | opener | `apps/discord_bot/creation/review_views.py::ReviewStepView.decision` | `apps/discord_bot/recovery/step_questions.py::present` |
 | `sheet.ruleset` | switch a draft between 7e and Pulp | opener | `apps/discord_bot/creation/pulp_options.py::render_ruleset` | the same warning and confirmation |
@@ -451,7 +452,7 @@ address:
 
 A claim (`engine/discord/recovery.py::claim`) is tried before these and before the engine's namespace: it takes only
 the ids it says are its own and leaves every other id of its shape to the game's handler.
-An open `sheet.step` or `sheet.age` reuses its original key and saved inputs after admission,
+An open `sheet.step`, `sheet.package` or `sheet.age` reuses its original key and saved inputs after admission,
 on the shared pending presenter (`engine/discord/step_layout.py::pending`). Age, Roll Now and package
 require the same revision. Review refreshes the sheet and totals before offering Finish again.
 Only the fresh action can answer the question. An older `sheet.step` of an Age screen is answered by the
@@ -846,11 +847,14 @@ shared decision post in update 23, above):
 | `apps/discord_bot/play/luck/pulp_views.py::confirm_then_post` | a Pulp Luck spend, the Keeper's campaign Luck recovery | `spend`, `campaign.luck` | Pulp spends, after the stop |
 | `apps/discord_bot/play/sanity/sanity_reduce_views.py::ReduceView.prompt` | Reduce with Luck | `reduce` | Sanity, after the stop |
 | `apps/discord_bot/play/wounds/rest_recovery_views.py::recovery_command` | a rest recovery posted again | none | wounds and healing, after the stop |
-| `apps/discord_bot/creation/experience_views.py::DiscardConfirmView` | discarding the experience package being made (red Discard, grey Keep) | none | creation, updates 27 to 30 |
 
 A caller with no stored question keeps its old answers: its Cancel lives only as long as the view, and after a
-restart its buttons get the first game's dead-press reply. `DiscardConfirmView` is a home-made two-button
-confirmation, not a `ConfirmView`: it goes with creation's move onto the shared one.
+restart its buttons get the first game's dead-press reply.
+
+`apps/discord_bot/creation/experience_views.py::DiscardConfirmView` uses the shared pair. Keep withdraws the
+prompt and restores any unsaved names under a fresh claim. Discard settles with the write. Plain menus and
+older screen-addressed prompts reopen the package step. Earlier stored menus still answer once. A second
+naming screen shares the first name's address. A stale claim shows the entries without applying them.
 
 ## When a press shows nothing
 
