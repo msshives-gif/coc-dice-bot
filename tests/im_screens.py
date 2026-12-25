@@ -231,7 +231,7 @@ async def check():
     cards = [card for msg in messages for card in (msg.get("embeds") or [msg["embed"]])]
     guide = "\n".join(card.description for card in cards)
     for part in ("Note 4", "Ask the guild", "/fate other", "restart", "GM", "30 minutes", "/answer", "newly available",
-                 "/xp award", "/xp spend", "/xp manual", "cannot buy talents", "Lantern festival", "guided:True",
+                 "/xp award", "/xp spend", "/xp manual", "talent:True", "Lantern festival", "guided:True",
                  "Creation XP", "Finish starts play", "Continue to editor"):
         assert part in guide, part
     assert all(len(card.description or "") <= 4096 for card in cards)

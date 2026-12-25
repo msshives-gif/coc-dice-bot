@@ -66,12 +66,17 @@ Critical Wounds and conditions through `imbot/wound_changes.py::take_hit` and `_
 a shield's loss and a field's collapse on the one record it lands on (`imbot/attack_apply.py::apply`, the same
 writes the post runs in a rolled-back savepoint to show the pending result); a combatant card's values only in `imbot/combatants.py`. Weapons, armour and gear rows are written only by `imbot/gear_changes.py`.
 
-`imbot/changes.py::_experience` handles `xp_award`, `xp_manual`, the `spend` form and the `refund` row action on the
+`imbot/changes.py::_experience` handles `xp_award`, `xp_manual`, the `spend` form, a talent taken from the section's
+list or its `xp_talent` form (`imbot/talent_changes.py::buy`) and the `refund` row action on the
 `details` page's `xp` section. The shared confirmation checks the quoted target, row, price and balance
 again under the write lock. The ordinary sheet writers apply the value and its consequences.
 `imbot/experience.py::record` saves the balances, numbered log entry, revision and one journal event
 (`xp_award`, `xp_manual`, `xp_spend` or `xp_refund`) in that transaction. Copies keep the original event ids.
-Refunding a copy of a purchase leaves the source event alone.
+Refunding a copy of a purchase leaves the source event alone. A talent bought in play has its taking, grants and their effects as lines of that same event
+(`imbot/talent_changes.py::take` with `event=False`), which is how the log tells it from a guided-creation purchase,
+and its Take back removes them through `imbot/talent_changes.py::give_back` in the refund's event. `give_back` acts
+only on the taking that purchase's event added (`imbot/talent_purchases.py::takings`) and checks again under the lock,
+with the same read-only check the XP log greys its row by (`imbot/talent_purchases.py::blocked`).
 
 ### Roll storage boundaries
 

@@ -2204,6 +2204,37 @@
       "excludes": "",
       "category": "B",
       "handling": "remind"
+    },
+    {
+      "name": "Guild Seal",
+      "summary": "Show the seal at the gate.",
+      "hooks": [],
+      "effects": {
+        "fate": 1
+      },
+      "id": "guild_seal",
+      "book": "core",
+      "page": 178,
+      "aliases": [],
+      "requirements": [
+        "all",
+        [
+          "min",
+          "Ti",
+          30
+        ],
+        [
+          "faction",
+          "Reed Guild"
+        ]
+      ],
+      "option": "",
+      "repeat": "once",
+      "maximum": 1,
+      "source": "",
+      "excludes": "",
+      "category": "F",
+      "handling": "apply"
     }
   ],
   "talent_options": [

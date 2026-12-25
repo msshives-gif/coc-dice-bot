@@ -834,6 +834,17 @@ def register(add):
         add("xp.manual." + key.lower(), confirm(manual_prompt, key))
         add("xp.spend." + key.lower(), confirm(xp_prompt, key))
         add("xp.refund." + key.lower(), confirm(press_then(purchased, "Take back"), key))
+        add("xp.talent.price-" + key.lower(), confirm(xp_talent_prompt, key))
+    for name, reach, key in (("open", experience, "Talent"), ("next", xp_talents, "Next"),
+                             ("previous", press_then(xp_talents, "Next"), "Previous"),
+                             ("search", xp_talents, "Search"), ("clear", xp_found, "Clear search"),
+                             ("cancel", xp_talents, "Cancel"), ("take", xp_talent_card, "Take"),
+                             ("option", xp_option_card, "Take"), ("back", xp_talent_card, "Back to the list"),
+                             ("card-cancel", xp_talent_card, "Cancel")):
+        add("xp.talent." + name, button(reach, key))
+    add("xp.talent.entry", button(xp_talents, "Talents to buy with XP", value="e:pollen"))
+    add("xp.talent.search-submit", form(xp_talents, "Search", ("pollen",)))
+    add("xp.talent.option-submit", form(xp_option_card, "Take", ("Canvas", "Blue Weft", "")))
     add("finish.confirm", confirm(press_then(draft, "Finish")))
     add("finish.cancel", confirm(press_then(draft, "Finish"), "Cancel"))
     add("delete.confirm", confirm(delete_prompt))
@@ -1032,6 +1043,27 @@ async def xp_prompt(g):
 
 async def purchased(g):
     return await g.press(await xp_prompt(g), "Confirm")
+
+
+async def xp_talents(g):
+    """The XP log's list of talents to buy (the shared picker)."""
+    return await g.press(await experience(g), "Talent")
+
+
+async def xp_talent_card(g):
+    return await g.pick(await xp_talents(g), "e:pollen")
+
+
+async def xp_option_card(g):
+    return await g.pick(await xp_talents(g), "e:canvas")
+
+
+async def xp_found(g):
+    return await g.fill(await g.press(await xp_talents(g), "Search"), "pollen")
+
+
+async def xp_talent_prompt(g):
+    return await g.press(await xp_talent_card(g), "Take")
 
 
 async def burn(g):

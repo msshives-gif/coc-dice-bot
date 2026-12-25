@@ -41,7 +41,7 @@ from engine.table.confirmation import Button, OfferButton
 from engine.text.i18n import render
 from engine.text.preferences import language_from_locale
 from imbot.catalogue import ENGLISH
-from imbot import advancement, experience, talents
+from imbot import advancement, experience, talent_sheet, talents, xp_sheet
 from imbot.sheet import balance
 from imbot.rules import PROFILE
 from helpers import check_orphan_upgrade, fixed_database_path
@@ -451,29 +451,211 @@ class Table(unittest.TestCase):
         assert not self.tx.execute("SELECT 1 FROM im_specialisations").fetchone()
         assert self.tx.execute("SELECT event_id FROM event_reversals").fetchone()[0] == saved.events[0]
 
+    def buy(self, who, entry=None, confirm=None, face=50, **form):
+        """Take on the XP section's talent list, or its option form, as the shared picker sends them."""
+        if entry:
+            change = c.Change("take", who.character, (), "", {"section": "xp", "list": "xp_talents", "entry": entry})
+        else:
+            change = c.Change("edit", who.character, tuple(c.Edit(k, "set", v) for k, v in form.items()), "",
+                              {"form": "xp_talent"})
+        writer = partial(c.make_change, change=change)
+        return actions.run(self.path, request(who, change.action()), writer, confirm=confirm, clock=lambda: 100,
+                           dice=lambda n, sides: [face] * n,
+                           preview=lambda ctx: actions.preview_input(ctx, writer, ctx.request.expect))
+
+    def spent(self):
+        return tuple(self.tx.execute("SELECT xp_earned,xp_spent FROM im_sheets WHERE character_id=1").fetchone())
+
     def test_talent_purchase(self):
-        # pp. 90, 102. A stand-in for one more taking of an eligible option.
-        def take(call, key, *, apply):
-            if not apply:
-                return advancement.Talent(True, 1, 2)
-            applied.append(key)
-            return ()
+        # Core pp. 90, 102: one price per new talent, requirements met. The fixture's price is 43.
+        a = self.a
+        self.agree(a, "xp_award", {"amount": 42})
+        assert "costs 43 XP. You have 42" in self.buy(a, "tide_chart").why
+        self.agree(a, "xp_award", {"amount": 44})
+        first, second = self.buy(a, "tide_chart"), self.buy(a, "tide_chart")
+        assert "**43 XP**" in first.need.text and "86 → 43" in first.need.text and "0 → 1" in first.need.text
+        done = self.buy(a, "tide_chart", seal(first))
+        assert done.status == "done" and self.spent() == (86, 43)
+        assert self.buy(a, "tide_chart", seal(first)).status == "replayed"
+        # The other copy quoted the first taking at 86 available: it cannot buy a second one on those terms.
+        assert self.buy(a, "tide_chart", seal(second)).status != "done" and self.spent() == (86, 43)
+        rows = talents.rows(self.tx, 1)
+        assert [(r["entry"], r["source"], bool(r["parent_id"])) for r in rows] == [
+            ("tide_chart", "xp", False), ("deep_pockets", "random", True)]
+        told = " ".join(c.tell(self.tx, done, a, "private"))
+        assert "43 XP" in told and "Tide Chart" in told and "Deep Pockets" in told
+        assert "50" in " ".join(c.tell(self.tx, done, a, "channel"))  # the table roll on gain is public
+        # Remove on the Talents page cannot undo a paid taking; the XP log's Take back does, once.
+        removing = self.edit(a, "remove", {"section": "talents", "row": rows[0]["talent_id"]})
+        assert removing.why.code == "xp_talent_paid"
+        entry, = self.tx.execute("SELECT max(entry) FROM im_xp_log").fetchone()
+        back = self.edit(a, "refund", {"row": entry})
+        assert "Take back for **43 XP**" in back.need.text
+        assert self.edit(a, "refund", {"row": entry}, seal(back)).status == "done"
+        assert self.spent() == (86, 0) and not talents.rows(self.tx, 1)
+        assert self.edit(a, "refund", {"row": entry}, seal(back)).status == "replayed"
+        assert self.edit(a, "refund", {"row": entry}).status == "refused" and self.spent() == (86, 0)
+        assert self.tx.execute("SELECT count(*) FROM event_reversals").fetchone()[0] == 1
 
-        applied = []
-        self.agree(self.a, "xp_award", {"amount": 43})
-        writer = partial(experience.buy_talent, key="ribbon", label="Ribbon", take=take)
+    def test_talent_purchase_refusals(self):
+        a = self.a
+        self.agree(a, "xp_award", {"amount": 200})
+        refused = {name: self.buy(a, name).why.code for name in ("bright_threads", "knot_reader", "harbour")}
+        assert refused == {"bright_threads": "xp_talent_creation", "knot_reader": "xp_talent_requirement",
+                           "harbour": "xp_talent_requirement"}
+        assert "Whistling" in self.buy(a, "knot_reader").why
+        # An option is asked on the form; the same option again is a duplicate (Canvas takes distinct options).
+        assert self.buy(a, "canvas").why.code == "talent_option"
+        assert self.buy(a, None, xp_talent_name="Canvas", talent_option="Nope").why.code == "talent_option"
+        assert self.buy(a, None, xp_talent_name="Unheard of").why.code == "xp_talent_unknown"
+        ask = self.buy(a, None, xp_talent_name="canvas", talent_option="blue weft")
+        assert "Canvas · Blue Weft" in ask.need.text
+        assert self.buy(a, None, confirm=seal(ask), xp_talent_name="canvas", talent_option="blue weft").status == "done"
+        assert self.buy(a, None, xp_talent_name="Canvas", talent_option="Blue Weft").why.code == "talent_duplicate"
+        assert self.buy(a, "sun_sail").why.code == "talent_excluded"
+        # Creation or with the GM's permission (p. 110): the player's Confirm says the GM allows it, and the log
+        # line keeps that.
+        ask = self.buy(a, "lantern_keeper")
+        assert "GM allows it" in ask.need.text and "permission" in ask.need.text
+        assert self.buy(a, "lantern_keeper", seal(ask)).status == "done"
+        assert self.tx.execute("SELECT note FROM im_xp_log ORDER BY entry DESC").fetchone()[0] == "allowed by the GM"
+        assert [r["source"] for r in talents.rows(self.tx, 1)] == ["xp", "xp"]
+        self.agree(a, "xp_award", {"amount": 43})
+        assert self.buy(a, "harbour").status == "needs"  # Canvas is held now
+        assert self.spent() == (243, 86)
 
-        def buy(button=None):
-            return actions.run(self.path, request(self.a), writer, confirm=button, clock=lambda: 100,
-                               preview=lambda ctx: actions.preview_input(ctx, writer, ctx.request.expect))
+    def agree_buy(self, who, entry=None, face=50, **form):
+        done = self.buy(who, entry, seal(self.buy(who, entry, face=face, **form)), face=face, **form)
+        assert done.status == "done", done
+        return done
 
-        ask = buy()
-        assert "**43 XP**" in ask.need.text and not applied
-        button = seal(ask)
-        assert buy(button).status == "done"
-        assert buy(button).status == "replayed"
-        assert buy().status == "refused" and applied == ["ribbon"]
-        assert self.tx.execute("SELECT xp_spent FROM im_sheets").fetchone()[0] == 43
+    def entry(self, target, character=1):
+        return self.tx.execute("SELECT max(entry) FROM im_xp_active WHERE character_id=? AND target=?",
+                               (character, target)).fetchone()[0]
+
+    def log(self):
+        return {row.id: row for row in xp_sheet.page(self.tx, 1, "T", (), "", ()).sections[0].rows}
+
+    def test_take_back_dependents(self):
+        # Core pp. 90, 102, T4: a prerequisite cannot be taken back while a talent bought in play needs it.
+        a = self.a
+        self.agree(a, "xp_award", {"amount": 900})
+        self.agree_buy(a, xp_talent_name="Canvas", talent_option="Blue Weft")
+        self.agree_buy(a, "harbour")
+        canvas = self.entry("talent:canvas")
+        refused = self.edit(a, "refund", {"row": canvas})
+        assert refused.why.code == "xp_dependency" and "Harbour" in refused.why and "Canvas" in refused.why
+        assert "refund" in self.log()[canvas].greyed and "Harbour" in self.log()[canvas].line
+        for _ in range(3):
+            self.agree(a, data={"form": "spend"}, xp_name="Whistling")
+        self.agree(a, data={"form": "spend"}, xp_name="Carving")
+        self.agree_buy(a, "knot_reader")
+        carving = self.entry("steps:Carving")
+        assert self.edit(a, "refund", {"row": carving}).why.code == "xp_dependency"
+        self.agree(a, "refund", {"row": self.entry("talent:knot_reader")})
+        assert self.edit(a, "refund", {"row": carving}).status == "needs"
+        # A later taking of a talent it granted blocks a Take back before any price, and says where it is.
+        self.agree_buy(a, "tide_chart")
+        assert self.edit(a, data={"form": "take_talent"}, talent_name="Deep Pockets",
+                         talent_source="play gm").status == "done"
+        tide = self.entry("talent:tide_chart")
+        refused = self.edit(a, "refund", {"row": tide})
+        assert refused.status == "refused" and "Deep Pockets" in refused.why and "Talents" in refused.why
+        assert "refund" in self.log()[tide].greyed
+        later = max(row["talent_id"] for row in talents.rows(self.tx, 1))
+        self.agree(a, "remove", {"section": "talents", "row": later})
+        assert "Deep Pockets" in self.edit(a, "refund", {"row": tide}).need.text  # the linked grant it removes
+
+    def test_take_back_suggestion(self):
+        # The award's withdrawal names what is in the way, not a purchase that cannot be taken back.
+        a = self.a
+        self.agree(a, "xp_award", {"amount": 43})
+        self.agree_buy(a, "tide_chart")
+        self.edit(a, data={"form": "take_talent"}, talent_name="Deep Pockets", talent_source="play gm")
+        refused = self.edit(a, "refund", {"row": self.entry("")})
+        assert "Deep Pockets" in refused.why
+
+    def test_take_back_identity(self):
+        # Take back acts on the taking its own purchase added. A sheet as a rollback to the earlier build leaves it:
+        # the paid row removed by hand, then a free one of the same talent recorded with source xp.
+        a = self.a
+        self.agree(a, "xp_award", {"amount": 43})
+        self.agree_buy(a, xp_talent_name="Woven Path", talent_subject="First")
+        entry = self.entry("talent:woven_path")
+        clone = actions.run(self.path, request(a), lambda call: c.copy_sheet(call, "Red", limit=4))
+        copy = r.Viewer(A, clone.made.character)
+        self.agree(copy, "refund", {"row": entry})  # a copy remaps the ids and still finds its own taking
+        assert not talents.rows(self.tx, copy.character) and len(talents.rows(self.tx, 1)) == 1
+        first, = talents.rows(self.tx, 1)
+        self.tx.execute("DELETE FROM im_talents WHERE talent_id=?", (first["talent_id"],))
+        self.tx.commit()
+        assert self.edit(a, data={"form": "take_talent"}, talent_name="Woven Path", talent_subject="Other",
+                         talent_source="xp").status == "done"
+        other, = talents.rows(self.tx, 1)
+        refused = self.edit(a, "refund", {"row": entry})
+        assert refused.status == "refused" and f"#{first['talent_id']}" in refused.why
+        assert talents.rows(self.tx, 1) == [other] and self.spent() == (43, 43)
+        assert "refund" in self.log()[entry].greyed
+        assert self.edit(a, "remove", {"section": "talents", "row": other["talent_id"]}).status == "needs"
+
+    def test_talent_list_limits(self):
+        # Limits that do not depend on the choice grey the entry before any option is asked (core pp. 102, 114).
+        a = self.a  # Spark 38: Woven Path is capped at 3
+        self.agree(a, "xp_award", {"amount": 900})
+        for subject in ("A", "B", "C"):
+            self.agree_buy(a, xp_talent_name="Woven Path", talent_subject=subject)
+        for option in ("Blue Weft", "Ochre Weft"):
+            self.agree_buy(a, xp_talent_name="Canvas", talent_option=option)
+        listed = {e.key: e.disabled for e in talent_sheet.pick_list(self.tx, "xp_talents", 1, a).entries}
+        assert listed["woven_path"] and listed["canvas"] and not listed["pollen"]
+        b = self.create(B, 38)
+        self.tx.executemany("INSERT INTO im_talents(character_id,entry,taking,source,waived) VALUES(?,?,?,?,0)",
+                            [(b.character, "pollen", n, "play") for n in range(1, talents.LIMIT + 1)])
+        self.tx.commit()
+        picks = talent_sheet.pick_list(self.tx, "xp_talents", b.character, b)
+        assert "bright_threads" in {e.key for e in picks.hidden} - {e.key for e in picks.entries}
+
+    def test_talent_repeats(self):
+        # No XP for no new benefit (T5); a stated ceiling counts every taking, whatever its source (T6, p. 114).
+        a = self.a
+        self.agree(a, "xp_award", {"amount": 900})
+        self.agree_buy(a, "deep_pockets")
+        assert self.buy(a, "deep_pockets").why.code == "xp_talent_same"
+        self.edit(a, data={"form": "take_talent"}, talent_name="Woven Path", talent_subject="A")
+        for subject in ("B", "C"):
+            self.agree_buy(a, xp_talent_name="Woven Path", talent_subject=subject)
+        assert self.buy(a, xp_talent_name="Woven Path", talent_subject="D").why.code == "xp_talent_cap_reached"
+        self.agree_buy(a, "pollen")
+        assert self.buy(a, "pollen").status == "needs"  # a talent that stacks can be bought again
+
+    def test_talent_unchecked_requirement(self):
+        a = self.a
+        self.agree(a, "xp_award", {"amount": 43})
+        assert self.buy(a, "guild_seal").why.code == "xp_blank"  # Tide is blank on this sheet
+        self.edit(a, **{"stat:Ti": 35})
+        card = "\n".join(talent_sheet.pick_card(self.tx, "xp_talents", "guild_seal", 1, a).lines)
+        assert "GM to check" in card and "No requirements" not in card
+        ask = self.buy(a, "guild_seal")
+        assert "Confirm only if your GM has checked this" in ask.need.text and "allow" not in ask.need.text
+        done = self.buy(a, "guild_seal", seal(ask))
+        assert "Fate total" in " ".join(c.tell(self.tx, done, a, "private"))  # as on the Talents page
+        note, = self.tx.execute("SELECT note FROM im_xp_log ORDER BY entry DESC").fetchone()
+        assert "player" in note
+        self.agree(a, "refund", {"row": self.entry("talent:guild_seal")})
+        with patch.object(talents, "UNCHECKED", "refuse"):
+            assert self.buy(a, "guild_seal").why.code == "xp_talent_unchecked"
+
+    def test_talent_manual_reminders(self):
+        a = self.a
+        self.agree(a, "xp_award", {"amount": 86})
+        ask = self.buy(a, "sun_sail")
+        assert "Notes" in ask.need.text
+        assert "Notes" in " ".join(c.tell(self.tx, self.buy(a, "sun_sail", seal(ask)), a, "private"))
+        back = self.edit(a, "refund", {"row": self.entry("talent:sun_sail")})
+        assert "Notes" in back.need.text
+        self.edit(a, "refund", {"row": self.entry("talent:sun_sail")}, seal(back))
+        self.agree_buy(a, "tide_chart", face=95)  # a result the GM settles, entered by hand if at all
+        assert "by hand" in self.edit(a, "refund", {"row": self.entry("talent:tide_chart")}).need.text
 
     def test_advance_load(self):
         # p. 122. The extra point increases carrying capacity. Only the load change is public.

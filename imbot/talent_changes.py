@@ -5,7 +5,8 @@ from engine.table.journal import Line
 from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from imbot import combatants, gear_changes, payments, talents, xp_sheet
+from imbot import (advancement, combatants, experience, gear_changes, payments, talent_purchases, talent_sheet,
+                   talents, xp_sheet)
 from imbot.content import content
 from imbot.sheet import balance
 
@@ -122,11 +123,12 @@ def _gain(call, sheet, row, lines, record_draws=None):
 
 
 def take(call, entry, *, option="", subject="", source="play", count=1, legacy=None, approved=False,
-         manual=False, creation_draw=False, record_draws=None):
+         manual=False, creation_draw=False, record_draws=None, event=True):
     """The Add and purchase seam. Stable catalogue id, one or more takings, inside the caller's
     transaction. Refusals write nothing. On success the caller can charge in this same request.
     Use source="xp" with approved=True for a GM-approved purchase. Only the form sets manual.
-    A legacy number selects an existing grant to record without its acquisition effects."""
+    A legacy number selects an existing grant to record without its acquisition effects.
+    With event=False the lines are returned for the caller's own event (an XP purchase), not journalled here."""
     if combatants.card(call.tx, call.character) or type(count) is not int or not 1 <= count <= talents.LIMIT:
         return refuse("talent_count")
     if legacy is not None and count != 1:
@@ -165,7 +167,28 @@ def take(call, entry, *, option="", subject="", source="play", count=1, legacy=N
     if manual and source == "xp":
         lines.append(Line("talent_warning", None, render("talent_no_xp")))
     _changed(call, before, sheet.held, lines, conversion=legacy is not None)
+    if not event:
+        return lines
     return done(call, lines, proposed[-1]["talent_id"])
+
+
+def give_back(call, entry):
+    """Undo the XP purchase of log entry `entry`: the taking its own event added and the talents that taking
+    granted, with their effects, as Remove does. Returns the lines for the refund's event, or a refusal, checked again
+    under the lock (imbot/talent_purchases.py::blocked). Writes nothing on a refusal."""
+    if why := talent_purchases.blocked(call.tx, call.character, entry):
+        return Outcome("refused", why)
+    row, _ = talent_purchases.takings(call.tx, call.character)[entry]
+    held = talents.rows(call.tx, call.character)
+    if not talents.removable(held, row):
+        return refuse("xp_unavailable")
+    removed = talent_purchases.group(held, row)
+    notes = talent_purchases.reminders(call.tx, call.character, row, back=True)
+    call.tx.execute("DELETE FROM im_talents WHERE talent_id=? AND character_id=?", (row["talent_id"], call.character))
+    lines = [Line("talent_drop", talents.label(r), None, row=r["talent_id"]) for r in removed]
+    lines.extend(Line("talent_warning", None, note) for note in notes)
+    _changed(call, held, talents.rows(call.tx, call.character), lines)
+    return lines
 
 
 def _form(call, change):
@@ -188,6 +211,46 @@ def _form(call, change):
     return take(call, key, option=fields.get("talent_option", ""), subject=fields.get("talent_subject", ""),
                 source=source.removesuffix(" gm"), count=int(count), legacy=legacy,
                 approved=source.endswith(" gm"), manual=True)
+
+
+def buy(call, change):
+    """A talent bought with XP in play (core pp. 90, 102): Take on the XP section's list, or its option form.
+    The taking, its effects and the XP are one event (imbot/experience.py::buy_talent)."""
+    data = content().talents
+    if change.kind == "take":
+        if change.fields or change.data.get("list") != xp_sheet.TALENTS:
+            return Outcome("refused", Msg("sheet_invalid"))
+        key, option, subject = change.data.get("entry"), "", ""
+    else:
+        fields = {f.key: f for f in change.fields}
+        if (len(fields) != len(change.fields) or not fields.keys() <= set(xp_sheet.TALENT_FIELDS)
+                or any(f.row is not None or f.op not in ("set", "clear") for f in change.fields)):
+            return Outcome("refused", Msg("sheet_invalid"))
+        name, option, subject = (str(getattr(fields.get(k), "value", "") or "").strip() for k in xp_sheet.TALENT_FIELDS)
+        key = data.names.get(name.casefold())
+    if not isinstance(key, str) or key not in data.entries:
+        return Outcome("refused", Msg("xp_talent_unknown"))
+    sheet = talents.Sheet.read(call.tx, call.character)
+    row, needs = talents.purchase(sheet, key, option, subject)
+    if isinstance(row, str):
+        return Outcome("refused", talent_sheet.refusal(row, needs))
+    item = data.entries[key]
+
+    notes = talent_purchases.reminders(call.tx, call.character, row, back=False)
+
+    def taking(call, key, *, apply):
+        if not apply:
+            return advancement.Talent(True, row["taking"] - 1, item["maximum"] or None)
+        # talents.purchase decided this taking under the same lock, including what the GM allows and the ceilings.
+        lines = take(call, key, option=row["option"], subject=row["subject"], source="xp", approved=True, event=False)
+        if isinstance(lines, Outcome):
+            return lines
+        return [*lines, *(Line("talent_warning", None, note) for note in notes)]
+    # With no GM role (ruling A1), Confirm is the player's word: that the GM allows what is the GM's to allow, and
+    # that the GM has checked what the bot has no record of.
+    lines, said = talent_sheet.gm_lines(needs)
+    options = "".join("\n" + line for line in (*lines, *notes))
+    return experience.buy_talent(call, key, talents.label(row), taking, note=" · ".join(said), options=options)
 
 
 def use(call, row, *, restore=False):
@@ -221,6 +284,8 @@ def make(call, change):
         return done(call, [line], number) if line else refuse("talent_unavailable")
     if change.kind != "remove" or not talents.removable(held, row):
         return refuse("talent_order")
+    if xp_sheet.returnable(call.tx, call.character, row):
+        return refuse("xp_talent_paid")  # its XP comes back only through the log's Take back
     removed = [r for r in held if r == row or r["parent_id"] == number]
     if not call.confirmed:
         names = ", ".join(escape_markdown(talents.label(r)) for r in removed)

@@ -190,15 +190,30 @@ class Sheet:
         if row["source"] == "random" and item["effects"].get("random_exception"):
             return [render("talent_random_check")]
         result = []
-        for rule in (item["requirements"], data.levels[row["entry"]].get(row["taking"], {}).get("requirements")):
-            if not row["option"] and ":$" in str(rule):
-                continue  # the picker does not yet know the choice
-            met = self.meets(rule, row["option"])
+        for met, rule, _ in self.checks(row):
             if met is not True:
                 key = "talent_check" if met is None else "talent_missing"
-                result.append(render("talent_recheck" if row["waived"] else key,
-                                     rule=describe(rule).replace(":$", ":" + row["option"])))
+                result.append(render("talent_recheck" if row["waived"] else key, rule=rule))
         return result
+
+    def checks(self, row):
+        """(met, the rule in words, the rule) for the entry's and this step's requirements: met is True, False or
+        None (the bot has no record of it, or a score is blank)."""
+        data = content().talents
+        item = data.entries[row["entry"]]
+        for rule in (item["requirements"], data.levels[row["entry"]].get(row["taking"], {}).get("requirements")):
+            if not rule or not row["option"] and ":$" in str(rule):
+                continue  # the picker does not yet know the choice
+            yield self.meets(rule, row["option"]), describe(rule).replace(":$", ":" + row["option"]), rule
+
+    def blank(self, rule):
+        """Whether a characteristic the rule reads is blank on the sheet: entering it settles the check."""
+        if not rule:
+            return False
+        kind, *rest = rule
+        if kind in ("all", "any", "ambiguous"):
+            return any(map(self.blank, rest))
+        return kind in ("min", "max") and self.scores.get(rest[0]) is None
 
     def derived(self):
         # pp. 110, 113–115, 152, 163 and guide p. 64.
@@ -282,8 +297,9 @@ def repeat_problem(item, earlier, duplicate, approved):
         return "talent_duplicate"
 
 
-def prepare(sheet, key, option="", subject="", source="play", *, approved=False, creation_draw=False):
-    """Check one proposed taking, without writing. Return a row or a refusal text key."""
+def prepare(sheet, key, option="", subject="", source="play", *, approved=False, creation_draw=False, asks=None):
+    """Check one proposed taking, without writing. Return a row or a refusal text key. With a list in `asks`, what
+    only the GM can allow is added to it (by its refusal key) instead of refusing."""
     data = content().talents
     item = data.entries.get(key)
     if not item or source not in SOURCES:
@@ -293,8 +309,13 @@ def prepare(sheet, key, option="", subject="", source="play", *, approved=False,
     if item["source"] == "creation" and source not in CREATION and not (creation_draw and source == "random"):
         return "talent_creation"
     approved = approved or source == "gm"
-    if item["source"] == "permission" and source not in CREATION and not approved:
-        return "talent_permission"
+
+    def gm(key):
+        if asks is None:
+            return key
+        asks.append(key)
+    if item["source"] == "permission" and source not in CREATION and not approved and (why := gm("talent_permission")):
+        return why
     if any(item["excludes"] == r["entry"] or data.entries[r["entry"]]["excludes"] == key for r in sheet.held):
         return "talent_excluded"
     earlier = [r for r in sheet.held if r["entry"] == key]
@@ -307,18 +328,95 @@ def prepare(sheet, key, option="", subject="", source="play", *, approved=False,
     row = dict(entry=key, taking=taking, option=option, subject=subject, source=source,
                waived=int(source in CREATION), used=0, rolled="", parent_id=None)
     duplicate = any(identity(r) == identity(row) for r in earlier)
-    if why := repeat_problem(item, earlier, duplicate, approved):
+    why = repeat_problem(item, earlier, duplicate, approved)
+    if why == "talent_repeat_gm" and asks is not None:
+        asks.append(why)
+        why = repeat_problem(item, earlier, duplicate, True)
+    if why:
         return why
     if duplicate and item["repeat"] in DISPUTED:
         row["duplicate"] = True
     if source == "xp" and (stat := item["effects"].get("cap")):
         limit = bonus(sheet.scores.get(stat))
+        if asks is not None:  # a purchase in play: the ceiling counts every taking, whatever its source (T6, p. 114)
+            return "xp_blank" if limit is None else "talent_purchase_limit" if len(earlier) >= limit else row
         purchased = sum(r["source"] == "xp" for r in earlier)
         if limit is not None and purchased >= limit:
             return "talent_purchase_limit"
-        if not approved and (limit is None or purchased != len(earlier)):
-            return "talent_purchase_check"
+        if not approved and (limit is None or purchased != len(earlier)) and (why := gm("talent_purchase_check")):
+            return why
     return row
+
+
+# A requirement the bot has no record of (faction standing, Influence, another player, a permission): "declare" lets
+# the player confirm that the GM checked it, and the log keeps that it was their word; "refuse" refuses the purchase.
+UNCHECKED = "declare"
+STACKS = ("stack", "ladder")  # another taking adds something even with the same (or no) choice
+
+
+def _pending(sheet, key, item, earlier):
+    """Core pp. 102, 114. What refuses a taking, or needs the GM, before its option or subject is chosen."""
+    data = content().talents
+    if item["maximum"] and len(earlier) >= item["maximum"]:
+        return "talent_limit", ()
+    if stat := item["effects"].get("cap"):
+        limit = bonus(sheet.scores.get(stat))
+        if limit is None or len(earlier) >= limit:
+            return ("xp_blank" if limit is None else "talent_purchase_limit"), ()
+    taking = len(earlier) + 1
+    if (item["repeat"] not in STACKS and choice_kind(item, taking) == "choice"
+            and set(data.options[key]) <= {r["option"] for r in earlier}):
+        return "xp_talent_choices", ()
+    needs = []
+    if item["source"] == "permission":
+        needs.append(("talent_permission", ""))
+    if earlier and repeat_problem(item, earlier, False, False) == "talent_repeat_gm":
+        needs.append(("talent_repeat_gm", ""))
+    for met, text, rule in sheet.checks(dict(entry=key, option="", taking=taking)):
+        if met is False:
+            return "xp_requirement", text
+        if met is None:
+            why = _unchecked(sheet, rule, text)
+            if why[0] != "talent_check":
+                return why
+            needs.append(why)
+    return "talent_option", tuple(needs)
+
+
+def _unchecked(sheet, rule, text):
+    if sheet.blank(rule):
+        return "xp_blank", ""
+    return ("talent_check", text) if UNCHECKED == "declare" else ("xp_talent_unchecked", text)
+
+
+def purchase(sheet, key, option="", subject=""):
+    """An XP purchase in play (core pp. 90, 102): (row, what needs the GM as (text key, rule) pairs), or (refusal
+    key, rule). With no option chosen yet for a talent that needs one: ("talent_option", what needs the GM so far),
+    after every limit that does not depend on the choice. Requirements must be met: one not met refuses, a blank
+    score must be entered first, and one the bot has no record of follows UNCHECKED."""
+    data = content().talents
+    item = data.entries.get(key)
+    earlier = [r for r in sheet.held if r["entry"] == key]
+    if item and item["source"] == "creation":
+        return "talent_creation", ""
+    asks = []
+    row = prepare(sheet, key, option, subject, "xp", asks=asks)
+    if row == "talent_option" and not option and not subject:
+        return _pending(sheet, key, item, earlier)
+    if isinstance(row, str):
+        return row, ""
+    if item["repeat"] not in STACKS and any(identity(r) == identity(row) for r in earlier):
+        return "xp_talent_same", ""  # T5: no XP for a taking that adds nothing new
+    needs = [(why, "") for why in asks]
+    for met, text, rule in sheet.checks(row):
+        if met is False:
+            return "xp_requirement", text
+        if met is None:
+            why = _unchecked(sheet, rule, text)
+            if why[0] != "talent_check":
+                return why
+            needs.append(why)
+    return row, tuple(needs)
 
 
 def cap_note(row, sheet):

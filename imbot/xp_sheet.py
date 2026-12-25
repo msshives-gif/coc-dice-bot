@@ -2,11 +2,16 @@
 from engine.table import contracts as c
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
+from imbot import talent_purchases
+from imbot.talent_purchases import IN_PLAY
 
 
 PAGE = "details"
 SECTION = "xp"
 FORM = "spend"
+TALENTS = "xp_talents"  # the picker's list of talents to buy
+TALENT_FORM = "xp_talent"  # a talent's option or subject, asked before its price
+TALENT_FIELDS = ("xp_talent_name", "talent_option", "talent_subject")  # the Talents form's own choice fields
 FIELDS = {"xp_name": 40, "xp_spec": 32, "xp_topic": 32, "xp_discount": 9, "xp_boon": 60}
 LOG = ("entry", "event_id", "target", "label", "amount", "previous", "current", "note", "refund_of")
 AWARD_LIMIT = 999999999
@@ -38,10 +43,16 @@ def summary(target, label, amount, previous, current, note, refund_of):
     return text + (" · " + escape_markdown(note) if note else "")
 
 
+def returnable(tx, character, row):
+    """Whether this taking is the one a purchase in play added, still paid: its XP comes back through Take back."""
+    return row["talent_id"] in talent_purchases.paid(tx, character)
+
+
 def paid_talent(tx, character, row):
+    """A guided-creation purchase: removing the talent leaves its XP spent."""
     if row["source"] == "xp":
-        paid = tx.execute("SELECT -amount FROM im_xp_active WHERE character_id=? AND target=? AND current=?",
-                          (character, "talent:"+row["entry"], row["taking"])).fetchone()
+        paid = tx.execute(f"SELECT -amount FROM im_xp_active p WHERE character_id=? AND target=? AND current=? "
+                          f"AND NOT {IN_PLAY}", (character, "talent:"+row["entry"], row["taking"])).fetchone()
         if paid:
             return render("build_debit", amount=paid[0])
 
@@ -51,29 +62,40 @@ def page(tx, character, title, fields, footer, pages):
     rows = []
     award, = tx.execute("SELECT max(entry) FROM im_xp_active WHERE character_id=? AND target=''",
                         (character,)).fetchone()
-    for n, target, label, amount, old, new, note, undo, latest, returned in tx.execute("""
-            SELECT p.entry,p.target,p.label,p.amount,p.previous,p.current,p.note,p.refund_of,a.latest,u.entry
-            FROM im_xp_log p LEFT JOIN im_advances a USING(character_id,target)
+    for n, target, label, amount, old, new, note, undo, latest, returned, played in tx.execute(f"""
+            SELECT p.entry,p.target,p.label,p.amount,p.previous,p.current,p.note,p.refund_of,a.latest,u.entry,
+            {IN_PLAY} FROM im_xp_log p LEFT JOIN im_advances a USING(character_id,target)
             LEFT JOIN im_xp_log u ON u.character_id=p.character_id AND u.refund_of=p.entry
             WHERE p.character_id=? ORDER BY p.entry DESC""", (character,)):
         line = summary(target, label, amount, old, new, note, undo)
-        active = not (undo or returned or target.startswith("talent:"))
+        creation = target.startswith("talent:") and not played  # bought before handoff: no Take back
+        active = not (undo or returned or creation)
         greyed = ()
         if returned:
             line += render("xp_reversed" if target else "xp_withdrawn")
-        elif not undo and target.startswith("talent:"):
+        elif not undo and creation:
             line += " · "+render("build_debit", amount=-amount)
         elif active and target != "manual" and n != (latest if target else award):
-            line += render("xp_later" if target else "xp_later_award")
+            line += render("xp_later_talent" if target.startswith("talent:") else "xp_later" if target else "xp_later_award")
+            greyed = ("refund",)
+        elif active and target not in ("", "manual") and (why := _blocked(tx, character, n)):
+            line += render(why.code + "_row", **why.params)
             greyed = ("refund",)
         actions = (("refund", render("xp_undo")),) if active else ()
         rows.append(c.Row(n, line, line, actions, greyed=greyed))
     # The shared card section paginates by both text length and number of choices.
     section = c.Section(SECTION, render("xp_log"), tuple(rows), empty=render("xp_empty"),
+                        pick=TALENTS, pick_label=render("xp_talent_pick"),
                         buttons=(("form:"+FORM, render("form_spend")),), heading=title,
                         intro=amounts, footer=render("xp_hint"), defer_private=True)
     lines = (render("xp_heading"), amounts, render("xp_hint"))
     return c.Page(title, fields, lines, footer, pages, (section,))
+
+
+def _blocked(tx, character, entry):
+    """The Take back check, read only: a refusal that names what to undo first greys the row with its reason."""
+    from imbot.experience import blocker  # the writer prices from the sheet, which draws this log
+    return blocker(tx, character, entry)
 
 
 def protected(tx, character, target):

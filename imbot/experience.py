@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from engine.table.journal import Line
 from engine.table.records import Need, Outcome
@@ -13,6 +14,8 @@ from imbot.content import content, find_name
 from imbot.payments import revise
 from imbot.sheet import special_label
 from imbot.subjects import specialisation
+from imbot import talent_purchases
+from imbot.talent_purchases import IN_PLAY, NAMED
 from imbot.xp_sheet import AWARD_LIMIT, FIELDS, balance, special_key, summary, totals
 
 
@@ -46,7 +49,7 @@ def _quote(call, move, check="", options=""):
                 if isinstance(back, Move):
                     return _refuse("xp_committed", left=left, cost=-move.amount,
                                    label=escape_markdown(back.label or back.note), price=back.amount)
-                if back.why.code == "xp_dependency" and blocked is None:
+                if back.why.code in NAMED and blocked is None:
                     blocked = back
             return blocked or _refuse("xp_unavailable")
         return _refuse("xp_short", price=-move.amount, left=left, options=options)
@@ -67,7 +70,8 @@ def _quote(call, move, check="", options=""):
     else:
         text = render("xp_confirm_return" if move.refund_of else "xp_confirm", **shown)
     text += options
-    if move.note:
+    if move.note and (move.refund_of or not move.target.startswith("talent:")):
+        # A talent's GM line asks before Confirm; the note says afterwards what the player confirmed.
         text += "\n" + shown["note"]
     if check:
         text += "\n" + render("xp_check", requirement=escape_markdown(check))
@@ -171,15 +175,25 @@ def spend(call, fields, *, quote=_quote):
 
 def refund(call, entry):
     move = _refund_move(call, entry)
-    return move if isinstance(move, Outcome) else _quote(call, move)
+    if isinstance(move, Outcome):
+        return move
+    extra = talent_purchases.taking_back(call.tx, call.character, entry) if move.target.startswith("talent:") else ""
+    return _quote(call, move, options=extra)
+
+
+def blocker(tx, character, entry):
+    """The refusal of a Take back that names what to undo first, or None. Read only (imbot/xp_sheet.py greys)."""
+    move = _refund_move(SimpleNamespace(tx=tx, character=character), entry)
+    if isinstance(move, Outcome) and isinstance(move.why, Msg) and move.why.code in NAMED:
+        return move.why
 
 
 def _refund_move(call, entry, *, whole_step=False):
     """Only the latest live purchase of this target. A later advance depends on its price band or ordinal."""
     if type(entry) is not int or not 0 < entry < 2**63:
         return _refuse("xp_unavailable")
-    paid = call.tx.execute("SELECT -amount FROM im_xp_active WHERE character_id=? AND entry=? AND target LIKE 'talent:%'",
-                           (call.character, entry)).fetchone()
+    paid = call.tx.execute(f"SELECT -amount FROM im_xp_active p WHERE character_id=? AND entry=? "
+                           f"AND target LIKE 'talent:%' AND NOT {IN_PLAY}", (call.character, entry)).fetchone()
     if paid:
         return _refuse("build_debit", amount=paid[0])
     found = call.tx.execute("""
@@ -194,6 +208,9 @@ def _refund_move(call, entry, *, whole_step=False):
     row = None
     if target in ("", "manual"):
         pass  # These entries only change the balances.
+    elif target.startswith("talent:"):
+        if why := talent_purchases.blocked(call.tx, call.character, entry):
+            return Outcome("refused", why)
     elif target.startswith("spec:"):
         result = call.tx.execute("SELECT specialisation_id,advances FROM im_specialisations "
                                  "WHERE character_id=? AND skill=? AND name=? AND subject=?",
@@ -211,6 +228,9 @@ def _refund_move(call, entry, *, whole_step=False):
     if not whole_step and not before and target.startswith(("steps:", "spec:")):
         if reason := dependency(call, *target.split(":")[1:3]):
             return Outcome("refused", reason)
+    if target.startswith(("stat:", "steps:", "spec:")):
+        if reason := talent_purchases.lowered(call.tx, call.character, target, before):
+            return Outcome("refused", reason)
     # A copied purchase refers to its source for provenance only. Never reverse the source's own event.
     return Move(target, label, -amount, after, before, note, entry,
                 event if owner == call.character else None, row)
@@ -227,17 +247,20 @@ def entry(call, amount, reason, *, manual):
     return _quote(call, move)
 
 
-def buy_talent(call, key, label, take):
-    """Integration point for talent purchases. take(call, key, apply=False) reads the option's eligibility,
-    count and limit as a Talent. With apply=True it adds the taking and returns its event lines, or a refusal.
-    Both calls stay in this action's transaction. The option is part of the confirmed change.
+def buy_talent(call, key, label, take, *, note="", options=""):
+    """A talent bought in play (core pp. 90, 102). take(call, key, apply=False) reads the option's eligibility,
+    count and limit as a Talent, or returns a refusal. With apply=True it adds the taking and returns its event
+    lines, or a refusal. Both calls stay in this action's transaction. The option is part of the confirmed change:
+    the label names it. `note` goes on the log line, `options` (what needs the GM) under the price.
     """
     try:
         talent = take(call, key, apply=False)
+        if isinstance(talent, Outcome):
+            return talent
         price = rules.talent_price(content(), talent)
     except rules.Limit as error:
         return _refuse(str(error))
-    change = _quote(call, Move("talent:"+key, label, -price, talent.takings, talent.takings+1))
+    change = _quote(call, Move("talent:"+key, label, -price, talent.takings, talent.takings+1, note), options=options)
     if isinstance(change, Outcome):
         return change
     lines = take(call, key, apply=True)

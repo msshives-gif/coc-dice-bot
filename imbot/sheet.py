@@ -200,6 +200,7 @@ def value_list():
         *(c.Definition(k, "text", True) for k in CONDITION),
         *gear_sheet.definitions(),
         *(c.Definition(k, "text") for k in talent_sheet.FORM),
+        c.Definition(xp_sheet.TALENT_FIELDS[0], "text"),
     )
 
 
@@ -221,6 +222,7 @@ def sheet_forms():
     add_form("condition", CONDITION, when="section")
     gear_sheet.forms(add_form)
     add_form("take_talent", talent_sheet.FORM, when="section")
+    add_form(xp_sheet.TALENT_FORM, xp_sheet.TALENT_FIELDS, when="section")  # a talent's choice before its price
     forms.append(xp_sheet.form())
     return tuple(forms)
 
@@ -242,7 +244,7 @@ def name_of(tx, kind, key, owner, viewer, place):
         if key.startswith("skill:") and key[6:] in content().skills:
             return key[6:]
         if key in (*DETAILS, *POINTS, *SPECIAL, "rating", "finished", "wounds", *CRITICAL, *CONDITION,
-                   *gear_sheet.ROW_KEYS, *gear_sheet.MONEY, *talent_sheet.FORM,
+                   *gear_sheet.ROW_KEYS, *gear_sheet.MONEY, *talent_sheet.FORM, xp_sheet.TALENT_FIELDS[0],
                    *xp_sheet.FIELDS, "xp_earned", "xp_spent"):
             return render("field_"+key)
     return None
@@ -327,7 +329,7 @@ def read_values(tx, character, keys, viewer, place, purpose):
             put(key, value, number=rid)
     gear_sheet.value_items(tx, character, rev, put)
     if purpose == "edit":
-        for key in talent_sheet.FORM:
+        for key in (*talent_sheet.FORM, xp_sheet.TALENT_FIELDS[0]):
             put(key, None)
     return c.Values(rev, tuple(items))
 

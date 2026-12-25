@@ -260,7 +260,23 @@ to resume. Only the owner can press. Rolls go to the channel. If delivery fails,
 3. Check the sheet, change, actual cost and remaining XP. **Cancel** leaves everything alone.
    **Confirm** buys one advance. A change to a load condition is announced like a manual score edit.
    The receipt stays private.
-4. Use `/xp manual` with the amount and reason for a talent, power or price the GM settles. Confirming
+4. To buy a talent, press **Talent** in **XP log** or use `/xp spend talent:True`. The list is the Talents
+   list: creation-only talents are left out, and a talent you cannot buy now is greyed with the reason (the
+   price against your XP, its requirements, a ceiling or every option already held). The card shows the
+   requirements and whether you meet them, what only the GM can allow, and the price. A talent with an option
+   or subject asks for it first. **Confirm** takes the talent and spends the XP together (core pp. 90, 102).
+   Another taking that would add nothing (the same talent with the same choice, or no choice, when it does not
+   stack) is refused, and a ceiling counts every taking you hold, whatever its source. Enter a blank score a
+   requirement reads before buying. Where the card says the GM allows it (a permission or another taking),
+   confirm only with your GM's agreement. Where it says the GM checks a requirement the bot has no record of
+   (a faction, Influence, another player), confirm only if your GM has checked it: the log line keeps that
+   it was your word. A talent bought this way is removed only by **Take back** in **XP log**. Take back removes
+   that taking and the talents it granted on the sheet (its linked grants) and undoes their effects. It is
+   refused, with the row greyed and the reason, while a talent bought with XP still needs it, or while a later
+   taking of it or of a talent it granted is on the sheet. What you recorded by hand stays: powers in Notes, or a
+   result you entered after its table roll. The question and the receipt say so. A talent already on the sheet
+   cannot be paid for afterwards.
+   Use `/xp manual` with the amount and reason for a power or price the GM settles. Confirming
    changes only XP. Record the benefit separately. The GM handles combined adjustments, power discounts
    and a familiar's share of an award (Player's Guide pp. 35, 101, 103, 108).
    For a combined price, first take back any paid advances on that value in **XP log**. Enter the
@@ -309,8 +325,8 @@ restricted paths against recorded grants. Use the same topic on the grant and sp
 (up to 32 printable characters, without a colon or a lone dash).
 
 Enter the source of the grant. Append `gm` for an approved exception. For example,
-`xp gm` records an approved purchase. Adding the talent here charges no XP.
-Record the agreed cost separately with `/xp manual`. Creation waives
+`xp gm` records an approved purchase. Adding the talent here charges no XP: to pay for a
+talent in play, buy it from **XP log** instead (see Experience at the table). Creation waives
 ordinary requirements at acquisition. The GM checks missing requirements now, separate
 permissions, disputed repeats and whether earlier grants count toward a purchase limit.
 Removing a Fate grant reduces both total and available points to a minimum of zero.

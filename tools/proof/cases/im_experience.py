@@ -199,8 +199,8 @@ async def dependency(g):
     await award(g, 51)
     await g.press(await quote(g, "Kiting"), "Confirm")
     trained = await g.press(await quote(g, "Piping", "Tune", "Wind"), "Confirm")
-    await g.press(await g.section(n, "XP log", 2), "Take back")
-    assert g.shows("requires Kiting") and g.shows("Wind")
+    log = await g.section(n, "XP log", 2)  # greyed with the reason before any press
+    assert log.get("Take back")[2].disabled and g.shows("requires Kiting") and g.shows("Wind")
     await g.press(await g.press(trained, "Take back"), "Confirm")
     await g.press(await g.press(await g.section(n, "XP log", 2), "Take back"), "Confirm")
     assert g.has("im_sheets", character_id=n, xp_spent=0)
@@ -241,7 +241,180 @@ async def delivery(g):
     assert sum(m.get("to") == "everyone" and m.get("post") is not None for m in g.line["messages"]) == 1
 
 
+async def talent_list(g, command=False):
+    """The XP log's Talent list, or the same list from /xp spend talent:True."""
+    if command:
+        return await g.cmd("xp spend", talent=True)
+    return await g.press(await g.section(g.number("Amber"), "XP log"), "Talent")
+
+
+async def talent_card(g, key, command=False):
+    return await g.pick(await talent_list(g, command), "e:" + key)
+
+
+async def talent_bought(g):
+    """Core pp. 90, 102. Buy a talent with a table roll, then take it back after a restart: XP and grant return once."""
+    n = g.number("Amber")
+    await award(g, 86)
+    prompt = await g.press(await talent_card(g, "tide_chart", command=True), "Take")
+    assert g.shows("**43 XP**") and g.shows("86 → 43") and g.has("im_sheets", character_id=n, xp_spent=0)
+    bought = await g.press(prompt, "Confirm", feed=(50,))
+    assert g.has("im_talents", entry="tide_chart", source="xp") and g.has("im_talents", entry="deep_pockets")
+    assert g.has("im_sheets", character_id=n, xp_spent=43)
+    paid = await g.section(n, "Talents", g.last("im_talents", "talent_id", entry="tide_chart"))
+    assert paid.get("Remove")[2].disabled and g.shows("take back in XP log")
+    refund = await g.press(bought, "Take back")
+    assert g.shows("Take back for **43 XP**")
+    await g.restart(refund, "Confirm")
+    assert g.has("im_sheets", character_id=n, xp_spent=0) and not g.has("im_talents", character_id=n)
+    await g.press(refund, "Confirm")
+    assert g.has("im_sheets", character_id=n, xp_spent=0)
+    await g.section(n, "XP log")
+
+
+async def talent_copies(g):
+    """Two confirmations of one purchase: the second buys nothing on the first's terms."""
+    n = g.number("Amber")
+    await award(g, 43)
+    first = await g.press(await talent_card(g, "pollen"), "Take")
+    second = await g.press(await talent_card(g, "pollen"), "Take")
+    await g.press(first, "Confirm")
+    await g.press(second, "Confirm")
+    assert g.has("im_sheets", character_id=n, xp_spent=43)
+    assert g.last("im_talents", "taking", entry="pollen") == 1
+
+
+async def talent_option(g):
+    """The option is asked before the price, on the Talents form's own fields. The same option twice is refused."""
+    n = g.number("Amber")
+    await award(g, 86)
+    form = await g.press(await talent_card(g, "canvas"), "Take")
+    await g.fill(form, "Canvas", "")
+    prompt = await g.fill(await g.press(await talent_card(g, "canvas"), "Take"), "Canvas", "blue weft")
+    assert g.shows("Canvas · Blue Weft")
+    await g.press(prompt, "Confirm")
+    assert g.has("im_talents", character_id=n, entry="canvas", option="Blue Weft", source="xp")
+    await g.fill(await g.press(await talent_card(g, "canvas"), "Take"), "Canvas", "Blue Weft")
+    assert g.shows("different option")
+    card = await talent_card(g, "harbour")
+    assert g.shows("Requires Canvas · met")
+    await g.press(await g.press(card, "Take"), "Cancel")
+
+
+async def talent_refusals(g):
+    """Not enough XP, requirements, creation only, an unknown name, and the GM's permission confirmed by the player."""
+    n = g.number("Amber")
+    await award(g, 42)
+    listed = await talent_list(g)
+    assert g.shows("Costs 43 XP · 42 XP available")
+    await g.fill(await g.press(listed, "Search"), "Bright")
+    assert g.shows("Only at character creation")
+    card = await talent_card(g, "knot_reader")
+    assert g.shows("not met") and card.get("Take")[2].disabled
+    await award(g, 44)
+    stale = await talent_card(g, "pollen")
+    await g.press(await g.cmd("xp manual", amount=60, reason="Lesson"), "Confirm")
+    await g.press(stale, "Take")
+    assert not g.has("im_talents", character_id=n, entry="pollen")
+    await talent_list(g, command=True)
+    assert g.shows("Costs 43 XP · 26 XP available")
+    await g.press(await g.press(await g.section(n, "XP log", 3), "Take back"), "Confirm")
+    form = await g.press(await talent_card(g, "canvas"), "Take")
+    await g.fill(form, "Bright Threads")
+    assert g.shows("Only at character creation")
+    await g.fill(await g.press(await talent_card(g, "canvas"), "Take"), "Unheard of")
+    await g.fill(await g.press(await talent_card(g, "canvas"), "Take"), "Knot Reader")
+    assert g.shows("needs its requirements met")
+    prompt = await g.press(await talent_card(g, "lantern_keeper"), "Take")
+    assert g.shows("GM allows it") and g.shows("permission")
+    page = await g.press(prompt, "Confirm")
+    assert g.shows("allowed by the GM") and g.has("im_talents", character_id=n, entry="lantern_keeper", source="xp")
+    await g.press(await g.press(page, "Take back"), "Confirm")
+    assert not g.has("im_talents", character_id=n, entry="lantern_keeper")
+
+
+async def buy(g, key, *values, feed=()):
+    """Buy a talent from the XP log's list, answering its form when it has one."""
+    prompt = await g.press(await talent_card(g, key), "Take")
+    if values:
+        prompt = await g.fill(prompt, *values)
+    return await g.press(prompt, "Confirm", feed=feed)
+
+
+async def by_hand(g, name, subject="", source=""):
+    """Record a talent on the Talents page (no XP)."""
+    rows = await g.section(g.number("Amber"), "Talents")
+    return await g.fill(await g.press(rows, "Add by name"), name, "", subject, "", source)
+
+
+async def talent_needed(g):
+    """Core pp. 90, 102, T4. A Take back is greyed with its reason while a talent bought with XP needs it, or while a
+    later taking of a talent it granted is on the sheet. The question names what a Take back removes."""
+    n = g.number("Amber")
+    await award(g, 900)
+    await buy(g, "canvas", "Canvas", "Blue Weft")
+    await buy(g, "harbour")
+    log = await g.section(n, "XP log", 2)
+    assert log.get("Take back")[2].disabled and g.shows("Harbour requires Canvas")
+    for _ in range(3):
+        await g.press(await quote(g, "Whistling"), "Confirm")
+    await g.press(await quote(g, "Carving"), "Confirm")
+    await buy(g, "knot_reader")
+    log = await g.section(n, "XP log", 7)
+    assert log.get("Take back")[2].disabled and g.shows("Knot Reader requires")
+    await buy(g, "tide_chart", feed=(50,))
+    await by_hand(g, "Deep Pockets", source="play gm")
+    log = await g.section(n, "XP log", 9)
+    assert log.get("Take back")[2].disabled and g.shows("Talents page")
+    row = await g.section(n, "Talents", g.last("im_talents", "talent_id"))
+    await g.press(await g.press(row, "Remove"), "Confirm")
+    ask = await g.press(await g.section(n, "XP log", 9), "Take back")
+    assert g.shows("Removes") and g.shows("Deep Pockets")
+    await g.press(ask, "Confirm")
+    assert not g.has("im_talents", character_id=n, entry="tide_chart")
+
+
+async def talent_replaced(g):
+    """A Take back acts on the taking its own purchase added: after that taking went (as the earlier build's Remove
+    left it) and another was recorded free, the purchase is greyed, and the replacement stays removable."""
+    n = g.number("Amber")
+    await award(g, 43)
+    await buy(g, "woven_path", "Woven Path", "", "First")
+    g.fixture("talent_state", "Amber", "gone")
+    await by_hand(g, "Woven Path", subject="Other", source="xp")
+    log = await g.section(n, "XP log", 2)
+    assert log.get("Take back")[2].disabled and g.shows("no longer on the sheet")
+    row = await g.section(n, "Talents", g.last("im_talents", "talent_id"))
+    assert not row.get("Remove")[2].disabled
+    assert g.has("im_sheets", character_id=n, xp_spent=43)
+
+
+async def talent_ceilings(g):
+    """Limits that do not depend on the choice grey the entry before any option is asked; a ceiling counts every
+    taking; another taking that adds nothing is never offered for XP (T5, T6, core pp. 102, 114)."""
+    await award(g, 900)
+    await by_hand(g, "Woven Path", subject="A", source="play")
+    for subject in ("B", "C", "D"):
+        await buy(g, "woven_path", "Woven Path", "", subject)
+    for option in ("Blue Weft", "Ochre Weft"):
+        await buy(g, "canvas", "Canvas", option)
+    await buy(g, "deep_pockets")
+    await g.fill(await g.press(await talent_list(g), "Search"), "woven")
+    assert g.shows("from any source")
+    await g.fill(await g.press(await talent_list(g), "Search"), "canvas")
+    assert g.shows("Every option")
+    card = await talent_card(g, "deep_pockets")
+    assert card.get("Take")[2].disabled and g.shows("would add nothing")
+
+
 def register(add):
+    add("talent.needed", talent_needed)
+    add("talent.replaced", talent_replaced)
+    add("talent.ceilings", talent_ceilings)
+    add("talent.bought", talent_bought)
+    add("talent.copies", talent_copies)
+    add("talent.option", talent_option)
+    add("talent.refusals", talent_refusals)
     add("awards", awards)
     add("blocked", blocked)
     add("manual", manual)

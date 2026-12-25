@@ -300,6 +300,8 @@ def _experience(call, change):
         move = experience.entry(call, change.data.get("amount"), change.reason, manual=change.kind == "xp_manual")
     elif change.kind == "refund":
         move = experience.refund(call, change.data.get("row"))
+    elif change.kind == "take" or change.data.get("form") == xp_sheet.TALENT_FORM:
+        return talent_changes.buy(call, change)
     else:
         move = experience.spend(call, change.fields)
     if isinstance(move, Outcome):
@@ -310,6 +312,11 @@ def _experience(call, change):
 def apply_move(call, move):
     if move.target in ("", "manual"):
         return experience.record(call, move)
+    if move.target.startswith("talent:"):  # only a refund: a purchase applies its taking itself
+        lines = talent_changes.give_back(call, move.refund_of)
+        if isinstance(lines, Outcome):
+            return lines
+        return experience.record(call, move, lines)
 
     # Apply the exact change that was priced, using the same writers as the ordinary forms.
     if move.target.startswith("spec:"):
@@ -337,7 +344,8 @@ def make_change(call, change):
     if why := creation.busy(call.tx, call.character):
         return Outcome("refused", why)
     if (change.kind in ("xp_award", "xp_manual", "refund") and not change.fields
-            or change.kind == "edit" and change.data.get("form") == xp_sheet.FORM):
+            or change.kind == "take" and change.data.get("section") == xp_sheet.SECTION
+            or change.kind == "edit" and change.data.get("form") in (xp_sheet.FORM, xp_sheet.TALENT_FORM)):
         return _experience(call, change)
     if change.kind == "session" and not change.fields:
         return _session(call)
@@ -450,9 +458,16 @@ def tell(tx, result, viewer, place):
         if kind == "creation":
             output.extend(creation_changes.tell(tx, owner, json.loads(raw), public))
             continue
+        if kind in ("xp_spend", "xp_refund") and public:
+            # A talent bought in play: its table rolls are public, as when it is added on the Talents page.
+            output.extend(talent_changes.tell(json.loads(raw), True))
         if not public and kind in ("xp_award", "xp_manual", "xp_spend", "xp_refund"):
             lines = json.loads(raw)
             output.append(lines[0]["asked"])
+            output.extend(talent_changes.tell(lines, False))
+            # A talent's Fate, in the words the Talents page uses for it.
+            output.extend(render("sheet_changed", field=name_of(tx, "value", t["key"], owner, viewer, place), row="",
+                                 value=t["new"]) for t in lines if t["key"] in POINTS)
             output.extend(fact_text(t["key"], t["new"], t["asked"]) for t in lines if t["key"] in FACTS)
             load = [t for t in lines if t["key"] in (*gear_changes.PUBLIC, "load")]
             if load:

@@ -1,9 +1,12 @@
 """Talent page and cards. The picker and the sheet own navigation, forms and delivery."""
+from dataclasses import replace
+
 from engine.table import contracts as c
-from engine.text.i18n import render
+from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from imbot import gear_sheet, talents
+from imbot import gear_sheet, talents, xp_sheet
 from imbot.content import content
+from imbot.wounds import bonus
 
 
 FORM = ("talent_name", "talent_option", "talent_subject", "talent_count", "talent_source")
@@ -34,10 +37,10 @@ def _details(sheet, row):
         yield escape_markdown(row["rolled"])
 
 
-def _row(sheet, row):
+def _row(sheet, row, paid=False):
     label = talents.label(row)
     actions, greyed = [], []
-    if not talents.removable(sheet.held, row):
+    if paid or not talents.removable(sheet.held, row):
         greyed.append("remove")
     status = [render("talent_taking", n=row["taking"])]
     if period := talents.reset(row):
@@ -51,7 +54,9 @@ def _row(sheet, row):
                 greyed.append("talent_reset")
     if sheet.warnings(row):
         status.append(render("talent_attention"))
-    if "remove" in greyed:
+    if paid:
+        status.append(render("xp_talent_paid_row"))
+    elif "remove" in greyed:
         status.append(render("talent_linked" if row["parent_id"] else "talent_later"))
     return c.Row(row["talent_id"], escape_markdown(label), " · ".join(status), tuple(actions),
                  tuple(_details(sheet, row)), greyed=tuple(greyed))
@@ -59,7 +64,7 @@ def _row(sheet, row):
 
 def page(tx, character, title, footer, pages, legacy):
     sheet = talents.Sheet.read(tx, character)
-    rows = tuple(_row(sheet, row) for row in sheet.held)
+    rows = tuple(_row(sheet, row, xp_sheet.returnable(tx, character, row)) for row in sheet.held)
     fields = [(render("talent_" + key), "—" if value is None else str(value))
               for key, value in sheet.derived().items()]
     lines = []
@@ -76,37 +81,38 @@ def page(tx, character, title, footer, pages, legacy):
     return c.Page(title, tuple(fields), tuple(lines), footer, pages, (section,))
 
 
+def _blocked(data, sheet, name, item):
+    held = sum(r["entry"] == name for r in sheet.held)
+    blocked = ""
+    if item["maximum"] and held >= item["maximum"]:
+        blocked = render("talent_limit")
+    if any(r["entry"] == item["excludes"] or data.entries[r["entry"]]["excludes"] == name for r in sheet.held):
+        blocked = render("talent_excluded")
+    return blocked
+
+
 def pick_list(tx, key, character, viewer):
+    if key == xp_sheet.TALENTS:
+        return _xp_list(tx, character)
     if key != "talents":
         return gear_sheet.pick_list(tx, key, character, viewer)
     data = content().talents
     sheet = talents.Sheet.read(tx, character)
     entries = []
     for name, item in data.entries.items():
-        held = sum(r["entry"] == name for r in sheet.held)
-        blocked = ""
-        if item["maximum"] and held >= item["maximum"]:
-            blocked = render("talent_limit")
-        if any(r["entry"] == item["excludes"] or data.entries[r["entry"]]["excludes"] == name for r in sheet.held):
-            blocked = render("talent_excluded")
-        entries.append(c.Entry(name, item["name"], reference(item), words=" ".join(item["aliases"]), disabled=blocked))
+        entries.append(c.Entry(name, item["name"], reference(item), words=" ".join(item["aliases"]),
+                               disabled=_blocked(data, sheet, name, item)))
     return c.Picks(tuple(entries), title=render("talent_title"))
 
 
-def pick_card(tx, key, entry, character, viewer):
-    if key != "talents":
-        return gear_sheet.pick_card(tx, key, entry, character, viewer)
-    data = content().talents
-    if not (item := data.entries.get(entry)):
-        return None
-    sheet = talents.Sheet.read(tx, character)
-    n = 1 + sum(r["entry"] == entry for r in sheet.held)
+def _lines(data, sheet, entry, item, n, *, panel=True):
+    """The card's lines. The XP list's card leaves out the panel's own instructions and its warnings."""
     lines = [f"**{item['name']}** · {reference(item)}", sheet.work(item["summary"]), render("talent_taking", n=n)]
-    if item["source"]:
+    if panel and item["source"]:
         lines.append(render("talent_" + item["source"]))
-    if (item["repeat"] == "ask" and n > 1) or (item["repeat"] == "upgrade" and n > 2):
+    if panel and ((item["repeat"] == "ask" and n > 1) or (item["repeat"] == "upgrade" and n > 2)):
         lines.append(render("talent_repeat_gm"))
-    if rule := item["requirements"]:
+    if panel and (rule := item["requirements"]):
         lines.append(render("talent_requirement", rule=describe_rule(rule)))
     if item["repeat"] not in ("base", "upgrade", "base_choose") or n > 1:
         if choices := data.options[entry]:
@@ -119,10 +125,112 @@ def pick_card(tx, key, entry, character, viewer):
     if step := data.levels[entry].get(n):
         lines.append(sheet.work(step["summary"]))
     row = dict(entry=entry, option="", taking=n, waived=False, source="play")
-    lines.extend(sheet.warnings(row))
-    if note := talents.cap_note(row, sheet):
-        lines.append(note)
-    return c.Card(tuple(lines), form=("take_talent", item["name"]))
+    if panel:
+        lines.extend(sheet.warnings(row))
+        if note := talents.cap_note(row, sheet):
+            lines.append(note)
+    elif stat := item["effects"].get("cap"):  # a purchase counts every taking (T6, p. 114)
+        value = bonus(sheet.scores.get(stat))
+        lines.append(render("xp_talent_cap", value="?" if value is None else value))
+    return lines
+
+
+def pick_card(tx, key, entry, character, viewer):
+    if key == xp_sheet.TALENTS:
+        return _xp_card(tx, entry, character)
+    if key != "talents":
+        return gear_sheet.pick_card(tx, key, entry, character, viewer)
+    data = content().talents
+    if not (item := data.entries.get(entry)):
+        return None
+    sheet = talents.Sheet.read(tx, character)
+    n = 1 + sum(r["entry"] == entry for r in sheet.held)
+    return c.Card(tuple(_lines(data, sheet, entry, item, n)), form=("take_talent", item["name"]))
+
+
+def refusal(why, rule=""):
+    """The words for a talent XP cannot buy now (imbot/talents.py::purchase)."""
+    if why in ("xp_requirement", "xp_talent_unchecked"):
+        return Msg("xp_talent_requirement" if why == "xp_requirement" else why, rule=escape_markdown(rule))
+    return Msg({"talent_creation": "xp_talent_creation", "talent_limit": "xp_repeat",
+                "talent_purchase_limit": "xp_talent_cap_reached", "talent_unknown": "xp_talent_unknown"}.get(why, why))
+
+
+PERMITS = ("talent_permission", "talent_repeat_gm", "talent_purchase_check")  # the GM's to allow (pp. 102, 110)
+
+
+def gm_lines(needs):
+    """What needs the GM, as the lines before Confirm and the words the log keeps afterwards: what the text leaves
+    to the GM's permission ("allows"), and facts the bot has no record of, which the player declares the GM checked."""
+    permits = [render("xp_gm_" + why.removeprefix("talent_")) for why, _ in needs if why in PERMITS]
+    checks = [escape_markdown(rule) for why, rule in needs if why == "talent_check"]
+    lines, said = [], []
+    if permits:
+        lines.append(render("xp_talent_gm", reasons=" · ".join(permits)))
+        said.append(render("xp_talent_agreed"))
+    if checks:
+        lines.append(render("xp_talent_declare", rules=" · ".join(checks)))
+        said.append(render("xp_talent_declared"))
+    return lines, said
+
+
+def _offer(tx, character, sheet, entry):
+    """(price, available, the purchase check) for an entry with no option chosen yet."""
+    earned, spent = xp_sheet.totals(tx, character)
+    return content().talent_cost, earned - spent, talents.purchase(sheet, entry)
+
+
+def _xp_list(tx, character):
+    """Core pp. 90, 102. Creation-only talents are not for sale in play; the rest are greyed with the reason."""
+    data = content().talents
+    sheet = talents.Sheet.read(tx, character)
+    entries, hidden = [], []
+    for name, item in data.entries.items():
+        entry = c.Entry(name, item["name"], reference(item), words=" ".join(item["aliases"]))
+        if item["source"] == "creation":  # by its source, before anything about this sheet
+            hidden.append(entry)
+            continue
+        price, left, (row, rule) = _offer(tx, character, sheet, name)
+        blocked = _blocked(data, sheet, name, item)
+        if not blocked and row == "xp_requirement":
+            blocked = render("xp_talent_unmet", rule=escape_markdown(rule))
+        elif not blocked and isinstance(row, str) and row != "talent_option":
+            blocked = str(refusal(row, rule))
+        if not blocked and left < price:
+            blocked = render("xp_talent_short", price=price, left=left)
+        entries.append(replace(entry, disabled=blocked))
+    return c.Picks(tuple(entries), title=render("xp_talent_title"), hidden=tuple(hidden),
+                   hidden_note=render("xp_talent_creation"))
+
+
+def _xp_card(tx, entry, character):
+    data = content().talents
+    item = data.entries.get(entry)
+    if not item or item["source"] == "creation":
+        return None
+    sheet = talents.Sheet.read(tx, character)
+    n = 1 + sum(r["entry"] == entry for r in sheet.held)
+    lines = _lines(data, sheet, entry, item, n, panel=False)
+    checked = dict(entry=entry, option="", taking=n)
+    rules = [rule for rule in (item["requirements"], data.levels[entry].get(n, {}).get("requirements")) if rule]
+    for met, text, rule in sheet.checks(checked):
+        key = {True: "xp_talent_met", False: "xp_talent_unmet"}.get(
+            met, "xp_talent_blank" if sheet.blank(rule) else "talent_check")
+        lines.append(render(key, rule=escape_markdown(text)))
+    for rule in rules:
+        if ":$" in str(rule):  # checked once the option is chosen
+            lines.append(render("talent_requirement", rule=describe_rule(rule)))
+    price, left, (row, needs) = _offer(tx, character, sheet, entry)
+    permits, _ = gm_lines([(why, rule) for why, rule in (needs if isinstance(needs, tuple) else ())
+                           if why in PERMITS])
+    if not rules and not permits:
+        lines.append(render("xp_talent_free"))
+    lines.extend(permits)
+    if left >= price:
+        lines.append(render("xp_talent_price", price=price, left=left, after=left - price))
+    # A talent with a choice at this taking asks it first, with the Talents panel's own fields.
+    form = None if data.valid_choice(entry, n, "", "") else (xp_sheet.TALENT_FORM, item["name"])
+    return c.Card(tuple(lines), form=form)
 
 
 def describe_rule(rule):

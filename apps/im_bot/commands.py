@@ -4,7 +4,7 @@ import time
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
-from engine.discord import announcer, attacks, interactions, replies, rolls, sheets
+from engine.discord import announcer, attacks, interactions, picker, replies, rolls, sheets
 from engine.discord.help import Guide, Section
 from engine.storage.connection import get_conn
 from engine.table.contracts import Change
@@ -546,10 +546,10 @@ def xp_commands(bot, db_path):
             change = Change("xp_manual", target, (), reason, {"amount": amount})
             await sheets.change(interaction, change, screen=place)
 
-        @announcer.command(name="spend", description="Check the XP price of one advance before buying it.")
-        @app_commands.describe(sheet=SHEET_HINT)
+        @announcer.command(name="spend", description="Check the XP price of one advance or talent before buying it.")
+        @app_commands.describe(sheet=SHEET_HINT, talent="Choose a talent from the list instead of typing an advance.")
         @app_commands.autocomplete(sheet=_xp_sheets)
-        async def spend(self, interaction, sheet: PositiveID = None):
+        async def spend(self, interaction, sheet: PositiveID = None, talent: bool = False):
             target = await _xp_target(interaction, sheet)
             if target is None:
                 return
@@ -557,6 +557,8 @@ def xp_commands(bot, db_path):
                 why = creation.busy(tx, target)
             if why:
                 return await replies.private(interaction, str(why))
+            if talent:  # the XP log's own Talent list (a form cannot carry a button)
+                return await picker.show(interaction, target, spot=picker.Spot(place))
             await sheets.edit(interaction, target, xp_sheet.FORM, place=place)
 
     return Experience()
