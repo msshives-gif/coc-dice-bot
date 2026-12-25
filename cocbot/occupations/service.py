@@ -8,6 +8,7 @@ import dataclasses
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cocbot.characters import creation_log
 from cocbot.campaigns.creation import creation_rules, creation_talent_problems, talents_in_force
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import SKILL_MAX
@@ -436,6 +437,7 @@ class CreationService(SkillAllocation):
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
                               "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
             self._sync(actor_id, inv, "allocation")
+            creation_log.points(self.conn, inv)
         return self.investigators.get(actor_id, inv.id)
 
     def switch_to_quick(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:

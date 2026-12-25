@@ -216,6 +216,27 @@ class ReviewAndFinishTests(Base):
             self.inv_svc.finalize(ALICE, self.inv.id)
         self.assertIn("Credit Rating", str(cm.exception))
 
+    def test_characteristic_warning(self):
+        from cocbot.sheet.characteristic_warning import notices
+        from cocbot.ui.sheet_changes import lines
+        from engine.storage.requests import request
+
+        iid = self.inv.id
+        self.svc.allocate_batch(ALICE, iid, {"credit_rating": (40, None), "accounting": (60, None),
+                                             "climb": (None, 50)})
+        before = self.inv_svc.finalize(ALICE, iid, confirm_unspent=True)
+        with request(ALICE, 10, "en", "edit"):
+            after = self.inv_svc.set_characteristics(ALICE, iid, {"EDU": 20, "INT": 15})
+            warnings = notices(self.conn, before, after)
+        self.assertIn("100 points were spent, the new value gives 80", str(warnings))
+        self.assertIn("50 points were spent, the new value gives 30", str(warnings))
+        self.assertEqual(notices(self.conn, before, after, keeper=True), warnings[1:])
+        self.inv_svc.set_characteristics(ALICE, iid, {"EDU": 75})
+        rows = self.conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id='edit'").fetchall()
+        (receipt, _), = lines(self.conn, rows)
+        self.assertIn("100 points were spent, the new value gives 80", receipt)
+        self.assertEqual(receipt.count("Outside creation rules"), 1)
+
     def test_finish_with_valid_allocation(self):
         self.svc.allocate(ALICE, self.inv.id, "credit_rating", occupation_points=40)
         self.svc.allocate(ALICE, self.inv.id, "accounting", occupation_points=60)

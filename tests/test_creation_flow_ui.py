@@ -13,7 +13,7 @@ import re
 import unittest
 from unittest import mock
 
-from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, set_input
+from tests.fakes import HAVE_DISCORD, visible_reply, as_discord, fake_interaction, set_input
 from tests.test_pulp_discord_creation import CJK, check_embed_limits, check_view_limits
 
 if HAVE_DISCORD:
@@ -75,7 +75,7 @@ class CreationFlowUITests(unittest.TestCase):
         from tests.fakes import editor_press
         editor_press(it, callback, self.db)
         self.arun(as_discord(callback, it, *args))
-        return it.response.calls[0]
+        return visible_reply(it)
 
     def create(self, name, ruleset=None):
         from discord import app_commands

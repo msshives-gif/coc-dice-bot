@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import discord
 
-from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, on_private_button, set_input
+from tests.fakes import HAVE_DISCORD, visible_reply, with_edits, FakeFollowup, FakeResponse, on_private_button, set_input
 from engine import launch
 from engine.discord.controls import bare, stamped
 from engine.table import contracts
@@ -25,8 +25,8 @@ FULL = {"STR": 60, "CON": 55, "SIZ": 65, "DEX": 70, "APP": 50, "INT": 80, "POW":
 
 
 def it(user_id, channel_id=TABLE, guild_id=GUILD, name="User"):
-    return SimpleNamespace(user=SimpleNamespace(id=user_id, display_name=name), guild_id=guild_id,
-                           channel_id=channel_id, response=FakeResponse(), followup=FakeFollowup(), locale=None)
+    return with_edits(SimpleNamespace(user=SimpleNamespace(id=user_id, display_name=name), guild_id=guild_id,
+                           channel_id=channel_id, response=FakeResponse(), followup=FakeFollowup(), locale=None))
 
 
 def user(uid):
@@ -85,7 +85,7 @@ class KeeperDiscordTests(unittest.TestCase):
         cmd = cog.app_command.get_command(name)
         interaction.client = getattr(interaction, "client", self.bot)     # as Discord gives it
         self.arun(cmd.callback(cog, interaction, *args, **kwargs))
-        return interaction.response.calls[0]
+        return visible_reply(interaction) if name == "rules" else interaction.response.calls[0]
 
     def text_of(self, call):
         kind, args, kw = call

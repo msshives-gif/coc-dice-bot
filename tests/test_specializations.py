@@ -18,7 +18,7 @@ from engine.storage.one_tx import one_tx
 from tests.helpers import fresh_db, prepared_db
 
 try:
-    from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, set_input
+    from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, visible_reply, set_input
     from tests.test_pulp_discord_creation import check_embed_limits
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False
@@ -299,7 +299,7 @@ class ScreenTests(unittest.TestCase):
     def click(self, callback, *args, user=ALICE):
         it = fake_interaction(user)
         self.arun(as_discord(callback, it, *args))
-        return it.response.calls[0]
+        return visible_reply(it)
 
     def hero(self, ruleset="coc7e", occupation="antiquarian", archetype=None, owner=ALICE, core="DEX"):
         from cocbot.characters.service import InvestigatorService

@@ -12,6 +12,7 @@ from engine.storage.one_tx import one_tx
 from engine.storage.requests import copying
 from engine.table import contracts
 from engine.table.records import Action, Outcome
+from cocbot.characters import approval
 from cocbot.characters.models import CHAR_COLUMNS, HeldTalent, Investigator
 
 NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
@@ -37,6 +38,7 @@ _UPDATABLE = {
 
 def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int],
                          talents: Iterable[str] = ()) -> Investigator:
+    notes = row["creation_notes"] if "creation_notes" in row.keys() else None
     return Investigator(
         id=int(row["investigator_id"]),
         owner_user_id=str(row["owner_user_id"]),
@@ -68,7 +70,7 @@ def _row_to_investigator(row: sqlite3.Row, skills: Mapping[str, int],
         creation_talents=int(row["creation_talents"]),
         core_pending=bool(row["core_pending"]),
         char_rolls=row["char_rolls"] if "char_rolls" in row.keys() else None,
-        creation_notes=row["creation_notes"] if "creation_notes" in row.keys() else None,
+        creation_notes=approval.retained(notes, dict(row)) if notes else None,
         talents=tuple(talents),
         rev=int(row["rev"]) if "rev" in row.keys() else 0,
         creation_campaign_id=row["creation_campaign_id"] if "creation_campaign_id" in row.keys() else None,
@@ -261,6 +263,12 @@ def _check_mixed_update(conn, iid, identity, values):
 
 
 def _update_sheet(conn, iid, values):
+    if "creation_notes" not in values and approval.BASIS.intersection(values):
+        row = conn.execute("SELECT creation_notes FROM coc_sheets WHERE investigator_id=?", (iid,)).fetchone()
+        if row and row[0]:
+            notes = approval.retained(row[0], values)
+            if notes != row[0]:
+                values = dict(values, creation_notes=notes)
     assignments = [*(f"{c}=?" for c in values), f"updated_at={NOW}"]
     conn.execute(f"UPDATE coc_sheets SET {', '.join(assignments)} WHERE investigator_id=?",
                  (*values.values(), iid))

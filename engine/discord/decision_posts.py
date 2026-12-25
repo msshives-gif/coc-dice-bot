@@ -1,9 +1,58 @@
 """Deliver settled decisions and update each public or private copy independently."""
 from contextlib import contextmanager
 
+import discord
+
 from engine.discord import announcer, controls, delivery, post_views, replies
-from engine.discord.decisions import TIMEOUT, _ID, available, kind_for, legacy, read, read_in
+from engine.discord.decisions import TIMEOUT, View, _ID, available, kind_for, legacy, read, read_in
+from engine.storage import questions
 from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
+
+
+async def publish(it, path, ask, lang, channel, link):
+    """One verified public copy of a stored decision. Never retry an uncertain send."""
+    view = View(path, [ask], lang)
+    text = kind_for(ask).draw(ask, None, lang).text
+    with get_conn(path) as tx:
+        announcer.guard_link(tx, ask.channel, expected=link)
+        if read_in(tx, ask.key).status != "open":
+            return
+    target = channel or getattr(it, "channel", None)
+    options = dict(view=view, allowed_mentions=discord.AllowedMentions.none())
+    if target is None and not hasattr(it, "channel") and str(it.channel_id) == ask.channel:
+        sent = await it.followup.send(text, wait=True, **options)
+    elif str(getattr(target, "id", None)) == ask.channel:
+        sent = await target.send(text, **options)
+    else:
+        raise announcer.DestinationChanged
+    with get_conn(path) as conn, one_tx(conn) as tx:
+        questions.posted(tx, ask.key, str(sent.id), ask.channel, delivery=("public", None))
+    post_views.hold(view, sent)
+
+
+async def update_post(it, path, key, lang, text, link):
+    """Replace a single public decision with the result and its disabled choices."""
+    ask = read(path, key)
+    if not ask or ask.status == "open" or not ask.message:
+        raise LookupError("No settled post")
+    where = ask.snapshot.get("delivery") or {}
+    if (where.get("visibility"), where.get("channel"), where.get("message")) != (
+            "public", ask.channel, ask.message):
+        raise announcer.DestinationChanged
+    message = getattr(it, "message", None)
+    if str(getattr(message, "id", None)) != ask.message:
+        held = post_views.held(int(ask.message))
+        message = getattr(held, "message", None)
+        if message is None:
+            channel = it.client.get_partial_messageable(int(ask.channel))
+            message = channel.get_partial_message(int(ask.message))
+    async with delivery.edit_lock(path, ask.channel, ask.message):
+        with get_conn(path) as tx:
+            announcer.guard_link(tx, ask.channel, expected=link,
+                                 parent=ask.snapshot.get("thread", {}).get(ask.channel))
+        await message.edit(content=text, view=View(path, [ask], lang),
+                           allowed_mentions=discord.AllowedMentions.none())
 
 
 def matches(it, ask, kind, choice, code):
@@ -18,6 +67,9 @@ def matches(it, ask, kind, choice, code):
             for row in rows for item in row.children):
         return False
     post = getattr(message, "id", None)
+    if kind.public_post:
+        return (not replies.on_private_control(it) and str(it.channel_id) == ask.channel
+                and post is not None and str(post) == ask.message)
     # An ephemeral copy is bound by Discord to its recipient and bears the
     # original id. It never inherits the public message's address.
     if replies.on_private_control(it) or post is None or ask.message is None:

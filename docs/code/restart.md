@@ -156,6 +156,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `keeper.adjust` | the Console's Adjust form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::AdjustModal` | the same form |
 | `keeper.change` | the Console's Change sheet form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ChangeModal` | the same form, once it has been seen |
 | `keeper.condition` | the Console's Condition form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ConditionModal` | the same form |
+| `creation.arrange` | approve or refuse a draft arrangement | Keeper or assistant | `apps/discord_bot/creation/arrangement_requests.py::request` | shared decision post, original public buttons only |
 | `campaign.leave` | confirm leaving a campaign | opener | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |
 | `campaign.remove` | confirm removing a player | opener_keeper | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |
 | `campaign.end` | confirm ending a campaign | opener_keeper | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |

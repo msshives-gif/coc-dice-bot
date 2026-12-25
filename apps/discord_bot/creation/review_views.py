@@ -25,7 +25,7 @@ from cocbot.ui import skills_panel
 from cocbot.characters.service import zero_stops, UNSPENT_NOTE_CODES
 from engine.errors import CharacterError
 from cocbot.characters.errors import UnspentPoints
-from engine.text.i18n import label, localize, render, Msg, localized_names
+from engine.text.i18n import decode_msgs, label, localize, render, Msg, localized_names
 from cocbot.db.repo_skill_defs import skill_names
 from cocbot.occupations.rules import choice_count, named_slot
 from cocbot.sheet import editor
@@ -326,6 +326,7 @@ def findings(r: StepContext, check) -> Findings:
     if errors and not stops:          # a refusal with no line of its own still says so
         stops = [Fix("❌ " + localize(errors[0], r.lang, r.nbl))]
     f.stops = sorted(stops, key=lambda x: x.order)                  # in the order next_step would visit them
+    check.warnings = [*decode_msgs(r.inv.creation_notes), *check.warnings]
     warnings = [_warning_fix(r, w) for w in check.warnings]
     reminders, f.optional = _story_fixes(r)
     choices = _choice_fixes(r)
@@ -420,6 +421,7 @@ class ReviewStepView(Question, StepView):
         await self.apply_reconcile(interaction, self.reconcile_select.values[0])
 
     async def apply_reconcile(self, interaction: discord.Interaction, choice: str) -> None:
+        await replies.defer_private(interaction)
         action, key = choice.split(":", 1)
         try:
             with creation(self.ctx) as (_, svc):
@@ -447,9 +449,10 @@ class ReviewStepView(Question, StepView):
             elif previous != view.totals:
                 reason = self.t("editor_recheck" if previous else "sheets_again")
                 content = "\n".join((reason, view.current_totals(), content))
-        await interaction.response.edit_message(content=limits.fit(content, limits.MESSAGE), embed=embed, view=view)
+        await replies.edit_private(interaction, limits.fit(content, limits.MESSAGE), view, embed=embed, fallback=True)
 
     async def _finish(self, interaction: discord.Interaction) -> None:
+        await replies.defer_private(interaction)
         from apps.discord_bot.sheet.editor import refresh_panel
         if sum(self.unspent) and not self.confirm:
             content = self.t("unspent_confirm")
@@ -609,6 +612,7 @@ class ReviewFixView(ReviewStepView):
         the sheet are hand-entered values it does not show, so it opens with them listed. The Credit Rating button
         first holds Credit Rating's typed value as points (Review's own Convert), so Skill points shows it and its
         form changes it; a refusal says why, and nothing changes."""
+        await replies.defer_private(interaction)
         content: List[str] = []
         try:
             with creation(self.ctx) as (inv_svc, svc):

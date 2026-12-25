@@ -11,7 +11,7 @@ import asyncio
 import unittest
 
 from cocbot.db.repo_skill_defs import skill_names
-from tests.fakes import HAVE_DISCORD, fake_interaction
+from tests.fakes import HAVE_DISCORD, fake_interaction, visible_reply
 from tests.test_pulp_discord_creation import check_embed_limits, check_view_limits
 
 ALICE, BOB = 111111111111111111, 222222222222222222
@@ -236,7 +236,7 @@ class PanelScreenTests(unittest.TestCase):
             set_input(ti, entries.get(key, ti.default or ""))
         it = fake_interaction(ALICE)
         self.loop.run_until_complete(modal.on_submit(it))
-        return it.response.calls[0][2]
+        return visible_reply(it)[2]
 
     def points(self):
         from engine.storage.connection import get_conn
@@ -319,13 +319,13 @@ class PanelScreenTests(unittest.TestCase):
         set_input(edit.int_input, "10")
         it = fake_interaction(ALICE)
         self.loop.run_until_complete(edit.on_submit(it))
-        self.assertIn("has a + or - sign", it.response.calls[0][2]["content"])
+        self.assertIn("has a + or - sign", visible_reply(it)[2]["content"])
         _, picker = self.step(picking=True)
         one = InterestPointsModal(picker, "archaeology")
         set_input(one.points_input, "+6")
         it = fake_interaction(ALICE)
         self.loop.run_until_complete(one.on_submit(it))
-        self.assertIn("has a + or - sign", it.response.calls[0][2]["content"])
+        self.assertIn("has a + or - sign", visible_reply(it)[2]["content"])
         self.assertEqual(self.points(), before)                                        # nothing changed anywhere
 
 

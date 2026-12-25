@@ -23,6 +23,7 @@ from cocbot.campaigns.membership import (
     campaign_view,
 )
 from cocbot.campaigns.rules import CampaignRules, RAW_PROFILE, RulesError, validate
+from cocbot.characters import approval, creation_log
 from cocbot.characters.collection import check_current, touch
 from cocbot.characters.models import Investigator, STATUS_DRAFT, STATUS_READY
 from cocbot.characters.skill_bases import skill_bases
@@ -95,7 +96,7 @@ def held_sheet(tx, user, character, campaign):
     return False
 
 
-_PUBLIC_JOIN_NOTES = frozenset(("cs_k_join_low_hp", "b14m_join_note", "xp_join_note", "sw_p_join_san_zero"))
+_PUBLIC_JOIN_NOTES = frozenset(("cs_k_join_low_hp", "b14m_join_note", "xp_join_note", "sw_p_join_san_zero", "arr_player_values"))
 
 
 def public_join_notes(notes):
@@ -344,6 +345,8 @@ class CampaignRoster(Membership):
         hero whose creation talents differ from the ``pulp_talents`` of a Pulp campaign (docs/PULP.md 1.20)."""
         _, rules = self._rules(campaign_id)
         out: List[Msg] = []
+        if grant := approval.player_note(inv):
+            out.append(grant)
         if inv.ruleset != rules.ruleset and rules.allow_other_ruleset:
             out.append(Msg("join_ruleset_mixed", name=inv.name, hero=inv.ruleset, campaign=rules.ruleset))
         if inv.is_pulp and rules.ruleset == PULP:      # the talents number is a Pulp campaign's setting
@@ -606,8 +609,16 @@ class CampaignRoster(Membership):
         self.last_marks_removed, self.last_unfit = (), []
         self.last_hardened = []
         with self._tx():
+            reason = None
+            if current.creation_log != new.creation_log:
+                reason = render("creation_log_on" if new.creation_log else "creation_log_off", "en")
+                if new.creation_log:
+                    self.conn.execute("DELETE FROM coc_creation_log_off WHERE campaign_id=?", (campaign_id,))
+                else:
+                    self.conn.execute("INSERT INTO coc_creation_log_off VALUES (?)", (campaign_id,))
             campaigns.save_settings(self.conn, campaign_id, version + 1, new.to_json(), actor_id)
-            self._log(campaign_id, actor_id, ek.RULES, field="rules", old=current.to_json(), new=new.to_json())
+            self._log(campaign_id, actor_id, ek.RULES, field="rules", old=current.to_json(), new=new.to_json(),
+                      reason=reason)
             if new.ruleset != current.ruleset:          # no mark the new ruleset has no rules for stays
                 from cocbot.pulp.states import drop_unfit_all, ruleset_changed
                 self.last_marks_removed = ruleset_changed(self, campaign_id, new.ruleset, actor_id)
@@ -663,4 +674,6 @@ class CampaignRoster(Membership):
                 tx.discard()
                 return inv
             repo.update(self.conn, inv.id, {"creation_campaign_id": cid})
+            if cid and (grant := approval.player_note(inv)):
+                creation_log.record(self.conn, dataclasses.replace(inv, creation_campaign_id=cid), grant)
         return self.investigators.get(actor_id, inv.id)

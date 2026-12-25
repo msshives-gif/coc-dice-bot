@@ -283,7 +283,7 @@ class StepView(OwnedView):
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
-        await interaction.response.edit_message(content=content, embed=embed, view=view)
+        await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
 
     def compare_first(self) -> None:
         """Before this screen checks the investigator's state on the way to a save, and before a form opened
@@ -352,6 +352,6 @@ async def open_creation(interaction: discord.Interaction, ctx: Ctx, investigator
         await replies.reply_error(interaction, e, ctx.db_path)
         return
     if edit:
-        await interaction.response.edit_message(content=content, embed=embed, view=view)
+        await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
     else:
         await interaction.response.send_message(content=content, embed=embed, view=view, ephemeral=True)

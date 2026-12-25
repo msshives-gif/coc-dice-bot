@@ -161,6 +161,17 @@ class CampaignSetupTests(Base):
         self.svc.leave(BOB, cid)
         self.assertEqual(why("named", played)[BOB], "left")      # told the seat is what fails, alone
 
+    def test_log_switch_stays_out_of_legacy_rules(self):
+        from engine.storage.campaigns import latest_settings
+        self.svc.set_rules(KEEPER, self.camp.id, creation_log=False)
+        self.svc.set_rules(KEEPER, self.camp.id, critical_max=2)
+        self.assertNotIn("creation_log", latest_settings(self.conn, self.camp.id)[1])
+        self.assertFalse(self.svc.channel_rules(self.camp.id)[1].creation_log)
+        self.svc.set_rules(KEEPER, self.camp.id, creation_log=True)
+        self.assertTrue(self.svc.channel_rules(self.camp.id)[1].creation_log)
+        events = sorted((e for e in self.svc.history(KEEPER, self.camp.id) if e.kind == "rules"), key=lambda e: e.id)
+        self.assertEqual([e.reason for e in events], ["Creation log off.", None, "Creation log on."])
+
     def test_create_defaults(self):
         camp, member = self.svc.get(KEEPER, self.camp.id)
         self.assertEqual((camp.name, member.role, member.status), ("Masks", "keeper", "active"))

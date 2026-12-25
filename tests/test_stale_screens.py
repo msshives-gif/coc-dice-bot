@@ -217,7 +217,7 @@ class StaleScreensServiceTests(Fixtures, unittest.TestCase):
 
 try:
     from tests import test_specializations as spec_tests
-    from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, on_private_button, set_input
+    from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, visible_reply, on_private_button, set_input
     OWNER = spec_tests.ALICE                           # the screens' player (a Discord user id)
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False
@@ -391,7 +391,7 @@ class ScreenTests(spec_tests.ScreenTests):
     def use(self, callback, args):
         it = fake_interaction(OWNER)
         self.arun(as_discord(callback, it, *args))
-        return it.response.calls[0]
+        return visible_reply(it)
 
 
     def test_redelivered_selection_reports_current_choice_without_writing(self):

@@ -5,6 +5,7 @@ import dataclasses
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cocbot.characters import creation_log
 from engine.storage.one_tx import one_tx
 from cocbot.characters.collection import touch
 from cocbot.characters.models import Investigator, STATUS_DRAFT
@@ -71,6 +72,8 @@ class HeroCreation:
                               "AND skill_key=?", (inv.id, k))
         self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
                           "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
+        if dropped:
+            creation_log.points(self.conn, inv)
         return dropped
 
     def set_archetype(self, actor_id: object, investigator_id: int, archetype_key: str,
@@ -109,6 +112,7 @@ class HeroCreation:
             keep = archetype_skill_keys(self.conn, dataclasses.replace(inv, archetype_key=arch.key))
             dropped = self._drop_archetype_points(inv, keep)
             repo.update(self.conn, inv.id, changes)
+            creation_log.record(self.conn, inv, Msg("creation_log_arch", name=arch.name, core=chosen))
             self._finish(actor_id, inv)
         fresh = self.investigators.get(actor_id, inv.id)
         return ArchetypeResult(fresh, arch.key, chosen, dropped,
@@ -123,6 +127,7 @@ class HeroCreation:
         with one_tx(self.conn):
             touch(self.conn, inv.id, expect_rev)
             dropped = self._drop_archetype_points(inv, ())
+            creation_log.record(self.conn, inv, Msg("creation_log_arch", name="—", core="—"))
             repo.update(self.conn, inv.id, {"archetype_key": None, "core_characteristic": None, "core_pending": 0})
             self._finish(actor_id, inv)
         fresh = self.investigators.get(actor_id, inv.id)
@@ -181,6 +186,9 @@ class HeroCreation:
             for k in keys:
                 repo.add_talent(self.conn, inv.id, k, "pulp", "creation", notes.get(k))
             self._finish(actor_id, inv)
+            if creation_held != set(keys):
+                names = ", ".join(known[k].name for k in keys) or "—"
+                creation_log.record(self.conn, inv, Msg("creation_log_talents", names_list=names))
         fresh = self.investigators.get(actor_id, inv.id)
         arch = data.archetype(fresh.archetype_key) if fresh.archetype_key else None
         problems, warnings = R.talent_problems(keys, arch, allowed, bound)

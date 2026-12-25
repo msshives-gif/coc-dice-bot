@@ -88,6 +88,7 @@ GAME = Game(
         dead_press="apps.discord_bot.recovery.dead_buttons:catch",
         decisions=("apps.discord_bot.play.combat.damage_offers:decision_kinds",
                    "apps.discord_bot.campaigns.campaign_confirmations:decision_kinds",
+                   "apps.discord_bot.creation.arrangement_requests:decision_kinds",
                    "apps.discord_bot.keeper.history_posts:decision_kinds",
                    "apps.discord_bot.play.sanity.table_views:decision_kinds"),
         after_ready=("apps.discord_bot.coc_commands:expire_questions", "apps.discord_bot.coc_commands:sweep"),

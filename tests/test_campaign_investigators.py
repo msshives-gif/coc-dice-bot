@@ -229,7 +229,7 @@ class JoinAtFinishTests(unittest.TestCase):
         from apps.discord_bot.posts.panels import Ctx
         from apps.discord_bot.campaigns.join_views import JoinOfferView
         from apps.discord_bot.sheet.editor import render_panel
-        from tests.fakes import fake_interaction
+        from tests.fakes import fake_interaction, visible_reply
         with tempfile.TemporaryDirectory() as tmp:
             db = os.path.join(tmp, "bot.sqlite3")
             conn = fresh_db(db)
@@ -249,11 +249,11 @@ class JoinAtFinishTests(unittest.TestCase):
                     from tests.fakes import editor_press
                     await panel.finish_button.callback(editor_press(first, panel.finish_button.callback, db, CH))
                     second = fake_interaction(int(ALICE))
-                    yes = first.response.calls[0][2]["view"].children[0].callback
+                    yes = visible_reply(first)[2]["view"].children[0].callback
                     await yes(editor_press(second, yes, db, CH))
                     return second
                 done = loop.run_until_complete(finish())
-                self.assertIn("Ada (as created)", done.response.calls[0][2]["content"])
+                self.assertIn("Ada (as created)", visible_reply(done)[2]["content"])
                 view = done.followup.calls[0][1]["view"]
                 self.assertIsInstance(view, JoinOfferView)
                 button = view.children[0]

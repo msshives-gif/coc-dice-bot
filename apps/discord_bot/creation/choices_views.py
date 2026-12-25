@@ -216,6 +216,7 @@ class ChoicesStepView(PickerMixin, StepView):
         """Save the group. ``shown_refunds``: the refund the player saw (or [] for a save made without
         showing one); the service saves only when the saved state still gives exactly that. ``settle``: a
         family was named with the pick already saved; that settles the group, so the queue moves on."""
+        await replies.defer_private(interaction)
         follow = tuple(getattr(self, "follow", ()))
         if tuple(keys) == self.saved:
             if not (settle or follow):

@@ -103,6 +103,44 @@ class ExperiencePackageTests(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
 class PackageScreenNamingTests(unittest.TestCase):
+    def test_refunds_acknowledge_before_the_writer(self):
+        import asyncio
+        from apps.discord_bot.creation import experience_views as xv
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.posts.panels import Ctx
+        from engine.storage.connection import get_conn
+        from tests.fakes import fake_interaction
+        from tests.helpers import prepared_db
+
+        async def refund(db, mythos):
+            with get_conn(db) as conn:
+                svc = InvestigatorService(conn)
+                iid = svc.create(ALICE, "Ada", "coc7e").id
+                svc.set_characteristics(ALICE, iid, FULL)
+                svc.update_bio(ALICE, iid, age=30)
+                CreationService(conn).set_occupation(ALICE, iid, "police_detective")
+                xp = ExperienceService(conn)
+                xp.take(ALICE, iid, "police")
+                xp.allocate(ALICE, iid, {"law": 20})
+            _, view = render_step(Ctx(db, int(ALICE), 1, "en"), iid, "allocation", screen="package")
+            it = fake_interaction(int(ALICE))
+            original = view.answering
+
+            def answering(*args, **kwargs):
+                self.assertTrue(it.response.is_done())
+                return original(*args, **kwargs)
+
+            view.answering = answering
+            if mythos:
+                await view.mythos(it, "10", False)
+            else:
+                await xv.DiscardConfirmView(view, xv.NONE)._go(it)
+            self.assertTrue(it.edited)
+
+        for mythos in (False, True):
+            with self.subTest(mythos=mythos), prepared_db(in_memory=True) as (db, _):
+                asyncio.run(refund(db, mythos))
+
     def test_a_firearm_named_with_its_base_takes_package_points(self):
         import asyncio
         import os

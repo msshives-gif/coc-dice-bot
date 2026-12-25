@@ -160,7 +160,7 @@ def _keeper_offer(conn, q, data, *, default=True):
 
 # Kinds with a possible public target and kinds that must never supply one. A kind alone proves no delivery.
 PUBLIC_SOURCES = frozenset("""
-    party develop self_help int rest recovery week wake round con.major con.wound con.standard con.hourly con.dying
+    creation.arrange party develop self_help int rest recovery week wake round con.major con.wound con.standard con.hourly con.dying
     san.bout roll.bout mythos belief.first bout amnesia table table.mark table.hit typed.zero typed.resist wound injury
     apply.injury tough defence swap fatal.rule run.verdict run.end damage.zero damage.resist
 """.split()) | frozenset(DAMAGE_OFFERS)

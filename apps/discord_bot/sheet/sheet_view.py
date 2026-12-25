@@ -103,11 +103,13 @@ def made_for_field(conn, inv: Investigator, lang: str) -> Optional[Field]:
     return label("ha_sheet_title", lang, 256), value
 
 
-def creation_notes_field(conn, inv: Investigator, lang: str, *, full=False) -> Optional[Field]:
+def creation_notes_field(conn, inv: Investigator, lang: str, *, full=False, campaign_id=None) -> Optional[Field]:
     """The "Keeper notes (from creation)" field in the viewer's language, or None when there are none."""
     notes = [Msg("tr3_pdf_belief", state=Msg("fx17c3_believer" if inv.believer else "fx17c3_nonbeliever"))
              if getattr(note, "code", None) == "fx17y_assumed" else note
-             for note in decode_msgs(inv.creation_notes)]
+             for note in decode_msgs(inv.creation_notes)
+             if campaign_id is None or getattr(note, "code", None) != "arr_keeper_note"
+             or note.params.get("campaign") == campaign_id]
     # Read specializations from the current sheet.
     live = [Msg("fx13p_own_dup", name=specs.display_names(conn, fam, label), own=inv.own_language)
             for key, fam, label, *_ in specs.carried(conn, specs.own_language_twins(conn, inv, list(inv.skills)))]
@@ -208,8 +210,8 @@ def keeper_sheet(conn, actor_id: object, campaign_id: int, investigator_id: int,
     if entry.conditions:
         lines = [lines[0] + "\n" + sheet_conditions(entry.conditions, lang)]
     mark_sheet(fields, keys_of(entry.conditions), lang)         # states beside HP
-    fields = [today, *fields, *(list(f) for f in (ticks, creation_notes_field(conn, shown, lang, full=True),
-                                                   made_for_field(conn, shown, lang)) if f)]
+    notes = creation_notes_field(conn, shown, lang, full=True, campaign_id=campaign_id)
+    fields = [today, *fields, *(list(f) for f in (ticks, notes, made_for_field(conn, shown, lang)) if f)]
     return _page(conn, shown, title, lines, _with_main_parts(conn, shown, fields, lang), footer, lang,
                  tone=shown.status, more="b1_more_pages")
 

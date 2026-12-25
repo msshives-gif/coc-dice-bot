@@ -279,6 +279,64 @@ def test_refused_sheet_post_tries_the_same_part_once_before_private_delivery(she
         assert delivery.record(press).sent == (3 if route in ("contest", "recovery") else 2)
 
 
+def test_creation_log():
+    pytest.importorskip("discord")
+    from cocbot.campaigns.service import CampaignService
+    from cocbot.characters.service import InvestigatorService
+    from engine.storage import campaigns
+    from tests.test_arrangement import DICE_7E
+    from tests.helpers import SeqRandom
+    from tests.test_pulp_discord_play import GUILD, KEEPER
+
+    async def save(path):
+        press = it(ALICE, TABLE)
+        press.client = SimpleNamespace(db_path=path)
+        press.channel = SimpleNamespace(id=TABLE, send=AsyncMock())
+
+        async def create():
+            with get_conn(path) as db:
+                camp = CampaignService(db).create(KEEPER, "Night", channel_id=TABLE, guild_id=GUILD)
+                svc = InvestigatorService(db)
+                iid = svc.create(ALICE, "Draft", "coc7e", creation_campaign_id=camp.id).id
+                svc.roll_characteristics(ALICE, iid, SeqRandom(DICE_7E))
+                svc.roll_characteristics(ALICE, iid, SeqRandom(DICE_7E))
+                svc.set_characteristics(ALICE, iid, {"APP": 35})
+                svc.update_bio(ALICE, iid, age=30)
+                svc.skip_age(ALICE, iid)
+                # One press can refund several skills. Announce the final total only.
+                from cocbot.occupations.service import CreationService
+                from cocbot.pulp.service import PulpService
+                hero = svc.create(ALICE, "Hero", "pulp", creation_campaign_id=camp.id)
+                pulp = PulpService(db)
+                pulp.set_archetype(ALICE, hero.id, "beefcake")
+                creation = CreationService(db)
+                creation.set_occupation(ALICE, hero.id, "accountant")
+                creation.allocate_archetype(ALICE, hero.id, {"climb": 30, "listen": 20})
+                pulp.set_archetype(ALICE, hero.id, "dreamer")
+                # Relink after commit but before the first public send.
+                with db:
+                    campaigns.unlink(db, camp.id, TABLE)
+                CampaignService(db).create(KEEPER, "Other", channel_id=TABLE, guild_id=GUILD)
+            await press.response.send_message("saved", ephemeral=True)
+
+        await announcer.run(press, create)
+        await announcer.sweep(path, it=press)
+        press.channel.send.assert_not_awaited()
+        with get_conn(path) as db:
+            rows = db.execute("SELECT * FROM sheet_outbox ORDER BY id").fetchall()
+            assert all(row["delivery"] == "private" for row in rows)
+            text = " ".join(line for line, ids in lines(db, rows))
+            assert "Rolled · STR 45" in text and "Re-rolled · STR 45" in text
+            assert "Typed · STR 45, CON 60, SIZ 55, DEX 80, APP 35, INT 70, POW 50, EDU 65" in text
+            assert "Age already included" in text
+            assert text.count("archetype 20") == 1 and "archetype 50" not in text
+        assert press.followup.calls[-1][1]["ephemeral"]
+        assert "/character edit investigator:" in press.followup.calls[-1][0][0]
+
+    with prepared_db(in_memory=True) as (path, _):
+        asyncio.run(save(path))
+
+
 def test_finished_editor_saves_and_refreshes_inside_and_outside_a_campaign():
     pytest.importorskip("discord")
     from apps.discord_bot.posts.panels import Ctx

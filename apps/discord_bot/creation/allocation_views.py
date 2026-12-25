@@ -393,6 +393,7 @@ class InterestScreenView(StepView):
                            expect: Optional[Dict[str, Tuple[Optional[int], Optional[int]]]] = None) -> None:
         """``expect``: the points a confirmation showed; when they changed, nothing is saved and the
         confirmation is shown again with the numbers as they are now."""
+        await replies.defer_private(interaction)
         mode = mode or self.mode
         with creation(self.ctx) as (_, svc):
             carry = carry_specializations(svc.conn, [*proposals, *[k for k in (skill_key, self.selected, self.last) if k]],

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from tests import test_weapon_selection_ammunition as weapons
-from tests.fakes import check_controls, checked_edit, set_input, source_message
+from tests.fakes import check_controls, checked_edit, set_input, source_message, visible_reply
 from tests.test_keeper_adjust import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE
 
 from cocbot.campaigns.service import CampaignService
@@ -193,7 +193,7 @@ class SectionTests(weapons.SheetControlsBase):
         self.assertFalse(initial.finish_btn.disabled)
         first = self.it()
         self.arun(initial.finish_btn.callback(first))
-        self.assertIn(money, first.response.calls[-1][2]["embed"].description)
+        self.assertIn(money, visible_reply(first)[2]["embed"].description)
         review = self.said(first)[1]
         cs.set_rules(KEEPER, cid, skill_cap=70)
         it = self.it()
@@ -201,7 +201,7 @@ class SectionTests(weapons.SheetControlsBase):
         self.assertEqual(self.inv.get(ALICE, iid).status, "draft")
         text, refreshed, _ = self.said(it)
         self.assertIn("Skill cap 70", text)
-        self.assertIn(money, it.response.calls[-1][2]["embed"].description)
+        self.assertIn(money, visible_reply(it)[2]["embed"].description)
         self.assertTrue(refreshed.confirm)
         del refreshed.totals  # a button with no comparable display
         missing = self.it()

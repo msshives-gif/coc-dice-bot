@@ -48,4 +48,4 @@ async def show(interaction: discord.Interaction, ctx: Ctx, builder: Callable[[],
     except CharacterError as e:
         await replies.reply_error(interaction, e, ctx.db_path)
         return
-    await interaction.response.edit_message(content=content, embed=embed, view=view)
+    await replies.edit_private(interaction, content, view, embed=embed, fallback=True)

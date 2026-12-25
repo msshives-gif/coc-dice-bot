@@ -123,6 +123,7 @@ async def submit_batch(view: StepView, interaction: discord.Interaction,
     """Validate and save a whole form at once; show what changed, or why nothing was saved.
     ``named_specs``: specializations named for these points, defined by the same save (nothing otherwise).
     Names are read before the save (it may remove a definition), and the next screen carries them."""
+    await replies.defer_private(interaction)
     with creation(view.ctx) as (_, svc):
         carry = carry_specializations(svc.conn, [*proposals, *[p[0] for p in named_specs],
                                   *[k for k in (state.get("selected"), state.get("last")) if k]], named_specs)

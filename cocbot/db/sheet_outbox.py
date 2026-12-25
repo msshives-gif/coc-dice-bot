@@ -144,13 +144,13 @@ def install(conn, path=None):
     conn.create_function("sheet_event", 4, event)
 
 
-def mark(path, ids, delivery, late=False, attack=None, *, reserved=False):
+def mark(path, ids, delivery, late=False, attack=None, *, reserved=False, target=None):
     if ids:
         # A guarded receipt starts private. Only its own checked publisher can promote it.
         req = requests.current.get()
-        guarded = req.key if req and req.guarded_link is not None and not late and delivery in ("claimed", "public") else None
+        guarded = req.key if req and (req.guarded_link is not None or req.targets is not None) and not late and delivery in ("claimed", "public") else None
         with get_conn(path) as conn, one_tx(conn):
-            conn.executemany("UPDATE sheet_outbox SET delivery=?,late=?,"
+            conn.executemany("UPDATE sheet_outbox SET delivery=?,late=?,channel_id=coalesce(?,channel_id),"
                              "attack=CASE WHEN field IN ('weapon_ammo','weapon_loaded_one') THEN ? END "
                              "WHERE id=? AND (delivery=? OR (delivery='private' AND interaction_id=?))",
-                             ((delivery, int(late), attack, i, "quiet" if reserved else "pending", guarded) for i in ids))
+                             ((delivery, int(late), target, attack, i, "quiet" if reserved else "pending", guarded) for i in ids))

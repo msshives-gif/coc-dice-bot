@@ -8,6 +8,7 @@ import sqlite3
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cocbot.characters import creation_log
 from cocbot.campaigns.creation import creation_rules
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
@@ -299,8 +300,8 @@ class OccupationChoices:
             raise InvalidState(Msg("confirm_occupation_change"))
         self.conn.execute("DELETE FROM investigator_occupation_picks WHERE investigator_id=?", (inv.id,))
         self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=?", (inv.id,))
-        self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 WHERE investigator_id=?",
-                          (inv.id,))
+        refunded = self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 "
+                                     "WHERE investigator_id=? AND occupation_points<>0", (inv.id,)).rowcount
         self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? "
                           "AND occupation_points=0 AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
         # a title the player typed stays (the sheet shows it with this occupation's name); a blank one,
@@ -314,6 +315,10 @@ class OccupationChoices:
         self.kept_title = None if auto else typed
         repo.update(self.conn, inv.id, {"occupation_id": occ.id, "skill_point_stat": None,
                                         **({"occupation": occ.name_en[:100]} if auto else {})})
+        creation_log.record(self.conn, inv, Msg("creation_log_job", name={
+            lang: catalogue.occupation_name(occ, lang) for lang in ("en", "zh")}))
+        if refunded:
+            creation_log.points(self.conn, inv)
         return self._sync(actor_id, inv, "choices" if pick_positions(occ) else "allocation")
 
     def create_homebrew(self, actor_id: object, investigator_id: int, name: str, credit_range: str,
@@ -368,7 +373,8 @@ class OccupationChoices:
                 (inv.id, slot_index, pick_index, sd.key),
             )
             if old and old != sd.key:
-                self._drop_occupation_points(inv.id, old, occ, {**picks, (slot_index, pick_index): sd.key})
+                if self._drop_occupation_points(inv.id, old, occ, {**picks, (slot_index, pick_index): sd.key}):
+                    creation_log.points(self.conn, inv)
             done = set(pick_positions(occ)) <= load_picks(self.conn, inv.id).keys()
             self._sync(actor_id, inv, "allocation" if done else "choices")
         return self.investigators.get(actor_id, inv.id)
@@ -447,21 +453,25 @@ class OccupationChoices:
                                   "pick_index, skill_key) VALUES (?, ?, ?, ?)", (inv.id, slot_index, p, key))
             new_picks = {**{pos: k for pos, k in picks.items() if pos[0] != slot_index},
                          **{(slot_index, p): k for p, k in enumerate(resolved)}}
-            for k in removed:
-                self._drop_occupation_points(inv.id, k, occ, new_picks)
+            refunded = sum(self._drop_occupation_points(inv.id, k, occ, new_picks) for k in removed)
+            if refunded:
+                creation_log.points(self.conn, inv)
             done = set(pick_positions(occ)) <= new_picks.keys()
             self._sync(actor_id, inv, "allocation" if done else "choices")
         return self.investigators.get(actor_id, inv.id)
 
-    def _drop_occupation_points(self, investigator_id: int, skill_key: str, occ: Occupation, picks) -> None:
+    def _drop_occupation_points(self, investigator_id: int, skill_key: str, occ: Occupation, picks) -> int:
         if skill_key in occupation_skills(occ, picks):
-            return
+            return 0
         self.conn.execute("DELETE FROM investigator_quick_values WHERE investigator_id=? AND skill_key=?",
                           (investigator_id, skill_key))
-        self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 "
-                          "WHERE investigator_id=? AND skill_key=?", (investigator_id, skill_key))
+        refunded = self.conn.execute("UPDATE investigator_skill_points SET occupation_points=0 "
+                                     "WHERE investigator_id=? AND skill_key=? AND occupation_points<>0",
+                                     (investigator_id, skill_key)).rowcount
         self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND skill_key=? "
                           "AND interest_points=0 AND archetype_points=0 AND package_points=0", (investigator_id, skill_key))
+
+        return refunded
 
     def pick_options(self, inv: Investigator, slot_index: int, pick_index: int) -> List[str]:
         """Options still available for one pick (excludes skills used elsewhere)."""

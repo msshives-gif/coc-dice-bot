@@ -229,6 +229,7 @@ async def write(it, *, character, key, revision, token, index=0, listing=None,
     """Both entry points use the same revision and question, including recovered confirmations."""
     terms = dict(do="editor", character=character, key=key, revision=revision, token=token, index=index)
     if refresh_terms:
+        await replies.defer_private(it)
         terms["refresh_terms"] = True
     if origin:
         terms["origin"] = origin

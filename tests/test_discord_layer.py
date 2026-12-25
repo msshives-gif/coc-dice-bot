@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
 
-from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord, fake_interaction, set_input, source_message
+from tests.fakes import HAVE_DISCORD, visible_reply, FakeFollowup, FakeResponse, as_discord, fake_interaction, set_input, source_message
 
 if HAVE_DISCORD:
     import discord
@@ -467,7 +467,7 @@ class DiscordLayerTests(unittest.TestCase):
         card = it.response.calls[0][2]["view"]
         it = fake_interaction(ALICE)
         self.arun(card.take(it))
-        return it.response.calls[0][2]
+        return visible_reply(it)[2]
 
     def _occupation_id(self, key):
         from engine.storage.connection import get_conn
@@ -510,7 +510,7 @@ class DiscordLayerTests(unittest.TestCase):
         kw = it.response.calls[0][2]
         it = fake_interaction(ALICE)
         self.arun(kw["view"].take(it))
-        kw = it.response.calls[0][2]
+        kw = visible_reply(it)[2]
         self.assertIn("Accountant", kw["content"])
         it = fake_interaction(ALICE)                   # "any 2 skills" is on its group's own panel
         self.arun(kw["view"].picker_buttons[0].callback(it))
@@ -520,10 +520,10 @@ class DiscordLayerTests(unittest.TestCase):
         # two "any" picks -> allocation
         it = fake_interaction(ALICE)
         self.arun(kw["view"].apply_pick(it, "psychology"))
-        kw = it.response.calls[0][2]
+        kw = visible_reply(it)[2]
         it = fake_interaction(ALICE)
         self.arun(kw["view"].apply_pick(it, "charm"))
-        kw = it.response.calls[0][2]
+        kw = visible_reply(it)[2]
         alloc = kw["view"]
         self.assertIsInstance(alloc, AllocationStepView)
 
@@ -554,12 +554,12 @@ class DiscordLayerTests(unittest.TestCase):
         self.assertIn("unspent", review.finish_btn.label)
         it = fake_interaction(ALICE)
         self.arun(review._finish(it))
-        kw = it.response.calls[0][2]
+        kw = visible_reply(it)[2]
         self.assertIn("Click again", kw["content"])
         self.assertTrue(kw["view"].confirm)
         it = fake_interaction(ALICE)
         self.arun(kw["view"]._finish(it))
-        kind, _, kw = it.response.calls[0]
+        kind, _, kw = visible_reply(it)
         self.assertIn("is created", kw["content"])
         self.assertIsInstance(kw["view"], EditorView)
         self.assertIn("Created (occupation rules checked)", kw["embed"].description)
@@ -642,13 +642,13 @@ class DiscordLayerTests(unittest.TestCase):
 
         it = fake_interaction(ALICE)
         self.arun(review.apply_reconcile(it, "convert:cthulhu_mythos"))          # refused
-        self.assertIn("discard", it.response.calls[0][1][0])
+        self.assertIn("discard", visible_reply(it)[1][0])
         it = fake_interaction(ALICE)
         self.arun(review.apply_reconcile(it, "discard:cthulhu_mythos"))
-        review2 = it.response.calls[0][2]["view"]
+        review2 = visible_reply(it)[2]["view"]
         it = fake_interaction(ALICE)
         self.arun(review2.apply_reconcile(it, "convert:listen"))
-        kw = it.response.calls[0][2]
+        kw = visible_reply(it)[2]
         self.assertFalse(kw["view"].finish_btn.disabled)
         self.assertFalse(any(f.name == "Hand-entered values to reconcile" for f in kw["embed"].fields))
         # /check now uses the converted value
@@ -697,14 +697,14 @@ class DiscordLayerTests(unittest.TestCase):
     def _press(self, button):
         it = fake_interaction(ALICE)
         self.arun(button.callback(it))
-        return it.response.calls[0][2]
+        return visible_reply(it)[2]
 
     def _submit(self, modal, values):
         for key, (ti, _) in modal.inputs.items():
             set_input(ti, values.get(key, ""))
         it = fake_interaction(ALICE)
         self.arun(modal.on_submit(it))
-        return it.response.calls[0][2]
+        return visible_reply(it)[2]
 
     def test_points_box_reads_generously_and_saves_nothing_until_asked(self):
         """A box line is a skill and a number in any of the usual spellings, a specialization named in
@@ -813,7 +813,7 @@ class DiscordLayerTests(unittest.TestCase):
         # the second tick fills the group and returns no points: saved at once -> allocation
         it = fake_interaction(ALICE)
         self.arun(view.picker_selected_many(it, ["psychology"]))
-        self.assertIn("All occupation skills chosen", it.response.calls[0][2]["content"])
+        self.assertIn("All occupation skills chosen", visible_reply(it)[2]["content"])
         with get_conn(self.db) as conn:
             self.assertEqual(load_picks(conn, inv_id), {(6, 0): "charm", (6, 1): "psychology"})
         # come back: saved choices are pre-ticked; swap Charm for Dodge
@@ -829,7 +829,7 @@ class DiscordLayerTests(unittest.TestCase):
         self.arun(it2.response.calls[0][2]["view"].picker_navigate(it3, category="physical", query="", page=0))
         it4 = fake_interaction(ALICE)
         self.arun(it3.response.calls[0][2]["view"].picker_selected_many(it4, ["dodge"]))   # full again: saved
-        self.assertIn("Saved: Psychology, Dodge", it4.response.calls[0][2]["content"])
+        self.assertIn("Saved: Psychology, Dodge", visible_reply(it4)[2]["content"])
         with get_conn(self.db) as conn:
             self.assertEqual(load_picks(conn, inv_id), {(6, 0): "psychology", (6, 1): "dodge"})
 
@@ -855,7 +855,7 @@ class DiscordLayerTests(unittest.TestCase):
         set_input(modal.points_input, "30")
         it = fake_interaction(ALICE)
         self.arun(modal.on_submit(it))
-        kw = it.response.calls[0][2]
+        kw = visible_reply(it)[2]
         content = kw["content"]
         self.assertIn("Climb: Personal interest 0 → 30 (+30)", content)
         self.assertIn("personal interest 130", content)

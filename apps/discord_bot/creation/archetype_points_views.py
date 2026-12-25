@@ -131,6 +131,7 @@ class ArchetypePointsView(StepView):
 
     async def submit(self, interaction: discord.Interaction, proposals: Dict[str, Optional[int]],
                      parse_errors: List[Msg]) -> None:
+        await replies.defer_private(interaction)
         lang = self.ctx.lang
         from apps.discord_bot.creation.point_forms import carry_specializations, skill_receipt_names
         with creation(self.ctx) as (_, svc):

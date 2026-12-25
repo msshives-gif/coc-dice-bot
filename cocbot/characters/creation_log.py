@@ -1,0 +1,59 @@
+"""Only explicit saved creation steps contribute to the campaign receipt."""
+from cocbot.characters.models import CHAR_COLUMNS, STATUS_DRAFT
+from engine.storage import campaigns, requests
+from engine.text.i18n import Msg, encode_msgs, render
+from engine.text.preferences import get_language
+
+
+def log_enabled(conn, campaign_id):
+    return conn.execute("SELECT 1 FROM coc_creation_log_off WHERE campaign_id=?", (campaign_id,)).fetchone() is None
+
+
+def record(tx, inv, *parts):
+    req = requests.current.get()
+    campaign = inv.creation_campaign_id
+    if not (campaign and inv.status == STATUS_DRAFT and req) or req.quiet or requests._copy.get():
+        return
+    row = campaigns.record(tx, campaign)
+    if not row or row[2] != "active":
+        return
+    if not log_enabled(tx, campaign):
+        return
+    lang = get_language(tx, req.actor, req.locale)
+    link = render("screen_resume_edit", lang, id=inv.id) if req.actor == str(inv.owner_user_id) else ""
+    req.route(tx, campaign, read_at=link)
+    tx.execute("""
+        INSERT INTO sheet_outbox(interaction_id, channel_id, actor_id, investigator_id, name,
+            field, detail, new_value, language, delivery, created_at)
+        VALUES (?, ?, ?, ?, ?, 'creation', ?, ?, ?, 'private', strftime('%s','now'))
+    """, (req.key, req.targets[0][0] if req.targets else None, req.actor, inv.id, inv.name,
+          parts[0].code, encode_msgs(parts), lang))
+
+
+def numbers(tx, inv, changes, method):
+    values = ", ".join(f"{k} {v if v is not None else '—'}" for k, col in CHAR_COLUMNS.items()
+                       for v in (changes.get(col, inv.characteristics.get(k)),))
+    record(tx, inv, Msg(method), values)
+
+
+def moves(tx, inv, changes, heading):
+    moved = []
+    for key, column in (*CHAR_COLUMNS.items(), ("LUCK", "luck")):
+        old = inv.luck if column == "luck" else inv.characteristics.get(key)
+        if column in changes and changes[column] != old:
+            moved.append(f"{key} {old} → {changes[column]}")
+    record(tx, inv, heading, ", ".join(moved) or Msg("creation_log_no_change"))
+
+
+def points(tx, inv):
+    if not inv.creation_campaign_id or not requests.current.get():
+        return
+    occ, interest, arch, package = tx.execute(
+        "SELECT total(occupation_points), total(interest_points), total(archetype_points), total(package_points) "
+        "FROM investigator_skill_points WHERE investigator_id=?", (inv.id,)).fetchone()
+    parts = [Msg("creation_log_points", occ=int(occ), interest=int(interest))]
+    if inv.is_pulp:
+        parts.append(Msg("creation_log_arch_points", n=int(arch)))
+    if inv.experience_package:
+        parts.append(Msg("creation_log_package", n=int(package)))
+    record(tx, inv, *parts)

@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from tests import test_pulp_discord_play as play
-from tests.fakes import HAVE_DISCORD, set_input
+from tests.fakes import HAVE_DISCORD, set_input, visible_reply
 from engine.discord.controls import bare
 from engine.discord.sheet_page import card
 
@@ -474,7 +474,8 @@ class NothingLostTests(KeeperAdjustBase):
         set_input(modal.value, "40")
         submit = self.it(KEEPER, TABLE)
         self.arun(modal.on_submit(submit))
-        self.assertIn("70", play.text_of(submit.response.calls[0]))
+        self.assertEqual(submit.response.calls[0][0], "defer")
+        self.assertIn("70", play.text_of(visible_reply(submit)))
         self.assertEqual(self.q("SELECT char_con FROM investigators WHERE investigator_id=?", self.ada_id), [(70,)])
 
     def test_second_copy_of_adjust_leads_to_the_first_pending_confirmation(self):

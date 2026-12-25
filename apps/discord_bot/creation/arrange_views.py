@@ -11,12 +11,13 @@ from typing import Dict, List, Mapping, Optional, Tuple
 
 import discord
 
-from engine.discord import confirm, replies
+from engine.discord import announcer, confirm, replies
+from apps.discord_bot.creation import arrangement_requests as approvals
 from apps.discord_bot.posts.panels import Ctx, service, OwnedView
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.collection import check_current
 from engine.errors import CharacterError, InvalidState, StaleScreen
-from engine.text.i18n import Msg, label, render
+from engine.text.i18n import Msg, decode_msgs, label, render
 from cocbot.mechanics import arrangement, generation
 from cocbot.mechanics.derived import CHARACTERISTICS
 from engine.discord.screen_tags import tag, tag_item
@@ -47,13 +48,21 @@ async def ask_to_leave(interaction, preview, choices, discard):
     previous = getattr(getattr(interaction, "message", None), "content", None)
 
     async def keep(it):
+        if isinstance(preview, ArrangeView):
+            return await show_arrange(it, preview.ctx, preview.inv.id, preview.pending, preview.rev,
+                                      first=preview.first)
         await it.response.edit_message(content=previous, view=preview)
 
     view.keep_button.callback = keep
     for button in (view.save_button, view.discard_button, view.keep_button):
         view.add_item(button)
     tag(view, "arrange", preview.inv.id, "leave")
-    await interaction.response.edit_message(content=render("creation_leave_values", lang, values=choices), view=view)
+    options = {}
+    if isinstance(preview, ArrangeView):
+        options["embed"], _ = render_arrange(preview.ctx, preview.inv.id, preview.pending, preview.rev,
+                                            first=preview.first)
+    await interaction.response.edit_message(content=render("creation_leave_values", lang, values=choices),
+                                            view=view, **options)
 
 
 def problem_text(problem: arrangement.Problem, inv: Investigator, rolls: Mapping[str, int],
@@ -69,6 +78,10 @@ def problem_text(problem: arrangement.Problem, inv: Investigator, rolls: Mapping
 
 def state_text(inv: Investigator, rolls: Mapping[str, int], pending: Mapping[str, int], lang: str) -> str:
     found = arrangement.problems(rolls, pending, _core(inv))
+    if found and pending == inv.characteristics:
+        for note in decode_msgs(inv.creation_notes):
+            if getattr(note, "code", None) in ("arr_keeper_note", "arr_player_note"):
+                return render(note.code, lang)
     if found:
         return "\n".join([render("arr_invalid", lang), *(problem_text(p, inv, rolls, pending, lang) for p in found)])
     if all(pending[k] == inv.characteristics.get(k) for k in CHARACTERISTICS):
@@ -98,7 +111,7 @@ def arrange_embed(inv: Investigator, rolls: Mapping[str, int], pending: Mapping[
 
 class ArrangeView(OwnedView):
     def __init__(self, ctx: Ctx, inv: Investigator, rolls: Mapping[str, int], pending: Mapping[str, int],
-                 rev: Optional[int] = None, *, first=None, undo=None):
+                 rev: Optional[int] = None, *, first=None, undo=None, request=None):
         super().__init__(ctx)
         self.inv = inv
         self.rev = inv.rev if rev is None else rev     # the revision the arrangement being tried came from
@@ -146,9 +159,80 @@ class ArrangeView(OwnedView):
             tag_item(self.undo_button, "arrange", inv.id, "undo", ctx=ctx)
         for b in (self.save_button, self.reset_button, self.back_button, self.cancel_button, self.undo_button):
             self.add_item(b)
+        self.request = request
+        inactive = bool(first) or allowed or on_sheet
+        self.revert_button = discord.ui.Button(label=label("arr_revert", lang, 80), row=2, disabled=inactive)
+        self.revert_button.callback = self._revert
+        action = "arr_ask" if inv.creation_campaign_id else "arr_self"
+        waiting = request is not None and request.status == "open"
+        self.approval_button = discord.ui.Button(label=label(action, lang, 80), row=2,
+                                                 disabled=inactive or waiting, style=discord.ButtonStyle.primary)
+        self.approval_button.callback = self._approval
+        self.add_item(self.revert_button)
+        self.add_item(self.approval_button)
+        if waiting:
+            self.withdraw_button = discord.ui.Button(label=label("arr_withdraw", lang, 80), row=2)
+            tag_item(self.withdraw_button, "arrange", inv.id, f"w{request.key}", ctx=ctx)
+            self.withdraw_button.callback = self._withdraw
+            self.add_item(self.withdraw_button)
         values = "".join(f"{self.pending[k]:02d}" for k in CHARACTERISTICS)
         self.detail = "" if first else f"{self.rev}.{values}"
         tag(self, "arrange", inv.id, self.detail)
+
+    async def interaction_check(self, interaction):
+        if not await super().interaction_check(interaction):
+            return False
+        key = self.request.key if self.request and self.request.status == "open" else None
+        if notice := await approvals.close_changed(interaction, self.ctx, self.inv.id, key):
+            await show_arrange(interaction, self.ctx, self.inv.id, notice=notice)
+            return False
+        return True
+
+    async def _revert(self, it):
+        await show_arrange(it, self.ctx, self.inv.id, notice=render("arr_reverted", self.ctx.lang))
+
+    async def _approval(self, it):
+        lang = self.ctx.lang
+        if self.inv.creation_campaign_id:
+            await replies.defer_private(it)
+            problems = arrangement.problems(self.rolls, self.pending, _core(self.inv))
+            reason = "\n".join(problem_text(p, self.inv, self.rolls, self.pending, lang) for p in problems)
+            try:
+                await approvals.request(it, self, reason)
+            except (LookupError, announcer.DestinationChanged, discord.DiscordException, OSError):
+                return await replies.private(it, render("arr_unposted", lang))
+            except CharacterError as exc:
+                return await replies.reply_error(it, exc, self.ctx.db_path)
+            return await show_arrange(it, self.ctx, self.inv.id, self.pending, self.rev)
+        view = OwnedView(self.ctx)
+        view.confirm_button, view.cancel_button = confirm.buttons(
+            label("arr_approve", lang, 80), label("arr_cancel", lang, 80))
+        view.confirm_button.callback = self._self_approve
+        view.cancel_button.callback = self._cancel_pick
+        view.add_item(view.confirm_button)
+        view.add_item(view.cancel_button)
+        tag(view, "arrange", self.inv.id, self.detail)
+        await it.response.edit_message(content=render("arr_confirm", lang), view=view)
+
+    async def _self_approve(self, it):
+        await replies.defer_private(it)
+        try:
+            with service(self.ctx) as svc:
+                svc.approve_arrangement(self.ctx.owner_id, self.inv.id, self.pending, revision=self.rev,
+                                        record=self.inv.char_rolls, campaign=None, approver=it.user.id)
+        except StaleScreen:
+            return await stale_arrangement(it, self.ctx, self.inv.id, self.pending, self.rolls)
+        except CharacterError as exc:
+            return await replies.reply_error(it, exc, self.ctx.db_path)
+        await show_arrange(it, self.ctx, self.inv.id, notice=render("arr_player_note", self.ctx.lang))
+
+    async def _withdraw(self, it):
+        await replies.defer_private(it)
+        try:
+            notice = await approvals.withdraw(it, self.ctx, self.inv.id, self.request.key)
+        except CharacterError as exc:
+            return await replies.reply_error(it, exc, self.ctx.db_path)
+        await show_arrange(it, self.ctx, self.inv.id, notice=notice)
 
     async def _on_pick(self, interaction: discord.Interaction) -> None:
         picks = ([self.first] if self.first else []) + self.pick.values
@@ -176,13 +260,18 @@ class ArrangeView(OwnedView):
 
     async def _discard(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor import refresh_panel
+        if notice := await approvals.close_changed(interaction, self.ctx, self.inv.id):
+            return await show_arrange(interaction, self.ctx, self.inv.id, notice=notice)
         notice = render("creation_discarded", self.ctx.lang) if self.dirty else None
         await refresh_panel(interaction, self.ctx, self.inv.id, content=notice)
 
     async def _save(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor import refresh_panel
+        if notice := await approvals.close_changed(interaction, self.ctx, self.inv.id):
+            return await show_arrange(interaction, self.ctx, self.inv.id, notice=notice)
         if self.first:
             return await replies.private(interaction, render("arr_incomplete", self.ctx.lang, key=self.first))
+        await replies.defer_private(interaction)
         try:
             with service(self.ctx) as svc:
                 before = svc.get(self.ctx.owner_id, self.inv.id, include_archived=False)
@@ -200,7 +289,8 @@ class ArrangeView(OwnedView):
                    if before.characteristics[k] != after.characteristics[k]]
         content = (render("arr_done", self.ctx.lang, list=", ".join(changed)) if changed
                    else render("arr_already_saved", self.ctx.lang))
-        await refresh_panel(interaction, self.ctx, after.id, content=content)
+        closed = await approvals.close_changed(interaction, self.ctx, after.id)
+        await refresh_panel(interaction, self.ctx, after.id, content=content + ("\n" + closed if closed else ""))
 
 
 async def stale_arrangement(interaction, ctx, iid, pending, rolls=None):
@@ -235,6 +325,7 @@ def render_arrange(ctx: Ctx, investigator_id: int, pending: Optional[Mapping[str
     (the sheet changed meanwhile). Raises the refusals."""
     with service(ctx) as svc:
         inv = svc.get(ctx.owner_id, investigator_id, include_archived=False)
+        request = approvals.on_card(svc.conn, inv)
     if inv.status != STATUS_DRAFT:
         raise InvalidState(Msg("arr_draft_only"))
     rolls = arrangement.live_rolls(inv)
@@ -244,14 +335,22 @@ def render_arrange(ctx: Ctx, investigator_id: int, pending: Optional[Mapping[str
     trying, origin = current, None
     if pending is not None and set(pending) == set(CHARACTERISTICS) and arrangement.same_values(rolls, pending):
         trying, origin = {k: int(pending[k]) for k in CHARACTERISTICS}, rev
-    return (arrange_embed(inv, rolls, trying, ctx.lang, first),
-            ArrangeView(ctx, inv, rolls, trying, origin, first=first, undo=undo))
+    embed = arrange_embed(inv, rolls, trying, ctx.lang, first)
+    if request and (request.answer != "approve" or first or trying != current):
+        text = approvals.result(request, ctx.lang)
+        if request.status == "open" or request.answer == "approve":
+            text += "\n" + named_values(request.snapshot["values"])
+        embed.description += "\n\n" + text
+    return embed, ArrangeView(ctx, inv, rolls, trying, origin, first=first, undo=undo, request=request)
 
 
 async def show_arrange(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
                        pending: Optional[Mapping[str, int]] = None, rev: Optional[int] = None, *,
-                       first=None, undo=None, compare=None) -> None:
+                       first=None, undo=None, compare=None, notice=None) -> None:
     """Open or redraw the screen (render_arrange)."""
+    closed = None if notice else await approvals.close_changed(interaction, ctx, investigator_id)
+    if closed:
+        notice, pending, first, undo = closed, None, None, None
     try:
         embed, view = render_arrange(ctx, investigator_id, pending, rev, first=first, undo=undo)
         if undo and view.inv.rev != rev:
@@ -259,6 +358,8 @@ async def show_arrange(interaction: discord.Interaction, ctx: Ctx, investigator_
         if pending is not None and (view.pending != pending or compare and view.inv.rev != rev):
             return await stale_arrangement(interaction, ctx, investigator_id, pending)
     except CharacterError as e:
+        if notice:
+            return await replies.edit_private(interaction, notice, None, clear_embed=True, fallback=True)
         if undo and isinstance(e, InvalidState):
             # A typed edit can remove the dice, so there is no new arrangement to show.
             reason = replies.error_text(e, ctx.lang, ctx.db_path)
@@ -269,7 +370,9 @@ async def show_arrange(interaction: discord.Interaction, ctx: Ctx, investigator_
     content = render("arr_reset", ctx.lang) if undo else None
     if compare:
         content = render("creation_review_warning", ctx.lang, values=compare)
-    await interaction.response.edit_message(content=content, embed=embed, view=view)
+    if notice and notice in embed.description:
+        notice = None
+    await replies.edit_private(interaction, notice or content, view, embed=embed, fallback=True)
 
 
 __all__ = ["ArrangeView", "arrange_embed", "render_arrange", "show_arrange", "state_text"]

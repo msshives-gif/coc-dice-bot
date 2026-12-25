@@ -177,6 +177,7 @@ class AgeStepView(Question, StepView):
         await interaction.response.send_modal(AgeSplitModal(self, self.band, inv.characteristics))
 
     async def _write(self, interaction: discord.Interaction, fn, content_code: str, **kw) -> None:
+        await replies.defer_private(interaction)
         self.compare_first()
         try:
             with self.answering(interaction, content_code), creation(self.ctx) as (inv_svc, _):
@@ -315,6 +316,7 @@ class AgeChangeView(Question, OwnedView):
         return self.back()
 
     async def _change(self, interaction: discord.Interaction) -> None:
+        await replies.defer_private(interaction)
         try:
             with self.answering(interaction, "age"), service(self.ctx) as svc:
                 before = age_rules.record(svc.get(self.ctx.owner_id, self.investigator_id)) or {}
@@ -324,9 +326,8 @@ class AgeChangeView(Question, OwnedView):
         except CharacterError as e:
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
-        await interaction.response.edit_message(content=render("ag_changed", self.ctx.lang,
-                                                               band=before.get("band") or "—"),
-                                                embed=embed, view=view)
+        content = render("ag_changed", self.ctx.lang, band=before.get("band") or "—")
+        await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
 
     async def _keep(self, interaction: discord.Interaction) -> None:
         try:

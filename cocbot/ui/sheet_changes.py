@@ -8,7 +8,7 @@ from cocbot.campaigns.quick_adjust import QuickChange
 from cocbot.characters.check_target import STAT_LABELS
 from engine.storage.requests import current
 from engine.table.console_text import mention
-from engine.text.i18n import render
+from engine.text.i18n import decode_msgs, localize, render
 from cocbot.pulp.condition_text import condition_text
 from cocbot.ui.talent_text import talent_display
 from cocbot.ui.quick_adjust_text import change_line
@@ -103,6 +103,8 @@ def _item_changes(label, a, b, lang):
 def _part(conn, row, lang, asked):
     field, key = row["field"], row["detail"]
     a, b = row["old_value"], row["new_value"]
+    if field == "creation":
+        return " · ".join(_text(localize(part, lang)) for part in decode_msgs(b))
     if field in RESOURCES and None not in (a, b, row["maximum"]):
         change = QuickChange(field, int(a), int(b), row["maximum"], asked.get(field))
         return change_line(change, lang).removeprefix("• ")
@@ -147,6 +149,8 @@ def net_changes(changes):
     net = {}
     for row in changes:
         key = row["field"], row["detail"]
+        if row["field"] == "creation" and row["detail"] != "creation_log_points":
+            key += (row["id"],)  # Keep each step, but show only the final pool totals for a single press.
         if row["field"] == "condition":
             key += (row["new_value"] or row["old_value"],)
         first = net.get(key, row)
@@ -178,7 +182,11 @@ def lines(conn, rows, *, late=False, asked=None, standalone=False):
         lang = last["language"] or "en"
         parts = []
         for code in (("en", "zh") if lang == "both" else (lang,)):
-            parts.append(", ".join(_part(conn, row, code, amounts or {}) for row in visible))
+            text = ", ".join(_part(conn, row, code, amounts or {}) for row in visible)
+            for row in visible:
+                if row["field"].startswith("char_") and row["detail"]:
+                    text += " · " + " ".join(localize(m, code) for m in decode_msgs(row["detail"]))
+            parts.append(text)
         line = f"**{_text(last['name'])}** · " + " / ".join(dict.fromkeys(parts))
         for why in dict.fromkeys(r["reason"] for r in changes if r["reason"]):
             line += " — _" + _short("; ".join(_text(s) for s in why.splitlines() if s.strip())) + "_"

@@ -14,6 +14,7 @@ import dataclasses
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Tuple
 
+from cocbot.characters import creation_log
 from engine.errors import InvalidState
 from cocbot.export import sheet_pdf as sp
 from cocbot.catalogue import CATALOG
@@ -539,10 +540,14 @@ def finish_imported(svc, inv, talents: Mapping[str, object], confirm: bool,
     if confirm and expect is not None and tuple(expect) != (n,):
         from cocbot.occupations.choices import ChoicesChanged
         raise ChoicesChanged(Msg("finish_stale"))
-    notes: List[object] = list(warnings)
+    creation_log.record(conn, inv, Msg("creation_log_finish"), *warnings)
+    notes: List[object] = decode_msgs(inv.creation_notes) + list(warnings)
     if inv.occupation_id:
         from cocbot.occupations.service import CreationService
-        notes += [w for w in CreationService(conn).check_for(inv).warnings
+        check = CreationService(conn).check_for(inv)
+        if inv.quick_skills and check.quick is None:
+            talents = {**talents, "quick_skills": 0}
+        notes += [w for w in check.warnings
                   if getattr(w, "code", None) not in UNSPENT_NOTE_CODES | REPLACED]
     rec = record(inv)
     changes: Dict[str, object] = {**talents, "status": STATUS_READY, "creation_step": None,

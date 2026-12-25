@@ -15,7 +15,7 @@ import json
 import unittest
 
 from tests.helpers import SeqRandom, fresh_db
-from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction
+from tests.fakes import HAVE_DISCORD, visible_reply, as_discord, fake_interaction
 from tests.test_pulp_discord_creation import check_embed_limits, check_view_limits
 
 ALICE, BOB = 111111111111111111, 222222222222222222
@@ -169,6 +169,39 @@ class ServiceTests(unittest.TestCase):
     def chars(self, inv_id=None, user=ALICE):
         return dict(self.svc.get(user, inv_id or self.inv.id).characteristics)
 
+    def test_approval_basis(self):
+        from cocbot.campaigns.service import CampaignService
+        from engine.errors import CharacterError, StaleScreen
+        from engine.text.i18n import decode_msgs
+
+        wanted = traded(ROLLS, ("APP", "SIZ"))
+        cid = CampaignService(self.conn).create(BOB, "Night", channel_id=10, guild_id=GUILD).id
+        sheet = CampaignService(self.conn).set_creation_campaign(ALICE, self.inv.id, cid, GUILD)
+
+        def approve(actor, campaign, record):
+            self.svc.approve_arrangement(ALICE, sheet.id, wanted, revision=sheet.rev, record=record,
+                                         campaign=campaign, approver=actor)
+
+        for actor, campaign, record in ((ALICE, None, sheet.char_rolls), (ALICE, cid, sheet.char_rolls),
+                                        (BOB, cid, self.rolled.char_rolls + " ")):
+            with self.assertRaises(CharacterError):
+                approve(actor, campaign, record)
+        self.assertEqual(self.chars(), ROLLS)
+        approve(BOB, cid, sheet.char_rolls)
+        with self.assertRaises(StaleScreen):
+            approve(BOB, cid, sheet.char_rolls)
+        done = self.svc.finalize(ALICE, sheet.id)
+        self.assertEqual(done.characteristics, wanted)
+        self.assertIn("arr_keeper_note", [m.code for m in decode_msgs(done.creation_notes)])
+
+    def test_approval_ends_when_numbers_change_even_if_restored(self):
+        wanted = traded(ROLLS, ("STR", "SIZ"))
+        self.svc.approve_arrangement(ALICE, self.inv.id, wanted, revision=self.rolled.rev,
+                                     record=self.rolled.char_rolls, campaign=None, approver=ALICE)
+        self.svc.set_characteristics(ALICE, self.inv.id, {"APP": 35})
+        back = self.svc.set_characteristics(ALICE, self.inv.id, {"APP": 30})
+        self.assertNotIn("arr_player_note", back.creation_notes or "")
+
     def test_roll_is_recorded(self):
         self.assertIsNone(self.inv.char_rolls)
         self.assertEqual(dict(self.rolled.characteristics), ROLLS)             # the dice above, by hand
@@ -292,7 +325,7 @@ class DiscordTests(unittest.TestCase):
     def click(self, callback, user=ALICE):
         it = fake_interaction(user)
         self.arun(as_discord(callback, it))
-        return it.response.calls[0]
+        return visible_reply(it)
 
     def open(self, lang="en", inv_id=None):
         kind, _, kw = self.click(self.panel(lang, inv_id).arrange_button.callback)
@@ -310,6 +343,65 @@ class DiscordTests(unittest.TestCase):
         async def press():
             return recover(self.db, fake_interaction(ALICE), bare(button.custom_id).split(":"), lang)
         return self.arun(press())
+
+    def test_approval_basis_on_review_sheet_and_join(self):
+        from apps.discord_bot.creation.creation_views import render_step
+        from apps.discord_bot.keeper.roster_views import render_request
+        from apps.discord_bot.sheet.sheet_view import creation_notes_field
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+        from cocbot.occupations.service import CreationService
+
+        async def check():
+            iid, note = self.inv_id, "approved by the player outside the rearrange rule"
+            with self.service() as conn:
+                svc = InvestigatorService(conn)
+                draft = svc.get(ALICE, iid)
+                svc.approve_arrangement(ALICE, iid, traded(ROLLS, ("STR", "SIZ")), revision=draft.rev,
+                                        record=draft.char_rolls, campaign=None, approver=ALICE)
+                creation = CreationService(conn)
+                creation.set_occupation(ALICE, iid, "accountant")
+                creation.set_pick(ALICE, iid, 6, 0, "psychology")
+                creation.set_pick(ALICE, iid, 6, 1, "charm")
+                creation.allocate(ALICE, iid, "credit_rating", occupation_points=40)
+            review, _ = render_step(self.ctx(), iid, "review")
+            self.assertIn(note, str(review.to_dict()))
+            with self.service() as conn:
+                sheet = InvestigatorService(conn).finalize(ALICE, iid, confirm_unspent=True)
+                self.assertIn(note, str(creation_notes_field(conn, sheet, "en")))
+                campaigns = CampaignService(conn)
+                cid = campaigns.create(BOB, "Night", channel_id=10, guild_id=GUILD).id
+                campaigns.join(ALICE, cid, iid)
+            request, _ = render_request(self.ctx(user=BOB), cid, str(ALICE))
+            self.assertIn(note, request.description)
+            self.assertIn("STR 55, CON 60, SIZ 45", request.description)
+
+        self.arun(check())
+
+    def test_another_campaign_does_not_inherit_the_keepers_approval(self):
+        from apps.discord_bot.keeper.keeper_views import render_detail
+        from apps.discord_bot.sheet.sheet_view import keeper_sheet
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.characters.service import InvestigatorService
+
+        async def check():
+            iid = self.inv_id
+            with self.service() as conn:
+                cs = CampaignService(conn)
+                night = cs.create(BOB, "Night", channel_id=10, guild_id=GUILD).id
+                lamp = cs.create(333, "Lamp", channel_id=11, guild_id=GUILD).id
+                inv = cs.set_creation_campaign(ALICE, iid, night, GUILD)
+                svc = InvestigatorService(conn)
+                svc.approve_arrangement(ALICE, iid, traded(ROLLS, ("STR", "SIZ")), revision=inv.rev,
+                                        record=inv.char_rolls, campaign=night, approver=BOB)
+                svc.finalize(ALICE, iid)
+                cs.join(ALICE, lamp, iid)
+                cs.approve(333, lamp, ALICE)
+                sheet = keeper_sheet(conn, 333, lamp, iid, "en")
+            detail, _ = render_detail(self.ctx(user=333), lamp, iid)
+            self.assertNotIn("approved by the Keeper", str(detail.to_dict()) + str(sheet))
+
+        self.arun(check())
 
     def test_pulp_edu_on_back_can_be_saved_or_discarded(self):
         from cocbot.characters.service import InvestigatorService
@@ -501,8 +593,10 @@ class DiscordTests(unittest.TestCase):
         self.assertFalse(view.reset_button.disabled)
         self.assertEqual(view.pick.options[3].description, "3D6×5 · rolled 80")
         self.assertEqual(self.chars(), ROLLS)
-        kind, _, kw = self.click(view.save_button.callback)
-        self.assertEqual(kind, "edit_message")
+        save = fake_interaction(ALICE)
+        self.arun(view.save_button.callback(save))
+        self.assertEqual(save.response.calls[0][0], "defer")
+        kw = save.edited[-1]
         self.assertEqual(self.chars(), dict(ROLLS, DEX=55, SIZ=80))
         self.assertEqual(kw["content"], "🔀 Characteristics rearranged: SIZ 55 → 80, DEX 80 → 55.")
         self.assertIn(kw["view"].arrange_button, kw["view"].children)          # back on the sheet, still offered
@@ -525,7 +619,7 @@ class DiscordTests(unittest.TestCase):
         # a press that reaches the callback anyway is refused by the service and writes nothing
         it = fake_interaction(ALICE)
         self.arun(view.save_button.callback(it))
-        kind, args, kw2 = it.response.calls[0]
+        kind, args, kw2 = visible_reply(it)
         self.assertEqual(kind, "send_message")
         self.assertIn("not allowed", args[0])
         self.assertTrue(kw2["ephemeral"])
@@ -544,7 +638,7 @@ class DiscordTests(unittest.TestCase):
         self.arun(as_discord(view.save_button.callback, it))
         # the revision is compared first; the screen is out of date, nothing is saved, and the
         # current screen is drawn (the sheet: the rolls are no longer on it, so there is nothing to rearrange)
-        kind, _, kw = it.response.calls[0]
+        kind, _, kw = visible_reply(it)
         self.assertEqual(kind, "edit_message")
         self.assertIn("out of date", kw["content"])
         self.assertIn("Nothing was saved", kw["content"])

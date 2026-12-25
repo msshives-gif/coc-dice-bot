@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 from engine.storage.requests import typed
+from cocbot.sheet.characteristic_warning import notices
 from cocbot import event_kinds as ek, specializations as specs
 from cocbot.event_kinds import KEEPER_SKILL as SKILL_EVENT
 from cocbot.campaigns.service import CampaignService
@@ -76,6 +77,7 @@ class KeeperChange:
     dead_set: bool = False
     hardened: bool = False          # the change made the hero Mythos Hardened (cocbot.campaigns.hardened)
     skill_warning: Optional[Msg] = None
+    private_pools: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -263,13 +265,14 @@ def _keeper_change(conn, actor_id, campaign_id, investigator_id, what, value, re
         fol = follow_change(conn, actor_id, campaign_id, writer, before,
                             render("fx13k_kc_reason", "en", what=what_en, old=old, new=new)[:200])
     after = repo.get(conn, inv.id)
+    private_pools = notices(conn, before, after, keeper=True) if kind == "char" else ()
     raised = [(f"fx13k_f_{s}", a, b) for s, a, b in fol.raised]
     if fol.con_zero:                        # said in the post's follow lines
         raised.append(("cs_p_dead_set" if fol.dead_set else "cs_p_dead_held", "—", "💀"))
     return KeeperChange(campaign_id, camp.name, inv.id, inv.name, kind, key, old, new, n if relative else None,
                         clean, tuple(_follows(conn, before, after)) + tuple(raised),
                         tuple((f, ev) for f, _, _, ev in fol.lowered), fol.permanent, fol.con_zero, fol.dead_set,
-                        fol.hardened, writer.skill_warning)
+                        fol.hardened, writer.skill_warning, private_pools)
 
 
 def follow_change(conn: sqlite3.Connection, actor_id: object, campaign_id: int, writer: InvestigatorService,

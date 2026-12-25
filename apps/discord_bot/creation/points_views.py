@@ -185,6 +185,7 @@ class PointsPreviewView(StepView):
         await self.show(interaction, "allocation", content=self.t("pts_cancelled"))
 
     async def _save(self, interaction: discord.Interaction) -> None:
+        await replies.defer_private(interaction)
         try:
             names = receipt_names(self.ctx, self.investigator_id, self.outcome)    # before: a save may remove one
             saved, fresh = save(self.ctx, self.investigator_id, getattr(self, "rev", None), self.outcome)
@@ -201,7 +202,7 @@ class PointsPreviewView(StepView):
             return
         content = receipt(self.ctx, self.investigator_id, self.outcome, names, standalone=self.source == "command")
         if self.source == "command":
-            await interaction.response.edit_message(content=content, embed=None, view=None)
+            await replies.edit_private(interaction, content, clear_embed=True, fallback=True)
             return
         await self.show(interaction, "allocation", content=content, rev=None)
 
@@ -246,7 +247,7 @@ async def show_preview(view, interaction: discord.Interaction, pool: str, text: 
     except CharacterError as e:
         await replies.reply_error(interaction, e, view.ctx.db_path)
         return
-    await interaction.response.edit_message(content=content, embed=embed, view=preview)
+    await replies.edit_private(interaction, content, preview, embed=embed, fallback=True)
 
 
 class PointsBoxModal(announcer.Modal):

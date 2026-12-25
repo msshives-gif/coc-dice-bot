@@ -303,7 +303,7 @@ class JoinNoteTests(Base):
 
 # --- the Discord layer: /character create, the screens and their limits --------------------------------------------
 try:
-    from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord, set_input
+    from tests.fakes import HAVE_DISCORD, visible_reply, with_edits, FakeFollowup, FakeResponse, as_discord, set_input
 except ImportError:                                    # pragma: no cover
     HAVE_DISCORD = False
 
@@ -316,9 +316,9 @@ LOUNGE, DM = 6001, 6999
 
 
 def interaction(user, guild=D_GUILD, channel=LOUNGE):
-    return SimpleNamespace(id=next(_IDS), user=SimpleNamespace(id=user, display_name="User"), guild_id=guild,
+    return with_edits(SimpleNamespace(id=next(_IDS), user=SimpleNamespace(id=user, display_name="User"), guild_id=guild,
                            channel_id=channel, response=FakeResponse(), followup=FakeFollowup(), locale=None,
-                           message=None, namespace=SimpleNamespace())
+                           message=None, namespace=SimpleNamespace()))
 
 
 _IDS = iter(range(10 ** 6, 10 ** 7))
@@ -417,7 +417,7 @@ class DiscordTests(unittest.TestCase):
     def click(self, callback, *args):
         it = interaction(D_ALICE)
         self.arun(as_discord(callback, it, *args))
-        return it.response.calls[0]
+        return visible_reply(it)
 
     def test_the_campaign_screen_from_the_editor(self):
         from apps.discord_bot.creation.campaign_choice_views import CampaignChoiceView
@@ -493,10 +493,10 @@ class DiscordTests(unittest.TestCase):
         self.assertIn("starting skills capped at 80", it.response.calls[0][1][0])
         it = interaction(D_KEEPER, channel=7001)
         self.arun(self.keeper.rules.callback(self.keeper, it, skill_cap=0))
-        self.assertIn("no cap on starting skills", it.response.calls[0][1][0])
+        self.assertIn("no cap on starting skills", visible_reply(it)[1][0])
         it = interaction(D_KEEPER, channel=7001)
         self.arun(self.keeper.rules.callback(self.keeper, it, skill_cap=29))
-        self.assertIn("⚠️", it.response.calls[0][1][0])
+        self.assertIn("⚠️", visible_reply(it)[1][0])
         for ruleset in ("pulp", "coc7e"):
             it = interaction(D_KEEPER, channel=7001)
             self.arun(self.keeper.rules.callback(self.keeper, it, ruleset=SimpleNamespace(value=ruleset), skill_cap=75))

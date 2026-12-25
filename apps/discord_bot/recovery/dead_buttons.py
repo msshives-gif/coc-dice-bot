@@ -203,7 +203,25 @@ async def reply(client, interaction) -> None:
     controls = {"view": view} if view else {}
     if custom[0] == "screen":
         from apps.discord_bot.recovery.screen_recovery import recover as recover_screen
+        closed = None
+        if (len(custom) == 6 and custom[1] == "arrange" and custom[3].isdecimal() and len(custom[3]) <= 18
+                and custom[2] in ("0", str(interaction.channel_id))):
+            from apps.discord_bot.creation.arrangement_requests import close_changed
+            from apps.discord_bot.posts.panels import ctx_for
+            ctx = ctx_for(client.db_path, interaction, lang)
+            detail = custom[4]
+            if detail.startswith("w"):
+                if not detail[1:].isdecimal() or len(detail) > 20 or int(detail[1:]) >= 2**63:
+                    return await replies.private(interaction, render("screen_gone", lang))
+                closed = await close_changed(interaction, ctx, int(custom[3]), int(detail[1:]))
+            else:
+                closed = await close_changed(interaction, ctx, int(custom[3]))
         line, controls = recover_screen(client.db_path, interaction, custom, lang)
+        if closed:
+            line = closed + "\n" + line
+            if private and component:
+                return await replies.edit_private(interaction, line, clear_embed="embed" not in controls,
+                                                  fallback=True, **controls)
         if why == "b16b_dead_form":
             line = render("screen_unsaved", lang) + "\n" + line
 

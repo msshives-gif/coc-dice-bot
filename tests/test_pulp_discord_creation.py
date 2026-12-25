@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from tests.helpers import SeqRandom
-from tests.fakes import HAVE_DISCORD, as_discord, fake_interaction, set_input
+from tests.fakes import HAVE_DISCORD, visible_reply, as_discord, fake_interaction, set_input
 
 if HAVE_DISCORD:
     from engine.discord.bot import GameBot, register_commands
@@ -126,7 +126,7 @@ class PulpDiscordTests(unittest.TestCase):
         from tests.fakes import editor_press
         editor_press(it, callback, self.db)
         self.arun(as_discord(callback, it, *args))
-        return it.response.calls[0]
+        return visible_reply(it)
 
     def step(self, inv_id, step=None, lang="en", **state):
         from apps.discord_bot.creation.creation_views import render_step
@@ -274,7 +274,7 @@ class PulpDiscordTests(unittest.TestCase):
             set_input(modal.inputs[k][0], "")
         it = fake_interaction(ALICE)
         self.arun(modal.on_submit(it))
-        kw = it.response.calls[0][2]
+        kw = visible_reply(it)[2]
         self.assertIn("Climb: archetype 0 → 60 (skill now 80)", kw["content"])    # base 20 + 60
         self.assertIn("Archetype points left: 0.", kw["content"])
         self.assertIn("**Archetype** 100 of 100 · 0 left ✓", kw["embed"].description)
@@ -673,7 +673,7 @@ class PulpDiscordTests(unittest.TestCase):
         self.assertIn("This archetype requires the Hardened talent.", kw["embed"].description)
         it = fake_interaction(ALICE)
         self.arun(kw["view"].save_table(it, "combat", ["hardened"]))
-        self.assertIn("At most 2 talents may be chosen", it.response.calls[0][1][0])
+        self.assertIn("At most 2 talents may be chosen", visible_reply(it)[1][0])
         with self.svc() as conn:
             self.assertEqual(creation_talents(conn, inv_id), ["keen_vision", "night_vision"])   # nothing saved
         # random roll fills only the open places: none open here, so clear first

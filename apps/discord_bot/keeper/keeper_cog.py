@@ -30,7 +30,7 @@ from engine.errors import CharacterError, NotFound
 from engine.storage.channel_links import linked_channel, thread_parent
 from engine.storage.connection import get_conn
 from cocbot.db.repo_investigators import get as repo_get
-from engine.text.i18n import Msg, render
+from engine.text.i18n import Msg, localize, render
 from cocbot.pulp.low_hp import keeper_set_low_hp
 from cocbot.pulp.condition_text import unfit_line
 from cocbot.rulesets import PULP, default_ruleset
@@ -209,7 +209,8 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
                            age="Standard 7e: the age table changes characteristics at creation (default yes)",
                            low_hp="Pulp option: low-pulp hit points, (CON+SIZ)/10, for drafts made for it (default no)",
                            mythos_hardened="Mythos Hardened: Cthulhu Mythos above Sanity halves every later loss (default no)",
-                           modern="Modern-day game: offer Computer Use and Electronics (default no: 1920s and Pulp)")
+                           modern="Modern-day game: offer Computer Use and Electronics (default no: 1920s and Pulp)",
+                           creation_log="Post saved creation steps in the campaign channel (default on)")
     @app_commands.choices(fumble=FUMBLE_CHOICES, ruleset=RULESET_CHOICES,
                           luck_cap=LUCK_CAP_CHOICES, fumble_cost=FUMBLE_COST_CHOICES, talent_pick=TALENT_PICK_CHOICES,
                           improvement=IMPROVEMENT_CHOICES)
@@ -232,7 +233,8 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
                     age: Optional[bool] = None,
                     low_hp: Optional[bool] = None,
                     mythos_hardened: Optional[bool] = None,
-                    modern: Optional[bool] = None) -> None:
+                    modern: Optional[bool] = None,
+                    creation_log: Optional[bool] = None) -> None:
         ctx = self.ctx(interaction)
         pulp = {"ruleset": ruleset.value if ruleset else None, "luck_cap": luck_cap.value if luck_cap else None,
                 "pulp_talents": talents, "pulp_avoid_death": certain_death, "pulp_halve_san": halve_sanity,
@@ -244,9 +246,11 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
                 "age_modifiers": age,
                 "pulp_low_hp": low_hp,
                 "mythos_hardened": mythos_hardened,
-                "modern_game": modern}
+                "modern_game": modern, "creation_log": creation_log}
         changing = (critical_max is not None or fumble is not None
                     or luck_spending is not None or any(v is not None for v in pulp.values()))
+        if changing:
+            await replies.defer_private(interaction)
         try:
             camp = self._resolve(interaction, campaign, (ROLE_KEEPER,) if changing else KEEPER_ROLES)
             with get_conn(self.db_path) as conn:
@@ -313,6 +317,7 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
             text += "".join("\n" + unfit_line(n, hp, keys, ctx.lang) for n, hp, keys in unfit)
         if hardened_now:        # Cthulhu Mythos already above Sanity when the option came on
             text += "\n" + render("b16n_rules_hardened_now", ctx.lang) + "".join(f"\n• {n}" for n in hardened_now)
+        text += "\n" + render("creation_log_on" if current.creation_log else "creation_log_off", ctx.lang)
         await replies.private(interaction, text)
         if before is not None and before != current:        # the table hears what changed, in one line
             post = render("sw_k_rules_post", ctx.lang, keeper=mention(interaction.user.id), campaign=camp.name,
@@ -457,12 +462,18 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
         except CharacterError as e:
             await replies.reply_error(interaction, e, ctx.db_path)
             return
-        if not quiet and (not here or here.id != camp.id):
-            await replies.private(interaction, render("kp_applied", ctx.lang))
+        pools = "\n".join(localize(m, ctx.lang) for m in res.private_pools)
+        away = not here or here.id != camp.id
+        if quiet and pools:
+            text = "\n".join(filter(None, (text, pools)))
+        elif not quiet and away:
+            await replies.private(interaction, "\n".join(filter(None, (render("kp_applied", ctx.lang), pools))))
         receipt = announcer.Receipt(interaction)
         if quiet or text:
             await announcer.post(interaction, text, receipt=receipt)
-        if not receipt.text and not interaction.response.is_done():
+        if pools and not quiet and not away:
+            await replies.private(interaction, pools)
+        elif not receipt.text and not interaction.response.is_done():
             await replies.private(interaction, render("kp_applied", ctx.lang))
 
     @at_channel(1)

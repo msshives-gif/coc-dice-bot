@@ -82,7 +82,7 @@ async def show_stale(interaction, ctx, investigator_id, redraw=None):
 async def refresh_panel(interaction: discord.Interaction, ctx: Ctx, investigator_id: int,
                         content: Optional[str] = None) -> None:
     embed, view = render_panel(ctx, investigator_id)
-    await interaction.response.edit_message(content=content, embed=embed, view=view)
+    await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
 
 
 # --- modals -------------------------------------------------------------------

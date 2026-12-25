@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
+from cocbot.characters import creation_log
 from engine.rolling.dice import current_rng
 from cocbot.characters.models import STATUS_DRAFT, Investigator
 from cocbot.characters.service import InvestigatorService
@@ -344,7 +345,10 @@ class ExperienceService:
         """Take the current package's points and Sanity back (no commit); the current Sanity to store. A stored
         current Sanity gets back what the package took (state "san_taken", module docstring), whether it was stored
         before the package was taken or after; one still not stored follows experience_san by itself."""
-        self.conn.execute("UPDATE investigator_skill_points SET package_points=0 WHERE investigator_id=?", (inv.id,))
+        refunded = self.conn.execute("UPDATE investigator_skill_points SET package_points=0 "
+                                     "WHERE investigator_id=? AND package_points>0", (inv.id,)).rowcount
+        if refunded:
+            creation_log.points(self.conn, inv)
         self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
                           "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
         san = inv.san_current
@@ -557,6 +561,7 @@ class ExperienceService:
             self.conn.execute("DELETE FROM investigator_skill_points WHERE investigator_id=? AND occupation_points=0 "
                               "AND interest_points=0 AND archetype_points=0 AND package_points=0", (inv.id,))
             CreationService(self.conn)._sync(actor_id, inv, "allocation")
+            creation_log.points(self.conn, inv)
         return self.investigators.get(actor_id, inv.id), result
 
 

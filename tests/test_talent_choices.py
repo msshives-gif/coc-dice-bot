@@ -4,7 +4,7 @@ import unittest
 
 from tests import test_pulp_discord_play as play
 from tests import test_talent_roll_options as t4
-from tests.fakes import HAVE_DISCORD, check_controls
+from tests.fakes import HAVE_DISCORD, fake_interaction
 from tests.test_pulp_discord_play import ALICE, choice, it
 
 
@@ -72,14 +72,8 @@ class TalentsStepChoiceTests(_CreationBase):
     """Answering the choice the Talents step asked for leaves that step usable."""
 
     def press(self, callback, *args):
-        from tests.fakes import as_discord, fake_interaction
+        from tests.fakes import as_discord
         i = fake_interaction(ALICE)
-        i.edits = []
-
-        async def edit_original_response(**kw):  # the step's own message, which the press edited
-            check_controls(kw.get("view"), sent=kw)
-            i.edits.append(kw)
-        i.edit_original_response = edit_original_response
         self.arun(as_discord(callback, i, *args))
         return i
 
@@ -91,13 +85,13 @@ class TalentsStepChoiceTests(_CreationBase):
         (_, prompt), = picked.followup.calls                    # the private prompt for Fast Load's firearm
         menu = prompt["view"].children[0]
         menu._values = ["handgun"]
+        picked.edited.clear()                                  # discard the initial save before the answer
         self.press(menu.callback)
-        (redrawn,) = picked.edits                               # the step drawn again, the choice shown
+        (redrawn,) = picked.edited                               # the step drawn again, the choice shown
         self.assertIn("Fast Load: Handgun", redrawn["embed"].description)
         choices = next(c for c in redrawn["view"].children if getattr(c, "label", None) == "Talent choices…")
         second = self.press(redrawn["view"].save_table, "physical", ["keen_vision"])
-        kind, _, kw = second.response.calls[0]
-        self.assertEqual(kind, "edit_message", kw)              # not refused as out of date
+        (kw,) = second.edited                                   # not refused as out of date
         self.assertIn("Fast Load: Handgun", kw["embed"].description)
         with self.svc() as conn:
             self.assertEqual(creation_talents(conn, inv_id), ["fast_load", "keen_vision"])

@@ -18,7 +18,7 @@ from unittest import mock
 
 from engine.rolling import dice
 from tests.helpers import SeqRandom
-from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, as_discord
+from tests.fakes import HAVE_DISCORD, visible_reply, with_edits, FakeFollowup, FakeResponse, as_discord
 
 if HAVE_DISCORD:
     from engine.discord.bot import GameBot, register_commands
@@ -31,9 +31,9 @@ _ids = itertools.count(50_000)
 
 
 def it(user_id, channel_id=LOUNGE, interaction_id=None):
-    return SimpleNamespace(id=interaction_id or next(_ids), user=SimpleNamespace(id=user_id, display_name="User"),
+    return with_edits(SimpleNamespace(id=interaction_id or next(_ids), user=SimpleNamespace(id=user_id, display_name="User"),
                            guild_id=GUILD, channel_id=channel_id, response=FakeResponse(), followup=FakeFollowup(),
-                           locale=None, message=None, namespace=SimpleNamespace())
+                           locale=None, message=None, namespace=SimpleNamespace()))
 
 
 def choice(value):
@@ -138,7 +138,7 @@ class IntegrationTests(unittest.TestCase):
         from tests.fakes import editor_press
         editor_press(interaction, callback, self.db)
         self.arun(as_discord(callback, interaction, *args))
-        return interaction.response.calls[0]
+        return visible_reply(interaction)
 
     def step(self, iid, step=None, user=ALICE, lang="en", **state):
         from apps.discord_bot.creation.creation_views import render_step
@@ -152,7 +152,7 @@ class IntegrationTests(unittest.TestCase):
     def keeper_cmd(self, name, interaction, *args, **kwargs):
         cmd = self.keeper_cog.app_command.get_command(name)
         self.arun(cmd.callback(self.keeper_cog, interaction, *args, **kwargs))
-        return interaction.response.calls[0]
+        return visible_reply(interaction)
 
     def camp_cmd(self, name, interaction, *args, **kwargs):
         cmd = self.campaign_cog.app_command.get_command(name)

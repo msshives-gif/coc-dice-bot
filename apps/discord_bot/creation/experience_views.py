@@ -242,6 +242,7 @@ class PackageView(Question, StepView):
                 self.never_believer = xp.never_believer(inv_svc.get(self.ctx.owner_id, self.investigator_id))
             await interaction.response.send_modal(MythosModal(self))
             return
+        await replies.defer_private(interaction)
         try:
             with self.answering(interaction, value), creation(self.ctx) as (_, svc):
                 service = xp.ExperienceService(svc.conn)
@@ -278,6 +279,7 @@ class PackageView(Question, StepView):
 
     async def submit(self, interaction: discord.Interaction, proposals: Dict[str, Optional[int]],
                      parse_errors: List[Msg]) -> None:
+        await replies.defer_private(interaction)
         lang = self.ctx.lang
         with creation(self.ctx) as (_, svc):
             carry = carry_specializations(svc.conn, [*self.keys, *self.named, *proposals], self.named_specs)
@@ -311,6 +313,7 @@ class PackageView(Question, StepView):
                         **read)
 
     async def mythos(self, interaction: discord.Interaction, value: str, believer: bool) -> None:
+        await replies.defer_private(interaction)
         try:
             with self.answering(interaction, value), creation(self.ctx) as (_, svc):
                 inv = xp.ExperienceService(svc.conn).take_mythos(self.ctx.owner_id, self.investigator_id, value,

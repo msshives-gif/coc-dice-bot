@@ -184,6 +184,7 @@ class ArchetypeStepView(Question, StepView):
         return cb
 
     async def take(self, interaction: discord.Interaction, key: str, core: str) -> None:
+        await replies.defer_private(interaction)
         lang = self.ctx.lang
         try:
             with get_conn(self.ctx.db_path) as conn:
@@ -206,6 +207,7 @@ class ArchetypeStepView(Question, StepView):
     async def _reroll(self, interaction: discord.Interaction) -> None:
         """Re-roll just the core characteristic on the core dice, and the old core on its standard dice
         when the core moved (InvestigatorService.reroll_core)."""
+        await replies.defer_private(interaction)
         lang = self.ctx.lang
         try:
             with service(self.ctx) as svc:
@@ -228,6 +230,7 @@ class ArchetypeStepView(Question, StepView):
     async def _keep(self, interaction: discord.Interaction) -> None:
         """Keep the core characteristic's present value (InvestigatorService.keep_core). The service
         is told which characteristic this button named and refuses if the core has moved since."""
+        await replies.defer_private(interaction)
         try:
             with service(self.ctx) as svc:
                 inv = svc.keep_core(self.ctx.owner_id, self.investigator_id, core=self.core or "",
@@ -240,6 +243,7 @@ class ArchetypeStepView(Question, StepView):
                                                                 value=inv.characteristics.get(core)))
 
     async def _roll(self, interaction: discord.Interaction) -> None:
+        await replies.defer_private(interaction)
         from apps.discord_bot.sheet.editor import ask_before_roll
         try:
             if await ask_before_roll(interaction, self.ctx, self.investigator_id, self.rev, self.drawn):
@@ -345,6 +349,7 @@ class TalentsStepView(StepView):
         await self.save(interaction, keep + [k for k in picked if k not in keep])
 
     async def save(self, interaction: discord.Interaction, keys: Sequence[str], content: Optional[str] = None) -> None:
+        await replies.defer_private(interaction)
         lang = self.ctx.lang
         try:
             with get_conn(self.ctx.db_path) as conn:     # the hero's own number of talents

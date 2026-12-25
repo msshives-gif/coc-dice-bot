@@ -119,16 +119,33 @@ def checked_edit(calls):
     return edit
 
 
+def with_edits(it):
+    it.edited = []
+    it.edit_original_response = checked_edit(it.edited)
+    return it
+
+
+def visible_reply(it):
+    """Screen or private notice for UI assertions. Timing tests use response.calls and edited directly."""
+    first = it.response.calls[0]
+    if first[0] != "defer":
+        return first
+    if it.edited:
+        payload = it.edited[-1]
+        if payload.get("embed") or payload.get("view") or not first[2].get("thinking"):
+            return "edit_message", (), payload
+        return "send_message", (payload.get("content"),), dict(payload, ephemeral=first[2]["ephemeral"])
+    args, fields = it.followup.calls[0]
+    return "send_message", args, fields
+
+
 def fake_interaction(user_id, guild_id=GUILD, name="Player"):
-    edited = []
-    return SimpleNamespace(
+    return with_edits(SimpleNamespace(
         id=next(_editor_ids), user=SimpleNamespace(id=user_id, display_name=name),
         guild_id=guild_id,
         response=FakeResponse(),
         followup=FakeFollowup(),
-        edited=edited,
-        edit_original_response=checked_edit(edited),
-    )
+    ))
 
 
 def editor_press(it, callback, path, channel=900):

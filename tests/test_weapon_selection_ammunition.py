@@ -636,7 +636,8 @@ class SheetControlsBase(rs.KeeperAdjustBase):
 
     @staticmethod
     def said(i):
-        kind, args, kw = i.response.calls[-1]
+        from tests.fakes import visible_reply
+        kind, args, kw = visible_reply(i) if i.response.calls[-1][0] == 'defer' else i.response.calls[-1]
         return (args[0] if args else kw.get("content")) or "", kw.get("view"), kind
 
     @staticmethod

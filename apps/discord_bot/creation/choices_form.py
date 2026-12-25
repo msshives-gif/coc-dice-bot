@@ -385,6 +385,7 @@ class ChoicesFormView(StepView):
                     naming, shown: Optional[Sequence[Tuple[str, int]]], draft: Optional[Draft] = None) -> None:
         """Save every changed group in one go. shown: the occupation points the player saw would be returned and
         confirmed; None: not shown yet (any return is shown first, and nothing is written)."""
+        await replies.defer_private(interaction)
         draft = self.draft if draft is None else draft
         owner, iid = self.ctx.owner_id, self.investigator_id
         hold, returned = False, []

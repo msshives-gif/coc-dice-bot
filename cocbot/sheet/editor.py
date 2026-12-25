@@ -11,6 +11,8 @@ from cocbot.characters.collection import archive_reason, playing_campaign, refus
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.characters.service import InvestigatorService, starting_sanity
 from cocbot.mechanics import arrangement, generation
+from cocbot.characters.sheet_log import playing_campaign_id
+from cocbot.sheet.characteristic_warning import notices
 from cocbot.sheet.sections import key_loss_reminded, TOKEN
 from cocbot.ui.editor import creation_finished_text, finish_copy_line, follow_lines, rolled_text
 from engine.errors import StaleScreen
@@ -111,10 +113,14 @@ def save(tx, viewer, form, edits):
 def _apply(tx, viewer, inv, values, key, rev):
     svc = InvestigatorService(tx)
     owner, iid = viewer.user, viewer.character
+    warnings = ()
     if key == "bio":
         inv = svc.update_bio(owner, iid, expect_rev=rev, **values)
     elif key in ("chars1", "chars2"):
+        before = inv
         inv = svc.set_characteristics(owner, iid, values, expect_rev=rev)
+        if inv.status == "ready":
+            warnings = notices(tx, before, inv, public=playing_campaign_id(tx, iid) is not None)
     elif key == "resources":
         inv = svc.set_resources(owner, iid, expect_rev=rev, **values)
     elif key == "skill":
@@ -126,7 +132,7 @@ def _apply(tx, viewer, inv, values, key, rev):
             tx.receipt = "unchanged"
         return EditorSave((Msg("sheet_unchanged"),), changed=False)
     if inv.status == "ready":
-        return EditorSave((Msg("kp_applied"), *follow_lines(tx, svc.sheet_follow, inv.name, viewer.lang)))
+        return EditorSave((Msg("kp_applied"), *follow_lines(tx, svc.sheet_follow, inv.name, viewer.lang), *warnings))
     return EditorSave()
 
 

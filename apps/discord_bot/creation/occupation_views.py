@@ -548,6 +548,7 @@ class OccupationCardView(StepView):
         await self.show(interaction, "occupation", **self.back)
 
     async def take(self, interaction: discord.Interaction) -> None:
+        await replies.defer_private(interaction)
         if self.pending:                      # a custom occupation: made and set now, in one write
             await make_homebrew(self, interaction, *self.pending[1:], force=True)
             return
@@ -632,6 +633,7 @@ async def make_homebrew(parent: StepView, interaction: discord.Interaction, name
                         formula: str, force: bool = True) -> None:
     """The custom occupation's card's Take: made and set in one write, with the revision the card was drawn from
     (its card said what goes, so the service is not asked to confirm again)."""
+    await replies.defer_private(interaction)
     try:
         with creation(parent.ctx) as (_, svc):
             inv = svc.create_homebrew(parent.ctx.owner_id, parent.investigator_id, name, credit, formula,

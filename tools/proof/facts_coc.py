@@ -132,6 +132,8 @@ def schema(db):
         declared = SEPARATE_DETAILS
     if "question_records" in names:
         declared = with_questions(declared)
+    if "coc_creation_log_off" in names:
+        declared = declared | {"coc_creation_log_off": ("creation_log_off", "campaign_id")}
     if "posts" in names:
         declared = declared | {"posts": (None, journal_facts.POST_COLUMNS)}
     logical = declared

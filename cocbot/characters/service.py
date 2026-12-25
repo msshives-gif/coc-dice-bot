@@ -13,6 +13,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace as _replace
 from typing import Dict, List, Mapping, Optional, Tuple
 
+from cocbot.characters import creation_log
 from cocbot import event_kinds as ek, specializations as specs
 from engine.storage.one_tx import one_tx
 from cocbot.characters.models import CHAR_COLUMNS, STATUS_DRAFT, STATUS_READY, Investigator
@@ -20,7 +21,7 @@ from cocbot.db import repo_investigators as repo
 from cocbot.db.repo_skill_defs import resolve_skill, skill_display_names
 from engine.errors import InvalidState, ValidationError
 from cocbot.characters.errors import AgeChangeAsks, Conflict, UnspentPoints
-from engine.text.i18n import Msg, encode_msgs
+from engine.text.i18n import Msg, decode_msgs, encode_msgs
 from cocbot.rulesets import PULP, default_ruleset, normalize
 from cocbot.characters.sheet_log import log_sheet_change
 from cocbot.characters.skill_bases import BASE_OF, skill_bases
@@ -233,6 +234,8 @@ class InvestigatorService(Characteristics):
                         moved["band"] = band.key if band else None
                     changes["age_band"] = json.dumps(moved)
             self._write(inv, changes, sync=ask is not None)
+            if ask is not None:
+                creation_log.moves(self.conn, inv, changes, Msg("creation_log_undo"))
         return self.get(actor_id, inv.id)
 
     # --- the Age step (cocbot.characters.age) ---------------------------------------------------------
@@ -257,6 +260,7 @@ class InvestigatorService(Characteristics):
             changes, _ = age_rules.apply_changes(inv, parsed, rng)
             changes.update(_clamp_resources_for(inv, changes))
             self._write(inv, changes, sync=True)
+            creation_log.moves(self.conn, inv, changes, Msg("creation_log_age", age=inv.age))
         return self.get(actor_id, inv.id)
 
     def skip_age(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
@@ -272,6 +276,7 @@ class InvestigatorService(Characteristics):
             band = age_rules.band_for(inv.age)
             self._write(inv, {"age_band": json.dumps({"state": age_rules.SKIPPED, "age": inv.age,
                                                        "band": band.key if band else None})})
+            creation_log.record(self.conn, inv, Msg("creation_log_skip"))
         return self.get(actor_id, inv.id)
 
     def undo_age(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
@@ -284,6 +289,7 @@ class InvestigatorService(Characteristics):
                 raise InvalidState(Msg("ag_err_nothing"))
             _refuse_blank_undo(inv, rec)
             changes = age_rules.undo_changes(inv, rec)
+            creation_log.moves(self.conn, inv, changes, Msg("creation_log_undo"))
             changes.update(_clamp_resources_for(inv, changes))
             self._write(inv, changes, sync=True)
         return self.get(actor_id, inv.id)
@@ -651,8 +657,13 @@ class InvestigatorService(Characteristics):
             # the ruleset note is kept in a wording that names no control only a draft has
             notes = [Msg("ha_note_ruleset", **w.params) if getattr(w, "code", None) == "ha_warn_ruleset" else w
                      for w in notes]
+            creation_log.record(self.conn, inv, Msg("creation_log_finish"), *check.warnings)
+            if inv.quick_skills and check.quick is None:
+                talents = {**talents, "quick_skills": 0}
+            notes = decode_msgs(inv.creation_notes) + notes
             return self._write(inv, {"status": STATUS_READY, "creation_step": None, "creation_validated": 1,
                                      "creation_notes": encode_msgs(notes), **talents})
+        creation_log.record(self.conn, inv, Msg("creation_log_finish"))
         return self._write(inv, {"status": STATUS_READY, "creation_step": None, **talents})
 
     # --- internals -----------------------------------------------------------------

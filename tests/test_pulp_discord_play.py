@@ -16,7 +16,7 @@ from unittest import mock
 from engine.rolling import dice
 from cocbot.mechanics.check_dice import MAX_BONUS_PENALTY_DICE as MAX
 from tests.helpers import SeqRandom, prepared_db
-from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse
+from tests.fakes import HAVE_DISCORD, FakeFollowup, FakeResponse, visible_reply, with_edits
 
 if HAVE_DISCORD:
     from engine.discord.bot import GameBot, check_default_variant, register_commands
@@ -29,9 +29,9 @@ _ids = itertools.count(10_000)
 
 
 def it(user_id, channel_id=LOUNGE, interaction_id=None, message=None):
-    return SimpleNamespace(id=interaction_id or next(_ids), user=SimpleNamespace(id=user_id, display_name="User"),
+    return with_edits(SimpleNamespace(id=interaction_id or next(_ids), user=SimpleNamespace(id=user_id, display_name="User"),
                            guild_id=GUILD, channel_id=channel_id, response=FakeResponse(), followup=FakeFollowup(),
-                           locale=None, message=message, namespace=SimpleNamespace())
+                           locale=None, message=message, namespace=SimpleNamespace()))
 
 
 def choice(value):
@@ -141,7 +141,7 @@ class PulpDiscordTests(unittest.TestCase):
     def keeper_cmd(self, name, interaction, *args, **kwargs):
         cmd = self.keeper_cog.app_command.get_command(name)
         self.arun(cmd.callback(self.keeper_cog, interaction, *args, **kwargs))
-        return interaction.response.calls[0]
+        return visible_reply(interaction)
 
     def confirm(self, prompt_call, uid=ALICE, interaction_id=None, channel=LOUNGE):
         """Press Confirm on a prompt by calling the button's callback directly. This shows what the

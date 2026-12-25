@@ -8,8 +8,10 @@ import random
 from contextlib import contextmanager
 from typing import Dict, Iterator, Mapping, Optional
 
+from cocbot.characters import approval as grants, creation_log
 from cocbot import event_kinds as ek
 from engine.storage.one_tx import one_tx
+from engine.table.audience import is_gm
 from cocbot.characters.models import CHAR_COLUMNS, STATUS_DRAFT, STATUS_READY, Investigator
 from engine.errors import InvalidState, NotFound, ValidationError
 from engine.text.i18n import Msg, render
@@ -63,7 +65,7 @@ class Characteristics(Collection):
 
     def set_characteristics(
         self, actor_id: object, investigator_id: int, values: Mapping[str, object],
-        expect_rev: Optional[int] = None,
+        expect_rev: Optional[int] = None, *, method="creation_log_typed",
     ) -> Investigator:
         """Partial update. Keys: STR..EDU, LUCK. Blank values clear the field."""
         with self._editing(actor_id, investigator_id, expect_rev) as inv:
@@ -85,6 +87,7 @@ class Characteristics(Collection):
                 return inv
             if "luck" in changes and changes["luck"] != inv.luck:
                 refuse_if_playing(self.conn, inv)       # Luck changes in the campaign's channel while it plays
+            changed = any(changes.get(c, old[c]) != old[c] for c in CHAR_COLUMNS.values())
             self._start_change(inv)
             core = inv.core_characteristic if inv.is_pulp else None
             if core and CHAR_COLUMNS[core] in changes and changes[CHAR_COLUMNS[core]] != inv.characteristics.get(core):
@@ -97,6 +100,8 @@ class Characteristics(Collection):
                     log_sheet_change(self.conn, inv.id, inv.status, actor_id, ek.SHEET_CHARACTERISTIC, k,
                                      inv.characteristics.get(k), changes[column])
             self._write(inv, changes, sync=True, actor=actor_id)
+            if inv.status == STATUS_DRAFT and changed:
+                creation_log.numbers(self.conn, inv, changes, method)
         return self._follow(actor_id, inv, self.get(actor_id, inv.id))
 
     def _follow(self, actor_id: object, before: Investigator, done: Investigator) -> Investigator:
@@ -148,6 +153,7 @@ class Characteristics(Collection):
             changes["char_rolls"] = arrangement.dump(inv.ruleset, core, {k: rolled[k] for k in CHARACTERISTICS})
             changes.update(_clamp_resources_for(inv, changes))
             self._write(inv, changes, sync=True)
+            creation_log.numbers(self.conn, inv, changes, "creation_log_reroll" if inv.char_rolls else "creation_log_roll")
         return self.get(actor_id, inv.id)
 
     def reroll_core(self, actor_id: object, investigator_id: int, rng: Optional[random.Random] = None,
@@ -185,6 +191,7 @@ class Characteristics(Collection):
         changes["char_rolls"] = None          # a partial re-roll ends rearranging (cocbot.mechanics.arrangement)
         changes.update(_clamp_resources_for(inv, changes))
         self._write(inv, changes, sync=True)
+        creation_log.numbers(self.conn, inv, changes, "creation_log_reroll")
 
     def arrange_characteristics(self, actor_id: object, investigator_id: int,
                                 values: Mapping[str, object], expect_rev: Optional[int] = None) -> Investigator:
@@ -198,7 +205,25 @@ class Characteristics(Collection):
             self._arrange(inv, values)
         return self.get(actor_id, inv.id)
 
-    def _arrange(self, inv: Investigator, values: Mapping[str, object]) -> None:
+    def approve_arrangement(self, owner, iid, values, *, revision, record, campaign, approver):
+        """Only the dice ranking can be waived, for this revision of this draft."""
+        with self.writing(owner, iid, revision) as inv:
+            if (revision is None or inv.creation_campaign_id != campaign or inv.char_rolls != record
+                    or inv.status != STATUS_DRAFT or not record):
+                raise InvalidState(Msg("arr_expired"))
+            if campaign is None:
+                if str(approver) != str(owner):
+                    raise InvalidState(Msg("arr_expired"))
+                note = "arr_player_note"
+            else:
+                if str(approver) == str(owner):
+                    raise InvalidState(Msg("arr_other_keeper"))
+                if not is_gm(self.conn, campaign, approver):
+                    raise InvalidState(Msg("arr_expired"))
+                note = "arr_keeper_note"
+            self._arrange(inv, values, approval=note)
+
+    def _arrange(self, inv: Investigator, values: Mapping[str, object], *, approval=None) -> None:
         if inv.status != STATUS_DRAFT:
             raise InvalidState(Msg("arr_draft_only"))
         rolls = arrangement.live_rolls(inv)
@@ -213,13 +238,19 @@ class Characteristics(Collection):
                 or not arrangement.same_values(rolls, wanted):
             raise ValidationError(Msg("arr_not_the_rolls"))
         core = inv.core_characteristic if inv.is_pulp else None
-        if arrangement.problems(rolls, wanted, core):
+        refused = arrangement.problems(rolls, wanted, core)
+        if refused and not approval:
             raise ValidationError(Msg("arr_refused"))
         changes: Dict[str, object] = {CHAR_COLUMNS[k]: wanted[k] for k in CHARACTERISTICS}
         from cocbot.characters.service import _age_after_numbers  # service inherits Characteristics
         _age_after_numbers(inv, changes)
         changes.update(_clamp_resources_for(inv, changes))
+        if approval:
+            if not refused or wanted == inv.characteristics:
+                raise InvalidState(Msg("arr_expired"))
+            changes["creation_notes"] = grants.granted(inv, wanted, approval)
         self._write(inv, changes, sync=True)
+        creation_log.moves(self.conn, inv, changes, Msg("creation_log_moved"))
 
     def keep_core(self, actor_id: object, investigator_id: int, core: str,
                   expect_rev: Optional[int] = None) -> Investigator:
@@ -245,6 +276,8 @@ class Characteristics(Collection):
         if inv.characteristics.get(core) is None:
             raise InvalidState(Msg("core_keep_empty", stat=core))
         self._write(inv, {"core_pending": 0})
+        if inv.core_pending:
+            creation_log.record(self.conn, inv, Msg("creation_log_kept", core=core, value=inv.characteristics[core]))
 
     def set_resources(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None,
                       **values: object) -> Investigator:

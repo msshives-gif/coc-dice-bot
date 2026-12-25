@@ -32,7 +32,7 @@ _FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending", "rulese
            "improvement_on",
            "experience_packages", "age_modifiers", "pulp_low_hp",
            "mythos_hardened",
-           "modern_game")          # the modern-game switch (cocbot/campaigns/modern.py)
+           "modern_game", "creation_log")
 # The four fields upstream's profile has (28dc1fe). The fork's fields are left out of the stored JSON
 # while they hold their defaults, so a standard 7e profile stays readable by upstream code.
 _UPSTREAM_FIELDS = ("critical_max", "fumble", "roll_visibility", "luck_spending")
@@ -65,6 +65,8 @@ class CampaignRules:
     mythos_hardened: bool = False      # Mythos Hardened, both rulesets (Keeper Rulebook p. 169)
     modern_game: bool = False          # modern-only skills offered (Keeper Rulebook p. 56; off: 1920s/1930s)
 
+    creation_log: bool = True
+
     def to_check_rules(self) -> CheckRules:
         return CheckRules(
             critical_max=self.critical_max,
@@ -82,6 +84,7 @@ class CampaignRules:
         for key in _FIELDS:
             if key not in _UPSTREAM_FIELDS and data[key] == defaults[key]:
                 del data[key]
+        data.pop("creation_log", None)  # A posting preference, outside the versioned rules.
         return json.dumps({"schema": SCHEMA, **data}, sort_keys=True)
 
 
@@ -117,7 +120,7 @@ def validate(values: Mapping[str, Any]) -> CampaignRules:
     if not _is_int(rules.pulp_talents) or not lo <= rules.pulp_talents <= hi:
         raise RulesError(Msg("rules_pulp_talents", lo=lo, hi=hi))
     for name in ("pulp_avoid_death", "pulp_halve_san", "allow_other_ruleset", "experience_packages", "age_modifiers",
-                 "pulp_low_hp", "mythos_hardened"):
+                 "pulp_low_hp", "mythos_hardened", "creation_log"):
         if not isinstance(getattr(rules, name), bool):
             raise RulesError(Msg("rules_flag", name=name))
     if not isinstance(rules.modern_game, bool):

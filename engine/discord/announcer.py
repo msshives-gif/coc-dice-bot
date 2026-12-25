@@ -10,7 +10,7 @@ import discord
 from discord import app_commands
 
 from engine.discord import cards, controls, delivery, replies
-from engine.discord.channels import FORUMS, channel_scope
+from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
 from engine.game import resolve
 from engine.discord.response_watch import watch_response
@@ -26,9 +26,9 @@ log = logging.getLogger(GAME.logger_name(__name__))
 _active = set()
 
 
-def _mark(path, ids, delivery, late=False, attack=None):
+def _mark(path, ids, delivery, late=False, attack=None, *, target=None):
     if GAME.mark_changes:
-        resolve(GAME.mark_changes)(path, ids, delivery, late, attack)
+        resolve(GAME.mark_changes)(path, ids, delivery, late, attack, **({"target": target} if target else {}))
 
 
 def _lines(conn, rows, *, it=None, late=False, asked=None, signed=False):
@@ -54,11 +54,16 @@ class DestinationChanged(OSError):
     """The original public destination no longer belongs to the subject of this action."""
 
 
-def guard_link(tx, channel, *, campaign=None, require_link=False):
+def guard_link(tx, channel, *, campaign=None, require_link=False, expected=None, parent=None):
     """Bind this request before its write. Re-read direct and inherited links on every part."""
-    link = tuple(linked_channel(tx, channel) or ())
+    link = tuple(linked_channel(tx, channel, parent) or ())
     if (require_link and not link) or (link and campaign is not None and link[0] != campaign):
         raise DestinationChanged
+    if expected is not None:
+        # A separate campaign post may be sent from a private editor in another channel.
+        if not link or link != expected:
+            raise DestinationChanged
+        return
     req = current.get()
     if req is None:
         return
@@ -252,21 +257,35 @@ async def _post(it, text, view, receipt, fallback, attack, signed, fallback_view
         return delivery.Status.DELIVERED
 
 
+async def campaign_target(it, path, targets):
+    """Resolve one captured destination. The caller checks the link again at each send."""
+    channel = await destination(it, [target for target, _ in targets])
+    target = str(channel.id if channel else it.channel_id)
+    expected = dict(targets).get(target)
+    if not expected:
+        raise DestinationChanged
+    with get_conn(path) as conn:
+        guard_link(conn, target, expected=expected)
+    return channel or _announcement_channel(it, target), target, expected
+
+
 async def deliver(path, rows=None, *, it=None, channel=None, late=False):
     """With no batch supplied, publish this guarded press's own standalone changes only."""
     guarded = rows is None
+    targets = None
     with get_conn(path) as conn:
         if guarded:
             req = current.get()
-            if (not req or not req.path or req.quiet or req.guarded_link is None or late
+            if (not req or not req.path or req.quiet or (req.guarded_link is None and req.targets is None) or late
                     or str(req.path) != str(path) or req.key != str(getattr(it, "id", None))
                     or channel is not None or not it or not GAME.facilities.outbox):
                 return
+            targets = req.targets
             rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? "
                                 "AND delivery='private' ORDER BY id", (req.key,)).fetchall()
         if not rows:
             return
-        if it is not None:
+        if it is not None and targets is None:
             rec = delivery.record(it)
             if rec.reserved or (late and rec.original and not rec.shown):
                 # The first followup could fill a private reservation, even for the
@@ -290,28 +309,42 @@ async def deliver(path, rows=None, *, it=None, channel=None, late=False):
             groups[-1][1].extend(ids)
         else:
             groups.append([line, ids])
+    if targets is not None:
+        fallback = render("change_private", rows[0]["language"])
+        if req.read_at:
+            fallback += " " + req.read_at
+        try:
+            channel, target, expected = await campaign_target(it, path, targets)
+        except (LookupError, OSError, discord.DiscordException, AttributeError):
+            for part in split_message(fallback + "\n" + "\n".join(body for body, _ in groups)):
+                await replies.private(it, part, allowed_mentions=discord.AllowedMentions.none())
+            return
     for body, ids in groups:
         destination = "public"
         for part in split_message(body):
             try:
                 if guarded:
                     with get_conn(path) as conn:
-                        guard_link(conn, it.channel_id)
+                        if targets is None:
+                            guard_link(conn, it.channel_id)
+                        else:
+                            guard_link(conn, target, expected=expected)
                 mentions = discord.AllowedMentions.none()
                 if channel is not None:
                     await channel.send(part, allowed_mentions=mentions)
                 else:
                     await _announce(it, rows[0]["channel_id"], part, allowed_mentions=mentions)
             except Exception:
-                if late or channel is not None:
+                if late or (channel is not None and targets is None):
                     raise  # Leave it pending. A private reply is not its destination.
                 destination = "private"
-                text = render("change_private", rows[0]["language"]) + "\n" + part
+                notice = fallback if targets is not None else render("change_private", rows[0]["language"])
+                text = notice + "\n" + part
                 sent = await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
                 if sent is None:
                     break  # Leave this group pending for the next sweep.
         else:
-            _mark(path, ids, destination, late)
+            _mark(path, ids, destination, late, target=target if targets is not None else None)
 
 
 async def sweep(path, *, it=None, bot=None):
@@ -400,6 +433,8 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
         finally:
             outbox = not req.private_only and bool(req.path and announce and GAME.facilities.outbox)
             try:
+                if outbox and req.targets is not None:
+                    await deliver(req.path, it=it)
                 if outbox:
                     with get_conn(req.path) as conn:
                         rows = conn.execute("SELECT * FROM sheet_outbox WHERE interaction_id=? "

@@ -36,7 +36,7 @@ from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.text import limits
 from engine.text.variant_text import notes_text
-from engine.text.i18n import label, localized_names, render
+from engine.text.i18n import label, localize, localized_names, render
 from engine.storage.one_tx import one_tx
 from engine.table import audience
 from cocbot.ui.keeper_text import change_lines, detail_screen, resource_name, waiting_feed
@@ -50,7 +50,7 @@ def render_detail(ctx: Ctx, campaign_id: int, investigator_id: int, start: int =
         warnings = [note for note in svc.join_warnings(campaign_id, entry.investigator)
                     if note.code in ("fx18z_blaze", "b16i_join_note")]
         recent = svc.history(ctx.owner_id, campaign_id, investigator_id, limit=5, recent=True)
-        notes = creation_notes_field(svc.conn, entry.investigator, ctx.lang)   # the Keeper's language
+        notes = creation_notes_field(svc.conn, entry.investigator, ctx.lang, campaign_id=campaign_id)
         skills = localized_names(svc.conn)                  # a sheet line's skill in the Keeper's language
         # Sanity lost today.
         day = day_line(svc.conn, campaign_id, investigator_id, ctx.lang)
@@ -437,6 +437,7 @@ class ChangeModal(KeeperModal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         try:
+            await replies.defer_private(interaction)
             with self.answering(interaction, "change"), campaigns(self.ctx) as svc:
                 res = keeper_change(svc.conn, interaction.user.id, self.campaign_id, self.investigator_id,
                                     self.what.value, self.value.value, self.reason.value or None, seen=self.seen)
@@ -445,7 +446,8 @@ class ChangeModal(KeeperModal):
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         await show(interaction, self.ctx, lambda: render_detail(self.ctx, self.campaign_id, self.investigator_id),
-                   content=panel_text(self.ctx, "kp_applied"))
+                   content="\n".join([panel_text(self.ctx, "kp_applied"),
+                                      *(localize(m, self.ctx.lang) for m in res.private_pools)]))
         if post:
             await announcer.post(interaction, post, signed=True)
 

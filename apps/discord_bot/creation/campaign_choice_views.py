@@ -147,6 +147,7 @@ class CampaignChoiceView(OwnedView):
 
     async def choose(self, interaction: discord.Interaction, value: str) -> None:
         """Save the campaign picked (NO_CAMPAIGN: none) with this screen's revision, then draw the screen again."""
+        await replies.defer_private(interaction)
         lang = self.ctx.lang
         cid = None if value == NO_CAMPAIGN else int(value)
         try:
@@ -160,7 +161,7 @@ class CampaignChoiceView(OwnedView):
             return
         content = (render("ha_campaign_saved", lang, campaign=cr.campaign.name, cap=skill_cap_msg(cr.cap or 0))
                    if cr.campaign is not None else render("ha_campaign_saved_none", lang))
-        await interaction.response.edit_message(content=content, embed=embed, view=view)
+        await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
 
     async def _back(self, interaction: discord.Interaction) -> None:
         from apps.discord_bot.sheet.editor import refresh_panel

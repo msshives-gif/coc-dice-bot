@@ -104,6 +104,8 @@ class ControlGeneration(rs.KeeperAdjustBase):
         moved = {"campaign.leave", "campaign.remove", "campaign.end", "table", "table.hit", "table.mark", "amnesia"}
         moved.update(("damage.post", "damage.armour"))
         # A Console question moves only when it names a History event. Other Console controls stay here.
+        # New decisions such as creation.arrange have no legacy question: controls.
+        self.assertEqual({k for k, kind in decisions.kinds().items() if kind.old}, moved | {"console"})
         page = (Path(__file__).parents[1] / "docs/code/restart.md").read_text(encoding="utf8")
         table = page.split("### Question kinds")[1].split("\n###")[0]
         stored = set(re.findall(r"^\| `([a-z_.]+)` \|", table, re.M))

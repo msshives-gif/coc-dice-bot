@@ -8,6 +8,17 @@ from typing import Callable
 from uuid import uuid4
 
 from engine.launch import current as game
+from engine.storage import campaigns
+from engine.storage.channel_links import linked_channel
+
+
+def destinations(tx, campaign, here):
+    """Keep a local action local. Otherwise bind the campaign's links in posting order."""
+    local = linked_channel(tx, here)
+    if local and local[0] == campaign:
+        return ((str(here), tuple(local)),)
+    return tuple((channel, tuple(link)) for channel in campaigns.channels(tx, campaign)
+                 if (link := linked_channel(tx, channel)) and link[0] == campaign)
 
 
 @dataclass
@@ -27,12 +38,24 @@ class Request:
     # None uses normal delivery. An empty tuple means the action began without a link.
     guarded_link: tuple | None = None
 
+    # A campaign receipt belongs to this interaction only, even when sent elsewhere.
+    targets: tuple | None = None
+
+    read_at: str = ""
+
+    def route(self, tx, campaign, *, read_at=""):
+        if campaign is None:
+            self.quiet = True
+        elif self.targets is None:
+            self.targets = destinations(tx, campaign, self.channel)
+            self.read_at = read_at
+
     @property
     def sheet_delivery(self):
         if self.quiet:
             return "quiet"
         # A guarded change must be safe even if the process stops at commit.
-        return "private" if self.guarded_link is not None else "pending"
+        return "private" if self.guarded_link is not None or self.targets is not None else "pending"
 
 
 current = ContextVar("sheet_request", default=None)

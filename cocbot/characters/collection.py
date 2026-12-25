@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from typing import Dict, Iterator, List, Optional, Tuple
 
 from engine.storage.one_tx import one_tx
+from cocbot.characters import approval
 from cocbot.characters.models import STATUS_ARCHIVED, STATUS_DRAFT, STATUS_READY, Investigator
 from cocbot.db import repo_investigators as repo
 from engine.errors import InvalidState, NotFound, StaleScreen, ValidationError
@@ -253,7 +254,9 @@ class Collection:
             raise Conflict(Msg("un_copy_name_taken", name=clean))
         try:
             with one_tx(self.conn):
-                new_id = repo.copy_investigator(self.conn, src.id, {"name": clean, "status": status})
+                fields = {"name": clean, "status": status, "creation_campaign_id": None}
+                fields["creation_notes"] = approval.retained(src.creation_notes, fields)
+                new_id = repo.copy_investigator(self.conn, src.id, fields)
         except sqlite3.IntegrityError:
             raise Conflict(Msg("un_copy_name_taken", name=clean)) from None
         return self.get(actor_id, new_id)

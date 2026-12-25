@@ -141,6 +141,7 @@ class MethodPreview(Question, OwnedView):
         return "\n".join([render("sw_p_m_refused", self.ctx.lang), *(localize(e, self.ctx.lang) for e in errors)])
 
     async def _save(self, interaction: discord.Interaction) -> None:
+        await replies.defer_private(interaction)
         from apps.discord_bot.sheet.editor import refresh_panel
         if self.save_button.disabled:
             return await replies.private(interaction, self.refusal())
@@ -153,7 +154,8 @@ class MethodPreview(Question, OwnedView):
                 if self.method not in M.methods_for(inv.ruleset):
                     raise InvalidState(Msg("sw_p_m_unavailable"))
                 svc.set_characteristics(self.ctx.owner_id, self.inv.id, {k: str(v) for k, v in self.values.items()},
-                                        expect_rev=self.rev)
+                                        expect_rev=self.rev, method="sw_p_m_name_pb" if self.method == M.POINT_BUY
+                                        else "sw_p_m_name_qf")
         except StaleScreen:
             return await stale_entries(interaction, self.ctx, self.inv.id, self.choices())
         except CharacterError as e:
@@ -177,6 +179,7 @@ class MethodPreview(Question, OwnedView):
         await ask_to_leave(interaction, self, self.choices(), self._discard)
 
     async def _discard(self, interaction: discord.Interaction) -> None:
+        await replies.defer_private(interaction)
         from apps.discord_bot.sheet.editor import refresh_panel
         with self.answering(interaction, "discard", withdrawn=True):
             pass

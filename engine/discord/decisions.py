@@ -1,20 +1,13 @@
-"""The shared post for a decision someone is waiting on: a stored question (a `question_records` row) whose answer
-is chosen by pressing one of its choices, before or after a restart, from any copy.
+"""A stored decision (one question_records row) can be answered from any copy, even after restart.
 
-A game declares each kind of decision once (`Kind`, listed by `engine/game.py::Commands.decisions`): who may answer
-(an audience of engine/table/audience.py), how it is drawn for a viewer (`Drawn`: the text and the choices), whether
-it still stands when a choice is pressed (`still`: it stands, its terms changed and it is asked again, or it can no
-longer be answered and says why), what a choice does (`answer`, under the lock, in the transaction that settles the
-row), its line on a waiting list (`waiting_label`) and how the ids of its posts made before it moved here map to its
-choices (`old`). The engine stores nothing of the game's meaning: the row's snapshot is the game's, handed back.
+Each Kind in engine/game.py::Commands.decisions declares its audience, drawing, validity check,
+transactional answer, waiting label and legacy control mapping. The game owns the snapshot and
+decides whether the terms still stand, have changed and need asking again, or have expired.
 
-A post can carry several decisions, or attach one to a host post's own controls; a choice may open a form, whose
-answer carries what was typed. Every control's id names the row and the choice (`jd:<row>:<choice>`), so the press
-is answered by the same function live and after a restart (engine/discord/recovery.py routes `jd:`, and older
-controls through the game's legacy adapter).
-
-A choice that withdraws (a Cancel) closes the decision for good: a later press of any of its choices says so. A
-press of a decision already settled says how it was settled, privately, and never draws over the message.
+Several decisions can share a post with other controls. A choice may open a form. Both use
+jd:<row>:<choice> so engine/discord/recovery.py can route them and older IDs to the live handler.
+Cancel closes the decision permanently. Repeated presses report the outcome privately unless
+the kind allows another choice after an undo.
 """
 from __future__ import annotations
 
@@ -196,7 +189,9 @@ class Kind:
     replay: Callable | None = None  # (it, path, ask, host) privately show a saved result
     read_label: Callable | None = None  # (ask) caption for a saved result, or None
     address: Callable | None = None  # (ask, choice, message) an additional public copy
+    public_post: bool = False  # standalone buttons, acknowledged before the lock, complete edits the post
     ended: Callable | None = None   # (ask, lang) -> why a closed one can no longer be answered, or None
+    close_invalid: Callable | None = None  # async (it, path, ask, lang) -> public expiry reason or None
 
 
 _KINDS: dict[str, Kind] | None = None
@@ -470,9 +465,11 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
     if kind is None:                         # a kind this version does not answer: a newer version drew it
         return await replies.private(it, render("control_newer", lang))
     about = _about(kind, ask)
-    if kind.present and not ask.snapshot:
+    if (kind.present or kind.public_post) and not ask.snapshot:
         return await replies.private(it, render("action_gone", lang))
-    if kind.present and typed is None:
+    if kind.public_post:
+        await replies.defer_private(it)
+    if (kind.present or kind.public_post) and typed is None:
         from engine.discord.decision_posts import matches
         if not matches(it, ask, kind, choice, legacy_id or custom_id(key, choice)):
             return await replies.private(it, render("action_gone", lang))
@@ -503,6 +500,10 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
             except CharacterError as exc:
                 return await replies.reply_error(it, exc, path)
         return await _closed(it, path, ask, choice, lang)
+    # Anyone at a verified public post can discover that its terms lapsed. Only the audience can answer.
+    if kind.public_post and typed is None and kind.close_invalid:
+        if reason := await kind.close_invalid(it, path, ask, lang):
+            return await replies.private(it, reason)
     if not await replies.admit(it, kind.audience, about, path, channel=True):
         return None if kind.present else _retire_if_ended(path, it, kind, ask)
     chosen = next((c for c in kind.draw(ask, it.user.id, lang).choices if c.key == choice), None)
@@ -583,7 +584,8 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
         if kind.expired and kind.expired(tx, current):
             said["gone"] = render("action_expired", lang)
             return "expired" if current.status == "open" else _SKIP
-        if kind.present and (not current.snapshot or chosen not in kind.draw(current, presser, lang).choices):
+        if (kind.present or kind.public_post) and (
+                not current.snapshot or chosen not in kind.draw(current, presser, lang).choices):
             said["refused"] = "gone"
             return _SKIP
         if chosen.withdraws:

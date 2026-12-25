@@ -20,6 +20,7 @@ from typing import List, Optional, Tuple
 
 from cocbot.campaigns.rules import RAW_PROFILE, STANDALONE_PROFILE, CampaignRules, from_json, standalone_profile
 from engine.storage.channel_links import linked_channel
+from cocbot.characters.creation_log import log_enabled
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.rulesets import PULP, normalize
 from engine.text.i18n import Msg
@@ -66,7 +67,7 @@ def latest_rules(conn: sqlite3.Connection, campaign_id: int) -> Tuple[int, Campa
     r = campaigns.latest_settings(conn, campaign_id)
     if r is None:  # pragma: no cover - created with every campaign
         return 0, RAW_PROFILE
-    return int(r[0]), from_json(r[1])
+    return int(r[0]), dataclasses.replace(from_json(r[1]), creation_log=log_enabled(conn, campaign_id))
 
 
 class _StoredProfile(Mapping):
