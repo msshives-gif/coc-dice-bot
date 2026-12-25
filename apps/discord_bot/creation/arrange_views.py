@@ -58,27 +58,17 @@ async def ask_to_leave(interaction, preview, choices, discard):
     view.save_button.callback = preview.save_button.callback
     view.discard_button.callback = discard
     view.keep_button = discord.ui.Button(label=label("creation_keep_editing", lang, 80))
-    previous = getattr(getattr(interaction, "message", None), "content", None)
-
-    if builds.current.get():
-        previous = interaction.extras["delivery"].build.body
-
     async def keep(it):
-        if isinstance(preview, ArrangeView):
-            return await show_arrange(it, preview.ctx, preview.inv.id, preview.pending, preview.rev,
-                                      first=preview.first)
-        await replies.update(it, content=previous, view=preview)
+        return await show_arrange(it, preview.ctx, preview.inv.id, preview.pending, preview.rev,
+                                  first=preview.first)
 
     view.keep_button.callback = keep
     for button in (view.save_button, view.discard_button, view.keep_button):
         view.add_item(button)
     tag(view, "arrange", preview.inv.id, "leave")
-    options = {}
-    if isinstance(preview, ArrangeView):
-        options["embed"], _ = render_arrange(preview.ctx, preview.inv.id, preview.pending, preview.rev,
-                                            first=preview.first)
+    embed, _ = render_arrange(preview.ctx, preview.inv.id, preview.pending, preview.rev, first=preview.first)
     await replies.update(interaction, content=render("creation_leave_values", lang, values=choices),
-                         view=view, **options)
+                         view=view, embed=embed)
 
 
 def problem_text(problem: arrangement.Problem, inv: Investigator, rolls: Mapping[str, int],

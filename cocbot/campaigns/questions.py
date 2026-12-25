@@ -364,6 +364,8 @@ def answering(conn, key, actor, channel, answer, *, withdrawn=False, validate=No
                 raise InvalidState(Msg("rejoin_expired"))
             # Explain a still-invalid premise on another copy without reopening the row.
             check(tx, q, selected, answer=answer)
+        if q and q["status"] == "withdrawn" and q["kind"] == "sheet.method":
+            raise InvalidState(Msg("action_already_cancelled"))
         if q and q["status"] == "withdrawn" and q["kind"].startswith(("keeper.", "sheet.")):
             raise InvalidState(Msg("fxc_form_replaced"))
         return InvalidState(Msg("nb_used"))

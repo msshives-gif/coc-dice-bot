@@ -21,6 +21,7 @@ from apps.discord_bot.posts.questions import QuestionView, Receipt, restoring_qu
 import discord
 from engine.discord.post_views import JoinedView
 
+from apps.discord_bot.creation.characteristic_methods import MethodPreview, closed_code
 from cocbot.campaigns import questions as store
 from cocbot.rolls.check_run import CheckArgs
 from engine.storage.connection import get_conn
@@ -105,7 +106,8 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 sheet_hint = Receipt(render(code, lang, id=iid))
                 if linked["status"] != "open":
                     if linked["kind"] == "sheet.method":
-                        return None, Receipt(render("creation_press_no_save", lang) + "\n" + sheet_hint)
+                        return None, Receipt("\n".join((render("creation_press_no_save", lang),
+                                                       render(closed_code(linked), lang), sheet_hint)))
                     return None, sheet_hint
                 if linked["kind"] == "sheet.method" and inv and inv.rev != linked["snapshot"]["data"]["rev"]:
                     return None, render("screen_picks_expired", lang) + "\n" + sheet_hint
@@ -216,11 +218,9 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
                 view.question_kind = q["kind"]
                 prompt = q["snapshot"]["prompt"]
                 if sheet_hint:
-                    prompt = (prompt or render("con1c_recovered", lang)) + "\n" + sheet_hint
                     if q["kind"] == "sheet.method":
-                        notice = (render("creation_press_no_save", lang) + "\n" + view.refusal()
-                                  if view.save_button.disabled else render("creation_recovered_values", lang))
-                        prompt = notice + "\n" + view.choices() + "\n" + prompt
+                        return view.recovered(sheet_hint)
+                    prompt = (prompt or render("con1c_recovered", lang)) + "\n" + sheet_hint
                 found.append((view, prompt))
         if roll:
             # An ordinary roll owns the decision now. Retain the position of the old
@@ -428,8 +428,7 @@ def rebuild(conn, db_path, q, lang):
             from apps.discord_bot.creation.pulp_creation_views import RulesetView
             return RulesetView(ctx, inv, data["target"]).attach()
         if kind == "sheet.method":
-            from apps.discord_bot.creation.characteristic_methods import MethodPreview
-            return MethodPreview(ctx, inv, **{k: v for k, v in data.items() if k != "guild"}).attach()
+            return MethodPreview(ctx, inv, data["method"], data["text"], data["rev"], existing=q).attach()
         if kind == "sheet.undo_age":
             from apps.discord_bot.creation.age_views import AgeChangeView
             return AgeChangeView(ctx, iid, inv.rev, data["bio"], lambda: editor.render_panel(ctx, iid)).attach()

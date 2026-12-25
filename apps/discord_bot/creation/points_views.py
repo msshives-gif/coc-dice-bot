@@ -8,7 +8,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import discord
 
-from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit
+from apps.discord_bot.creation.creation_display import EMBED_ROOM, PANEL_FIELDS, balance, fit, unsaved_entries
 from apps.discord_bot.creation.creation_views import StepContext, StepView, base_embed, creation, with_pending
 from apps.discord_bot.creation.point_forms import (
     carry_specializations, set_show_all_skills, show_all_skills, skill_receipt_names, submit_batch,
@@ -20,8 +20,9 @@ from apps.discord_bot.creation.points_box import (
 from engine.discord import open_build, picker
 from apps.discord_bot.creation.skill_picker_views import page_labels, position
 from engine.storage import builds
-from engine.discord import announcer, replies, sheet_fields
+from engine.discord import announcer, delivery, replies, sheet_fields, step_preview
 from engine.table.contracts import FormField
+from engine.table.steps import Control, Pending, Preview
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
 from engine.discord.screen_tags import tag_form
 from apps.discord_bot.creation.places import tag_step
@@ -73,8 +74,8 @@ def balance_lines(lang: str, outcome: Outcome) -> List[str]:
 
 
 def preview_text(r: StepContext, outcome: Outcome, unread: Sequence[Tuple[int, str, object]], nbl,
-                 source: str = "screen") -> Tuple[str, bool]:
-    """(the preview's text, whether it can be saved: something changes, and nothing is refused or unread)."""
+                 source: str = "screen") -> Tuple[str, str]:
+    """(the preview's text, what blocks Save, or an empty string when ready)."""
     if outcome.pool == BOTH:
         pool_name = r.t("pts_label_occupation") + " · " + r.t("pts_label_interest")
     else:
@@ -93,12 +94,15 @@ def preview_text(r: StepContext, outcome: Outcome, unread: Sequence[Tuple[int, s
         parts.append(r.t("pts_unread_head") + "\n" + "\n".join(
             "⚠️ " + r.t("pts_unread_line", n=n, text=limits.fit(text, 80, separators=()), reason=localize(why, r.lang, nbl))
             for n, text, why in unread))
-    ready = bool(outcome.changes) and not outcome.errors and not unread
-    if ready:
+    reason = ""
+    if outcome.errors or unread:
+        reason = r.t("pts_blocked_command" if source == "command" else "pts_blocked")
+        parts.append(reason)
+    elif not outcome.changes:
+        reason = r.t("pts_no_change")
+    else:
         parts.append(r.t("pts_ready"))
-    elif outcome.errors or unread:
-        parts.append(r.t("pts_blocked_command" if source == "command" else "pts_blocked"))
-    return "\n\n".join(parts), ready
+    return "\n\n".join(parts), reason
 
 
 def _r(ctx: Ctx, svc, inv, pending: Sequence[tuple] = ()) -> StepContext:
@@ -127,7 +131,7 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
         carry = carry_specializations(svc.conn, list(outcome.proposals), outcome.pending)
         r = _r(ctx, svc, inv, carry)
         _, nbl = skill_receipt_names(svc.conn, ctx.lang, carry)
-        body, ready = preview_text(r, outcome, reading.unread, nbl, source)
+        body, reason = preview_text(r, outcome, reading.unread, nbl, source)
         e = base_embed(r, "allocation", "pts_footer_preview")
         head = balance(r, svc.check_for(inv))
         if head:
@@ -137,42 +141,45 @@ def preview_screen(ctx: Ctx, investigator_id: int, pool: str, *, text: Optional[
         room = EMBED_ROOM - len(e) - len(head) - PREVIEW_FIELDS * len(more)
         blocks, left = fit(body.split("\n"), rooms, room)
         if left:        # every change, refusal and unread line Save depends on is shown, or Save is off
-            ready = False
-            body = r.t("pts_too_long") + "\n\n" + body
+            reason = r.t("pts_too_long")
+            body = reason + "\n\n" + body
             blocks, _ = fit(body.split("\n"), rooms, room, render("pts_more", r.lang, n="{n}"))
         e.description = limits.fit(head + blocks[0], limits.DESCRIPTION)
         for extra in blocks[1:]:
             e.add_field(name=more, value=extra, inline=False)
-        view = PointsPreviewView(ctx, investigator_id, pool, text, outcome, reading, ready, source)
-        view.rev = inv.rev if rev is None else rev           # type: ignore[attr-defined]
-        view.drawn = ("allocation", {})                       # type: ignore[attr-defined]
-        tag_step(view, investigator_id, "allocation", {})
+        origin = inv.rev if rev is None else rev
+        view = PointsPreviewView(ctx, investigator_id, pool, text, outcome, reading, reason, source, origin)
+        tag_step(view, investigator_id, "allocation", {}, preview=True)
         return e, view
 
 
 class PointsPreviewView(StepView):
-    """What a box would save: Save (off while anything is refused or unread), Edit again (the
-    box with what was typed, not the saved values), Cancel."""
+    """Keep the reading live. A command has no box to reopen and exits without an overview."""
 
-    def __init__(self, ctx: Ctx, investigator_id: int, pool: str, text: Optional[str], outcome: Outcome,
-                 reading: Reading, ready: bool, source: str = "screen"):
+    def __init__(self, ctx, investigator_id, pool, text, outcome, reading, reason, source, origin):
         super().__init__(ctx, investigator_id, "allocation")
-        self.pool, self.text, self.outcome, self.reading, self.source = pool, text, outcome, reading, source
-        lang = ctx.lang
-        self.save_button = sheet_fields.save_button(label("pts_btn_save", lang, limits.BUTTON_LABEL), ready,
-                                                    emoji="✅", row=0)
-        self.save_button.callback = self._save  # type: ignore[assignment]
-        self.add_item(self.save_button)
-        self.edit_button = None
-        if text is not None:
-            self.edit_button = discord.ui.Button(label=label("pts_btn_edit", lang, 80), emoji="✏️", row=0,
-                                                 style=discord.ButtonStyle.primary)
-            self.edit_button.callback = self._edit  # type: ignore[assignment]
-            self.add_item(self.edit_button)
-        self.cancel_button = discord.ui.Button(label=label("pts_btn_cancel", lang, 80), row=0,
-                                               style=discord.ButtonStyle.secondary)
-        self.cancel_button.callback = self._cancel  # type: ignore[assignment]
-        self.add_item(self.cancel_button)
+        self.pool, self.outcome, self.reading, self.source = pool, outcome, reading, source
+        self.drawn = ("allocation", {})
+        self.claim = step_preview.Claim()
+        self.preview = Preview(Control("save", Msg("pts_btn_save")),
+                               Control("edit", Msg("pts_btn_edit")) if text is not None else None,
+                               Control("cancel", Msg("action_cancel")), pending=Pending(origin, text or ""),
+                               back=False, exit="close", reason=reason)
+        self.rev = self.preview.pending.revision
+        self.text = self.preview.pending.value if self.preview.edit else None
+        step_preview.strip(self, self.preview, ctx.lang, save=self._save, edit=self._edit, cancel=self._cancel,
+                           embedded=True, icons=True)
+
+    async def private_control(self, it, callback, args, kwargs):
+        if self.claim.refusal and args and isinstance(args[0], PointsBoxModal):
+            lang = replies.presser_language(self.ctx.db_path, it)
+            return await replies.private(it, unsaved_entries(lang, self.claim.refusal, args[0].box.value or ""),
+                                         allowed_mentions=discord.AllowedMentions.none())
+        if self.claim.closed == "action_already" and callback == self._save:
+            # A repeated Save keeps the stale redraw with the saved balances, without entering the writer.
+            await replies.defer_private(it)
+            self.compare_first()
+        return await self.claim.private(it, callback, args, kwargs, lang=self.ctx.lang)
 
     async def _edit(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(PointsBoxModal(self, self.pool, self.text))
@@ -183,14 +190,19 @@ class PointsPreviewView(StepView):
     async def _cancel(self, interaction: discord.Interaction) -> None:
         if self.source == "command" and not builds.current.get():
             await replies.update(interaction, content=self.t("pts_cancelled"), embed=None, view=None)
-            return
-        await self.show(interaction, "allocation", content=self.t("pts_cancelled"))
+            delivered = delivery.seen(interaction)
+        else:
+            delivered = await self.show(interaction, "allocation", content=self.t("pts_cancelled"))
+        if delivered:
+            self.claim.finish(cancelled=True)
 
     async def _save(self, interaction: discord.Interaction) -> None:
+        if self.preview.reason:
+            return await replies.private(interaction, self.preview.reason)
         await replies.defer_private(interaction)
         try:
             names = receipt_names(self.ctx, self.investigator_id, self.outcome)    # before: a save may remove one
-            saved, fresh = save(self.ctx, self.investigator_id, getattr(self, "rev", None), self.outcome)
+            saved, fresh = save(self.ctx, self.investigator_id, self.rev, self.outcome)
         except ChoicesChanged as e:                 # the points shown changed: the same text, judged again
             await show_preview(self, interaction, self.pool, self.text, content=replies.error_text(e, self.ctx.lang, self.ctx.db_path),
                                reading=self.reading, rev=None)
@@ -202,6 +214,7 @@ class PointsPreviewView(StepView):
             await show_preview(self, interaction, self.pool, self.text, reading=self.reading, outcome=fresh,
                                rev=None)
             return
+        self.claim.finish()
         content = receipt(self.ctx, self.investigator_id, self.outcome, names, standalone=self.source == "command")
         if self.source == "command" and not builds.current.get():
             await replies.edit_private(interaction, content, clear_embed=True, fallback=True)
@@ -272,6 +285,11 @@ class PointsBoxModal(announcer.Modal):
         spec = FormField(pool, "", style="paragraph", initial=text, caption=label(field, lang, limits.FORM_LABEL),
                          maximum=BOX_MAX, placeholder=example or "")
         self.box = sheet_fields.add_field(self, spec, lang)
+
+    def refused_submission(self, tx, lang):
+        if isinstance(self.parent, PointsPreviewView):
+            status = self.parent.claim.closed or ("action_busy" if tx is None else "action_replaced")
+            return unsaved_entries(lang, status, self.box.value or "")
 
     async def interaction_check(self, interaction):
         return await self.parent.interaction_check(interaction)

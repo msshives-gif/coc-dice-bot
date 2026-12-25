@@ -50,9 +50,3 @@ def captions(rows, tag, limit=limits.FORM_LABEL):
     tails = [f" = {'?' if total is None else total} · {tag} {current}" for _, total, current in rows]
     names = limits.apart([name for name, _, _ in rows], [max(1, limit - len(tail)) for tail in tails], separators=())
     return [limits.fit(name + tail, limit, separators=()) for name, tail in zip(names, tails)]
-
-
-def save_button(title, valid, *, emoji=None, row=None):
-    """An incomplete or invalid preview keeps its Save in place."""
-    return discord.ui.Button(label=limits.fit(title, limits.BUTTON_LABEL, separators=()), row=row, emoji=emoji,
-                             style=discord.ButtonStyle.success, disabled=not valid)

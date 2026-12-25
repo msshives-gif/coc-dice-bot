@@ -90,7 +90,7 @@ async def elsewhere(it, build):
                                  escape(it, build, lang), allowed_mentions=discord.AllowedMentions.none())
 
 
-async def expired(it, custom=None, *, build=None, receipt=""):
+async def expired(it, custom=None, *, build=None, receipt="", refused_form=None):
     """An opaque dead ID alone identifies no sheet. Never use it to recover a write."""
     lang = replies.presser_language(None, it)
     if not build:
@@ -107,6 +107,8 @@ async def expired(it, custom=None, *, build=None, receipt=""):
                     text = words("build_elsewhere", lang, channel=active.channel, id=active.character)
                 else:
                     text = words("build_expired", lang)
+                if refused_form and active.run == build.run and active.channel == str(it.channel_id):
+                    text = refused_form(tx, lang) or text
             else:
                 text = words("build_expired", lang, tx=tx, build=build)
     except sqlite3.OperationalError as exc:
@@ -343,8 +345,12 @@ async def dispatch(it, view, callback, args, kwargs):
         return await expired(it, build=b)
     rec = delivery.record(it)
     rec.build_id = view.build_ids[custom]
+    # A live form can return the presser's input privately even if the card moved before admission.
+    refused_form = getattr(view, "refused_submission", None) if modal else None
     lock = delivery.edit_lock(it.client.db_path, b.channel, b.message)
     if lock.locked():
+        if refused_form and (text := refused_form(None, replies.presser_language(None, it))):
+            return await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
         return await notice(it, "build_busy", id=b.character)
     async with lock:
         press = builds.Press(b, str(it.id), str(it.user.id), guard_link, acknowledged=it.response.is_done())
@@ -354,13 +360,14 @@ async def dispatch(it, view, callback, args, kwargs):
             with get_conn(it.client.db_path) as tx:
                 press.check(tx)
                 check_draft(tx, b.character, b.owner)
+            refused_form = None
             rec.sheet = delivery.SheetPress(press.actor, b.channel, b.character, b.revision, press)
             # A decision attached to the view may have ended without a revision change.
             if (check := getattr(view, "check_build", None)) and not await check(it):
                 return
             return await callback(*args, **kwargs)
         except (builds.Expired, StaleScreen):
-            return await expired(it, build=press.build)
+            return await expired(it, build=press.build, refused_form=refused_form)
         except sqlite3.OperationalError as exc:
             if not busy(exc):
                 raise

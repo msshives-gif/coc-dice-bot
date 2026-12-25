@@ -90,7 +90,7 @@ class AgeStepTests(unittest.TestCase):
         # restart rebuilds (question_recovery.rebuild, as recover calls it) answers to that row: no second row,
         # the same question, every control addressed to it.
         from apps.discord_bot.creation.age_views import AgeChangeView
-        from apps.discord_bot.creation.characteristic_methods import MethodPreview, judge
+        from apps.discord_bot.creation.characteristic_methods import MethodPreview
         from apps.discord_bot.creation.pulp_options import render_ruleset
         from apps.discord_bot.posts.questions import restoring_question
         from apps.discord_bot.recovery.question_recovery import rebuild
@@ -98,10 +98,8 @@ class AgeStepTests(unittest.TestCase):
         from cocbot.mechanics import methods
         inv_id = self.draft(52)
         inv = self.inv(inv_id)
-        values, errors, _, left = judge(inv, methods.POINT_BUY, "STR 60")
         shown = {
-            "sheet.method": lambda: MethodPreview(self.ctx(), inv, methods.POINT_BUY, "STR 60", values,
-                                                  ok=not errors, left=left, rev=inv.rev).attach(),
+            "sheet.method": lambda: MethodPreview(self.ctx(), inv, methods.POINT_BUY, "STR 60", inv.rev).attach(),
             "sheet.ruleset": lambda: render_ruleset(self.ctx(), inv_id)[1],
             "sheet.undo_age": lambda: AgeChangeView(self.ctx(), inv_id, inv.rev, {"age": "70"}, lambda: None).attach(),
         }

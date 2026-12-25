@@ -148,7 +148,7 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 |---|---|---|---|---|
 | `sheet.step` | a creation screen waiting on a choice | opener | `apps/discord_bot/creation/creation_views.py::attach` | `apps/discord_bot/recovery/step_questions.py::present` |
 | `sheet.ruleset` | switch a draft between 7e and Pulp | opener | `apps/discord_bot/creation/pulp_creation_views.py::RulesetView` | the same class |
-| `sheet.method` | save, edit or go back on a characteristics method's preview | opener | `apps/discord_bot/creation/characteristic_methods.py::MethodPreview` | the same class |
+| `sheet.method` | save, edit or go back on a characteristics method's preview | opener | `apps/discord_bot/creation/characteristic_methods.py::MethodPreview` | the same preview and terms, including invalid entries |
 | `sheet.undo_age` | undo the applied age band, or keep the age | opener | `apps/discord_bot/creation/age_views.py::AgeChangeView` | the same class |
 | `sheet.characteristics` | the characteristics form | opener | `cocbot/sheet/editor.py::opened` | the current editor, with an expired-form notice |
 | `sheet.skill` | the skill form | opener | `cocbot/sheet/editor.py::opened` | the current editor, with an expired-form notice |
@@ -434,6 +434,15 @@ the ids it says are its own and leaves every other id of its shape to the game's
 An open `sheet.step` reuses its original key and saved inputs after admission. Age, Roll Now and package
 require the same revision. Review refreshes the sheet and totals before offering Finish again.
 Only the fresh action can answer the question.
+
+The method preview and its leave prompt carry the same `question:` key. A press after restart
+rechecks the original text and revision and shows the values on a fresh card. Earlier rows without
+a prompt use the same reader. Only a fresh Save writes the sheet. Discard withdraws the question on
+every copy. An earlier `screen:arrange` leave prompt has no question key and returns to the editor.
+
+Points previews are live only. A marked suffix on the allocation address adds the preview loss
+notice. Unmarked buttons still report that the screen expired. Both reopen the saved overview.
+An expired Edit again form loses its text and follows the same route as a new box.
 
 The editor claims each of the seven older creation prefixes separately for buttons and forms.
 The other claim is

@@ -545,22 +545,25 @@ class CreationFlowUITests(unittest.TestCase):
         restored, text = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=custom))
         self.assertIn("saved nothing", text)
         self.assertIn("EDU 70", text)
+        edit = self.click(restored.children[1].callback)[1][0]
         leave = self.click(restored.children[2].callback)[2]["view"]
         self.assertLessEqual(leave.timeout, restored.timeout, "Keep editing must not outlive its preview")
         self.click(leave.discard_button.callback)
+        for callback in (view.save_button.callback, edit.on_submit, leave.keep_button.callback):
+            _, args, reply = self.click(callback)
+            self.assertTrue(reply["ephemeral"])
+            self.assertIn("already cancelled", args[0])
         closed, text = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=custom))
         self.assertIsNone(closed)
-        with self.subTest("closed"):
-            self.assertIn("saved nothing", text)
-            self.assertLess(text.index("saved nothing"), text.index("/character edit"))
+        self.assertLess(text.index("saved nothing"), text.index("/character edit"))
         self.assertIsNone(self.inv(iid).characteristics["EDU"])
 
         custom = bare(preview("60 60 60 60 50 50 50 90").children[2].custom_id)
         restored, text = self.build(lambda: recover(self.db, ALICE, 900, "en", custom=custom))
         self.assertTrue(restored.save_button.disabled)
-        with self.subTest("invalid"):
-            self.assertIn("20 over", text)
-            self.assertNotIn("before saving", text)
+        self.assertIn("20 over", text)
+        self.assertNotIn("before saving", text)
+        self.assertEqual(self.click(restored.children[1].callback)[1][0].box.default, "60 60 60 60 50 50 50 90")
 
         view = preview()
         old = self.click(self.panel(iid)[1].chars2_button.callback)[1][0]

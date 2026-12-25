@@ -17,7 +17,7 @@ from engine.text.i18n import render
 from cocbot.mechanics.derived import CHARACTERISTICS
 
 
-def _step(ctx, iid, at, screen, detail, form, *, naming):
+def _step(ctx, iid, at, screen, detail, form, *, preview=False, naming=False):
     """Old hints and shared places use one current draw. Never replay a choice or a form."""
     from apps.discord_bot.creation.creation_views import attach, draw_step
     from cocbot.occupations.creation_steps import recoverable
@@ -40,6 +40,8 @@ def _step(ctx, iid, at, screen, detail, form, *, naming):
     try:
         at = at or places.legacy(iid, screen, detail)
         step, state = places.destination(at)
+        if preview and step == "allocation" and not state:
+            notices = [render("preview_lost", lang), render("creation_press_no_save", lang)]
         if not recoverable(inv, step, state):
             raise ValueError("Step unavailable")
         group_form = form and "group" in state
@@ -113,7 +115,8 @@ def recover(db, interaction, parts, lang, *, at=None, form=False):
             if not at and not re.fullmatch(r"[a-f0-9]+", parts[5]):
                 return render("screen_gone", lang), {}
             naming = form and screen == "jstep" and screen_tags.marked(":".join(parts), "f")
-            return _step(ctx, iid, at, screen, detail, form, naming=naming)
+            return _step(ctx, iid, at, screen, detail, form, naming=naming,
+                         preview=bool(at and not form and places.lost_preview(":".join(parts))))
         if screen in ("console", "history"):
             cid = int(detail)
             if screen == "history":

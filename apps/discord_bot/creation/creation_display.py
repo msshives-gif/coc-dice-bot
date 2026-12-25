@@ -169,10 +169,18 @@ def joined(sep_code: str, items) -> Dict[str, str]:
 _SINGULAR = {"pc_tal_setting": "u1_tal_setting_1", "pc_random_none": "u1_random_none_1"}
 
 
+def unsaved_entries(lang, status, text):
+    """Explain the earlier preview separately from what was just typed."""
+    if status in ("nb_used", "action_already"):
+        status = "preview_saved"
+    return "\n".join((render(status, lang), render("creation_press_no_save", lang),
+                      render("creation_unsaved_values", lang), discord.utils.escape_markdown(text)))
+
+
 def counted(code: str, n: int) -> str:
     """The singular form of a talent-count message when the count is one."""
     return _SINGULAR.get(code, code) if n == 1 else code
 
 
 __all__ = ["archetype_name", "balance", "counted", "each", "fit", "joined", "once", "page_buttons", "relabel", "skill_values",
-           "EMBED_ROOM", "PANEL_FIELDS"]
+           "unsaved_entries", "EMBED_ROOM", "PANEL_FIELDS"]

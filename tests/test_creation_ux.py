@@ -390,6 +390,127 @@ class CreationUXDiscordTests(unittest.TestCase):
                                                                                       self.inv_id)).interest_remaining
         self.assertEqual(left_after, left_before + 20)
 
+    def test_method_edit_returns_corrections_when_another_copy_already_decided(self):
+        from apps.discord_bot.creation.characteristic_methods import MethodModal
+        from cocbot.mechanics.methods import POINT_BUY, QUICK_FIRE
+
+        def draft():
+            with self.conn() as conn:
+                return InvestigatorService(conn).get(ALICE, self.inv_id)
+
+        for method, numbers in ((POINT_BUY, "60 55 65 50 40 70 50 70"), (QUICK_FIRE, "80 70 60 60 50 50 50 40")):
+            for action in ("discard", "save", "unchanged"):
+                inv = draft()
+                form = self.build(lambda: MethodModal(self.ctx, inv, method))
+                set_input(form.box, numbers)
+                view = self.press(form.on_submit)[2]["view"]
+                edit = self.press(view.edit_button.callback)[1][0]
+                set_input(edit.box, "**55** 60 65 50 40 70 50 70")
+                if action == "discard":
+                    leave = self.press(view.back_button.callback)[2]["view"]
+                    self.press(leave.discard_button.callback)
+                else:
+                    self.press(view.save_button.callback)
+                after = draft()
+                if action == "unchanged":
+                    self.assertEqual(after.rev, inv.rev)
+                _, (notice,), fields = self.press(edit.on_submit)
+                self.assertTrue(fields["ephemeral"])
+                self.assertIn("already cancelled" if action == "discard" else "earlier preview was saved", notice)
+                self.assertIn("saved nothing", notice)
+                self.assertIn(r"\*\*55\*\* 60 65 50 40 70 50 70", notice)
+                self.assertEqual(draft().rev, after.rev)
+                with self.conn() as conn:
+                    self.assertIsNone(conn.execute(
+                        "SELECT 1 FROM questions WHERE kind='sheet.method' AND status='open'").fetchone())
+
+    def test_keep_restores_the_recovery_instructions_in_the_readers_language(self):
+        from dataclasses import replace
+        from apps.discord_bot.creation.characteristic_methods import MethodModal
+        from apps.discord_bot.recovery.question_recovery import recover
+        from cocbot.mechanics.methods import POINT_BUY
+        from engine.discord.controls import bare
+        with self.conn() as conn:
+            inv = InvestigatorService(conn).get(ALICE, self.inv_id)
+        form = self.build(lambda: MethodModal(replace(self.ctx, channel_id=900), inv, POINT_BUY))
+        set_input(form.box, "10 10")
+        custom = bare(self.press(form.on_submit)[2]["view"].back_button.custom_id)
+        for lang in ("en", "zh", "both"):
+            restored, notice = self.build(lambda: recover(self.db, ALICE, 900, lang, custom=custom))
+            self.assertIn("/character edit", notice)
+            self.assertIn("10 10", notice)
+            leave = self.press(restored.back_button.callback)[2]["view"]
+            kept = self.press(leave.keep_button.callback)[2]
+            self.assertEqual(kept["content"], notice)
+            self.assertTrue(kept["view"].save_button.disabled)
+
+    def test_bilingual_interest_preview_at_the_split_boundary(self):
+        from dataclasses import replace
+        from apps.discord_bot.creation.points_views import preview_screen
+        with self.conn() as conn:
+            svc = CreationService(conn)
+            inv = svc.investigators.create(ALICE, "P0", "coc7e")
+            svc.investigators.set_characteristics(ALICE, inv.id, FULL)
+            svc.set_occupation(ALICE, inv.id, "accountant")
+            svc.set_slot_picks(ALICE, inv.id, 6, ["psychology", "charm"])
+        text = "\n".join(f"Language (Dialect{'s' if i < 26 else ''} No {i:03d}): 1" for i in range(72))
+        ctx = replace(self.ctx, lang="both")
+        card, box = self.build(lambda: preview_screen(ctx, inv.id, "interest", text=text))
+        self.assertIn("Too much to show at once", card.description)
+        self.assertTrue(box.save_button.disabled)
+        self.assertIn("\n保存前仅预览", card.footer.text)
+
+    def test_points_edit_after_save_returns_the_whole_box_privately(self):
+        from apps.discord_bot.creation.points_views import preview_screen
+        self.finish_choices()
+        _, old = self.build(lambda: preview_screen(self.ctx, self.inv_id, "interest", text="Climb: 10"))
+        change = self.press(old.edit_button.callback)[1][0]
+        set_input(change.box, "Climb: 15")
+        box = self.press(change.on_submit)[2]["view"]
+        _, (notice,), fields = self.press(old.save_button.callback)
+        self.assertTrue(fields["ephemeral"])
+        self.assertIn("replaced by a newer one", notice)
+        edit = self.press(box.edit_button.callback)[1][0]
+        text = "Climb: 23\n" + "notes\n" * 410 + "last entry"
+        set_input(edit.box, text)
+        self.press(box.save_button.callback)
+        it = fake_interaction(int(ALICE))
+        self.arun(edit.on_submit(it))
+        parts = [visible_reply(it)[1:], *it.followup.calls]
+        self.assertTrue(all(fields["ephemeral"] and not fields.get("view") for _, fields in parts))
+        reply = "\n".join(args[0] for args, _ in parts)
+        self.assertIn("earlier preview was saved", reply)
+        self.assertIn("saved nothing", reply)
+        self.assertIn(text, reply)
+        with self.conn() as conn:
+            self.assertEqual(load_points(conn, self.inv_id), {"climb": (0, 15)})
+
+    def test_cancel_retires_the_box_and_its_form_but_the_command_exits(self):
+        from apps.discord_bot.creation.points_views import command_preview, preview_screen
+        self.finish_choices()
+        _, box = self.build(lambda: preview_screen(self.ctx, self.inv_id, "interest", text="Climb: 15"))
+        _, (edit,), _ = self.press(box.edit_button.callback)
+        set_input(edit.box, "Climb: 20")
+        self.assertIn("Skill points", self.press(box.cancel_button.callback)[2]["embed"].title)
+        for action in (edit.on_submit, box.save_button.callback):
+            _, args, fields = self.press(action)
+            self.assertTrue(fields["ephemeral"])
+            self.assertIn("already cancelled", args[0])
+            if action == edit.on_submit:
+                self.assertIn("saved nothing", args[0])
+                self.assertIn("Climb: 20", args[0])
+        it = fake_interaction(int(ALICE))
+        it.channel_id = None
+        self.arun(command_preview(it, self.ctx, self.inv_id, "Charm", 10, 5))
+        command = visible_reply(it)[2]["view"]
+        self.assertEqual([item.label for item in command.children], ["Save", "Cancel"])
+        self.assertFalse(command.save_button.disabled)
+        closed = self.press(command.cancel_button.callback)[2]
+        self.assertIsNone(closed["view"])
+        self.assertIn("already cancelled", self.press(command.save_button.callback)[1][0])
+        with self.conn() as conn:
+            self.assertEqual(load_points(conn, self.inv_id), {})
+
     def test_add_skill_from_interest_screen_and_back(self):
         from apps.discord_bot.creation.allocation_views import InterestPickerView, InterestScreenView
         self.finish_choices()

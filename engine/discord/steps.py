@@ -9,7 +9,7 @@ import discord
 
 from engine import launch
 from engine.discord import announcer, delivery, interactions, picker, replies, screen_tags, sheet_fields, sheets
-from engine.discord import step_layout, step_place
+from engine.discord import step_layout, step_place, step_preview
 from engine.discord.step_place import Place, tag as _tag
 from engine.game import resolve
 from engine.storage import builds
@@ -294,43 +294,30 @@ def _frame(tx, it, at, owner, order, saved, lang, after, proposal, leaving):
     return "\n".join(localize(line, lang) for line in lines if line), _tag(view, it, tag)
 
 
-class Proposal:
+class Proposal(step_preview.Claim):
     """One claim shared by every copy of a preview and its leave prompt in this live journey."""
     def __init__(self, panel):
+        super().__init__()
         self.panel = panel
         self.pending = panel.preview.pending
         self.live = isinstance(self.pending.value, str)
-        self.closed = ""
 
     def draw(self, view, panel, at, parent, back, lang, leaving):
         preview = panel.preview
-        stale = self.pending.revision != at.revision
-        lines = [render("steps_stale", lang)] if stale else [preview.reason]
-        add = view.add
-        if leaving:
-            lines.append(render(preview.prompt, lang))
-        add(localize(preview.save.label, lang), partial(self.accept, at=at), disabled=bool(preview.reason) or stale)
-        if leaving:
-            add(render(preview.discard, lang), partial(self.abandon, at=at, destination=parent, leaving=leaving))
-            add(render(preview.keep, lang), partial(self.turn, at=at, destination=at, leaving=False))
-        else:
-            if edit := preview.edit:
-                add(localize(edit.label, lang), partial(self.revise, at=at), disabled=edit.disabled or stale)
-            if cancel := preview.cancel:
-                destination = at.route(cancel.to) if cancel.to else at._replace(detail=cancel.detail or "", page=0, window=0)
-                add(localize(cancel.label, lang), partial(self.abandon, at=at, destination=destination))
-            if preview.back:
-                if preview.dirty:
-                    add(back, partial(self.turn, at=at, destination=at, leaving=True))
-                elif self.live:
-                    add(back, partial(self.abandon, at=at, destination=parent))
-                else:
-                    add(back, partial(self.turn, at=at, destination=parent, leaving=False))
-        return lines
+        cancel = None
+        if choice := preview.cancel:
+            destination = at.route(choice.to) if choice.to else at._replace(detail=choice.detail or "", page=0, window=0)
+            cancel = partial(self.abandon, at=at, destination=destination)
+        return step_preview.strip(
+            view, preview, lang, save=partial(self.accept, at=at), edit=partial(self.revise, at=at),
+            cancel=cancel, back=back, turn=partial(self.turn, at=at, destination=at),
+            leave=partial(self.abandon if self.live else self.turn, at=at, destination=parent, leaving=False),
+            discard=partial(self.abandon, at=at, destination=parent, leaving=leaving),
+            stale=self.pending.revision != at.revision, leaving=leaving)
 
     def problem(self, it, at):
-        if self.closed:
-            return self.closed
+        if issue := self.refusal:
+            return issue
         if not _fresh(it, at):
             return "steps_stale"
         if self.live:
@@ -366,16 +353,10 @@ class Proposal:
         await self.settle(it, at, preview.save.key, preview.save.after, False)
 
     async def settle(self, it, at, key, after, withdraw):
-        self.closed = "action_changed"
-        try:
+        with self.claiming():
             result = await change_step(it, at, key, after=after, pending=self.pending, withdraw=withdraw)
-        except Exception:
-            self.closed = ""
-            raise
-        if result and result.status in ("done", "replayed"):
-            self.closed = "action_already_cancelled" if withdraw else "action_already"
-        else:
-            self.closed = ""
+            if result and result.status in ("done", "replayed"):
+                self.finish(cancelled=withdraw)
 
     async def exit(self, it, *, at, callback):
         if self.panel.preview.dirty:
@@ -387,21 +368,18 @@ class Proposal:
             return await self.refuse(it, at, issue)
         preview = self.panel.preview
         if self.live:
-            self.closed = "action_already_cancelled"
-            delivered = False
-            try:
+            with self.claiming("action_already_cancelled"):
                 if callable(leaving):
                     await leaving(it)
                 elif preview.exit:
                     await resolve(launch.current().commands.step_action)(it, at, preview.exit, self.pending)
                 else:
                     sent = await navigate(it, at=at, destination=destination, key="cancel")
-                    delivered = sent is not None
+                    if sent is not None:
+                        self.finish(cancelled=True)
                     return
-                delivered = delivery.seen(it)
-            finally:
-                if not delivered:
-                    self.closed = ""
+                if delivery.seen(it):
+                    self.finish(cancelled=True)
             return
         after = destination.editor or steps.Target(destination.step, destination.detail, destination.page)
         await self.settle(it, at, preview.cancel.key if preview.cancel else "discard", after, True)

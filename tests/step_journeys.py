@@ -1,10 +1,11 @@
 """Extended steps on the made-up game's explicit host."""
 import __main__ as kit
 from dataclasses import replace
+from functools import partial
 import json
 from unittest import TestCase
 
-from engine.discord import sheets, step_place, steps
+from engine.discord import sheets, step_place, step_preview, steps
 from engine.storage import questions
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -192,6 +193,7 @@ def snapshot():
 
 
 async def previews(bot, number):
+    await embedded(bot)
     with sample_game(creation_steps="step_journeys:order", step_view="step_journeys:proposals",
                      step_valid="step_journeys:can_preview", make_change="step_journeys:apply",
                      commands=replace(kit.game.commands, step_edit_preview="step_journeys:edit_preview")):
@@ -244,6 +246,34 @@ async def previews(bot, number):
         assert after == snapshot()
         assert kit.query("SELECT status FROM question_records WHERE kind='hem' ORDER BY question_id") == [
             ("answered",), ("open",), ("withdrawn",)]
+
+
+async def embedded(bot):
+    """The host can keep its own card and writer without gaining a second exit."""
+    before = snapshot()
+    claim = step_preview.Claim()
+    live = Preview(Control("apply", "Sew"), cancel=Control("cancel", "Cancel"),
+                   pending=Pending(0, "blue"), exit="close", back=False)
+    card = kit.announcer.View()
+    card.private_control = partial(claim.private, lang="en")
+
+    async def cancel(it):
+        await kit.replies.private(it, "Left")
+        claim.finish(cancelled=True)
+
+    async def save(it):
+        raise AssertionError("Cancelled changes reached the writer")
+
+    step_preview.strip(card, live, "en", save=save, cancel=cancel, embedded=True)
+    assert [item.label for item in card.children] == ["Sew", "Cancel"]
+    assert (await kit.press(bot, card, "Cancel"))[0] == "Left"
+    assert "already cancelled" in (await kit.press(bot, card, "Sew"))[0]
+    stored = Preview(live.save, pending=Pending(0, Question(1)), dirty=True, reason="Too short")
+    ask = kit.announcer.View()
+    lines = step_preview.strip(ask, stored, "en", save=save, turn=save, discard=cancel,
+                               leaving=True, embedded=True)
+    assert kit.button(ask, "Sew").disabled and "before leaving" in lines[-1]
+    assert snapshot() == before
 
 
 def findings(tx, character, key, detail):

@@ -24,7 +24,7 @@ def dice():
 
 
 # Address kind and detail, visible action (button or menu), then distinguishing text.
-# The three points inputs lose their preview and all return to the same saved overview.
+# The points inputs lose their preview and all return to the same saved overview.
 OVERVIEW = ("allocation", "", "Edit one skill…", "Occupation skills", "0 of 300", "Accounting 5", "Credit Rating 0")
 BROWSE = ("occupation", "", "Search", "Occupation", "Find an occupation")
 EDITOR = ("Bio", "Draft", "age 30", "from Leeds", "Characteristics")
@@ -54,6 +54,8 @@ SCREENS = {
     "remove skill": ("allocation", "interest", "Add skill", "Your personal interest skills",
                      "Climb: 20 interest → 40", "20 of 160"),
     "points": OVERVIEW,
+    "points command": OVERVIEW,
+    "points edit": OVERVIEW,
     "box": OVERVIEW,
     "interest": ("allocation", "interest", "Add skill", "Your personal interest skills", "0 of 160"),
     "archetype points": ("allocation", "archetype", "Spend on this page", "Archetype skills, page 1/2",
@@ -74,6 +76,8 @@ QUESTIONS = {
     "package": ("sheet.step", "allocation", "Take an experience package…", "medical", "experience_package", "medical"),
     "unspent": ("sheet.step", "review", "Confirm: finish and lose 145 points", "finish", "status", "ready"),
     "method": ("sheet.method", None, "Save these", "save", "char_str", 60),
+    "method invalid": ("sheet.method", None, "Change them", None, None, None),
+    "method leave": ("sheet.method", None, "Back to the sheet", None, None, None),
     "switch": ("sheet.ruleset", None, "Switch to Pulp Cthulhu", "switch", "ruleset", "pulp"),
     "bio undo": ("sheet.undo_age", None, "Undo and change the age", "age", "age", 25),
 }
@@ -153,8 +157,13 @@ async def prepare(g, kind):
         return g.mark(await g.press(page, "core_buttons.0"), "roll_button")
     if kind == "switch":
         return g.mark(await g.press(page, "rules_button"), "confirm_button")
-    if kind == "method":
-        return g.mark(await g.form(page, "point_buy_button", box=D.BUY), "save_button")
+    if kind.startswith("method"):
+        text = D.BUY[:-2] + "90" if kind == "method invalid" else D.BUY
+        preview = await g.form(page, "point_buy_button", box=text)
+        if kind == "method leave":
+            leave = await g.press(preview, action(preview, "Back to the sheet"))
+            return g.mark(leave, action(leave, "Discard changes"))
+        return g.mark(preview, action(preview, "Change them" if kind == "method invalid" else "Save these"))
     if kind in ("half", "swap", "undo", "leave"):
         rolled = await g.press(page, "roll_button", feed=D.ROLLS)
         card = await g.press(rolled, "arrange_button")
@@ -246,11 +255,17 @@ async def prepare(g, kind):
         return g.mark(await g.press(panel, "remove_button"), "remove_button")
     if kind == "review":
         return g.mark(await g.press(await g.edit(D.HERO), "finish_button"), "~Sheet")
-    if kind in ("points", "box"):
+    if kind == "points command":
+        preview = await g.cmd("character allocate", "Accounting", 10, 5, investigator=D.HERO)
+        return g.mark(preview, action(preview, "Cancel"))
+    if kind in ("points", "points edit", "box"):
         form = await g.press(points, "box_buttons.occupation")
         if kind == "box":
             return g.mark(form, "form")
-        return g.mark(await g.submit(form, box="Credit Rating: 35"), "save_button")
+        preview = await g.submit(form, box="Credit Rating: 35")
+        if kind == "points edit":
+            return g.mark(await g.press(preview, action(preview, "Edit again")), "form")
+        return g.mark(preview, action(preview, "Save"))
     if kind == "package detail":
         package = await g.press(points, D.emoji(points, "🎖️"))
         return g.mark(await g.press(package, "pick", value="mythos"), "form")
@@ -302,6 +317,12 @@ def shown(message):
 
 async def pending(g, kind, raw, page, before):
     family, step, label, answer, field, expected = QUESTIONS[kind]
+    if kind == "method leave" and raw.startswith("screen:"):
+        iid = draft(g)["investigator_id"]
+        assert re.fullmatch(fr"screen:arrange:{g.ch}:{iid}:leave:[a-f0-9]+", raw), raw
+        assert all(t in shown(g.line["messages"][-1]) for t in ("Morgan", *EDITOR[1:]))
+        action(page, "Bio")
+        return
     assert re.fullmatch(r"question:\d+:[a-f0-9]+", raw), raw
     qid = int(raw.split(":")[1])
     q = question(g, qid)
@@ -310,6 +331,22 @@ async def pending(g, kind, raw, page, before):
     assert q["user_id"] == str(g.uid(D.P)) and data.get("step") == step
     key = action(page, label)
     assert D.bare_id(page.get(key)[2].custom_id).startswith(f"question:{qid}:")
+    if kind == "method invalid":
+        assert "20 over" in shown(g.line["messages"][-1])
+        assert page.get(action(page, "Save these"))[2].disabled
+        form = await g.press(page, key)
+        assert form.form()[0].children[0].default == "60 55 65 50 40 70 50 90"
+        fresh = await g.submit(form, box=D.BUY)
+        assert not g.line["dice"] and draft(g)["char_str"] is None
+        await g.press(fresh, action(fresh, "Save these"))
+        assert draft(g)["char_str"] == 60 and draft(g)["char_edu"] == 70
+        return
+    if kind == "method leave":
+        assert "STR 60, CON 55" in shown(g.line["messages"][-1])
+        leave = await g.press(page, key)
+        await g.press(leave, action(leave, "Discard changes"))
+        assert question(g, qid)["status"] == "withdrawn" and draft(g)["char_str"] is None
+        return
     if family == "sheet.step" and getattr(GAME.commands, "step_restore", None):
         terms = shown(g.line["messages"][-1])
         title = {"split": "Age", "roll now": "Archetype", "package": "Experience package", "unspent": "Review"}
@@ -373,6 +410,10 @@ async def withdraw(g, recovery, raw, page, key, before):
 def issued(g, kind):
     """Freeze both generations independently of the receiving renderer, including child forms."""
     kind = kind[6:]
+    if kind == "method leave":
+        _, cid, _ = next(iter(g.targets.values()))
+        prefix = "question:" if Path("engine/discord/step_preview.py").is_file() else "screen:arrange:"
+        assert D.bare_id(cid).startswith(prefix)
     if kind not in SCREENS:
         return
     screen, detail, *_ = SCREENS[kind]
@@ -398,6 +439,9 @@ def issued(g, kind):
         assert (here, at.character, at.revision, at.code, at.detail) == (
             channel, iid, row["rev"], codes.index(screen), part), raw
         assert not (at.fixing or at.page or at.window or at.live)
+        if kind in ("points", "points command", "points edit"):
+            from engine.discord.screen_tags import marked
+            assert marked(raw, "d") == (kind != "points edit" and Path("engine/discord/step_preview.py").is_file())
 
 
 async def check(g, kind, recovery):
@@ -462,6 +506,12 @@ async def check(g, kind, recovery):
                     button = action(page, caption)
                     if modal:
                         assert "expired form saved nothing" in body
+                    if kind in ("points", "points command"):
+                        from engine.discord.screen_tags import marked
+                        loss = marked(raw, "d") and Path("engine/discord/step_preview.py").is_file()
+                        assert ("Unsaved changes were lost" in body) == loss
+                        assert "This press saved nothing" in body
+                        assert "Credit Rating 35" not in text and "Accounting 20" not in text
                     if kind == "list":      # the old result menu applies no pick, and says so
                         assert "This screen expired. This press saved nothing." in body, body
                     if kind == "swap":

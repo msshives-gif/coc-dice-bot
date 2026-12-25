@@ -1,7 +1,7 @@
 """Private draft locations. Published codes and positions are append-only, independent of display order."""
 
 from cocbot.pulp import data as pulp_data
-from engine.discord import step_place
+from engine.discord import screen_tags, step_place
 from engine.table.steps import Subpage
 
 STEPS = ("review", "age", "occupation", "choices", "allocation", "archetype", "talents")
@@ -27,13 +27,20 @@ def location(iid, revision, step, state):
     return at
 
 
-def tag_step(view, iid, step, state, *, source=None):
+def tag_step(view, iid, step, state, *, source=None, preview=False):
     source = source or view
     if step == "occupation":
         # Use the resolved card even when the caller searched by name. A typed proposal has no key.
         state = {"card": getattr(view, "occupation_id", None)}
     at = location(iid, source.rev, step, state)
+    if preview:
+        # Earlier readers reject the live bit. Keep their saved destination and mark only the suffix.
+        return screen_tags.tag(view, "jstep", iid, step_place.address(at), ctx=source.ctx, marker="d")
     return step_place.tag(view, source.ctx, at)
+
+
+def lost_preview(custom):
+    return screen_tags.marked(custom, "d")
 
 
 def legacy(iid, step, detail):

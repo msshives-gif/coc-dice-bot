@@ -435,7 +435,7 @@ async def approvals(g):
     for button in ("discard_button", "save_button"):
         preview = await g.form(page, "point_buy_button", box=r.BUY)
         leave = await g.press(preview, 2, "peer")
-        assert "Not saved yet" in str(g.line["messages"])
+        assert "Save before leaving?" in str(g.line["messages"])
         if button == "save_button":
             preview = await g.press(leave, "keep_button")
             visible(g)
