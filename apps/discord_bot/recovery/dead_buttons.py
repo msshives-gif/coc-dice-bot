@@ -15,7 +15,7 @@ from typing import Set
 
 import discord
 
-from engine.discord import decisions, delivery, recovery, replies
+from engine.discord import decisions, delivery, menu_reset, recovery, replies
 from apps.discord_bot.creation.creation_display import unsaved_entries
 from apps.discord_bot.creation.places import STEPS
 from engine.discord.controls import bare, on_message
@@ -114,6 +114,9 @@ async def reply(client, interaction, *, at=None) -> None:
     message = interaction.message
     component = interaction.type is discord.InteractionType.component and message is not None
     private = getattr(getattr(message, "flags", None), "ephemeral", False)
+    if private and menu_reset.is_menu(interaction) and menu_reset.live_host(interaction) is not None:
+        # An obsolete menu ID on a still-live panel. Never clear its replacement.
+        return await replies.private(interaction, render("screen_menu_redrawn", lang))
     items = [child for row in getattr(message, "components", ()) for child in getattr(row, "children", ())]
     pressed = next((item for item in items if bare(getattr(item, "custom_id", None) or "") == raw), None)
     custom = raw.split(":")
@@ -271,6 +274,8 @@ async def reply(client, interaction, *, at=None) -> None:
         return hint + "\n" + ended
 
     def text() -> str:
+        if question and question["kind"] == "console" and isinstance(line, Receipt):
+            return line  # The request has an answer. Don't point the Keeper at waiting questions.
         if custom[0] == "screen":
             return line
         if loss_answer:

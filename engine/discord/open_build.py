@@ -94,6 +94,8 @@ async def expired(it, custom=None, *, build=None, receipt="", refused_form=None)
     """An opaque dead ID alone identifies no sheet. Never use it to recover a write."""
     lang = replies.presser_language(None, it)
     if not build:
+        if menu_reset.is_menu(it) and menu_reset.live_host(it) is not None:
+            return await notice(it, "screen_menu_redrawn")
         return await notice(it, "build_expired")
     try:
         with get_conn(it.client.db_path) as tx:
@@ -348,13 +350,19 @@ class Card:
 
     async def opened(self, it):
         """Attribute even an abandoned form. Dispatch still holds the card lock."""
-        with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
-            if not self.live or builds.read(tx, self.build.character) != self.build:
-                raise builds.Expired
-            tx.execute("UPDATE open_builds SET presser=? WHERE run=?", (str(it.user.id), self.build.run))
+        try:
+            with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
+                if not self.live or builds.read(tx, self.build.character) != self.build:
+                    raise builds.Expired
+                tx.execute("UPDATE open_builds SET presser=? WHERE run=?", (str(it.user.id), self.build.run))
+        except (builds.Expired, StaleScreen):
+            menu_reset.skipped(it, "shared card is no longer current")
+            raise
+        except sqlite3.OperationalError:
+            menu_reset.skipped(it, "could not record the shared card presser")
+            raise
         content = self.banner(it) + ("\n" + self.body if self.body else "")
-        fields = {"view": self.issuer} if menu_reset.current(it, self.issuer) else {}
-        with builds.outside_press():
+        with builds.outside_press(), menu_reset.reset(it, self.issuer) as fields:
             await self.message.edit(content=split_message(content)[-1], allowed_mentions=discord.AllowedMentions.none(),
                                     **fields)
 

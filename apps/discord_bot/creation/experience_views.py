@@ -279,6 +279,7 @@ class PackageView(PackageDecision, StepView):
                 inv = svc.get(self.ctx.owner_id, self.investigator_id)
                 allowed, campaign = xp.campaign_allows(svc.conn, inv)
                 self.never_believer = xp.never_believer(inv)
+                saved = xp.taken(svc.conn, inv) if value == self.current == xp.MYTHOS else None
             if not allowed:
                 return await replies.private(interaction, "⚠️ " + self.t("xp_campaign_off", campaign=campaign))
         if not decision and value != self.current and self.discard_text(value):
@@ -291,7 +292,7 @@ class PackageView(PackageDecision, StepView):
                 posted(source, getattr(interaction, "message", None))
                 self.question_id, self.question_db, self.target = source.question_id, source.question_db, value
                 self.question_data = source.question_data
-            return await interaction.response.send_modal(MythosModal(self, source))
+            return await interaction.response.send_modal(MythosModal(self, source, saved))
         await replies.defer_private(interaction)
         try:
             unchanged = value == self.current
@@ -309,6 +310,8 @@ class PackageView(PackageDecision, StepView):
                 if unchanged:
                     embed, view = render_step(self.ctx, self.investigator_id, "allocation", **self._state())
         except CharacterError as e:
+            if getattr(self, "age_nav", None) and e.args and getattr(e.args[0], "code", None) == "xp_age_unset":
+                e = CharacterError(Msg("xp_age_unset_step", **e.args[0].params))
             await replies.reply_error(interaction, e, self.ctx.db_path)
             return
         if unchanged:
@@ -440,14 +443,15 @@ NO = {"no", "n", "否", "不", "false", ""}
 
 
 class MythosModal(OwnedModal):
-    def __init__(self, parent: PackageView, decision=None):
+    def __init__(self, parent: PackageView, decision=None, saved=None):
         lang = parent.ctx.lang
         super().__init__(parent.ctx, label("xp_mythos_title", lang, 45), parent.investigator_id, rev=parent.rev)
         self.parent, self.decision = parent, decision or parent
         tag_form(self, self.decision)
         if decision:
             self.custom_id = f"question:{decision.question_id}:{self.custom_id.split(':')[-1]}"
-        self.value = self.add_text(label("xp_mythos_value", lang, 45), max_length=2,
+        self.kept_roll = str(saved.mythos) if saved and saved.mythos_roll else None
+        self.value = self.add_text(label("xp_mythos_value", lang, 45), saved.mythos if saved else None, max_length=2,
                                    placeholder=label("xp_mythos_ph", lang, 100, roll=xp.MYTHOS_SUGGESTED),
                                    description=label("hint_mythos_value", lang, 100))
         if getattr(parent, "never_believer", False):     # the Scholar is never a believer, so the answer is not asked
@@ -455,7 +459,10 @@ class MythosModal(OwnedModal):
             self.add_text(label("sw_o_scholar_field", lang, 45), max_length=1,
                           placeholder=label("sw_o_scholar_ph", lang, 100))
         else:
-            self.believer = self.add_text(label("xp_believer", lang, 45), max_length=5,
+            answer = None
+            if saved:
+                answer = render("con1d_on" if saved.believer else "con1d_off", "zh" if lang == "zh" else "en")
+            self.believer = self.add_text(label("xp_believer", lang, 45), answer, max_length=5,
                                           placeholder=label("xp_believer_ph", lang, 100))
 
     def typed(self):
@@ -472,6 +479,8 @@ class MythosModal(OwnedModal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         value, answer = self.value.value or "", self.believer.value if self.believer is not None else ""
+        if value.strip() == self.kept_roll:
+            value = ""  # Keep the saved roll when only the belief answer changes.
         typed = self.unsaved(self.ctx.lang)
         await self.parent.mythos(interaction, value, (answer or "").strip().lower(), self.decision, typed)
 

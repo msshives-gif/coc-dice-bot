@@ -232,8 +232,89 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.inv().experience_san, 12)
         change = next(b for b in saved.children if getattr(b, "label", "") == "Edit Mythos answer")
         await press(change.callback)  # dismiss, then reopen without changing the selected package
-        await submit(await press(change.callback), "12", "no")
+        edit = await press(change.callback)
+        self.assertEqual((edit.value.default, edit.believer.default), ("12", "yes"))
+        await submit(edit, "12", "no")
         self.assertEqual(self.inv().experience_san, 0)
+        self.assertEqual((await press(self.menu()._edit_mythos)).believer.default, "no")
+
+    async def open_mythos_via_gateway(self, *, shared=False, timeout=False):
+        from discord.ui.view import ViewStore
+        from engine.discord import recovery
+        from tests.fakes import source_message
+
+        menu = await self.shared_crime() if shared else self.start(spent=False)
+        message = self.message if shared else SimpleNamespace(id=5150, flags=SimpleNamespace(ephemeral=True), created_at=None)
+        store = ViewStore(None)
+        menu.to_components()
+        store.add_view(menu, message.id)
+        edits = []
+
+        async def edit(number=message.id, *, view, **fields):
+            if shared:
+                self.assertIn("<@333>", fields["content"])
+                store.remove_message_tracking(number)  # Message.edit before sending the PATCH
+            edits.append(view.to_components()[0]["components"][0])
+            if timeout and len(edits) == 1:
+                raise TimeoutError("Discord applied the edit but its reply was lost")
+            store.add_view(view, number)
+            return message
+
+        if shared:
+            message.edit = edit
+
+        async def pick(custom):
+            it = self.interaction(333 if shared else ALICE, message)
+            it.client._connection = SimpleNamespace(_view_store=store)
+            it.client.dead_press = dead_buttons.catch
+            it.type = discord.InteractionType.component
+            it.followup.edit_message = edit
+            source_message(it, menu, menu.children.index(menu.pick))
+            it.data.update(custom_id=custom, values=["mythos"])
+            self.assertTrue(recovery.admit(it, gateway=True))
+            tasks = []
+            store.add_task = tasks.append
+            recovery.dispatch_control(it.client, it, gateway=True)
+            await asyncio.gather(*tasks, *recovery._TASKS, *dead_buttons._TASKS)
+            self.assertEqual(len(it.response.calls), 1)
+            if not (shared and timeout and len(edits) == 1):
+                self.assertFalse(it.followup.calls)
+            return it.response.calls[0]
+
+        old = menu.pick.custom_id
+        self.assertEqual((await pick(old))[0], "send_modal")
+        new = edits[0]["custom_id"]
+        self.assertNotEqual(new, old)
+        self.assertEqual(new.rsplit(":", 1)[0], old.rsplit(":", 1)[0])
+        self.assertEqual([o["value"] for o in edits[0]["options"] if o.get("default")],
+                         ["crime" if shared else "police"])
+        return pick, old, new, edits
+
+    async def test_gateway_repeat_mythos_on_redrawn_menu(self):
+        pick, _, new, edits = await self.open_mythos_via_gateway()
+        self.assertEqual((await pick(new))[0], "send_modal")
+        self.assertNotEqual(edits[1]["custom_id"], new)
+
+    async def test_gateway_retired_pick_answers_once_and_leaves_the_new_menu_working(self):
+        for shared in (False, True):
+            with self.subTest(shared=shared):
+                pick, old, new, edits = await self.open_mythos_via_gateway(shared=shared)
+                kind, args, kw = await pick(old)
+                self.assertEqual(kind, "send_message")
+                self.assertTrue(kw["ephemeral"])
+                self.assertIn("This menu was just redrawn. This press saved nothing. Pick again.", args[0])
+                self.assertEqual(len(edits), 1)
+                self.assertEqual((await pick(new))[0], "send_modal")
+
+    async def test_gateway_pick_after_losing_the_edit_response(self):
+        for shared in (False, True):
+            with self.subTest(shared=shared):
+                pick, old, new, edits = await self.open_mythos_via_gateway(shared=shared, timeout=True)
+                self.assertEqual((await pick(new))[0], "send_modal")
+                self.assertEqual(len(edits), 2)
+                self.assertNotIn(edits[-1]["custom_id"], (old, new))
+                self.assertEqual((await pick(old))[0], "send_message")
+                self.assertEqual((await pick(new))[0], "send_message")
 
     async def test_back_while_mythos_menu_reset_is_in_flight(self):
         from discord.ui.view import ViewStore
@@ -508,6 +589,23 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
             with self.subTest(invalid=invalid):
                 await self.shared_retry(invalid)
 
+    async def test_public_untracked_pick_still_attributes_the_form_once(self):
+        from tests.fakes import source_message
+        menu = await self.shared_crime()
+        it = self.interaction(333, self.message)
+        it.type = discord.InteractionType.component
+        source_message(it, menu, menu.children.index(menu.pick))
+        it.data["values"] = ["mythos"]
+        self.message.edit.reset_mock()
+        with self.assertLogs("engine.discord.menu_reset", "INFO") as logs:
+            await menu._scheduled_task(menu.pick, it)
+        self.assertEqual(len(logs.records), 1)
+        self.assertRegex(logs.output[0], f"INFO:.*Interaction {it.id}.*no tracked view")
+        self.message.edit.assert_awaited_once()
+        fields = self.message.edit.await_args.kwargs
+        self.assertNotIn("view", fields)
+        self.assertIn("<@333>", fields["content"])
+
     async def shared_retry(self, invalid):
         menu = await self.shared_crime()
         from tests.fakes import source_message
@@ -524,6 +622,8 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
         self.message.edit.assert_awaited_once()
         fields = self.message.edit.await_args.kwargs
         self.assertIs(fields["view"], menu)
+        self.assertNotEqual(menu.pick.custom_id, it.data["custom_id"])
+        self.assertNotIn(bare(it.data["custom_id"]), menu.build_ids)
         self.assertIn("<@333>", fields["content"])
         if invalid:
             set_input(form.value, "12")

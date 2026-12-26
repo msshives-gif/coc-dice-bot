@@ -140,18 +140,25 @@ async def info(cog, interaction):
     with get_conn(cog.db_path) as conn:
         svc = roster(conn)
         camp = svc.campaign_for_channel(ctx.channel_id)
+        links = svc.linked_channels(camp.id) if camp else []
+        notice = None
+        if thread_parent(ctx.channel_id) and str(ctx.channel_id) not in links:
+            if ended := lifecycle.ended_here(conn, ctx.channel_id):
+                notice = text("info_ended", ctx.lang, id=ended)
         if camp is None:
-            return await replies.private(interaction, text("info_none", ctx.lang))
+            return await replies.private(interaction, notice or text("info_none", ctx.lang))
         gm = gm_mention(conn, camp.id) or "—"
         role = svc.role_of(camp.id, interaction.user.id)
         body = screen().info(svc, camp.id, gm, role, ctx.lang)
         playing = screen().playing(svc, camp.id, interaction.user.id, role)
-        channels = [f"<#{c}>" for c in svc.linked_channels(camp.id)]
+        channels = [f"<#{c}>" for c in links]
     body += "\n" + text("info_channels", ctx.lang, channels={"en": ", ".join(channels), "zh": "、".join(channels)})
     if playing:
         body += "\n" + text("info_playing", ctx.lang, name=playing)
     embed = discord.Embed(title=text("info_title", ctx.lang, name=camp.name)[:256], description=body,
                           color=discord.Color.dark_purple())
+    if notice:
+        return await interaction.response.send_message(notice, embed=embed, ephemeral=True)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 

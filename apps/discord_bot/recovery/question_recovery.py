@@ -154,6 +154,8 @@ def recover(db_path, user, channel, lang, *, custom=None, roll=None):
             q = store.get(conn, key)
             if not q or not store.allowed(conn, q, user, channel):
                 continue
+            if custom and q["status"] in ("open", "stale") and store.request_already_approved(conn, q):
+                return None, Receipt(render("un_request_approved", lang))
             if q["kind"] == "loss" or (q["kind"] == "bout" and "loss" in (q["snapshot"]["data"] or {})):
                 if not can_enter(conn, user, q["roll_id"], decision=key):
                     if custom:

@@ -257,6 +257,14 @@ def check_subject(conn, q):
             raise InvalidState(Msg("con1c_event"))
 
 
+def request_already_approved(conn, q):
+    """The request a Deny confirmation addressed, including a copy already ruled stale."""
+    if q["kind"] != "console" or not (data := q["snapshot"].get("data")) or not data.get("deny"):
+        return False
+    return Membership(conn).request_approved(q["campaign_id"], data["deny"], q["investigator_id"],
+                                             data.get("request_event"))
+
+
 def check(conn, q, selected=None, *, answer=None):
     if q["kind"] in ("psychic", "psychic.hit") and q["status"] == "stale":
         from cocbot.pulp.psychic import CLOSED, stored
@@ -274,6 +282,8 @@ def check(conn, q, selected=None, *, answer=None):
         member = svc._member(q["campaign_id"], data["deny"])
         if (not member or member.status != "requested" or
                 svc.membership_revision(q["campaign_id"], data["deny"], request=True) != data.get("request_event")):
+            if request_already_approved(conn, q):
+                raise InvalidState(Msg("un_request_approved"))
             raise InvalidState(Msg("un_request_changed"))
     if q["kind"] == "tough" and not _same_payment(conn, q["campaign_id"], q["investigator_id"], q["snapshot"]["data"]):
         raise InvalidState(Msg("b15t_receipt_used"))

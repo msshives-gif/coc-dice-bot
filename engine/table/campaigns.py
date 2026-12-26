@@ -81,6 +81,19 @@ class Membership:
         """The person's active role, independent of the campaign's status."""
         return campaigns.role(self.conn, campaign_id, user_id)
 
+    def request_approved(self, campaign, user, character, revision):
+        """A GM joined this character on that request. A later invitation or replacement is not approval."""
+        # First requests have no revision in stored questions.
+        if revision is None:
+            revision, = self.conn.execute("SELECT min(event_id) FROM events WHERE campaign_id=? AND actor=? AND kind=?",
+                                          (campaign, str(user), ek.REQUEST)).fetchone()
+        row = self.conn.execute(
+            "SELECT kind, actor, character_id FROM events WHERE campaign_id=? AND event_id>? AND "
+            "((kind=? AND actor=?) OR (kind IN (?,?,?) AND json_extract(lines,'$[0].new')=?)) "
+            "ORDER BY event_id LIMIT 1",
+            (campaign, revision, ek.REQUEST, str(user), ek.JOIN, ek.DENY, ek.INVITE, str(user))).fetchone()
+        return row is not None and row[0] == ek.JOIN and row[1] != str(user) and row[2] == character
+
     def _require(self, campaign_id: int, actor_id: object, roles: Sequence[str],
                  read: bool = False) -> tuple[Campaign, Member]:
         """A former member may learn that the campaign ended. Hide its existence from outsiders."""

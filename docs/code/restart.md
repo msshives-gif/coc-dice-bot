@@ -896,8 +896,12 @@ derive from `engine/discord/announcer.py::View` and `engine/discord/announcer.py
   edit under the host lock. Private panels use the press's webhook by message ID, then try the
   original response if Discord refuses. Public posts use the bot's message edit. A shared build
   includes the controls in its existing attribution edit under the card lock, after checking the
-  stored build. Only the live view tracked for that message can restore its menu. A failed edit,
-  an expired screen or a recovered press can leave the selection showing.
+  stored build. Only the live view tracked for that message can restore its menu.
+  The edit changes the picked menu's random ID suffix, preserving the database stamp, route,
+  suffix length and any screen marker. Re-registering that same view retires the old key in
+  discord.py. A late pick on a live private panel or shared card gets a private request to pick
+  again. If the edit times out, either ID reaches the same menu until the view is registered
+  again. A failed edit, an expired screen or a recovered press can leave the selection showing.
   After a refusal or a private reply alone, Discord may ignore the same choice until you reopen the menu's screen.
   `tests/fakes.py::check_controls` checks the dispatcher and host of menus drawn through the fakes.
 - **A refusing check** (`interaction_check` returning False without an answer) gets the game's

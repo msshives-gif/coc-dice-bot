@@ -18,6 +18,7 @@ from engine.errors import InvalidState, NotFound
 from cocbot.pulp import states
 from cocbot.pulp.service import PulpService
 from tests import test_pulp_discord_play as play
+from tests.fakes import fake_thread
 from tests.helpers import SeqRandom
 from tests.test_keeper_adjust import ALICE, CAROL, DM, DORA, ERIN, GUILD, KEEPER, LAMP_CH, LOUNGE, TABLE, KeeperAdjustBase
 from tests.test_roll_followups import Message
@@ -375,6 +376,21 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.svc.join(ALICE, self.cid, self.ada_id)
         self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(play.it(KEEPER, TABLE)))
         self.assertEqual(self.svc._member(self.cid, ALICE).status, "requested")
+
+    def test_old_denial_after_approval_has_nothing_to_resume(self):
+        request = self.request_again()
+        ask = play.it(KEEPER, TABLE)
+        self.arun(request._deny(ask))
+        denial = ask.response.calls[0][2]["view"]
+        custom = bare(denial.confirm_button.custom_id)
+        resume, _ = recover(self.db, KEEPER, TABLE, "en", custom=custom)
+        self.svc.approve(KEEPER, self.cid, ALICE)
+        view, text = recover(self.db, KEEPER, TABLE, "en", custom=custom)
+        self.assertIsNone(view)
+        self.assertEqual(text, "This request was already approved.")
+        late = play.it(KEEPER, TABLE)
+        self.arun(resume.children[0].callback(late))
+        self.assertIn("already approved", play.text_of(late.response.calls[0]))
 
     def test_unlinked_check_names_the_table_without_calling_the_keeper(self):
         post = play.PulpDiscordTests.check(self, ALICE, "SAN", 0, 8)["embed"]
@@ -883,6 +899,13 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.arun(view.confirm_button.callback(it))
         target.send.assert_awaited_once()
         self.assertFalse(it.followup.calls)
+        info = play.it(ALICE, thread)
+        info.channel = fake_thread(thread, parent)
+        self.arun(self.campaign_cog.info.callback(self.campaign_cog, info))
+        reply = info.response.calls[0]
+        self.assertIn(f"/keeper panel campaign:{cid}", play.text_of(reply))
+        self.assertIn("has ended", play.text_of(reply))
+        self.assertTrue(reply[2]["ephemeral"])
 
     def test_end_skips_a_channel_reassigned_during_the_private_answer(self):
         # The first target is claimed directly, the second through its parent. Only the third is safe.

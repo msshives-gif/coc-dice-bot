@@ -114,7 +114,10 @@ class Menu(unittest.TestCase):
                 self.assertEqual((it.followup.edits, it.message.edits), ([], []))
         with self.subTest("newer screen"):
             view, newer = self.view(form), self.view(form)
-            it = self.press(view, store=SimpleNamespace(_synced_message_views={MESSAGE: newer}, _views={}))
+            with self.assertLogs("engine.discord.menu_reset", "INFO") as logs:
+                it = self.press(view, store=SimpleNamespace(_synced_message_views={MESSAGE: newer}, _views={}))
+            self.assertEqual(len(logs.records), 1)
+            self.assertRegex(logs.output[0], "INFO:.*Interaction 41.*not the owner")
             self.assertEqual([c[0] for c in it.response.calls], ["send_modal"])
             self.assertEqual(it.followup.edits, [])
         with self.subTest("a menu outside the dispatcher fails every test and proof that draws it"):
@@ -139,10 +142,37 @@ class Menu(unittest.TestCase):
             await other.response.defer()
             await replies.update(other, view=None)
 
-        it = self.press(self.view(clear), store=store)
+        with self.assertLogs("engine.discord.menu_reset", "INFO") as logs:
+            it = self.press(self.view(clear), store=store)
+        self.assertEqual(len(logs.records), 1)
+        self.assertRegex(logs.output[0], "INFO:.*Interaction 41.*no tracked view")
         self.assertEqual(other.edited, [{"view": None}])
         self.assertEqual([c[0] for c in it.response.calls], ["send_modal"])
         self.assertEqual(it.followup.edits, [])
+
+    def test_missing_menu_warns_once_with_both_sides_of_the_lookup(self):
+        async def replace(view, it):
+            await form(view, it)
+            view.pick.custom_id = "replacement"
+
+        view = self.view(replace)
+        picked = view.pick.custom_id
+        with self.assertLogs("engine.discord.menu_reset", "INFO") as logs:
+            it = self.press(view)
+        self.assertEqual(len(logs.records), 1)
+        self.assertRegex(logs.output[0], f"WARNING:.*Interaction 41.*{picked}.*replacement")
+        self.assertFalse(it.followup.edits)
+
+    def test_bad_suffix_warning_identifies_the_pick_without_its_stamp(self):
+        from engine.discord import controls
+        view = self.view(form)
+        view.pick.custom_id = controls.stamped("screen:unexpected")
+        with self.assertLogs("engine.discord.menu_reset", "INFO") as logs:
+            it = self.press(view)
+        self.assertEqual(len(logs.records), 1)
+        self.assertRegex(logs.output[0], "WARNING:.*Interaction 41.*random hex suffix.*screen:unexpected")
+        self.assertNotIn(view.pick.custom_id, logs.output[0])
+        self.assertFalse(it.followup.edits)
 
 
 class Handoff(unittest.TestCase):

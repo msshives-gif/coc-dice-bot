@@ -62,6 +62,7 @@ class CampaignScreen(Screen):
         "created_channel": "camp_created_channel",
         "created": "camp_created",
         "info_none": "camp_info_none",
+        "info_ended": "camp_info_ended",
         "info_channels": "camp_info_channels",
         "info_playing": "camp_info_playing",
         "info_title": "camp_info_title",

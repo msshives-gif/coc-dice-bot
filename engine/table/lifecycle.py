@@ -79,6 +79,16 @@ def end(conn: sqlite3.Connection, actor_id: object, campaign_id: int) -> Tuple[C
     return camp, names, channels
 
 
+def ended_here(conn, channel):
+    """Was the last unlink here part of ending that campaign? Ignore earlier links and manual unlinks."""
+    row = conn.execute(
+        "SELECT campaign_id, request FROM events WHERE kind=? AND json_extract(lines,'$[0].old')=? "
+        "ORDER BY event_id DESC LIMIT 1", (ek.CHANNEL_UNLINK, str(channel))).fetchone()
+    if row and conn.execute("SELECT 1 FROM events WHERE campaign_id=? AND request=? AND kind=?",
+                            (*row, END_EVENT)).fetchone():
+        return row[0]
+
+
 def _name_taken(conn: sqlite3.Connection, campaign_id: int, name: str, guild_id: Optional[object]) -> bool:
     """Another active campaign of the same server (a channel linked in a server this campaign has a
     channel in, or the server the command came from) already has this name (letter case aside)."""
@@ -113,4 +123,4 @@ def rename(conn: sqlite3.Connection, actor_id: object, campaign_id: int, name: o
     return camp.name, svc._campaign(campaign_id)
 
 
-__all__ = ["CLOSED_EVENT", "END_EVENT", "closing", "RENAME_EVENT", "check_end", "end", "released", "rename"]
+__all__ = ["CLOSED_EVENT", "END_EVENT", "closing", "RENAME_EVENT", "check_end", "end", "ended_here", "released", "rename"]

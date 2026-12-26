@@ -19,7 +19,7 @@ from typing import NamedTuple
 
 import discord
 
-from engine.discord import open_build
+from engine.discord import menu_reset, open_build
 from engine.config import GAME
 from engine.discord import (
     action_groups, announcer, attacks, confirm, controls, decisions, history, picker, replies, roll_posts, rolls,
@@ -85,6 +85,7 @@ def dispatch_control(bot, it, *, gateway):
         if it.type is discord.InteractionType.modal_submit:
             store.dispatch_modal(custom, it, data["components"], data.get("resolved", {}))
         else:
+            custom = menu_reset.dispatch_id(it, custom)
             store.dispatch_view(data["component_type"], custom, it)
     live = _live(bot, it, custom)
     it.data = dict(data, custom_id=controls.bare(custom))
