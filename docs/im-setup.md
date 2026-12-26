@@ -80,7 +80,28 @@ After changing the choices, check **Influence** in GM view. Resolve each
 flagged row by editing it, keeping the override or using the new proposal.
 Then **Accept rows** and check the party fields before confirming **Finish**.
 On the finished card, **View patron** opens the public details and History.
-A GM uses **GM view** to edit. Live edits leave starting scores as first shown.
+A GM uses **GM view** to edit. On the Influence step select a row to share.
+**Reveal now** publishes the signed score and UTC date once. Turning on
+**Players follow this row** shares the score immediately and publishes changes.
+Turning it off preserves the last disclosure. Each row has its own identity.
+A private edit, even a rename, leaves the last disclosed name, kind, score and
+date on the party card. The GM sees the same line beside the live row.
+A followed rename is announced. **Move row** moves the selected row to an
+empty slot or swaps two rows, including their switches. A new row starts
+unseen. Choose **Faction** or **Contact** beside an empty row in the editor.
+Both kinds can have private notes in **Contacts**. Editing a filled row
+preserves its kind. To change it, clear all fields, save the removal, then
+add a new row. If another GM changes or moves your selection, check the
+refreshed row before pressing again. A removed selection clears.
+
+Removing a known row takes it off the current card and stops following.
+Earlier disclosures stay in History. Private saves use the same general
+notice. Use **Liabilities** to reveal an entry once. Removing a disclosed
+entry leaves it visible as a past discovery (core pp. 37–44, Guide pp. 35–37).
+
+**Payment grade** lets the GM put either rate first (core pp. 28 and 312).
+No money moves. A cast sheet links to the finished patron in its campaign’s
+linked place. Open the sheet again after leaving to see the updated links.
 
 During shared drafting, `/patron` brings the post to the bottom for everyone,
 even when a GM runs it. To leave the post in place, use **GM view**. Pressing
@@ -135,15 +156,29 @@ service account. Keep the limit in place.
   **NOTES 2 is private.** A line of three hyphens separates the two GM notes.
   Prefix a literal separator or a leading backslash with a backslash.
   A contact score on the party copy has **contact** after the faction.
-  The party gets the frozen starting scores. The GM gets signed live scores,
-  contacts and intel in the eleven numbered rows.
+  The party gets the last disclosed scores and revealed Liabilities. The GM gets signed live scores,
+  contacts and intel in the eleven numbered rows. For a new contact on the
+  GM copy, start **Contacts** with `[contact]` and put a space before any notes.
+  A new row without this marker is a faction standing. Keep the marker when
+  moving a contact or changing its score. Use `[faction] ` to quote notes
+  that begin with a marker on a faction row.
+  If more than eleven scores were disclosed, **View patron** shows them all.
+  The party file lists the remaining public lines in its otherwise empty
+  **NOTES 2** box. The download reply also names them.
 - Check the private preview. Pick a replacement or drop an unrecognised
   entry. Free writing is allowed in the same places as in the editor.
   A dropped or blank single choice keeps a compatible existing value.
   **Public fields only** skips the file's GM entries and rows. Manual rows
   and finished grids stay intact. Automatic draft rows follow changes to
   the choices, just as in GM view. This scope is the default for a party
-  copy, including one with recognisable starting rows and hand edits.
+  copy, including earlier exports from this record and recognisable edited
+  party rows. A file has no row IDs. **Everything** keeps each unchanged row
+  in place first, including edits to private notes. A moved row or changed
+  score keeps its identity only if its faction name and kind are unique in
+  both grids. This can match a replacement to a followed row. Use separate
+  saves to remove a row and add a replacement. Other replacements start
+  unseen with following off. Check which scores the preview says Confirm
+  will announce and which lines it will remove.
   **Everything** also replaces GM entries. A clean party copy supplies no
   live rows, so this can clear a manual or finished grid. An edited copy
   can supply live rows, including the starting pairs still on the form.
@@ -168,6 +203,20 @@ limits. If that happens, fill a fresh copy. Printing to PDF loses the
 editable fields.
 
 ### Rollback limits
+
+Migration 109 adds a disclosure log. A patron finished before this migration
+keeps its starting pairs marked **At creation**. Each pair matches a live
+row by name and score, taking repeated matches in grid order. Gaps and
+nonpositive rows are skipped. Unmatched pairs stay on the party card.
+
+Restore the matching content file **with the code** when rolling back.
+The preceding validator rejects `patrons.mission_days`. Leave migration 109
+and its data in place. The preceding release shows the original starting
+scores (even for rows since removed), plus public History. It ignores new
+switches and later disclosures on the card. On return, unchanged slots keep
+their identities and switches. Each row changed or moved by the older writer
+starts unseen with following off. The first GM view names paused switches
+privately. GM History keeps the warning. Check those rows before sharing again.
 
 Migration 108 adds only the campaign patron and its history. The preceding IM
 release can start on this database with its matching earlier content file. It
@@ -328,7 +377,9 @@ use zero-based positions for private names. The invented example in
   the starting proposal and any manual adjustments before accepting the rows.
 - `grades` maps grade names in ascending order to daily amounts. `default` names
   the starting grade. The GM checks the adjusted suggestion against the grade
-  chosen for the party. Only the grade appears on the sheet.
+  chosen for the party. Set `mission_days` to the positive whole number of
+  daily rates for a successful mission. Installations without it display
+  only the daily rate. The GM PDF retains the editable grade alone.
 - Optional `guide` maps alternative faction names from `factions` to objects with
   `home` naming a main faction and `paths` mapping each philosophy to its list
   of first additional Boon choices. This choice counts toward `extra`. Mark an

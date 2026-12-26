@@ -31,13 +31,15 @@ def validate(data, check):
         return seen
 
     mapping(p, "patrons", fields={"factions", "guide", "motivations", "demeanours", "boons", "liabilities",
-                                  "home", "low", "high", "grades", "default", "extra"})
+                                  "home", "low", "high", "grades", "default", "extra", "mission_days"})
     for key in ("low", "high", "extra", "home"):
         check.integer(p.get(key), "patrons." + key)
     check.require(-999 <= p["low"] < 0 < p["home"] <= p["high"] <= 999, "patrons.low/home/high", "invalid bounds")
     check.require(0 <= p["extra"] <= 8, "patrons.extra", "invalid allowance")
     for key in ("motivations", "demeanours"):
         names(p.get(key), "patrons." + key)
+    if "mission_days" in p:
+        check.integer(p["mission_days"], "patrons.mission_days", 1)
     for n, pay in enumerate(mapping(p.get("grades"), "patrons.grades").values()):
         check.integer(pay, f"patrons.grades[{n}]", 0)
     check.require(name(p.get("default"), "patrons.default") in p["grades"], "patrons.default", "unknown grade")

@@ -21,6 +21,7 @@ GAME = Game(
                       ("apps.im_bot.commands:register", "apps.im_bot.patrons:register"),
                       quick_answer=True, cast_actions=True, dead_press="apps.im_bot.campaigns:dead_press",
                       after_ready=("apps.im_bot.campaigns:recover_requests",),
+                      sheet_links="apps.im_bot.patron_link:sheet_links",
                       campaign_screen="apps.im_bot.campaigns:CampaignScreen",
                       decisions=("engine.discord.campaign_confirmations:decision_kinds",
                                  "apps.im_bot.campaigns:talent_decisions")),

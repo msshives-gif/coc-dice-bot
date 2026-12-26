@@ -286,6 +286,9 @@ class Response(FakeResponse):
 
     async def send_message(self, *a, **kw):
         await super().send_message(*a, **kw)
+        if kw.get("ephemeral") and (callback := getattr(self.game, "on_private", None)):
+            del self.game.on_private
+            callback()
         return self.i.original
 
     async def edit_message(self, *a, **kw):

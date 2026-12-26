@@ -10,7 +10,7 @@ FILLED = {"PATRON NAME": "Lark", "FACTION": "Lantern Guild", "DUTY": "Lamplighte
           "BOONS": "Spare Wick\nSignal Bell", "LIABILITIES": "Brass Shadow\n-",
           "NOTES 1": "Bridge", "NOTES 2": "Violet\n---\nSaffron",
           "FACTION 1": "Orchard", "INFL 1": "+3", "FACTION 11": "Thorns", "INFL 11": "-6",
-          "CONTACTS 11": "Quill", "INTEL 11": "Raven"}
+          "CONTACTS 11": "[contact] Quill", "INTEL 11": "Raven"}
 
 
 PARTY = {"NOTES 2": "", "LIABILITIES": "", "CONTACTS 11": "", "INTEL 11": "",
@@ -177,7 +177,8 @@ async def party_draft(g):
     draft = await g.press(draft, "Accept rows", who=GM)
     ask = await g.press(draft, "Finish", who=GM)
     await g.press(ask, "Confirm", who=GM)
-    assert any(field["name"] == "Starting Influence" and field["value"] == "Lantern Guild +3, Orchard +1"
+    assert any(field["name"] == "Last revealed Influence" and "Lantern Guild +3" in field["value"]
+               and "Orchard +1" in field["value"]
                for m in g.line["messages"] if not m.get("private")
                for embed in m["embeds"] for field in embed["fields"])
     ask = await upload(g, {**empty, "DUTY": "Glassblower"})

@@ -143,7 +143,9 @@ CAMPAIGNS = {
         "Reveal makes the result public here permanently and tries to post it. No Fate can be spent on it.\n"
         "Use `/patron action:private` to work alone, or open GM view on /patron to take over, complete "
         "private steps, finish or edit. The shared screen updates in place. A private draft shows only its start and finish.\n"
-        "In GM view choose Party sheet or GM sheet. Attach a filled PDF to `/patron sheet:file` to review it privately before saving."
+        "In GM view choose Party sheet or GM sheet. Attach a filled PDF to `/patron sheet:file` to review it privately before saving.\n"
+        "After Finish, choose Influence to reveal a score or let players follow it. Choose Liabilities to reveal one. "
+        "Choose Payment grade to change which rate appears first."
     ),
     "camp_players": "Campaigns",
     "camp_players_text": (
@@ -156,6 +158,7 @@ CAMPAIGNS = {
         "Use /campaign leave to leave and keep the sheet.\n"
         "Use `/patron action:create` to build together. Open /patron to continue or read it.\n"
         "Press Sheet (PDF) on the finished patron for a private copy of the party sheet.\n"
+        "Open the patron from your cast sheet. Influence shows the last values shared with you.\n"
         "Use /campaign create in your play channel to become GM. Running a campaign then appears in this menu."
     ),
     "camp_elsewhere": (

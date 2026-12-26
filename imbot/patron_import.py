@@ -7,7 +7,7 @@ import re
 from engine.storage.one_tx import one_tx
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
-from imbot import patron_pdf as pdf, patrons
+from imbot import patron_pdf as pdf, patron_reveals, patrons
 from imbot.patrons import catalogue, label, require
 
 
@@ -39,13 +39,16 @@ def _resolve(key, text, choices, answers, *, index=0, free=False, current=None):
 
 
 def _rows(fields, old, answers):
-    rows = []
+    rows, contacts = [], set()
     data = catalogue()
     for i, boxes in enumerate(pdf.GRID):
         cells = [fields[name].strip() for name in boxes]
         if not any(cells):
             rows.append(None)
             continue
+        cells[2], is_contact = patron_reveals.decode_contacts(cells[2])
+        if is_contact:
+            contacts.add(i)
         faction, number, contact, intel = cells
         require(re.fullmatch(r"[+-]?[0-9]{1,5}", number) and data["low"] <= int(number) <= data["high"],
                 "pdf_bounds", row=i+1, low=data["low"], high=data["high"])
@@ -61,13 +64,17 @@ def _rows(fields, old, answers):
                                current=previous and previous[0])
             cells[0] = faction
             rows.append(patrons.influence(cells) if faction else None)
-    return rows
+    return rows, patron_reveals.file_contacts(old, rows, contacts)
 
 
 def _choices(doc, old, fields, answers, actor):
     p, data = doc.public, catalogue()
     for key in ("faction", "duty", "motivation", "demeanour", "payment", "name", "background"):
         text = fields[pdf.FIELDS[key]].strip()
+        if key == "payment" and text not in doc.options(key):
+            # Recognise either order on an older party copy. Never interpret an amount as a grade.
+            text = next((grade for grade in doc.options(key) for order in (False, True)
+                         if text == doc.pay(grade, day_first=order, compact=True)), text)
         if key in patrons.TEXT:
             limit = patrons.TEXT[key]
             require(len(text) <= limit, "pdf_length", field=pdf.FIELDS[key], limit=limit)
@@ -106,13 +113,15 @@ def _choices(doc, old, fields, answers, actor):
 
 def party_copy(old, fields):
     """Distinguish a clean projection from one that may contain hand edits."""
-    if fields["NOTES 2"].strip() or fields["LIABILITIES"].strip():
+    projection = pdf.values(old, gm=False)
+    discoveries = pdf.entries(fields["LIABILITIES"])
+    note = fields["NOTES 2"].strip()
+    if discoveries != pdf.entries(projection["LIABILITIES"])[:len(discoveries)]:
         return None
     if any(fields[k].strip() for row in pdf.GRID for k in row[2:]):
         return None
     if not any(fields[k].strip() for k in pdf.ROW_BOXES):
-        return "party"
-    projection = pdf.values(old, gm=False)
+        return None if note else "party"
     pairs = []
     for name, score, *_ in pdf.GRID:
         faction, number = fields[name].strip(), fields[score].strip()
@@ -121,13 +130,17 @@ def party_copy(old, fields):
         pairs.append((faction, number))
     if old.revision:
         expected = [(projection[name], projection[score]) for name, score, *_ in pdf.GRID]
-        if pairs == expected:
+        if (pairs == expected and note in ("", projection["NOTES 2"])) or (tuple(pairs), note) in old.earlier_grids:
             return "party"
+        if note:
+            return None
         if any(name and (name == expected[i][0] or (name, score) in expected)
                for i, (name, score) in enumerate(pairs)):
             return "edited"
         return None
     # Without a previous projection only compact, positive pairs look like a party export.
+    if note:
+        return None
     while pairs and pairs[-1] == ("", ""):
         pairs.pop()
     if all(name and re.fullmatch(r"\+[0-9]{1,5}", score) and 0 < int(score) <= catalogue()["high"]
@@ -212,7 +225,10 @@ def _draft(old, doc, supplied, public_only):
         rows = s["rows"].copy()
         while rows and rows[-1] is None:
             rows.pop()
-        if rows != old.secret.get("proposal", []) and (not p.get("grant") or rows != patrons.starting_rows(doc)):
+        kinds = patron_reveals.draft_contacts(s)
+        proposed = old.secret.get("proposal", [])
+        if (kinds != {i for i, row in enumerate(rows) if row and not row[0]} or
+                rows != proposed and (not p.get("grant") or rows != patrons.starting_rows(doc))):
             s["manual"] = True
     previous_adjustments = s.get("adjustments", [])
     patrons.reconcile(doc)
@@ -242,16 +258,23 @@ def propose(old, fields, answers, actor, *, public_only=None):
     _lists(doc, old, fields, answers, actor, public_only)
     s = doc.secret
     supplied = False
+    contacts = set()
     if not public_only:
-        if fields["NOTES 2"] != before["NOTES 2"]:
-            for key, value in zip(("notes", "notes2"), pdf.notes(fields["NOTES 2"])):
+        note = "" if party == "party" else fields["NOTES 2"]
+        if note != before["NOTES 2"]:
+            for key, value in zip(("notes", "notes2"), pdf.notes(note)):
                 require(len(value) <= patrons.TEXT[key], "pdf_length", field=doc.title(key), limit=patrons.TEXT[key])
                 s[key] = value
         supplied = party != "party" and any(fields[k].strip() for k in pdf.ROW_BOXES)
         if supplied:
-            s["rows"] = _rows(fields, old, answers)
+            s["rows"], contacts = _rows(fields, old, answers)
         elif doc.finished or s.get("manual"):
             s["rows"] = []
+        if doc.finished:
+            doc.known.replace(s["rows"], contacts)
+            doc.notices, doc.warnings, _ = doc.known.sync(s["liabilities"])
+        elif supplied:
+            s["contacts"] = sorted(contacts)
     if not doc.finished:
         if not old.revision and party:
             return doc
@@ -266,6 +289,16 @@ def current(tx, channel, actor, campaign, revision=None):
         require(revision is None or revision == doc.revision, "pdf_stale")
         post = doc.public.get("post")
         require(doc.phase == "private" or not post or post[0] == str(channel), "moved")
+        if doc.finished:
+            # Files have no revision. Compare complete prior party grids, including
+            # renamed and retired lines, without treating a private grid as public.
+            for party, in tx.execute("SELECT DISTINCT party FROM im_patron_reveals "
+                                     "WHERE campaign_id=? AND revision<?", (cid, doc.revision)):
+                known = patron_reveals.unpack(party)
+                scores = known.scores[:pdf.ROWS]
+                pairs = [(s.title(), f"{s.shown:+d}") for s in scores]
+                grid = tuple(pairs + [("", "")] * (pdf.ROWS - len(pairs)))
+                doc.earlier_grids.add((grid, pdf.omitted(known)))
         return doc
     require(not revision, "pdf_stale")
     return patrons.Patron(cid, 0, "private", dict(boons=[], authors=[], by={}),
@@ -307,6 +340,9 @@ def _block(name, when, value):
 def preview(old, doc, *, public_only=False, party=None):
     scope = label("pdf_public" if public_only else "pdf_all")
     lines = [render("patron_pdf_update", scope=scope) if old.revision else label("pdf_create")]
+    lines.extend(doc.warnings)
+    if warning := pdf.overflow(doc):
+        lines.append(warning)
     details = list(_details(old, doc, public_only))
     clear = [name for name, _, value, _ in details if not value]
     if clear:
@@ -375,6 +411,12 @@ def confirm(conn, channel, actor, campaign, revision, fields, answers, *, public
         for name, was, value, private in _details(old, doc, public_only):
             if private and was:
                 detail += "\n" + _block(name, "pdf_was", was)
+        if doc.finished and not public_only:
+            if doc.notices:
+                line += " · " + " · ".join(doc.notices)
+            for name, _, value, private in _details(old, doc, public_only):
+                if private and value:
+                    detail += "\n" + _block(name, "pdf_will", value)
         doc.revision += 1
         patrons.store(tx, doc, actor, not revision, line, detail)
         return doc.phase

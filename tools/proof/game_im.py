@@ -1,6 +1,7 @@
 """The second game's adapter (Imperium Maledictum): its harness (offline_im.py), fixtures, facts, inventory, casebook."""
 from contextlib import contextmanager
 import importlib.util
+import json
 from pathlib import Path
 import re
 
@@ -318,7 +319,43 @@ def _rules(g, version, *numbers):
         g.db.execute("UPDATE tests SET rules_version=?", (version,))
 
 
-FIXTURES = {"sheet": _sheet, "rename": _rename, "score": _score, "finished": _finished, "fate": _fate,
+def _old_patron(g, mode):
+    """The previous writer knew the four cells and the compact starting pairs only."""
+    cid, rev, choices, data = g.db.execute(
+        "SELECT campaign_id,revision,choices,gm_data FROM im_patrons").fetchone()
+    p, s = json.loads(choices), json.loads(data)
+    s.pop("contacts", None)
+    if mode in ("creation", "full", "gaps"):
+        g.db.execute("DELETE FROM im_patron_reveals WHERE campaign_id=?", (cid,))
+        p.update(starting=[["Orchard", 3], ["Orchard", 4], ["Lost", 1]], contact_scores=[1])
+        s["rows"][1:3] = [["Orchard", 4, "Quill", ""], ["Fog", -5, "", ""]]
+        s["proposal"] = [["Orchard", 3, "", ""], ["", 4, "Quill", ""]]
+        if mode == "full":
+            p.update(starting=[[f"Past {i}", 2] for i in range(11)], contact_scores=[])
+        if mode == "gaps":
+            s["rows"][:7] = [["Quarry", -2, "", ""], ["Orchard", 3, "Quill", ""], None,
+                             ["Fog", 0, "", ""], ["Later", 1, "", ""], ["Orchard", 4, "", ""], None]
+    else:
+        rev += 1
+        s["notes"] = "Frost"
+        if mode == "row":
+            s["rows"][0][1] = -7
+        g.db.execute("INSERT INTO im_patron_history VALUES (?,?,?,?,?)",
+                     (cid, rev, _owner(g, "third"), "updated the patron.", "Earlier edit"))
+    g.db.execute("UPDATE im_patrons SET revision=?,choices=?,gm_data=? WHERE campaign_id=?",
+                 (rev, json.dumps(p), json.dumps(s), cid))
+
+
+def _remove_assistant(g):
+    def remove():
+        from engine.table.roster import roster  # selected tree only
+        cid, = g.db.execute("SELECT campaign_id FROM im_patrons").fetchone()
+        roster(g.db).set_assistant(g.uid("third"), cid, g.uid("peer"), False)
+    g.on_private = remove
+
+
+FIXTURES = {"old_patron": _old_patron, "remove_assistant": _remove_assistant,
+            "sheet": _sheet, "rename": _rename, "score": _score, "finished": _finished, "fate": _fate,
             "wounds": _wounds, "specialisation": _specialisation, "later": _later, "rules": _rules,
             "highest": _highest, "gear_rows": _gear_rows, "weapon": _weapon, "armed": _armed, "armoured": _armoured,
             "talent_rows": _talent_rows, "talent_state": _talent_state, "overloaded": _overloaded,

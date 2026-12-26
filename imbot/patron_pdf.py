@@ -3,8 +3,9 @@ import logging
 import re
 from threading import BoundedSemaphore, Lock
 
+from engine.text.i18n import render
 from engine.config import private_path, settings
-from imbot import patron_form
+from imbot import patron_form, patron_reveals
 from imbot.patron_form import BLANK, FIELDS, GRID, NAMES, ROWS
 from imbot.patrons import label, require
 
@@ -55,23 +56,39 @@ def values(doc, *, gm):
     result = dict.fromkeys(NAMES, "")
     for key in ("name", "faction", "duty", "motivation", "demeanour", "payment", "background"):
         result[FIELDS[key]] = p.get(key, "")
+    if not gm and doc.finished:
+        result[FIELDS["payment"]] = doc.pay(p["payment"], compact=True)
     result[FIELDS["boons"]] = list_text(([p["grant"]] if "grant" in p else []) + p["boons"])
     if gm:
         require(doc.secret is not None, "gm")
         s = doc.secret
         result[FIELDS["notes"]] = _notes(s.get("notes", ""), s.get("notes2", ""))
         result[FIELDS["liabilities"]] = list_text(s["liabilities"])
-        rows = s["rows"]
+        contacts = ({i for i, row in doc.known.live.items() if row.contact} if doc.finished
+                    else patron_reveals.draft_contacts(s))
+        rows = [[*row[:2], patron_reveals.encode_contacts(row[2], i in contacts), row[3]]
+                if row else None for i, row in enumerate(s["rows"])]
     else:
-        # The public marker distinguishes a score for one contact from the faction's score.
-        contacts = p.get("contact_scores", ())
-        rows = [(name + " " + label("contact_score") if i in contacts else name, score)
-                for i, (name, score) in enumerate(p.get("starting", ()))]
+        rows = []
+        if doc.known:
+            result[FIELDS["liabilities"]] = list_text(doc.known.liabilities)
+            result[FIELDS["notes"]] = overflow(doc)
+            rows = [(score.title(), score.shown) for score in doc.known.scores[:ROWS]]
     require(len(rows) <= ROWS, "pdf_rows")
     for boxes, row in zip(GRID, rows):
         if row:
             result.update(zip(boxes, (row[0], f"{row[1]:+d}", *row[2:])))
     return result
+
+
+def overflow(doc):
+    return omitted(doc.known) if doc.known else ""
+
+
+def omitted(known):
+    if len(known.scores) > ROWS:
+        return render("patron_overflow", scores=", ".join(s.line() for s in known.scores[ROWS:]))
+    return ""
 
 
 def installed():

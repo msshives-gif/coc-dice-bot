@@ -1845,7 +1845,23 @@ def launch_game():
     return launch.current()
 
 
+def secret_stitches():
+    from engine.table.secrecy import Disclosure
+
+    hidden = Disclosure()
+    assert hidden.observe(12, "Monday") is None
+    assert hidden.shown is None
+    assert hidden.reveal(12, "Tuesday") == 12
+    assert hidden.observe(18, "Wednesday") is None and hidden.shown == 12
+    assert hidden.follow(True, 18, "Thursday") == 18
+    assert hidden.observe(0, "Friday") == 0
+    hidden.follow(False, 0, "Saturday")
+    assert hidden.observe(-3, "Sunday") is None and hidden.shown == 0
+    assert hidden.reveal(0, "Monday") is None and hidden.date == "Friday"
+
+
 def limits():
+    secret_stitches()
     it = interaction(None)
     # A host's longest ID keeps the host and its search, as a section's does.
     controls = sheets.Controls(it)

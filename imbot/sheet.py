@@ -9,7 +9,7 @@ from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from imbot import cast, combatants, creation, gear_sheet, talent_sheet, talents, xp_sheet
+from imbot import cast, combatants, creation, gear_sheet, patrons, talent_sheet, talents, xp_sheet
 from imbot.content import content
 from imbot.rules import Fate, advanced
 from imbot.wounds import allowance, bonus, dying, initiative, maximum, untreated
@@ -413,6 +413,10 @@ def sheet_view(tx, character, page, viewer, place):
         section = c.Section("special", render("special_title"), tuple(special), "special", render("special_none"),
                             render("special_add"), render("row_remove"), editable=editable)
         return c.Page(title, (), (), footer, pages, (section,))
+    if not page:
+        link = patrons.sheet_link(tx, character, getattr(viewer, "channel", None), public=place != "private")
+        if link:
+            sections[page].append((render("patron_sheet_name"), link[2]))
     if not page and not reading and place == "private":
         lines, log = cast.log(tx, character, title)
         return c.Page(title, tuple(sections[page]), lines, footer, pages, log)

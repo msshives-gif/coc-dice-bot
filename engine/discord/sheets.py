@@ -1,8 +1,4 @@
-"""Sheet pages, sections, editor and list. Recheck access on every press.
-
-Owners edit their sheets. Campaign GMs have read-only access. Only declared screens get controls.
-See engine/discord/sheet_open.py for command, tab and restart entry.
-"""
+"""Sheet pages, sections, editor and list. Recheck owner or read-only GM access on every press."""
 from __future__ import annotations
 
 import re
@@ -15,6 +11,7 @@ from zlib import crc32
 import discord
 
 from engine import launch
+from engine.game import resolve
 from engine.storage import builds
 from engine.discord import announcer, controls, open_build, replies, screen_tags, sheet_page
 from engine.discord.confirm import Ask
@@ -327,6 +324,8 @@ def _page(tx, it, viewer, index, lang, public=False):
                  disabled=bool(blocked))
     if edits and not game.sheet_entries and _uses("sheet_list"):
         view.add(render("sheets_list", lang), collection)
+    if links := game.commands.sheet_links:
+        resolve(links)(tx, it, viewer, key, view)
     if sheet_page.is_card(page):
         lines = [localize(line, lang) for line in (*page.lines, *listed, *after)]
         view.card = sheet_page.card(sheet_page.localized(page, lang), lines, public=public)

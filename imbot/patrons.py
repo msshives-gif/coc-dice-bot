@@ -1,6 +1,6 @@
 """One campaign document. Always bind a press to its original campaign and revision."""
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from engine.errors import InvalidState
 from engine.storage import campaigns
@@ -11,6 +11,7 @@ from engine.table.console_text import mention
 from engine.table.steps import Step
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
+from imbot import patron_reveals as reveals
 from imbot.content import content
 from imbot.patron_form import ROWS
 
@@ -36,6 +37,22 @@ def label(key):
     return render("patron_" + key)
 
 
+def sheet_link(tx, character, channel, *, public=False):
+    if not content().patrons:
+        return None
+    row = tx.execute("""
+        SELECT campaign_id, choices FROM campaign_cast c
+        JOIN campaign_records r USING(campaign_id) JOIN im_patrons p USING(campaign_id)
+        WHERE c.character_id=? AND c.status='active' AND r.status='active' AND p.phase='finished'
+    """, (character,)).fetchone()
+    if row:
+        link = linked_channel(tx, channel)
+        here = bool(link and link[0] == row[0])
+        if here or not public:
+            p = json.loads(row[1])
+            return row[0], here, escape_markdown(p["name"] + " · " + p["faction"])
+
+
 def access(tx, channel, actor, campaign=None, *, gm=False):
     catalogue()
     if campaign is not None:
@@ -59,6 +76,23 @@ class Patron:
     phase: str
     public: dict
     secret: dict | None = None
+    known: reveals.Knowledge | None = None
+    earlier_grids: set = field(default_factory=set)
+    notices: list = field(default_factory=list)
+    warnings: list = field(default_factory=list)
+
+    def pay(self, grade, *, day_first=None, compact=False):
+        data = catalogue()
+        day = data["grades"][grade]
+        daily = render("patron_pdf_day" if compact else "patron_daily", amount=day)
+        joiner = " " if compact else " · "
+        if "mission_days" not in data:
+            return joiner.join((grade, daily))
+        mission = render("patron_pdf_mission" if compact else "patron_mission", amount=day * data["mission_days"])
+        if day_first is None:
+            day_first = self.known and self.known.daily
+        parts = [daily, mission] if day_first else [mission, daily]
+        return joiner.join([grade, *parts])
 
     @property
     def finished(self):
@@ -159,29 +193,62 @@ class Patron:
 
 
 def read(tx, channel, actor, campaign=None, *, gm=False, revision=None):
-    """The only Discord read boundary. A public read never fetches the GM column."""
+    """Check the viewer before loading a private record or the party projection."""
     cid = access(tx, channel, actor, campaign, gm=gm)
+    return _record(tx, cid, gm, revision)
+
+
+def _record(tx, cid, gm, revision):
     row = tx.execute("SELECT revision,phase,choices," + ("gm_data" if gm else "NULL") +
                      " FROM im_patrons WHERE campaign_id=?", (cid,)).fetchone()
     require(row, "absent")
     rev, phase, choices, secret = row
     require(gm or phase != "private", "held")
     require(revision is None or revision == rev, "stale")
-    return Patron(cid, rev, phase, json.loads(choices), json.loads(secret) if gm else None)
+    doc = Patron(cid, rev, phase, json.loads(choices), json.loads(secret) if gm else None)
+    if doc.finished:
+        doc.known = reveals.load(tx, doc)
+        require(doc.known, "stale")
+    return doc
 
 
 def history(tx, channel, actor, campaign, *, gm=False):
     doc = read(tx, channel, actor, campaign, gm=gm)
-    column = "gm_line" if gm else "public_line"
-    return [f"{mention(user)} · {line}" for user, line in tx.execute(
-        f"SELECT actor,{column} FROM im_patron_history WHERE campaign_id=? ORDER BY revision DESC",
+    if gm:
+        return [f"{mention(user)} · {line}" + ("\n" + pause if pause else "")
+                for user, line, pause in tx.execute("""
+                    SELECT actor,gm_line,json_extract(positions,'$.pause') FROM im_patron_history
+                    LEFT JOIN im_patron_reveals USING(campaign_id,revision)
+                    WHERE campaign_id=? ORDER BY revision DESC""", (doc.campaign,))]
+    lines = [f"{mention(user)} · {line}" for user, line in tx.execute(
+        "SELECT actor,public_line FROM im_patron_history WHERE campaign_id=? ORDER BY revision DESC",
         (doc.campaign,))]
+    if doc.finished:
+        # The preceding writer's Finish line omitted the creation pairs. Keep
+        # them accessible even after their rows leave the card.
+        first, = tx.execute("SELECT party FROM im_patron_reveals WHERE campaign_id=? "
+                            "ORDER BY revision LIMIT 1", (doc.campaign,)).fetchone()
+        creation = [s.line() for s in reveals.unpack(first).scores if s.date == label("creation")]
+        if creation:
+            lines.append(label("starting") + " · " + ", ".join(creation))
+    return lines
 
 
-def bind_post(conn, channel, actor, campaign, revision, message):
+def committed(tx, channel, campaign, revision, address):
+    """Delivery of a finished save needs only its public projection and destination."""
+    link = linked_channel(tx, channel)
+    require(link and link[0] == campaign and campaigns.record(tx, campaign)[2] == "active", "place")
+    doc = _record(tx, campaign, False, revision)
+    require(doc.finished and doc.public.get("post") == address, "moved")
+    require(not address or address[0] == channel, "moved")
+    return doc
+
+
+def bind_post(conn, channel, actor, campaign, revision, message, *, saved=False, address=None):
     """A repost moves the controls without invalidating choices on a GM’s open form."""
     with one_tx(conn) as tx:
-        doc = read(tx, channel, actor, campaign, revision=revision)
+        doc = (committed(tx, channel, campaign, revision, address) if saved else
+               read(tx, channel, actor, campaign, revision=revision))
         doc.public["post"] = [str(channel), str(message)]
         tx.execute("UPDATE im_patrons SET choices=? WHERE campaign_id=?", (json.dumps(doc.public), campaign))
 
@@ -283,6 +350,7 @@ def reconcile(doc):
     adjustments = [name for name, effect in doc.effects() if "adjust" in effect]
     if not s.get("manual"):
         s["rows"] = proposal
+        s.pop("contacts", None)
     else:
         old = s.get("proposal", [])
         pending = set(s.get("pending", []))
@@ -321,15 +389,24 @@ def _list_change(doc, key, op, value, actor):
     return cleared
 
 
-def _row_change(doc, op, value):
+def _row_change(doc, op, value, contact):
     p, s = doc.public, doc.secret
     pending = s.setdefault("pending", [])
+    if op == "move":
+        source, target = value
+        require(doc.finished and source in doc.known.live and 0 <= target < ROWS and source != target)
+        rows = s["rows"]
+        rows.extend([None] * (ROWS-len(rows)))
+        rows[source], rows[target] = rows[target], rows[source]
+        doc.known.move(source, target)
+        return
     if op == "review":
         require(not pending, "resolve")
         require(all(not row or row[0] for row in s["rows"]), "contact")
         p["influence_done"] = True
     else:
         rows = s["rows"]
+        contacts = reveals.draft_contacts(s)
         rows.extend([None] * (ROWS-len(rows)))
         if op in ("keep", "use"):
             require(value in pending)
@@ -339,17 +416,30 @@ def _row_change(doc, op, value):
                 if old and suggested and suggested[0] and old[0] == suggested[0]:
                     suggested = [*suggested[:2], *old[2:]]
                 rows[value] = suggested
+                contacts.discard(value)
+                if suggested and not suggested[0]:
+                    contacts.add(value)
             pending.remove(value)
         else:
             require(type(op) is int and 0 <= op < ROWS)
+            old = rows[op]
+            require(old or any(value), "empty_row")
             rows[op] = influence(value)
+            if doc.finished:
+                doc.known.edit(op, rows[op], contact)
+            elif not rows[op] or not old:
+                contacts.discard(op)
+                if rows[op] and contact:
+                    contacts.add(op)
             if op in pending:
                 pending.remove(op)
+        if not doc.finished:
+            s["contacts"] = sorted(contacts)
         p["influence_done"] = doc.finished
     s["manual"] = True
 
 
-def _apply(doc, key, op, value, actor):
+def _apply(doc, key, op, value, actor, *, contact=False):
     p, s, data = doc.public, doc.secret, catalogue()
     cleared = []
     if key == "take":
@@ -361,7 +451,7 @@ def _apply(doc, key, op, value, actor):
         p["starting"], p["contact_scores"] = [], []
         for i, row in enumerate(s["rows"]):
             if row and row[1] > 0:
-                if i < len(s.get("proposal", [])) and not s["proposal"][i][0]:
+                if i in reveals.draft_contacts(s):
                     p["contact_scores"].append(len(p["starting"]))
                 p["starting"].append(row[:2])
         doc.phase = "finished"
@@ -370,7 +460,7 @@ def _apply(doc, key, op, value, actor):
         if key in ("boons", "liabilities"):
             cleared = _list_change(doc, key, op, value, actor)
         elif key == "influence":
-            _row_change(doc, op, value)
+            _row_change(doc, op, value, contact)
         elif key in ("notes", "notes2"):
             require(len(value) <= TEXT[key])
             s[key] = value
@@ -407,7 +497,43 @@ def _apply(doc, key, op, value, actor):
     return ", ".join(escape_markdown(name) for name in cleared)
 
 
-def change(conn, channel, actor, campaign, revision, key, value=None, *, op="", gm=False, confirmed=False):
+DISCLOSE = {"reveal", "follow", "freeze", "publish", "pay_order"}
+
+
+def _disclose(doc, key, index):
+    state = doc.known
+    require(doc.finished and state)
+    if key == "pay_order":
+        require("mission_days" in catalogue())
+        state.daily = not state.daily
+        return escape_markdown(doc.pay(doc.public["payment"]))
+    require(type(index) is int and index >= 0)
+    if key == "publish":
+        choices = doc.secret["liabilities"]
+        require(index < len(choices) and choices[index])
+        name = choices[index]
+        require(name not in state.liabilities, "already")
+        state.liabilities.append(name)
+        return render("patron_discovery", name=escape_markdown(name))
+    rows = doc.secret["rows"]
+    require(index < len(rows) and rows[index])
+    row = rows[index]
+    live = state.live[index]
+    score = state.at(index) or state.assign(index)
+    if key == "reveal":
+        require(score.share(live, reveals.today()), "already")
+        return render("patron_disclosed", score=score.line())
+    require(score.following != (key == "follow"), "stale")
+    if key == "follow":
+        score.share(live, reveals.today())
+    score.follow(key == "follow", row[1], reveals.today())
+    if score.following:
+        return render("patron_following", score=score.line())
+    return render("patron_frozen", name=escape_markdown(score.title()))
+
+
+def change(conn, channel, actor, campaign, revision, key, value=None, *, op="", gm=False, confirmed=False,
+           contact=False):
     """No await between authorization, revision check, mutation and the two history projections."""
     with one_tx(conn) as tx:
         reset = removed = ""
@@ -426,7 +552,13 @@ def change(conn, channel, actor, campaign, revision, key, value=None, *, op="", 
                                                    (cid,)).fetchone()[0])
             if key == "boons" and op == "remove" and type(value) is int and 0 <= value < len(doc.public[key]):
                 removed = doc.public[key][value]
-            reset = _apply(doc, key, op, value, actor)
+            if key in DISCLOSE:
+                require(gm, "gm")
+                line = _disclose(doc, key, value)
+                doc.revision += 1
+                store(tx, doc, actor, False, line, line)
+                return render("patron_notice", campaign=cid, actor=mention(actor), change=line), doc.phase
+            reset = _apply(doc, key, op, value, actor, contact=contact)
             if reset and not confirmed:
                 raise ConfirmReset(Msg("patron_reset", fields=reset))
             doc.revision += 1
@@ -435,6 +567,21 @@ def change(conn, channel, actor, campaign, revision, key, value=None, *, op="", 
             detail += " · " + render("patron_cleared", fields=reset)
             if doc.phase != "private":
                 public = detail
+        if key == "finish":
+            doc.known = reveals.initial(doc, reveals.today())
+            doc.secret.pop("contacts", None)
+            if doc.known.scores:
+                public += " " + ", ".join(score.line() for score in doc.known.scores)
+        elif doc.finished and key in ("influence", "liabilities"):
+            notices, warnings, _ = doc.known.sync(doc.secret["liabilities"])
+            removal = key == "liabilities" or type(op) is int and not doc.secret["rows"][op]
+            if not confirmed and removal:
+                if warnings:
+                    raise ConfirmReset(Msg("patron_confirm_removal", warning=" ".join(warnings)))
+                if key == "influence":
+                    raise ConfirmReset(Msg("patron_drop_unseen"))
+            if notices:
+                public = " · ".join(notices)
         store(tx, doc, actor, creating, public, detail)
         return render("patron_notice", campaign=cid, actor=mention(actor), change=public), doc.phase
 
@@ -447,8 +594,16 @@ def store(tx, doc, actor, creating, public, detail):
         tx.execute("INSERT INTO im_patrons(revision,phase,choices,gm_data,campaign_id) VALUES (?,?,?,?,?)", args)
     else:
         tx.execute("UPDATE im_patrons SET revision=?,phase=?,choices=?,gm_data=? WHERE campaign_id=?", args)
+    if doc.finished:
+        detail += "\n" + label("table") + " · " + (", ".join(
+            score.line() + (" · " + label("live") if score.following else "")
+            for score in doc.known.scores) or "—")
+        if doc.known.liabilities:
+            detail += " · " + ", ".join(map(escape_markdown, doc.known.liabilities))
     tx.execute("INSERT INTO im_patron_history VALUES (?,?,?,?,?)",
                (cid, doc.revision, str(actor), public, detail))
+    if doc.finished:
+        doc.known.save(tx, doc)
 
 
 def _lines(doc, key, op, removed, value):
@@ -458,6 +613,8 @@ def _lines(doc, key, op, removed, value):
         values = doc.secret.get(key)
         if key == "influence":
             values = label("done")
+            if op == "move":
+                values = render("patron_moved_row", source=value[0]+1, target=value[1]+1)
             if op in ("keep", "use"):
                 values = render("patron_row", n=value+1) + " · " + label(op)
             if type(op) is int:

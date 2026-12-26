@@ -10,12 +10,13 @@ from uuid import uuid4
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, confirm, delivery, pick_controls, replies, sheet_page, sheets
+from engine.discord import announcer, confirm, delivery, pick_controls, replies, sheets
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.console_text import mention
-from engine.table.contracts import Page
+from apps.im_bot.patron_card import (RowChoice, card as _card, influence_card, row_options,
+                                     scores_text as _scores, sheet as _sheet)
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown, split_message
 from imbot import patron_pdf, patrons
@@ -33,6 +34,10 @@ class Address(NamedTuple):
     faction: str = ""
     source: str = ""
     reader: bool = False
+    liability: int = -1
+    subject: str = ""
+    row: RowChoice | None = None
+    editing: RowChoice | None = None
 
     def bind(self, it):
         require(str(it.channel_id) == self.channel, "place")
@@ -72,76 +77,6 @@ def register(bot):
             await show(it, at)
         except CharacterError as exc:
             await replies.reply_error(it, exc, bot.db_path)
-
-
-def _card(title, lines, footer="", *, fields=(), ready=False):
-    page = Page(title, tuple(fields), tuple(lines), footer, (), tone="ready" if ready else "draft")
-    sheet_page.checked(page)
-    return sheet_page.card(page, page.lines)
-
-
-def _choices(items, authors):
-    return ", ".join(f"{escape_markdown(name or label('skip'))} {mention(user)}"
-                     for name, user in zip(items, authors))
-
-
-def _sheet(doc, extra=()):
-    gm = doc.secret is not None
-    p = doc.public
-    title = render("patron_for_gm" if gm else "patron_title", campaign=doc.campaign)
-    lines = list(extra)
-    fields = []
-    if not doc.finished:
-        lines.append(label("sealed" if doc.phase == "private" else "shared_gm" if gm else "public"))
-        if not gm:
-            missing = [s.title for s in doc.steps() if s.missing and s.key not in patrons.GM]
-            if missing:
-                lines.append(render("patron_missing", steps=", ".join(missing)))
-            state = label("done" if p.get("influence_done") else "wait")
-            lines.append(render("patron_work", state=state))
-        key = doc.next_key()
-        if not gm and key in patrons.GM:
-            lines.append(label("gm_step"))
-        else:
-            step = next((s.title for s in doc.steps() if s.key == key), label("finish"))
-            lines.append(render("patron_next" if gm else "patron_turn", step=step))
-    for step in doc.steps():
-        key = step.key
-        if key in patrons.GM:
-            continue
-        if not step.summary:
-            continue
-        by = mention(p["by"][key]) if key in p["by"] else ""
-        value = escape_markdown(step.summary)
-        if key == "boons" and p["boons"]:
-            by = ""
-            value = _choices(p["boons"], p["authors"])
-        fields.append((f"{step.title} {by}".strip(), value))
-    if doc.finished:
-        fields.append((label("starting"), _scores(p["starting"], p.get("contact_scores", []))))
-    if gm:
-        s = doc.secret
-        fields.append((label("liabilities"), _choices(s["liabilities"], s["authors"]) or "—"))
-        if s["rows"]:
-            fields.append((label("influence"), _scores(s["rows"])))
-        for key in ("notes", "notes2"):
-            if s.get(key):
-                fields.append((label(key), escape_markdown(s[key])))
-        if s.get("pending"):
-            lines.append(label("resolve"))
-        if p.get("liabilities_done") and not doc.finished:
-            grade, capped = doc.suggestion()
-            lines.append(render("patron_grade", grade=grade))
-            if capped:
-                lines.append(label("capped"))
-    footer = label("private_footer" if gm else "ready" if doc.finished else "draft")
-    return _card(title, lines, footer, fields=fields, ready=doc.finished)
-
-
-def _scores(rows, contacts=()):
-    return ", ".join(" ".join(filter(None, (escape_markdown(row[0]), label("contact_score")
-                     if i in contacts or not row[0] else "", f"{row[1]:+}")))
-                     for i, row in enumerate(rows) if row) or "—"
 
 
 class Board(announcer.View):
@@ -238,27 +173,35 @@ async def _lock(it, at):
         yield after
 
 
-async def _publish(it, at, after, *, new=False, prompt=None):
+async def _publish(it, at, after, *, new=False, prompt=None, saved=None):
     """Under the campaign lock, draw the signed line and card from one committed revision."""
     path = it.client.db_path
+
+    def projection(tx):
+        if saved:
+            return patrons.committed(tx, at.channel, at.campaign, *saved)
+        return patrons.read(tx, at.channel, at.actor, at.campaign, gm=at.gm)
+
     with get_conn(path) as tx:
-        doc = patrons.read(tx, at.channel, at.actor, at.campaign, gm=at.gm)
+        doc = projection(tx)
         address = doc.public.get("post")
         if address and not new:
             require(address[0] == at.channel, "moved")
         line = patrons.notice(tx, doc)
-        if len(line) > 180 or "\n" in line:
+        if new and doc.finished and at.revision == 0 and not saved:
+            line = render("patron_repost", campaign=doc.campaign)
+        elif not doc.finished and (len(line) > 180 or "\n" in line):
             line = line.splitlines()[0][:179] + "…"
         options = {"allowed_mentions": discord.AllowedMentions.none()}
         if doc.phase != "private":
-            party = patrons.read(tx, at.channel, at.actor, at.campaign)
+            party = doc if saved else patrons.read(tx, at.channel, at.actor, at.campaign)
             history = (patrons.history(tx, at.channel, at.actor, at.campaign) if at.key == "history" else ())
             card, view = _board(party, at.channel, at.key, at.page, prompt, history)
             options.update(embed=card, view=view)
 
     def check():
         with get_conn(path) as tx:
-            patrons.read(tx, at.channel, at.actor, at.campaign, gm=at.gm, revision=doc.revision)
+            require(projection(tx).revision == doc.revision, "stale")
 
     try:
         if not it.response.is_done():
@@ -268,7 +211,7 @@ async def _publish(it, at, after, *, new=False, prompt=None):
                 check()
                 await _old_post(it, address).edit(content=line, **options)
                 delivery.shown(it)
-                return
+                return True
             except (discord.Forbidden, discord.NotFound, LookupError):
                 pass
         sent = await announcer.announce(it, at.channel, line, check=check, fallback_on_forbidden=True, **options)
@@ -277,12 +220,39 @@ async def _publish(it, at, after, *, new=False, prompt=None):
         delivery.shown(it)
         if doc.phase != "private":
             with get_conn(path) as conn:
-                patrons.bind_post(conn, at.channel, at.actor, at.campaign, doc.revision, sent.id)
+                patrons.bind_post(conn, at.channel, at.actor, at.campaign, doc.revision, sent.id,
+                                  saved=bool(saved), address=address)
         after.push_async_callback(_retire, it, address)
+        return True
     except (discord.HTTPException, OSError, LookupError):
+        if saved:
+            await replies.private(it, label("undelivered"))
+            return False
         if new and not at.gm:
             return await replies.edit_private(it, label("failed"), fallback=True)
         await replies.private(it, label("failed"))
+
+
+async def deliver_save(it, at, after, address, *, text="", report=False, new=False):
+    """The private screen needs a GM. A committed announcement needs its original board."""
+    try:
+        await show_saved(it, at._replace(revision=at.revision + 1), text=text)
+    except (CharacterError, discord.HTTPException, OSError):
+        report = True
+    await _post_saved(it, at, after, address, report, new)
+
+
+async def _post_saved(it, at, after, address, report, new):
+    try:
+        sent = await _publish(it, at._replace(key=""), after, new=new, saved=(at.revision + 1, address))
+    except CharacterError:
+        return await replies.private(it, label("undelivered"))
+    if sent and new and not report:
+        # The finished board itself confirms success to a GM still at the table.
+        with get_conn(it.client.db_path) as tx:
+            report = not audience.is_gm(tx, at.campaign, at.actor)
+    if report and sent:
+        await replies.private(it, label("updated"))
 
 
 def _returned(text, submitted):
@@ -292,26 +262,39 @@ def _returned(text, submitted):
 
 
 @guarded
-async def save(it, at, key, value=None, *, op="", confirmed=False, submitted=""):
+async def save(it, at, key, value=None, *, op="", confirmed=False, submitted="", contact=False):
     """Serialize the commit and the channel edit. Never hold a SQLite transaction over Discord."""
     at = at.bind(it)
     creating = key in ("create", "private")
-    home = at._replace(key="", page=0, faction="")
+    home = at._replace(key="", page=0, faction="", row=None)
     async with _lock(it, at) as after:
         try:
             if not creating:
                 now, doc = _current(it, at)
-                if now.gm != at.gm or at.revision != doc.revision:
+                changed = any(r and r.current(doc) != r for r in (at.row, at.editing))
+                if now.gm != at.gm or at.revision != doc.revision or changed:
+                    if now.gm and doc.known:
+                        if key == "publish" and at.subject in doc.known.liabilities:
+                            return await replies.private(it, label("already"))
+                        if key == "reveal" and at.row and not changed:
+                            score = doc.known.at(at.row.slot)
+                            if score and score.current(doc.known.live[at.row.slot]):
+                                return await replies.private(it, label("already"))
                     text = _returned(label("stale"), submitted)
                     if now.gm:
-                        return await show(it, now, text=text)
+                        return await show(it, now._replace(liability=-1), text=text)
                     await replies.private(it, text, allowed_mentions=discord.AllowedMentions.none())
                     return await _publish(it, at, after)
                 if at.gm and doc.phase != "private" and (post := doc.public.get("post")):
                     require(post[0] == at.channel, "moved")
+                if key in ("reveal", "follow", "freeze") or op == "move":
+                    require(at.row, "stale")
+                    value = (at.row.slot, value) if op == "move" else at.row.slot
+                if at.editing:
+                    op = at.editing.slot
             with get_conn(it.client.db_path) as tx:
                 _, phase = patrons.change(tx, at.channel, at.actor, at.campaign, at.revision,
-                                          key, value, op=op, gm=at.gm, confirmed=confirmed)
+                                          key, value, op=op, gm=at.gm, confirmed=confirmed, contact=contact)
         except patrons.ConfirmReset as exc:
             if not at.gm:
                 return await _publish(it, at, after, prompt=(str(exc), at, value, op))
@@ -319,6 +302,8 @@ async def save(it, at, key, value=None, *, op="", confirmed=False, submitted="")
             view.add(label("confirm"), partial(save, at=at, key=key, value=value, op=op, confirmed=True))
             view.add(label("back"), partial(show, at=at))
             _private_ids(view, at)
+            if doc.finished and key in ("influence", "liabilities"):
+                return await replies.private(it, str(exc), view, allowed_mentions=discord.AllowedMentions.none())
             choice = (render("patron_removed", choice=doc.public["boons"][value]) if op == "remove"
                       else " · ".join(value) if isinstance(value, tuple) else value)
             text = render("patron_choice", actor=mention(at.actor), choice=escape_markdown(choice), warning=str(exc))
@@ -329,7 +314,11 @@ async def save(it, at, key, value=None, *, op="", confirmed=False, submitted="")
             text = replies.error_text(exc, "en", it.client.db_path)
             return await replies.private(it, _returned(text, submitted), allowed_mentions=discord.AllowedMentions.none())
 
-        target = at if key == "influence" and op != "review" else home
+        target = at if (key == "influence" and op != "review") or key in patrons.DISCLOSE else home
+        if phase == "finished":
+            prior = doc.known.at(op) if key == "influence" and type(op) is int else None
+            report = key in patrons.DISCLOSE or bool(prior and prior.following)
+            return await deliver_save(it, target, after, doc.public.get("post"), report=report, new=key == "finish")
         if phase == "private" and key not in ("take", "private"):
             return await show(it, target)
         if not at.gm and not creating:
@@ -340,7 +329,7 @@ async def save(it, at, key, value=None, *, op="", confirmed=False, submitted="")
             else:
                 await replies.private(it, label("posted"))
         finally:
-            await _publish(it, home, after, new=creating or key in ("take", "finish"))
+            await _publish(it, home, after, new=creating or key == "take")
 
 
 def _private_ids(view, at):
@@ -403,6 +392,10 @@ async def reopen(it, custom):
 
 @guarded
 async def show(it, at, *, text=""):
+    return await show_saved(it, at, text=text)
+
+
+async def show_saved(it, at, *, text=""):
     command = not at.revision
     at, doc = _current(it, at.bind(it))
     if not at.gm and not at.reader and (command or not doc.finished):
@@ -412,6 +405,14 @@ async def show(it, at, *, text=""):
             at, doc = _current(it, at)
             if not at.gm:
                 return await _publish(it, at, after, new=command)
+    older = at.revision != doc.revision
+    selected = at.row or (at.editing if older else None)
+    if older and any(r and r.current(doc) != r for r in (at.row, at.editing)):
+        text = label("row_changed") + text.removeprefix(label("stale"))
+    at = at._replace(row=selected.current(doc) if selected else None, editing=None)
+    if at.key == "move" and (at.revision != doc.revision or not at.row):
+        at = at._replace(key="influence")
+        text = text or label("stale")
     at = at._replace(revision=doc.revision, reader=not at.gm)
     if ((at.key == "take" and doc.phase != "party")
             or (at.key == "finish" and (doc.finished or doc.next_key() != "finish"))):
@@ -420,13 +421,30 @@ async def show(it, at, *, text=""):
     if at.key == "history":
         with get_conn(it.client.db_path) as tx:
             lines = patrons.history(tx, at.channel, at.actor, at.campaign, gm=at.gm)
-        if at.gm:
-            lines = [part for line in lines for part in split_message(line, 3500)]
+        lines = [part for line in lines for part in split_message(line, 3500)]
         shown, page, count = pick_controls.window(lines, at.page, size=6, measure=len, limit=3500)
         pick_controls.arrows(view, at._replace(page=page), count, _move, (label("previous"), label("forward")), row=0)
         view.add(label("back"), partial(show, at=at._replace(key="", page=0)), row=1)
         title = render("patron_for_gm" if at.gm else "patron_title", campaign=at.campaign)
         card = _card(title + " · " + label("history"), shown)
+    elif at.key == "move" and at.gm and doc.finished:
+        source = at.row.slot
+        back = at._replace(key="influence")
+        options = [(str(i), render("patron_row", n=i+1),
+                    doc.known.live[i].title() if i in doc.known.live else label("empty"))
+                   for i in range(patrons.ROWS) if i != source]
+        pick_controls.menu(view, options, label("target"), partial(_swap, at=back), row=0)
+        view.add(label("back"), partial(show, at=back), row=1)
+        card = _sheet(doc, [render("patron_row", n=source+1) + " · " + escape_markdown(doc.known.live[source].title())])
+    elif at.key == "discover" and at.gm and doc.finished:
+        options = [(str(i), name, "") for i, name in enumerate(doc.secret["liabilities"]) if name]
+        if options:
+            pick_controls.menu(view, options, label("select_entry"), partial(_select, at=at), row=0)
+        name = (doc.secret["liabilities"][at.liability:at.liability+1] or [None])[0]
+        view.add(label("publish"), partial(save, at=at._replace(subject=name), key="publish", value=at.liability),
+                 disabled=not name or name in doc.known.liabilities, row=1)
+        view.add(label("back"), partial(show, at=at._replace(key="liabilities", liability=-1)), row=1)
+        card = _sheet(doc, [escape_markdown(name)] if name else ())
     elif at.key in ("take", "finish"):
         require(at.gm, "gm")
         yes, no = confirm.buttons(label("confirm"), label("back"))
@@ -443,7 +461,13 @@ async def show(it, at, *, text=""):
         elif doc.finished:
             view.add(label("pdf"), partial(download, at=at), row=4)
     _private_ids(view, at)
-    await replies.private(it, text, view, embed=card, allowed_mentions=discord.AllowedMentions.none())
+    warning = doc.known.warning if at.gm and doc.finished else ""
+    text = "\n".join(filter(None, (text, warning)))
+    sent = await replies.private(it, text, view, embed=card, allowed_mentions=discord.AllowedMentions.none())
+    if warning and sent is not None:
+        with get_conn(it.client.db_path) as tx:
+            patrons.access(tx, at.channel, at.actor, at.campaign, gm=True)
+            patrons.reveals.acknowledge(tx, doc)
 
 
 async def _move(it, there):
@@ -453,11 +477,11 @@ async def _move(it, there):
 def _editor(view, at, doc):
     keys = doc.editable()
     key = at.key or ("" if doc.finished else doc.next_key())
-    at, home = at._replace(key=key), at._replace(key="", page=0, faction="")
+    at, home = at._replace(key=key), at._replace(key="", page=0, faction="", liability=-1, row=None)
     if keys:
         titles = {s.key: s.title for s in doc.steps()}
         options = [(k, titles.get(k, label(k)), "") for k in keys]
-        pick_controls.menu(view, options, label("edit"), partial(_step, at=home), row=0)
+        pick_controls.menu(view, options, label("edit"), partial(_step, at=home, row=at.row), row=0)
     if not at.gm and not at.reader:
         view.add(label("manage"), partial(show, at=home._replace(gm=True)), row=4)
     elif at.gm and not doc.finished:
@@ -472,6 +496,9 @@ def _editor(view, at, doc):
         return _rows(view, at, doc)
     extra = [] if key == doc.next_key() else [render("patron_editing", step=doc.title(key))]
     p = doc.public
+    if key == "payment" and doc.finished and "mission_days" in catalogue():
+        view.add(label("mission_first" if doc.known.daily else "day_first"),
+                 partial(save, at=at, key="pay_order"), row=3)
     if key in patrons.TEXT and not (key == "motivation" and doc.route):
         view.add(label("custom" if key in ("motivation", "demeanour") else key), partial(_form, at=at), row=3)
     values = doc.options(key)
@@ -496,6 +523,9 @@ def _editor(view, at, doc):
                 extra.append(render("patron_pair", count=left) if left >= 0 else
                              render("patron_pdf_excess", count=-left))
                 view.add(label("skip"), partial(save, at=at, key=key), disabled=full, row=3)
+        if not boons and doc.finished:
+            view.add(label("select_entry"), partial(show, at=at._replace(key="discover")),
+                     disabled=not any(items), row=4)
         remove = [(str(i), f"{i+1} · {v or label('skip')}", "") for i, v in enumerate(items)]
         if remove:
             pick_controls.menu(view, remove, label("remove"), partial(_remove, at=at), row=2)
@@ -513,8 +543,8 @@ def _editor(view, at, doc):
     return _sheet(doc, extra)
 
 
-async def _step(it, key, *, at):
-    await show(it, at._replace(key=key))
+async def _step(it, key, *, at, row=None):
+    await show(it, at._replace(key=key, row=row if key == "influence" else None))
 
 
 @guarded
@@ -534,19 +564,33 @@ async def _remove(it, index, *, at):
     await save(it, at, at.key, int(index), op="remove")
 
 
+async def _swap(it, value, *, at):
+    await save(it, at, "influence", int(value), op="move")
+
+
 async def _resolve(it, value, *, at):
     action, index = value.split(":")
     await save(it, at, "influence", int(index), op=action)
 
 
+@guarded
+async def _select(it, value, *, at, choices=None):
+    _, doc = _current(it, at.bind(it))
+    require(at.gm and doc.finished, "stale")
+    if choices is not None:
+        require(value in choices, "stale")
+        at = at._replace(row=choices[value])
+    elif at.revision == doc.revision:
+        at = at._replace(liability=int(value))
+    await show(it, at, text=label("stale") if at.revision != doc.revision else "")
+
+
 def _rows(view, at, doc):
-    rows = doc.secret["rows"]
-    options = [(str(i), render("patron_row", n=i+1), rows[i][0] if i < len(rows) and rows[i] else "")
-               for i in range(patrons.ROWS)]
-    pick_controls.menu(view, options, label("records"), partial(_form, at=at), row=1)
-    lines = []
+    options, edits, choices = row_options(doc)
+    pick_controls.menu(view, options, label("records"), partial(_form, at=at, edits=edits), row=1)
+    lines = [label("kinds")]
     if not doc.finished:
-        lines = [label("reconcile"), _scores(patrons.starting_rows(doc))]
+        lines.extend([label("reconcile"), _scores(patrons.starting_rows(doc))])
         lines.extend(f"{name} · {e['adjust']}" for name, e in doc.effects() if "adjust" in e)
         if any(e.get("contact") for _, e in doc.effects()):
             lines.append(label("contact_hint"))
@@ -563,31 +607,51 @@ def _rows(view, at, doc):
             pick_controls.menu(view, options, label("resolve"), partial(_resolve, at=at), row=3)
         view.add(label("review"), partial(save, at=at, key="influence", op="review"),
                  disabled=bool(pending or doc.public.get("influence_done")), row=2)
-    fields = [(render("patron_row", n=i+1), " · ".join(escape_markdown(str(x)) for x in row if x != ""))
-              for i, row in enumerate(rows) if row]
-    return _card(render("patron_for_gm", campaign=doc.campaign), lines or [label("influence")],
-                 label("private_footer"), fields=fields, ready=doc.finished)
+    elif choices:
+        options = [(key, f"{row.slot+1} · {doc.known.live[row.slot].title()} {row.score:+}", "")
+                   for key, row in choices.items()]
+        pick_controls.menu(view, options, label("visibility"), partial(_select, at=at, choices=choices), row=2)
+        lines.append(label("timing"))
+        already = False
+        if at.row:
+            i = at.row.slot
+            title = escape_markdown(doc.known.live[i].title())
+            lines.append(render("patron_row", n=i+1) + f" · {title} {at.row.score:+}")
+            score = doc.known.at(i)
+            already = bool(score and score.current(doc.known.live[i]))
+        action = "freeze" if at.row and at.row.following else "follow"
+        view.add(label("reveal"), partial(save, at=at, key="reveal"), row=3, disabled=not at.row or already)
+        view.add(label(action), partial(save, at=at, key=action), disabled=not at.row, row=3)
+        view.add(label("move"), partial(show, at=at._replace(key="move")), disabled=not at.row, row=3)
+    return influence_card(doc, lines)
 
 
 @guarded
-async def _form(it, index=None, *, at):
+async def _form(it, index=None, *, at, edits=None):
     now, doc = _current(it, at.bind(it))
+    contact = False
+    if edits is not None:
+        require(index in edits, "stale")
+        index, row, contact = edits[index]
+        now = now._replace(editing=row)
     if now.gm != at.gm or at.key not in doc.editable() or at.revision != doc.revision:
         if now.gm:
             return await show(it, now, text=label("stale"))
         await replies.private(it, label("stale"))
         return await show(it, at)
-    await it.response.send_modal(Edit(now._replace(source=str(it.message.id)), doc, index))
+    await it.response.send_modal(Edit(now._replace(source=str(it.message.id)), doc, index, contact=contact))
 
 
 class Edit(announcer.Modal):
-    def __init__(self, at, doc, index):
+    def __init__(self, at, doc, index, *, contact=False):
         super().__init__(title=label(at.key))
         self.custom_id = "patron:input:" + self.custom_id
         self.at = at
+        self.contact = contact
         self.index = ""
         if at.key == "influence":
-            self.index = i = int(index)
+            i = int(index)
+            self.index = "" if at.editing else i
             require(0 <= i < patrons.ROWS)
             rows = doc.secret["rows"]
             row = (rows[i] if i < len(rows) else None) or [""] * 4
@@ -605,7 +669,7 @@ class Edit(announcer.Modal):
     async def on_submit(self, interaction):
         values = [item.value.strip() for item in self.inputs]
         await save(interaction, self.at, self.at.key, values if len(values) > 1 else values[0], op=self.index,
-                   submitted=" · ".join(item.value for item in self.inputs))
+                   submitted=" · ".join(item.value for item in self.inputs) if any(values) else "", contact=self.contact)
 
 
 @guarded
@@ -624,7 +688,10 @@ async def download(it, at, *, gm=False):
     kind = label("pdf_gm" if gm else "pdf_party")
     filename = f"{name} - {kind}" + ("" if doc.finished else " - draft") + ".pdf"
     text = kind + (" · " + render("patron_pdf_fit", fields=", ".join(check)) if check else "")
+    if not gm and (warning := patron_pdf.overflow(doc)):
+        text += "\n" + warning
     # Rendering ran off the event loop. Check authority and the exact revision again at delivery.
     with get_conn(it.client.db_path) as tx:
         patrons.read(tx, at.channel, at.actor, at.campaign, gm=at.gm, revision=doc.revision)
-    await replies.private(it, text, file=discord.File(BytesIO(data), filename=filename))
+    await replies.private(it, text, file=discord.File(BytesIO(data), filename=filename),
+                          allowed_mentions=discord.AllowedMentions.none())

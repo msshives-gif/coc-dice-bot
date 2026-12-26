@@ -3,7 +3,7 @@ import asyncio
 
 import discord
 
-from apps.im_bot.patrons import _lock, _publish, guarded, show
+from apps.im_bot.patrons import _lock, _publish, deliver_save, guarded, show
 from engine.discord import pick_controls, replies, sheets
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
@@ -127,11 +127,15 @@ async def _pick(it, value, *, at, fields, answers, pick, public_only):
 async def _import(it, *, at, fields, answers, public_only):
     at = at.bind(it)
     async with _lock(it, at) as after:
+        before = _review_record(it, at)
         with get_conn(it.client.db_path) as tx:
             phase = patron_import.confirm(tx, at.channel, at.actor, at.campaign, at.revision, fields, answers,
                                           public_only=public_only)
         if not phase:
             return await replies.private(it, label("pdf_same"))
+        if phase == "finished":
+            return await deliver_save(it, at, after, before.public.get("post"), text=label("pdf_done"),
+                                      report=not public_only and any(s.following for s in before.known.scores))
         try:
             await show(it, at, text=label("pdf_done"))
         finally:

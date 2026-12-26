@@ -452,6 +452,30 @@ def patron_readers(bot):
         for marker in ("Brass Shadow", "Violet", "Saffron", "Thorns", "Whisper", "Raven", "Embers",
                        "Quill", "Charcoal", "-6", "+7"):
             assert marker not in shown, marker
+        # One stale rename, one followed, one never shared, a reveal and a removal.
+        for key, value, op in (("follow", 1, ""), ("influence", ["Orchard", "2", "Veil", ""], 1),
+                               ("influence", ["Harbour", "1", "", ""], 3), ("reveal", 3, ""),
+                               ("influence", ["Birch", "-1", "", ""], 4), ("follow", 4, ""),
+                               ("influence", ["", "", "", ""], 4)):
+            patrons.change(tx, HERE, C, cid, doc.revision, key, value, op=op, gm=True, confirmed=True)
+            doc = patrons.read(tx, HERE, A, cid)
+        current = patrons.read(tx, HERE, C, cid, gm=True)
+        board, buttons = screen._board(doc, str(HERE))
+        reader = screen._editor(screen.sheets.Controls(it),
+                                screen.Address(cid, str(HERE), doc.revision, reader=True), doc)
+        pdf = patron_pdf.values(doc, gm=False)
+        assert pdf == patron_pdf.values(current, gm=False)
+        assert (pdf["INFL 1"], pdf["INFL 2"], pdf["INFL 3"]) == ("+3", "+2", "+1")
+        for card in (reader, board):
+            shown = str(card.to_dict())
+            assert all(name in shown for name in ("Lantern Guild +3", "Orchard +2", "Following", "Harbour +1"))
+            assert "Birch" not in shown
+        assert not pdf["FACTION 4"] and "Birch" in str(patrons.history(tx, HERE, A, cid))
+        output = str((doc, board.to_dict(), buttons.to_components(), reader.to_dict(), pdf,
+                      patrons.history(tx, HERE, A, cid), patrons.notice(tx, doc),
+                      patrons.sheet_link(tx, 1, HERE), doc.options("liabilities"), doc.effects()))
+        for marker in ("Brass Shadow", "Violet", "Thorns", "Whisper", "Quill", "Veil", "Embers", "+7", "-6", "Charcoal"):
+            assert marker not in output, marker
         patron_files(private)
 
 
@@ -556,10 +580,21 @@ def patron_files(doc):
         edited.public.update(boons=["Restricted"], demeanour="Patien")
         again = patron_import.propose(edited, {**pdf.values(edited, gm=True), "PATRON NAME": "Kite"}, {}, C)
         assert again.public["boons"] == ["Restricted"] and again.public["demeanour"] == "Patien"
+    from imbot import patron_reveals
     doc.public.update(starting=[["Orchard", 2], ["Orchard", 4]], contact_scores=[1])
+    doc.known = patron_reveals.initial(doc, "At creation", legacy=True)
     party = pdf.values(doc, gm=False)
     assert party["FACTION 1"] == "Orchard" and party["FACTION 2"] == "Orchard contact"
     assert not party["CONTACTS 2"] and not party["INTEL 2"]
+    # A full legacy grid may have creation pairs with no live counterpart.
+    doc.public.update(starting=[[f"Past {i}", 2] for i in range(11)], contact_scores=[])
+    doc.known = patron_reveals.initial(doc, "At creation", legacy=True)
+    score = doc.known.assign(0)
+    score.share(doc.known.live[0], "2026-01-15")
+    party = pdf.values(doc, gm=False)
+    assert "Embers +7" in party["NOTES 2"] and "Quill" not in party["NOTES 2"]
+    assert party["FACTION 1"] == "Past 0" and party["FACTION 11"] == "Past 10"
+    assert patron_import.party_copy(doc, party) == "party"
 
 
 async def replay_deleted_form(bot):
