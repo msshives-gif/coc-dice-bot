@@ -12,6 +12,7 @@ from engine.table.records import Rules
 from engine.table.roster import CampaignRoster
 from engine.text import refusals
 from engine.text.i18n import Msg
+from imbot import cast
 from imbot.subjects import finished_sheets, rules_in_force
 
 
@@ -64,6 +65,8 @@ class Roster(CampaignRoster):
 def event_scope(tx, request):
     """Bind the affected sheets and the very question being answered. The roster checks rights."""
     kind, data, cid = request.action.kind, request.action.data, request.campaign
+    if kind == "gm":
+        return cast.scope(tx, request)
     if kind in ("campaign.join", "campaign.invite", "campaign.approve"):
         character = data["character"]
         if kind == "campaign.join":

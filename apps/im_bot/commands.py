@@ -7,10 +7,12 @@ from discord.ext.commands import GroupCog
 from engine.discord import announcer, attacks, interactions, picker, replies, rolls, sheets
 from engine.discord.channels import at_channel
 from engine.discord.help import Guide, Section
+from engine.launch import current
 from engine.storage import requests
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table import results
+from engine.table.campaigns import Membership
 from engine.table.contracts import Change
 from engine.table.records import Action
 from engine.text.i18n import render
@@ -587,7 +589,8 @@ def _campaign_guide():
     """Keep the standalone guide for tables without campaigns."""
     if (request := requests.current.get()) and request.path:
         with get_conn(request.path) as tx:
-            if linked_channel(tx, request.channel):
+            role = current().campaign_player_role
+            if linked_channel(tx, request.channel) or Membership(tx).list_for(request.actor, (role,)):
                 return (Section("camp_players", "camp_players_text"),)
     return ()
 
@@ -595,9 +598,11 @@ def _campaign_guide():
 def guide():
     """The sections of /help (engine/discord/help.py). The table reminders come from the private content file, read
     when the guide is drawn: start-up checks the guide before the content is loaded."""
+    campaign = _campaign_guide()
     return Guide("help_command", "im_title", 0x936C32, (
-        *(Section("help_" + key, f"help_{key}_text") for key in HELP),
-        Section("help_xp", "help_xp_text", _rewards),
-        *_campaign_guide(),
+        *(Section("help_" + key, f"camp_{key}_text" if campaign and key in ("fate", "talents")
+                  else f"help_{key}_text") for key in HELP),
+        Section("help_xp", "camp_xp_text" if campaign else "help_xp_text", _rewards),
+        *campaign,
         Section("camp_help", "camp_help_text", audience="gm"),
         Section("help_reminders", "help_reminders_text", _reminders)))

@@ -72,7 +72,7 @@ if mode not in ("screens", "wounds", "treatment", "gear", "attacks"):
     raise AssertionError("launcher continued")
 
 from apps.im_bot import main, commands
-from engine.discord import channels, rolls, roll_posts
+from engine.discord import channels, post_views, rolls, roll_posts
 from engine.discord.controls import bare
 from engine.storage.generation import BARE_LIMIT
 from engine.discord.bot import GameBot
@@ -200,6 +200,26 @@ async def mixed_post(bot, phase):
     await bot.close()
 
 
+async def campaign_posts(bot):
+    """A followup can reach a linked place that refuses ordinary posts, but must never repeat a part."""
+    refused = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Cannot post")
+
+    async def publish(text, *sends):
+        it = interaction(bot, A, HERE, None)
+        await it.response.send_message("Saved", ephemeral=True)
+        it.channel.send = AsyncMock(side_effect=sends)
+        posted = await post_views.publish(it, DB, 1, [str(HERE)], text, "en")
+        assert it.channel.send.await_count == len(sends)
+        return posted, it.followup.calls
+
+    posted, calls = await publish("Left", refused)
+    assert posted and len(calls) == 1 and calls[0][0] == ("Left",) and not calls[0][1].get("ephemeral")
+    posted, calls = await publish("Joined", None)
+    assert posted and not calls
+    posted, calls = await publish("Long post. " * 200, None, refused)
+    assert not posted and len(calls) == 1 and calls[0][1]["ephemeral"]
+
+
 async def check():
     global now
     bot = await boot()
@@ -210,6 +230,7 @@ async def check():
         bot = await (im_gear.check(bot) if mode == "gear" else im_attacks.check(bot) if mode == "attacks"
                      else im_wounds.check(bot, mode == "treatment"))
         return await bot.close()
+    await campaign_posts(bot)
     entries = {c.name: c.to_dict(bot.tree) for c in bot.tree.get_commands()}
     tree_limits(entries.values())
     assert set(entries) == {"sheet", "test", "answer", "rolls", "fate", "help", "wound", "condition", "fumble", "reload",

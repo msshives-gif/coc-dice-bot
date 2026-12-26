@@ -4,6 +4,7 @@ from collections import Counter
 from dataclasses import replace
 
 from engine.storage.campaigns import latest_settings
+from engine.storage.channel_links import linked_channel
 from engine.table.contracts import Suggestion
 from engine.table.records import Outcome, Rules, Subject, Viewer
 from engine.text.i18n import Msg, render
@@ -223,12 +224,12 @@ def target_problem(call, character, target):
             if owner == call.actor and (why := creation.busy(call.tx, target)):
                 return why
             if (card and channel == call.channel) or (not card and seated):
-                if creation.active(call.tx, target):
-                    return Msg("attack_no_target")
-                return None
-            if not card and owner == call.actor:
+                if not creation.active(call.tx, target):
+                    return None
+            elif not card and owner == call.actor:
                 return Msg("attack_seat_sheet", name=escape_markdown(name))
-    return Msg("attack_no_target")
+    # Keep the same answer for an absent number and another player's unseated sheet.
+    return Msg("camp_attack_target" if linked_channel(call.tx, call.channel) else "attack_no_target")
 
 
 def resolve_subject(call, text, character, number, purpose):

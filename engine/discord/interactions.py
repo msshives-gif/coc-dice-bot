@@ -9,7 +9,8 @@ import discord
 
 from engine.storage import builds
 from engine.config import GAME
-from engine.discord import announcer, confirm as confirmation, controls, delivery, replies
+from engine.discord import announcer, campaign_screen, confirm as confirmation, controls, delivery, replies
+from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table import actions, contracts, prompts, receipts
 from engine.table.confirmation import Button
@@ -82,10 +83,12 @@ def _channel_lines(it, outcome, viewer, lang):
     return "\n".join(localize(line, lang) for line in lines if line.strip())
 
 
-async def _publish(it, outcome, viewer, lang, *, confirmed, body=None, receipt_shown=False):
+async def _publish(it, outcome, viewer, lang, *, confirmed, body=None, receipt_shown=False, channel_only=False):
     body = body or _lines(it, outcome, viewer, "channel", lang)
     before = delivery.record(it).sent
-    send = partial(send_public, it, from_private=confirmed)
+    send = partial(send_public, it, from_private=confirmed, channel_only=channel_only)
+    if channel_only:
+        send = announcer.campaign_sender(it, send, partial(_destination, it))
     try:
         sent = await replies.send_parts(send, send, body, None, allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
@@ -176,7 +179,7 @@ def _saved(result, lang):
     return render("action_saved", lang)
 
 
-async def present(it, result, character, *, public=False, confirm=None, redraw=None, announce=False):
+async def present(it, result, character, *, public=False, confirm=None, redraw=None, announce=False, unlinked=False):
     """A committed request must never reach the pre-commit retry advice.
 
     With announce, the table sees what the game tells the channel about the change, whoever pressed what:
@@ -203,12 +206,15 @@ async def present(it, result, character, *, public=False, confirm=None, redraw=N
         if channel:
             if confirm:
                 await _dismiss(it, _saved(result, lang))
-            status = await _publish(it, result, viewer, lang, confirmed=bool(confirm), body=channel)
+            status = await _publish(it, result, viewer, lang, confirmed=bool(confirm), body=channel,
+                                    channel_only=bool(confirm and confirm.kind == "gm"))
             if redraw is None:
                 return status  # a command: the post is its answer
             posted = True
         text = (_saved(result, lang) if "form_retry" in result.redraw and "unchanged" not in result.redraw
                 else _lines(it, result, viewer, "private", lang))
+        if unlinked:
+            text += "\n" + campaign_screen.text("change_unlinked", lang)
         if press := builds.current.get():
             if result.status == "replayed":
                 return await replies.private(it, text)
@@ -261,7 +267,7 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
                   preview: actions.Preview | None = None, confirm: Button | None = None,
                   public: bool = False, redraw: Redraw | None = None, announce: bool = False,
                   ask: confirmation.Ask | None = None, after=None, reopened=False, form_id=None,
-                  defer_private=False) -> Outcome:
+                  defer_private=False, campaign=None) -> Outcome:
     """Commands, components and forms all use the interaction as the request.
 
     The target is a selection. The runner checks its owner and channel under lock.
@@ -289,17 +295,24 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
         await confirmation.report_end(it, confirm)
         return None
     request = Request(str(it.id), _owner(it, action.character), str(it.channel_id), action, expect,
-                      in_place=GAME.commands.cast_actions)
+                      campaign=campaign, in_place=campaign is None and GAME.commands.cast_actions)
     run = partial(actions.run, path, request, write, confirm=confirm, preview=preview)
     result = receipts.submit_form(path, request.request, form_id, run) if form_id and not confirm else run()
     if result.status in ("done", "replayed"):
         # A second answer may arrive after another question took the first one's place.
-        replay = confirm is not None and result.status == "replayed"
-        if replay and confirm.kind == "delete":
+        # A restored button may outlive its stored terms. Never read today's sheet for a former GM.
+        if result.status == "replayed" and (campaign is not None or confirm and confirm.kind in ("delete", "gm")):
             await confirmation.closed(it, result, replies.language(path, it))
         else:
+            unlinked = False
+            if campaign is not None and announce:
+                # Only announce a scoped change at its own table. guard_link binds each part to this destination.
+                with get_conn(path) as tx:
+                    link = linked_channel(tx, it.channel_id)
+                    announce = bool(link and link[0] == campaign)
+                    unlinked = not announce
             await present(it, result, action.character, public=public, confirm=confirm, redraw=redraw,
-                          announce=announce)
+                          announce=announce, unlinked=unlinked)
             if after and result.status == "done" and not builds.current.get():
                 await after(it, result)
         return result
@@ -309,7 +322,7 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
     elif result.status == "needs":
         resume = partial(perform, action=action, write=write, expect=expect, preview=preview,
                          public=public, redraw=redraw, announce=announce, ask=ask, after=after,
-                         defer_private=defer_private)
+                         defer_private=defer_private, campaign=campaign)
         await ask_confirmation(it, result, lang, resume, ask=ask, confirm=confirm, reopened=reopened)
     else:  # "refused", the runner's only other status
         delivery.record(it).status = delivery.Status.REFUSED

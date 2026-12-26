@@ -11,7 +11,7 @@ from weakref import WeakValueDictionary
 
 import discord
 
-from engine.discord import announcer, delivery, replies
+from engine.discord import announcer, campaign_screen, delivery, replies
 from engine.text import limits
 from engine.storage import builds
 from engine.storage.channel_links import linked_channel
@@ -26,6 +26,14 @@ log = logging.getLogger(GAME.logger_name(__name__))
 
 # --- public lines in the campaign's channel ----------------------------------------
 
+async def _destination(interaction, targets, screen):
+    channel = await destination(interaction, targets)
+    if channel is None and screen and screen.standalone_posts:
+        # A followup would refer to the private acknowledgement other players cannot see.
+        channel = announcer._announcement_channel(interaction, str(interaction.channel_id))
+    return channel
+
+
 async def announce(interaction: discord.Interaction, db_path: str, campaign_id: int, text: str, lang: str,
                    view: Optional[discord.ui.View] = None) -> bool:
     """Post one public line in the campaign's channel after the action has answered. The action
@@ -33,13 +41,27 @@ async def announce(interaction: discord.Interaction, db_path: str, campaign_id: 
     person who acted is told privately that the other side was not notified. Returns whether it was posted."""
     here = getattr(interaction, "channel_id", None)
     try:
-        channel = await destination(interaction, post_channels(db_path, campaign_id, here))
+        screen = campaign_screen.screen() if GAME.commands.campaign_screen else None
+        targets = post_channels(db_path, campaign_id, here)
+        if not targets and screen and "no_post" in screen.words:
+            await replies.private(interaction, render(screen.words["no_post"], lang))
+            return False
+        channel = await _destination(interaction, targets, screen)
         # a dying hero's or a Sanity loss's buttons, on the last message of a long post (send_parts)
         if channel is None:
             status = await announcer.post(interaction, text, view, signed=True)
             return status is delivery.Status.DELIVERED
         else:
-            await replies.send_parts(channel.send, channel.send, text, view)
+            standalone = screen and screen.standalone_posts
+            options = {"allowed_mentions": discord.AllowedMentions.none()} if standalone else {}
+            send = channel.send
+            if standalone and str(channel.id) == str(here):
+                def check():
+                    with get_conn(db_path) as conn:
+                        announcer.guard_link(conn, here, campaign=campaign_id, require_link=True)
+
+                send = announcer.campaign_sender(interaction, send, check)
+            await replies.send_parts(send, send, text, view, **options)
             delivery.shown(interaction)   # the public line is what the press shows
         return True
     except Exception:                                   # noqa: BLE001 - any failure: the action stands; say so
@@ -59,17 +81,20 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
     """Publish once to a captured destination, without pinging. After a definite refusal
     before the first part, try the next eligible link. Never retry an ambiguous send."""
     sent = False
+    screen = campaign_screen.screen() if GAME.commands.campaign_screen else None
+    if not targets and screen and "no_post" in screen.words:
+        await replies.private(interaction, render(screen.words["no_post"], lang))
+        return False
     for target in targets:
         try:
-            channel = await destination(interaction, [target])
+            channel = await _destination(interaction, [target], screen)
         except LookupError:
             continue
         except Exception:
             log.info("Could not resolve destination %s", target, exc_info=True)
             continue
 
-        async def send(*args, **options):
-            nonlocal sent
+        def check():
             # Fetching a channel and even sending an earlier part can outlive the original link.
             resolved = channel or getattr(interaction, "channel", None)
             with get_conn(path) as conn:
@@ -77,8 +102,16 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
             # Unlinking a thread can expose its existing parent link. Only a new claim bars the send.
             if link and link[0] != campaign and (link[0], link[1]) not in prior_links:
                 raise _Reassigned
+
+        post = channel.send if channel is not None else None
+        if post and screen and screen.standalone_posts and target == str(interaction.channel_id):
+            post = announcer.campaign_sender(interaction, post, check)
+
+        async def send(*args, **options):
+            nonlocal sent
+            check()
             if channel is not None:
-                await channel.send(*args, **options)
+                await post(*args, **options)
             elif interaction.response.is_done():
                 await interaction.followup.send(*args, **options)
             else:

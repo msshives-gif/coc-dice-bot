@@ -6,6 +6,29 @@ from imbot.catalogue_experience import COMBINED_PRICE, EXPERIENCE
 from imbot.catalogue_talents import TALENTS
 
 RECENT = "Use /rolls to spend newly available Fate on a roll made within 30 minutes."
+XP_GUIDE = (
+    "Suggested XP • {rewards}.\n"
+    "Use /xp spend for one characteristic or skill. For a specialisation, enter its skill first. "
+    "Check the price, any agreed adjustment and the balance before confirming. "
+    "For a talent press Talent in XP log or use /xp spend talent:True: the list shows the price, the requirements "
+    "and what needs the GM. Handle powers by hand. Use /xp manual for their cost or a price the GM settles. "
+    "It changes only XP. Add the details yourself. The GM decides transfers and combined discounts. "
+    + COMBINED_PRICE + " "
+)
+
+
+def _fate_guide(session):
+    return (
+        "Spend for Advantage before rolling. Afterwards buy +1 SL, or reroll once on failure or defeat. Use "
+        "buy for ordinary points and buy_extra for single-use points. Burn one available ordinary point to "
+        "pick a number before rolling or after failure or defeat. This permanently lowers your total. Changes"
+        " close 30 minutes after either side last rolled or chose a number. "
+        f"{session} refills ordinary points and leaves extra points as they are. {RECENT}"
+        " Lower a temporary increase by hand when it ends. /fate other charges one point. Apply its effect "
+        "yourself. A /fate other question can still be confirmed after a restart until it expires; check the "
+        "result before asking again."
+    )
+
 
 ENGLISH = {
     **CAMPAIGNS,
@@ -22,14 +45,12 @@ ENGLISH = {
     "help_command": "Show a private guide to sheets, XP, tests, contests, Fate and wounds.",
     "help_xp": "Experience",
     "help_xp_text": (
-        "Record your GM’s award with /xp award. Suggested XP • {rewards}.\n"
-        "Use /xp spend for one characteristic or skill. For a specialisation, enter its skill first. "
-        "Check the price, any agreed adjustment and the balance before confirming. "
-        "For a talent press Talent in XP log or use /xp spend talent:True: the list shows the price, the requirements "
-        "and what needs the GM. Handle powers by hand. Use /xp manual for their cost or a price the GM settles. "
-        "It changes only XP. Add the details yourself. The GM decides transfers and combined discounts. "
-        + COMBINED_PRICE + " "
+        "Record your GM’s award with /xp award. " + XP_GUIDE +
         "In XP log, select an entry and press Take back. Undo the newest award or newest advance on that value first."
+    ),
+    "camp_xp_text": (
+        XP_GUIDE + "In XP log, select a purchase and press Take back. Undo the newest advance on that value first. "
+        "For a sheet in no campaign, use /xp award to record your GM’s award."
     ),
     **EXPERIENCE,
     "help_sheets": "Sheets",
@@ -53,17 +74,8 @@ ENGLISH = {
         "here to reopen results."
     ),
     "help_fate": "Fate",
-    "help_fate_text": (
-        f"Spend for Advantage before rolling. Afterwards buy +1 SL, or reroll once on failure or defeat. Use "
-        f"buy for ordinary points and buy_extra for single-use points. Burn one available ordinary point to "
-        f"pick a number before rolling or after failure or defeat. This permanently lowers your total. Changes"
-        f" close 30 minutes after either side last rolled or chose a number. /fate session refills ordinary "
-        f"points and leaves extra points as they are. "
-        f"{RECENT}"
-        f" Lower a temporary increase by hand when it ends. /fate other charges one point. Apply its effect "
-        f"yourself. A /fate other question can still be confirmed after a restart until it expires; check the "
-        f"result before asking again."
-    ),
+    "help_fate_text": _fate_guide("/fate session"),
+    "camp_fate_text": _fate_guide("Starting a session") + " For a sheet in no campaign, use /fate session.",
     "help_wounds": "Wounds",
     "help_wounds_text": (
         "/wound damage records damage after Armour and after any force field (roll the field's Protection "

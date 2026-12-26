@@ -1,15 +1,22 @@
 """Words for the talent page, its forms and roll reminders."""
-TALENTS = {
-    "help_talents": "Talents",
-    "help_talents_text": (
+
+
+def _talent_guide(session):
+    return (
         "On /sheet go to Talents and open the section. Add from the list, search or enter a name. "
         "Choose the source carefully. Creation grants waive ordinary requirements. Add gm to a source for approval. Manual xp charges nothing. "
         "Select a row to check its requirements or use it. Remove the newest taking first. "
         "Convert by # without another grant or draw. Record prior results by name. "
         "Rolls show relevant reminders. Press a signed SL button once if the situation applies. "
-        "Use /rolls for an earlier test. /fate session resets session uses. "
+        f"Use /rolls for an earlier test. {session} resets session uses. "
         "Pay other costs via /fate other and make any tests called for with /test."
-    ),
+    )
+
+
+TALENTS = {
+    "help_talents": "Talents",
+    "help_talents_text": _talent_guide("/fate session"),
+    "camp_talents_text": _talent_guide("Starting a session"),
     "talent_recorded": "Recorded only. Fate total unchanged, no grant or draw. Record earlier results by name.",
     "talent_pool_spent": "Available Fate stays unchanged until the next session restores the pool.",
     "talent_pool_empty": "Available Fate unchanged at 0. Set unspent points on the Fate form. "

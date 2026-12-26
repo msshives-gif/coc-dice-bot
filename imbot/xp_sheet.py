@@ -1,8 +1,8 @@
 """Experience section, XP totals and the sheet's permanent log."""
-from engine.table import contracts as c
+from engine.table import audience, contracts as c
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
-from imbot import talent_purchases
+from imbot import cast, talent_purchases
 from imbot.talent_purchases import IN_PLAY
 
 
@@ -57,17 +57,34 @@ def paid_talent(tx, character, row):
             return render("build_debit", amount=paid[0])
 
 
-def page(tx, character, title, fields, footer, pages):
+def gm_award(tx, character, entry):
+    """The awarding campaign, only for an original GM award."""
+    if type(entry) is not int or not 0 < entry < 2**63:
+        return None
+    row = tx.execute("SELECT e.authority,e.campaign_id FROM im_xp_log p JOIN events e USING(event_id) "
+                     "WHERE p.character_id=? AND p.entry=? AND p.target='' AND e.character_id=p.character_id",
+                     (character, entry)).fetchone()
+    if row and row[0] in audience.gm_roles():
+        return row[1]
+
+
+def page(tx, character, title, fields, footer, pages, *, reading=False):
     amounts = balance(*totals(tx, character))
+    restricted = cast.ask_gm(tx, character, "refund")
     rows = []
     award, = tx.execute("SELECT max(entry) FROM im_xp_active WHERE character_id=? AND target=''",
                         (character,)).fetchone()
-    for n, target, label, amount, old, new, note, undo, latest, returned, played in tx.execute(f"""
+    for n, target, label, amount, old, new, note, undo, latest, returned, played, actor, when, role, original, cid in tx.execute(f"""
             SELECT p.entry,p.target,p.label,p.amount,p.previous,p.current,p.note,p.refund_of,a.latest,u.entry,
-            {IN_PLAY} FROM im_xp_log p LEFT JOIN im_advances a USING(character_id,target)
+            {IN_PLAY}, e.actor, e.created_at, e.authority, e.character_id, e.campaign_id
+            FROM im_xp_log p LEFT JOIN im_advances a USING(character_id,target)
             LEFT JOIN im_xp_log u ON u.character_id=p.character_id AND u.refund_of=p.entry
+            LEFT JOIN events e ON e.event_id=p.event_id
             WHERE p.character_id=? ORDER BY p.entry DESC""", (character,)):
-        line = summary(target, label, amount, old, new, note, undo)
+        signed = role in audience.gm_roles() and original == character
+        line = summary(target, label, amount, old, new, note if signed or not reading else "", undo)
+        if signed:
+            line += " · " + cast.stamp(actor, when)
         creation = target.startswith("talent:") and not played  # bought before handoff: no Take back
         active = not (undo or returned or creation)
         greyed = ()
@@ -75,6 +92,10 @@ def page(tx, character, title, fields, footer, pages):
             line += render("xp_reversed" if target else "xp_withdrawn")
         elif not undo and creation:
             line += " · "+render("build_debit", amount=-amount)
+        elif active and signed and restricted and not target:
+            if not reading:
+                line += " · " + cast.refund_hint(restricted, cid)
+            greyed = ("refund",)
         elif active and target != "manual" and n != (latest if target else award):
             line += render("xp_later_talent" if target.startswith("talent:") else "xp_later" if target else "xp_later_award")
             greyed = ("refund",)
@@ -84,11 +105,12 @@ def page(tx, character, title, fields, footer, pages):
         actions = (("refund", render("xp_undo")),) if active else ()
         rows.append(c.Row(n, line, line, actions, greyed=greyed))
     # The shared card section paginates by both text length and number of choices.
-    section = c.Section(SECTION, render("xp_log"), tuple(rows), empty=render("xp_empty"),
+    hint = render("cast_xp_hint" if restricted else "xp_hint")
+    section = c.Section(SECTION, render("xp_log"), tuple(rows), empty=render("cast_xp_empty" if restricted else "xp_empty"),
                         pick=TALENTS, pick_label=render("xp_talent_pick"),
                         buttons=(("form:"+FORM, render("form_spend")),), heading=title,
-                        intro=amounts, footer=render("xp_hint"), defer_private=True)
-    lines = (render("xp_heading"), amounts, render("xp_hint"))
+                        intro=amounts, footer=hint, defer_private=True)
+    lines = (render("xp_heading"), amounts) + (() if reading else (hint,))
     return c.Page(title, fields, lines, footer, pages, (section,))
 
 

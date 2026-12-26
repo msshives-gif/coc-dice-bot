@@ -1,0 +1,165 @@
+"""Current cast and the narrow set of sheet events a GM can write for it."""
+import json
+
+from engine.storage import campaigns
+from engine.storage.channel_links import linked_channel
+from engine.table import audience, authority, contracts
+from engine.table.campaigns import Membership
+from engine.table.console_text import mention
+from engine.table.records import Outcome
+from engine.text import limits
+from engine.text.i18n import Msg, render
+from engine.text.post_text import escape_markdown
+
+
+# Command operation -> the one event its existing writer records per sheet.
+EVENTS = {"xp_award": "xp_award", "refund": "xp_refund", "session": "session",
+          "damage": "damage", "critical": "critical", "treat": "treated", "heal": "heal",
+          "condition": "condition", "uncondition": "condition", "fumble": "fumble"}
+
+
+def sheets(tx, campaign):
+    return tx.execute("""
+        SELECT p.character_id, c.name, c.owner, p.user_id, s.finished, c.variant
+        FROM campaign_cast p LEFT JOIN characters c USING(character_id)
+        LEFT JOIN im_sheets s USING(character_id)
+        WHERE p.campaign_id=? AND p.status='active' ORDER BY p.character_id""", (campaign,)).fetchall()
+
+
+def here(tx, channel, campaign):
+    link = linked_channel(tx, channel)
+    return bool(link and link[0] == campaign)
+
+
+def _refuse(key, **params):
+    raise authority.Cancel(Outcome("refused", Msg(key, **params)))
+
+
+def scope(tx, request):
+    """Resolve again inside the transaction, before the runner reads even the first sheet."""
+    cid, action = request.campaign, request.action
+    if not audience.is_gm(tx, cid, request.actor):
+        _refuse("cast_gm")
+    if campaigns.record(tx, cid)[2] != "active":
+        _refuse("camp_inactive")
+    data = action.data["data"]
+    if not data.get("explicit"):
+        link = linked_channel(tx, request.channel)
+        if (link and link[0] != cid) or (not link and data.get("linked")):
+            _refuse("cast_place")
+    operation = data.get("operation")
+    all_sheets = operation in ("xp_award", "session") and action.character is None
+    if operation not in EVENTS or operation == "session" and not all_sheets:
+        _refuse("cast_target")
+    permits = []
+    for number, name, owner, player, finished, variant in sheets(tx, cid):
+        if not all_sheets and number != action.character:
+            continue
+        if not finished or variant != "im" or owner != player:
+            _refuse("cast_missing", sheet=number, name=escape_markdown(name or "—"))
+        permits.append(contracts.EventPermit(EVENTS[operation], number))
+    if not permits:
+        _refuse("cast_empty" if all_sheets else "cast_target")
+    return contracts.EventScope("anyone", tuple(permits), may=audience.GM, record_campaign=True)
+
+
+def ask_gm(tx, number, kind):
+    """A1 and R26 apply to the character, even in a different channel."""
+    playing = Membership(tx).participations(number)
+    if playing:
+        camp = playing[0]
+        people = [mention(user) for user, role in tx.execute(
+            "SELECT user_id, role FROM campaign_people WHERE campaign_id=? AND status='active' ORDER BY user_id",
+            (camp.id,)) if role in audience.gm_roles()]
+        return Msg("cast_ask_" + kind, gms=", ".join(people), name=escape_markdown(camp.name), id=camp.id)
+
+
+def refund_hint(restriction, awarding_campaign):
+    """Never refer an owner to a different campaign's GMs for a reversal."""
+    if restriction and awarding_campaign != restriction.params["id"]:
+        return Msg("cast_other_award", id=awarding_campaign)
+    return restriction
+
+
+def latest_award(tx, character):
+    """Return entry and campaign only for an original GM award."""
+    row = tx.execute("""
+        SELECT p.entry, e.campaign_id, e.authority, e.character_id FROM im_xp_active p
+        JOIN events e USING(event_id) WHERE p.character_id=? AND p.target=''
+        ORDER BY p.entry DESC LIMIT 1""", (character,)).fetchone()
+    if row and row[2] in audience.gm_roles() and row[3] == character:
+        return row[0], row[1]
+    return None, None
+
+
+def stamp(actor, when):
+    return render("cast_by", gm=mention(actor), when=when)
+
+
+def notice(tx, event, *, public=False):
+    """The same signed result on the post, the receipt and the owner's sheet."""
+    from imbot import wound_text  # wound_text uses the sheet's labels
+    character, name, actor, when, kind, raw, cid = event
+    lines = json.loads(raw)
+    heading = render("cast_notice", by=stamp(actor, when), sheet=character,
+                     name=escape_markdown(name or "—"), campaign=cid)
+    if kind in ("xp_award", "xp_refund"):
+        body = [lines[0]["asked"].split("\n")[0]]
+    elif kind == "session":
+        body = [render("cast_refreshed")]
+        if not public:
+            for line in lines:
+                if line["key"] == "fate_now":
+                    body.append(render("cast_fate", old=line["old"], new=line["new"]))
+                if line["key"] == "talent_used":
+                    body.append(render("cast_restored", talent=escape_markdown(line["asked"])))
+    else:
+        body = wound_text.tell_event(tx, kind, character, lines, None, "channel" if public else "private",
+                                     name=escape_markdown(name or "—"), campaign=cid)
+    return "\n".join((heading, *body))
+
+
+def _parts(text):
+    """Repeat the signature on every part. Leave room for numbering and the continuation label."""
+    heading, body = text.split("\n", 1)
+    room = limits.DESCRIPTION - len(heading) - 100
+    if len(body) <= room:
+        return [(body.partition("\n")[0], text)]
+    parts = []
+    while len(body) > room:
+        cut = body.rfind("\n", room // 2, room) + 1
+        if not cut:
+            cut = limits.timestamp_boundary(body, room)
+            if cut < 2:  # An oversized token with no room even for an escape pair.
+                cut = room
+            # A pair of backslashes is complete. An odd one escapes the next character.
+            if (cut - len(body[:cut].rstrip("\\"))) % 2:
+                cut -= 1
+        parts.append(body[:cut])
+        body = body[cut:]
+    parts.append(body)
+    rows = []
+    for index, part in enumerate(parts, 1):
+        label = render("cast_part", part=index, total=len(parts))
+        rows.append((label, "\n".join((heading, label, part))))
+    return rows
+
+
+def log(tx, character, title):
+    rows = []
+    for event in tx.execute("""
+            SELECT e.character_id, c.name, e.actor, e.created_at, e.kind, e.lines, e.campaign_id
+            FROM events e JOIN characters c USING(character_id)
+            WHERE e.character_id=? AND e.campaign_id IS NOT NULL AND e.authority IN (?,?)
+            ORDER BY e.event_id""", (character, *audience.gm_roles())):
+        if event[4] not in EVENTS.values():
+            continue
+        text = notice(tx, event)
+        # Assign stable row numbers oldest first, then show newest first with each entry in reading order.
+        for label, line in reversed(_parts(text)):
+            rows.append(contracts.Row(len(rows)+1, label, line))
+    if rows:
+        rows.reverse()
+        section = contracts.Section("gm_log", render("cast_log"), tuple(rows), heading=title)
+        return (render("cast_latest", change=limits.fit(text, 650)),), (section,)
+    return (), ()

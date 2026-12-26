@@ -215,7 +215,8 @@ class CampaignRoster(Membership):
         if other is not None:
             if not named:
                 raise InvalidState(Msg(refusals.key("campaign_elsewhere_private"), name=character.name))
-            raise InvalidState(Msg(refusals.key("campaign_elsewhere"), name=character.name, campaign=other.name))
+            raise InvalidState(Msg(refusals.key("campaign_elsewhere"), name=character.name, campaign=other.name,
+                                   sheet=character.id))
         self._join_gate(campaign_id, character)
 
     def _join_gate(self, campaign_id, character):

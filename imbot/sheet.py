@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import json
 
-from engine.table import contracts as c
+from engine.table import audience, contracts as c
 from engine.table.journal import Line
 from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from imbot import combatants, creation, gear_sheet, talent_sheet, talents, xp_sheet
+from imbot import cast, combatants, creation, gear_sheet, talent_sheet, talents, xp_sheet
 from imbot.content import content
 from imbot.rules import Fate, advanced
 from imbot.wounds import allowance, bonus, dying, initiative, maximum, untreated
@@ -356,6 +356,7 @@ def creation_state(tx, character):
 
 
 def sheet_view(tx, character, page, viewer, place):
+    reading = getattr(viewer, "access", None) == audience.VIEW
     found = combatants.card(tx, character)
     if found:
         return card_view(tx, character, page, found)
@@ -388,6 +389,8 @@ def sheet_view(tx, character, page, viewer, place):
         sections["reminders"+str(i//5)] = reminders[i:i+5]
     sections["details"] = [(render("sheet_talent_notes"), escape_markdown(fields["talents"]) or "—"),
                            (render("field_notes"), escape_markdown(fields["notes"]) or "—")]
+    if reading:
+        sections["details"] = []
     if page == "details":
         sections[page].extend(creation.details(tx, character))
     sections[WOUNDS_PAGE] = []
@@ -398,18 +401,21 @@ def sheet_view(tx, character, page, viewer, place):
     title = render("sheet_title", name=escape_markdown(fields["name"]), id=character)
     footer = f"{pages.index(page)+1}/{len(pages)}"
     if page == WOUNDS_PAGE:
-        return wounds_page(tx, character, title, footer, pages)
+        return wounds_page(tx, character, title, footer, pages, reading=reading)
     if page == xp_sheet.PAGE:
-        return xp_sheet.page(tx, character, title, tuple(sections[page]), footer, pages)
+        return xp_sheet.page(tx, character, title, tuple(sections[page]), footer, pages, reading=reading)
     if page == "talents":
-        return talent_sheet.page(tx, character, title, footer, pages, fields["talents"])
+        return talent_sheet.page(tx, character, title, footer, pages, "" if reading else fields["talents"])
     if page in gear_sheet.PAGES:
-        return gear_sheet.page(tx, character, page, title, footer, pages)
+        return gear_sheet.page(tx, character, page, title, footer, pages, reading=reading)
     if page == SPECIAL_PAGE:
         editable = tuple(row.id for row in special if not row.greyed)
         section = c.Section("special", render("special_title"), tuple(special), "special", render("special_none"),
                             render("special_add"), render("row_remove"), editable=editable)
         return c.Page(title, (), (), footer, pages, (section,))
+    if not page and not reading and place == "private":
+        lines, log = cast.log(tx, character, title)
+        return c.Page(title, tuple(sections[page]), lines, footer, pages, log)
     return c.Page(title, tuple(sections[page]), (), footer, pages)
 
 
@@ -432,7 +438,7 @@ def _shown(value):
     return "—" if value is None else str(value)
 
 
-def critical_row(row):
+def critical_row(row, *, reading=False):
     rid, location, level, entry, treated, note = row
     found = content().critical_wounds[entry]
     states, actions, detail = [], (), [escape_markdown(found["effects"])]
@@ -451,7 +457,7 @@ def critical_row(row):
         states.append(render("critical_no_treatment"))
     label = render("critical_label", location=escape_markdown(location), name=escape_markdown(found["name"]),
                    severity=level)
-    if note:
+    if note and not reading:
         states.append(escape_markdown(note))
     return c.Row(rid, label, " · ".join(states), actions, tuple(detail))
 
@@ -475,7 +481,7 @@ def condition_row(row):
                  greyed=greyed)
 
 
-def wounds_page(tx, character, title, footer, pages):
+def wounds_page(tx, character, title, footer, pages, *, reading=False):
     wounds, values, count, facts = wound_facts(tx, character)
     lines = tuple(fact_text(fact.key, fact.new, fact.asked) for fact in facts)
     if any(f.key == "over_maximum" for f in facts):
@@ -493,7 +499,7 @@ def wounds_page(tx, character, title, footer, pages):
               (render("wounds_bonus", name=escape_markdown(toughness)), _shown(values["toughness"])),
               (render("wounds_initiative"), _shown(values["initiative"])))
     sections = (
-        c.Section("critical", render("critical_title"), tuple(map(critical_row, criticals(tx, character))),
+        c.Section("critical", render("critical_title"), tuple(critical_row(r, reading=reading) for r in criticals(tx, character)),
                   "critical", render("critical_none"), render("critical_add"), render("row_remove")),
         c.Section("conditions", render("condition_title"), tuple(map(condition_row, conditions(tx, character))),
                   "condition", render("condition_none"), render("condition_add"), render("row_remove")),

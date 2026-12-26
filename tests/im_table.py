@@ -39,6 +39,7 @@ from engine.config import checked_input_path
 from engine.storage.connection import connect, get_conn
 from engine.table import actions, contracts as c, records as r, results
 from engine.table.confirmation import Button, OfferButton
+from engine.table.roster import roster
 from engine.text.i18n import render
 from engine.text.preferences import language_from_locale
 from imbot.catalogue import ENGLISH
@@ -750,7 +751,6 @@ class Table(unittest.TestCase):
     def _admit_copy(self, clone):
         """Approval must check readiness again, even when the application was valid."""
         from engine.errors import InvalidState
-        from engine.table.roster import roster
         table = roster(self.tx)
         cid = table.create(C, "Ferry", CHANNEL).id
         sheet = clone.character
@@ -771,6 +771,39 @@ class Table(unittest.TestCase):
             self.tx.execute("DELETE FROM characters WHERE character_id=?", (sheet,))
         self.tx.rollback()
         assert table.participations(sheet)[0].id == cid
+
+    def test_cast_award_is_bound_to_the_sheets_and_their_current_gm(self):
+        other = self.create(B, 44)
+        table = roster(self.tx)
+        cid = table.create(C, "Ferry", CHANNEL).id
+        for player in (self.a, other):
+            table.invite(C, cid, player.user)
+            table.join(player.user, cid, player.character)
+        change = c.Change("gm", None, (), "Rescue", dict(operation="xp_award", amount=19))
+        write = partial(c.make_change, change=change)
+
+        def award(button=None):
+            req = replace(request(r.Viewer(C), change.action()), campaign=cid)
+            return actions.run(self.path, req, write, confirm=button,
+                               preview=lambda ctx: actions.preview_input(ctx, write, ctx.request.expect))
+
+        # The second sheet can no longer accept the amount. No entry on the first.
+        button = seal(award())
+        with self.tx:
+            self.tx.execute("UPDATE im_sheets SET xp_earned=? WHERE character_id=?", (2**63-2, other.character))
+        assert award(button).status == "refused"
+        assert xp_sheet.totals(self.tx, self.a.character)[0] == 0
+        with self.tx:
+            self.tx.execute("UPDATE im_sheets SET xp_earned=0 WHERE character_id=?", (other.character,))
+        button = seal(award())
+        assert award(button).status == "done"
+        assert award(button).status == "replayed"
+        for player in (self.a, other):
+            assert xp_sheet.totals(self.tx, player.character)[0] == 19
+            # Bypass the grey button. The journal itself must still enforce this.
+            assert self.edit(player, "refund", {"row": 1}).status == "refused"
+            home = c.sheet_view(self.tx, player.character, "", player, "private")
+            assert "Rescue" in home.lines[0] and f"<@{C}>" in home.lines[0]
 
     def test_finish_complete_and_restriction(self):
         who = self.create(B)

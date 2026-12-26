@@ -89,7 +89,7 @@ def _terms(name, old, source, until):
     return _join(old[0], source), (old[1] if joined == before else joined), (joined if joined != before else None)
 
 
-def _apply_condition(tx, character, name, grade, source, until, *, least=None):
+def _apply_condition(tx, character, name, grade, source, until, *, least=None, record_terms=False):
     """Gain a condition: set a step, or take the next one (p. 356, W25). Returns (row, History lines).
 
     A Critical Wound that gives a step gains the condition again, and reaches at least that step.
@@ -101,16 +101,24 @@ def _apply_condition(tx, character, name, grade, source, until, *, least=None):
     new = gain(old, steps) if grade is None else grade
     if least is not None:
         new = max(new, least) if old is not None else least
+    supplied, duration = source, until
     if found:
         row = found[0]
         source, until, several = _terms(name, tuple(found[2:]), source, until)
         tx.execute("UPDATE im_conditions SET grade=?, source=?, until=?, load = CASE load WHEN 1 THEN 2 ELSE load END WHERE condition_id=?",
                    (new, source, until, row))
-        lines = [Line("condition", old, new, name, row)]
-        return row, lines + ([Line("durations", None, several, name, row)] if several else [])
-    row = tx.execute("INSERT INTO im_conditions(character_id,name,grade,source,until) VALUES (?,?,?,?,?)",
-                     (character, name, new, source, until)).lastrowid
-    return row, [Line("condition", None, new, name, row)]
+    else:
+        row = tx.execute("INSERT INTO im_conditions(character_id,name,grade,source,until) VALUES (?,?,?,?,?)",
+                         (character, name, new, source, until)).lastrowid
+        several = None
+    lines = [Line("condition", old, new, name, row)]
+    if record_terms and supplied and (not found or source != found[2]):
+        lines.append(Line("added_source", None, supplied, name, row))
+    if several:
+        if record_terms:
+            lines.append(Line("added_duration", None, duration or content().conditions[name]["until"], name, row))
+        lines.append(Line("durations", None, several, name, row))
+    return row, lines
 
 
 def _unchanged(tx, character, name, grade, source, until):
@@ -125,7 +133,7 @@ def _unchanged(tx, character, name, grade, source, until):
     return condition_label(name, grade)
 
 
-def _critical(call, location, excess, character=None):
+def _critical(call, location, excess, character=None, *, record_terms=False):
     """Roll the Severity, find the row for the location, record it untreated (pp. 214–215, 358–361)."""
     character = call.character if character is None else character
     face, = call.dice(1, 10)
@@ -139,7 +147,7 @@ def _critical(call, location, excess, character=None):
     source = render("critical_source", id=row)
     for given in entry["conditions"]:
         lines += _apply_condition(call.tx, character, given["name"], None, source, given["until"],
-                                  least=given["grade"])[1]
+                                  least=given["grade"], record_terms=record_terms)[1]
     return row, lines
 
 
@@ -201,12 +209,13 @@ def damage(call, data):
     if derived(tx, character)["maximum"] is None:
         # Whether this brings a Critical Wound cannot be known, so do not record half of it.
         return _refuse("wound_unknown", which=missing_scores(tx, character, ("strength", "toughness", "willpower")))
-    lines, rows = take_hit(call, character, amount, location, bool(data.get("critical")))
+    lines, rows = take_hit(call, character, amount, location, bool(data.get("critical")),
+                           record_terms=call.action.kind == "gm")
     _record(call, "damage", lines, rows)
     return _done(call, rows[0] if rows else None)
 
 
-def take_hit(call, character, amount, location, critical_hit, *, pulled=False):
+def take_hit(call, character, amount, location, critical_hit, *, pulled=False, record_terms=False):
     """Damage already through Armour on ``character``: the Wounds, the excess, the Critical Wound with its Severity
     and conditions (pp. 214–215). Returns the History lines and the Critical Wound rows; the caller records them.
     The location is rolled only when a Critical Wound needs one and none is given. ``pulled``: a pulled blow (p. 215)
@@ -233,7 +242,7 @@ def take_hit(call, character, amount, location, critical_hit, *, pulled=False):
         # The wound there says what this Damage does. An ordinary Severity Roll would be wrong.
         lines += [Line("further", None, row["entry"], row["location"], row["critical_id"]) for row in further]
     elif hit.critical:
-        row, more = _critical(call, location, hit.excess, character)
+        row, more = _critical(call, location, hit.excess, character, record_terms=record_terms)
         lines += more
         rows = (row,)
     lines += [Line("further_if", None, row["entry"], row["location"], row["critical_id"]) for row in further
@@ -257,7 +266,7 @@ def critical(call, data):
     if not location:
         location, rolled = _location(call)
     further = _further(call.tx, call.character, location)
-    row, lines = _critical(call, location, added)
+    row, lines = _critical(call, location, added, record_terms=call.action.kind == "gm")
     # The table already rolled this one. Another wound there may say what Damage to that place does instead.
     lines = [*rolled, *lines, *(Line("further_here", None, r["entry"], r["location"], r["critical_id"]) for r in further)]
     _record(call, "critical", lines, (row,))
@@ -382,7 +391,8 @@ def condition(call, data):
     same = grade is not None and _unchanged(call.tx, call.character, name, grade, source, until)
     if same:  # nothing to tell the table: said only to the one who typed it
         return _refuse("condition_unchanged", name=escape_markdown(same))
-    row, lines = _apply_condition(call.tx, call.character, name, grade, source, until)
+    row, lines = _apply_condition(call.tx, call.character, name, grade, source, until,
+                                  record_terms=call.action.kind == "gm")
     _record(call, "condition", (*lines, _ending(call.tx, row)), facts=False)
     return _done(call, row)
 

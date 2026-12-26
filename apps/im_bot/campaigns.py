@@ -5,7 +5,7 @@ import re
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, campaign_commands, campaign_requests, recovery, replies
+from engine.discord import announcer, campaign_commands, campaign_requests, recovery, replies, sheet_open, sheets
 from engine.discord.campaign_commands import CampaignCogBase
 from engine.discord.campaign_screen import Screen
 from engine.discord.channels import LinkTarget, at_channel
@@ -13,16 +13,25 @@ from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.console_text import mention
+from engine.table.contracts import Change
 from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
+from imbot import cast, xp_sheet
 from imbot.campaigns import review
 from imbot.catalogue_campaigns import CAMPAIGNS
+from imbot.content import content
 from imbot.subjects import rules_in_force
+from imbot.wound_changes import AMOUNT_LIMIT
 
 
 CAMPAIGN = "Defaults to the linked campaign. In an unlinked place, defaults to your only eligible campaign."
+SHEET = "Choose a character in this campaign’s cast."
+SheetID = app_commands.Range[int, 1]
+Award = app_commands.Range[int, 1, xp_sheet.AWARD_LIMIT]
+Reason = app_commands.Range[str, 1, 100]
+Amount = app_commands.Range[int, 0, AMOUNT_LIMIT]
 
 
 def _reference(value):
@@ -122,15 +131,133 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
     async def end(self, interaction, campaign: str = None):
         await campaign_commands.end(self, interaction, campaign)
 
-    for cmd in (panel, invite, remove):
+    async def _act(self, it, campaign, operation, sheet=None, reason="", **data):
+        try:
+            cid = self._resolve(it, campaign).id
+            with get_conn(self.db_path) as tx:
+                roster(tx).require_gm(it.user.id, cid)
+                linked = cast.here(tx, it.channel_id, cid)
+                if operation == "view" and audience.sheet_access(tx, it.user.id, sheet, cid) != audience.Access(
+                        audience.VIEW, cid):
+                    raise InvalidState(Msg("cast_target"))
+        except CharacterError as exc:
+            return await replies.reply_error(it, exc, self.db_path)
+        if operation == "view":
+            return await sheet_open.open_page(it, sheet, campaign=cid)
+        change = Change("gm", sheet, (), reason, dict(data, operation=operation, linked=linked,
+                                                     explicit=campaign is not None))
+        await sheets.change(it, change, command=True, campaign=cid)
+
+    @announcer.command(name="sheet", description="Read a cast member’s sheet privately.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN)
+    async def view_sheet(self, interaction, sheet: SheetID, campaign: str = None):
+        await self._act(interaction, campaign, "view", sheet)
+
+    @announcer.command(name="award", description="Award XP. The reason goes on the sheet and is public here only if linked to this campaign.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, amount="XP earned.", reason="What they earned it for.")
+    async def award(self, interaction, sheet: SheetID, amount: Award, reason: Reason, campaign: str = None):
+        await self._act(interaction, campaign, "xp_award", sheet, reason, amount=amount)
+
+    @announcer.command(name="award-all", description="Award XP to all. The reason goes on each sheet and is public here only if linked to this campaign.")
+    @app_commands.describe(campaign=CAMPAIGN, amount="XP for each character.", reason="What they earned it for.")
+    async def award_all(self, interaction, amount: Award, reason: Reason, campaign: str = None):
+        await self._act(interaction, campaign, "xp_award", reason=reason, amount=amount)
+
+    @announcer.command(name="take-back", description="Take back a character’s latest XP award from this campaign.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN)
+    async def take_back(self, interaction, sheet: SheetID, campaign: str = None):
+        await self._act(interaction, campaign, "refund", sheet)
+
+    @announcer.command(name="session", description="Start a new session for the whole cast.")
+    @app_commands.describe(campaign=CAMPAIGN)
+    async def session(self, interaction, campaign: str = None):
+        await self._act(interaction, campaign, "session")
+
+    @announcer.command(name="damage", description="Apply damage to a cast member after Armour and any force field.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, amount="Damage remaining.",
+                           location="Where it struck. Omit to roll if needed.", critical_hit="Was it a Critical Hit?")
+    async def damage(self, interaction, sheet: SheetID, amount: Amount, location: str = None,
+                     critical_hit: bool = False, campaign: str = None):
+        await self._act(interaction, campaign, "damage", sheet, amount=amount, location=location, critical=critical_hit)
+
+    @announcer.command(name="critical", description="Roll a Critical Wound for a cast member.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, location="Where it struck. Omit to roll.",
+                           add="Added to the severity roll.")
+    async def critical(self, interaction, sheet: SheetID, location: str = None, add: Amount = 0, campaign: str = None):
+        await self._act(interaction, campaign, "critical", sheet, location=location, add=add)
+
+    @announcer.command(name="heal", description="Heal a cast member’s Wounds.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, amount="Wounds healed.")
+    async def heal(self, interaction, sheet: SheetID, amount: app_commands.Range[int, 1, AMOUNT_LIMIT],
+                   campaign: str = None):
+        await self._act(interaction, campaign, "heal", sheet, amount=amount)
+
+    @announcer.command(name="treat", description="Mark a cast member’s Critical Wound treated.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, critical="Critical Wound number on that sheet.")
+    async def treat(self, interaction, sheet: SheetID, critical: SheetID, campaign: str = None):
+        await self._act(interaction, campaign, "treat", sheet, row=critical)
+
+    @announcer.command(name="condition", description="Give a cast member a condition or set its step.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, name="The condition.", step="Set this step instead.",
+                           source="What caused it.", until="When it ends.")
+    async def condition(self, interaction, sheet: SheetID, name: str, step: str = None, source: str = None,
+                        until: str = None, campaign: str = None):
+        await self._act(interaction, campaign, "condition", sheet, name=name, grade=step, source=source, until=until)
+
+    @announcer.command(name="remove-condition", description="Remove a condition from a cast member.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, name="The condition.")
+    async def remove_condition(self, interaction, sheet: SheetID, name: str, campaign: str = None):
+        await self._act(interaction, campaign, "uncondition", sheet, name=name)
+
+    @announcer.command(name="fumble", description="Roll a Fumble for a cast member.")
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN)
+    async def fumble(self, interaction, sheet: SheetID, campaign: str = None):
+        await self._act(interaction, campaign, "fumble", sheet)
+
+    @at_channel(1)
+    async def cast_choices(self, interaction, current: str):
+        try:
+            cid = self._resolve(interaction, interaction.namespace.campaign).id
+            with get_conn(self.db_path) as tx:
+                roster(tx).require_gm(interaction.user.id, cid)
+                rows = cast.sheets(tx, cid)
+        except CharacterError:
+            return []
+        return [app_commands.Choice(name=f"#{n} · {name}"[:100], value=n)
+                for n, name, owner, player, finished, variant in rows
+                if owner == player and finished and variant == "im" and current.casefold() in f"{n} {name}".casefold()][:25]
+
+    @damage.autocomplete("location")
+    @critical.autocomplete("location")
+    async def locations(self, interaction, current: str):
+        return _matching(content().hit_locations, current)
+
+    @condition.autocomplete("name")
+    @remove_condition.autocomplete("name")
+    async def conditions(self, interaction, current: str):
+        return _matching(content().conditions, current)
+
+    @condition.autocomplete("step")
+    async def grades(self, interaction, current: str):
+        return _matching(content().grades, current)
+
+    targeted = (view_sheet, award, take_back, damage, critical, heal, treat, condition, remove_condition, fumble)
+    for cmd in targeted:
+        cmd.autocomplete("sheet")(cast_choices)
+    for cmd in (panel, invite, remove, award_all, session, *targeted):
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for cmd in (assistant, channel, rename, end):
         cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)
-    del cmd
+    del cmd, targeted
+
+
+def _matching(names, current):
+    return [app_commands.Choice(name=name, value=name) for name in names if current.casefold() in name.casefold()][:25]
 
 
 class CampaignScreen(Screen):
     report_ended_channels = True
+    standalone_posts = True
     require_request_sheet = True
     words = {key.removeprefix("camp_"): key for key in CAMPAIGNS}
     words.update(channel_unresolved="channel_unresolved", cancel="action_cancel", cancelled="action_cancelled")
@@ -168,13 +295,6 @@ class CampaignScreen(Screen):
         if not svc.linked_channels(campaign):
             return render("camp_quiet", lang, id=campaign)
         return ""
-
-    async def announce_join(self, interaction, ctx, campaign, post, offers):
-        with get_conn(ctx.db_path) as tx:
-            linked = roster(tx).linked_channels(campaign)
-        if not linked:
-            return await replies.private(interaction, render("camp_no_post", ctx.lang))
-        await super().announce_join(interaction, ctx, campaign, post, offers)
 
     def roster(self, ctx, campaign):
         return _panel(ctx, campaign)

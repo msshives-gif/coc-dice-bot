@@ -237,7 +237,7 @@ def _refund_move(call, entry, *, whole_step=False):
 
 
 def entry(call, amount, reason, *, manual):
-    """A1, p. 312. The owner enters what the GM awarded, including a goal reward (p. 85)."""
+    """A1, p. 312. GM awards and standalone entries use the same arithmetic and quote."""
     if (type(amount) is not int or not 1 <= amount <= AWARD_LIMIT or not isinstance(reason, str)
             or not reason.isprintable() or len(reason) > 100
             or (manual and not reason.strip())

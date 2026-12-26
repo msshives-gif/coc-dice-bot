@@ -329,7 +329,7 @@ class Journal:
         """, (req.request, first, kind, character_id, req.actor, authority, reason,
               json.dumps(lines, default=_stored), follows, json.dumps(reads, default=asdict), reverts,
               json.dumps(metadata) if pays else None, test, version, self.now,
-              req.campaign if req.in_place else None)).lastrowid
+              req.campaign if req.in_place or (self.scope and self.scope.record_campaign) else None)).lastrowid
         if reverts is not None:
             history.reverse(self.tx, number, reverts)
         self.tx.executemany("INSERT INTO event_causes(event_id, kind, record_id, version) VALUES (?, ?, ?, ?)",

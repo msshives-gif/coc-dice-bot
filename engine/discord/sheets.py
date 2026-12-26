@@ -499,7 +499,8 @@ def _ask(it, terms, *, danger=False, asked=None):
     data = (terms.get("change") or {}).get("data")
     section = data.get("section") if isinstance(data, dict) else None
     name = "section_remove" if terms.get("token") and (terms.get("change") or {}).get("kind") == "remove" else "sheet"
-    return Ask(name, terms, danger=danger, in_place=in_place, what=f"{terms['do']}:{section or ''}")
+    return Ask(name, terms, danger=danger, in_place=in_place, what=f"{terms['do']}:{section or ''}",
+               attach_overflow="campaign" in terms)
 
 
 async def finish(it, character, *, confirm=None, index=None, asked=None, revision=None):
@@ -550,7 +551,7 @@ def register_change(bot, kind):
 
 
 async def change(it, change, *, revision=None, token="", confirm=None, screen=None, command=False, asked=None,
-                 form_id=None):
+                 form_id=None, campaign=None):
     """Submit typed fields together at the opening revision. A section returns to its own place."""
     if token and screen and asked is None:
         change = replace(change, data=dict(change.data, guild=getattr(it, "guild_id", None)))
@@ -564,8 +565,7 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
 
     def quote(call):
         result = write(call)
-        # The runner has authorised this actor again. Preserve the writer's private explanation
-        # when it cannot offer replacement terms, without retaining any provisional writes.
+        # Preserve the writer's private refusal when there are no replacement terms.
         if result.status == "refused" and isinstance(result.why, Msg):
             raise authority.Cancel(Outcome("refused", result.why))
         return result
@@ -582,16 +582,16 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
 
     again = (None if command else partial(_redraw_rows, character=character, screen=screen, opened=revision) if screen
              else partial(redraw, character=character))
-    saved = dict(asdict(change), character=change.target)
+    saved = dict(asdict(change), character=character)
     del saved["target"]
     ask = _ask(it, {"do": "change", "character": character, "change": saved, "revision": revision,
+                    **({"campaign": campaign} if campaign is not None else {}),
                     **({"token": token} if token else {}),
                     "screen": {k: v for k, v in screen._asdict().items()
                                if k not in ("editor", "origin", "defer_private") or v} if screen else None,
-                    "command": command},
-               danger=change.kind == "remove", asked=asked)
+                    "command": command}, danger=change.kind == "remove", asked=asked)
     return await perform(it, change.action(), write, expect=expect, preview=terms, confirm=confirm, redraw=again,
-                         announce=True, ask=ask, form_id=form_id, defer_private=bool(screen and screen.defer_private))
+                         campaign=campaign, announce=True, ask=ask, form_id=form_id, defer_private=bool(screen and screen.defer_private))
 
 
 class _RowGone(LookupError):

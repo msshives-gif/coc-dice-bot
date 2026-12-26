@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from engine import launch
-from engine.discord import post_views, replies
+from engine.discord import replies
 from engine.game import resolve
 from engine.storage import builds
 from engine.table import campaign_actions
@@ -36,6 +36,7 @@ class Screen:
     gm_param = "gm"
     gm_audience = "actor_if_gm"
     report_ended_channels = False  # by default only explain a lost thread override
+    standalone_posts = False  # a channel message after a private acknowledgement
     require_request_sheet = False  # disable approval if the requested sheet has since been deleted
     check_denial = None  # optional locked check of the review that opens a confirmation
     character_key = "character"       # in saved terms
@@ -75,6 +76,7 @@ class Screen:
         return Notes()
 
     async def announce_join(self, interaction, ctx, campaign, post, offers):
+        from engine.discord import post_views  # the publisher reads this game's screen options
         await post_views.announce(interaction, ctx.db_path, campaign, post, ctx.lang)
 
     def request_detail(self, character, lang):

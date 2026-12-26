@@ -5,6 +5,7 @@ from cases.im_controls import five
 from cases.im_attacks import armed, attack, settled
 from cases.im_contests import ANSWER
 from cases.im_tests import ADD, BURN, REROLL
+from cases.im_talents import take
 
 
 GM = "third"
@@ -36,8 +37,11 @@ async def table(g):
     await g.cmd("campaign info")
     await g.cmd("help")
     assert g.shows("/campaign join") and not g.shows("/gm remove")
+    assert g.shows("GM awards XP and starts the session")
+    assert g.shows("For a sheet in no campaign, use /xp award")
+    assert g.shows("For a sheet in no campaign, use /fate session") and not g.shows("/fate session resets")
     await g.cmd("help", who=GM)
-    assert g.shows("/gm remove")
+    assert g.shows("/gm remove") and g.shows("/gm award-all") and g.shows("/gm fumble")
     await g.cmd("test", subject="Spark", sheet=amber, feed=(8, 6))
     assert g.has("tests", character_id=amber, campaign_id=cid)
     await g.cmd("test", subject="Spark", sheet=birch, who="peer", feed=(8, 6))
@@ -54,7 +58,7 @@ async def table(g):
     g.at(932, "public_thread", 930)
     await g.cmd("campaign create", name="Mirror", who=GM)
     await g.cmd("campaign join", sheet=str(amber))
-    assert g.shows("Lantern") and g.shows("/sheet")
+    assert g.shows("Lantern") and g.shows(f"/sheet sheet:{amber} ")
     await g.cmd("sheet", sheet=amber, name="Jasper")
     await g.cmd("campaign join", sheet=str(g.number("Jasper")))
     assert g.has("campaign_people", pending_character_id=g.number("Jasper"))
@@ -69,6 +73,7 @@ async def table(g):
     assert g.shows("linked here has ended") and g.shows("Amber") and not g.shows("No campaign")
     await g.autocomplete("campaign leave", "campaign", "")
     prompt = await g.cmd("campaign leave", campaign=str(cid))
+    assert g.shows("Amber")
     await g.restart(prompt, "Confirm")
     assert not g.has("campaign_cast", character_id=amber, status="active")
 
@@ -460,7 +465,305 @@ async def choices(g):
     assert not await g.autocomplete("campaign join", "sheet", "", campaign=str(cid))
 
 
+async def pair(g):
+    cid = await seated(g)
+    await g.cmd("gm invite", player=player(g, "peer"), who=GM)
+    await g.cmd("campaign join", sheet=str(g.number("Birch")), who="peer")
+    return cid
+
+
+async def awards(g):
+    n, other = g.number("Amber"), g.number("Birch")
+    old = await g.cmd("xp award", sheet=n, amount=33)
+    cid = await pair(g)
+    await g.press(old, "Confirm")
+    assert g.shows(str(g.uid(GM))) and not g.has("im_xp_log", character_id=n)
+    await g.cmd("xp award", sheet=n, amount=13)
+    assert g.shows(str(g.uid(GM))) and g.shows("Bridge")
+    ask = await g.cmd("gm award", sheet=n, amount=17, reason="Scouting", who=GM)
+    assert g.shows("Amber") and not g.shows("Birch")
+    await g.restart(ask, "Confirm", who=GM)
+    assert g.shows("Scouting") and g.shows(str(g.uid(GM)))
+    assert g.has("im_sheets", character_id=n, xp_earned=17)
+    assert g.has("im_sheets", character_id=other, xp_earned=0)
+    ask = await g.cmd("gm award-all", amount=27, reason="Safe return", who=GM)
+    assert g.shows("Amber") and g.shows("Birch") and g.shows("27 XP")
+    await g.press(ask, "Confirm", who=GM)
+    for sheet, earned in ((n, 44), (other, 27)):
+        assert g.has("im_sheets", character_id=sheet, xp_earned=earned)
+        assert g.has("events", character_id=sheet, campaign_id=cid, reason="Safe return",
+                     actor=str(g.uid(GM)), authority="keeper")
+    row = await g.section(n, "XP log", 2)
+    assert row.get("Take back")[2].disabled and g.shows("Safe return") and g.shows("Scouting")
+    ask = await g.cmd("gm take-back", sheet=n, who=GM)
+    await g.press(ask, "Confirm", who=GM)
+    assert g.has("im_sheets", character_id=n, xp_earned=17)
+    assert g.has("im_xp_log", character_id=n, refund_of=2, amount=-27)
+    await g.press(await g.cmd("xp manual", amount=12, sheet=n, reason="Maps"), "Confirm")
+    await g.cmd("gm take-back", sheet=n, who=GM)
+    assert g.shows("Only 5 XP") and g.has("im_sheets", character_id=n, xp_spent=12)
+
+
+async def refresh(g):
+    n, other = g.number("Amber"), g.number("Birch")
+    await g.press(await take(g, "Knotter", source="role"), "Mark used")
+    assert g.has("im_talents", character_id=n, used=1)
+    await seated(g)
+    g.fixture("fate", "Amber", 7, 2, 3)
+    g.fixture("fate", "Birch", 8, 4, 1)
+    await g.cmd("fate session", sheet=n)
+    assert g.shows(str(g.uid(GM)))
+    await g.cmd("test", subject="Spark", sheet=n, opposed=True, feed=(8, 6))
+    ask = await g.cmd("gm session", who=GM)
+    await g.cmd("gm invite", player=player(g, "peer"), who=GM)
+    await g.cmd("campaign join", sheet=str(other), who="peer")
+    again = await g.press(ask, "Confirm", who=GM)
+    assert g.shows("Amber") and g.shows("Birch") and not g.has("events", kind="session")
+    await g.restart(again, "Confirm", who=GM)
+    assert g.has("im_sheets", character_id=n, fate_now=7, fate_total=7, fate_extra=3)
+    assert g.has("im_sheets", character_id=other, fate_now=8, fate_total=8, fate_extra=1)
+    assert g.has("im_talents", character_id=n, used=0)
+    await g.cmd("sheet", sheet=n)
+    assert g.shows("Ready again")
+    await g.cmd("sheet", sheet=other, who="peer")
+    assert g.shows("New session") and g.shows("4 → 8")
+
+
+async def injuries(g):
+    n = g.sheet()
+    await g.cmd("campaign create", name="Bridge", who=GM)
+    await g.cmd("gm invite", player=player(g), who=GM)
+    await g.cmd("campaign join", sheet=str(n))
+    await g.cmd("wound damage", sheet=n, amount=2)
+    await g.cmd("condition add", sheet=n, name="Puzzled")
+    await g.cmd("gm damage", who=GM, sheet=n, amount=3)
+    assert g.has("im_sheets", character_id=n, wounds=5) and g.shows(str(g.uid(GM)))
+    await g.cmd("gm heal", who=GM, sheet=n, amount=1)
+    assert g.has("im_sheets", character_id=n, wounds=4)
+    await g.cmd("gm remove-condition", who=GM, sheet=n, name="Puzzled")
+    assert not g.has("im_conditions", character_id=n, name="Puzzled")
+    await g.cmd("gm critical", who=GM, sheet=n, location="Banner", feed=(4,))
+    wound = g.last("im_critical_wounds", "critical_id")
+    await g.cmd("gm treat", who=GM, sheet=n, critical=wound)
+    assert g.has("im_critical_wounds", character_id=n, treated=1)
+    await g.cmd("gm fumble", who=GM, sheet=n, feed=(4,))
+    assert g.has("events", character_id=n, kind="fumble", authority="keeper")
+    cid = g.last("campaign_records", "campaign_id")
+    assert g.shows(f"/gm condition sheet:{n} campaign:{cid}") and g.shows(f"/condition add sheet:{n}")
+    await g.cmd("gm assistant", who=GM, player=player(g, "peer"), enabled=True)
+    await g.cmd("gm condition", who="peer", sheet=n, name="Puzzled", step="Humming", source="Fog", until="Dawn")
+    assert g.has("events", character_id=n, kind="condition", authority="assistant")
+    await g.cmd("sheet", sheet=n)
+    assert g.shows(str(g.uid("peer"))) and g.shows("Puzzled")
+
+
+async def source(g):
+    n = g.number("Amber")
+    await seated(g)
+    assert any(m["kind"] == "channel" and not m["private"] for m in g.line["messages"])
+    await g.cmd("condition add", sheet=n, name="Puzzled", step="Humming", source="Old tower")
+    await g.cmd("gm condition", who=GM, sheet=n, name="Puzzled", step="Humming", source="Ruins")
+    assert g.shows("Ruins") and not g.shows("Old tower") and not g.shows("stays as it is")
+    assert any(not m["private"] and "Ruins" in m["content"] for m in g.line["messages"])
+    await g.cmd("gm remove-condition", who=GM, sheet=n, name="Puzzled")
+    await g.press(await g.cmd("sheet", sheet=n), "GM changes")
+    assert g.shows("Ruins")
+
+
+async def settled_awards(g):
+    """Neither a retained receipt nor a recovered one follows a former player to a new sheet name."""
+    n = g.number("Amber")
+    cid = await seated(g)
+    await g.cmd("gm assistant", who=GM, player=player(g, "peer"), enabled=True)
+    one = await g.cmd("gm award", sheet=n, amount=13, reason="Ferry", who="peer")
+    await g.press(one, "Confirm", who="peer")
+    group = await g.cmd("gm award-all", amount=11, reason="Dock", who="peer")
+    await g.press(group, "Confirm", who="peer")
+    await g.cmd("gm assistant", who=GM, player=player(g, "peer"), enabled=False)
+    await g.press(await g.cmd("campaign leave"), "Confirm")
+    g.fixture("rename", "Amber", "Pearl")
+    for prompt in (one, group):
+        await g.press(prompt, "Confirm", who="peer")
+        assert g.shows("already saved") and not g.shows("Pearl")
+        await g.restart(prompt, "Confirm", who="peer")
+        assert g.shows("already saved") and not g.shows("Pearl")
+    assert g.has("im_sheets", character_id=n, xp_earned=24)
+    g.at(939)
+    await g.cmd("campaign create", name="Other", who="peer")
+    await g.cmd("gm invite", player=player(g), who="peer")
+    await g.cmd("campaign join", sheet=str(n))
+    await g.cmd("gm take-back", sheet=n, who="peer")
+    assert g.shows(f"Campaign #{cid}") and g.shows("no campaign")
+    row = await g.section(n, "XP log", 2)
+    assert row.get("Take back")[2].disabled and g.shows(f"Campaign #{cid}") and not g.shows("Your GMs")
+
+
+async def withdrawn(g):
+    n = g.number("Amber")
+    await seated(g)
+    await g.cmd("gm assistant", who=GM, player=player(g, "peer"), enabled=True)
+    ask = await g.cmd("gm award", sheet=n, amount=17, reason="Hike", who="peer")
+    await g.cmd("gm assistant", who=GM, player=player(g, "peer"), enabled=False)
+    await g.restart(ask, "Confirm", who="peer")
+    assert g.shows("current GM") and not g.has("im_xp_log", character_id=n)
+    ask = await g.cmd("gm award", sheet=n, amount=12, reason="Harbor", who=GM)
+    await g.press(await g.cmd("campaign leave"), "Confirm")
+    await g.press(ask, "Confirm", who=GM)
+    assert g.shows("active cast") and not g.has("im_xp_log", character_id=n)
+    await g.cmd("gm condition", who=GM, sheet=n, name="Puzzled")
+    assert g.shows("active cast") and not g.has("im_conditions", character_id=n)
+    await g.press(await g.cmd("xp award", sheet=n, amount=14), "Confirm")
+    assert g.has("im_sheets", character_id=n, xp_earned=14)
+
+
+async def boundaries(g):
+    cid = await seated(g)
+    n = g.number("Amber")
+    await g.cmd("campaign create", name="Harbor", link_channel=False, who="peer")
+    other = g.last("campaign_records", "campaign_id")
+    assert not await g.autocomplete("gm damage", "sheet", "", who="peer")
+    await g.cmd("gm condition", sheet=n, name="Puzzled", who="peer")
+    assert g.shows("add `campaign`")
+    await g.cmd("gm condition", sheet=n, name="Puzzled", who="peer", campaign=str(other))
+    assert g.shows("active cast") and not g.has("im_conditions", character_id=n)
+    await g.cmd("gm sheet", sheet=n, who="peer", campaign=str(cid))
+    assert not g.shows("Amber")
+    g.at(969)
+    await g.cmd("gm condition", sheet=n, name="Puzzled", who=GM, campaign=str(cid))
+    assert g.shows("Puzzled") and all(m["private"] for m in g.line["messages"])
+    assert g.shows("isn’t linked") and g.shows("owner")
+    page = await g.cmd("sheet", sheet=n)
+    assert g.shows("Latest GM change") and g.shows(str(g.uid(GM)))
+    await g.press(page, "GM changes")
+    assert g.shows("Puzzled") and g.shows("Amber") and g.shows("<t:")
+
+
+async def read_only(g):
+    n = g.number("Amber")
+    menu = await g.press(await g.cmd("sheet", sheet=n), "Edit")
+    await g.fill(await g.press(menu, "Character details"), "Amber", "left", "Quiet plans", "Private maps")
+    assert g.has("im_sheets", character_id=n, notes="Private maps")
+    await g.press(await g.cmd("xp award", sheet=n, amount=23), "Confirm")
+    await g.press(await g.cmd("xp manual", sheet=n, amount=3, reason="Secret map"), "Confirm")
+    await seated(g)
+    page = await g.cmd("gm sheet", sheet=n, who=GM)
+    assert g.shows("Amber") and all(m["private"] for m in g.line["messages"])
+    while True:
+        assert not page.has("Edit") and not page.has("Delete")
+        assert not g.shows("Private maps") and not g.shows("Quiet plans")
+        if page.has("XP log"):
+            log = await g.press(page, "XP log", who=GM)
+            log = await g.press(log, g.r.MENU, value=2, who=GM)
+            assert g.shows("3 XP") and not g.shows("Secret map") and not log.has("Take back")
+            assert not log.has("Spend XP") and not log.has("Talent")
+            page = await g.press(log, "View sheet", who=GM)
+        if not page.has("Next"):
+            break
+        page = await g.press(page, "Next", who=GM)
+    await g.press(await g.cmd("campaign leave"), "Confirm")
+    await g.press(page, "Previous", who=GM)
+    assert not g.shows("Amber")
+
+
+async def gm_control(g, key):
+    await seated(g)
+
+    async def reach(g):
+        return await g.cmd("gm award-all", amount=18, reason="Return", who=GM)
+    await five(g, reach, key, owner=GM)
+
+
+async def log_controls(g):
+    n = g.number("Amber")
+    await seated(g)
+    await g.cmd("gm condition", sheet=n, name="Puzzled", who=GM)
+
+    async def sheet(g):
+        return await g.cmd("sheet", sheet=n)
+
+    async def log(g):
+        return await g.press(await sheet(g), "GM changes")
+
+    await five(g, sheet, "GM changes")
+    await five(g, log, "View sheet")
+    await five(g, log, g.r.MENU, value=1)
+
+
+async def blocked(g):
+    await pair(g)
+    n = g.number("Amber")
+    ask = await g.cmd("gm session", who=GM)
+    g.fixture("finished", "Birch", 0)
+    await g.press(ask, "Confirm", who=GM)
+    assert g.shows("Birch") and g.shows("/campaign info") and not g.has("events", kind="session")
+    await g.cmd("gm award-all", amount=34, reason="Trip", who=GM)
+    assert g.shows("Birch") and not g.has("im_xp_log", character_id=n)
+    g.fixture("finished", "Birch", 1)
+    ask = await g.cmd("gm award-all", amount=34, reason="Trip", who=GM)
+    await g.cmd("gm channel", link=False, who=GM)
+    await g.restart(ask, "Confirm", who=GM)
+    assert g.shows("link here changed") and not g.has("im_xp_log", character_id=n)
+    ask = await g.cmd("gm session", who=GM)
+    await g.press(await g.cmd("gm end", who=GM), "Confirm", who=GM)
+    assert g.shows("No place is linked")
+    await g.restart(ask, "Confirm", who=GM)
+    assert g.shows("no longer active") and not g.has("events", kind="session")
+
+
+async def assistant(g):
+    n = g.number("Amber")
+    cid = await seated(g)
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
+    for cmd in ("award-all", "session"):
+        assert await g.autocomplete("gm " + cmd, "campaign", "", who="peer")
+    for cmd in ("award", "take-back", "sheet", "damage", "heal", "critical", "treat", "fumble",
+                "condition", "remove-condition"):
+        assert await g.autocomplete("gm " + cmd, "sheet", "", who="peer", campaign=str(cid))
+        assert await g.autocomplete("gm " + cmd, "campaign", "", who="peer")
+    for cmd, option in (("condition", "name"), ("condition", "step"), ("remove-condition", "name"),
+                        ("damage", "location"), ("critical", "location")):
+        assert await g.autocomplete("gm " + cmd, option, "", who="peer", sheet=n)
+    await g.cmd("gm award", sheet=n, amount=5, reason=" ", who="peer")
+    assert g.shows("Give a reason")
+    await g.cmd("xp award", sheet=n, amount=7)
+    assert all(g.shows(str(g.uid(who))) for who in ("peer", GM))
+    await g.press(await g.cmd("gm award", sheet=n, amount=22, reason="Trip", who=GM), "Confirm", who=GM)
+    await g.press(await g.cmd("gm take-back", sheet=n, who="peer"), "Confirm", who="peer")
+    assert g.has("im_xp_log", character_id=n, refund_of=1, amount=-22)
+    await g.cmd("gm take-back", sheet=n, who="peer")
+    assert g.shows("XP log")
+    await g.cmd("campaign create", name="Wind", link_channel=False)
+    await g.cmd("gm session", campaign=str(g.last("campaign_records", "campaign_id")))
+    assert g.shows("no characters")
+    await g.cmd("gm session")
+    assert g.shows("add `campaign`") and not g.has("events", kind="session")
+    await g.cmd("fate session", sheet=n)
+    assert g.shows("Bridge") and g.shows(str(g.uid(GM)))
+
+
+async def heal(g):
+    n = g.sheet(wounds=19)
+    await g.cmd("campaign create", name="Bridge", who=GM)
+    await g.cmd("gm invite", player=player(g), who=GM)
+    await g.cmd("campaign join", sheet=str(n))
+    await g.cmd("condition add", sheet=n, name="Damp")
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
+    prompt = await g.cmd("gm heal", sheet=n, amount=4, who="peer")
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=False, who=GM)
+    await g.press(prompt, "Confirm", who="peer")
+    assert g.shows("current GM") and g.has("im_sheets", character_id=n, wounds=19)
+    prompt = await g.cmd("gm heal", sheet=n, amount=4, who=GM)
+    await g.restart(prompt, "Confirm", who=GM)
+    assert g.has("im_sheets", character_id=n, wounds=15)
+
+
 def register(add):
+    add("powers.settled_awards", settled_awards)
+    add("powers.source", source)
+    for case in (awards, refresh, injuries, withdrawn, boundaries, read_only, log_controls, blocked, assistant, heal):
+        add("powers." + case.__name__, case)
+    for key in ("Confirm", "Cancel"):
+        add("powers." + key.lower(), gm_control, key)
     for change in ("join", "leave", "remove", "unlink", "link"):
         add("spend." + change, spend, change)
     add("orders.cast", orders, "hero", "peer")

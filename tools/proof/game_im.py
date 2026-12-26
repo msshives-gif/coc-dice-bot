@@ -35,6 +35,7 @@ QUESTIONS = (
     "sheet/delete//delete/False/delete:", "sheet/finish//blanks/False/finish:",
     "sheet/edit//xp/False/change:", "sheet/refund//xp/False/change:xp", "sheet/take//xp/False/change:xp",
     "sheet/xp_award//xp/False/change:", "sheet/xp_manual//xp/False/change:",
+    "sheet/gm//cast/False/change:",
     "sheet/fate_other//burn/False/change:", "sheet/heal//heal/False/change:", "sheet/session//session/False/change:",
     "sheet/power//repaired/False/change:armour",   # a collapsed force field switched on as repaired (W18)
     *(f"sheet/remove//remove/False/change:{section}"

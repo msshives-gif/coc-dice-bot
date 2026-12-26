@@ -348,7 +348,7 @@ def armour_row(piece):
                  " · ".join(parts[:2]))
 
 
-def item_row(item, counted=True):
+def item_row(item, counted=True, *, reading=False):
     parts = [render("gear_count", count=item["quantity"]) if item["quantity"] != 1 else "",
              render("gear_each", value=item["encumbrance"]),
              render("gear_worn_item", value=gear.item_weight({**item, "quantity": 1})) if item["worn"] else ""]
@@ -365,7 +365,10 @@ def item_row(item, counted=True):
         for uses in content().creation["kit_uses"]:
             if uses["name"] == name:
                 detail.append(f"Kit starts with {uses['count']} uses instead of the standard supply. Track in Notes.")
-    detail.extend(escape_markdown(text) for text in (entry["note"] if entry else "", item["note"]) if text)
+    if entry and entry["note"]:
+        detail.append(escape_markdown(entry["note"]))
+    if not reading and item["note"]:
+        detail.append(escape_markdown(item["note"]))
     actions = (("wear", render("gear_take_off" if item["worn"] else "gear_put_on")),)
     return c.Row(item["gear_id"], escape_markdown(item["name"]), " · ".join(p for p in parts if p), actions,
                  tuple(detail))
@@ -398,18 +401,21 @@ def missing_limit(tx, character):
                      if scores(tx, character).get(roles[r]) is None)
 
 
-def page(tx, character, key, title, footer, pages):
+def page(tx, character, key, title, footer, pages, *, reading=False):
+    def visible(rows):
+        return [dict(row, note="") for row in rows] if reading else rows
+
     stats = scores(tx, character)
     weight, total = load_line(tx, character)
     fields = [(render("gear_load_title"), total)]
     lines = []
     if key == "weapons":
-        rows = weapons(tx, character)
+        rows = visible(weapons(tx, character))
         effects = benefits(tx, character)
         sections = (_section("weapons", [weapon_row(row, stats, effects) for row in rows], "weapon", render("gear_weapons_add"),
                              (("weapon_more", render("gear_weapon_more")), ("weapon_load", render("gear_weapon_load")))),)
     elif key == "armour":
-        pieces = armour(tx, character)
+        pieces = visible(armour(tx, character))
         cover = gear.by_location(pieces, content().hit_locations, armoury())
         fields += [(escape_markdown(place), str(found.total) if found.pieces else "—") for place, found in cover.items()]
         lines += armour_lines(pieces)
@@ -428,7 +434,8 @@ def page(tx, character, key, title, footer, pages):
         # W44: one worn bag adds to the limit; the others say they do not.
         best = max((item for item in rows if item["worn"] and item["adds"] and item["quantity"]),
                    key=lambda item: item["adds"], default=None)
-        sections = (_section("gear", [item_row(item, item is best or not item["worn"]) for item in rows], "item",
+        sections = (_section("gear", [item_row(item, item is best or not item["worn"], reading=reading)
+                                      for item in rows], "item",
                              render("gear_gear_add"), buttons=(("form:money", render("form_money")),)),)
     return c.Page(title, tuple(fields), tuple(lines), footer, pages, sections)
 

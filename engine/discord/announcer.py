@@ -141,6 +141,30 @@ def _announcement_channel(it, channel_id):
     return channel
 
 
+def campaign_sender(it, send, check):
+    """One local post. Switch the whole post to followups only on a definite first-part refusal."""
+    first = True
+    followup = False
+
+    async def part(*args, **options):
+        nonlocal first, followup
+        if not followup:
+            try:
+                result = await send(*args, **options)
+            except discord.Forbidden:
+                if not first or not it.response.is_done():
+                    raise
+                followup = True
+            else:
+                first = False
+                return result
+        # The failed send or a previous part may have outlived the link.
+        check()
+        return await it.followup.send(*args, wait=True, **options)
+
+    return part
+
+
 async def announce(it, channel_id, *args, check, fallback_on_forbidden=False, **options):
     """A public result of a control, including one with no sheet receipt."""
     check()

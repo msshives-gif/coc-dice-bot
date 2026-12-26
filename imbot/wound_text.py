@@ -58,28 +58,32 @@ def condition_line(line):
     return render("condition_gained", name=label)
 
 
-def tell_event(tx, kind, owner, changes, viewer, place, *, name=None):
+def tell_event(tx, kind, owner, changes, viewer, place, *, name=None, campaign=None):
     """Lines for one wound, condition or Fumble event, from its saved lines and the content file. ``name``: the
     record's name as it was saved (an attack's), instead of its name now.
 
     Startup checks the rows still on sheets. An old event may name an entry a newer file dropped.
     """
     try:
-        return _tell_event(tx, kind, owner, changes, name)
+        return _tell_event(tx, kind, owner, changes, name, campaign, place == "channel")
     except KeyError:
         return [render("wound_event_unlisted", kind=kind)]
 
 
-def _tell_event(tx, kind, owner, changes, saved=None):
+def _tell_event(tx, kind, owner, changes, saved=None, campaign=None, public=False):
     if kind == "fumble":
         face = changes[0]["new"]
         row = content().fumble_for(face)
         out = [render("fumble_post", roll=face, name=escape_markdown(row["name"])), escape_markdown(row["effect"])]
         # Whose Fumble it is: the sheet named, or nobody's.
-        out[0] = render("wound_whose", name=sheet_name(tx, owner), line=out[0]) if owner else render("fumble_no_sheet",
-                                                                                                 line=out[0])
+        if owner:
+            out[0] = render("wound_whose", name=saved or sheet_name(tx, owner), line=out[0])
+        else:
+            out[0] = render("fumble_no_sheet", line=out[0])
         # The table takes no sheet, so nothing it gives is recorded.
         named = [name for name in content().conditions if name in row["effect"]]
+        if named and campaign:
+            return out + [render("cast_fumble", which=escape_markdown(", ".join(named)), sheet=owner, campaign=campaign)]
         return out + ([render("fumble_conditions", which=escape_markdown(", ".join(named)))] if named else [])
     out = []
     name = sheet_name(tx, owner) if saved is None else saved
@@ -115,12 +119,24 @@ def _tell_event(tx, kind, owner, changes, saved=None):
         elif key == "cause":
             out.append(render("wound_cause", name=escape_markdown(line["new"]),
                               note=escape_markdown(content().conditions[line["new"]]["at_maximum"])))
+        elif key == "added_source":
+            out.append(render("cast_source", name=escape_markdown(line["asked"]), source=escape_markdown(line["new"])))
+        elif key == "added_duration":
+            out.append(render("cast_duration", name=escape_markdown(line["asked"]), until=escape_markdown(line["new"])))
+        elif key == "durations" and campaign and (public or kind == "condition"):
+            # A direct condition change includes all durations in the owner's ending line.
+            continue
         elif key == "durations":
             out.append(render("condition_durations", name=escape_markdown(line["asked"]),
                               until=escape_markdown(line["new"])))
+        elif key == "ending" and campaign and public and any(
+                c["key"] == "condition" and c["old"] is not None for c in changes):
+            out.append(render("condition_ending", removal=escape_markdown(content().conditions[line["asked"]]["removal"])))
         elif key == "ending":
             out.append(render("condition_lasts", until=escape_markdown(line["new"]),
                               removal=escape_markdown(content().conditions[line["asked"]]["removal"])))
+        elif key == "condition" and campaign and line["old"] == line["new"]:
+            out.append(render("cast_step", name=escape_markdown(condition_label(line["asked"], line["new"]))))
         elif key == "condition":
             out.append(condition_line(line))
         elif key in (*CRITICAL, *CONDITION):
@@ -130,12 +146,16 @@ def _tell_event(tx, kind, owner, changes, saved=None):
             out.append(render("sheet_changed", field=render("field_"+key), row=f" #{line['row']}",
                               value=escape_markdown(str(value)) or "—"))
         elif key == "remains" and line is remains[0]:
-            out.append(render("critical_remains", conditions=escape_markdown(", ".join(
-                condition_label(item["asked"], item["new"]) + (f" [{item['old']}]" if item["old"] else "")
-                for item in remains))))
+            sources = not campaign or not public
+            labels = ", ".join(condition_label(item["asked"], item["new"])
+                               + (f" [{item['old']}]" if sources and item["old"] else "") for item in remains)
+            out.append(render("cast_remains" if campaign else "critical_remains",
+                              conditions=escape_markdown(labels), sheet=owner, campaign=campaign))
         elif key == "also_from":
             out.append(render("critical_also_from", name=escape_markdown(line["asked"]),
                               wounds=", ".join(f"#{n}" for n in line["new"].split(", "))))
+        elif key == "over_maximum" and campaign:
+            out.append(render("cast_over", wounds=line["new"], maximum=line["asked"]))
         elif key in FACTS:
             out.append(fact_text(key, line["new"], line["asked"]))
     if kind not in ("damage", "heal") and out:

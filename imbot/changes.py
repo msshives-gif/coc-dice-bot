@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
+from engine.storage import campaigns
+from engine.table import audience
 from engine.table.campaigns import Membership
 from engine.table.contracts import Edit
 from engine.table.journal import Line
@@ -11,7 +14,7 @@ from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
 from imbot.content import content
-from imbot import creation, creation_changes
+from imbot import cast, creation, creation_changes
 from imbot.payments import balances, lines, other_use, revise, save
 from imbot.sheet import (
     COLUMNS, DETAILS, FACTS, POINTS, SPECIAL, balance, creation_state, derived, fact_text, missing_scores, name_of,
@@ -270,9 +273,7 @@ def _correct(call, fields, *, paid=False):
 
 
 def _session(call):
-    # p. 220, R26. A group refresh would require campaign membership and GM authority.
-    if call.authority != "owner":
-        return Outcome("refused", "unavailable")
+    # Core p. 220, R26. Both entry points use the same quote and reset.
     old = balance(call.tx, call.character)
     new = old.session()
     if not call.confirmed:
@@ -305,6 +306,12 @@ def _experience(call, change):
         return Outcome("refused", Msg("xp_owner"))
     if combatants.card(call.tx, call.character):
         return Outcome("refused", Msg("xp_card"))
+    if change.kind == "xp_award":
+        if why := cast.ask_gm(call.tx, call.character, "award"):
+            return Outcome("refused", why)
+    if change.kind == "refund" and (cid := xp_sheet.gm_award(call.tx, call.character, change.data.get("row"))):
+        if why := cast.refund_hint(cast.ask_gm(call.tx, call.character, "refund"), cid):
+            return Outcome("refused", why)
     if change.kind in ("xp_award", "xp_manual"):
         move = experience.entry(call, change.data.get("amount"), change.reason, manual=change.kind == "xp_manual")
     elif change.kind == "refund":
@@ -345,7 +352,63 @@ def apply_move(call, move):
     return experience.record(call, move, lines)
 
 
+def _gm_change(call, change):
+    """One quote and receipt. The runner rolls back every sheet on any refusal."""
+    if call.authority not in audience.gm_roles() or change.fields:
+        return Outcome("refused", Msg("cast_gm"))
+    operation = change.data["operation"]
+    name = campaigns.record(call.tx, call.campaign)[1]
+    heading = render("cast_question", name=escape_markdown(name), id=call.campaign)
+    terms, shown = [heading], {}
+    for permit in call.journal.scope.required:
+        number = permit.character
+        # Keep the original scoped journal. Only the existing single-sheet writer's subject changes.
+        one = replace(call, action=replace(call.action, character=number))
+        label, revision, owner = call.tx.execute("SELECT name,revision,owner FROM characters WHERE character_id=?",
+                                                 (number,)).fetchone()
+        sheet = render("cast_sheet", name=escape_markdown(label), sheet=number)
+        if why := creation.busy(call.tx, number):
+            result = Outcome("refused", why)
+        elif operation == "session":
+            result = _session(one)
+        elif operation == "xp_award":
+            if not change.reason.strip():
+                return Outcome("refused", Msg("cast_reason"))
+            result = experience.entry(one, change.data["amount"], change.reason, manual=False)
+        elif operation == "refund":
+            entry, cid = cast.latest_award(call.tx, number)
+            if entry is None or cid is None:
+                return Outcome("refused", Msg("cast_no_award", sheet=sheet))
+            if cid != call.campaign:
+                return Outcome("refused", Msg("cast_blocked", sheet=sheet, why=Msg("cast_other_award", id=cid)))
+            result = experience.refund(one, entry)
+        elif operation == "fumble":
+            return wound_changes.fumble(one)
+        else:
+            result = wound_changes.make(one, replace(change, kind=operation))
+        if isinstance(result, experience.Move):
+            result = apply_move(one, result)
+        if result.status == "refused":
+            why = result.why
+            if isinstance(why, Msg) and why.code == "xp_committed":
+                why = render("cast_spent", **why.params)
+            elif isinstance(why, Msg) and why.code == "wound_unknown":
+                why = render("cast_scores", **why.params)
+            return Outcome("refused", Msg("cast_blocked", sheet=sheet, why=why))
+        if result.status == "needs":
+            terms.append((sheet + " · " if operation in ("session", "heal") else "") + result.need.text)
+            shown[str(number)] = revision
+            shown[f"seat:{number}"] = Membership(call.tx).membership_revision(call.campaign, owner)
+            if operation == "refund":
+                shown["entry"] = entry
+    if shown:
+        return Outcome("needs", need=Need(("cast",), "\n".join(terms), shown))
+    return Outcome("done")
+
+
 def make_change(call, change):
+    if change.kind == "gm":
+        return _gm_change(call, change)
     if not call.character:
         return Outcome("refused", "unavailable")
     if change.kind == "step":
@@ -357,6 +420,10 @@ def make_change(call, change):
             or change.kind == "edit" and change.data.get("form") in (xp_sheet.FORM, xp_sheet.TALENT_FORM)):
         return _experience(call, change)
     if change.kind == "session" and not change.fields:
+        if call.authority != "owner":
+            return Outcome("refused", "unavailable")
+        if why := cast.ask_gm(call.tx, call.character, "session"):
+            return Outcome("refused", why)
         return _session(call)
     if change.kind == "card" and not change.fields:
         return combatants.change(call, change.data)
@@ -461,11 +528,18 @@ def tell(tx, result, viewer, place):
             events = creation_events
     output = []
     for event in events:
-        row = tx.execute("SELECT character_id,kind,lines,pays FROM events WHERE event_id=? AND actor=?",
+        row = tx.execute("SELECT character_id,kind,lines,pays,authority,campaign_id,created_at "
+                         "FROM events WHERE event_id=? AND actor=?",
                          (event, viewer.user)).fetchone()
         if not row:
             continue
-        owner, kind, raw, payment = row
+        owner, kind, raw, payment, role, cid, when = row
+        if role in audience.gm_roles() and kind in cast.EVENTS.values():
+            name = tx.execute("SELECT name FROM characters WHERE character_id=?", (owner,)).fetchone()
+            # A private treatment receipt goes to the GM. Only the owner's history includes earlier sources.
+            output.append(cast.notice(tx, (owner, name[0] if name else None, viewer.user, when, kind, raw, cid),
+                                      public=public or kind == "treated"))
+            continue
         if kind == "creation":
             output.extend(creation_changes.tell(tx, owner, json.loads(raw), public))
             continue

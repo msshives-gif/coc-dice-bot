@@ -210,7 +210,7 @@ async def _again(it, button, asked):
     if do == "copy":
         return await sheets.copy(it, character, name, limit=limit, confirm=button, asked=asked)
     return await sheets.change(it, change_, revision=revision, token=terms.get("token", ""), confirm=button,
-                               screen=screen, command=command, asked=asked)
+                               screen=screen, command=command, asked=asked, campaign=terms.get("campaign"))
 
 
 def _back(it, terms):

@@ -44,6 +44,9 @@ def format_names(names):
 def _prompt(kind, terms, lang):
     camp = terms["name"]
     if kind == "leave":
+        name = terms["members"][0]["name"]
+        if name and "leave_character" in screen().words:
+            return text("leave_character", lang, campaign=camp, name=name)
         return text("leave_confirm", lang, campaign=camp)
     if kind == "remove":
         member, = terms["members"]

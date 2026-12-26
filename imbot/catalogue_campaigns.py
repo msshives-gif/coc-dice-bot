@@ -1,25 +1,73 @@
 """Words for the shared campaign commands, confirmations and GM review."""
 CAMPAIGNS = {
+    "cast_gm": "Only a current GM of this campaign can change its cast sheets.",
+    "cast_target": "Choose a sheet in this campaign’s active cast.",
+    "cast_place": "The link here changed. Start again and specify the campaign number.",
+    "camp_change_unlinked": "Nothing was posted because this place isn’t linked to that campaign. "
+                            "Each owner can see the change on their sheet.",
+    "cast_empty": "There are no characters in this campaign yet. Invite a player with /gm invite.",
+    "cast_missing": "I can’t use **{name}** (#{sheet}). Check the cast with /campaign info before trying again.",
+    "cast_ask_award": "Only a GM of **{name}** (#{id}) can award XP to this character. Ask {gms}.",
+    "cast_ask_session": "Only a GM of **{name}** (#{id}) can start the session. Ask {gms}.",
+    "cast_ask_refund": "Only a GM of the campaign that gave this award can take it back while you’re playing. "
+                       "Your GMs in **{name}** (#{id}) are {gms}.",
+    "cast_no_award": "{sheet} · A GM here can only take back the latest award if this campaign gave it. Check the XP log.",
+    "cast_other_award": "Campaign #{id} gave this award. Only its GMs can take it back while this sheet plays "
+                        "there. Nobody can take it back while the sheet plays elsewhere. Once it plays in no "
+                        "campaign, the owner can take it back in the XP log. The latest award must come first.",
+    "cast_reason": "Give a reason for the award.",
+    "cast_spent": "Only {left} XP remain. Ask the player to undo spending in the XP log before taking back {cost} XP.",
+    "cast_blocked": "{sheet} · {why} Nothing changed.",
+    "cast_scores": "Ask the sheet’s owner to enter {which} so I can check the maximum and any Critical Wound.",
+    "cast_fumble": "Conditions to check before recording anything · {which}. Nothing was added. "
+                   "GM, use `/gm condition sheet:{sheet} campaign:{campaign}`. "
+                   "Owner, use `/condition add sheet:{sheet}`. Only one of you should add each condition.",
+    "cast_remains": "Still on the sheet · {conditions}. Remove only what treatment ended. "
+                    "GM, use `/gm remove-condition sheet:{sheet} campaign:{campaign}`. "
+                    "Owner, use `/condition remove sheet:{sheet}`.",
+    "cast_over": "{wounds} Wounds are above the maximum of {maximum}. The next Damage or healing counts from "
+                 "{maximum}. GM, ask the owner to check the score. Only the owner can correct Wounds under Edit.",
+    "cast_step": "{name} · same step.",
+    "cast_source": "{name} · source added · {source}",
+    "cast_duration": "{name} · duration added · {until}. The GM decides which duration applies.",
+    "cast_part": "GM change · part {part} of {total}",
+    "cast_sheet": "**{name}** (#{sheet})",
+    "cast_question": "**{name}** · Campaign #{id}",
+    "cast_by": "GM {gm} · <t:{when}:f>",
+    "cast_notice": "{by} · Campaign #{campaign} · **{name}** (#{sheet})",
+    "cast_refreshed": "New session. Fate refreshed and session talents ready.",
+    "cast_fate": "Available Fate {old} → {new}",
+    "cast_restored": "Ready again · {talent}",
+    "cast_log": "GM changes",
+    "cast_latest": "**Latest GM change**\n{change}",
+    "cast_xp_hint": "Your GM awards XP. Use /xp manual for an agreed expense. Select a purchase to take it back.",
+    "cast_xp_empty": "No XP entries yet. A GM can use /gm award or /gm award-all.",
     "camp_invitation_unlinked": "This place is no longer linked to the campaign that offered this action.",
     "camp_help": "Running a campaign",
     "camp_help_text": (
         "Use /gm invite to invite a player or approve their request. Review requests in /gm panel. "
         "Use /gm remove to release a player, close a request or revoke an invitation. "
         "As primary GM, use /gm assistant to grant or revoke the assistant role, /gm channel to link or unlink "
-        "a channel, thread or whole forum, /gm rename to change the name and /gm end to archive the campaign."
+        "a channel, thread or whole forum, /gm rename to change the name and /gm end to archive the campaign. "
+        "Read a sheet with /gm sheet, give XP with /gm award or /gm award-all, reverse an award with /gm take-back "
+        "and start a session with /gm session. For injuries and mishaps use /gm damage, /gm critical, /gm heal, "
+        "/gm treat, /gm condition, /gm remove-condition and /gm fumble."
     ),
     "camp_players": "Campaigns",
     "camp_players_text": (
         "Use /campaign info to see who plays here. Join with /campaign join and a finished character sheet. "
         "An invitation lets you join immediately. Otherwise a GM reviews your request. "
+        "In a campaign the GM awards XP and starts the session. "
         "Only tests with your cast character in a linked place count for that campaign. "
         "Use /campaign leave to leave and keep the sheet. Start a campaign with /campaign create."
     ),
     "camp_elsewhere": (
-        "**{name}** already plays in **{campaign}**. To play in both, use /sheet with `sheet` set to this sheet’s "
-        "number and `name` set to a new name. Join the other campaign with the copy."
+        "**{name}** already plays in **{campaign}**. To play in both, make a copy with "
+        "`/sheet sheet:{sheet} name:New name`. Choose a new name and join the other campaign with the copy."
     ),
     "camp_ready": "Choose a finished character sheet. Drafts and combatant cards can’t join a campaign.",
+    "camp_attack_target": "That number isn’t a target here. Check the number. For a character sheet, "
+                          "have its owner roll a test here first with that sheet.",
     "camp_unavailable": "That sheet is unavailable. The player can apply again with a finished character sheet.",
     "camp_sheet_denied": "That number doesn’t match any of your sheets. Use /sheet to find your sheet number.",
     "camp_linked_role": "You don’t have the required GM role here. To act elsewhere, add `campaign` with its number.",
@@ -62,6 +110,7 @@ CAMPAIGNS = {
     "camp_post_renamed": "{gm} renamed **{old}** to **{new}**.",
     "camp_missing_target": "Choose the player again with /gm remove.",
     "camp_leave_confirm": "Leave **{campaign}**? You keep your sheet and all its values.",
+    "camp_leave_character": "Leave **{campaign}** with **{name}**? You keep your sheet and all its values.",
     "camp_revoke_invite": "Revoke {user}’s invitation to **{campaign}**?",
     "camp_close_request_plain": "Close {user}’s request to join **{campaign}**?",
     "camp_close_request": "Close {user}’s request to join **{campaign}** with {who}?",

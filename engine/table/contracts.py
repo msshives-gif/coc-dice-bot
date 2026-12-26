@@ -281,7 +281,7 @@ class Edit:
 @dataclass(frozen=True)
 class Change:
     kind: str
-    target: int
+    target: int | None  # a scoped group change has no single acting sheet
     fields: tuple[Edit, ...]
     reason: str
     data: dict[str, object] = field(default_factory=dict)
@@ -330,13 +330,13 @@ class EventScope:
     characters: tuple[int, ...] = ()  # additional sheets affected outside the journal
     question: int | None = None
     versions: tuple[TestPermit, ...] = ()
-    # The game's scoped audience for the acting record. Test actions default to the owner of the
-    # acting sheet. Ordinary event-only actions without an audience keep the game's own rights check.
+    # Tests default to the acting owner. Event-only actions without an audience check their own rights.
     may: str | None = None
 
     # None leaves pricing to the offer. An empty tuple explicitly grants no payments.
     price: tuple | None = None
     check_set: Callable[[Reader, tuple[int, ...]], bool] | None = None
+    record_campaign: bool = False  # also attribute each event, not just the scoped receipt
 
     def subjects(self, acting: int | None) -> tuple[int, ...]:
         targets = (p.character for p in self.required + self.optional)
