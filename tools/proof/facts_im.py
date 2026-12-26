@@ -9,6 +9,8 @@ else:
 readonly = journal_facts.readonly
 
 SCHEMA = journal_facts.SCHEMA | {
+    "im_patrons": ("patron", "campaign_id revision phase choices gm_data"),
+    "im_patron_history": ("patron_change", "campaign_id revision actor public_line gm_line"),
     "im_details": ("detail", "character_id section field value"),
     "im_purchases": ("purchase", "character_id ordinal name cost limited"),
     "im_creation": ("creation", "character_id guided_revision reminders handed"),

@@ -556,6 +556,8 @@ class Actions(screens.Screens):
                 i.response.edit_message = lost_card
             if action.get("fail_edit"):
                 async def fail(**kw):
+                    if action["fail_edit"] == "forbidden":
+                        raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Edit refused")
                     raise discord.NotFound(SimpleNamespace(status=404, reason="Gone"), "Post gone")
                 public = [m for m in self.deliveries.values() if m.to == "everyone"]
                 with patch.object(public[-1], "edit", fail):
@@ -615,7 +617,23 @@ class Actions(screens.Screens):
                             await r.as_discord(view.on_submit if form else item.callback, click)
                     return await pending(*args, **kw)
 
-                if followup:
+                if action.get("overlap_edit"):
+                    # Let the second presser queue behind the edit, as on two gateway tasks.
+                    tasks = []
+
+                    async def click_during_edit(**kw):
+                        async def delivered():
+                            pass
+
+                        tasks.append(asyncio.create_task(overlapping(delivered)))
+                        await asyncio.sleep(0)
+                        return await edit(**kw)
+
+                    edit = i.message.edit
+                    with patch.object(i.message, "edit", click_during_edit):
+                        await invoke(i)
+                    await asyncio.gather(*tasks)
+                elif followup:
                     i.followup.send = functools.partial(overlapping, i.followup.send)
                     channel = i.channel if action.get("overlap_channel") else self.bot.get_channel(i.channel_id)
                     with patch.object(channel, "send", functools.partial(overlapping, channel.send)):

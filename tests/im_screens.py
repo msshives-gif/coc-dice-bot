@@ -236,7 +236,7 @@ async def check():
     entries = {c.name: c.to_dict(bot.tree) for c in bot.tree.get_commands()}
     tree_limits(entries.values())
     assert set(entries) == {"sheet", "test", "answer", "rolls", "fate", "help", "wound", "condition", "fumble", "reload",
-                            "attack", "combatant", "xp", "campaign", "gm"}
+                            "attack", "combatant", "xp", "campaign", "gm", "patron"}
     for name in ("test", "answer"):
         opts = {o["name"]: o for o in entries[name]["options"]}
         for field in ("buy", "buy_extra", "advantage", "disadvantage"):
@@ -263,6 +263,7 @@ async def check():
     start = reply(await command(bot, "help"))
     assert "/sheet name:" in start["embed"].description
     help_check_guide(unittest.TestCase(), bot.tree, (k for k in CATALOG if k.startswith(("im_start_", "im_also_"))))
+    help_check_guide(unittest.TestCase(), bot.tree, ("camp_players_text", "camp_help_more_text"))
     # Unknown membership must not offer standalone advice, even from a saved page address.
     busy = sqlite3.OperationalError("database is locked")
     busy.sqlite_errorcode = sqlite3.SQLITE_BUSY
@@ -295,6 +296,7 @@ async def check():
     assert all(len(card.description or "") <= 4096 for card in cards)
     await make_sheet(bot, "Amber", A)
     await make_sheet(bot, "Birch", B)
+    patron_readers(bot)
     for path in ("sheet", "fate session", "fate other"):
         args = {"use": "Chorus"} if path == "fate other" else {}
         assert "doesn’t match any of your sheets" in reply(await command(bot, path, sheet=2, **args))["body"]
@@ -321,7 +323,91 @@ async def check():
     bot = await contests(bot)
     bot = await outside(bot)
     bot = await replay_deleted_form(bot)
+    await patron_race(bot)
     await bot.close()
+
+
+async def patron_race(bot):
+    """The first followup inherits the visibility of a waiting slash command's defer."""
+    place = 931
+    await command(bot, "campaign create", C, place, name="Harbour")
+    start = bot.tree.get_command("patron").callback
+    shared, private = (interaction(bot, C, place, None) for _ in range(2))
+    shared.type = private.type = discord.InteractionType.application_command
+
+    async def send(*args, **kwargs):
+        await asyncio.sleep(0)  # Give the second command the lock wait during delivery.
+        return SimpleNamespace(id=600)
+
+    shared.channel.send = send
+    await asyncio.gather(start(shared, action="create"), start(private, action="private"))
+    (kind, _, options), = private.response.calls
+    (args, followup), = private.followup.calls
+    assert "already has a patron" in args[0] and followup["ephemeral"]
+    assert kind == "defer" and options.get("ephemeral"), (kind, options)
+
+
+def patron_readers(bot):
+    """Sweep every public step and form before and after Finish, with planted GM values."""
+    from apps.im_bot import patrons as screen
+    from engine.errors import InvalidState
+    from engine.table.roster import roster
+    from imbot import patrons
+
+    with get_conn(DB) as conn, one_tx(conn, dry=True) as tx:
+        table = roster(tx)
+        cid = table.create(C, "Lantern", HERE).id
+        table.invite(C, cid, A)
+        table.join(A, cid, 1)
+        receipts = []
+        seen = []
+        for key, value, op in (
+            ("create", None, ""), ("faction", "Lantern Guild", ""), ("duty", "Lamplighter", ""),
+            ("motivation", "Shelter", ""), ("demeanour", "Patient", ""), ("boons", None, "done"),
+            ("liabilities", "Brass Shadow", ""), ("notes", "Violet", ""), ("notes2", "Saffron", ""),
+            ("background", "Bridge", ""), ("influence", ["Thorns", "-6", "Whisper", "Raven"], 2),
+            ("influence", None, "review"), ("payment", "Tin", ""), ("name", "Lark", ""),
+            ("finish", None, ""), ("influence", ["Embers", "7", "Quill", "Charcoal"], 0)):
+            notice, phase = patrons.change(tx, HERE, C, cid, len(receipts), key, value, op=op, gm=True)
+            receipts.append(notice)
+            doc = patrons.read(tx, HERE, A, cid)
+            seen.extend((doc, patrons.notice(tx, doc), patrons.history(tx, HERE, A, cid),
+                         doc.options("liabilities"), doc.effects()))
+            for step in ["", *doc.editable()]:
+                card, view = screen._board(doc, str(HERE), step)
+                seen.extend((card.to_dict(), view.to_components(), doc.options(step)))
+                if step in patrons.TEXT:
+                    at = screen.Address(cid, str(HERE), doc.revision, actor=str(A), key=step)
+                    seen.append(screen.Edit(at, doc, None).to_dict())
+            if key == "background":
+                log = patrons.history(tx, HERE, A, cid)
+                card, view = screen._board(doc, str(HERE), history=log)
+                seen.extend((card.to_dict(), view.to_components()))
+                with unittest.TestCase().assertRaises(patrons.ConfirmReset) as error:
+                    patrons.change(tx, HERE, A, cid, doc.revision, "faction", "Orchard")
+                at = screen.Address(cid, str(HERE), doc.revision, actor=str(A), key="faction")
+                warning = (str(error.exception), at, "Orchard", "")
+                card, view = screen._board(doc, str(HERE), "faction", prompt=warning)
+                seen.extend((card.to_dict(), view.to_components()))
+        private = patrons.read(tx, HERE, C, cid, gm=True)
+        assert "Brass Shadow" in str(screen._sheet(private).to_dict())
+        assert "Whisper" in str(patrons.history(tx, HERE, C, cid, gm=True))
+        case = unittest.TestCase()
+        for reader in (patrons.read, patrons.history):
+            with case.assertRaises(InvalidState):
+                reader(tx, HERE, A, cid, gm=True)
+            with case.assertRaises(InvalidState):
+                reader(tx, HERE, B, cid)
+        doc = patrons.read(tx, HERE, A, cid)
+        it = interaction(bot, A, HERE, None)
+        view = screen.sheets.Controls(it)
+        card = screen._editor(view, screen.Address(cid, str(HERE), doc.revision, reader=True), doc)
+        assert "Lantern Guild +3" in str(card.to_dict())
+        assert all(getattr(item, "label", "") != "GM view" for item in view.children)
+        shown = str((seen, receipts, card.to_dict(), view.to_components()))
+        for marker in ("Brass Shadow", "Violet", "Saffron", "Thorns", "Whisper", "Raven", "Embers",
+                       "Quill", "Charcoal", "-6", "+7"):
+            assert marker not in shown, marker
 
 
 async def replay_deleted_form(bot):

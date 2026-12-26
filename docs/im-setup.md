@@ -56,7 +56,50 @@ or revoke an assistant's role. Assistants can manage players and requests. Only 
 primary GM can manage links, use `/gm rename` or confirm `/gm end`. Ending archives
 the campaign, releases its cast, closes requests and invitations and removes its links.
 
+### The campaign patron
+
+In a linked place, `/patron action:create` opens one shared post. Everyone in
+the channel can read it. The active cast and current GMs choose directly on it.
+Each save updates the post, showing who chose what and whose turn comes next.
+Use **Choose a step** for corrections, **Done with Boons** to hand over and
+**History** to check changes. A change that would discard other choices asks
+for confirmation first. Once anyone has pressed **Done with Boons**, removing
+an extra Boon during drafting always warns about the GM’s part, even if the
+GM has yet to choose anything. If two people save together, the second sees the
+winner’s choice and gets any unsaved form text back privately.
+
+**GM view** opens the private steps. A GM can also use **Take over privately**
+or start alone with `/patron action:private`. Any current GM can continue.
+The table gets a notice when private work starts and the public card at
+**Finish**. Only the party fields and positive starting Influence are shared.
+Liabilities, live rows, contacts, intel and both notes boxes stay private
+(core pp. 17, 28, 42–45, 192–195). A starting score marked as a contact
+applies to that contact. The GM checks the suggested payment before finishing.
+
+After changing the choices, check **Influence** in GM view. Resolve each
+flagged row by editing it, keeping the override or using the new proposal.
+Then **Accept rows** and check the party fields before confirming **Finish**.
+On the finished card, **View patron** opens the public details and History.
+A GM uses **GM view** to edit. Live edits leave starting scores as first shown.
+
+During shared drafting, `/patron` brings the post to the bottom for everyone,
+even when a GM runs it. To leave the post in place, use **GM view**. Pressing
+an expired GM control after 15 minutes or a restart also reopens the current
+GM view privately. An expired confirmation never applies the change.
+If the post cannot be edited, the bot tries a replacement.
+If posting fails, check channel permissions and use the command again. A GM
+working alone uses the same command to resume privately.
+Ending a campaign closes its patron and history to everyone. Previously
+delivered messages remain readable wherever Discord retains them.
+
 ### Rollback limits
+
+Migration 108 adds only the campaign patron and its history. The preceding IM
+release can start on this database with its matching earlier content file. It
+rejects the new `patrons` key. It cannot open a patron, including through
+character commands. Keep both tables for the upgrade back. The older release
+cannot update or close a draft directly. Back up the database and private
+content together and observe the campaign and secret-test limits below.
 
 **Once a secret test exists, do not run an older IM release without secret-test support
 on this database, even for read-only play.** Anyone in the original place who asks for the
@@ -184,6 +227,41 @@ condition, a range for one that takes a range. Use `null` where the book prints 
   `weapons`, a `condition` they give at its stronger step from a final SL (`major_from_sl`) or at a hit location
   (`major_at`), or that their own entry's note governs (`manual`: the GM gives it). A file without cover,
   npc_roles, attack_traits and defence is for an earlier version and is refused at start-up.
+
+### Patron data
+
+The top-level `patrons` object is optional. Without it, the bot starts and
+`/patron` reports that patrons are unavailable. Keep names stable across updates,
+including while a draft is open. At startup the bot checks saved references
+against the installed section. Restore a compatible catalogue if the bot
+reports a campaign number and missing kind of entry. Catalogue diagnostics
+use zero-based positions for private names. The invented example in
+[the fixture](../tests/im_fixture.json) illustrates the following fields.
+
+- `factions` maps each faction name to an object mapping duty names to their
+  granted Boon names. `motivations` and `demeanours` are lists of names.
+  `extra` is the creation allowance for additional Boons.
+- `boons` and `liabilities` map names to objects. Use an empty object for no
+  automatic adjustments. Optional `changes` maps faction names to signed
+  starting Influence adjustments. `contact` on a Boon adds a separate contact row
+  with the given score. `pay` moves the suggested grade by a signed number of
+  steps. `adjust` is a short private reminder for a choice the GM applies by hand.
+  Use distinct names for separate permitted variants. Omit temporary effects.
+- `home` is starting Influence with the patron's own faction. `low` and `high`
+  bound stored scores. Allow space for contact rows within the eleven form rows.
+  Each row holds a faction, a score, contacts and free-text intel. The GM checks
+  the starting proposal and any manual adjustments before accepting the rows.
+- `grades` maps grade names in ascending order to daily amounts. `default` names
+  the starting grade. The GM checks the adjusted suggestion against the grade
+  chosen for the party. Only the grade appears on the sheet.
+- Optional `guide` maps alternative faction names from `factions` to objects with
+  `home` naming a main faction and `paths` mapping each philosophy to its list
+  of first additional Boon choices. This choice counts toward `extra`. Mark an
+  entry in either choice catalogue with `"guide": true` to offer it only on
+  this route (Player's Guide pp. 25–37).
+
+Use the entries themselves for adjustments (core pp. 18–41). The GM checks
+situational effects and keeps later changes to related fields in sync by hand.
 
 ### Experience data
 

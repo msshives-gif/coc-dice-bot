@@ -18,7 +18,7 @@ GAME = Game(
     commands=Commands(("apps.im_bot.commands:fate_commands", "apps.im_bot.commands:wound_commands",
                        "apps.im_bot.commands:condition_commands", "apps.im_bot.commands:combatant_commands",
                        "apps.im_bot.commands:xp_commands", "apps.im_bot.campaigns:Campaign", "apps.im_bot.campaigns:GM"),
-                      ("apps.im_bot.commands:register",),
+                      ("apps.im_bot.commands:register", "apps.im_bot.patrons:register"),
                       quick_answer=True, cast_actions=True, dead_press="apps.im_bot.campaigns:dead_press",
                       after_ready=("apps.im_bot.campaigns:recover_requests",),
                       campaign_screen="apps.im_bot.campaigns:CampaignScreen",

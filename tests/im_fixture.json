@@ -3128,6 +3128,32 @@
   "kit_bundles": [
     "Gloves + Reed flute"
   ],
+  "patrons": {
+    "factions": {
+      "Lantern Guild": {"Lamplighter": "Spare Wick", "Glassblower": "Blue Lens"},
+      "Orchard": {"Picker": "Apple Cart"},
+      "Quarry": {"Carver": "Blue Lens"}
+    },
+    "guide": {
+      "Quarry": {"home": "Orchard", "paths": {"Stone": ["Dividend"], "Sand": ["Secret Path"]}}
+    },
+    "motivations": ["Curiosity", "Shelter"],
+    "demeanours": ["Playful", "Patient"],
+    "boons": {
+      "Spare Wick": {}, "Blue Lens": {}, "Apple Cart": {},
+      "Signal Bell": {"changes": {"Orchard": 1}},
+      "Secret Path": {"contact": 4},
+      "Dividend": {"pay": 1}
+    },
+    "liabilities": {
+      "Brass Shadow": {"changes": {"Orchard": -3}},
+      "Bent Key": {"pay": -1},
+      "Cold Hearth": {"adjust": "Choose a rival for a loss of one."}
+    },
+    "extra": 3, "low": -7, "high": 7, "home": 3,
+    "grades": {"Copper": 8, "Tin": 19, "Jade": 43},
+    "default": "Tin"
+  },
   "kit_uses": [
     {
       "name": "Paper shears",

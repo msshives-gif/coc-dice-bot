@@ -8,7 +8,7 @@ from pathlib import Path
 from engine.config import checked_input_path, setting
 from engine.table.contracts import sheet_storage
 
-from imbot import attack_content, creation_content, detail_content, gear_content, talent_content
+from imbot import attack_content, creation_content, detail_content, gear_content, patron_content, talent_content
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,7 @@ class Content:
     xp_sources: tuple = ()
     xp_prerequisites: tuple = ()
     creation: dict = None
+    patrons: dict = None
 
     def band_name(self, level):
         return next(b["name"] for b in self.bands if b["passed"] == level.passed
@@ -355,7 +356,7 @@ def validate(data):
     _require(isinstance(data, dict), "root", "expected an object")
     _known(data, (_FIELDS.keys() - _PARTS) | set(gear_content.KEYS) | set(attack_content.KEYS)
            | set(talent_content.KEYS) | set(creation_content.KEYS) | set(detail_content.KEYS)
-           | {"starting_fate", "reminders", "wound_scores", "wound_notes", "talent_cost", "training_discount"}, "root")
+           | {"patrons", "starting_fate", "reminders", "wound_scores", "wound_notes", "talent_cost", "training_discount"}, "root")
     stats, skills, difficulties, uses = {}, {}, {}, {}
     aliases = set()
     for row, field in _named(data, "characteristics"):
@@ -418,7 +419,7 @@ def validate(data):
     return Content(stats, skills, difficulties, defaults[0], tuple(data["bands"]), fate, uses, reminders,
                    *wounds, armoury, combat, talents, *_experience(data, skills),
                    creation_content.validate(data, CHECK, stats, skills, talents) |
-                   detail_content.validate(data, CHECK, armoury))
+                   detail_content.validate(data, CHECK, armoury), patron_content.validate(data, CHECK))
 
 
 CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named)
@@ -431,8 +432,8 @@ class _Object(list):
 def _unpack(value, path="root"):
     if isinstance(value, _Object):
         result = {}
-        for key, child in value:
-            field = f"{path}.{key}"
+        for index, (key, child) in enumerate(value):
+            field = f"{path}[{index}]" if path == "root.patrons" or path.startswith("root.patrons[") else f"{path}.{key}"
             _require(key not in result, field, "duplicate JSON field")
             result[key] = _unpack(child, field)
         return result
@@ -484,7 +485,8 @@ def load_content(conn, settings, log):
     for name, grade in conn.execute("SELECT name, max(grade) FROM im_conditions GROUP BY name"):
         if grade > len(data.conditions[name]["steps"]):
             raise _load_error(path, f"conditions ({name}).steps has fewer steps than im_conditions.grade {grade}")
-    problem = gear_content.stored_problem(conn, data) or attack_content.stored_problem(conn, data)
+    problem = (gear_content.stored_problem(conn, data) or attack_content.stored_problem(conn, data)
+               or patron_content.stored_problem(conn, data))
     if problem:
         raise _load_error(path, problem)
     for number, key, taking, option, subject in conn.execute(

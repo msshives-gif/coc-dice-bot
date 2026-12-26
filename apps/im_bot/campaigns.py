@@ -23,6 +23,7 @@ from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
+from apps.im_bot import patrons
 from imbot import cast, talent_requests, xp_sheet
 from imbot.campaigns import review
 from imbot.catalogue_campaigns import CAMPAIGNS
@@ -494,6 +495,8 @@ def dead_press(bot, it):
 
 
 async def _reopen(it, custom):
+    if custom.startswith("patron:"):
+        return await patrons.reopen(it, custom)
     ctx = CampaignScreen().context(it.client.db_path, it)
     panel = re.fullmatch(r"panel:([0-9]{1,19}):([0-9]+):([0-9]+)", custom)
     if panel and it.data.get("component_type") == 3 and int(panel[1]) < 2**63:

@@ -140,7 +140,9 @@ CAMPAIGNS = {
         "You can answer for those cards, apply or decline a cast member’s part of an attack and close a tie.\n"
         "Use `/gm test` in a linked place to roll in secret for a cast character. Include situational modifiers now. "
         "Current GMs can reopen the result here with `/rolls number:N`. Keep the number for older tests. "
-        "Reveal makes the result public here permanently and tries to post it. No Fate can be spent on it."
+        "Reveal makes the result public here permanently and tries to post it. No Fate can be spent on it.\n"
+        "Use `/patron action:private` to work alone, or open GM view on /patron to take over, complete "
+        "private steps, finish or edit. The shared screen updates in place. A private draft shows only its start and finish."
     ),
     "camp_players": "Campaigns",
     "camp_players_text": (
@@ -151,6 +153,7 @@ CAMPAIGNS = {
         + TALENT_REQUEST + " You or a GM can apply or decline your part of a campaign attack. "
         "Only tests with your cast character in a linked place count for that campaign. "
         "Use /campaign leave to leave and keep the sheet.\n"
+        "Use `/patron action:create` to build together. Open /patron to continue or read it.\n"
         "Use /campaign create in your play channel to become GM. Running a campaign then appears in this menu."
     ),
     "camp_elsewhere": (
