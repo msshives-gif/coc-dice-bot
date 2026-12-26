@@ -195,7 +195,7 @@ family missing from `WHAT` prints `(not described)`.
 | `ha_` | 53 | `apps/discord_bot/creation/campaign_choice_views.py`, `cocbot/occupations/rules.py`, `apps/discord_bot/creation/pulp_steps.py` and 18 more | campaign rules for heroes at creation; creation warnings |
 | `hb_` | 9 | `apps/discord_bot/creation/occupation_views.py`, `cocbot/occupations/catalogue.py` | homebrew occupations |
 | `hc_` | 17 | `apps/discord_bot/creation/pulp_talent_choice.py`, `cocbot/pulp/talents.py`, `apps/discord_bot/creation/pulp_creation_views.py` and 3 more | choices a talent needs (which skill, which power) |
-| `help_` | 64 | `apps/discord_bot/coc_commands.py`, `apps/im_bot/commands.py`, `engine/text/neutral.py` and 1 more | `/help`: starting cards (`help_start_`), lines pointing at another situation (`help_also_`), topic headings and pages |
+| `help_` | 68 | `apps/discord_bot/coc_commands.py`, `apps/im_bot/commands.py`, `engine/text/neutral.py` and 1 more | `/help`: starting cards (`help_start_`), lines pointing at another situation (`help_also_`), topic headings and pages |
 | `hint_` | 10 | `apps/discord_bot/creation/experience_views.py`, `apps/discord_bot/keeper/keeper_views.py`, `apps/discord_bot/creation/characteristic_methods.py` and 5 more | one-line hints under form fields (shown when the field is wrapped in a Label) |
 | `history_` | 19 | `apps/discord_bot/keeper/history_notes.py`, `apps/discord_bot/keeper/history_posts.py`, `engine/text/neutral.py` and 1 more | (not described) |
 | `in_` | 18 | `apps/discord_bot/play/sanity/sanity_loss_views.py`, `apps/discord_bot/play/sanity/sanity_news.py`, `cocbot/ui/sanity_loss_text.py` and 4 more | creatures an investigator is used to; joining while in a campaign |
@@ -267,7 +267,7 @@ family missing from `WHAT` prints `(not described)`.
 | `xp_` | 74 | `apps/discord_bot/creation/experience_views.py`, `cocbot/characters/experience.py`, `cocbot/sheet/review.py` and 10 more | experience packages |
 | other | 190 | `cocbot/coc.py`, `cocbot/ui/creation_text.py`, `cocbot/occupations/rules.py` and 101 more | plain-word families of fewer than 5 keys: `adjust`, `allocate`, `already`, `animal`, `arch`, `archetype`, `assistant`, `base`, `basic`, `below`, `bio`, `budget`, `budgets`, `campaign`, `cannot`, `change`, `changed`, `channel`, `check`, `choices`, `choose`, `con`, `condition`, `confirm`, `control`, `convert`, `core`, `credit`, `ct`, `damage`, `dead`, `delete`, `development`, `diff`, `difficulty`, `enter`, `event`, `f`, `field`, `finish`, `first`, `footer`, `hr`, `int`, `join`, `jr`, `keeper`, `keepers`, `kv`, `lang`, `low`, `manual`, `modal`, `mythos`, `no`, `note`, `occupation`, `over`, `own`, `panel`, `party`, `pick`, `picks`, `primary`, `psychoanalysis`, `reason`, `reconciled`, `remaining`, `remove`, `reply`, `request`, `res`, `resource`, `restore`, `result`, `revert`, `review`, `ruleset`, `set`, `sfa`, `sfc`, `sheets`, `shot`, `slot`, `stat`, `table`, `talents`, `understanding`, `unknown`, `unspent`, `user` |
 
-4721 keys in 280 families; 189 rows of their own, 91 merged into other.
+4725 keys in 280 families; 189 rows of their own, 91 merged into other.
 
 `engine/text/variant_text.py::readable_variants` expands the fields named in `cocbot/coc.py::RULESET_PARAMS` using the selected game’s variants, both in campaign notes and in `engine/discord/replies.py::error_text`.
 

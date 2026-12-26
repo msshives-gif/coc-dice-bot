@@ -6,9 +6,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from cocbot.campaigns.creation import channel_campaign
+from cocbot.campaigns.creation import channel_campaign, latest_rules
+from cocbot.db import repo_investigators
+from cocbot.occupations.creation_steps import resume_in_editor
 from cocbot.rulesets import PULP
-from engine.storage import campaigns
+from engine.storage import builds, campaigns
 
 RUNS = ("keeper", "assistant")
 
@@ -20,8 +22,11 @@ class Situation:
     runs_here: bool             # Keeper or assistant of this place's campaign
     runs_any: bool              # Keeper or assistant of any active campaign
     playing: Optional[str]      # the investigator the asker plays in this place's campaign
+    luck_spending: bool
     draft: Optional[str]        # the asker's most recently changed draft
     draft_id: Optional[int]
+    draft_editor: bool
+    shared_channel: Optional[str]
     ready: Optional[str]        # eligible here, or the latest finished investigator outside a campaign
     ready_id: Optional[int]
     blocked: bool               # has finished investigators, none can join here
@@ -41,7 +46,8 @@ def read(conn, user, channel) -> Situation:
     busy = {row[0] for row in conn.execute(
         "SELECT p.character_id FROM campaign_cast p JOIN campaigns c USING(campaign_id) "
         "WHERE p.user_id=? AND p.status='active' AND c.status='active'", (str(user),))}
-    draft = next((row for row in owned if row[2] == "draft"), None)
+    draft = next((repo_investigators.get(conn, row[0]) for row in owned if row[2] == "draft"), None)
+    shared = builds.read(conn, draft.id) if draft else None
     finished = [row for row in owned if row[2] == "ready" and row is not playing]
     # CreationCampaign carries both join gates (CampaignRoster._join_gate). Keep the query read-only and
     # independent of how many investigators the player has.
@@ -56,7 +62,10 @@ def read(conn, user, channel) -> Situation:
         runs_here=role in RUNS,
         runs_any=bool(campaigns.active_roles(conn, user) & set(RUNS)),
         playing=playing[1] if playing else None,
-        draft=draft[1] if draft else None, draft_id=draft[0] if draft else None,
+        luck_spending=bool(playing and latest_rules(conn, here.id)[1].luck_spending),
+        draft=draft.name if draft else None, draft_id=draft.id if draft else None,
+        draft_editor=bool(draft and resume_in_editor(draft)),
+        shared_channel=shared.channel if shared else None,
         ready=ready[1] if ready else None, ready_id=ready[0] if ready else None,
         blocked=bool(finished) and ready is None,
         pulp_owned=any(row[3] == PULP for row in owned))

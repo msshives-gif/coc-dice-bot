@@ -10,7 +10,7 @@ from tests.test_event_kinds import record_event
 from contextlib import closing, nullcontext
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, unquote_plus, urlsplit
 
 from cocbot.campaigns import concealed, lifecycle, questions
@@ -20,6 +20,7 @@ from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from cocbot.characters.sheet_edit import SheetRestService
 from engine.config import settings
+from engine.rolling import dice
 from engine.storage.connection import get_conn
 from engine.storage.requests import request
 from engine.version import bot_version
@@ -31,9 +32,10 @@ from engine.table import audience
 from engine.game import resolve
 from cocbot.pulp.con_checks import con_roll_due
 from cocbot.rolls.service import RollService
-from tests.helpers import fresh_db, old_private_roll, prepared_db
-from tests.fakes import HAVE_DISCORD
-from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE, heroes, it, masks
+from tests.helpers import SeqRandom, fresh_db, old_private_roll, prepared_db
+from tests.fakes import HAVE_DISCORD, visible_reply
+from tests.test_pulp_discord_play import ALICE, BOB, FULL, GUILD, KEEPER, LOUNGE, TABLE, heroes, it, masks
+from cocbot.pulp.service import PulpService
 
 if HAVE_DISCORD:
     from tests.help_names import help_check_guide
@@ -366,14 +368,124 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Keeper tools", topics)
         self.assertIn("/character create", card.description)
 
+    async def _with_groups(self):
+        bot = self.interaction.client
+        for group in GAME.commands.groups:
+            await bot.add_cog(resolve(group)(bot, bot.db_path))
+        return bot
+
+    async def _follow(self, actor, channel):
+        """Run the examples on the actual card, including its extra line. Keep spaces inside option values."""
+        bot = self.interaction.client
+        card = (await self._help(actor, channel))[0].description
+        replies = {}
+        for example in re.findall(r"`/([^`]+)`", card):
+            name, *options = re.split(r" (?=[a-z_]+:)", example)
+            group, _, sub = name.partition(" ")
+            command = bot.tree.get_command(group)
+            if sub:
+                command = command.get_command(sub)
+            interaction = it(actor, channel)
+            interaction.client = bot
+            args = [command.binding] if command.binding else []
+            await command.callback(*args, interaction, **dict(o.split(":", 1) for o in options))
+            replies[name] = visible_reply(interaction)
+        return replies
+
+    async def test_help_opens_the_named_draft(self):
+        bot = await self._with_groups()
+
+        async def opens(actor, draft, *, editor):
+            answers = await self._follow(actor, TABLE)
+            for name, (_, args, fields) in answers.items():
+                view = fields.get("view")
+                if name in ("check", "character view"):
+                    self.assertIn(HERO, str(fields["embed"].to_dict()))
+                else:
+                    self.assertIsNotNone(view, (name, args))
+                    enabled = [c for c in view.children if not c.disabled]
+                    if editor:
+                        self.assertIn(render("editor_roll", "en"), [getattr(c, "label", None) for c in enabled])
+                    else:
+                        self.assertTrue(enabled, (name, args))
+                    self.assertEqual(view.viewer.character if editor else view.investigator_id, draft.id)
+            self.assertIn("character edit" if editor else "character creation", answers)
+
+        with get_conn(bot.db_path) as conn:
+            svc = InvestigatorService(conn)
+            # The main card, then the extra line while playing someone else.
+            ev = svc.create(VISITOR, "Ev Help", ruleset="coc7e")
+            await opens(VISITOR, ev, editor=True)
+            svc.set_characteristics(VISITOR, ev.id, FULL)
+            await opens(VISITOR, ev, editor=False)
+            other = svc.create(ALICE, "Other", ruleset="coc7e")
+            svc.set_characteristics(ALICE, other.id, dict(FULL, LUCK=None))
+            await opens(ALICE, other, editor=True)
+            svc.set_characteristics(ALICE, other.id, {"LUCK": 50})
+            await opens(ALICE, other, editor=False)
+            hero = svc.create(VISITOR, "Hero", ruleset="pulp")
+            await opens(VISITOR, hero, editor=False)  # Archetype comes first
+            PulpService(conn).set_archetype(VISITOR, hero.id, "beefcake")
+            await opens(VISITOR, hero, editor=True)
+
+    async def test_help_ready_join_and_play(self):
+        bot = await self._with_groups()
+        with get_conn(bot.db_path) as conn:
+            svc = CampaignService(conn)
+            svc.set_rules(KEEPER, self.cid, allow_other_ruleset=True)
+            svc.invite(KEEPER, self.cid, BOB)
+            ready = await self._follow(BOB, LOUNGE)
+            self.assertIn("Bob", ready["character select"][1][0])
+            self.assertIn("Bob", str(ready["check"][2]["embed"].to_dict()))
+            await self._follow(BOB, TABLE)
+            self.assertEqual(svc.role_of(self.cid, BOB), "player")
+            # The same affordable miss with spending on and explicitly off, even in a Pulp campaign.
+            self.addCleanup(dice.set_rng, dice.current_rng())
+            for spending in (True, False):
+                svc.set_rules(KEEPER, self.cid, luck_spending=spending)
+                card = (await self._help(BOB))[0].description
+                self.assertEqual("Spend Luck" in card, spending)
+                dice.set_rng(SeqRandom([0, 3]))
+                play = await self._follow(BOB, TABLE)
+                for name in ("character view", "check"):
+                    self.assertIn("Bob", str(play[name][2]["embed"].to_dict()))
+                buttons = play["check"][2]["view"].children
+                self.assertEqual(any(b.label.startswith("Spend Luck") for b in buttons), spending)
+
+    async def test_investigator_suggestions_by_number(self):
+        bot = await self._with_groups()
+
+        async def suggestions(name, query, actor=ALICE):
+            group, sub = name.split()
+            command = bot.tree.get_command(group).get_command(sub)
+            interaction = it(actor, TABLE)
+            interaction.client = bot
+            interaction.namespace.investigator = query
+            interaction.response.autocomplete = AsyncMock()
+            await command._invoke_autocomplete(interaction, "investigator", interaction.namespace)
+            choices = interaction.response.autocomplete.await_args.args[0]
+            for choice in choices:
+                if name in ("keeper sheet", "pulp table"):
+                    self.assertIn(f"(#{self.iid})", choice.name)
+            return [c.value for c in choices]
+
+        number = str(self.iid)
+        self.assertEqual(await suggestions("character edit", "iPeR"), [number])
+        for query in (number, "#" + number):
+            self.assertEqual(await suggestions("character creation", query), [number])
+            self.assertEqual(await suggestions("character edit", query, BOB), [])
+            self.assertEqual(await suggestions("character restore", query), [])
+            self.assertEqual(await suggestions("campaign join", query), [number])
+            self.assertEqual(await suggestions("keeper sheet", query, KEEPER), [number])
+            self.assertEqual(await suggestions("keeper sheet", query), [])
+            self.assertEqual(await suggestions("pulp table", query), [number])
+
     async def test_help_names_only_what_the_bot_has(self):
         """The help cannot drift from the bot: every command and subcommand a card or page names in backticks is in
         the command tree; every option it names is on the command it follows, with a value of the option's kind;
         every caption in bold is the caption of a control, in that language: a catalogue key a button, menu or form
         is labelled with (tests/help_names.py), whole or up to its first {name}, … or ·."""
-        bot = self.interaction.client
-        for group in GAME.commands.groups:
-            await bot.add_cog(resolve(group)(bot, bot.db_path))
+        bot = await self._with_groups()
         help_check_guide(self, bot.tree, help_keys(help_page()), control_captions())
 
     async def test_help_answers_a_busy_database_at_once(self):

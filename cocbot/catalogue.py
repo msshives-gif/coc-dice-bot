@@ -107,7 +107,15 @@ CATALOG: Dict[str, tuple] = {
         '用 `/character create` 创建第一名调查员。机器人会逐步引导你。为战役创建时，保存的步骤可能会发到战役频道。'),
     "help_start_draft": (
         '`/character creation investigator:{number}` resumes {name} at the next step you need. **Review** shows what still blocks **Finish creation**.',
-        '`/character creation investigator:{number}` 从草稿 {name} 下一步需要处理的地方继续。**检查** 会列出仍妨碍 **完成创建** 的问题。'),
+        '用 `/character creation investigator:{number}` 继续草稿 {name}，直接进入下一步。**检查** 会列出仍妨碍 **完成创建** 的问题。'),
+    "help_draft_shared": (
+        '{name} (run this in <#{channel}>)',
+        '{name}（请在 <#{channel}> 使用此命令）'),
+    "help_start_draft_editor": (
+        'Open {name} with `/character edit investigator:{number}`.\n'
+        '**Roll** or enter characteristics and Luck. Then press **Occupation & skills**.',
+        '用 `/character edit investigator:{number}` 打开草稿 {name}。\n'
+        '按 **掷骰** 或手动输入属性和幸运，再按 **职业与技能**。'),
     "help_start_join": (
         'Use `/campaign join investigator:{number}` to bring {name} to {campaign}. An invitation lets you in at once. Otherwise the Keeper reviews your request.',
         '用 `/campaign join investigator:{number}` 让 {name} 加入 {campaign}。已获邀请可直接加入，否则需等守秘人审核。'),
@@ -115,21 +123,37 @@ CATALOG: Dict[str, tuple] = {
         'Choose {name} with `/character select investigator:{number}`. No campaign plays here. Try `/check target_or_skill:Spot Hidden`.',
         '这里没有战役。用 `/character select investigator:{number}` 选中 {name}，再试试 `/check target_or_skill:Spot Hidden`。'),
     "help_start_play": (
-        'Roll `/check target_or_skill:Spot Hidden` for {name} in {campaign}.\n'
-        'Sheet: `/character view`.\n'
-        'Rolls may offer **Spend Luck…**, **Push** or **Tick**.',
-        '用 `/check target_or_skill:Spot Hidden` 为 {campaign} 中的 {name} 检定。\n'
-        '用 `/character view` 查看角色卡。\n'
-        '适用时，检定下方有 **消耗幸运…**、**孤注一掷** 或 **标记**。'),
+        '`/character view` for {name} in {campaign}.\n'
+        'Try `/check target_or_skill:Spot Hidden`.\n'
+        'You may see **Spend Luck…** or **Push**.\n'
+        '**Tick** saves the skill for an improvement check.',
+        '用 `/character view` 查看 {campaign} 的 {name}。\n'
+        '试试 `/check target_or_skill:Spot Hidden`。\n'
+        '检定后可能出现 **消耗幸运…** 或 **孤注一掷**。\n'
+        '**标记** 会记下该技能，供成长检定时使用。'),
+    "help_start_play_no_luck": (
+        '`/character view` for {name} in {campaign}.\n'
+        'Try `/check target_or_skill:Spot Hidden`.\n'
+        'You may see **Push**.\n'
+        '**Tick** saves the skill for an improvement check.',
+        '用 `/character view` 查看 {campaign} 的 {name}。\n'
+        '试试 `/check target_or_skill:Spot Hidden`。\n'
+        '检定后可能出现 **孤注一掷**。\n'
+        '**标记** 会记下该技能，供成长检定时使用。'),
     "help_start_keeper": (
         'Open `/keeper panel` for the {campaign} roster and pending decisions. Try `/keeper party what:Spot Hidden`. Keeper tools and player topics are below.',
         '用 `/keeper panel` 查看 {campaign} 的名册和待办事项。试试 `/keeper party what:Spot Hidden`。下方有守秘人工具和玩家主题。'),
     "help_start_keeper_away": (
-        'Use `/keeper panel` in your campaign channel to open the Console. See Keeper tools below for checks and adjustments, alongside the player topics.',
-        '在你的战役频道中用 `/keeper panel` 打开控制台。下方有玩家主题和守秘人工具，后者介绍检定和调整。'),
+        'Use `/keeper panel` in your campaign channel to open the Keeper Console. See Keeper tools below for checks and adjustments, alongside the player topics.',
+        '在你的战役频道中用 `/keeper panel` 打开守秘人控制台。下方有玩家主题和守秘人工具，后者介绍检定和调整。'),
     "help_also_draft": (
         'Resume {name} with `/character creation investigator:{number}`.',
         '用 `/character creation investigator:{number}` 继续草稿 {name}。'),
+    "help_also_draft_editor": (
+        'Resume {name} with `/character edit investigator:{number}`.\n'
+        '**Roll** or enter characteristics and Luck. Then press **Occupation & skills**.',
+        '用 `/character edit investigator:{number}` 继续草稿 {name}。\n'
+        '按 **掷骰** 或手动输入属性和幸运，再按 **职业与技能**。'),
     "help_also_join": (
         'Bring {name} to {campaign} with `/campaign join investigator:{number}`.',
         '用 `/campaign join investigator:{number}` 让 {name} 加入 {campaign}。'),
@@ -145,26 +169,32 @@ CATALOG: Dict[str, tuple] = {
     "help_make_text": (
         '1. `/character create` asks for name, occupation, age, residence and birthplace. In a campaign channel it defaults to that campaign and ruleset. Saved steps may be posted to the campaign.\n'
         '2. Pulp starts on Archetype. Then set characteristics and Luck in `/character edit investigator:<name>`. **Roll**, use point buy or quick fire, or type them in.\n'
-        '3. Press **Occupation & skills** or use `/character creation investigator:<name>`.\n'
+        '3. Once characteristics and Luck are set, press **Occupation & skills** or use `/character creation investigator:<name>`.\n'
         '• 7th edition: Characteristics → Age (if enabled) → Occupation → Choices → Points → Review\n'
         '• Pulp: Archetype → Characteristics → Talents → Occupation → Choices → Points → Review\n'
         '4. **Review** lists what blocks finishing and links to each fix.\n'
         '5. Press **Finish creation** and confirm. This doesn’t join a campaign. Use `/campaign join`.',
         '1. `/character create` 让你填写姓名、职业、年龄、居住地和出生地。在战役频道中，默认使用该战役及其规则集。保存的步骤可能会发到战役频道。\n'
         '2. 低俗先选原型。然后用 `/character edit investigator:<name>` 设定属性和幸运。可按 **掷骰**，或用购点、快速分配，也可直接输入。\n'
-        '3. 按 **职业与技能** 或用 `/character creation investigator:<name>`。\n'
+        '3. 设好属性和幸运后，按 **职业与技能** 或用 `/character creation investigator:<name>`。\n'
         '• 第七版：属性 → 年龄（若启用）→ 职业 → 选择 → 点数 → 检查\n'
         '• 低俗：原型 → 属性 → 天赋 → 职业 → 选择 → 点数 → 检查\n'
         '4. **检查** 列出妨碍完成的问题，每项都有按钮带你去修正。\n'
         '5. 按 **完成创建** 并确认。还要另用 `/campaign join` 加入战役。'),
     "help_make_more_text": (
         '• Experience package: if the campaign allows it, press **Experience package** on the Points step. Check the package preview for costs and benefits.\n'
-        '• `/character creation investigator:<name>` resumes a draft at the next step you need.\n'
+        '• Resume a draft (in its channel if shared):\n'
+        '  • Pulp archetype or core choice pending? Use `/character creation investigator:<name>`.\n'
+        '  • Missing characteristics or Luck? Use `/character edit investigator:<name>`. **Roll** or enter them, then press **Occupation & skills**.\n'
+        '  • Otherwise, use `/character creation investigator:<name>`.\n'
         '• Build it together: `/character create open_build:True` lets everyone in the channel see, edit and finish the draft. Use a private channel.\n'
         '• From a filled-in sheet PDF: `/character import sheet:<file>` makes a new draft.\n'
         '• Type / in Discord to pick a command and see its options.',
         '• 经历背景：若战役允许，在点数步骤按 **经历背景**。请在预览中查看代价和收益。\n'
-        '• 用 `/character creation investigator:<name>` 从草稿下一步需要处理的地方继续。\n'
+        '• 继续草稿（如已共享，请在共享频道操作）：\n'
+        '  • 低俗英雄还需选择原型或确认核心属性？用 `/character creation investigator:<name>`。\n'
+        '  • 属性或幸运还没填完？用 `/character edit investigator:<name>`，按 **掷骰** 或手动输入，再按 **职业与技能**。\n'
+        '  • 其他情况用 `/character creation investigator:<name>`。\n'
         '• 一起创建：`/character create open_build:True` 让频道里的每个人都能查看、编辑并完成这份草稿。请使用私人频道。\n'
         '• 从填好的角色卡 PDF：`/character import sheet:<file>` 生成新草稿。\n'
         '• 在 Discord 中输入 / 选择命令并查看选项。'),
@@ -222,14 +252,14 @@ CATALOG: Dict[str, tuple] = {
         '• 你最近的检定：`/rolls`；查看一次：`/rolls roll:N`'),
     "help_rolling_more_text": (
         'Under a roll, where they apply, for up to 30 minutes (your next roll can end them sooner):\n'
-        '• **Spend Luck…** lowers the roll for Luck. In a campaign the Keeper must allow it (on by default for Pulp). Standalone rolls can use personal Luck. Prices are shown to you only.\n'
+        '• Use **Spend Luck…** to spend Luck and lower the number you rolled. In a campaign the Keeper must allow it (on by default for Pulp). Standalone rolls can use personal Luck. Prices are shown to you only.\n'
         '• **Push**: agree with the Keeper first what you try and what failure costs. The form asks what you do differently, then rolls at once. No Luck on a pushed roll.\n'
-        '• **Tick** marks the skill for improvement. Press it yourself. Missed it: `/character tick skill:Spot Hidden`.\n'
+        '• **Tick** saves the skill for an improvement check. Press it yourself. Missed it: `/character tick skill:Spot Hidden`.\n'
         "Secret rolls: `/check hidden:True` is refused in your campaign's channels. Ask the Keeper to link a private channel for the two of you, and roll there without it.",
         '检定结果下方会在适用时出现以下按钮，最多保留 30 分钟（你下次检定可能使它们更早结束）：\n'
-        '• **消耗幸运…** 用幸运降低骰值。战役中须由守秘人允许（低俗默认开启）。战役外的个人检定可消耗自己的幸运。价格只显示给你。\n'
+        '• 按 **消耗幸运…** 可花费幸运点，降低你掷出的点数。战役中须由守秘人允许（低俗默认开启）。战役外的个人检定可消耗自己的幸运。价格只显示给你。\n'
         '• **孤注一掷**：先和守秘人商定你要尝试什么、失败的代价是什么。表单会问你这次有何不同，然后立即掷骰。孤注一掷的检定不能消耗幸运。\n'
-        '• **标记** 为该技能做成长标记，需你本人按。错过了：`/character tick skill:Spot Hidden`。\n'
+        '• **标记** 会记下该技能，供成长检定时使用。需你本人按。错过了：`/character tick skill:Spot Hidden`。\n'
         '暗骰：在你所在战役的频道中，`/check hidden:True` 会被拒绝。请守秘人关联一个你们两人的私人频道，在那里掷骰时不加此项。'),
     "help_fights": (
         'Fights',
@@ -310,13 +340,13 @@ CATALOG: Dict[str, tuple] = {
         'People',
         '成员'),
     "help_kp_people_text": (
-        '• Invite, or approve a request: `/keeper invite user:@name` (or Console → **Review a join request (Keeper)…**)\n'
+        '• Invite, or approve a request: `/keeper invite user:@name` (or Keeper Console → **Review a join request (Keeper)…**)\n'
         '• Remove a player: `/keeper remove user:@name reason:<why>`\n'
         '• Assistant Keeper: `/keeper assistant user:@name enabled:True` (`enabled:False` revokes)\n'
         '• Rename: `/keeper rename name:<new name>`\n'
         '• End (archive): `/keeper end` (asks first; investigators are released)\n'
         'Only you, not an assistant, can use `/keeper assistant`, `channel`, `rename`, `end`, and change `rules`. An assistant cannot also play an investigator in the campaign, and Keepers do not join with one.',
-        '• 邀请，或批准申请：`/keeper invite user:@name`（或在控制台 → **审核加入请求（守秘人）…**）\n'
+        '• 邀请，或批准申请：`/keeper invite user:@name`（或在守秘人控制台 → **审核加入请求（守秘人）…**）\n'
         '• 移除玩家：`/keeper remove user:@name reason:<why>`\n'
         '• 助理守秘人：`/keeper assistant user:@name enabled:True`（`enabled:False` 撤销）\n'
         '• 改名：`/keeper rename name:<new name>`\n'
@@ -329,7 +359,7 @@ CATALOG: Dict[str, tuple] = {
         'With no options, `/keeper rules` shows the rules. Each option changes one; the table is told what changed. Defaults in brackets.\n'
         '• `ruleset:` Standard 7e or Pulp. Switching to Pulp turns Luck spending on\n'
         '• `critical_max:` criticals at or under this, 1 to 5 [1]\n'
-        '• `fumble:` RAW (96-100 below 50, else 100) or Only 100 [RAW]\n'
+        '• `fumble:` Rules as written (96-100 below 50, else 100) or Only 100 [rules as written]\n'
         '• `luck_spending:` players may spend Luck to lower a roll [off; on for Pulp]\n'
         '• `luck_cap:` most Luck on one roll: no limit, 10 or 25 [no limit]\n'
         '• `improvement:` ticks on successful rolls (the book) or failed ones (house rule) [successes]\n'
@@ -337,7 +367,7 @@ CATALOG: Dict[str, tuple] = {
         '不带选项时，`/keeper rules` 显示规则。每个选项修改一项，并告知全桌改了什么。方括号内为默认值。\n'
         '• `ruleset:` 标准第七版或低俗。改为低俗会开启消耗幸运\n'
         '• `critical_max:` 不高于此值为大成功，1 到 5 [1]\n'
-        '• `fumble:` RAW（低于 50 时 96-100，否则 100）或仅 100 [RAW]\n'
+        '• `fumble:` 按规则书原文（低于 50 时 96-100，否则 100）或仅 100 [按规则书原文]\n'
         '• `luck_spending:` 玩家可消耗幸运降低骰值 [关；低俗为开]\n'
         '• `luck_cap:` 一次检定最多消耗的幸运：无上限、10 或 25 [无上限]\n'
         '• `improvement:` 成功的检定（规则书）或失败的检定（房规）获得标记 [成功]\n'
@@ -361,8 +391,8 @@ CATALOG: Dict[str, tuple] = {
         '• `talent_pick:` 由谁选择 Scary、Shadow 和 Handy 的效果：守秘人或玩家 [守秘人]\n'
         '• `low_hp:` 为其创建的草稿使用低度低俗生命值 [关]。已完成的英雄：`/keeper low_hp investigator:<name> on:True`'),
     "help_kp_console": (
-        'The Console',
-        '控制台'),
+        'Keeper Console',
+        '守秘人控制台'),
     "help_kp_console_text": (
         '`/keeper panel` is private. It shows the roster and what is waiting on you. **Inspect an investigator…** then:\n'
         '• **Adjust HP·MP·SAN·Luck (Keeper)**, **Add condition (Keeper)**, **Remove condition (Keeper)…**, **Change sheet (Keeper)**\n'
@@ -432,12 +462,12 @@ CATALOG: Dict[str, tuple] = {
         "• A button marked (Keeper) is the Keeper's. The bot refuses it to players.\n"
         "• If a roll button expires, keep the original result; don't reroll. `/rolls roll:N` (its number) in the same channel brings back the buttons still open to you, also after a bot restart.\n"
         '• "This menu was just redrawn. This press saved nothing. Pick again.": pick again on the menu now showing.\n'
-        '• A screen expired or vanished: run its command again (`/character edit investigator:<name>`, `/character creation investigator:<name>`, `/keeper panel`, `/character view`). Saved work is kept; unsaved form entries are not.',
+        '• A screen expired or vanished: run its command again (`/keeper panel`, `/character view`). For a draft, use the command on your `/help` card or see Making an investigator. Saved work is kept; unsaved form entries are not.',
         '• Discord 标注“只有您可以看到”的是私人回复，其他人看不到。\n'
         '• 标有（守秘人）的按钮属于守秘人，机器人会拒绝玩家使用。\n'
         '• 检定按钮过期时，保留原结果，不要重掷。在同一频道中用 `/rolls roll:N`（检定编号）可找回你仍可用的按钮，机器人重启后也可以。\n'
         '• “菜单刚刚刷新。此次点击未保存任何内容。请重新选择。”：在当前显示的菜单上重新选择。\n'
-        '• 某个界面过期或消失：再次执行其命令（`/character edit investigator:<name>`、`/character creation investigator:<name>`、`/keeper panel`、`/character view`）。已保存的内容会保留；未保存的表单内容不会。'),
+        '• 某个界面过期或消失：再次执行其命令（`/keeper panel`、`/character view`）。若是草稿，用 `/help` 卡片上的命令或查看“创建调查员”。已保存的内容会保留；未保存的表单内容不会。'),
     "help_wrong_more_text": (
         '• "Saved, but the table post failed.": the Keeper reverts it in History before anyone enters it again.\n'
         '• Development buttons expired: the Keeper runs `/keeper development` again in the campaign channel. Unrolled ticks stay.\n'

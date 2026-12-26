@@ -8,7 +8,7 @@ import discord
 from cocbot.campaigns.quick_adjust import find_investigator
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
-from cocbot.characters.collection import playing_campaign
+from cocbot.characters.collection import playing_campaign, suggestion_name, suggestions
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import Msg
@@ -70,7 +70,6 @@ def target_choices(db_path: str, interaction: discord.Interaction, current: str)
     """(name, value) for the `investigator:` autocomplete: this channel's participants for its Keepers (the list
     `/keeper adjust` gives), the caller's own investigator here for anyone else."""
     user, channel = interaction.user.id, getattr(interaction, "channel_id", None)
-    cur = (current or "").strip().casefold()
     try:
         with get_conn(db_path) as conn:
             svc = CampaignService(conn)
@@ -81,7 +80,8 @@ def target_choices(db_path: str, interaction: discord.Interaction, current: str)
                 invs = [PulpService(conn).acting_hero(user, interaction.guild_id, channel).inv]
     except CharacterError:
         return []
-    return [(limits.fit(i.name, limits.OPTION_TEXT, separators=()), str(i.id)) for i in invs if not cur or cur in i.name.casefold()][:limits.OPTIONS]
+    return [(limits.fit(suggestion_name(i, current), limits.OPTION_TEXT, separators=()), str(i.id))
+            for i in suggestions(invs, current, fold=str.casefold)[:limits.OPTIONS]]
 
 
 def is_playing_in_campaign(db_path: str, investigator_id: int) -> bool:

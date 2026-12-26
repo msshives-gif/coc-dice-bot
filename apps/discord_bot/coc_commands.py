@@ -10,6 +10,7 @@ from apps.discord_bot.recovery.roll_controls import project
 from engine.discord import rolls
 from cocbot.campaigns.questions import expire
 from engine.storage.connection import get_conn
+from engine.text.i18n import Msg
 from engine.discord.help import Help, Page, Start, Topic
 from cocbot import help_situation
 from discord.utils import escape_markdown
@@ -65,10 +66,20 @@ def _start(conn, asker) -> Start:
     names = {k: escape_markdown(v) for k, v in (("campaign", s.campaign), ("playing", s.playing),
                                                  ("draft", s.draft), ("ready", s.ready)) if v}
     keeper = s.runs_here or (s.campaign is None and s.runs_any)
-    cards = [*((("help_start_keeper", {"campaign": names["campaign"]}),) if s.runs_here else ()),
-             *((("help_start_keeper_away", {}),) if keeper and not s.runs_here else ()),
-             *((("help_start_play", {"name": names["playing"], "campaign": names["campaign"]}),) if s.playing else ()),
-             *((("help_start_draft", {"name": names["draft"], "number": s.draft_id}),) if s.draft else ())]
+    cards = []
+    if s.runs_here:
+        cards.append(("help_start_keeper", {"campaign": names["campaign"]}))
+    elif keeper:
+        cards.append(("help_start_keeper_away", {}))
+    if s.playing:
+        key = "help_start_play" if s.luck_spending else "help_start_play_no_luck"
+        cards.append((key, {"name": names["playing"], "campaign": names["campaign"]}))
+    if s.draft:
+        key = "help_start_draft_editor" if s.draft_editor else "help_start_draft"
+        name = names["draft"]
+        if s.shared_channel:
+            name = Msg("help_draft_shared", name=name, channel=s.shared_channel)
+        cards.append((key, {"name": name, "number": s.draft_id}))
     if not s.playing and not s.runs_here:
         if s.ready:
             params = {"name": names["ready"], "number": s.ready_id}

@@ -26,6 +26,28 @@ AS_CREATED_SUFFIX = " (as created)"   # the copy saved at Finish
 COPY_SUFFIX = " (copy)"               # /character copy's default name
 
 
+def _matches_number(inv, current):
+    return (current or "").strip().removeprefix("#") == str(inv.id)
+
+
+def suggestion_name(inv, current):
+    """Show why a number matched in lists that normally show just the name."""
+    return f"{inv.name} (#{inv.id})" if _matches_number(inv, current) else inv.name
+
+
+def suggestions(visible, current, *, investigator=lambda inv: inv, fold=str.lower):
+    """Search only the caller's visible rows. Put an exact number before even a full menu of name matches."""
+    query = fold((current or "").strip())
+    found = []
+    for row in visible:
+        inv = investigator(row)
+        if _matches_number(inv, current):
+            found.insert(0, row)
+        elif query in fold(inv.name):
+            found.append(row)
+    return found
+
+
 def touch(conn: sqlite3.Connection, investigator_id: int, expect: Optional[int] = None, *,
           write: bool = True) -> None:
     """The one place that decides whether a write to one investigator's own rows may go ahead.

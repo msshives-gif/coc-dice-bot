@@ -11,22 +11,25 @@ Type `/` in Discord and pick a command to see its options. `/language` switches 
 ## Things to know first
 
 - **"Only you can see this"** means a private reply. Nobody else sees it.
-- Buttons under a roll (**Spend Luck…**, **Push**, **Tick**) last up to 30 minutes. Your next roll can end them sooner.
+- Buttons under a roll (**Spend Luck…**, **Push**, **Tick**) last up to 30 minutes. Your next roll can end them sooner. **Tick** saves the skill for an improvement check.
 - A button marked **(Keeper)** is the Keeper's. The bot refuses it to players.
 - In a campaign's channels you always roll the investigator you joined with.
 
-## Make an investigator
+## Making an investigator
 
 1. `/character create` asks for name, occupation, age, residence and birthplace. In a campaign channel it defaults to that campaign and ruleset. Saved steps may be posted to the campaign.
 2. Pulp starts on Archetype. Then set characteristics and Luck in `/character edit investigator:<name>`. **Roll**, use point buy or quick fire, or type them in.
-3. Press **Occupation & skills** or use `/character creation investigator:<name>`.
+3. Once characteristics and Luck are set, press **Occupation & skills** or use `/character creation investigator:<name>`.
    - **7th edition:** Characteristics → Age (if enabled) → Occupation → Choices → Points → Review
    - **Pulp:** Archetype → Characteristics → Talents → Occupation → Choices → Points → Review
 4. **Review** lists what blocks finishing and links to each fix.
 5. Press **Finish creation** and confirm. This doesn’t join a campaign. Use `/campaign join`.
 
 - **Experience package:** if the campaign allows it, press **Experience package** on the Points step. Check the package preview for costs and benefits.
-- `/character creation investigator:<name>` resumes a draft at the next step you need.
+- Resume a draft (in its channel if shared):
+  - Pulp archetype or core choice pending? Use `/character creation investigator:<name>`.
+  - Missing characteristics or Luck? Use `/character edit investigator:<name>`. **Roll** or enter them, then press **Occupation & skills**.
+  - Otherwise, use `/character creation investigator:<name>`.
 - **Build it together:** `/character create open_build:True` lets everyone in the channel see, edit and finish the draft. Use a private channel.
 - **From a filled-in sheet PDF:** `/character import sheet:<file>` makes a new draft.
 
@@ -65,9 +68,9 @@ Type `/` in Discord and pick a command to see its options. `/language` switches 
 
 Under a roll, where they apply:
 
-- **Spend Luck…** lowers the roll for Luck. In a campaign the Keeper must allow it (on by default for Pulp). Standalone rolls can use personal Luck. Prices are shown to you only.
+- Use **Spend Luck…** to spend Luck and lower the number you rolled. In a campaign the Keeper must allow it (on by default for Pulp). Standalone rolls can use personal Luck. Prices are shown to you only.
 - **Push**: agree with the Keeper first what you try and what failure costs. The form asks what you do differently, then rolls at once. No Luck on a pushed roll.
-- **Tick** marks the skill for improvement. Press it yourself. Missed it: `/character tick skill:<skill>`.
+- **Tick** saves the skill for an improvement check. Press it yourself. Missed it: `/character tick skill:<skill>`.
 
 **Secret rolls:** `hidden:True` is refused in your campaign's channels. Ask the Keeper to link a private channel for the two of you, and roll there without it.
 
@@ -119,7 +122,7 @@ Under a roll, where they apply:
 
 | To | Use |
 |---|---|
-| Invite, or approve a request | `/keeper invite user:@name` (or Console → **Review a join request (Keeper)…**) |
+| Invite, or approve a request | `/keeper invite user:@name` (or Keeper Console → **Review a join request (Keeper)…**) |
 | Remove a player | `/keeper remove user:@name reason:<why>` |
 | Assistant Keeper | `/keeper assistant user:@name enabled:True` (`False` revokes) |
 | Rename | `/keeper rename name:<new name>` |
@@ -136,7 +139,7 @@ With no options it shows the rules. Each option changes one; the table is told w
 |---|---|
 | `ruleset` | Standard 7e or Pulp. Switching to Pulp turns Luck spending on |
 | `critical_max` | Criticals at or under this, 1 to 5 [1] |
-| `fumble` | RAW (96-100 below 50, else 100) or Only 100 [RAW] |
+| `fumble` | Rules as written (96-100 below 50, else 100) or Only 100 [rules as written] |
 | `luck_spending` | Players may spend Luck to lower a roll [off; on for Pulp] |
 | `luck_cap` | Both rulesets. Most Luck on one roll: no limit, 10 or 25 [no limit] |
 | `improvement` | Ticks on successful rolls (the book) or failed ones (house rule) [successes] |
@@ -205,7 +208,7 @@ Private. Shows the roster and what is waiting on you. **Inspect an investigator�
 
 - If a roll button expires, keep the original result; don't reroll. `/rolls roll:<number>` in the same channel brings back the buttons still open to you, also after a bot restart.
 - **"This menu was just redrawn. This press saved nothing. Pick again."** Pick again on the menu now showing.
-- **A screen expired or vanished:** run its command again (`/character edit investigator:<name>`, `/character creation investigator:<name>`, `/keeper panel`, `/character view`). Saved work is kept; unsaved form entries are not.
+- **A screen expired or vanished:** run its command again (`/keeper panel`, `/character view`). For a draft, use the command on your `/help` card or see Making an investigator. Saved work is kept; unsaved form entries are not.
 - **"Saved, but the table post failed."** The Keeper reverts it in History before anyone enters it again.
 - **Development buttons expired:** the Keeper runs `/keeper development` again in the campaign channel. Unrolled ticks stay.
 - **A bug:** `/report text:<what looked wrong>` in that channel (`roll:<number>` to point at a roll). Only you see the reply.

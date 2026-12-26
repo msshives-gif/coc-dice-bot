@@ -22,6 +22,7 @@ from cocbot.campaigns.quick_adjust import find_investigator, keeper_adjust, play
 from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.records import resource_value
 from cocbot.campaigns.service import CampaignService
+from cocbot.characters.collection import suggestion_name, suggestions
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
 from engine.text.i18n import label, render, Msg
@@ -543,7 +544,7 @@ async def _choice_player(interaction, uid):
 
 async def investigator_choices(db_path: str, interaction: discord.Interaction,
                                current: str) -> List[app_commands.Choice[str]]:
-    """The campaign's active participants by name (the value is the investigator's id), for its Keepers only."""
+    """The campaign's active participants by name or number, for its Keepers only."""
     from apps.discord_bot.campaigns.campaign_context import resolve_campaign
     ref = getattr(getattr(interaction, "namespace", None), "campaign", None)
     try:
@@ -554,8 +555,7 @@ async def investigator_choices(db_path: str, interaction: discord.Interaction,
             roster = svc.roster(interaction.user.id, camp.id)
     except CharacterError:
         return []
-    cur = (current or "").strip().casefold()
-    matches = [e for e in roster if not cur or cur in e.investigator.name.casefold()][:25]
+    matches = suggestions(roster, current, investigator=lambda entry: entry.investigator, fold=str.casefold)[:25]
     counts = Counter(e.investigator.name[:100] for e in matches)
 
     async def choice(entry):
@@ -565,6 +565,8 @@ async def investigator_choices(db_path: str, interaction: discord.Interaction,
             player = await _choice_player(interaction, int(entry.participant.user_id))
             suffix = f" #{inv.id} {player}"
             name = name[:100 - len(suffix)] + suffix
+        else:
+            name = suggestion_name(inv, current)[:100]
         return app_commands.Choice(name=name, value=str(inv.id))
 
     return await asyncio.gather(*(choice(e) for e in matches))

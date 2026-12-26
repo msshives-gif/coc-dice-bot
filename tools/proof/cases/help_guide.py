@@ -1,3 +1,6 @@
+import re
+
+
 async def players(g):
     await g.cmd("help")
     await g.cmd("help", who="peer")
@@ -40,23 +43,34 @@ async def starts(g):
     await g.cmd("help", who=NEWCOMER)
 
 
+async def _follow_draft(g, who, name, number):
+    await g.cmd("help", who=who)
+    card = g.line["messages"][0]["embeds"][0]["description"]
+    (command, investigator), = re.findall(r"`/([^`]+?) investigator:(\d+)`", card)
+    assert name in card and investigator == str(number), card
+    return await g.cmd(command, investigator=investigator, who=who)
+
+
 async def drafts(g):
-    """Only the first draft was auto-selected. The link must open the named second draft on both cards."""
+    """Follow the starting card and the extra line while playing someone else, before and after Roll."""
     r = g.r
     g.at(r.rs.LOUNGE)
     for name in ("First", "Second"):
         form = await g.cmd("character create", r.play.choice("coc7e"), "none", who=NEWCOMER)
-        await g.submit(form, who=NEWCOMER, **dict(r.BIO, name_input=name))
+        await g.submit(form, who=NEWCOMER, name_input=name)
     for who, name in ((NEWCOMER, "Second"), ("hero", "Spare")):
         if who == "hero":
             form = await g.cmd("character create", r.play.choice("coc7e"), "none")
-            await g.submit(form, **dict(r.BIO, name_input=name))
+            await g.submit(form, name_input=name)
             g.at(r.rs.TABLE)
         number, = g.db.execute("SELECT investigator_id FROM investigators WHERE name=?", (name,)).fetchone()
-        await g.cmd("help", who=who)
-        card = g.line["messages"][0]["embeds"][0]["description"]
-        assert name in card and f"/character creation investigator:{number}" in card
-        await g.cmd("character creation", str(number), who=who)
+        editor = await _follow_draft(g, who, name, number)
+        view, _, roll = editor.get("roll_button")
+        assert view.viewer.character == number and not roll.disabled
+        await g.press(editor, "roll_button", who, feed=r.ROLLS)
+        occupation = await _follow_draft(g, who, name, number)
+        view, _, search = occupation.get("search_button")
+        assert view.investigator_id == number and not search.disabled
 
 
 def _index(posts, topic):

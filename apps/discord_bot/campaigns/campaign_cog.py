@@ -35,7 +35,15 @@ class CampaignCog(CampaignCogBase, group_name="campaign", group_description="Cam
     async def join(self, interaction: discord.Interaction, investigator: str, campaign: Optional[str] = None) -> None:
         await campaign_commands.join(self, interaction, investigator, campaign)
 
-    join.autocomplete("investigator")(CampaignCogBase.join_characters)
+    @join.autocomplete("investigator")
+    async def join_investigators(self, interaction: discord.Interaction, current: str):
+        """Keep the engine's ready-only list and name search. All live investigators fit in one menu."""
+        matches = await self.join_characters(interaction, current)
+        number = current.strip().removeprefix("#")
+        if number.isdecimal():
+            visible = await self.join_characters(interaction, "")
+            matches = [c for c in visible if c.value == number] + [c for c in matches if c.value != number]
+        return matches
 
     @announcer.command(name="leave", description="Leave a campaign (your investigator keeps its values)")
     @app_commands.describe(campaign=CAMPAIGN_DESC)

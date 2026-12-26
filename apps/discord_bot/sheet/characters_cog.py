@@ -18,6 +18,7 @@ from discord.ext import commands
 from apps.discord_bot.posts.panels import Ctx, ctx_for, service
 from apps.discord_bot.sheet.editor import CreateModal, check_line, render_panel, selection_notice
 from cocbot.characters import journal
+from cocbot.characters.collection import suggestions
 from cocbot.characters.models import STATUS_DRAFT
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
@@ -58,19 +59,14 @@ class CharacterCog(commands.GroupCog, group_name="character", group_description=
     # --- autocomplete --------------------------------------------------------
     async def _choices(self, interaction: discord.Interaction, current: str, archived: Optional[bool]):
         ctx = self.ctx(interaction)
-        cur = current.lower().strip()
         out: List[app_commands.Choice[str]] = []
         with service(ctx) as svc:
-            for inv in svc.list(interaction.user.id, include_archived=archived is not False):
-                if archived is not None and inv.is_archived != archived:
-                    continue
-                if cur and cur not in inv.name.lower():
-                    continue
+            owned = svc.list(interaction.user.id, include_archived=archived is not False)
+            visible = (i for i in owned if archived is None or i.is_archived == archived)
+            for inv in suggestions(visible, current)[:25]:
                 title = occupation_title(svc.conn, inv, ctx.lang)
                 label = inv.name + (f" — {title}" if title else "") + f" (#{inv.id})"
                 out.append(app_commands.Choice(name=label[:100], value=str(inv.id)))
-                if len(out) == 25:
-                    break
         return out
 
     async def live_autocomplete(self, interaction: discord.Interaction, current: str):
