@@ -64,10 +64,15 @@ def problems(source):
 
 def check(root):
     errors = []
-    for folder in ("cocbot", "apps/discord_bot"):
-        for path in sorted((root / folder).rglob("*.py")):
-            for line, problem in problems(path.read_text(encoding="utf-8-sig")):
-                errors.append(f"{path.relative_to(root)}:{line}: use one_tx instead of {problem}")
+    paths = [path for folder in ("cocbot", "apps/discord_bot") for path in (root / folder).rglob("*.py")]
+    # Campaign writers use the same transaction discipline after moving into the engine.
+    paths.extend(root / name for name in (
+        "engine/table/roster.py", "engine/table/lifecycle.py", "engine/table/campaign_actions.py",
+        "engine/storage/campaigns.py", "engine/storage/history.py", "engine/storage/questions.py",
+    ) if (root / name).is_file())
+    for path in sorted(paths):
+        for line, problem in problems(path.read_text(encoding="utf-8-sig")):
+            errors.append(f"{path.relative_to(root)}:{line}: use one_tx instead of {problem}")
     return errors
 
 

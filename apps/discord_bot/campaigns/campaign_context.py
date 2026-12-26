@@ -10,13 +10,12 @@ from discord.ext import commands
 from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, ctx_for
 from cocbot.campaigns.quick_adjust import find_investigator
-from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER, Campaign
+from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
-from engine.errors import NotFound
 from engine.storage.connection import get_conn
-from engine.text.i18n import Msg
+from engine.table.campaigns import resolve_campaign
 
 
 CAMPAIGN_DESC = "Campaign (defaults to this channel's campaign)"
@@ -31,27 +30,6 @@ def campaign_context_for(svc: InvestigatorService, inv: Investigator, channel_id
     """The campaign context when ``inv`` is its owner's investigator in this channel's campaign."""
     cctx = CampaignService(svc.conn).context(inv.owner_user_id, channel_id)
     return cctx if cctx is not None and cctx.investigator.id == inv.id else None
-
-
-def resolve_campaign(svc: CampaignService, user_id: object, channel_id: Optional[object], ref: Optional[str],
-                     roles: Sequence[str]) -> Campaign:
-    """Explicit campaign, else this channel's campaign, else the only one the user has that role in."""
-    if ref:
-        if not str(ref).strip().isdigit():
-            raise NotFound(Msg("campaign_not_found"))
-        camp, _ = svc.get(user_id, int(ref))           # NotFound for non-members
-        return camp
-    here = svc.campaign_for_channel(channel_id)
-    if here is not None and svc.role_of(here.id, user_id) in roles:
-        return here
-    mine = svc.list_for(user_id, roles)
-    if len(mine) == 1:
-        return mine[0][0]
-    if not mine:
-        if here is not None:
-            return here         # the service will answer with the right refusal
-        raise NotFound(Msg("kp_no_campaigns"))
-    raise NotFound(Msg("kp_choose_campaign"))
 
 
 def resolve_keeper_target(conn, interaction: discord.Interaction, investigator: str, campaign: Optional[str]):

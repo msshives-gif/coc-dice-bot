@@ -13,7 +13,7 @@ else:
 HELPERS = {"damage_question": (3, "damage."), "damage_form": (2, ""),
            "_confirm_command": (4, "campaign."), "participant_question": (2, "")}
 EVENT_WRITERS = {"_log": 2, "log_sheet_change": 4, "_leave": 3}
-# _leave is the campaign roster's event writer (cocbot/campaigns/roster.py::CampaignRoster._leave) wherever it is
+# _leave is the campaign roster's event writer (engine/table/roster.py::CampaignRoster._leave) wherever it is
 # called, except in these screens, whose own _leave (a held move, a waiter leaving a queue) names no kind.
 SCREEN_LEAVES = ("apps/discord_bot/creation/choices_views.py", "apps/discord_bot/creation/choices_form.py",
                  "apps/discord_bot/play/rolls/keeper_pick_views.py")
@@ -25,8 +25,8 @@ SQL_WRITERS = inventory.JOURNAL_WRITERS | {"questions": set(),
                                           "roll_events": set(),
                                           "campaign_events": set()}
 # History lines reach engine/storage/history.py only through these, so EVENT_WRITERS sees every kind.
-HISTORY_ROUTES = {("cocbot/campaigns/roster.py", "_log"), ("cocbot/characters/sheet_log.py", "log_sheet_change"),
-                  ("cocbot/db/history.py", "append")}
+HISTORY_ROUTES = {("engine/table/roster.py", "_log"), ("cocbot/characters/sheet_log.py", "log_sheet_change"),
+                  ("engine/storage/history.py", "append_change")}
 SCHEMA_FOLDERS = ("data/sql", "engine/schema")
 # A creation screen names the stored kind it waits on as its waiting_kind; creation_views.py::declare asks it, or
 # its getattr default when the screen sets none. A restored screen reads back the kind it was saved with.
@@ -35,6 +35,8 @@ RESTORED_KIND = "q['kind']"
 RESTORED_BY = "apps/discord_bot/recovery/step_questions.py"   # the one caller of declare that passes a saved kind
 CREATION_VIEWS = "apps/discord_bot/creation/creation_views.py"
 CREATION_DECLARE = "apps.discord_bot.creation.creation_views.declare"
+GAME_KINDS = "cocbot.event_kinds"
+SHARED_KINDS = "engine.table.campaign_events"
 
 
 class Inventory(inventory.Inventory):
@@ -42,23 +44,42 @@ class Inventory(inventory.Inventory):
     UI_PATHS = ("apps/discord_bot/", "engine/discord/")
     FORM_MODULES = ("apps.discord_bot.", "engine.discord.")
     SQL_WRITERS = SQL_WRITERS
-    CALLS = ("ask", "append", *EVENT_WRITERS)
+    CALLS = ("ask", "append", "append_change", *EVENT_WRITERS)
+
+    def __init__(self):
+        super().__init__()
+        self.constants = {}
+        self.reexports = {}
+        self.events = []
 
     def template(self, path, sql):
         # copy rows from the fixed SHEET_TABLES list
         return (path == "cocbot/db/repo_investigators.py" and sql.startswith("INSERT INTO {} (investigator_id, ")
                 and "FROM {} WHERE investigator_id=?" in sql)
 
-    def constant(self, path, n):
-        if path.startswith(WAITING_PATHS):
+    def binding(self, path, module, n, top_level):
+        if path.startswith(WAITING_PATHS) and not isinstance(n, ast.ImportFrom):
             self.waiting(path, n)
-        if path == "cocbot/event_kinds.py":
-            first = n.targets[0] if isinstance(n, ast.Assign) else n.target
-            if name(first) in ("PULP_PREFIX", "PULP_LUCK"):
-                return
-            for value in literals(n.value):
+        if module not in (GAME_KINDS, SHARED_KINDS):
+            return
+        if not top_level:
+            raise ValueError(f"{path}:{n.lineno}: unclassified nested event binding")
+        if isinstance(n, ast.ImportFrom):
+            # The game can re-export shared names before that module has been scanned.
+            if module == GAME_KINDS and not n.level and n.module == SHARED_KINDS:
+                for item in n.names:
+                    self.reexports[module + "." + (item.asname or item.name)] = SHARED_KINDS + "." + item.name
+            return
+        for target in n.targets if isinstance(n, ast.Assign) else [n.target]:
+            if not isinstance(target, ast.Name):
+                raise ValueError(f"{path}:{n.lineno}: unclassified event binding")
+            if target.id in ("PULP_PREFIX", "PULP_LUCK"):
+                continue
+            key = module + "." + target.id
+            self.reexports.pop(key, None)  # a later assignment replaces the import
+            self.constants[key] = literals(n.value)
+            for value in self.constants[key]:
                 self.add("event", "history." + value, f"{path}:{n.lineno}")
-                self.constants[name(first)] = value
 
     def waiting(self, path, n):
         """The kinds a creation screen waits on: every literal assigned to waiting_kind (alone, annotated, or in a
@@ -87,8 +108,11 @@ class Inventory(inventory.Inventory):
                 "button" if fn == "btn" else None)
 
     def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
-        if fn == "append" and target in ("cocbot.db.history.append", "engine.storage.history.append") \
-                and (path, owner) not in HISTORY_ROUTES:
+        history_call = target in ("cocbot.db.history.append", "engine.storage.history.append",
+                                  "engine.storage.history.append_change")
+        if path == "engine/storage/history.py" and target in ("append", "append_change"):
+            history_call = True
+        if history_call and (path, owner) not in HISTORY_ROUTES:
             raise ValueError("unclassified History writer")
         if fn in EVENT_WRITERS and (fn != "_leave" or path not in SCREEN_LEAVES):
             index = EVENT_WRITERS[fn]
@@ -119,10 +143,10 @@ class Inventory(inventory.Inventory):
         elif isinstance(expr, ast.Constant):
             for value in literals(expr):
                 self.add("event", "history." + value, loc)
-        elif isinstance(expr, (ast.Attribute, ast.Name)) and qualified(expr, aliases).startswith(
-                ("cocbot.event_kinds.", "event_kinds.", "ek.")):
-            self.events.append((qualified(expr, aliases).split(".")[-1], loc))
-        elif isinstance(expr, ast.Subscript) and ast.unparse(expr) == "ek.PULP_LUCK[kind]":
+        elif (key := qualified(expr, aliases)).rpartition(".")[0] in (GAME_KINDS, SHARED_KINDS):
+            self.events.append((key, loc))
+        elif (isinstance(expr, ast.Subscript) and qualified(expr.value, aliases) == GAME_KINDS + ".PULP_LUCK"
+              and ast.unparse(expr.slice) == "kind"):
             return  # values reference the same constants
         elif (stem, name(expr)) in {("hits", "kind"), ("fatal_first_aid", "event")}:
             assignments = [v for v in ast.walk(scopes[0]) if isinstance(v, ast.Assign)
@@ -171,9 +195,11 @@ class Inventory(inventory.Inventory):
 
     def game_finish(self):
         for key, loc in self.events:
+            key = self.reexports.get(key, key)
             if key not in self.constants:
                 raise ValueError(f"{loc} unknown event constant {key}")
-            self.add("event", "history." + self.constants[key], loc)
+            for value in self.constants[key]:
+                self.add("event", "history." + value, loc)
 
 
 def kind_source(db, table):

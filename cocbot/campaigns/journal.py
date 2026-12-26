@@ -1,15 +1,15 @@
-"""Campaign participation and tests, resolved again under the runner's lock."""
-from engine.errors import InvalidState
-from engine.storage import campaigns
-from engine.storage.connection import using_connection
-from engine.table import actions
-from engine.table.contracts import EventScope
-from engine.table.records import Action, Outcome, Request
-from engine.text.i18n import Msg
+"""The game's action data and participation checks under the runner's lock."""
+from functools import partial
 
-from cocbot.campaigns import questions
+from engine.storage import campaigns
+from engine.table import campaign_actions
+from engine.table.contracts import EventScope
+
 from cocbot.characters import journal as sheets
 from cocbot.characters.models import STATUS_READY
+
+# The scope reader expects this key even when an invitation names only a user.
+perform = partial(campaign_actions.perform, hero=None)
 
 
 def event_scope(tx, request):
@@ -43,34 +43,3 @@ def event_scope(tx, request):
     else:
         return sheets.event_scope(tx, request)
     return EventScope("anyone", (), characters=ids, question=data["question"])
-
-
-def perform(path, key, actor, channel, cid, kind, writer, *, target=None, hero=None, question=None, answer=None,
-            selected=None):
-    """Keep the game's refusal order and only deliver a new reply after commit."""
-    data = dict(target=None if target is None else str(target), hero=hero, question=question)
-    action = Action("campaign." + kind, data=data)
-    request = Request(str(key), str(actor), str(channel), action, campaign=cid)
-    reply = stale = None
-
-    def write(call):
-        nonlocal reply, stale
-        if question is None:
-            reply = writer(call.tx)
-        else:
-            try:
-                with questions.answering(call.tx, question, actor, channel, answer, selected=selected, defer_stale=True) as tx:
-                    tx.presser = actor
-                    with using_connection(path, tx):
-                        reply = writer(tx)
-            except questions.StaleAnswer as exc:
-                stale = exc.args[0]
-                return Outcome("refused", why=str(stale.args[0]), close_question=question)
-        return Outcome("done")
-
-    result = actions.run(path, request, write)
-    if stale:
-        raise stale
-    if result.status != "done":
-        raise InvalidState(Msg("nb_used"))
-    return reply

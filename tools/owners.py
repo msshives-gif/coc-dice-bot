@@ -5,6 +5,11 @@ import re
 import sys
 
 OWNERS = {
+    "campaign_records": "engine/storage/campaigns.py",
+    "campaign_people": "engine/storage/campaigns.py",
+    "campaign_cast": "engine/storage/campaigns.py",
+    "campaign_links": "engine/storage/campaigns.py",
+    "campaign_settings": "engine/storage/campaigns.py",
     "posts": ("engine/table/results.py", "engine/storage/migrate.py"),
     "tests": ("engine/table/journal.py", "engine/table/test_sets.py"),
     "contests": ("engine/table/journal.py", "engine/table/test_sets.py"),

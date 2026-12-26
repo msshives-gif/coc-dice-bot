@@ -289,8 +289,9 @@ class PermissionTests(Base):
 
     def test_players_cannot_use_keeper_actions(self):
         for name, call in self.keeper_actions(ALICE).items():
-            with self.subTest(name), self.assertRaises(Forbidden):
+            with self.subTest(name), self.assertRaises(Forbidden) as refusal:
                 call()
+            self.assertEqual(refusal.exception.args[0].code, "keeper_only")
         self.assertEqual(self.svc.rules(ALICE, self.camp.id)[0], 1)   # players may read the rules
 
     def test_assistant_powers(self):
@@ -300,8 +301,9 @@ class PermissionTests(Base):
         for call in (lambda: self.svc.set_rules(ASSIST, self.camp.id, critical_max=3),
                      lambda: self.svc.link_channel(ASSIST, self.camp.id, CH_OTHER),
                      lambda: self.svc.set_assistant(ASSIST, self.camp.id, EVE, True)):
-            with self.assertRaises(Forbidden):
+            with self.assertRaises(Forbidden) as refusal:
                 call()
+            self.assertEqual(refusal.exception.args[0].code, "primary_keeper_only")
 
     def test_revoked_assistant_loses_access_immediately(self):
         self.svc.roster(ASSIST, self.camp.id)

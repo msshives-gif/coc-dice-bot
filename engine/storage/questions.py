@@ -146,6 +146,12 @@ def close_matching(tx, status, select_ids, bindings, *, answer=None, actor=None)
         dict(bindings, _status=status, _answer=answer, _actor=actor)).rowcount
 
 
+def end_campaign(tx, campaign):
+    close_matching(tx, "stale",
+        "SELECT question_id FROM question_records WHERE status='open' AND campaign_id=:campaign AND question_id IS NOT :key",
+        dict(campaign=int(campaign), key=getattr(tx, "answering_id", None)), answer="campaign.end")
+
+
 @contextmanager
 def answering(conn, key, actor, answer, *, read, closed, withdrawn=False, defer_stale=False, after=None):
     """Read and settle one decision under the write lock, including any successors.

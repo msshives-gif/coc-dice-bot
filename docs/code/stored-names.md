@@ -404,7 +404,8 @@ then `outcome`, `read`, `struck`, `damage`, `spread`, `flak`, `cover_bypassed`, 
 
 ### History storage
 
-`cocbot/db/history.py` calls `engine/storage/history.py`. The `campaign_events` view projects
+`engine/storage/history.py::append_change` stamps the actor's role and quiet flag for campaign
+and sheet changes. `cocbot/db/history.py` also supplies game-specific notes and reversals. The `campaign_events` view projects
 `events` with a `campaign_id`. Each `event_id` identifies one line in `lines`. Its `key`, `old` and
 `new` hold the field and the two text values, including nulls. `actor` and `character_id` name
 the actor and subject. `created_at` preserves the timestamp text. `reason_given` distinguishes
@@ -425,13 +426,14 @@ See `engine/schema/014_history.sql` and `data/sql/103_history.sql`.
 
 ### Campaign event kinds (`campaign_events.kind`)
 
-- **Written:** `cocbot/campaigns/roster.py::CampaignRoster._log` and
+- **Written:** `engine/table/roster.py::CampaignRoster._log` and
   `cocbot/characters/sheet_log.py::log_sheet_change`. Pulp
   Luck spends are logged as `pulp_<pulp_events kind>` (`cocbot/campaigns/changes.py::CampaignChanges.pulp_change_in_tx`).
 - **Read:** SQL filters on `kind` across `cocbot/` and `apps/`, Python comparisons of `ev.kind` (for example the
   revert code in `cocbot/campaigns/service.py`), the triggers above, and the History renderer
   `cocbot/ui/keeper_text.py::event_line`.
-- **Rule:** use the constants in `cocbot/event_kinds.py` for both writes and reads, including SQL.
+- Use the constants in `engine/table/campaign_events.py` for shared campaign and membership events.
+  `cocbot/event_kinds.py` re-exports them alongside the game's own kinds for writes and reads, including SQL.
   The original migration 195 changed the following names in History only. The score view
   reads the same rows. All other event kinds keep their spelling.
 - **History text:** the default lookup is `ev_<kind>` with `ev_other` as fallback. The seven direct keys below

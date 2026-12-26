@@ -51,7 +51,7 @@ of the notices against a single edit of the original sheet.
 | The sheet outbox (`sheet_outbox`) | Rows are written only by the SQL function `sheet_write`, which `cocbot/db/sheet_outbox.py::install` registers on every connection and the sheet triggers call. `sheet_event`, also from `install`, links a History event to its row. Delivery state is changed only by `cocbot/db/sheet_outbox.py::mark`. Old rows are removed by `engine/storage/requests.py::prune` | `tests/test_sheet_outbox.py` |
 
 Where there is no single writer, a new write follows the writer nearest to it in kind, and in a
-campaign logs a History event with `cocbot/campaigns/roster.py::CampaignRoster._log`. A new sheet
+campaign logs a History event with `engine/table/roster.py::CampaignRoster._log`. A new sheet
 table or column also needs a trigger: see the sheet outbox test below.
 
 Imperium Maledictum writes every sheet change through `imbot/changes.py::make_change`, inside the journal's
@@ -94,7 +94,8 @@ These checks scan the source or the schema. None of them proves that a callback 
 `tests/test_transaction_writers.py` keeps a small failing example. The tool checks literal SQL in
 `cocbot/` and `apps/discord_bot/` for writes to the two roll detail tables outside
 `cocbot/db/roll_details.py`. It also checks the writers of tests, versions, contests
-and payments across the game, scripts and engine. It cannot follow table names assembled at run time.
+and payments across the game, scripts and engine. The five campaign tables have one writer,
+`engine/storage/campaigns.py`. It cannot follow table names assembled at run time.
 
 **`tests/test_hp_writer.py`** parses every `.py` file under `apps/`, `cocbot/`, `engine/`, `scripts/` and `data/`
 (migrations under `data/sql/` are skipped) and fails on anything that looks like a write of
@@ -172,7 +173,7 @@ Use `engine/storage/one_tx.py::one_tx` around a writer. It takes the write lock 
 connection. Inside any transaction, even on a plain connection, it opens a savepoint and releases
 only that savepoint on success. An exception undoes the block. Use `dry=True` for a deferred preview that always rolls back, or call
 `discard()` on the yielded connection to abandon a no-op. `tools/transaction_writers.py` checks
-the game and Discord code for direct transaction control. It recognizes literal SQL and simple
+the game and Discord code and the engine's campaign writers for direct transaction control. It recognizes literal SQL and simple
 bindings. Review dynamic SQL and indirect calls by hand. Never await inside a writer.
 
 A normal exit from an owned `get_conn` block with a transaction still open raises an error.
@@ -248,8 +249,10 @@ with `close_question` set to that number before writing anything. The runner mar
 question stale and saves a receipt that returns the same refusal on retry. It rejects extra
 changes, including trigger writes. Other refusals roll back the entire action.
 
-- **Entering and leaving play.** `cocbot/campaigns/journal.py::perform` runs joins,
-  invitations, approvals, leaves, removals and campaign ends. The runner takes
+- **Campaign actions.** `engine/table/campaign_actions.py::perform` runs joins, invitations,
+  approvals and damage application. `cocbot/campaigns/journal.py` supplies the action's character
+  field and scope. A stored answer uses `Game.campaign_answering` on the locked connection.
+  Leave, remove and end use `engine/discord/decisions.py` to call the same runner. The runner takes
   the lock before resolving the affected characters and the actor's role. It
   commits the receipt with the game writes and the stored answer. A failed
   premise asks the runner to mark only the stale question. Other refusals roll
@@ -258,7 +261,21 @@ changes, including trigger writes. Other refusals roll back the entire action.
   - Equal times use user ID for requests and members within a role, and first talent spend event ID for payment reminders.
   - If an old join race left a hero active in two open campaigns, a sheet edit goes to the latest membership. A tie sends History to the lowest campaign number.
   - Direct SQL can report different constraint names and a trigger can abort even with `OR IGNORE`. No campaign writer relies on either.
-  - The lock serializes joins and invites. A failed warning rolls back the join. Redelivery of a successful interaction answers "This button has been used already."
+  - The lock serializes joins and invites. Redelivery checks the saved receipt before calling a writer.
+  - `engine/table/roster.py::CampaignRoster` owns the service transaction. Its game subclass
+    `cocbot/campaigns/roster.py::CampaignRoster` supplies the sheet and profile steps. Creation saves
+    the initial profile before `created` and records the first game day before any channel link.
+    Changing rules updates the creation log setting before saving a profile, then applies condition
+    changes after the rules event.
+  - Join and approval check eligibility before changing the sheet revision. Activation advances the
+    revision, writes the person and cast, then reads the previous stay and builds the History reason.
+    After `join`, the game handles zero Sanity, reconciles existing states, applies carried marks,
+    checks Mythos Hardened and prepares rejoin offers, in that order. The previous stay and offers
+    each have their own savepoint. A failure in either step rolls back that step alone.
+  - Leaving or removing takes carried marks before advancing the sheet revision and releasing
+    the cast. Then the service closes membership and logs the departure. `engine/table/lifecycle.py::end`
+    processes players by membership update time and user ID, unlinks each channel in link order,
+    logs the end, archives the record and retires other open questions.
 - **Answering a stored question.** `cocbot/campaigns/questions.py::answering` is `one_tx` plus the
   question's checks before the yield and `finish` after it. `apps/discord_bot/posts/questions.py::Question.answering`
   wraps it and also installs `engine/storage/connection.py::using_connection`, so any helper in the block that

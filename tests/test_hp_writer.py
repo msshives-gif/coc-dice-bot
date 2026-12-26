@@ -19,7 +19,7 @@ def test_in_play_hp_writes_go_through_hits():
         "cocbot/characters/characteristics.py": {"_set_resources"},
         # The Age step's Undo gives back a typed HP the application lowered. Both callers are draft-only
         # (service.py::_age_draft; age.py::change_question for the Bio form), and only a ready investigator
-        # can join a campaign (cocbot/campaigns/roster.py join and approve), so a draft never plays.
+        # can join a campaign (cocbot/campaigns/roster.py _available), so a draft never plays.
         "cocbot/characters/age.py": {"undo_changes"},
     }
     sql = re.compile(r"""\bhp_current\b[\]"'\x60]*\s*=|\b(?:insert|replace)\b.*?\b(?:investigators|coc_sheets)\b.*?\bhp_current\b""",

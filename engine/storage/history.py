@@ -1,6 +1,8 @@
 """Campaign records for writers that already own a transaction."""
 from uuid import uuid4
 
+from engine.launch import current
+from engine.storage import campaigns, requests
 from engine.storage.one_tx import history_request
 
 
@@ -18,6 +20,16 @@ def append(tx, campaign, character, actor, authority, kind, field, old, new, *,
                 ?, ?, ?, ?, ?, '[]', strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     """, (request, request, campaign, character, actor, authority, kind, field, old, new,
           reason if reason is not None else "", reason is not None, ref, reverts, quiet)).lastrowid
+
+
+def append_change(conn, campaign, character, actor, kind, field, old, new, reason, ref=None, reverts=None):
+    req = requests.current.get()
+    quiet = bool(req and req.quiet and character is not None and field is not None
+                 and kind not in current().history_quiet_exclusions)
+    role = campaigns.role(conn, campaign, actor) or "anyone"
+    return append(conn, int(campaign), character, str(actor), role, kind, field,
+                  None if old is None else str(old), None if new is None else str(new),
+                  reason=reason, ref=ref, reverts=reverts, quiet=quiet)
 
 
 def reverse(tx, reversal, *events):

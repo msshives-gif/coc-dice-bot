@@ -10,11 +10,11 @@ from apps.discord_bot.keeper.roster_views import render_request
 from apps.discord_bot.play.wounds.wound_followups import dying_view
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.recovery.question_recovery import recover
-from cocbot.campaigns import sanity_day, sanity_mythos
+from cocbot.campaigns import lifecycle, sanity_day, sanity_mythos
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.service import InvestigatorService
 from engine.storage.requests import request
-from engine.errors import InvalidState
+from engine.errors import InvalidState, NotFound
 from cocbot.pulp import states
 from cocbot.pulp.service import PulpService
 from tests import test_pulp_discord_play as play
@@ -763,6 +763,32 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.assertEqual(play.text_of(first.response.calls[0]), play.text_of(second.response.calls[0]))
         self.assertEqual(self.q("SELECT status FROM questions WHERE kind IN ('campaign.remove','campaign.leave')"),
                          [("stale",), ("stale",)])
+
+    def test_missing_active_sheet_blocks_release_and_restored_confirmations(self):
+        prompts = [(actor, self.decision(kind, actor)[2]["view"])
+                   for kind, actor in (("leave", ALICE), ("remove", KEEPER), ("end", KEEPER))]
+        with self.reader:
+            # End reaches Erin first, so a failed release of Ada must undo Erin's too.
+            self.reader.execute("UPDATE campaign_people SET updated_at='2000-01-01' WHERE campaign_id=? AND user_id=?",
+                                (self.cid, ERIN))
+            self.reader.execute("DELETE FROM coc_sheets WHERE investigator_id=?", (self.ada_id,))
+        with self.subTest("roster"):
+            with self.assertRaises(NotFound) as missing:
+                self.svc.active_participants(self.cid)
+            self.assertEqual(missing.exception.args[0].code, "b3_dev_not_found")
+        with self.subTest("end"):
+            with self.assertRaisesRegex(NotFound, "Investigator not found"):
+                lifecycle.end(self.reader, KEEPER, self.cid)
+            self.assertEqual(self.svc.role_of(self.cid, ERIN), "player")
+            self.assertIsNotNone(self.svc._active_participant_of_user(self.cid, ERIN))
+        for actor, view in prompts:
+            with self.subTest(view.confirm_button.custom_id):
+                reply = self.restored(view, actor).response.calls[0]
+                self.assertTrue(reply[2]["ephemeral"])
+                self.assertIn("Investigator not found.", play.text_of(reply))
+        self.assertEqual(self.svc.role_of(self.cid, ALICE), "player")
+        self.assertFalse(self.q("SELECT 1 FROM questions WHERE status!='open'"))
+        self.assertFalse(self.q("SELECT 1 FROM receipts"))
 
     def test_close_failure_rolls_back_each_action(self):
         from engine.storage.campaigns import channels

@@ -54,12 +54,6 @@ def expire(tx):
         {}, answer="expired")
 
 
-def end_campaign(tx, campaign):
-    questions.close_matching(tx, "stale",
-        "SELECT question_id FROM questions WHERE status='open' AND campaign_id=:campaign AND question_id IS NOT :key",
-        dict(campaign=int(campaign), key=getattr(tx, "answering_id", None)), answer="campaign.end")
-
-
 def retire_for_switch(tx):
     questions.close_matching(tx, "stale", "SELECT question_id FROM questions WHERE status='open'",
                              {}, answer="new database")

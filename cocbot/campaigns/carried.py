@@ -216,7 +216,7 @@ def preview(svc, campaign_id: int, investigator_id: int) -> Arrival:
 
 
 def arrive(svc, campaign_id: int, investigator_id: int, actor_id: object, join_event: Optional[int]) -> Arrival:
-    """The investigator joins (CampaignService._activate, inside its transaction, before the join's reconcile): each
+    """The investigator joins (CampaignService._after_join, inside its transaction, after reconciliation): each
     carried mark is set through the campaign's own writer, unless held there already; then carried_marks is emptied."""
     from cocbot.campaigns import sanity_day
     from cocbot.pulp import states_std

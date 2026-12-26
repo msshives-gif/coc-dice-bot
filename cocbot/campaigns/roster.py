@@ -3,22 +3,17 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-import sqlite3
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-from cocbot.db import history
 from cocbot import event_kinds as ek
 from engine.storage.one_tx import one_tx
 from cocbot.campaigns.creation import CreationCampaign, campaign_for_creation, choosable_campaigns, latest_rules
 from cocbot.campaigns.membership import (
     Campaign,
     KEEPER_ROLES,
-    Member,
     Membership,
     Participant,
-    ROLE_ASSISTANT,
-    ROLE_KEEPER,
     ROLE_PLAYER,
     campaign_view,
 )
@@ -28,8 +23,8 @@ from cocbot.characters.collection import check_current, touch
 from cocbot.characters.models import Investigator, STATUS_DRAFT, STATUS_READY
 from cocbot.characters.skill_bases import skill_bases
 from cocbot.db import repo_investigators as repo
-from engine.storage.channel_links import linked_channel
-from engine.storage import campaigns
+from engine.table import roster as shared
+from engine.table.roster import REASON_MAX_LEN
 from engine.errors import InvalidState, NotFound, ValidationError
 from engine.text.i18n import Msg, render
 from cocbot.db.repo_skill_defs import skill_names
@@ -39,8 +34,6 @@ from cocbot.specializations import names_for
 
 MAX_CONDITIONS = 10
 CONDITION_MAX_LEN = 40
-REASON_MAX_LEN = 200
-NAME_MAX_LEN = 80
 
 
 @dataclass(frozen=True)
@@ -105,150 +98,42 @@ def public_join_notes(notes):
     return [note for note in notes if getattr(note, "code", None) in _PUBLIC_JOIN_NOTES]
 
 
-class CampaignRoster(Membership):
-    """Manage the roster and log changes on the membership connection. No subclass methods are needed."""
+class CampaignRoster(Membership, shared.CampaignRoster):
+    """Supply this game's profiles, investigator access, join checks and condition changes."""
 
-    def _log(self, campaign_id: int, actor_id: object, kind: str, investigator_id: Optional[int] = None,
-             field: Optional[str] = None, old: object = None, new: object = None, reason: Optional[str] = None,
-             ref_id: Optional[int] = None, reverts: Optional[int] = None) -> int:
-        st = self.conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
-        if st is not None and st[1] != "active":    # nothing more is written to an ended campaign
-            raise InvalidState(Msg("fx13k_ended", campaign=st[0]))
-        return history.append(self.conn, campaign_id, investigator_id, actor_id, kind, field, old, new,
-                              reason, ref_id, reverts)
-
-    @staticmethod
-    def _clean_reason(reason: Optional[object]) -> Optional[str]:
-        if reason is None:
-            return None
-        text = " ".join(str(reason).split())
-        if len(text) > REASON_MAX_LEN:
-            raise ValidationError(Msg("reason_too_long", max=REASON_MAX_LEN))
-        return text or None
-
-    def _tx(self):
-        return one_tx(self.conn)
-
-    # --- campaigns ---------------------------------------------------------------------
-    def create(self, actor_id: object, name: object, channel_id: Optional[object] = None,
-               guild_id: Optional[object] = None) -> Campaign:
-        clean = " ".join(str(name or "").split())
-        if not clean or len(clean) > NAME_MAX_LEN:
-            raise ValidationError(Msg("campaign_name_invalid", max=NAME_MAX_LEN))
-        if channel_id is not None:
-            self._check_channel_free(channel_id)
-        # First rule profile: RAW under the default ruleset; Luck spending is a core rule in
-        # Pulp (docs/PULP.md 2.1) and an optional one in 7e.
+    def _first_settings(self):
+        # The default ruleset determines starting Luck spending (docs/PULP.md 2.1).
         ruleset = default_ruleset()
-        first = dataclasses.replace(RAW_PROFILE, ruleset=ruleset, luck_spending=ruleset == PULP)
-        with self._tx():
-            cid = campaigns.create(self.conn, clean, actor_id)
-            campaigns.set_person(self.conn, cid, actor_id, ROLE_KEEPER, "active")
-            campaigns.save_settings(self.conn, cid, 1, first.to_json(), actor_id)
-            self._log(cid, actor_id, ek.CREATED, new=clean)
-            self._log(cid, actor_id, ek.GAME_DAY, new=1)     # starting the campaign begins day 1 (sanity_day)
-            if channel_id is not None:
-                self._link(cid, actor_id, channel_id, guild_id)
-        return self._campaign(cid)  # type: ignore[return-value]
+        return dataclasses.replace(RAW_PROFILE, ruleset=ruleset, luck_spending=ruleset == PULP)
 
-    def campaign_for_channel(self, channel_id: Optional[object], *, parent_id=None) -> Optional[Campaign]:
-        r = linked_channel(self.conn, channel_id, parent_id)
-        return self._campaign(int(r[0])) if r else None
+    def _started(self, campaign_id, actor_id):
+        self._log(campaign_id, actor_id, ek.GAME_DAY, new=1)
 
-    def channels(self, actor_id: object, campaign_id: int) -> List[str]:
-        self.get(actor_id, campaign_id)
-        return self.linked_channels(campaign_id)
+    def _character(self, character_id):
+        return repo.get(self.conn, character_id)
 
-    def linked_channels(self, campaign_id: int) -> List[str]:
-        """The campaign's channels in the order they were linked. No role check: `/campaign info` shows them."""
-        return campaigns.channels(self.conn, campaign_id)
+    def _owned(self, actor_id, character_id, expect_rev):
+        inv = self.investigators.get(actor_id, character_id)
+        self._check_revision(inv, expect_rev)
+        return inv
 
-    def _check_channel_free(self, channel_id: object, campaign_id: Optional[int] = None) -> None:
-        # a link an ended campaign still holds (none since the end unlinks them) does not hold the
-        # channel; _link drops it
-        r = campaigns.linked(self.conn, channel_id)
-        if r and int(r[0]) != campaign_id:
-            raise InvalidState(Msg("channel_taken"))
+    def _check_revision(self, character, expect_rev):
+        check_current(self.conn, character.id, expect_rev)
 
-    def _link(self, campaign_id: int, actor_id: object, channel_id: object, guild_id: Optional[object]) -> None:
-        campaigns.link(self.conn, campaign_id, channel_id, guild_id, actor_id)
-        self._log(campaign_id, actor_id, ek.CHANNEL_LINK, new=str(channel_id))
+    def _available(self, character, *, owner=False):
+        if owner:
+            # Only the owner hears the archive refusal, after the campaign check.
+            character = self.investigators.get(character.owner_user_id, character.id, include_archived=False)
+        return character if not character.is_archived and character.status == STATUS_READY else None
 
-    def link_channel(self, actor_id: object, campaign_id: int, channel_id: object,
-                     guild_id: Optional[object] = None) -> None:
-        self._require(campaign_id, actor_id, (ROLE_KEEPER,))
-        self._check_channel_free(channel_id, int(campaign_id))
-        if str(channel_id) in self.channels(actor_id, campaign_id):
-            return
-        with self._tx():
-            self._link(campaign_id, actor_id, channel_id, guild_id)
+    def _touch(self, character_id, expect_rev):
+        touch(self.conn, character_id, expect_rev)
 
-    def unlink_channel(self, actor_id: object, campaign_id: int, channel_id: object) -> None:
-        self._require(campaign_id, actor_id, (ROLE_KEEPER,))
-        with self._tx():
-            n = campaigns.unlink(self.conn, campaign_id, channel_id)
-            if not n:
-                raise NotFound(Msg("channel_not_linked"))
-            self._log(campaign_id, actor_id, ek.CHANNEL_UNLINK, old=str(channel_id))
-
-    # --- membership ----------------------------------------------------------------------
-    def _set_member(self, campaign_id: int, user_id: object, role: str, status: str,
-                    invited_by: Optional[object] = None, pending: Optional[int] = None) -> None:
-        campaigns.set_person(self.conn, campaign_id, user_id, role, status, invited_by, pending)
-
-    def invite(self, actor_id: object, campaign_id: int, user_id: object) -> str:
-        """Invite a player, or approve them if they already asked to join. Returns the new status."""
-        self._require(campaign_id, actor_id, KEEPER_ROLES)
-        if str(user_id) == str(actor_id):
-            raise InvalidState(Msg("cannot_invite_self"))
-        m = self._member(campaign_id, user_id)
-        if m and m.status == "active":
-            raise InvalidState(Msg("already_member"))
-        if m and m.status == "requested":
-            return self.approve(actor_id, campaign_id, user_id)
-        with self._tx():
-            self._set_member(campaign_id, user_id, ROLE_PLAYER, "invited", invited_by=actor_id)
-            self._log(campaign_id, actor_id, ek.INVITE, new=str(user_id))
-        return "invited"
-
-    def join(self, actor_id: object, campaign_id: int, investigator_id: int, expect_rev: Optional[int] = None) -> str:
-        """A player joins with one of their own investigators.
-
-        Invited players become active immediately; anyone else creates a
-        request that a Keeper must approve. Returns 'active' or 'requested'. Starting to play changes what the
-        investigator's sheet editor offers, so its revision moves then (docs/PULP.md "Out-of-date
-        screens"); ``expect_rev`` is compared first.
-        """
-        self.investigators.check_current(actor_id, investigator_id, expect_rev)
-        camp = self._campaign(campaign_id)
-        if camp is None or camp.status != "active":
-            raise NotFound(Msg("campaign_not_found"))
-        inv = self.investigators.get(actor_id, investigator_id, include_archived=False)   # ownership
-        if inv.status != STATUS_READY:
-            raise InvalidState(Msg("join_needs_ready"))
-        m = self._member(campaign_id, actor_id)
-        if m and m.status == "active" and m.role in KEEPER_ROLES:
-            raise InvalidState(Msg("keepers_do_not_join"))
-        current = self._active_participant_of_user(campaign_id, actor_id)
-        if current is not None:
-            raise InvalidState(Msg("already_participating"))
-        self._one_campaign_gate(campaign_id, inv)
+    def _join_gate(self, campaign_id, inv):
         self._ruleset_gate(campaign_id, inv)
         self._package_gate(campaign_id, inv)
-        if m and m.status in ("invited", "active"):
-            with self._tx():
-                touch(self.conn, inv.id, expect_rev)
-                self._set_member(campaign_id, actor_id, ROLE_PLAYER, "active")
-                self._activate(campaign_id, actor_id, inv, actor_id)
-            return "active"
-        with self._tx():
-            self._set_member(campaign_id, actor_id, ROLE_PLAYER, "requested", pending=inv.id)
-            self._log(campaign_id, actor_id, ek.REQUEST, investigator_id=inv.id)
-        return "requested"
 
-    def _activate(self, campaign_id: int, user_id: object, inv: Investigator, actor_id: object) -> None:
-        """Create or reactivate the participation (the values stay the investigator's own: nothing is copied)."""
-        campaigns.activate(self.conn, campaign_id, inv.id, user_id)
+    def _join_note(self, campaign_id, inv):
         from cocbot.campaigns import rejoin
         previous = self._rejoin(rejoin.previous_stay, campaign_id, inv.id)
         # skills over the campaign's cap on starting skills, kept with the join in the campaign history
@@ -260,7 +145,10 @@ class CampaignRoster(Membership):
             cap, entries = over
             reason = fit_over_cap_list(lambda skills: str(Msg("ha_join_over_cap_history", name=inv.name, cap=cap,
                                                               skills=skills)), entries, REASON_MAX_LEN)
-        join_event = self._log(campaign_id, actor_id, ek.JOIN, investigator_id=inv.id, new=str(user_id), reason=reason)
+        return reason, previous
+
+    def _after_join(self, campaign_id, inv, actor_id, join_event, previous):
+        from cocbot.campaigns import rejoin
         if inv.san is not None and int(inv.san) <= 0 and join_event is not None:
             # a hero joining at Sanity 0 is permanently insane (Keeper Rulebook p. 156): the condition the
             # bot sets at 0, once (its event's ref_id: the join)
@@ -289,38 +177,9 @@ class CampaignRoster(Membership):
             logging.getLogger(__name__).exception("rejoin warning skipped")
             return None
 
-    def pending(self, actor_id: object, campaign_id: int) -> List[Tuple[Member, Optional[Investigator]]]:
-        self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
-        rows = self.conn.execute("SELECT user_id FROM campaign_members WHERE campaign_id=? AND status='requested' "
-                                 "ORDER BY utc_epoch(updated_at) NULLS LAST, user_id", (int(campaign_id),)).fetchall()
-        out = []
-        for (uid,) in rows:
-            m = self._member(campaign_id, uid)
-            inv = repo.get(self.conn, m.pending_investigator_id) if m and m.pending_investigator_id else None
-            out.append((m, inv))
-        return out
-
-    def approve(self, actor_id: object, campaign_id: int, user_id: object, expect_rev: Optional[int] = None) -> str:
-        """A Keeper accepts a request to join: the investigator starts playing, and its revision moves (join)."""
-        self._require(campaign_id, actor_id, KEEPER_ROLES)
-        m = self._member(campaign_id, user_id)
-        if m is None or m.status != "requested":
-            raise NotFound(Msg("no_request"))
-        inv = repo.get(self.conn, m.pending_investigator_id) if m.pending_investigator_id else None
-        if inv is not None:
-            check_current(self.conn, inv.id, expect_rev)
-        if inv is None or inv.owner_user_id != str(user_id) or inv.is_archived or inv.status != STATUS_READY:
-            raise InvalidState(Msg("request_investigator_unavailable"))
-        if self._active_participant_of_user(campaign_id, user_id) is not None:
-            raise InvalidState(Msg("already_participating"))
-        self._one_campaign_gate(campaign_id, inv, named=False)
-        self._ruleset_gate(campaign_id, inv)    # the campaign's ruleset may have changed since the request
-        self._package_gate(campaign_id, inv)    # and its rule on experience packages
-        with self._tx():
-            touch(self.conn, inv.id, expect_rev)
-            self._set_member(campaign_id, user_id, ROLE_PLAYER, "active", invited_by=actor_id)
-            self._activate(campaign_id, user_id, inv, actor_id)
-        return "active"
+    def _before_leave(self, campaign_id, character_id, actor_id):
+        from cocbot.campaigns import carried
+        carried.take(self, campaign_id, character_id, actor_id)
 
     def _ruleset_gate(self, campaign_id: int, inv: Investigator) -> None:
         """A participant plays the campaign's ruleset unless the campaign allows others (rule
@@ -358,7 +217,7 @@ class CampaignRoster(Membership):
         note = self._cap_note(campaign_id, inv)
         if note is not None:
             out.append(note)
-        if inv.san is not None and int(inv.san) <= 0:  # joins permanently insane (_activate sets it)
+        if inv.san is not None and int(inv.san) <= 0:  # joins permanently insane (_after_join sets it)
             out.append(Msg("sw_p_join_san_zero", name=inv.name, label=render("s2_cond_permanent", "en")))
             if rules.ruleset == PULP:
                 out.append(Msg("fx18z_blaze"))
@@ -419,73 +278,6 @@ class CampaignRoster(Membership):
             names[lang].update(names_for(self.conn, [k for k, _ in over], lang, investigator=inv))
         return rules.skill_cap, [({lang: names[lang].get(k, k) for lang in ("en", "zh")}, v) for k, v in over]
 
-    def deny(self, actor_id: object, campaign_id: int, user_id: object) -> None:
-        self._require(campaign_id, actor_id, KEEPER_ROLES)
-        m = self._member(campaign_id, user_id)
-        if m is None or m.status != "requested":
-            raise NotFound(Msg("no_request"))
-        with self._tx():
-            self._set_member(campaign_id, user_id, ROLE_PLAYER, "removed")
-            self._log(campaign_id, actor_id, ek.DENY, new=str(user_id))
-
-    def check_remove(self, actor_id: object, campaign_id: int, user_id: object) -> None:
-        """Whether the actor may remove this player now (reads only): the refusal remove_player would give."""
-        self._require(campaign_id, actor_id, KEEPER_ROLES)
-        m = self._member(campaign_id, user_id)
-        if m is None or m.status == "removed":
-            raise NotFound(Msg("not_a_member"))
-        if m.role in KEEPER_ROLES:
-            raise InvalidState(Msg("remove_keeper_via_assistant"))
-
-    def remove_player(self, actor_id: object, campaign_id: int, user_id: object,
-                      reason: Optional[str] = None, expect_rev: Optional[int] = None) -> None:
-        self.check_remove(actor_id, campaign_id, user_id)
-        with self._tx():
-            self._leave(campaign_id, user_id, actor_id, ek.REMOVE, self._clean_reason(reason), expect_rev)
-
-    def check_leave(self, actor_id: object, campaign_id: int) -> None:
-        """Whether the actor may leave now (reads only): the refusal leave would give."""
-        camp, m = self._require(campaign_id, actor_id, (ROLE_KEEPER, ROLE_ASSISTANT, ROLE_PLAYER))
-        if m.role == ROLE_KEEPER:
-            raise InvalidState(Msg("primary_cannot_leave"))
-
-    def leave(self, actor_id: object, campaign_id: int, expect_rev: Optional[int] = None) -> None:
-        self.check_leave(actor_id, campaign_id)
-        with self._tx():
-            self._leave(campaign_id, actor_id, actor_id, ek.LEAVE, None, expect_rev)
-
-    def _leave(self, campaign_id: int, user_id: object, actor_id: object, kind: str, reason: Optional[str],
-               expect_rev: Optional[int] = None) -> None:
-        """The participation ends; the investigator who stops playing changes (what its sheet editor offers), so
-        its revision moves first (join). Its values are its own and stay as they are."""
-        p = self._active_participant_of_user(campaign_id, user_id)
-        if p is not None:
-            from cocbot.campaigns import carried       # the marks go with the investigator
-            carried.take(self, campaign_id, p.investigator_id, actor_id)
-            touch(self.conn, p.investigator_id, expect_rev)
-            campaigns.release(self.conn, campaign_id, p.investigator_id)
-        m = self._member(campaign_id, user_id)
-        self._set_member(campaign_id, user_id, m.role if m else ROLE_PLAYER, "removed")
-        self._log(campaign_id, actor_id, kind, investigator_id=p.investigator_id if p else None,
-                  old=str(user_id), reason=reason)
-
-    def set_assistant(self, actor_id: object, campaign_id: int, user_id: object, enabled: bool) -> None:
-        self._require(campaign_id, actor_id, (ROLE_KEEPER,))
-        if str(user_id) == str(actor_id):
-            raise InvalidState(Msg("cannot_change_own_role"))
-        m = self._member(campaign_id, user_id)
-        with self._tx():
-            if enabled:
-                if self._active_participant_of_user(campaign_id, user_id) is not None:
-                    raise InvalidState(Msg("assistant_is_player"))
-                self._set_member(campaign_id, user_id, ROLE_ASSISTANT, "active", invited_by=actor_id)
-                self._log(campaign_id, actor_id, ek.ASSISTANT_ADD, new=str(user_id))
-            else:
-                if m is None or m.role != ROLE_ASSISTANT or m.status != "active":
-                    raise NotFound(Msg("not_an_assistant"))
-                self._set_member(campaign_id, user_id, ROLE_ASSISTANT, "removed")
-                self._log(campaign_id, actor_id, ek.ASSISTANT_REMOVE, old=str(user_id))
-
     def conditions(self, campaign_id: int, investigator_id: int) -> Tuple[Condition, ...]:
         """Internal read: callers have already authorized (Keeper ``entry`` or the owner's own ``context``)."""
         rows = self.conn.execute(
@@ -496,15 +288,9 @@ class CampaignRoster(Membership):
 
     def roster(self, actor_id: object, campaign_id: int) -> List[RosterEntry]:
         self._require(campaign_id, actor_id, KEEPER_ROLES, read=True)
-        # Equal join times used to follow the active-player index. Keep that
-        # order in menus and saved choices whichever index SQLite chooses.
-        rows = self.conn.execute(
-            "SELECT investigator_id FROM campaign_investigators WHERE campaign_id=? AND status='active' "
-            "ORDER BY utc_epoch(joined_at) NULLS LAST, user_id", (int(campaign_id),)).fetchall()
         out = []
-        for (iid,) in rows:
-            p = self._participant(campaign_id, iid)
-            out.append(RosterEntry(p, self._view(p), self.conditions(campaign_id, iid)))  # type: ignore[arg-type]
+        for p in self.active_participants(campaign_id, roster=True):
+            out.append(RosterEntry(p, self._view(p), self.conditions(campaign_id, p.investigator_id)))
         return out
 
     def entry(self, actor_id: object, campaign_id: int, investigator_id: int) -> RosterEntry:
@@ -584,10 +370,7 @@ class CampaignRoster(Membership):
         """Rules applied to every roll made in the campaign's channels (no member data exposed)."""
         return self._rules(campaign_id)
 
-    def set_rules(self, actor_id: object, campaign_id: int, **changes: object) -> Tuple[int, CampaignRules]:
-        self._require(campaign_id, actor_id, (ROLE_KEEPER,))
-        version, current = self._rules(campaign_id)
-        explicit = {k: v for k, v in changes.items() if v is not None}
+    def _changed_rules(self, campaign_id, current, explicit):
         if explicit.get("roll_visibility") == "private":    # retired; a stored private rule reads as public
             raise ValidationError(Msg("kv_rules_private_retired"))
         try:
@@ -598,7 +381,7 @@ class CampaignRoster(Membership):
             # Luck spending is a core Pulp rule (docs/PULP.md 2.1, book p. 60)
             new = dataclasses.replace(new, luck_spending=True)
         if new == current:
-            return version, current
+            return current
         if (new.ruleset, new.allow_other_ruleset) != (current.ruleset, current.allow_other_ruleset) \
                 and not new.allow_other_ruleset:
             others = [inv for inv in (repo.get(self.conn, p.investigator_id)
@@ -609,25 +392,26 @@ class CampaignRoster(Membership):
                                        who=", ".join(inv.name for inv in others)))
         self.last_marks_removed, self.last_unfit = (), []
         self.last_hardened = []
-        with self._tx():
-            reason = None
-            if current.creation_log != new.creation_log:
-                reason = render("creation_log_on" if new.creation_log else "creation_log_off", "en")
-                if new.creation_log:
-                    self.conn.execute("DELETE FROM coc_creation_log_off WHERE campaign_id=?", (campaign_id,))
-                else:
-                    self.conn.execute("INSERT INTO coc_creation_log_off VALUES (?)", (campaign_id,))
-            campaigns.save_settings(self.conn, campaign_id, version + 1, new.to_json(), actor_id)
-            self._log(campaign_id, actor_id, ek.RULES, field="rules", old=current.to_json(), new=new.to_json(),
-                      reason=reason)
-            if new.ruleset != current.ruleset:          # no mark the new ruleset has no rules for stays
-                from cocbot.pulp.states import drop_unfit_all, ruleset_changed
-                self.last_marks_removed = ruleset_changed(self, campaign_id, new.ruleset, actor_id)
-                self.last_unfit = drop_unfit_all(self, campaign_id, actor_id)     # either way
-            if new.mythos_hardened and not current.mythos_hardened:     # the condition read now
-                from cocbot.campaigns.hardened import check_all
-                self.last_hardened = check_all(self, campaign_id, actor_id)
-        return version + 1, new
+        return new
+
+    def _before_rules(self, campaign_id, current, new):
+        reason = None
+        if current.creation_log != new.creation_log:
+            reason = render("creation_log_on" if new.creation_log else "creation_log_off", "en")
+            if new.creation_log:
+                self.conn.execute("DELETE FROM coc_creation_log_off WHERE campaign_id=?", (campaign_id,))
+            else:
+                self.conn.execute("INSERT INTO coc_creation_log_off VALUES (?)", (campaign_id,))
+        return reason
+
+    def _after_rules(self, campaign_id, actor_id, current, new):
+        if new.ruleset != current.ruleset:          # no mark the new ruleset has no rules for stays
+            from cocbot.pulp.states import drop_unfit_all, ruleset_changed
+            self.last_marks_removed = ruleset_changed(self, campaign_id, new.ruleset, actor_id)
+            self.last_unfit = drop_unfit_all(self, campaign_id, actor_id)     # either way
+        if new.mythos_hardened and not current.mythos_hardened:     # the condition read now
+            from cocbot.campaigns.hardened import check_all
+            self.last_hardened = check_all(self, campaign_id, actor_id)
 
     last_marks_removed: Tuple[str, ...] = ()
     last_hardened: list = []    # the participants the option, switched on, marked Mythos Hardened

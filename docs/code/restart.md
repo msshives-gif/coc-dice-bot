@@ -582,6 +582,11 @@ When the kind names its action, `engine/table/actions.py::run` keeps its event s
 answer or replacement edits only a private standalone question. On a host or multi-question post
 (`decisions.attach` or `decisions.View`), only the settled controls are greyed. The answer goes privately.
 
+**Campaign posts.** `engine/table/campaigns.py::require` checks the campaign and character again at the press.
+`engine/table/campaigns.py::require_active` checks the campaign alone for a post without a character.
+`cocbot/campaigns/standing.py::roll_campaign` decides whether a stored roll has campaign scope; `require_roll` applies `engine/table/campaigns.py::require` to it.
+The game selects the refusal keys through `Texts.refusals`.
+
 **The first game's campaign confirmations** (`campaign.leave`, `campaign.remove`, `campaign.end`,
 `apps/discord_bot/campaigns/campaign_confirmations.py::decision_kinds`) keep one game question each.
 `cocbot/campaigns/questions.py::campaign_terms` captures the campaign id and name, membership and its latest
@@ -589,8 +594,8 @@ event, the investigator and any pending investigator. End includes everyone bein
 with unrolled ticks. The prompt and comparison use the same locked reading. A changed membership, invitation,
 request, name or warning is identified on the replacement. A roster alone or unreadable terms require a fresh
 confirmation. If Remove has lost the identity of the target altogether, start the command again.
-`cocbot/campaigns/roster.py::CampaignRoster.check_leave`, `check_remove` and
-`cocbot/campaigns/lifecycle.py::check_end` still check eligibility. End captures destinations before unlinking,
+`engine/table/roster.py::CampaignRoster.check_leave`, `check_remove` and
+`engine/table/lifecycle.py::check_end` still check eligibility. End captures destinations before unlinking,
 checks for reassignment immediately before sending and announces once. A definite 403 or 404 before any part
 was sent permits trying the next eligible destination.
 

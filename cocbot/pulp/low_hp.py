@@ -63,7 +63,7 @@ def keeper_set_low_hp(conn: sqlite3.Connection, actor_id: object, campaign_id: i
         hp_after, clamped = 1, kept                             # never below 1 by this command
     with svc._tx():
         touch(conn, inv.id, None)
-        ev = svc._log(campaign_id, actor_id, KIND, investigator_id=inv.id, field="hp_max", old=before_max,
+        ev = svc._log(campaign_id, actor_id, KIND, character_id=inv.id, field="hp_max", old=before_max,
                       new=after_max, reason=f"HP {hp_before} → {hp_after}")
         from cocbot.campaigns.hits import apply
         apply(svc, campaign_id, inv, actor_id, "maximum", 0, target=hp_after, expected={"hp": hp_before})

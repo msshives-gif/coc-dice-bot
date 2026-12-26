@@ -118,9 +118,8 @@ class Inventory:
         self.uses = Counter()
         self.classes = {}
         self.count = Counter()
-        self.constants = {}
-        self.events = []
         self.guards = defaultdict(list)
+        self.refusal_keys = {}
         self.written = set()
 
     def add(self, kind, label, where):
@@ -152,8 +151,8 @@ class Inventory:
         """A formatted write whose table is filled in later is allowed here."""
         return False
 
-    def constant(self, path, node):
-        """An assignment that defines event kinds (an annotated one only when it assigns a value)."""
+    def binding(self, path, module, node, top_level):
+        """Read an assignment or a from-import. Module statements arrive in source order."""
 
     def game_call(self, call, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
         """A call that writes an event or asks a question."""
@@ -217,11 +216,15 @@ class Inventory:
                                                    "MentionableSelect", "DynamicItem")):
                     raise ValueError(f"{path}:{n.lineno} unclassified control subclass {n.name}")
                 self.classes[module, n.name] = (bases, f"{path}:{n.lineno}")
-            if isinstance(n, ast.Assign) or isinstance(n, ast.AnnAssign) and n.value is not None:
-                self.constant(path, n)
+            if isinstance(n, (ast.Assign, ast.ImportFrom)) or isinstance(n, ast.AnnAssign) and n.value is not None:
+                self.binding(path, module, n, parents[n] is tree)
             if not isinstance(n, ast.Call):
                 continue
             target = qualified(n.func, aliases)
+            if target == "engine.game.Texts":
+                for kw in n.keywords:
+                    if kw.arg == "refusals":
+                        self.refusal_keys.update(ast.literal_eval(kw.value))
             fn = target.split(".")[-1] or name(n.func)
             if not ui and fn not in self.CALLS:
                 continue
@@ -268,6 +271,13 @@ class Inventory:
 
     def finish(self):
         self.game_finish()
+        # A guard can raise a reason whose text key is supplied by the game.
+        # Follow the mapping once, even when a key is itself another reason.
+        guards = defaultdict(set)
+        for reason, sites in self.guards.items():
+            guards[reason].update(sites)
+            if reason in self.refusal_keys:
+                guards[self.refusal_keys[reason]].update(sites)
         errors, forms = EXCEPTIONS.copy(), {"Modal"}
         for bases_set in (errors, forms):
             while True:
@@ -289,8 +299,8 @@ class Inventory:
                 # Source references are a priority hint only. A generic local
                 # name like "b" says nothing about a particular button.
                 suffix = label.split(".")[-1]
-                if kind == "text" and label in self.guards:
-                    row["guards"] = sorted(set(self.guards[label]))
+                if kind == "text" and label in guards:
+                    row["guards"] = sorted(guards[label])
                 uses = self.uses[label] if kind in ("text", "question") else self.uses[suffix]
                 row["uses"] = len(row["at"]) + (0 if kind in ("button", "menu") else uses)
 

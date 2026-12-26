@@ -1,21 +1,11 @@
 """Stored campaign_events.kind values. Changing one requires a migration."""
 
 # Campaign and membership
-CREATED = "created"
-CHANNEL_LINK = "channel_link"
-CHANNEL_UNLINK = "channel_unlink"
-INVITE = "invite"
-REQUEST = "request"
-JOIN = "join"
-DENY = "deny"
-REMOVE = "remove"
-LEAVE = "leave"
-ASSISTANT_ADD = "assistant_add"
-ASSISTANT_REMOVE = "assistant_remove"
-RULES = "rules"
-CAMPAIGN_RENAMED = "campaign_renamed"
-CAMPAIGN_ENDED = "campaign_ended"
-MEMBERSHIP_CLOSED_BY_END = "membership_closed_by_end"
+from engine.table.campaign_events import (
+    ASSISTANT_ADD, ASSISTANT_REMOVE, CAMPAIGN_ENDED, CAMPAIGN_RENAMED, CHANNEL_LINK, CHANNEL_UNLINK,
+    CREATED, DENY, INVITE, JOIN, LEAVE, MEMBERSHIP_CLOSED_BY_END, REMOVE, REQUEST, RULES,
+)
+
 MARKS_CARRIED = "marks_carried"
 
 # Sheet and development

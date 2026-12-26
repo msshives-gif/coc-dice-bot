@@ -12,43 +12,10 @@ import sqlite3
 from typing import Optional
 
 from engine.errors import InvalidState
+from engine.table.campaigns import require, require_active, refusal
 from engine.text.i18n import Msg
 from cocbot.rulesets import PULP
 from engine.table import audience
-
-
-def refusal(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: Optional[int]) -> Optional[Msg]:
-    """Why a post made in campaign_id for investigator_id no longer acts; None: it may."""
-    if campaign_id is None or investigator_id is None:
-        return None
-    camp = conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
-    if camp is None:
-        return None                     # gone altogether: the buttons' own readers answer that
-    if camp[1] != "active":
-        return Msg("fx13x_ended", campaign=camp[0])
-    p = conn.execute("SELECT status FROM campaign_investigators WHERE campaign_id=? AND investigator_id=?",
-                     (int(campaign_id), int(investigator_id))).fetchone()
-    if p is None or p[0] != "active":
-        r = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (int(investigator_id),)).fetchone()
-        return Msg("fx13x_left", name=r[0] if r is not None else "?", campaign=camp[0])
-    return None
-
-
-def require(conn: sqlite3.Connection, campaign_id: Optional[int], investigator_id: Optional[int]) -> None:
-    """Raise the refusal in words (InvalidState) when the post no longer acts."""
-    why = refusal(conn, campaign_id, investigator_id)
-    if why is not None:
-        raise InvalidState(why)
-
-
-def require_active(conn: sqlite3.Connection, campaign_id: Optional[int]) -> None:
-    """A post acting in a campaign with no investigator of it (a Keeper's number roll in its
-    channel): refused in words once the campaign has ended."""
-    if campaign_id is None:
-        return
-    camp = conn.execute("SELECT name, status FROM campaigns WHERE campaign_id=?", (int(campaign_id),)).fetchone()
-    if camp is not None and camp[1] != "active":
-        raise InvalidState(Msg("fx13x_ended", campaign=camp[0]))
 
 
 def roll_campaign(roll) -> Optional[int]:

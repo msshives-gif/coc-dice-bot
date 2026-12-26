@@ -204,8 +204,8 @@ def campaign_terms(conn, camp, target, held_ticks):
         member = svc._member(camp.id, user)
         state = member.status if member and member.status != "removed" else "none"
         pending = None
-        if member and member.pending_investigator_id:
-            hero = member.pending_investigator_id
+        if member and member.pending_character_id:
+            hero = member.pending_character_id
             row = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (hero,)).fetchone()
             pending = dict(investigator=hero, name=row[0] if row else None)
         members.append(dict(membership(user, state), investigator=iid, name=name, pending=pending))

@@ -23,6 +23,7 @@ from engine.storage.channel_links import linked_channel
 from cocbot.characters.creation_log import log_enabled
 from cocbot.characters.models import STATUS_DRAFT
 from cocbot.rulesets import PULP, normalize
+from engine.text import refusals
 from engine.text.i18n import Msg
 from engine.storage import campaigns
 from engine.errors import NotFound
@@ -254,8 +255,10 @@ def hp_in_force(conn: sqlite3.Connection, inv):
 
 def read_values(tx, character, keys, viewer, place, purpose):
     """Internal rule inputs, including implicit balances on incomplete drafts."""
-    revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (character,)).fetchone()
     inv = repo.get(tx, character)
+    if inv is None:
+        raise NotFound(refusals.message("participant_missing"))
+    revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (character,)).fetchone()
     effective = hp_in_force(tx, inv)
     items = (Value(key, getattr(effective, key), getattr(inv, column), revision)
              for key, column in (("hp", "hp_current"), ("mp", "mp_current"), ("san", "san_current"), ("luck", "luck"))

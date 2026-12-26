@@ -1967,6 +1967,7 @@ Accepted differences a standard 7e user can see (the Pulp support is otherwise i
 
 Other limits:
 
+- If database damage leaves an active investigator without a sheet, Leave, Remove and End refuse until the sheet is repaired. The same refusal answers every other campaign action that reads the cast (the Keeper's roster panel, group wound and Sanity-day reads, joining) until the sheet is repaired.
 - History can revert a talent given or removed with `/keeper change`. For skill or characteristic corrections,
   run the command again with the old value shown on the post. An ended campaign (`/keeper end`) cannot be reopened by the bot, and is
   reached only by its number (`/keeper panel campaign:<id>`), where nothing more can be written; a Keeper's change of

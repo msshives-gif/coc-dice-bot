@@ -115,7 +115,7 @@ PICKERS = FAMILIES["pick_screens"]
 # kind of answer the game offered (an "answer:<kind>" offer).
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope", "touches",
               "answer_with", "sheet_entries", "sheet_editor", "editor_form", "editor_save", "delete_sheet",
-              "offer_channel", "step_valid")
+              "offer_channel", "step_valid", "campaign_participant", "campaign_roster", "campaign_answering")
 
 
 def is_engine_schema(folder: str) -> bool:
@@ -185,6 +185,7 @@ class Texts:
     defaults: str | None = None
     replaces: dict[str, tuple[str, ...]] = field(default_factory=dict)
     singular: dict[str, str] = field(default_factory=dict)
+    campaign_end_reason: str | None = None  # History reason for players released when their campaign ends
     # Text keys for engine/discord/replies.py::refuse, by reason; the engine's own wording otherwise.
     refusals: dict[str, str] = field(default_factory=dict)
 
@@ -232,6 +233,11 @@ class Game:
     campaign_gm_role: str | None = None  # opt in to links and locked role lookup on scoped actions
     # Stored campaign roles that count as the audience "gm" (engine/table/audience.py); campaign_gm_role alone if empty.
     gm_roles: tuple[str, ...] = ()
+    campaign_player_role: str = "player"
+    campaign_assistant_role: str | None = None
+    campaign_roster: str | None = None  # (connection) -> CampaignRoster with the game's sheet and rules hooks
+    campaign_answering: str | None = None  # context manager for a campaign action answering a stored question
+    history_quiet_exclusions: tuple[str, ...] = ()  # kinds outside the game's sheet change notifications
     # Variants of a record its maker answers for rather than a player (a combatant card): never anyone's "only
     # sheet", outside the sheet limit, marked where records are listed, and refusals name its maker.
     made_variants: tuple[str, ...] = ()
@@ -286,6 +292,7 @@ class Game:
     offer_channel: str | None = None  # (tx, original, channel, campaign) -> bool; default same channel
     touches: str | None = None
     answer_with: str | None = None
+    campaign_participant: str | None = None  # (tx, participant) -> extended cast record or None (engine/table/campaigns.py)
 
     def screens(self) -> set[str]:
         """The shared screens the game switched on, alone or with their family."""
@@ -415,6 +422,12 @@ class Game:
                 raise SystemExit(f"{self.title} field gm_roles names {role!r}, which is not in roles.")
         if self.gm_roles and self.campaign_gm_role and self.campaign_gm_role not in self.gm_roles:
             raise SystemExit(f"{self.title} field gm_roles must include campaign_gm_role {self.campaign_gm_role!r}.")
+        if self.campaign_gm_role is not None:
+            player = self.campaign_player_role
+            if player not in self.roles:
+                raise SystemExit(f"{self.title} field campaign_player_role names {player!r}, which is not in roles.")
+            if player == self.campaign_gm_role or player in self.gm_roles:
+                raise SystemExit(f"{self.title} field campaign_player_role cannot name a GM role ({player!r}).")
         if self.reports is not None and not (isinstance(self.reports, Reports) and isinstance(self.reports.last, str)
                                              and isinstance(self.reports.save, str)):
             raise SystemExit(f"{self.title} field reports must be a Reports naming last and save.")

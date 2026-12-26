@@ -1,5 +1,6 @@
 """Call of Cthulhu's start-up data. Importing this never loads Discord or settings."""
 from engine.game import Commands, Game, Reports, Schema, Texts
+from cocbot import event_kinds
 
 # Old messages in finished heroes' notes predate the book parameter.
 QUICK_DEFAULTS = {"book": {"en": "Pulp Cthulhu p. 41", "zh": "《Pulp Cthulhu》第 41 页"}, "others": 5, "boost": 20}
@@ -28,7 +29,11 @@ GAME = Game(
     adjust_digits=3, dice_terms="cocbot.campaigns.checks:dice_terms",
     default_variant="coc7e", variant_aliases={"coc7": "coc7e"},
     roles={"keeper": "kp_role_keeper", "assistant": "kp_role_assistant", "player": "kp_role_player"},
-    gm_roles=("keeper", "assistant"),
+    gm_roles=("keeper", "assistant"), campaign_assistant_role="assistant",
+    campaign_roster="cocbot.campaigns.roster:CampaignRoster",
+    campaign_answering="cocbot.campaigns.questions:answering",
+    campaign_participant="cocbot.campaigns.membership:participant",
+    history_quiet_exclusions=(event_kinds.ROLL,),  # matches the sheet_event trigger
     held_sheet="cocbot.campaigns.roster:held_sheet",
     issues_url="https://github.com/msshives-gif/coc-dice-bot/issues/new",
     loggers="cocbot.coc:LOGGERS",
@@ -125,6 +130,25 @@ GAME = Game(
             "ag_dice_d10s": "ag_dice_d10s_1",
             "ag_dice_d100s": "ag_dice_d100s_1",
         },
-        refusals={"push_actor": "push_not_yours", "used": "nb_used", "ended": "fx13k_ended", "not_playing": "not_in_campaign"},
+        campaign_end_reason="fx13k_end_reason",
+        refusals={
+            "campaign_name_invalid": "campaign_name_invalid", "channel_taken": "channel_taken",
+            "channel_not_linked": "channel_not_linked", "cannot_invite_self": "cannot_invite_self",
+            "already_member": "already_member", "join_needs_ready": "join_needs_ready",
+            "already_participating": "already_participating", "no_request": "no_request",
+            "not_a_member": "not_a_member", "primary_cannot_leave": "primary_cannot_leave",
+            "cannot_change_own_role": "cannot_change_own_role", "assistant_is_player": "assistant_is_player",
+            "not_an_assistant": "not_an_assistant", "reason_too_long": "reason_too_long",
+            "push_actor": "push_not_yours", "used": "nb_used", "ended": "fx13k_ended", "not_playing": "not_in_campaign",
+            "campaign_missing": "campaign_not_found", "campaign_gm": "keeper_only",
+            "participant_missing": "b3_dev_not_found",
+            "campaign_primary_gm": "primary_keeper_only", "campaign_none": "kp_no_campaigns",
+            "campaign_gm_join": "keepers_do_not_join", "campaign_remove_gm": "remove_keeper_via_assistant",
+            "campaign_unavailable": "request_investigator_unavailable",
+            "campaign_elsewhere": "un_join_other_campaign", "campaign_elsewhere_private": "un_join_other_campaign_unnamed",
+            "campaign_same_name": "sw_k_rename_same", "campaign_name_taken": "fx13k_name_taken",
+            "campaign_already_ended": "sw_k_already_ended",
+            "campaign_choose": "kp_choose_campaign", "post_ended": "fx13x_ended", "post_left": "fx13x_left",
+        },
     ),
 )

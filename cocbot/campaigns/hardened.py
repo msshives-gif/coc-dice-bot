@@ -103,7 +103,7 @@ def after_change(svc: CampaignService, campaign_id: int, investigator_id: int, a
                  source: Optional[int] = None) -> None:
     """Run by the one writer of a participant's Sanity (CampaignService._set_value), so every change of
     Sanity, whoever makes it, sets the mark when the condition holds (Cthulhu Mythos changes: keeper_sheet.follow_change,
-    keeper_talents, PulpService and sanity_day; a join: CampaignService._activate)."""
+    keeper_talents, PulpService and sanity_day; a join: CampaignService._after_join)."""
     if _mark(svc, campaign_id, investigator_id, actor_id, source):
         _just_set(svc).add((int(campaign_id), int(investigator_id)))
 

@@ -54,7 +54,11 @@ Autocomplete is defined next to the commands, not in one shared module. The shar
 - `/character`: `CharacterCog.live_autocomplete`, `archived_autocomplete`, `any_autocomplete`,
   `skill_autocomplete` and `allocation_autocomplete` in `apps/discord_bot/sheet/characters_cog.py`, wired at the end of the class.
 - `/campaign` and `/keeper`: the campaign option uses `apps/discord_bot/campaigns/campaign_context.py::CampaignCogBase.keeper_campaigns`,
-  `CampaignCogBase.primary_campaigns` or `CampaignCogBase.any_campaigns`. The investigator option of `/keeper adjust`, `sheet`,
+  `CampaignCogBase.primary_campaigns` or `CampaignCogBase.any_campaigns`. They list active campaigns through
+  `engine/table/campaigns.py::Membership.list_for`. For commands using `engine/table/campaigns.py::resolve_campaign`,
+  an explicit number checks membership. Otherwise a matching channel takes precedence over a sole matching
+  campaign. The action checks the required role. Leave has its own selection and refusals when no number is given.
+  The investigator option of `/keeper adjust`, `sheet`,
   `low_hp`, `check`, `pdf` and `change` uses `apps/discord_bot/keeper/adjust_commands.py::investigator_choices`.
 - `/check`'s subject (and its `also` option) and `/keeper party`'s `what` both use
   `apps/discord_bot/play/rolls/check_subjects.py::subject_choices`. The four `/check` autocompletes are wired in
@@ -104,10 +108,10 @@ command; the file tests the function it calls.
 
 | Subcommand | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
-| create | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.create` | `cocbot/campaigns/roster.py::CampaignRoster.create` (and `set_rules` when a ruleset is given) | `tests/test_keeper_discord.py` | No |
+| create | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.create` | `engine/table/roster.py::CampaignRoster.create` (and `set_rules` when a ruleset is given) | `tests/test_keeper_discord.py` | No |
 | info | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.info` | `cocbot/campaigns/roster.py::CampaignRoster.channel_rules` | `tests/test_keeper_discord.py` | No |
-| join | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.join` | `apps/discord_bot/campaigns/campaign_cog.py::join_action`, `cocbot/campaigns/roster.py::CampaignRoster.join` | `tests/test_keeper_discord.py` | No |
-| leave | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.leave` | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_leave`, `cocbot/campaigns/roster.py::CampaignRoster.leave` | `tests/test_campaign_investigators.py` | Yes: `campaign.leave` (`apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command`) |
+| join | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.join` | `apps/discord_bot/campaigns/campaign_cog.py::join_action`, `engine/table/roster.py::CampaignRoster.join` | `tests/test_keeper_discord.py` | No |
+| leave | `apps/discord_bot/campaigns/campaign_cog.py::CampaignCog.leave` | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_leave`, `engine/table/roster.py::CampaignRoster.leave` | `tests/test_campaign_investigators.py` | Yes: `campaign.leave` (`apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command`) |
 
 ### `/keeper` (`apps/discord_bot/keeper/keeper_cog.py::KeeperCog`)
 
@@ -117,11 +121,11 @@ typed in.
 | Subcommand | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
 | panel | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.panel` | `apps/discord_bot/keeper/roster_views.py::render_roster` | `tests/test_keeper_discord.py` | No (`RosterView`). Its waiting list is read from open questions (`cocbot/campaigns/waiting.py::keeper_waiting`) |
-| invite | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.invite` | `cocbot/campaigns/roster.py::CampaignRoster.invite` | `tests/test_keeper_discord.py` | No |
-| remove | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.remove` | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_remove`, `cocbot/campaigns/roster.py::CampaignRoster.remove_player` | `tests/test_keeper_discord.py` | Yes: `campaign.remove` |
-| assistant | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.assistant` | `cocbot/campaigns/roster.py::CampaignRoster.set_assistant` | `tests/test_keeper_discord.py` | No |
-| channel | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.channel` | `cocbot/campaigns/roster.py::CampaignRoster.link_channel`, `unlink_channel` | `tests/test_campaigns.py` (service only) | No |
-| rules | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.rules` | `cocbot/campaigns/roster.py::CampaignRoster.set_rules` (or `rules` to show) | `tests/test_campaign_creation_limits.py` | No |
+| invite | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.invite` | `engine/table/roster.py::CampaignRoster.invite` | `tests/test_keeper_discord.py` | No |
+| remove | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.remove` | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_remove`, `engine/table/roster.py::CampaignRoster.remove_player` | `tests/test_keeper_discord.py` | Yes: `campaign.remove` |
+| assistant | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.assistant` | `engine/table/roster.py::CampaignRoster.set_assistant` | `tests/test_keeper_discord.py` | No |
+| channel | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.channel` | `engine/table/roster.py::CampaignRoster.link_channel`, `unlink_channel` | `tests/test_campaigns.py` (service only) | No |
+| rules | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.rules` | `engine/table/roster.py::CampaignRoster.set_rules` (or `cocbot/campaigns/roster.py::CampaignRoster.rules` to show) | `tests/test_campaign_creation_limits.py` | No |
 | luck_recovery | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.luck_recovery` | `apps/discord_bot/play/luck/pulp_views.py::keeper_luck_recovery`, `cocbot/pulp/service.py::PulpService.recover_luck_campaign` | `tests/test_pulp_discord_play.py` | Yes: `campaign.luck` (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`) |
 | development | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.development` | `apps/discord_bot/play/rolls/improvement_views.py::keeper_development`; each press calls `cocbot/rolls/improvement.py::develop` | `tests/test_skill_development.py` | Yes: `develop` per participant button (`apps/discord_bot/play/rolls/improvement_views.py::DevelopmentView`), `self_help` when run again (`SelfHelpView`), `recovery` for insanity recovery offers |
 | day | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.day` | `apps/discord_bot/play/sanity/game_day_views.py::day_command`, `cocbot/campaigns/sanity_day.py::begin_day` | `tests/test_daily_sanity.py` | Yes: `rest` (`apps/discord_bot/play/wounds/rest_recovery_views.py::RestDayView`), `recovery` (`apps/discord_bot/play/sanity/game_day_views.py::RecoveryOffers`) |
@@ -134,8 +138,8 @@ typed in.
 | party | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.party` | `apps/discord_bot/keeper/party_views.py::party_command`, `cocbot/campaigns/party.py::readout` | `tests/test_party_roll_prompts.py` | The private readout no (`ReadoutView`); the roll prompts its buttons post: `party` (`apps/discord_bot/keeper/party_prompts.py::PromptView`) |
 | pdf | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.pdf` | `apps/discord_bot/sheet/sheet_pdf_command.py::keeper_pdf`, `cocbot/export/sheet_pdf.py::fill` with `cocbot/export/pdf_layout.py` | `tests/test_sheet_pdf_layout.py` (service only) | No (a file) |
 | change | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.change` | `cocbot/campaigns/keeper_sheet.py::keeper_change` | `tests/test_keeper_changes_self_help_and_campaign_end.py` | No |
-| rename | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.rename` | `cocbot/campaigns/lifecycle.py::rename` | None found | No |
-| end | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.end` | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_end`, `cocbot/campaigns/lifecycle.py::check_end`, `cocbot/campaigns/lifecycle.py::end` | `tests/test_keeper_changes_self_help_and_campaign_end.py` (service only) | Yes: `campaign.end` |
+| rename | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.rename` | `engine/table/lifecycle.py::rename` | `tests/test_campaign_confirmations.py` (rename during confirmation) | No |
+| end | `apps/discord_bot/keeper/keeper_cog.py::KeeperCog.end` | `apps/discord_bot/campaigns/campaign_confirmations.py::confirm_end`, `engine/table/lifecycle.py::check_end`, `engine/table/lifecycle.py::end` | `tests/test_keeper_changes_self_help_and_campaign_end.py`, `tests/test_campaign_confirmations.py` | Yes: `campaign.end` |
 
 ### `/pulp` (`apps/discord_bot/play/luck/pulp_cog.py::PulpCog`)
 

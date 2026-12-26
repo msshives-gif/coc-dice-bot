@@ -10,13 +10,17 @@ from threading import Barrier
 import pytest
 
 from engine import launch
+from engine.errors import InvalidState, NotFound
+from engine.game import Game
 from engine.launch import current
 from engine.rolling import dice
-from engine.storage import campaigns, history, migrate, questions
+from engine.storage import campaigns, history, migrate, questions, requests
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
-from engine.table import actions, audience, contracts, records, results
+from engine.table import actions, audience, contracts, lifecycle, records, results
+from engine.table.roster import roster
 from engine.table.actions import preview_input, run
+from engine.table.campaigns import Forbidden, Membership, require, require_active, resolve_campaign
 from engine.table.confirmation import Button, OfferButton
 from engine.table.contracts import EventPermit, EventScope, Value, Values
 from engine.table.journal import JournalError, Line, Pays, UnauthorizedRecord, UnsettledDebit, WrongPrice
@@ -81,6 +85,7 @@ def workshop_image():
 @pytest.fixture
 def workshop(monkeypatch, workshop_image):
     game = replace(current(), key="workshop", title="Workshop", campaign_gm_role="manager", event_scope=__name__ + ":scope",
+                   history_quiet_exclusions=Game.history_quiet_exclusions,
                    read_result=__name__ + ":finish_result", may_change=__name__ + ":repair",
                    rules_in_force=__name__ + ":rules", read_values=__name__ + ":values")
     monkeypatch.setattr(launch, "_game", game)
@@ -472,24 +477,84 @@ def test_return_batch(workshop):
         1, -1, "action")
 
 
-def test_workshop_records(workshop):
+def test_quiet_workshop_changes_do_not_reserve_a_kind(workshop):
+    _, db, _ = workshop
+    with requests.request("M", "c", "en") as req, one_tx(db):
+        req.quiet = True
+        event = history.append_change(db, 4, 1, "M", "roll", "tokens", 1, 2, None)
+    assert db.execute("SELECT quiet FROM events WHERE event_id=?", (event,)).fetchone()[0] == 1
+
+
+def test_workshop_campaign(workshop, monkeypatch):
+    _, db, _ = workshop
+    game = replace(current(), roles={"manager": "boss", "worker": "hand", "foreman": "lead"},
+                   gm_roles=("manager", "foreman"), campaign_player_role="worker", campaign_assistant_role="foreman",
+                   campaign_roster=None, campaign_participant=None, campaign_answering=None,
+                   texts=replace(current().texts, refusals={}))
+    monkeypatch.setattr(launch, "_game", game)
+    table = roster(db)
+    shop = table.create("M", "Kiln")
+    table.link_channel("M", shop.id, "kiln")
+    table.set_assistant("M", shop.id, "F", True)
+    table.invite("F", shop.id, "A")
+    assert table.join("A", shop.id, 1) == "active"
+    assert table.role_of(shop.id, "A") == "worker"
+    table.leave("A", shop.id)
+    assert not table.participations(1)
+    assert table.join("B", shop.id, 2) == "requested"
+    assert table.pending("M", shop.id)[0][1].name == "Blue"
+    table.approve("F", shop.id, "B")
+    with pytest.raises(Forbidden):
+        lifecycle.end(db, "F", shop.id)
+    assert lifecycle.end(db, "M", shop.id)[1:] == (["Blue"], ["kiln"])
+    assert not table.participations(2)
+    assert table.get("M", shop.id)[0].status == "archived"
+    table.link_channel("M", 4, "kiln")
+
+
+def test_workshop_records(workshop, monkeypatch):
     path, conn, req = workshop
+    game = replace(current(), roles={"manager": "boss", "worker": "hand"}, gm_roles=(),
+                   campaign_participant=None, texts=replace(current().texts, refusals={}))
+    monkeypatch.setattr(launch, "_game", game)
+    table = Membership(conn)
     with conn:
         n = campaigns.create(conn, "West", "A")
         campaigns.rename(conn, n, "East")
         campaigns.link(conn, n, "9", None, "A")
         campaigns.link(conn, n, "2", None, "A")
-        assert campaigns.channels(conn, n) == ["9", "2"]
+        campaigns.set_person(conn, n, "A", "manager", "active")
+        assert table.channels("A", n) == ["9", "2"]
         assert campaigns.unlink(conn, n, "2") == 1
         campaigns.save_settings(conn, n, 1, "clay", "A")
         assert tuple(campaigns.latest_settings(conn, n)) == (1, "clay")
+        campaigns.set_person(conn, 4, "A", "worker", "active")
+        campaigns.set_person(conn, 4, "X", "guest", "invited")
+        # The linked shop takes precedence only for a matching role. A number selects, never grants.
+        assert resolve_campaign(table, "A", "9", None, ("worker",)).id == 4
+        assert resolve_campaign(table, "A", "9", "4", ("manager",)).id == 4
+        with pytest.raises(Forbidden):
+            table.require_gm("A", 4)
+        with pytest.raises(NotFound):
+            table.get("X", 4)
+        assert {m.user_id for m in table.members("M", 4)} == {"M", "17", "A"}
+
         campaigns.activate(conn, n, 1, "A")
+        assert table.playing_elsewhere(1, 4).name == "East"
+        assert table.active_participants(n)[0].character_id == 1
+        require(conn, n, 1)
         campaigns.release(conn, n, 1)
+        with pytest.raises(InvalidState):
+            require(conn, n, 1)
+        require_active(conn, n)
         campaigns.archive(conn, n)
+        with pytest.raises(InvalidState):
+            require_active(conn, n)
+        assert table.get("A", n)[0].status == "archived"
+        assert [c.id for c, role in table.list_for("A")] == [4]
         assert tuple(campaigns.record(conn, n))[1:3] == ("East", "archived")
         campaigns.link(conn, 4, "9", None, "M")
-        assert campaigns.linked(conn, "9")[0] == 4
-        campaigns.set_person(conn, 4, "X", "guest", "invited")
+        assert table.campaign_for_channel("9").id == 4
 
     def visit(call):
         assert call.authority == "anyone"

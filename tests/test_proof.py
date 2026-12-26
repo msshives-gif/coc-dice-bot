@@ -176,6 +176,39 @@ class ProofTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unclassified History writer"):
                 inv.scan("cocbot/new.py", "from cocbot.db import history\nhistory.append(c, 1, 2, 3, 'k', 'f', 0, 1, '')")
 
+    def test_history_constants_belong_to_the_module_the_writer_uses(self):
+        inv = inventory_coc.Inventory()
+        inv.scan("cocbot/event_kinds.py", "from engine.table.campaign_events import JOIN, LEAVE as EXIT\n"
+                 "JOIN = 'local_join'")
+        inv.scan("engine/table/campaign_events.py", "JOIN = 'join'\nLEAVE = 'leave'")
+        inv.scan("cocbot/play.py", "from cocbot import event_kinds as ek\n"
+                 "self._log(cid, actor, ek.JOIN)\nself._log(cid, actor, ek.EXIT)")
+        inv.finish()
+        self.assertIn("cocbot/play.py:2", inv.items["event"]["history.local_join"]["at"])
+        self.assertNotIn("cocbot/play.py:2", inv.items["event"]["history.join"]["at"])
+        self.assertIn("cocbot/play.py:3", inv.items["event"]["history.leave"]["at"])
+
+    def test_history_cannot_borrow_a_missing_constant(self):
+        for module, missing in (("engine.table import campaign_events", "GAME_DAY"),
+                                ("cocbot import event_kinds", "JOIN")):
+            with self.subTest(module):
+                inv = inventory_coc.Inventory()
+                inv.scan("cocbot/event_kinds.py", "GAME_DAY = 'game_day'")
+                inv.scan("engine/table/campaign_events.py", "JOIN = 'join'")
+                with self.assertRaisesRegex(ValueError, missing):
+                    inv.scan("engine/table/write.py", f"from {module} as ek\nself._log(cid, actor, ek.{missing})")
+                    inv.finish()
+
+    def test_refusal_mapping_credits_the_guard_site(self):
+        inv = inventory_coc.Inventory()
+        inv.scan("cocbot/catalogue.py", "WORDS = {'same_name': (), 'unused': ()}")
+        inv.scan("cocbot/coc.py", "from engine.game import Texts\n"
+                 "texts = Texts(refusals={'duplicate': 'same_name', 'other': 'unused'})")
+        inv.scan("engine/table/write.py", "raise InvalidState(Msg(refusals.key('duplicate')))")
+        inv.finish()
+        self.assertEqual(inv.items["text"]["same_name"].get("guards"), ["engine/table/write.py:1"])
+        self.assertNotIn("guards", inv.items["text"]["unused"])
+
     def test_inventory_reads_field_types_screen_kinds_and_screen_leaves(self):
         inv = inventory_coc.Inventory()
         # A field's type binds no component; a component bound to a name is still refused.

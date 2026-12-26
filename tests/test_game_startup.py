@@ -428,6 +428,14 @@ def misdeclared_guide():
     return Guide("help_command", "help_title", 0, (Section("help_hero", "help_hero_text", audience="keeper"),))
 
 
+@pytest.mark.parametrize("player, gms", [("manager", ()), ("foreman", ("manager", "foreman")), ("guest", ())])
+def test_campaign_player_must_be_declared_and_cannot_be_a_gm(game, player, gms):
+    campaign = replace(game, roles={"manager": "boss", "foreman": "lead", "worker": "hand"},
+                       campaign_gm_role="manager", gm_roles=gms, campaign_player_role=player)
+    with pytest.raises(SystemExit, match="campaign_player_role"):
+        campaign.resolve_startup()
+
+
 def test_target_errors_name_the_field(game):
     for value in ("missing_separator", "builtins:missing_name", "builtins:None"):
         broken = replace(game, commands=Commands((), (value,)))

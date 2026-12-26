@@ -34,8 +34,8 @@ def join_action(conn, user_id: object, campaign_id: int, investigator_id: int, l
     status = svc.join(user_id, campaign_id, inv.id)
     replaced = None
     if (status == "requested" and before is not None and before.status == "requested"
-            and before.pending_investigator_id and int(before.pending_investigator_id) != inv.id):
-        old = repo_get(conn, int(before.pending_investigator_id))
+            and before.pending_character_id and int(before.pending_character_id) != inv.id):
+        old = repo_get(conn, int(before.pending_character_id))
         replaced = old.name if old is not None else "?"
     camp = svc._campaign(campaign_id)
     notes = svc.join_warnings(campaign_id, inv)          # never a block
