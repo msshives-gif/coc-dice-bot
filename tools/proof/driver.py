@@ -283,9 +283,24 @@ class Actions(screens.Screens):
             action["interrupt"] = True
         return await self.perform(who, action, feed)
 
-    async def click(self, button, key, who, value=None, feed=(), *, elapsed=0, fail_edit=False, expire_group=False, fail_card=False):
+    async def live_press(self, posts, key, index=None, who="hero", feed=()):
+        """Press a control, or pick entry `index` of a menu, the way a live client's press reaches the bot: through
+        the gateway route (perform: gateway_press), not by calling the callback. Under the client model (README,
+        gateway_press), a menu pick that repeats the entry this person last picked on a menu whose ID is unchanged
+        since raises: the model assumes no event would reach the bot, which a given Discord client may not bear
+        out."""
+        view, msg, item = posts.get(key)
+        if getattr(item, "disabled", False):
+            raise LookupError(f"control {key} disabled")
+        value = None if index is None else item.options[index].value
+        return await self.click((view, msg, item), key, who, value, feed, gateway=True)
+
+    async def click(self, button, key, who, value=None, feed=(), *, elapsed=0, fail_edit=False, expire_group=False,
+                    fail_card=False, gateway=False):
         view, msg, item = button
         action = dict(press=self.address(view, msg, item))
+        if gateway:
+            action["gateway"] = True
         if fail_card:
             action["fail_card"] = True
         if fail_edit:
@@ -511,6 +526,10 @@ class Actions(screens.Screens):
                             else:
                                 msg.components = previous
                     return
+                if action.get("gateway"):
+                    if mode != "press" or not r.wire:
+                        raise ValueError("a gateway press is a press of a stamped control")
+                    return await self.gateway_press(i, view, msg, item, custom, choices, normalize, address)
                 self.typed(i, mode)
                 if mode == "press" and isinstance(item, discord.ui.Button) and "jd:" in item.custom_id:
                     i.type = discord.InteractionType.component
@@ -671,6 +690,62 @@ class Actions(screens.Screens):
         with patch.object(r.announcer, "deliver", interrupted) if action.get("interrupt") else nullcontext():
             return await r.Game.act(self, who, "interaction", dispatch, feed, msg)
 
+    async def gateway_press(self, i, view, msg, item, custom, choices, normalize, address):
+        """Deliver a press as engine/discord/bot.py::_State.parse_interaction_create hands a gateway event to the bot:
+        GameBot.dispatch admits it (gateway=True) and recovery.dispatch_control routes it through discord.py's view
+        store, which runs the item's checks and callback in its own task after the bot has rewritten the data. The
+        data carries the stamped ID published on the post and the component type, as Discord sends them.
+
+        The offline client keeps no view store of its own, so before the press the store is given the post's view
+        under its message ID, as discord.py holds it after any send or edit with a view. The message carries the
+        rows of the edition pressed as they were serialized when it was published (screens: published), as an
+        interaction's message does; the post's own components come back afterwards. A private post edited by ID
+        (Webhook.edit_message) is recorded as an edit of that post and stored again, as discord.py does.
+
+        The client model (README, live_press): a second pick of the same entry on the same post by the same person,
+        while the menu's ID is unchanged since that person's last pick there, raises. It checks that the bot gives a
+        menu it wants picked again a fresh ID; it makes no claim about what a given Discord client sends."""
+        r = self.r
+        if msg is None or msg.view is not view:
+            raise ValueError("a live client presses only the copy its post shows")
+        store = self.bot._connection._view_store
+        if not view.is_finished():
+            store.add_view(view, msg.id)
+        i.type = discord.InteractionType.component
+        i.data = {"custom_id": custom, "component_type": item.type.value}
+        if choices:
+            values = i.data["values"] = screens.select(item, choices, normalize)
+            if self.client_picks.get((msg.id, self.actor, custom)) == values:
+                raise ValueError("the client shows this entry picked: picking it again sends no event")
+            self.client_picks[msg.id, self.actor, custom] = values
+        self.typed(i, "press")
+
+        async def edit_message(message_id, **kw):
+            post = self.deliveries.get(str(message_id))
+            if post is None:
+                raise discord.NotFound(SimpleNamespace(status=404, reason="Not Found"), "Unknown Message")
+            sent = await post.edit(**kw)
+            if kw.get("view") is not None and not kw["view"].is_finished():
+                store.add_view(kw["view"], post.id)
+            return sent
+
+        i.followup.edit_message = edit_message
+        kept = msg.__dict__.get("components", None), "components" in msg.__dict__
+        supplied = msg.components = [discord.ActionRow(row)
+                                     for row in self.published[address["post"], address["edition"]]]
+        try:
+            self.bot.dispatch("interaction", i, _gateway=True)
+            while pending := [t for t in (*store._ViewStore__tasks, *r.recovery._TASKS, *r.dead_buttons._TASKS)
+                              if not t.done()]:
+                await asyncio.gather(*pending)
+        finally:
+            # An edit during the press may have installed the next edition's own rows (screens: Post.record).
+            if msg.__dict__.get("components") is supplied:
+                if kept[1]:
+                    msg.components = kept[0]
+                else:
+                    del msg.components
+
     def finish(self, line):
         if hasattr(self, "invalid_post"):
             raise self.invalid_post
@@ -762,6 +837,7 @@ class World:
             g.channels, g.suggestions, g.grants, g.place = {}, {}, {}, None
             g.r, g.game, g.sites, g.recording, g.deliver = r, self.game, self.sites, self.recording, self.deliver
             g.interactions = {}
+            g.client_picks = {}
             g.input_addresses = {}
             g.option_labels = {}
             g.scenario, g.emit, g.setup = spec["scenario"], emit, []

@@ -1,0 +1,131 @@
+"""Menu entries that open a form, picked as a live client picks them (driver: live_press, the gateway route).
+
+Every menu of the first game that answers a pick with a form (menu_reset redraws it with a fresh ID, which the
+client model takes to clear the pick): an entry, its form, the form dismissed (no event reaches the bot), the same
+entry again at once (its form must open again), then a different entry. A repeat on a menu that was not redrawn
+with a new ID fails here (again: the posted ID must change) and in the driver's client model, which assumes the
+client would send nothing then; that is the model's assumption, not a fact about every Discord client (README).
+"""
+
+
+def entry(posts, key, value):
+    """The index of the entry with this value on the newest copy of a menu."""
+    return next(i for i, o in enumerate(posts.get(key)[2].options) if o.value == value)
+
+
+def labelled(posts, label):
+    """(menu key, entry index) of the entry with this label on the latest screen's menus."""
+    for view, _ in reversed(posts.views):
+        for n, item in enumerate(view.children):
+            labels = [o.label for o in getattr(item, "options", ())]
+            if label in labels:
+                return n, labels.index(label)
+    raise LookupError(f"no menu entry {label}")
+
+
+def newest(key, *posts):
+    """The newest of these screens that shows the menu: the redraw after a form, else the screen picked from."""
+    return next(p for p in posts if hasattr((p.get(key, False) or (None, None, None))[2], "options"))
+
+
+def posted(g, posts, key):
+    """The ID the newest copy of this menu was published with."""
+    at = g.address(*posts.get(key))
+    return g.posted_ids[at["post"], at["edition"], at["index"]]
+
+
+async def again(g, posts, key, first, other):
+    """Pick entry `first` (its form opens), dismiss the form, pick `first` again, then entry `other`. The menu the
+    repeat is picked on must have been published with a new ID (menu_reset), whatever a client would send."""
+    before = posted(g, posts, key)
+    opened = await g.live_press(posts, key, first)
+    opened.form()
+    shown = newest(key, opened, posts)
+    assert posted(g, shown, key) != before, "the menu was not drawn again with a new ID after its form"
+    repeat = await g.live_press(shown, key, first)
+    repeat.form()
+    return await g.live_press(newest(key, repeat, opened, posts), key, other)
+
+
+async def points(g):
+    r = g.r
+    page = await g.submit(await r.new_sheet(g, "free"), **r.BIO)
+    return await r.accountant(g, await r.numbers(g, page, "manual"))
+
+
+async def package(g):
+    """Points step, Experience package: Mythos opens its form; then Police experience is taken."""
+    r = g.r
+    shown = await points(g)
+    menu = await g.press(shown, r.emoji(shown, "\U0001f396\ufe0f"))
+    await again(g, menu, "pick", entry(menu, "pick", "mythos"), entry(menu, "pick", "police"))
+
+
+async def shared_package(g):
+    """The same on a draft shared as an open build: the menu is on a public card, redrawn by editing the card."""
+    r = g.r
+    g.ch = r.rs.LOUNGE
+    form = await g.cmd("character create", r.play.choice("coc7e" if g.standard else "pulp"), "none", True)
+    shown = await r.accountant(g, await r.numbers(g, await g.submit(form, **r.BIO), "manual"))
+    menu = await g.press(shown, r.emoji(shown, "\U0001f396\ufe0f"))
+    await again(g, menu, "pick", entry(menu, "pick", "mythos"), entry(menu, "pick", "police"))
+
+
+async def edit_skill(g):
+    """Points step, Edit one skill: each skill opens its form; Credit Rating twice, then Accounting."""
+    shown = await points(g)
+    await again(g, shown, "edit_select", entry(shown, "edit_select", "credit_rating"),
+                entry(shown, "edit_select", "accounting"))
+
+
+async def interest_skill(g):
+    """Points step, Interest skills, Add skill, a search: each ordinary skill found opens the interest points form;
+    the first found twice, then the second."""
+    r = g.r
+    shown = await points(g)
+    interest = await g.press(shown, r.emoji(shown, "\U0001f3af"))
+    picker = await g.press(interest, "add_button")
+    found = await g.form(picker, r.emoji(picker, "\U0001f50e"), query_input="a")
+    await again(g, found, "skill_select", 0, 1)
+
+
+async def interest_specialization(g):
+    """Interest skills, Add skill, Survival (a family): the naming menu's entries each open the interest points
+    form; the first twice, then the second."""
+    r = g.r
+    shown = await points(g)
+    interest = await g.press(shown, r.emoji(shown, "\U0001f3af"))
+    picker = await g.press(interest, "add_button")
+    found = await g.form(picker, r.emoji(picker, "\U0001f50e"), query_input="Survival")
+    key, index = labelled(found, "Survival")
+    naming = await g.live_press(found, key, index)
+    await again(g, naming, "spec_select", 0, 1)
+
+
+async def talent_choice(g):
+    """Pulp Talents step, Talent choices: Gadget opens its form (text); Fast Load (a skill) sends its prompt."""
+    r = g.r
+    page = await g.submit(await r.new_sheet(g, "free"), **r.BIO)
+    arch = await g.press(page, "arch_select", value="beefcake")
+    page = await g.press(arch, "core_buttons.0")
+    page = await g.press(page, "pulp_nav", value="sheet")
+    page = await g.form(page, "chars1_button", STR="85", CON="55", SIZ="65", DEX="70", APP="50")
+    page = await g.form(page, "chars2_button", INT="80", POW="45", EDU="75", LUCK="50")
+    step = await g.press(page, "talents_button")
+    for talent in ("Gadget", "Fast Load"):          # each on its table's own menu
+        key, _ = labelled(step, talent)
+        step = await g.press(step, key, value=r.ticked(step, key, talent))
+    step = await g.press(await g.edit(r.HERO), "talents_button")
+    menu = await g.press(step, "~Talent choices")
+    key, gadget = labelled(menu, "Gadget")
+    await again(g, menu, key, gadget, labelled(menu, "Fast Load")[1])
+
+
+def register(add):
+    add("package.pulp", package)
+    add("package.shared", shared_package)
+    add("package.7e", package, std=True)
+    add("edit_skill", edit_skill, std=True)
+    add("interest_skill", interest_skill, std=True)
+    add("interest_specialization", interest_specialization, std=True)
+    add("talent_choice", talent_choice)

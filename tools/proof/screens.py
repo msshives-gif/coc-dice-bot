@@ -147,6 +147,7 @@ def publish(r, view):
             raise ValueError("missing or invalid control stamp")
         r.wire_count += 1
         r.wire_longest = max(r.wire_longest, len(key))
+    return payload
 
 
 def validate(data, view):
@@ -295,6 +296,7 @@ class Screens:
         self.deliveries = {}
         self.views = {}
         self.posted_ids = {}
+        self.published = {}         # (post, edition): its rows as serialized for Discord (a gateway press sends them)
         self.bindings = {}
         self.editions = {}
         self.hits = set()
@@ -317,8 +319,7 @@ class Screens:
 
     def record(self, data, view=None, msg=None):
         try:
-            if view is not None and self.r.wire:
-                publish(self.r, view)
+            payload = publish(self.r, view) if view is not None and self.r.wire else None
             validate(data, view)
         except Exception as error:
             self.invalid_post = error  # also fail if the sender catches delivery errors
@@ -348,6 +349,8 @@ class Screens:
         edition = sum(p == post for p, _ in self.views) + 1
         data.update(post=post, edition=edition)
         self.views[post, edition] = (view, msg, list(view.children))
+        if payload is not None and not modal:
+            self.published[post, edition] = payload["components"]
         self.offered(view, msg, post, edition, modal)
         if modal:
             self.posted_ids[post, edition, None] = view.custom_id

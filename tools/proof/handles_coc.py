@@ -236,6 +236,9 @@ class Handles:
             if obj.get("msg") == "ks_history":
                 obj["params"]["id"] = self.get("roll", obj["params"]["id"])
                 obj["text"] = self.roll_text(obj["text"])
+            # An imported sheet's ambiguous occupation note keeps the entry it chose (import_draft, sheet_import).
+            if obj.get("msg") in ("fx17a3_lists", "fx17a3_group") and "selected" in obj.get("params", {}):
+                obj["params"]["selected"] = self.get("occupation", obj["params"]["selected"])
             if key in ("names", "amounts", "people") and obj and all(k.isdecimal() for k in obj):
                 return {self.get("hero", k): self.nested(v) for k, v in obj.items()}
             return {k: self.nested(v, k) for k, v in obj.items()}

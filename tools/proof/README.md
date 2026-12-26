@@ -90,6 +90,21 @@ builder's tape separate. Coverage rejects any scenario appearing twice.
   For a multi-select use a tuple of positions such as `index=(0, 2)`.
   In form answers use `g.form_choice(form, 2, 1)` for the second option
   of field 2. Positions start at zero.
+  `await g.live_press(posts, key, index)` presses a control, or picks entry
+  `index` of a menu, the way a live press reaches the bot: the stamped ID and
+  component type go through `GameBot.dispatch` (admission with `gateway=True`)
+  and `recovery.dispatch_control` into discord.py's view store, which runs the
+  callback after the bot has rewritten the data (`driver.py::gateway_press`).
+  The message carries the rows of the edition pressed as serialized when it
+  was published. The other presses call the callback directly and never take
+  this route; forms are still submitted to their handler directly.
+  The client model is an assumption, not a fact about Discord: a person who
+  picks the same entry again on the same post, while that menu's ID has not
+  changed since their last pick there, raises. This checks that the bot gives
+  a menu it means to be picked again a fresh ID (`menu_reset`). It does not
+  claim what every Discord client sends, nor model defaults or clients that
+  clear a pick on an edit with the same ID; only a real client shows that.
+  Tapes that predate it carry no `gateway` input and replay as before.
   Use `await g.again("peer")` immediately after a press or submission to
   replay the same answer as a second person in a separate step. Exercise
   the reverse order in a separate case. These actions are sequential.
