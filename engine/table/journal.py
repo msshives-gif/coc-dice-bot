@@ -231,7 +231,7 @@ class Journal:
             raise UnauthorizedRecord("No authority for this version")
 
     @_operation
-    def reserve(self, subject: str, label: str, *, replaces: int | None = None) -> int:
+    def reserve(self, subject: str, label: str, *, replaces: int | None = None, visibility="public") -> int:
         req = self.request
         self._permit(TestPermit(replaces=replaces))
         if replaces is not None and replaces != req.action.test:
@@ -243,10 +243,10 @@ class Journal:
             raise ContestReplacement(replaces)
         return self.tx.execute("""
             INSERT INTO tests(request, roller, character_id, typed_name, subject, label,
-                              channel, rules_version, replaces, created_at, campaign_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              channel, rules_version, replaces, created_at, campaign_id, visibility)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (req.request, req.actor, req.action.character, req.action.typed_name, subject,
-              label, req.channel, self.rules_version, replaces, self.now, req.campaign)).lastrowid
+              label, req.channel, self.rules_version, replaces, self.now, req.campaign, visibility)).lastrowid
 
     def _side(self, test: int):
         self._permit(TestPermit())

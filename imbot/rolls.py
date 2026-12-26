@@ -1,5 +1,5 @@
 """Options, first readings and subsequent decisions inside the engine's lock."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from engine.table.records import NUMBER, Offer, Option, Outcome, Version, number_choice
 from engine.table.results import position
@@ -91,6 +91,9 @@ def start_test(call, subject, options, contest, replaces):
     if why := creation.busy(call.tx, call.character):
         return Outcome("refused", why)
     profile = call.rules.values
+    concealed = options.get("concealed", False)
+    if concealed:
+        options = {k: v for k, v in options.items() if k != "concealed"}
     attack = extra = None
     if "target" in options or "weapon" in options:
         prepared = attack_changes.prepare(call, options)
@@ -134,13 +137,16 @@ def start_test(call, subject, options, contest, replaces):
             return Outcome("refused", Msg("burn_extra"))
         return Outcome("refused", Msg("fate_short"))
     if pending := confirm(call, payments, subject=subject, choice=choice):
+        if concealed:
+            heading = render("secret_question", campaign=call.campaign, sheet=call.character)
+            return replace(pending, need=replace(pending.need, text=heading + "\n" + pending.need.text))
         return pending
     difficulty = values["difficulty"]
     more = extra or dict(advantage=0, disadvantage=0, sl=0)
     inputs = Inputs(subject.value, content().difficulties[difficulty], values["modifier"],
                     values["advantage"]+regular+extra_fate+more["advantage"], values["disadvantage"]+more["disadvantage"],
                     kind or subject.parts.get("kind", "ordinary"), values["no_spend"], difficulty)
-    test = call.journal.reserve(subject.key, subject.label)
+    test = call.journal.reserve(subject.key, subject.label, visibility="concealed" if concealed else "public")
     ids = pay(call, payments, "choose" if choice else "advantage", test, 1)
     data = {"inputs": asdict(inputs), "typed": values["added"] + more["sl"], "profile": profile}
     if attack:
@@ -152,6 +158,9 @@ def start_test(call, subject, options, contest, replaces):
         data["character"], = call.tx.execute("SELECT name FROM characters WHERE character_id=?",
                                               (call.character,)).fetchone()
     _record(call, test, data, payments, ids, choice)
+    if concealed:
+        call.journal.event("secret_test", call.character)
+        return Outcome("done")
     if attack:
         return attack_changes.after_reading(call, test, attack, contest, call.now + profile["R25"]) or Outcome("done")
     if contest == "open":
@@ -193,6 +202,9 @@ def answer_with(call, contest, kind):
 
 
 def offers_for(tx, position, viewer, place, now):
+    if position.test and position.test.visibility == "concealed":
+        # A reveal publishes the original reading. It never delegates the player's resources.
+        return ()
     if not position.test:
         if attack_records.of_contest(tx, position.contest.id):
             return attack_changes.offers(tx, position, position.contest.until)

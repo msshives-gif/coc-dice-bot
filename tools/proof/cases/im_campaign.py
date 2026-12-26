@@ -1141,7 +1141,311 @@ async def gm_result(g, way):
     assert g.shows("Applied the blow back")
 
 
+async def secret(g, who=GM, subject="Spark"):
+    return await g.cmd("gm test", who=who, sheet=g.number("Amber"), subject=subject, modifier=-7,
+                       advantage=2, disadvantage=1, added=-1, difficulty="Stormy", feed=(8, 6))
+
+
+async def secret_table(g):
+    cid = await seated(g)
+    amber = g.number("Amber")
+    await g.cmd("campaign create", name="Harbor", link_channel=False, who="peer")
+    await g.cmd("gm test", sheet=g.number("Birch"), subject="Spark", who=GM)
+    for who in ("hero", "peer"):
+        await secret(g, who)
+        assert g.shows("Only a current GM")
+        assert not await g.autocomplete("gm test", "subject", who=who, sheet=amber)
+        assert not await g.autocomplete("gm test", "sheet", who=who)
+    assert await g.autocomplete("gm test", "sheet", who=GM)
+    assert await g.autocomplete("gm test", "subject", "spa", who=GM, sheet=amber)
+    assert await g.autocomplete("gm test", "difficulty", "sto", who=GM)
+    assert not g.has("tests", visibility="concealed")
+    post = await secret(g)
+    assert post.private().has("Reveal") and g.shows("Spark")
+    public, = [m for m in g.line["messages"] if not m["private"]]
+    assert public["content"] == "The GM rolled a test for **Amber**." and not public["embeds"]
+    number = g.last("tests", "test_id")
+    assert g.has("tests", visibility="concealed", campaign_id=cid, character_id=amber)
+    assert not await g.autocomplete("attack", "target", "Amber", who="peer")
+    for who in ("hero", "peer"):
+        await g.cmd("rolls", who=who)
+        assert not g.shows("Spark")
+        await g.cmd("rolls", who=who, number=number)
+        assert g.shows("couldn’t find")
+    page = await g.cmd("sheet", sheet=amber)
+    assert g.shows("GM rolled a test") and not g.shows("Stormy")
+    await g.press(page, "GM changes")
+    assert not g.shows("Spark")
+    await g.cmd("gm sheet", sheet=amber, who="peer")
+    assert not g.shows("Spark")
+    await g.cmd("rolls", who=GM)
+    assert g.shows("Spark")
+    await g.restart(post.private(), "Reveal", who=GM)
+    assert g.has("posts", about_kind="reveal", about_id=number)
+    assert await g.autocomplete("attack", "target", "Amber", who="peer")
+    await g.press(post.private(), "Reveal", who=GM)
+    assert g.shows("already been revealed")
+    await g.press(await g.cmd("sheet", sheet=amber), "GM changes")
+    assert g.shows("Revealed")
+    for who in ("hero", "peer"):
+        shown = await g.cmd("rolls", who=who, number=number)
+        assert g.shows("Spark") and not shown.has("Reveal")
+    await g.cmd("test", subject="Beacon", value=51, who=GM, feed=(8, 6))
+    assert "Beacon" in public_roll(g)[2]
+
+
+async def secret_change(g, change):
+    await seated(g)
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
+    post = await secret(g, "peer", "Drumming" if change.startswith("prompt") else "Spark")
+    if change == "prompt":
+        await g.restart(post, "Confirm", who="peer")
+        assert g.has("tests", visibility="concealed")
+        await g.cmd("gm assistant", player=player(g, "peer"), enabled=False, who=GM)
+        await g.restart(post, "Confirm", who="peer")
+        assert g.shows("already saved") and not g.shows("Drumming")
+        return
+    if change in ("removed", "prompt_removed"):
+        await g.cmd("gm assistant", player=player(g, "peer"), enabled=False, who=GM)
+        if change == "prompt_removed":
+            await g.restart(post, "Confirm", who="peer")
+            assert not g.has("tests", visibility="concealed")
+            return
+    number = g.last("tests", "test_id")
+    if change == "leave":
+        await g.press(await g.cmd("campaign leave"), "Confirm")
+    if change == "end":
+        end = await g.cmd("gm end", who=GM)
+        assert g.shows("stay hidden for good: 1")
+        await g.press(end, "Confirm", who=GM)
+    if change in ("link", "unlink"):
+        await g.cmd("gm channel", link=False, who=GM)
+        if change == "link":
+            await g.cmd("campaign create", name="Harbor", who="peer")
+    await g.cmd("rolls", number=number)
+    assert g.shows("couldn’t find")
+    await g.press(post.private(), "Reveal", who="peer")
+    if change in ("removed", "link", "unlink", "end"):
+        assert g.shows({"removed": "Only a current GM", "end": "campaign has ended"}.get(change, "no longer linked"))
+        assert not g.has("posts", about_kind="reveal")
+        await g.cmd("rolls", number=number, who="peer")
+        assert g.shows("Spark") == (change in ("link", "unlink"))
+        await g.cmd("rolls", who="peer")
+        assert g.shows("Spark") == (change in ("link", "unlink"))
+        if change == "removed":
+            await g.cmd("rolls", who=GM)
+            assert g.shows("Spark") and not g.shows("couldn’t find")
+            copy = await g.cmd("rolls", number=number, who=GM)
+            assert g.shows("Stormy")
+            await g.press(copy, "Reveal", who=GM)
+            assert g.has("posts", about_kind="reveal")
+    else:
+        assert g.has("posts", about_kind="reveal")
+
+
+async def kept_attack(g):
+    """The GM opened the attack and a private copy. The player settles the part first."""
+    hazel, _ = await armed_cast(g, "brolly")
+    await g.cmd("test", subject="Spark", sheet=hazel, feed=(5, 5))
+    oak, club = armed(g, "Oak", GM, "brolly")
+    post = await attack(g, oak, club, hazel, 3, 3, 5, 7, 3, 4, who=GM)
+    result = await g.press(post, "No defence")
+    number = g.last("tests", "test_id")
+    copy = await g.cmd("rolls", who=GM, number=number)
+    fresh = await g.cmd("rolls", who=GM, number=number)
+    owner = await g.cmd("rolls", number=number)
+    await g.press(result, "Decline")
+    settled(g, "attack_declined", hazel)
+    for card, key, who in ((copy, "Hazel · Apply", GM), (owner, "Apply", "hero"), (result, "Apply", GM)):
+        await g.press(card, key, who=who)
+        assert g.shows("already applied or declined")
+    await g.press(copy, "Hazel · Apply", who="peer")
+    assert g.shows("Only the person who opened") and not g.has("events", kind="attack")
+    # Both sheets have controls on the GM's private copy. Settlement must survive every old press.
+    for key in ("Hazel · Apply", "Hazel · Decline", "Oak · +1 SL · 1 ordinary Fate", "Oak · Set added SL"):
+        copies = iter((copy, fresh))
+
+        async def kept(g):
+            return next(copies)
+
+        await five(g, kept, key, owner=GM)
+        if key.startswith("Hazel"):
+            assert g.shows("already applied or declined")
+    assert not g.has("events", kind="attack") and not g.has("payments")
+
+
+async def late_talent(g):
+    await waiting(g)
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
+    owner = await g.cmd("xp requests")
+    primary = await g.cmd("gm talents", who=GM)
+    await g.press(await g.cmd("gm talents", who="peer"), "Approve", who="peer")
+    assert g.shows("86 XP left")
+    assert all("86 XP" not in (m.get("content") or "") for m in g.line["messages"] if not m["private"])
+    for card, key, who in ((primary, "Approve", GM), (owner, "Withdraw", "hero")):
+        await g.restart(card, key, who=who)
+        assert g.shows(f"approved by <@{g.uid('peer')}>") and not g.shows("86 XP")
+    assert g.has("im_sheets", character_id=g.number("Amber"), xp_spent=43)
+
+
+async def refused_post(g):
+    original = await secret(g)
+    action = dict(press=g.address(*original.get("Reveal")), channel_failure="refused", refuse_once="followup")
+    retry = await g.perform(GM, action)
+    assert g.shows("couldn’t confirm the post") and not any(
+        m.get("embeds") for m in g.line["messages"] if not m["private"])
+    return retry
+
+
+async def secret_retry(g):
+    await seated(g)
+    await five(g, refused_post, "Post again", owner=GM)
+
+
+async def secret_interrupted(g, failure):
+    await seated(g)
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
+    original = await secret(g)
+    number = g.last("tests", "test_id")
+    copy = await g.cmd("rolls", number=number, who="peer")
+    button = g.address(*original.get("Reveal"))
+    if failure == "ack":
+        await g.perform(GM, dict(press=button, refuse_once="defer"))
+        assert not g.has("posts", about_kind="reveal", about_id=number)
+        assert g.shows("Nothing changed") and not g.shows("Revealed")
+        await g.cmd("rolls", number=number)
+        assert g.shows("couldn’t find")
+        await g.restart(copy, "Reveal", who="peer")
+    else:
+        await g.perform(GM, dict(stop_before_post=button))
+        assert g.has("posts", about_kind="reveal", about_id=number)
+        assert [m["kind"] for m in g.line["messages"]] == ["defer"]
+        retry = await g.restart(copy, "Reveal", who="peer")
+        assert retry.has("Post again") and g.shows("already been revealed") and g.shows("in this channel")
+        await g.press(retry, "Post again", who="peer")
+    public, = [m for m in g.line["messages"] if not m["private"] and m.get("embeds")]
+    assert "No Fate" in public["embeds"][0]["description"] and not public["controls"]
+    fresh = await g.cmd("rolls", number=number, who="peer")
+    assert fresh.has("Post again") and not fresh.has("Reveal")
+    await g.restart(fresh, "Post again", who="peer")
+    assert g.shows("No Fate")
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=False, who=GM)
+    late = await g.press(copy, "Reveal", who="peer")
+    assert g.shows("already been revealed") and not late.has("Post again")
+    assert not (await g.cmd("rolls", number=number, who="peer")).has("Post again")
+
+
+async def secret_delivery(g, failure):
+    await seated(g)
+    await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
+    await by_hand(g, "Lantern Keeper", source="gm")
+    original = await secret(g, GM, "Kiting")
+    number = g.last("tests", "test_id")
+    copy = await g.cmd("rolls", number=number, who="peer")
+    action = dict(press=g.address(*original.get("Reveal")))
+    if failure == "race":
+        action.update(overlap=dict(actor="peer", press=g.address(*copy.get("Reveal"))),
+                      overlap_followup=True, overlap_channel=True)
+    else:
+        action["channel_failure"] = "lost_reply" if failure == "lost_reply" else "refused"
+        if failure == "refused":
+            action["refuse_once"] = "followup"
+    retry = await g.perform(GM, action)
+    public = [m for m in g.line["messages"] if not m["private"] and m.get("embeds")]
+    assert len(public) == (0 if failure == "refused" else 1)
+    if public:
+        assert "No Fate" in public[0]["embeds"][0]["description"] and not public[0]["controls"]
+    if failure == "race":
+        assert g.shows("This test has already been revealed.")
+    if failure in ("refused", "lost_reply"):
+        assert retry.has("Post again") and g.shows(f"/rolls number:{number}")
+    await g.restart(copy, "Reveal", who="peer")
+    assert g.shows("already been revealed")
+    await g.cmd("rolls", number=number)
+    assert g.shows("No Fate") and g.shows("Stormy") and not g.shows("Lantern Keeper")
+    await g.press(await g.cmd("sheet", sheet=g.number("Amber")), "GM changes")
+    assert g.shows("Revealed")
+    assert await g.autocomplete("attack", "target", "Amber", who="peer")
+    if failure == "refused":
+        await g.restart(retry, "Post again", who="peer")
+        assert g.shows("No Fate") and any(m.get("embeds") for m in g.line["messages"] if not m["private"])
+        await g.cmd("gm assistant", player=player(g, "peer"), enabled=False, who=GM)
+        await g.press(retry, "Post again", who="peer")
+        assert g.shows("Only a current GM")
+        await g.cmd("gm channel", link=False, who=GM)
+        await g.press(retry, "Post again", who=GM)
+        assert g.shows("no longer linked")
+
+
+async def secret_help(g):
+    await seated(g)
+
+    async def start(g):
+        return await g.cmd("help", who=GM)
+
+    async def first(g):
+        return await g.press(await start(g), g.r.MENU, who=GM, value="gm")
+
+    async def second(g):
+        page = await g.press(await first(g), "Next", who=GM)
+        assert g.shows("/gm test") and g.shows("Reveal")
+        return page
+
+    await five(g, start, g.r.MENU, owner=GM, value="gm")
+    await five(g, first, "Next", owner=GM)
+    await five(g, second, "Previous", owner=GM)
+    await five(g, second, "Back to the start", owner=GM)
+
+
+async def secret_control(g):
+    await seated(g)
+    await five(g, secret, "Reveal", owner=GM)
+
+
+async def secret_move(g):
+    """The next table can read the sheet, never the former table's secret."""
+    amber = g.number("Amber")
+    await seated(g)
+    await g.cmd("gm channel", target=g.channel(930, "forum"), who=GM)
+    g.at(931, "public_thread", 930)
+    post = await secret(g)
+    number = g.last("tests", "test_id")
+    await g.press(await g.cmd("campaign leave"), "Confirm")
+    g.at(944)
+    await g.cmd("campaign create", name="Harbor", who="peer")
+    await g.cmd("gm invite", player=player(g), who="peer")
+    await g.cmd("campaign join", sheet=str(amber))
+    sheet = await g.cmd("gm sheet", who="peer", sheet=amber)
+    assert g.shows("Amber") and not sheet.has("GM changes") and not g.shows("Stormy")
+    await g.cmd("rolls", who="peer", number=number)
+    assert g.shows("couldn’t find")
+    await g.cmd("rolls", who=GM, number=number)
+    assert g.shows("couldn’t find")
+    g.at(931, "public_thread", 930)
+    await g.cmd("rolls", who="peer", number=number)
+    assert g.shows("couldn’t find")
+    await g.press(await g.cmd("sheet", sheet=amber), "GM changes")
+    assert g.shows("GM rolled a test") and not g.shows("Stormy")
+    await g.restart(post.private(), "Reveal", who=GM)
+    assert g.has("posts", about_kind="reveal", destination="931", about_id=number)
+    await g.cmd("rolls", number=number)
+    assert g.shows("Stormy")
+
+
 def register(add):
+    add("kept.attack", kept_attack)
+    add("kept.talent", late_talent)
+    add("secret.help", secret_help)
+    add("secret.retry", secret_retry)
+    for failure in ("ack", "stop"):
+        add("secret." + failure, secret_interrupted, failure)
+    for failure in ("race", "refused", "lost_reply", "fallback"):
+        add("secret." + failure, secret_delivery, failure)
+    add("secret.move", secret_move)
+    add("secret.table", secret_table)
+    add("secret.control", secret_control)
+    for change in ("removed", "leave", "end", "link", "unlink", "prompt", "prompt_removed"):
+        add("secret." + change, secret_change, change)
     for way in ("approve", "refuse", "withdraw", "spent", "leave", "end", "remove", "taken", "assistant", "revoke"):
         add("decisions.order." + way, order, way)
     for key in ("Approve", "Refuse", "Withdraw", "form"):

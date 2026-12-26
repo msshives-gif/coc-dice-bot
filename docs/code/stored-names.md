@@ -165,10 +165,12 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   reference identifies a message in that channel and requires its side to exist.
 - Migration 017 copies the three old message columns into `posts` and leaves them in place.
   `about_kind` and `about_id` name a `test` (side 0), a `contest` (side 1 or 2), or a
-  `reveal` (the concealed test's ID, side 0). A reveal is a link to the public copy only.
-  It never supplies an edit target or changes the original test's visibility.
-  `destination` is the channel ID, `part` starts at zero, and `message_id` preserves the original
-  text. Only a public send is recorded (`private` is zero). A private fallback has no row.
+  `reveal` (the concealed test's ID, side 0). A reveal never supplies an edit target or
+  changes the original test's visibility. `destination` is the channel ID and `part` starts at zero.
+  A confirmed public send has its original `message_id` and `private` zero. A private fallback has no row.
+  In Imperium Maledictum a `reveal` records publication in the original channel before delivery.
+  Its `message_id` is the empty string permanently, with `part` and `private` zero. The channel and
+  roll number are the public address. Sending another copy does not change it.
   For a `reveal` in a thread, `context.thread_parent` holds the destination's parent channel ID
   as text when known. Older reveals have no context. For editable posts the optional `context`
   holds the game's attribution for a redraw. In the first game this can
@@ -299,7 +301,10 @@ uses `jg:c:` or `jg:p:` and the same encoded offer for its button and one-line f
 The interaction type distinguishes opening from submitting. The test creation time sets the deadline. Channel choices use `jr:c:` and private
 choices use `jr:p:` before an encoded `OfferButton`. When a roll has more choices than one
 message holds, its arrows carry `jr:n:c:<number>:<page>` on the post and `jr:n:p:<number>:<page>` on a
-private copy (`engine/discord/roll_posts.py::TURN`). A `jrf:` modal has a
+private copy (`engine/discord/roll_posts.py::TURN`). In Imperium Maledictum,
+`jr:reveal:<campaign>:<test>` publishes a secret result once and `jr:repost:<campaign>:<test>`
+posts another copy of an already public result. Both check the original campaign, current GM
+and original linked channel on a live or recovered press. A `jrf:` modal has a
 random 32-digit hexadecimal suffix. Confirmation kinds `answer`, `answer_p`
 and `start_test` identify public choices, private choices and new rolls respectively.
 
@@ -333,7 +338,11 @@ Changing a content abbreviation or skill name requires migrating its references.
 The game enforces case-insensitive row identity on trimmed input. Copies get new
 row numbers. Journal edits use `stat:` and `steps:` prefixes and the row fields
 `skill`, `specialisation`, `subject`, `advances`. Test keys use `stat:`, `skill:`,
-`spec:`, `row:` or `typed`. The variant and game key are both `im`. Gear events have the kind `gear`; their
+`spec:`, `row:` or `typed`. The variant and game key are both `im`. A GM test has `tests.visibility`
+`concealed` permanently. Its `secret_test` event has no lines. The request connects that notice to
+the test. Current campaign GMs may read it privately in its channel. Everyone there may read it
+once its `reveal` row exists. End confirmations include `terms.unrevealed` when nonzero.
+Gear events have the kind `gear`; their
 lines are the row form keys (`w_*`, `a_*`, `g_*`), `solars`, `sundries`, and `added`, `removed`, `typed`,
 `reloaded`, `recharged`, `power`, `worn`, `outer`, `rolled`, `unrolled`, `about`, `load`, `condition`, `load_held`,
 `load_released`, `load_unknown`, `clamped` and `field_waits`. A `load` line with no limit keeps the blank scores in

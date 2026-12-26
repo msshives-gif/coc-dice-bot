@@ -56,6 +56,21 @@ or revoke an assistant's role. Assistants can manage players and requests. Only 
 primary GM can manage links, use `/gm rename` or confirm `/gm end`. Ending archives
 the campaign, releases its cast, closes requests and invitations and removes its links.
 
+### Rollback limits
+
+**Once a secret test exists, do not run an older IM release without secret-test support
+on this database, even for read-only play.** Anyone in the original place who asks for the
+roll number can see the entire result in those versions. Before rolling back, have the GMs
+reveal the outstanding tests or explicitly accept that disclosure. Ending a campaign leaves
+its hidden tests in the database and prevents the GMs from revealing them later.
+
+Count unrevealed tests across all campaigns, including ended ones, with this read-only command.
+Substitute the actual database path if different.
+
+```sh
+python scripts/reports.py --db im-data/im.sqlite3 im-unrevealed
+```
+
 Once campaigns or talent requests are in use, stop all bot writes during a rollback.
 Keep play paused and fix forward before allowing writes again. Older versions can
 leave a purchase request open when a sheet leaves, even if it later rejoins.

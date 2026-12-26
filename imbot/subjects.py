@@ -6,6 +6,7 @@ from dataclasses import replace
 from engine.storage.campaigns import latest_settings
 from engine.storage.channel_links import linked_channel
 from engine.table.contracts import Suggestion
+from engine.table.results import PUBLIC_TEST
 from engine.table.records import Outcome, Rules, Subject, Viewer
 from engine.text.i18n import Msg, render
 from engine.text.limits import fit
@@ -164,6 +165,11 @@ def suggest_subjects(tx, text, viewer, place, character, rules, purpose):
         WHERE character_id=? AND owner=? AND finished=1
     """, (character, viewer.user)).fetchone():
         return ()
+    return matching(tx, query, viewer, place, character, purpose)
+
+
+def matching(tx, query, viewer, place, character, purpose):
+    """Subject choices after the caller has established owner or cast access."""
     matches = []
     for item, aliases in _subjects(tx, character, viewer, place, purpose):
         if any(query in name.casefold() for name in (item.label, *aliases)):
@@ -214,9 +220,9 @@ def target_problem(call, character, target):
     if character == target:
         return Msg("attack_self")
     if type(target) is int:
-        row = call.tx.execute("""
+        row = call.tx.execute(f"""
             SELECT c.owner, c.name, k.character_id, k.channel, EXISTS (
-                SELECT 1 FROM tests WHERE character_id=c.character_id AND channel=?)
+                SELECT 1 FROM tests WHERE character_id=c.character_id AND channel=? AND {PUBLIC_TEST})
             FROM characters c LEFT JOIN im_combatants k USING(character_id) WHERE c.character_id=?
         """, (call.channel, target)).fetchone()
         if row:
@@ -283,6 +289,8 @@ def resolve_subject(call, text, character, number, purpose):
         if topic.casefold() in talents.grants(talents.rows(call.tx, character)):
             item = replace(item, rollable="yes", restriction=None)
     if item.value is None:
+        if action and action.data.get("options", {}).get("concealed"):
+            return Outcome("refused", Msg("secret_blank"))
         name = content().characteristics[item.parts["characteristic"]]
         return Outcome("refused", Msg("roll_blank", name=name))
     if not call.tx.execute("SELECT finished FROM im_sheets WHERE character_id=?", (character,)).fetchone()[0]:

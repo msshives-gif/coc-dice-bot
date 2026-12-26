@@ -41,7 +41,7 @@ from engine.storage import questions
 from engine.storage.channel_links import linked_channel
 from engine.storage.one_tx import one_tx
 from engine.storage.requests import current
-from engine.table import audience
+from engine.table import audience, results
 from engine.text import limits, refusals
 from engine.storage.connection import get_conn
 from engine.table import contracts
@@ -60,9 +60,9 @@ def targets(it, current, more=()):
     (a card) says so."""
     game = contracts.current()
     with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("""
+        rows = tx.execute(f"""
             SELECT character_id, name, variant FROM characters WHERE character_id IN (
-                SELECT character_id FROM tests WHERE channel=? AND character_id IS NOT NULL)
+                SELECT character_id FROM tests WHERE channel=? AND character_id IS NOT NULL AND {results.PUBLIC_TEST})
             ORDER BY character_id""", (str(it.channel_id),)).fetchall()
         # A made record is local to the place supplied by the game, even if it answered elsewhere.
         rows = [(n, name) for n, name, variant in rows if not contracts.made(variant)]

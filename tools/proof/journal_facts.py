@@ -279,7 +279,15 @@ class Reader:
             self.version = version
         changes = {}
         dirty = set()
-        posts = addresses(self.db) if "posts" in self.layout else None
+        reveals = {}
+        posts = addresses(self.db, reveals=reveals) if "posts" in self.layout else None
+        for test, (channel, mid) in reveals.items():
+            origin, = self.db.execute("SELECT channel FROM tests WHERE test_id=?", (test,)).fetchone()
+            if channel != origin or mid != "":
+                raise ValueError(f"invalid channel publication for roll {test} in {channel}")
+            self.calculated("reveal", self.ids.get("roll", test), {"channel": channel}, changes)
+        if sum(path.startswith("reveal/") for path in self.computed) != len(reveals):
+            raise ValueError("a public reveal disappeared")
         for table, (group, columns, pk) in self.layout.items():
             if table == "posts":
                 continue  # mapped back onto each test and contest below
@@ -376,6 +384,8 @@ class Reader:
 def describe(inv, root, layout, folders):
     """Every stored field as an inventory entry at the line that declares it."""
     found = sources(root, folders)
+    if "posts" in layout:
+        inv.add("fact", "reveal.channel", found["posts", "destination"])
     for table, (group, cols, pk) in layout.items():
         if group is None:
             continue

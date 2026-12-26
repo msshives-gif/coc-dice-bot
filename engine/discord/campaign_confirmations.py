@@ -12,7 +12,7 @@ from engine.storage.channel_links import thread_parent
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.storage.requests import current
-from engine.table import audience
+from engine.table import audience, results
 from engine.table.campaign_terms import campaign_terms
 from engine.table.console_text import mention
 from engine.table.lifecycle import check_end, closing, end as end_campaign
@@ -34,7 +34,10 @@ def _read(tx, cid, kind, actor, target):
                 raise InvalidState(Msg(key("missing_target")))
             svc.check_remove(actor, cid, target)
         camp = svc._campaign(cid)
-    return campaign_terms(tx, camp, target, screen().character_key, screen().terms)
+    reading = campaign_terms(tx, camp, target, screen().character_key, screen().terms)
+    if kind == "end" and screen().warn_secrets and (count := results.unrevealed(tx, cid)):
+        reading["terms"]["unrevealed"] = count
+    return reading
 
 
 def format_names(names):

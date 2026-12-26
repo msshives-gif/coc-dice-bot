@@ -150,7 +150,7 @@ class Reader(journal_facts.Reader):
             key = self.ids.get("sheet", n)
             seen.add("sheet/" + key + "/computed")
             self.calculated("sheet", key, dict(values, untreated=count, standing=[f.key for f in facts]), changes)
-        for path in [p for p in self.computed if p not in seen]:
+        for path in [p for p in self.computed if p.startswith("sheet/") and p not in seen]:
             del self.computed[path]
             changes[path] = None
 

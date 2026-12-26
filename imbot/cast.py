@@ -6,6 +6,7 @@ from engine.storage import campaigns
 from engine.table.records import Post
 from engine.storage.channel_links import linked_channel
 from engine.table import audience, authority, contracts
+from engine.table.results import reveal_address
 from engine.table.campaigns import Membership
 from engine.table.console_text import mention
 from engine.table.records import Outcome
@@ -35,6 +36,32 @@ def here(tx, channel, campaign):
 
 def _refuse(key, **params):
     raise authority.Cancel(Outcome("refused", Msg(key, **params)))
+
+
+def test_scope(tx, request):
+    """Only a single, unpaid sheet test in this campaign's linked place."""
+    cid, action = request.campaign, request.action
+    if not audience.is_gm(tx, cid, request.actor):
+        _refuse("secret_gm")
+    if campaigns.record(tx, cid)[2] != "active":
+        _refuse("camp_inactive")
+    if request.in_place or not here(tx, request.channel, cid):
+        _refuse("secret_place")
+    if not eligible(tx, cid, action.character):
+        _refuse("cast_target")
+    options = action.data["options"]
+    if (options["concealed"] is not True or action.contest is not None or action.test is not None
+            or action.offer or action.typed_name is not None or action.number is not None
+            or options.keys() - {"concealed", "difficulty", "modifier", "added", "advantage", "disadvantage"}):
+        _refuse("roll_options")
+    permit = contracts.EventPermit("secret_test", action.character)
+    return contracts.EventScope("anyone", (permit,), may=audience.GM, record_campaign=True,
+                                versions=(contracts.TestPermit(),))
+
+
+def eligible(tx, cid, character):
+    return any(n == character and owner == player and finished and variant == "im"
+               for n, _, owner, player, finished, variant in sheets(tx, cid))
 
 
 def scope(tx, request):
@@ -98,7 +125,7 @@ def stamp(actor, when):
     return render("cast_by", gm=mention(actor), when=when)
 
 
-DECISIONS = ("card", "card_answer", "attack", "attack_back", "attack_declined", "attack_manual",
+DECISIONS = ("secret_test", "card", "card_answer", "attack", "attack_back", "attack_declined", "attack_manual",
              "xp_spend", "talent_decision", "talent_cancel")
 
 
@@ -124,7 +151,11 @@ def notice(tx, event, *, public=False):
     if kind == "talent_cancel":
         heading = render("request_cancel_by", actor=mention(actor), campaign=cid, sheet=character,
                          name=escape_markdown(name or "—"))
-    if kind == "card_answer":
+    if kind == "secret_test":
+        body = [render("secret_notice", name=escape_markdown(name or "—"))]
+        if public:
+            return body[0]
+    elif kind == "card_answer":
         body = [render("cast_answer", attack=lines[0]["new"], answer=escape_markdown(lines[0]["asked"]))]
     elif kind == "card":
         from imbot import attack_text, combatants  # use the sheet
@@ -180,13 +211,20 @@ def _parts(text):
 def log(tx, character, title):
     rows = []
     for event in tx.execute("""
-            SELECT e.character_id, c.name, e.actor, e.created_at, e.kind, e.lines, e.campaign_id
+            SELECT e.character_id, c.name, e.actor, e.created_at, e.kind, e.lines, e.campaign_id, e.request
             FROM events e JOIN characters c USING(character_id)
             WHERE e.character_id=? AND e.campaign_id IS NOT NULL AND (e.authority IN (?,?) OR e.kind='talent_cancel')
             ORDER BY e.event_id""", (character, *audience.gm_roles())):
         if event[4] not in EVENTS.values() and event[4] not in DECISIONS:
             continue
-        text = notice(tx, event)
+        text = notice(tx, event[:7])
+        if event[4] == "secret_test":
+            row = tx.execute("SELECT test_id FROM tests WHERE request=? AND visibility='concealed'",
+                             (event[7],)).fetchone()
+            if row and (address := reveal_address(tx, row[0])):
+                text += "\n" + render("secret_shared", number=row[0], channel=address[0])
+            else:
+                text = stamp(event[2], event[3]) + "\n" + notice(tx, event[:7], public=True)
         # Assign stable row numbers oldest first, then show newest first with each entry in reading order.
         for label, line in reversed(_parts(text)):
             rows.append(contracts.Row(len(rows)+1, label, line))

@@ -5,7 +5,7 @@ from dataclasses import dataclass, fields, replace
 import json
 
 from engine.table.records import Comparison, Display, Result, Test
-from engine.table.results import UnknownVersion, Unreadable
+from engine.table.results import UnknownVersion, Unreadable, readable, reveal_address, visible
 from engine.text.i18n import render
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
@@ -237,6 +237,8 @@ def _unknown(tx, histories, viewer, place, size):
         return Display(render("im_title"), 0, (render("roll_unknown_short"),), (), _footer(histories))
     lines = [render("roll_unavailable")]
     for test in histories:
+        if test.visibility == "concealed" and reveal_address(tx, test.id):
+            lines.append(render("secret_final"))
         lines.append(f"#{test.id} · {escape_markdown(test.label)}")
         full = size == "full" and place == "private" and viewer.user == test.roller
         visible = combatants.may_see_numbers(tx, test.character, viewer, place)
@@ -284,6 +286,9 @@ def _unknown(tx, histories, viewer, place, size):
 
 def show_result(tx, position, viewer, place, size):
     histories, match = position.histories, position.comparison
+    if (not histories and position.about.kind == "test" and not readable(tx, position.about.id, viewer.user, place)
+            or not visible(histories, viewer.user, place, tx=tx)):
+        return Display(render("jr_missing"), 0, (), (), "")
     if not histories:
         return Display(render("jr_unknown"), 0, (), (), f"#{position.about.id}")
     if not position.reads:
@@ -298,9 +303,13 @@ def show_result(tx, position, viewer, place, size):
     else:
         lines = []
         for test, side in zip(histories, sides):
+            if test.visibility == "concealed":
+                lines.append(render("secret_heading", campaign=test.campaign, sheet=test.character))
+                if reveal_address(tx, test.id):
+                    lines.append(render("secret_final"))
             full = size == "full" and place == "private" and viewer.user == test.roller
             lines.extend(_side(tx, test, side, full, viewer, place))
-            if combatants.may_see_numbers(tx, test.character, viewer, place):
+            if test.visibility != "concealed" and combatants.may_see_numbers(tx, test.character, viewer, place):
                 notes.extend(talents.reminders(test))
         attack = attack_records.of_test(tx, histories[0].id)
         if attack is not None:

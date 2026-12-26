@@ -90,12 +90,18 @@ def named_campaign(tx, sheet, test=None, contest=None, key=""):
                 answer = tx.execute("SELECT campaign_id FROM tests WHERE test_id=? AND character_id=?",
                                     (attack.second, sheet)).fetchone()
                 cid = answer and answer[0]
-        if not cid or not cast.here(tx, channel, cid):
+        if not cid:
             return None
-        if key == "manual" and combatants.campaign(tx, sheet) == cid:
-            return cid
-        if any(n == sheet and owner == player and finished and variant == "im"
-               for n, _, owner, player, finished, variant in cast.sheets(tx, cid)):
+        if cast.here(tx, channel, cid):
+            if key == "manual" and combatants.campaign(tx, sheet) == cid:
+                return cid
+            if any(n == sheet and owner == player and finished and variant == "im"
+                   for n, _, owner, player, finished, variant in cast.sheets(tx, cid)):
+                return cid
+        # Only a settled part keeps its audience for an explanation after leave or unlink.
+        back = key.endswith("_back") or key.startswith("apply_bw")
+        part, owner = ("back", attack.attacker) if back else ("target", attack.target)
+        if sheet == owner and attack_records.closings(tx, attack)[part]:
             return cid
 
 
@@ -126,6 +132,8 @@ def event_scope(tx, request):
     kind, data, cid = request.action.kind, request.action.data, request.campaign
     if kind == talent_requests.KIND:
         return talent_requests.scope(tx, request)
+    if kind == "start_test" and "concealed" in data.get("options", {}):
+        return cast.test_scope(tx, request)
     if kind in ("card", "inspect", "answer", "answer_p", "start_test"):
         return _delegate(tx, request)
     if kind == "gm":

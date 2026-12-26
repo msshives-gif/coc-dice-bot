@@ -10,12 +10,15 @@ from engine.discord import announcer, campaign_commands, campaign_requests, deci
 from engine.discord.campaign_commands import CampaignCogBase
 from engine.discord.campaign_screen import Screen
 from engine.discord.channels import LinkTarget, at_channel
+from engine.discord import rolls
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
+from engine.storage.channel_links import linked_channel
 from engine.storage.one_tx import one_tx
 from engine.table import audience
 from engine.table.console_text import mention
 from engine.table.contracts import Change
+from engine.table.records import Viewer
 from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
@@ -24,7 +27,8 @@ from imbot import cast, talent_requests, xp_sheet
 from imbot.campaigns import review
 from imbot.catalogue_campaigns import CAMPAIGNS
 from imbot.content import content
-from imbot.subjects import rules_in_force
+from imbot.rolls import COUNT_LIMIT, MODIFIER_LIMIT, SL_LIMIT
+from imbot.subjects import matching, rules_in_force
 from imbot.wound_changes import AMOUNT_LIMIT
 
 
@@ -216,6 +220,50 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
     async def fumble(self, interaction, sheet: SheetID, campaign: str = None):
         await self._act(interaction, campaign, "fumble", sheet)
 
+    @announcer.command(name="test", description="Roll a secret test for a cast character here. Only campaign GMs see the result.")
+    @app_commands.describe(sheet=SHEET, subject="Characteristic, skill or specialisation on this sheet.",
+                           difficulty="Difficulty. Leave blank for the usual difficulty.",
+                           modifier="Other change to the target, positive or negative.",
+                           advantage="Number of Advantage sources.", disadvantage="Number of Disadvantage sources.",
+                           added="Total SL adjustment.")
+    async def test(self, interaction, sheet: SheetID, subject: str, difficulty: str = None,
+                   modifier: app_commands.Range[int, -MODIFIER_LIMIT, MODIFIER_LIMIT] = 0,
+                   advantage: app_commands.Range[int, 0, COUNT_LIMIT] = 0,
+                   disadvantage: app_commands.Range[int, 0, COUNT_LIMIT] = 0,
+                   added: app_commands.Range[int, -SL_LIMIT, SL_LIMIT] = 0):
+        with get_conn(self.db_path) as tx:
+            link = linked_channel(tx, interaction.channel_id)
+        if not link:
+            return await replies.private(interaction, render("secret_place"))
+        await rolls.start(interaction, subject, dict(concealed=True, difficulty=difficulty or content().default,
+                          modifier=modifier, advantage=advantage, disadvantage=disadvantage, added=added),
+                          character=sheet, campaign=link[0])
+
+    @test.autocomplete("difficulty")
+    async def difficulties(self, interaction, current: str):
+        return _matching(content().difficulties, current)
+
+    @test.autocomplete("subject")
+    @at_channel(1)
+    async def subjects(self, interaction, current: str):
+        n = interaction.namespace.sheet
+        viewer = Viewer(str(interaction.user.id), n)
+        with get_conn(self.db_path) as tx, one_tx(tx, dry=True):
+            link = linked_channel(tx, interaction.channel_id)
+            if not link or not audience.is_gm(tx, link[0], viewer.user) or not cast.eligible(tx, link[0], n):
+                return []
+            choices = matching(tx, current.strip().casefold(), viewer, "private", n, "check")
+        return [app_commands.Choice(name=o.label[:100], value=o.key) for o in choices]
+
+    @test.autocomplete("sheet")
+    @at_channel(1)
+    async def test_sheets(self, interaction, current: str):
+        with get_conn(self.db_path) as tx:
+            link = linked_channel(tx, interaction.channel_id)
+            if not link or not audience.is_gm(tx, link[0], interaction.user.id):
+                return []
+            return self._choices(cast.sheets(tx, link[0]), current)
+
     @at_channel(1)
     async def cast_choices(self, interaction, current: str):
         try:
@@ -225,6 +273,10 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
                 rows = cast.sheets(tx, cid)
         except CharacterError:
             return []
+        return self._choices(rows, current)
+
+    @staticmethod
+    def _choices(rows, current):
         return [app_commands.Choice(name=f"#{n} · {name}"[:100], value=n)
                 for n, name, owner, player, finished, variant in rows
                 if owner == player and finished and variant == "im" and current.casefold() in f"{n} {name}".casefold()][:25]
@@ -322,6 +374,8 @@ def _talent_answer(call):
 
 
 def _talent_end(ask, lang):
+    if ask.answer == "approved" and ask.answered_by:
+        return render("request_approved", gm=mention(ask.answered_by))
     if (ask.answer or "").startswith(("failed:", "refused:")):
         return ask.answer.partition(":")[2]
     if ask.answer in ("released", "taken", "withdraw"):
@@ -342,6 +396,7 @@ def _matching(names, current):
 
 
 class CampaignScreen(Screen):
+    warn_secrets = True
     report_ended_channels = True
     standalone_posts = True
     require_request_sheet = True
@@ -350,6 +405,11 @@ class CampaignScreen(Screen):
 
     def leave_line(self, tx, character, campaign, lang):
         return "\n".join(talent_requests.cancellations(tx, campaign, character))
+
+    def end_warning(self, terms, lang):
+        if count := terms.get("unrevealed"):
+            return render("camp_end_secrets", n=count)
+        return ""
 
     def end_lines(self, tx, campaign, lang):
         return talent_requests.cancellations(tx, campaign)

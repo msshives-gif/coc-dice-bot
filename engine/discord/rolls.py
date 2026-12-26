@@ -199,19 +199,23 @@ def _copy(it, about, place, confirm, copy):
 
 
 async def start(it, subject, options, *, character=None, number=None, contest=None,
-                expect=Expect(), button=None, place="channel", confirm=None, copy=None, replacing=None):
+                expect=Expect(), button=None, place="channel", confirm=None, copy=None, replacing=None, campaign=None):
     """Roll a sheet subject or a typed name and value. A contest number answers an invitation."""
     about = About("contest", contest) if isinstance(contest, int) else None
     copy = _copy(it, about, place, confirm, copy)
     action = Action("start_test", character, number=number, typed_name=None if character else subject)
     request = _request(it, action, expect)
+    if campaign is not None:
+        request = dataclasses.replace(request, campaign=campaign, in_place=False)
     operation = partial(actions.start_test, it.client.db_path, request, subject, options, contest=contest,
                         shown=button, place=place, confirm=confirm, clock=time.time, ask_only=replacing is not None)
     resume = partial(start, subject=subject, options=options, character=character, number=number, contest=contest,
-                     expect=expect, button=button, place=place, copy=copy)
+                     expect=expect, button=button, place=place, copy=copy, campaign=campaign)
     terms = {"start": dict(subject=subject if isinstance(subject, str) else asdict(subject), options=options,
                            character=character, number=number, contest=contest, expect=asdict(expect),
                            button=button.encode() if button else None, place=place), "copy": copy}
+    if campaign is not None:
+        terms["start"]["campaign"] = campaign
     return await _run(it, operation, resume, about, new=True, confirm=confirm, place=place, terms=terms,
                       replacing=replacing)
 
@@ -351,7 +355,8 @@ async def _anew(it, old, terms, about, place):
         if not saved["button"] or fresh is not None:
             return await start(it, saved["subject"] if isinstance(saved["subject"], str) else Subject(**saved["subject"]),
                                saved["options"], character=saved["character"], number=saved["number"],
-                               contest=contest, button=fresh, place=place, copy=copy, replacing=old)
+                               contest=contest, button=fresh, place=place, copy=copy, replacing=old,
+                               campaign=saved.get("campaign"))
     prompts.retire(it.client.db_path, old, str(it.user.id))
     return await _refused(it, Outcome("refused", why="out_of_date"), about, here=True)
 
@@ -382,7 +387,7 @@ async def _again(it, button, asked):
             expect = Expect(tuple(Version(**v) for v in saved["versions"]), saved["values"], saved["until"])
             options, shown = start_.pop("options"), _shown(start_.pop("button"))
             keys = dict(character=start_["character"], number=start_["number"], contest=start_["contest"],
-                        place=start_["place"])
+                        place=start_["place"], campaign=start_.get("campaign"))
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise prompts.Unreadable(button.kind) from exc
     if "answer" in terms:
@@ -420,12 +425,22 @@ confirmation.asks("roll", "roll_post", _again, _back)
 
 async def press(it, custom):
     """Live controls and recovered IDs both select a fresh action under the table lock."""
+    if GAME.commands.cast_actions and (match := re.fullmatch(
+            r"jr:(reveal|repost):([1-9][0-9]{0,18}):([1-9][0-9]{0,18})", custom)):
+        campaign, number = int(match[2]), int(match[3])
+        if max(campaign, number) < 2**63:
+            return await roll_posts.Posts(it, press).reveal(number, campaign, again=match[1] == "repost")
     if custom.startswith(roll_posts.TURN):
         return await roll_posts.Posts(it, press).turn(custom)
     try:
         button, place = roll_posts.decode(custom)
     except ValueError:
         return await replies.private(it, render("jr_denied", replies.language(it.client.db_path, it)))
+    if GAME.commands.cast_actions and button.about.kind == "test":
+        with get_conn(it.client.db_path) as tx:
+            readable = results.readable(tx, button.about.id, str(it.user.id), place)
+        if not readable:
+            return await replies.private(it, render("jr_missing", replies.language(it.client.db_path, it)))
     _, character = _target(it, button.about)
     # The record a contest's named answer or a named follow-up writes on; None for the roller's own controls.
     named = await (answerer(it, button) if button.about.kind == "contest" else follower(it, button, place))

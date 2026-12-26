@@ -90,6 +90,8 @@ class Screen:
         """The GM's private panel to refresh after answering a request."""
         raise NotImplementedError
 
+    warn_secrets = False
+
     def terms(self, tx, target, participants):
         return {}
 

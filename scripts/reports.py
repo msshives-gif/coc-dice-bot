@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cocbot.bug_reports import place
 from engine.config import settings
-from engine.storage.connection import connect
+from engine.storage.connection import connect, connect_read_only
 from engine.storage.migrate import check_database
 from engine.text.i18n import render
 from engine.text.preferences import language_from_locale
@@ -86,6 +86,7 @@ def main():
     parser = argparse.ArgumentParser(description=render("rep_cli", lang))
     parser.add_argument("--db", type=Path, default=settings.DB_PATH, help=render("rep_db", lang))
     commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("im-unrevealed", help="Count unrevealed secret tests in an IM database (read only).")
     listing = commands.add_parser("list", help=render("rep_list", lang))
     listing.add_argument("--all", action="store_true", help=render("rep_all", lang))
     for action in ("show", "share", "close", "reopen"):
@@ -97,6 +98,19 @@ def main():
     if not args.db.is_file():
         sys.exit(render("rep_missing_db", lang, path=args.db))
     try:
+        if args.action == "im-unrevealed":
+            from imbot.game import GAME as im
+            with closing(connect_read_only(args.db)) as conn:
+                first = conn.execute("SELECT name FROM schema_migrations ORDER BY version LIMIT 1").fetchone()
+                if first != (im.first_migration,):
+                    sys.exit("Expected an Imperium Maledictum database.")
+                count, = conn.execute("""
+                    SELECT count(*) FROM tests WHERE visibility='concealed' AND NOT EXISTS (
+                        SELECT 1 FROM posts WHERE about_kind='reveal' AND about_id=tests.test_id
+                        AND side=0 AND part=0 AND private=0)
+                """).fetchone()
+            print(count)
+            return
         with closing(connect(args.db)) as conn, conn:
             check_database(conn)
             result = _execute(conn, args)

@@ -106,6 +106,7 @@ class Ask:
     event: int | None = None
     subject: int | None = None
     test: int | None = None
+    answered_by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -209,7 +210,7 @@ def kinds() -> dict[str, Kind]:
 def read_in(tx, key) -> Ask | None:
     row = tx.execute("SELECT question_id, kind, snapshot, status, answer, user_id, campaign_id, channel_id, message_id, "
                      "audience, character_id, CASE WHEN status='open' OR ? THEN (SELECT name FROM characters c "
-                     "WHERE c.character_id=q.character_id AND c.owner=q.user_id) END, event_id, object_id, test_id "
+                     "WHERE c.character_id=q.character_id AND c.owner=q.user_id) END, event_id, object_id, test_id, answered_by "
                      "FROM question_records q WHERE question_id=?", (not GAME.commands.cast_actions, key)).fetchone()
     if row is None:
         return None
@@ -218,7 +219,7 @@ def read_in(tx, key) -> Ask | None:
     except (TypeError, ValueError):
         snapshot = None
     return Ask(row[0], row[1], snapshot if isinstance(snapshot, dict) else None, row[3], row[4], row[5], row[6],
-               row[7], row[8], row[9], row[10], row[11], row[12], row[13], row[14])
+               row[7], row[8], row[9], row[10], row[11], row[12], row[13], row[14], row[15])
 
 
 def kind_for(ask):

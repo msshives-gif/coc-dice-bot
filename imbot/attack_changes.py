@@ -544,7 +544,11 @@ def _part_offers(tx, reads, attack, owner, keys, part, closed, picks):
         yield Offer((), None, reads, key, label, may, sheet=owner)
     for key in keys:
         if key not in labels:
-            yield Offer((), None, reads, key, render("attack_closed_gone"), "named", sheet=owner, unavailable=why)
+            # A settled part still belongs to its player and the GMs who could decide it.
+            may = audience.NAMED
+            if closed and results.named_campaign(tx, owner, attack.first, key=key):
+                may = audience.NAMED_OR_GM
+            yield Offer((), None, reads, key, render("attack_closed_gone"), may, sheet=owner, unavailable=why)
 
 
 def roll_fumble(call, test):

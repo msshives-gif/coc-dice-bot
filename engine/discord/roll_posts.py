@@ -11,7 +11,9 @@ import discord
 
 from engine.config import GAME
 from engine.discord import action_groups, announcer, cards, confirm as confirmation, delivery, interactions, replies
+from engine.discord.campaign_screen import text as campaign_text
 from engine.text import limits
+from engine.storage.channel_links import thread_parent
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.table import audience, contracts, results
@@ -230,15 +232,19 @@ class Posts:
                 number = replacement[0]
                 replacement = tx.execute("SELECT test_id FROM tests WHERE replaces=? AND channel=?",
                                          (number, self.channel)).fetchone()
+            place = "channel" if public else "private"
+            if GAME.commands.cast_actions and not results.readable(tx, number, self.user, place):
+                return None
             now = int(time.time())
             state = results.position(tx, About("test", number), now)
             if not state.histories:
                 raise results.Unreadable(number)
             match = state.contest
+            if GAME.commands.cast_actions and not results.visible(state.histories, self.user, place, tx=tx):
+                return None
             owned = [t for t in state.histories if t.roller == self.user]
             own = next((t for t in owned if t.id == number), owned[0] if owned else None)
             side = state.test if public else own
-            place = "channel" if public else "private"
             viewer = _viewer(tx, side) if side else Viewer(self.user)
             if match:
                 state = results.position(tx, About("contest", match.id), now)
@@ -249,11 +255,23 @@ class Posts:
             card = contracts.show_result(tx, state, PUBLIC if public else viewer, place, size)
             embed = cards.draw(card, self.lang)
             line = localize(card.content, self.lang) if card.content else None
-            if not state.reads:
+            # Even an older reading with no live choices can have a public copy to recover.
+            secret = None
+            if not public and GAME.commands.cast_actions:
+                secret = next((t for t in state.histories if t.id == number and t.visibility == "concealed"), None)
+            if not state.reads and not (secret and results.reveal_address(tx, number)):
                 return dict(content=limits.fit(line, limits.MESSAGE) if line else None, embed=embed, view=None,
                             allowed_mentions=discord.AllowedMentions.none())
             view = Controls(timeout=900)
             warnings, buttons = [], []
+            if secret:
+                campaign = secret.campaign
+                again = bool(results.reveal_address(tx, number))
+                if not again or (results.active(tx, campaign) and audience.is_gm(tx, campaign, self.user)):
+                    why = results.reveal_refusal(tx, number, campaign, self.channel, self.user, again=again)
+                    buttons.append(self._publication(number, campaign, again=again, disabled=bool(why)))
+                    note = "secret_retry" if again else "secret_private"
+                    warnings.append(self._publication_text(why or note))
             if replacement:
                 warnings.append(render("jr_replaced", self.lang, id=replacement[0]))
             elif side:
@@ -341,7 +359,7 @@ class Posts:
             data = self.draw(number, public=public, page=page)
             if data is None:
                 with get_conn(self.path) as tx:
-                    exists = tx.execute("SELECT 1 FROM tests WHERE test_id=?", (number,)).fetchone()
+                    exists = self._elsewhere(tx, number)
                 return await replies.private(self.it, render("jr_channel" if exists else "jr_missing", self.lang))
             message = getattr(self.it, "message", None)
             if not public:                  # the copy's fixed notice stays whole; the rest is replaced
@@ -366,6 +384,14 @@ class Posts:
                     pages.pop(next(iter(pages)))
             return sent
 
+    def _elsewhere(self, tx, number):
+        row = tx.execute("SELECT visibility FROM tests WHERE test_id=?", (number,)).fetchone()
+        if not row or not GAME.commands.cast_actions:
+            return bool(row)
+        if row[0] == "concealed":
+            return bool(results.reveal_address(tx, number))
+        return results.readable(tx, number, self.user, "private")
+
     async def recent(self):
         with get_conn(self.path) as tx, one_tx(tx, dry=True):
             rows = results.recent(tx, self.user, self.channel, per_channel=GAME.commands.rolls_per_channel)
@@ -376,8 +402,15 @@ class Posts:
                     state = results.position(tx, About("test", number), now)
                     if not state.histories:
                         raise results.Unreadable(number)
-                    item = cards.draw(contracts.show_result(tx, state, _viewer(tx, state.test or state.histories[0]),
-                                                            "private", "line"), self.lang)
+                    if GAME.commands.cast_actions and not results.visible(state.histories, self.user, "private", tx=tx):
+                        continue
+                    if GAME.commands.cast_actions and state.histories[0].visibility == "concealed":
+                        viewer = Viewer(self.user)
+                        if not results.reveal_address(tx, number):
+                            lines[0] = campaign_text("secret_recent", self.lang)
+                    else:
+                        viewer = _viewer(tx, state.test or state.histories[0])
+                    item = cards.draw(contracts.show_result(tx, state, viewer, "private", "line"), self.lang)
                     text = item.description or item.title or item.footer.text
                     if not text:
                         raise results.Unreadable(number)
@@ -399,7 +432,7 @@ class Posts:
             if saved:
                 raise ValueError("Missing committed result")
             with get_conn(self.path) as tx:
-                exists = tx.execute("SELECT 1 FROM tests WHERE test_id=?", (number,)).fetchone()
+                exists = self._elsewhere(tx, number)
             return await replies.private(self.it, render("jr_channel" if exists else "jr_missing", self.lang))
         text = _private_text(notice or render("roll_footer", self.lang, id=number), data.pop("content"))
         try:
@@ -430,6 +463,65 @@ class Posts:
             raise ValueError("Missing committed result")
         text, view, fields = screen
         return await confirmation.deliver(self.it, text, view, late=late, **fields)
+
+    def _publication_text(self, key):
+        return render("jr_missing", self.lang) if key == "jr_missing" else campaign_text(key, self.lang)
+
+    def _publication(self, number, campaign, *, again=False, disabled=False):
+        action = "repost" if again else "reveal"
+        custom = f"{PREFIX}{action}:{campaign}:{number}"
+        item = discord.ui.Button(label=campaign_text("secret_" + action, self.lang), custom_id=custom,
+                                 style=discord.ButtonStyle.primary if again else discord.ButtonStyle.danger,
+                                 disabled=disabled)
+        item.callback = partial(self.press, custom=custom)
+        return item
+
+    async def reveal(self, number, campaign, *, again=False):
+        """The public reading survives a failed send, a lost reply or a restart."""
+        args = number, campaign, self.channel, self.user
+        if not self.it.response.is_done():
+            try:
+                await self.it.response.defer()
+            except (discord.HTTPException, OSError):
+                return await replies.private(self.it, campaign_text("secret_ack", self.lang))
+        if why := results.reveal(self.path, *args, again=again, parent=thread_parent(self.channel)):
+            text = self._publication_text(why)
+            if why == "secret_done":
+                with get_conn(self.path) as tx:
+                    allowed = not results.reveal_refusal(tx, *args, again=True)
+                if allowed:
+                    view = Controls(timeout=900)
+                    view.add_item(self._publication(number, campaign, again=True))
+                    return await replies.private(self.it, text + "\n" + campaign_text("secret_retry", self.lang), view)
+            return await replies.private(self.it, text)
+
+        blocked = None
+
+        def check():
+            nonlocal blocked
+            with get_conn(self.path) as tx:
+                blocked = results.reveal_refusal(tx, *args, again=True)
+                if blocked:
+                    raise announcer.DestinationChanged
+                announcer.guard_link(tx, self.channel, campaign=campaign, require_link=True)
+
+        try:
+            data = self.draw(number, public=True)
+            sent = await announcer.announce(self.it, self.channel, embed=data["embed"], check=check,
+                                            allowed_mentions=discord.AllowedMentions.none(), fallback_on_forbidden=True)
+            if public_address(self.channel, sent):
+                return
+        except Exception as error:
+            log.warning("Public copy of roll %s not confirmed (%s)", number, type(error).__name__)
+        with get_conn(self.path) as tx:
+            why = blocked or results.reveal_refusal(tx, *args, again=True)
+        view = Controls(timeout=900)
+        view.add_item(self._publication(number, campaign, again=True, disabled=bool(why)))
+        text = (campaign_text("secret_blocked", self.lang) if blocked else
+                campaign_text("secret_failed", self.lang, number=number))
+        if why:
+            text += "\n" + self._publication_text(why)
+        return await replies.private(self.it, text, view)
 
     async def publish(self, number, match, *, from_private):
         data = self.draw(number, public=True)
@@ -539,6 +631,12 @@ class Posts:
     async def _show(self, outcome, number, new, confirm, place):
         if number is None:
             raise ValueError("Missing committed result")
+        if GAME.commands.cast_actions:
+            with get_conn(self.path) as tx:
+                hidden = tx.execute("SELECT campaign_id FROM tests WHERE test_id=? AND visibility='concealed'",
+                                    (number,)).fetchone()
+            if hidden:
+                return await self._secret(outcome, number, hidden[0], confirm)
         if outcome.status == "replayed":
             await self._private_result(number, confirm, late=True)
             return
@@ -570,3 +668,22 @@ class Posts:
             finally:
                 failed = await self.redraw(number, saved=True)
             return failed
+
+    async def _secret(self, outcome, number, campaign, confirm):
+        def check():
+            with get_conn(self.path) as tx:
+                announcer.guard_link(tx, self.channel, campaign=campaign, require_link=True)
+
+        if outcome.status == "replayed":
+            if confirm:
+                return await confirmation.closed(self.it, outcome, self.lang)
+            return await self.private(number)
+        text = interactions._lines(self.it, outcome, Viewer(self.user), "channel", self.lang)
+        try:
+            await self._private_result(number, confirm)
+        finally:
+            try:
+                await announcer.announce(self.it, self.channel, text, check=check, fallback_on_forbidden=True,
+                                         allowed_mentions=discord.AllowedMentions.none())
+            except (discord.HTTPException, OSError):
+                await replies.private(self.it, campaign_text("secret_unannounced", self.lang))

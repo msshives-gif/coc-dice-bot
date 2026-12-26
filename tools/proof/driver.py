@@ -434,8 +434,10 @@ class Actions(screens.Screens):
                 await self.bot.on_ready()
                 self.hits.add(("called", "listener:" + self.bot.on_ready.__module__ + ".on_ready"))
         else:
-            mode = next(k for k in ("press", "submit", "dead") if k in action)
+            mode = next(k for k in ("press", "submit", "dead", "stop_before_post") if k in action)
             address = action[mode]
+            if mode == "stop_before_post":
+                mode = "press"
             source = address["post"], address["edition"]
             # Only an exact, already accepted change to this option on this
             # edition can rename the choice. Keep the recorded input intact.
@@ -539,6 +541,8 @@ class Actions(screens.Screens):
             self.delivered = i.id
             if refusal := action.get("refuse_once"):
                 target, method = (i.followup, "send") if refusal == "followup" else (i.response, "send_message")
+                if refusal == "defer":
+                    method = "defer"
                 first = getattr(target, method)
 
                 async def refuse_once(*args, **kwargs):
@@ -569,6 +573,16 @@ class Actions(screens.Screens):
             if self.added:
                 i.permissions = i.user.guild_permissions = discord.Permissions(action["permissions"])
                 i.channel = unpack(self, action.get("place", self.channel(self.ch)))
+            if failure := action.get("channel_failure"):
+                original_send = i.channel.send
+
+                async def failed_send(*args, **kw):
+                    if failure == "lost_reply":
+                        await original_send(*args, **kw)
+                        raise TimeoutError("Reply lost after posting")
+                    raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Post refused")
+
+                i.channel.send = failed_send
             if "overlap" in action:
                 # Dispatch the other interaction while Discord has not accepted the first public response.
                 other = action["overlap"]
@@ -603,7 +617,7 @@ class Actions(screens.Screens):
 
                 if followup:
                     i.followup.send = functools.partial(overlapping, i.followup.send)
-                    channel = self.bot.get_channel(i.channel_id)
+                    channel = i.channel if action.get("overlap_channel") else self.bot.get_channel(i.channel_id)
                     with patch.object(channel, "send", functools.partial(overlapping, channel.send)):
                         await invoke(i)
                 else:
@@ -612,6 +626,21 @@ class Actions(screens.Screens):
                 if not sent:
                     raise ValueError("no public response to overlap")
                 return
+            if "stop_before_post" in action:
+                # Simulate shutdown at the boundary before Discord delivery. No normal press
+                # is excused from answering, and this step must actually reach the boundary.
+                class Stopped(BaseException):
+                    pass
+
+                async def stop(*args, **kwargs):
+                    raise Stopped
+
+                with patch.object(r.announcer, "announce", stop):
+                    try:
+                        await invoke(i)
+                    except Stopped:
+                        return
+                raise ValueError("did not reach the public send")
             if action.get("busy"):
                 # Acquire the write lock without changing any row. Closing
                 # this connection releases it before the step is projected.

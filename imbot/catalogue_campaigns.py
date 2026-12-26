@@ -7,6 +7,35 @@ TALENT_REQUEST = (
 TALENT_PURCHASE = "\nTo buy a talent with XP in a campaign, use /xp spend talent:True. " + TALENT_REQUEST
 
 CAMPAIGNS = {
+    "secret_gm": "Only a current GM of this campaign can roll or reveal a secret test.",
+    "secret_place": "Use /gm test in a place linked to the character’s campaign.",
+    "secret_notice": "The GM rolled a test for **{name}**.",
+    "secret_heading": "Campaign #{campaign} · Sheet #{sheet}",
+    "secret_question": "Secret test · Campaign #{campaign} · Sheet #{sheet}",
+    "secret_shared": "Revealed · Use /rolls number:{number} in <#{channel}>.",
+    "secret_blank": "Ask the sheet’s owner to fill in the missing score before you roll.",
+    "secret_private": "Secret test · Only campaign GMs can see this result. No spending, rerolls or changes. "
+                      "Reveal makes the result public here permanently and tries to post it.",
+    "secret_reveal": "Reveal",
+    "secret_done": "This test has already been revealed.",
+    "secret_retry": "If the result isn’t in this channel, use Post again.",
+    "secret_ack": "I couldn’t acknowledge that press. Nothing changed. Please try again.",
+    "secret_blocked": "Revealed. I didn’t post the result.",
+    "secret_ended": "This campaign has ended. Its secret tests stay hidden.",
+    "secret_unlinked": "This place is no longer linked to the campaign that rolled the test. It stays hidden.",
+    "secret_failed": "Revealed. I couldn’t confirm the post. Anyone here can read it with /rolls number:{number}. "
+                     "Check the channel before posting again.",
+    "secret_repost": "Post again",
+    "secret_post_gm": "Only a current GM of this campaign can post the result again.",
+    "secret_ended_post": "This campaign has ended. You can still read the revealed result here with /rolls.",
+    "secret_unlinked_post": "This place is no longer linked to the campaign that rolled the test. "
+                            "You can still read the revealed result here with /rolls.",
+    "secret_final": "The GM rolled this test in secret. No Fate can be spent on it.",
+    "camp_end_secrets": "Unrevealed secret tests that will stay hidden for good: {n}.",
+    "request_approved": "This request was approved by {gm}.",
+    "request_left": "{left} XP left.",
+    "secret_unannounced": "I couldn’t confirm a table notice. The owner can see the notice on their sheet.",
+    "secret_recent": "Your latest rolls and secret tests you can review here",
     "request_price": "**{name} (#{sheet}) · {label}**\nAsk a GM of campaign #{campaign} to approve **{cost} XP**? "
                      "You have {left} XP available. Confirm sends the request. Only approval spends XP.",
     "request_check": "GM to check · {reasons}",
@@ -108,13 +137,17 @@ CAMPAIGNS = {
     ),
     "camp_help_more_text": (
         "Use /combatant list and /combatant edit for campaign cards. "
-        "You can answer for those cards, apply or decline a cast member’s part of an attack and close a tie."
+        "You can answer for those cards, apply or decline a cast member’s part of an attack and close a tie.\n"
+        "Use `/gm test` in a linked place to roll in secret for a cast character. Include situational modifiers now. "
+        "Current GMs can reopen the result here with `/rolls number:N`. Keep the number for older tests. "
+        "Reveal makes the result public here permanently and tries to post it. No Fate can be spent on it."
     ),
     "camp_players": "Campaigns",
     "camp_players_text": (
         "Use /campaign info to see who plays here. Join with /campaign join and a finished character sheet. "
         "An invitation lets you join immediately. Otherwise a GM reviews your request. "
-        "In a campaign the GM awards XP and starts the session. "
+        "In a campaign the GM awards XP and starts the session.\n"
+        "A GM may roll a test for you in secret. Until Reveal, you’re told only that it happened.\n"
         + TALENT_REQUEST + " You or a GM can apply or decline your part of a campaign attack. "
         "Only tests with your cast character in a linked place count for that campaign. "
         "Use /campaign leave to leave and keep the sheet.\n"

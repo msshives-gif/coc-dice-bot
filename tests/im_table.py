@@ -814,6 +814,36 @@ class Table(unittest.TestCase):
         self.tx.rollback()
         assert table.participations(sheet)[0].id == cid
 
+    def test_secret_readers(self):
+        """Exercise the registered projections, including the fallback for an unknown rules version."""
+        tx, owner, gm = self.tx, self.a, r.Viewer(C)
+        table = roster(tx)
+        cid = table.create(C, "Ferry", CHANNEL).id
+        table.invite(C, cid, A)
+        table.join(A, cid, owner.character)
+        req = replace(request(gm, r.Action("roll", owner.character)), campaign=cid)
+        result = self.start(gm, 86, "Kiting", req=req, concealed=True, difficulty="Stormy", modifier=731)
+        about = r.About("test", result.tests[0])
+        state = self.state(about)
+        assert "Stormy" in self.show(about, gm)
+        assert results.refusal_result(tx, state) is None
+        for viewer in (owner, r.Viewer(B)):
+            assert not results.recent(tx, viewer.user, CHANNEL, per_channel=True)
+            for place in ("private", "channel"):
+                assert not results.offers_for(tx, about, viewer, place, 105, CHANNEL)
+                assert not c.offers_for(tx, state, viewer, place, 105)
+                for size in ("full", "post", "line"):
+                    for reading in (state, replace(state, reads=()), replace(state, reads=(), histories=())):
+                        card = c.show_result(tx, reading, viewer, place, size)
+                        assert card == r.Display(render("jr_missing"), 0, (), (), "")
+                assert c.tell(tx, result, viewer, place) in ((), (render("action_saved"),))
+        assert c.tell(tx, result, gm, "channel") == ("The GM rolled a test for **Blue**.",)
+        home = c.sheet_view(tx, owner.character, "", owner, "private")
+        assert "GM rolled a test" in str(home.lines) and "GM rolled a test" in str(home.sections)
+        for page in home.pages:
+            shown = str(c.sheet_view(tx, owner.character, page, owner, "private"))
+            assert "Stormy" not in shown and "731 (modifier)" not in shown
+
     def test_cast_award_is_bound_to_the_sheets_and_their_current_gm(self):
         other = self.create(B, 44)
         table = roster(self.tx)

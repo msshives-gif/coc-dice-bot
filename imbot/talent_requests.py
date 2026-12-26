@@ -181,7 +181,10 @@ def decide(call, ask, choice, reason):
                                        (one.request,)).fetchone()
                 draws = talent_changes.tell(json.loads(event[0]), True)
                 text = "\n".join((text, *draws))
-                return text, "\n".join([_signed(one, text), *(post.text for post in bought.announcements)]), "approved"
+                left, = one.tx.execute("SELECT xp_earned-xp_spent FROM im_sheets WHERE character_id=?",
+                                       (one.character,)).fetchone()
+                receipt = text + ("\n" if draws else " ") + render("request_left", left=left)
+                return receipt, "\n".join([_signed(one, text), *(post.text for post in bought.announcements)]), "approved"
             if bought.status != "refused":
                 raise RuntimeError("Approval cannot ask for another confirmation")
         if getattr(why, "code", "") == "xp_short":
