@@ -17,8 +17,8 @@ Work from the repository root.
 
 ## Playing in a campaign
 
-You can play without joining a campaign. In a linked place, `/help` includes a guide to
-campaigns. A GM also sees the controls for running one.
+You can play without joining a campaign. Everyone can open Campaigns in `/help`.
+A GM or assistant also sees Running a campaign.
 
 1. Use `/campaign create name:` in a channel or thread. You become the primary GM.
    Set `link_channel` to False to start without a link. Until you link a place, there

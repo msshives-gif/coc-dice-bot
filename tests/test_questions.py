@@ -36,6 +36,7 @@ JOURNAL_CONTROLS = {
     ("engine/discord/steps.py", "Inputs"),
     ("engine/discord/picker.py", "SearchForm"),
     ("engine/discord/history.py", "View"),  # navigation and selection only, the decision owns the write
+    ("engine/discord/help.py", "View"),  # read only: every press redraws the page its id names
     # the shared decision post: every control answers its stored question row by id, live or after a restart
     ("engine/discord/attacks.py", "OptionView"),  # the stored question names the option and stage
     ("engine/discord/decisions.py", "View"),

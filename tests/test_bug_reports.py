@@ -33,11 +33,12 @@ from cocbot.pulp.con_checks import con_roll_due
 from cocbot.rolls.service import RollService
 from tests.helpers import fresh_db, old_private_roll, prepared_db
 from tests.fakes import HAVE_DISCORD
-from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, TABLE, heroes, it, masks
+from tests.test_pulp_discord_play import ALICE, BOB, GUILD, KEEPER, LOUNGE, TABLE, heroes, it, masks
 
 if HAVE_DISCORD:
+    from tests.help_names import help_check_guide
     from engine.discord.bot import GameBot, register_commands
-    from engine.discord import help
+    from engine.discord import help, recovery
     from engine.text import limits
     from engine.discord.report import file as report
     from apps.discord_bot.coc_commands import help_page
@@ -306,63 +307,79 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[str(KEEPER)], self.roll)
         self.assertIsNone(rows[str(BOB)])
 
-    async def _help(self, actor):
-        """One /help, through the registered callback: (its private calls, the guide's text)."""
-        interaction = it(actor, TABLE)
-        await self.interaction.client.tree.get_command("help").callback(interaction)
-        calls = interaction.response.calls + [("followup", a, k) for a, k in interaction.followup.calls]
-        self.assertTrue(calls and all(kw["ephemeral"] for _, _, kw in calls))
-        embeds = [e for _, _, kw in calls for e in kw.get("embeds", [kw.get("embed")]) if e is not None]
-        self.assertTrue(all(len(e.description) <= limits.DESCRIPTION for e in embeds))
-        return calls, "\n\n".join(e.description for e in embeds)
+    async def _help(self, actor, channel=TABLE, topic=None, page=0, custom=None):
+        """One /help (or, with ``custom``, a press on an expired panel routed by its id): (card, its menu, buttons)."""
+        interaction = it(actor, channel)
+        interaction.client = self.interaction.client
+        if custom is None:
+            await interaction.client.tree.get_command("help").callback(interaction)
+        else:
+            interaction.data = {"component_type": 3 if custom.endswith(":m") else 2, "values": [topic]}
+            await recovery.route(custom).answer(interaction, custom)
+        (_, _, options), = interaction.response.calls
+        self.assertTrue(options["ephemeral"])
+        card, view = options["embed"], options["view"]
+        self.assertLessEqual(len(card.description), limits.DESCRIPTION)
+        menu, *buttons = view.children
+        return card, [o.label for o in menu.options], [(b.label, b.disabled) for b in buttons]
 
-    async def test_help_shows_the_keepers_tools_to_keepers_alone(self):
-        """/help is the engine's, drawn from this game's sections: one private guide in the reader's language, the
-        Keeper's section only for a Keeper or assistant of an active campaign."""
+    async def test_help_starts_from_the_askers_situation(self):
+        """/help is a short private card for the asker's situation here, with the topics they need one pick away: Pulp
+        where a Pulp hero or campaign is, the Keeper's tools for a Keeper or assistant of any active campaign. A topic
+        of several pages has ◀ ▶ (greyed at either end) and has Back; a press on an expired panel draws the page
+        its id names for the presser, and a topic the presser does not see gives way to the starting card."""
         bot = self.interaction.client
         with get_conn(bot.db_path) as conn, conn:
-            CampaignService(conn).set_assistant(KEEPER, self.cid, ASSISTANT, True)
             set_language(conn, BOB, "zh")
-            set_language(conn, ASSISTANT, "both")
-            set_language(conn, VISITOR, "both")
-        guides = {actor: (await self._help(actor))[1] for actor in (ALICE, KEEPER, BOB, ASSISTANT, VISITOR)}
-        self.assertIn("**Checks and dice**", guides[ALICE])
-        # hidden:True in a campaign's channels is refused, and the guide says so with the refusal's way round it
-        self.assertIn("While your investigator plays in a campaign, you cannot roll hidden in its channels: ask the "
-                      "Keeper to link a private channel", guides[ALICE])
-        self.assertNotIn("/keeper panel", guides[ALICE])
-        self.assertIn("**Keeper's tools**", guides[KEEPER])
-        self.assertIn("**检定与掷骰**", guides[BOB])
-        self.assertNotIn("**守秘人工具**", guides[BOB])
-        self.assertIn("Keeper's tools / 守秘人工具", guides[ASSISTANT])
-        self.assertIn("Checks and dice / 检定与掷骰", guides[VISITOR])
-        self.assertNotIn("/keeper panel", guides[VISITOR])
-        # The test is audience.is_gm_anywhere: a GM of any active campaign, asked with no campaign (a DM's guide).
-        self.assertEqual([audience.is_gm_anywhere(bot.db_path, a) for a in (KEEPER, ASSISTANT, ALICE, VISITOR)],
-                         [True, True, False, False])
-        dm = it(KEEPER, None)
-        dm.guild_id = None
-        await bot.tree.get_command("help").callback(dm)
-        self.assertIn("/keeper panel", dm.response.calls[0][2]["embeds"][-1].description)
+        card, topics, buttons = await self._help(ALICE)
+        self.assertIn(f"for {HERO} in {CAMPAIGN}.", card.description)
+        self.assertIn("Pulp heroes", topics)
+        self.assertNotIn("Keeper tools", topics)
+        self.assertEqual(buttons, [])
+        card, topics, _ = await self._help(KEEPER)
+        self.assertIn(f"`/keeper panel` for the {CAMPAIGN}", card.description)
+        self.assertEqual(topics[-2:], ["Keeper tools", "When something looks wrong"])
+        self.assertIn("in your campaign channel", (await self._help(KEEPER, LOUNGE))[0].description)
+        card, topics, _ = await self._help(BOB, LOUNGE)
+        self.assertIn("选中 Bob", card.description)
+        self.assertNotIn("低俗英雄", topics)
+        # Bob's standard investigator cannot join this Pulp campaign.
+        blocked = (await self._help(BOB))[0].description
+        self.assertIn(CAMPAIGN, blocked)
+        self.assertNotIn("/campaign join", blocked)
+        self.assertIn("/character create", (await self._help(VISITOR, LOUNGE))[0].description)
+        card, _, buttons = await self._help(KEEPER, topic="keeper", custom=help.PREFIX + "m")
+        self.assertEqual(card.title, "Keeper tools · Setting up")
+        self.assertTrue(card.footer.text.startswith("1/"))
+        self.assertEqual(buttons, [("Previous", True), ("Next", False), ("Back to the start", False)])
+        card, _, buttons = await self._help(KEEPER, custom=help.PREFIX + "p:keeper:999")
+        self.assertEqual((card.title, buttons[1]), ("Keeper tools · Awards and the end of a session", ("Next", True)))
+        card, _, buttons = await self._help(ALICE, custom=help.PREFIX + "p:keeper:999")
+        self.assertIn(HERO, card.description)
+        self.assertEqual(buttons, [])
+        card, _, buttons = await self._help(ALICE, custom=help.PREFIX + "p:sheet:0")
+        self.assertEqual((card.title, card.footer.text, buttons), ("Your sheet", None, [("Back to the start", False)]))
+        self.assertIn(HERO, (await self._help(ALICE, custom=help.PREFIX + "s"))[0].description)
         with get_conn(bot.db_path) as conn:
             lifecycle.end(conn, KEEPER, self.cid)
-        self.assertFalse(audience.is_gm_anywhere(bot.db_path, KEEPER))
-        self.assertNotIn("/keeper panel", (await self._help(KEEPER))[1])  # an ended campaign's Keeper: a player's guide
+        card, topics, _ = await self._help(KEEPER, custom=help.PREFIX + "p:keeper:0")
+        self.assertNotIn("Keeper tools", topics)
+        self.assertIn("/character create", card.description)
 
     async def test_help_names_only_what_the_bot_has(self):
-        """The guide cannot drift from the bot: every command and subcommand it names in backticks is in the command
-        tree; every option it names is on the command it follows on that line, with a value of the option's kind;
+        """The help cannot drift from the bot: every command and subcommand a card or page names in backticks is in
+        the command tree; every option it names is on the command it follows, with a value of the option's kind;
         every caption in bold is the caption of a control, in that language: a catalogue key a button, menu or form
-        is labelled with (help_check_guide below), whole or up to its first {name}, … or ·."""
+        is labelled with (tests/help_names.py), whole or up to its first {name}, … or ·."""
         bot = self.interaction.client
         for group in GAME.commands.groups:
             await bot.add_cog(resolve(group)(bot, bot.db_path))
-        help_check_guide(self, bot.tree, help_page())
+        help_check_guide(self, bot.tree, help_keys(help_page()), control_captions())
 
     async def test_help_answers_a_busy_database_at_once(self):
-        """A locked database costs /help no more than its short wait: Discord's language, the sections for anyone and
-        a line saying the Keeper's could not be checked. With announce=False nothing else waits on the database
-        (the outbox delivery after a command would wait its full ten seconds)."""
+        """A locked database costs /help no more than its short wait: Discord's language, a card saying the Keeper's
+        tools could not be checked, and the topics for everyone. With announce=False nothing else waits on the
+        database (the outbox delivery after a command would wait its full ten seconds)."""
         bot = self.interaction.client
         # The test harness's own PRAGMA on every new connection (tests/conftest.py) would wait on the lock itself,
         # so /help's connection is opened before another one takes the database.
@@ -372,36 +389,13 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         locker.execute("BEGIN EXCLUSIVE")
         started = time.monotonic()
         with patch.object(help, "get_conn", return_value=nullcontext(opened)):
-            calls, guide = await self._help(KEEPER)
+            card, topics, _ = await self._help(KEEPER)
         locker.rollback()
         self.assertLess(time.monotonic() - started, 2)
-        self.assertIn("leaves out the Keeper's tools", calls[0][1][0])
-        self.assertIn("**Checks and dice**", guide)
-        self.assertNotIn("/keeper panel", guide)
-
-    async def test_help_without_a_question_reads_nothing_and_answers_every_guide(self):
-        """One language and no GM's section: nothing to look up, so no database is opened. A section longer than an
-        embed continues whole into the next; a guide with nothing for this reader still gets a private answer."""
-        guide = help.Guide("help_command", "help_title", 0, (help.Section("help_hero", "help_hero_text"),))
-        with patch.object(help, "LANG_NAMES", {"en": "English"}), patch.object(help, "get_conn") as opened:
-            self.assertEqual(help._reader("unused", it(ALICE, TABLE), guide), ("en", False, None))
-        opened.assert_not_called()
-        long = "line\n" * 900 + "END"
-        pages = help.pages(["**First**\nshort", long, "**Last**\nend"])
-        self.assertTrue(all(len(d) <= limits.DESCRIPTION for page in pages for d in page))
-        self.assertEqual("".join(d for page in pages for d in page).replace("\n", "").count("line"), 900)
-        self.assertTrue(pages[-1][-1].endswith("**Last**\nend") and "END" in "".join(pages[-1]))
-        only_gm = help.Guide("help_command", "help_title", 0, (help.Section("help_keeper", "help_keeper_text",
-                                                                              audience="gm"),))
-        commands = {}
-        tree = SimpleNamespace(command=lambda **kw: lambda fn: commands.setdefault(kw["name"], fn))
-        with patch.object(help, "resolve", return_value=lambda: only_gm):
-            help.register(SimpleNamespace(tree=tree, db_path=self.interaction.client.db_path))
-        interaction = it(ALICE, TABLE)
-        await commands["help"](interaction)
-        (_, (text,), options), = interaction.response.calls
-        self.assertTrue(options["ephemeral"])
-        self.assertIn("nothing in this guide for you", text)
+        self.assertIn("leaves out the Keeper's tools", card.description)
+        self.assertIn("Rolling", topics)
+        self.assertNotIn("Keeper tools", topics)
+        self.assertNotIn("Pulp heroes", topics)
 
     async def test_refusal_returns_the_unsaved_draft_privately(self):
         bot = self.interaction.client
@@ -498,32 +492,7 @@ def control_captions() -> dict:
     return captions
 
 
-def help_check_guide(case, tree, guide, captions=None):
-    import discord
-    captions = captions or control_captions()
-    for section in guide.sections:
-        for lang in ("en", "zh"):
-            for line in render(section.body, lang).splitlines():
-                group, last = None, None
-                for token in re.findall(r"`([^`]+)`", line):
-                    if token.startswith("/"):
-                        words = token[1:].split()
-                        last = tree.get_command(words[0])
-                        case.assertIsNotNone(last, token)
-                        group = last if hasattr(last, "commands") else None
-                        for word in words[1:]:
-                            last = last.get_command(word)
-                            case.assertIsNotNone(last, token)
-                    elif re.fullmatch(r"[a-z_]+:\S*", token):
-                        option, value = token.split(":", 1)
-                        parameter = next((p for p in getattr(last, "parameters", ()) if p.name == option), None)
-                        case.assertIsNotNone(parameter, (token, "is not an option of the command it follows", line))
-                        if value and parameter.type is discord.AppCommandOptionType.boolean:
-                            case.assertIn(value, ("True", "False"), (token, line))
-                        elif value and parameter.type is discord.AppCommandOptionType.integer:
-                            case.assertRegex(value, r"^(\d+|[A-Z])$", (token, line))
-                    elif re.fullmatch(r"[a-z_]+", token):
-                        case.assertIsNotNone(group and group.get_command(token), (token, line))
-                        last = group.get_command(token)
-                for caption in re.findall(r"\*\*([^*]+)\*\*", line):
-                    case.assertIn(caption.strip(), captions[lang], (lang, "is no control's caption", line))
+def help_keys(declared):
+    """Every text key /help can show: its starting cards and their lines (help_start_*, help_also_*), and its pages."""
+    return [*(k for k in CATALOG if k.startswith(("help_start_", "help_also_"))),
+            *(page.body for topic in declared.topics for page in topic.pages)]

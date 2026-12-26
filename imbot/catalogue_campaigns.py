@@ -1,4 +1,11 @@
 """Words for the shared campaign commands, confirmations and GM review."""
+TALENT_REQUEST = (
+    "If a talent needs a GM, Confirm asks for approval. No XP is spent until approval. "
+    "Use /xp requests to withdraw."
+)
+
+TALENT_PURCHASE = "\nTo buy a talent with XP in a campaign, use /xp spend talent:True. " + TALENT_REQUEST
+
 CAMPAIGNS = {
     "request_price": "**{name} (#{sheet}) · {label}**\nAsk a GM of campaign #{campaign} to approve **{cost} XP**? "
                      "You have {left} XP available. Confirm sends the request. Only approval spends XP.",
@@ -97,8 +104,10 @@ CAMPAIGNS = {
         "a channel, thread or whole forum, /gm rename to change the name and /gm end to archive the campaign. "
         "Read a sheet with /gm sheet, give XP with /gm award or /gm award-all, reverse an award with /gm take-back "
         "and start a session with /gm session. For injuries and mishaps use /gm damage, /gm critical, /gm heal, "
-        "/gm treat, /gm condition, /gm remove-condition and /gm fumble. "
-        "Review talent requests with /gm talents. Use /combatant list and /combatant edit for campaign cards. "
+        "/gm treat, /gm condition, /gm remove-condition and /gm fumble. Review talent requests with /gm talents."
+    ),
+    "camp_help_more_text": (
+        "Use /combatant list and /combatant edit for campaign cards. "
         "You can answer for those cards, apply or decline a cast member’s part of an attack and close a tie."
     ),
     "camp_players": "Campaigns",
@@ -106,10 +115,10 @@ CAMPAIGNS = {
         "Use /campaign info to see who plays here. Join with /campaign join and a finished character sheet. "
         "An invitation lets you join immediately. Otherwise a GM reviews your request. "
         "In a campaign the GM awards XP and starts the session. "
-        "If a talent needs a GM, Confirm asks for approval. No XP is spent until approval. "
-        "Use /xp requests to withdraw. You or a GM can apply or decline your part of a campaign attack. "
+        + TALENT_REQUEST + " You or a GM can apply or decline your part of a campaign attack. "
         "Only tests with your cast character in a linked place count for that campaign. "
-        "Use /campaign leave to leave and keep the sheet. Start a campaign with /campaign create."
+        "Use /campaign leave to leave and keep the sheet.\n"
+        "Use /campaign create in your play channel to become GM. Running a campaign then appears in this menu."
     ),
     "camp_elsewhere": (
         "**{name}** already plays in **{campaign}**. To play in both, make a copy with "

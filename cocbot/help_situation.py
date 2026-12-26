@@ -1,0 +1,62 @@
+"""What /help's starting card is chosen from: the asker's investigators and roles, read for one place (read only).
+
+The card itself and its topics are declared in apps/discord_bot/coc_commands.py::help_page."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Optional
+
+from cocbot.campaigns.creation import channel_campaign
+from cocbot.rulesets import PULP
+from engine.storage import campaigns
+
+RUNS = ("keeper", "assistant")
+
+
+@dataclass(frozen=True)
+class Situation:
+    campaign: Optional[str]     # the name of this place's active campaign
+    pulp_here: bool             # this place's campaign plays Pulp
+    runs_here: bool             # Keeper or assistant of this place's campaign
+    runs_any: bool              # Keeper or assistant of any active campaign
+    playing: Optional[str]      # the investigator the asker plays in this place's campaign
+    draft: Optional[str]        # the asker's most recently changed draft
+    draft_id: Optional[int]
+    ready: Optional[str]        # eligible here, or the latest finished investigator outside a campaign
+    ready_id: Optional[int]
+    blocked: bool               # has finished investigators, none can join here
+    pulp_owned: bool            # one of the asker's drafts or finished investigators is a Pulp hero
+
+
+def read(conn, user, channel) -> Situation:
+    here = channel_campaign(conn, channel)
+    role = campaigns.role(conn, here.id, user) if here else None
+    owned = conn.execute(
+        "SELECT investigator_id, name, status, ruleset, experience_package FROM investigators WHERE owner_user_id=? "
+        "AND status IN ('draft', 'ready') ORDER BY updated_at DESC, investigator_id DESC", (str(user),)).fetchall()
+    played = conn.execute(
+        "SELECT character_id FROM campaign_cast WHERE campaign_id=? AND user_id=? AND status='active'",
+        (here.id, str(user))).fetchone() if here else None
+    playing = next((row for row in owned if played and row[0] == played[0]), None)
+    busy = {row[0] for row in conn.execute(
+        "SELECT p.character_id FROM campaign_cast p JOIN campaigns c USING(campaign_id) "
+        "WHERE p.user_id=? AND p.status='active' AND c.status='active'", (str(user),))}
+    draft = next((row for row in owned if row[2] == "draft"), None)
+    finished = [row for row in owned if row[2] == "ready" and row is not playing]
+    # CreationCampaign carries both join gates (CampaignRoster._join_gate). Keep the query read-only and
+    # independent of how many investigators the player has.
+    if here:
+        ready = next((row for row in finished if row[0] not in busy and here.accepts(row[3])
+                      and (here.packages or not row[4])), None)
+    else:
+        ready = min(finished, key=lambda row: row[0] in busy, default=None)
+    return Situation(
+        campaign=here.name if here else None,
+        pulp_here=bool(here and here.ruleset == PULP),
+        runs_here=role in RUNS,
+        runs_any=bool(campaigns.active_roles(conn, user) & set(RUNS)),
+        playing=playing[1] if playing else None,
+        draft=draft[1] if draft else None, draft_id=draft[0] if draft else None,
+        ready=ready[1] if ready else None, ready_id=ready[0] if ready else None,
+        blocked=bool(finished) and ready is None,
+        pulp_owned=any(row[3] == PULP for row in owned))

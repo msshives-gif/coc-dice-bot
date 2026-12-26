@@ -179,15 +179,16 @@ question (`apps/discord_bot/play/luck/pulp_views.py::confirm_then_post`).
 
 ### Top-level commands
 
-`apps/discord_bot/coc_commands.py` wires autocomplete into `/check` and recovery into `/rolls`, and declares the
-sections of `/help` (`apps/discord_bot/coc_commands.py::help_page`). `/language`, `/help` and `/report` are the engine's:
-`/language` built from the game's `Texts.languages`, `/help` from the sections the game declares, `/report` behind
+`apps/discord_bot/coc_commands.py` wires autocomplete into `/check` and recovery into `/rolls`, and declares
+`/help`'s starting cards and topics (`apps/discord_bot/coc_commands.py::help_page`). `/language`, `/help` and `/report`
+are the engine's: `/language` built from the game's `Texts.languages`, `/help` from the cards and topics the game
+declares, `/report` behind
 `cocbot/coc.py::GAME`'s `reports`.
 
 | Command | Handler | Does the work | Test | Restart |
 |---|---|---|---|---|
 | /report | inner `report` in `engine/discord/report.py::register` | `engine/discord/report.py::file`, then the game's `cocbot/bug_reports.py::save` and `cocbot/bug_reports.py::snapshot` (`cocbot/report_context.py::share_text`) | `tests/test_bug_reports.py` | No |
-| /help | inner `help_page` in `engine/discord/help.py::register` | `apps/discord_bot/coc_commands.py::help_page` (the sections; the Keeper's only for a Keeper or assistant) | `tests/test_bug_reports.py` | No |
+| /help | inner `help_page` in `engine/discord/help.py::register` | `apps/discord_bot/coc_commands.py::help_page` (the starting card from `cocbot/help_situation.py::read`; the topics, the Keeper's only for a Keeper or assistant) | `tests/test_bug_reports.py` | Yes: `engine/discord/help.py::restore` |
 | /roll | `roll` in `apps/discord_bot/play/rolls/roll_command.py::register_roll` | `apps/discord_bot/play/rolls/roll_command.py::roll_terms`, `cocbot/campaigns/checks.py::dice_terms`, `engine/rolling/expression.py::parse`, `engine/rolling/expression.py::roll` | `tests/test_roll_terms.py` | No |
 | /check | `check`, then `plain_check` in `apps/discord_bot/play/rolls/check_command.py::register_check` | `cocbot/rolls/check_run.py::run_check`, `cocbot/campaigns/checks.py::plan_check`, `cocbot/pulp/roll_talent_service.py::RollTalentService.check` | `tests/test_roll_discord.py` (37 test files call `/check`) | See below |
 | /rolls | `rolls` in `engine/discord/rolls.py::register_history` | `cocbot/rolls/history.py::recent`, `cocbot/rolls/history.py::detail`, `apps/discord_bot/recovery/roll_controls.py::recover_roll_controls` | `tests/test_roll_discord.py` | It is a restart route itself: `roll:N` attaches the roll's stored questions and live Luck and Push again |

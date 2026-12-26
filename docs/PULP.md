@@ -1316,7 +1316,7 @@ campaign holds on a participant belong to the investigator, not the campaign:
 - When the investigator joins a campaign (directly, or by a request a Keeper approves), each mark is set there by that
   campaign's own writer, as if it had happened there: a wound mark as the campaign's ruleset sets it, an insanity as the
   day's rules set it (tied to the join line, so a later loss brings another bout as it would for one set there), a
-  typed condition as `/keeper condition` adds it. A wound mark or a typed condition arrives as a condition line in the
+  typed condition as the Console's **Add condition (Keeper)** adds it. A wound mark or a typed condition arrives as a condition line in the
   new campaign's history, which the Keeper can revert; an insanity arrives as an insanity line, which cannot be
   reverted. Any of them is removed with **Remove condition** on the Console. A mark already held there is not set
   twice, so leaving and rejoining one campaign gives each mark back once; several marks of one kind (two temporary

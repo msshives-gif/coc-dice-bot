@@ -53,7 +53,7 @@ Use the separate [IM test application](im-setup.md) on two phones.
 Use a separate test application and the [IM setup](im-setup.md) for this check.
 Keep the live application offline from the test installation.
 
-1. On a phone, open `/help`, read all the private replies and check the three XP commands. Give A a draft, a finished
+1. On a phone, open `/help`, read the starting card and every topic in its menu, and check the three XP commands. Give A a draft, a finished
    sheet and a combatant. Check that `/xp award` suggests only A's two sheets. Try B's number and
    the combatant number. A should get a private refusal in each case.
 2. Check the new totals and confirm an award with a reason. Open `/xp spend` and enter a characteristic code near a price

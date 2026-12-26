@@ -132,13 +132,18 @@ The description supplies the following inputs to shared tools.
   `Texts.languages` names them, and must list `engine/schema`, where the choice is saved.
   A game's `lang_note` follows the shared `lang_set` confirmation. Supply the game's variant labels, names for its dice terms,
   game-specific refusals and command text.
-- `Game.help` names the sections of `/help` (`engine/discord/help.py::Guide`): text keys the game words, drawn in
-  the reader's language, a section marked `gm` only for a GM of any active campaign (`engine/table/audience.py::is_gm_anywhere`). Nothing is
-  cut: a long guide continues in further embeds and a long section at its line breaks, and a reader with no section
-  still gets an answer. A game with one language and no GM section costs `/help` no database read; otherwise a busy
-  database gives the language already read (else Discord's) and the sections for anyone, with a line saying so.
-  Before login, `engine/discord/bot.py::GameBot` refuses a blank title, an unknown audience and a GM section in a game
-  with no GM role. `Game.reports`
+- `Game.help` names the game's `/help` (`engine/discord/help.py::Help`): a function that reads, for one asker in one
+  place, which starting card fits (`engine/discord/help.py::Start`: a text key, at most one line pointing at another of
+  the asker's situations, and flags), and the topics in menu order (`engine/discord/help.py::Topic`), each one or more
+  pages of text keys with a rule naming the flag it needs or lacks. The engine draws the card or a page as one private
+  embed with the topic menu, ◀ ▶ on a topic of several pages and Back. Nothing is stored: a press on an expired panel or
+  after a restart (route `screen:jhelp:`, screen `help` in `Game.operations`) reads the presser's situation again and
+  draws the page its id names, or the starting card for a topic the presser does not see. A busy database gives
+  Discord's language, the game's `help_busy` line as the card and only topics with no rule, even for a saved id.
+  Before login, `engine/discord/bot.py::GameBot` checks that the screen and target go together, that at least one
+  topic is open to everyone, and that topic keys, rules, page addresses and catalogue entries work. The engine
+  checks page sizes in every language mode, including the combined mode. It checks pages that need loaded content
+  at registration before syncing commands. `Game.reports`
   (`engine/game.py::Reports`) switches on `/report`: the game stores the ticket in its own tables (`save`), tells the
   engine how long ago the person last reported (`last`) and may keep a file the person can share (`snapshot`).
 - `Commands.posted` records a control's message before the private-message check.

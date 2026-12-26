@@ -83,16 +83,6 @@ def is_gm(db, campaign, user) -> bool:
     return role(db, campaign, user) in gm_roles() if campaign is not None else False
 
 
-def is_gm_anywhere(db, user) -> bool:
-    """A GM of ANY active campaign: its own question beside is_gm, for what is not about one campaign (a guide asked
-    for in a direct message has none). The same roles and the same role source as is_gm."""
-    roles = gm_roles()
-    if not roles:
-        return False
-    with _conn(db) as tx:
-        return bool(campaigns.active_roles(tx, user) & set(roles))
-
-
 def refusal(db, audience: str, about: About, presser, *, channel=ANYWHERE) -> str | None:
     """None when ``presser`` may press, else why not: ``wrong_channel``, ``gm_only``, ``not_yours``, ``starter`` (the
     actor, where someone else must answer), and for a person the record names, ``left`` (no longer an active person of

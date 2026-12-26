@@ -65,12 +65,13 @@ OPERATIONS = {
     "history": ("history_browser",),
     "waiting": ("waiting_host",),
     "decisions": (),  # a game's decision kinds come from Commands.decisions, not from contract callbacks
+    "help": (),  # /help's topic menu (engine/discord/help.py); the game's Help comes from Game.help
 }
 # The screens a game switches on one by one. engine/discord/recovery.py routes each one's controls.
 SCREENS = {name: OPERATIONS[name] for name in
            ("steps", "step_entry", "step_start", "step_delete", "step_finish",
             "attack_options", "action_groups", "sheet_list", "sheet_view", "sheet_edit", "pick_screens", "picker", "roll_post", "roll_form", "confirm",
-            "decisions", "waiting", "history")}
+            "decisions", "waiting", "history", "help")}
 # Names for a family's screens together with the commands that open them.
 FAMILIES = {
     "sheet_screens": ("sheet_list", "sheet_view", "sheet_edit", "confirm"),
@@ -105,6 +106,7 @@ LEADS = {
     "decisions": (),
     "waiting": (),
     "history": ("decisions",),
+    "help": (),
 }
 # A confirmation is answered by the screen that asked for it (engine/discord/confirm.py::asks): these screens
 # ask. A game that switches confirm on needs one of them.
@@ -229,7 +231,7 @@ class Game:
     dice_terms: str | None = None  # (character or None) -> word -> expression.NamedTerm
     variant_aliases: dict[str, str] = field(default_factory=dict)
     issues_url: str = ""
-    help: str | None = None  # () -> engine/discord/help.py::Guide, the sections of /help
+    help: str | None = None  # () -> engine/discord/help.py::Help, the starting card and topics of /help
     reports: Reports | None = None
     first_install: bool = False
     campaign_gm_role: str | None = None  # opt in to links and locked role lookup on scoped actions
@@ -396,6 +398,8 @@ class Game:
                 if not getattr(self, field_name):
                     raise SystemExit(f"{self.title} needs field {field_name} for {operation}.")
         screens = self.screens()
+        if ("help" in screens) != (self.help is not None):
+            raise SystemExit(f"{self.title} needs both the help operation and the help target.")
         if "step_start" in screens and (not isinstance(self.sheet_starts, tuple) or len(self.sheet_starts) != 5):
             raise SystemExit(f"{self.title} needs field sheet_starts for step_start as a five-entry tuple "
                              "(variant, limit, caption, guided, ordinary).")

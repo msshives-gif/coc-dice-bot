@@ -1,4 +1,4 @@
-"""Call of Cthulhu's free commands, the sections of its /help, and restart work."""
+"""Call of Cthulhu's free commands, its /help (starting cards and topics), and restart work."""
 from __future__ import annotations
 
 from engine.storage.one_tx import one_tx
@@ -10,7 +10,9 @@ from apps.discord_bot.recovery.roll_controls import project
 from engine.discord import rolls
 from cocbot.campaigns.questions import expire
 from engine.storage.connection import get_conn
-from engine.discord.help import Guide, Section
+from engine.discord.help import Help, Page, Start, Topic
+from cocbot import help_situation
+from discord.utils import escape_markdown
 
 
 def register_check(bot) -> None:
@@ -33,13 +35,55 @@ async def sweep(bot) -> None:
     await announcer.sweep(bot.db_path, bot=bot)
 
 
-# What each part of /help covers, in table order. The Keeper's tools are for Keepers and assistants alone.
-HELP = ("hero", "rolls", "sanity", "fights", "pulp", "campaigns")
+# /help's topics in menu order (engine/discord/help.py), the text of docs/GUIDE.md by topic: tests/test_bug_reports.py
+# checks every command, option and caption a page names. Pulp is for a Pulp hero or a Pulp campaign here; the Keeper's
+# tools for a Keeper or assistant of any active campaign.
+def _pages(*keys):
+    return tuple(Page(f"help_{key}_text", f"help_{key}" if key.startswith("kp_") else "") for key in keys)
 
 
-def help_page() -> Guide:
-    """The sections of /help (engine/discord/help.py): what the commands do, in this game's words."""
-    return Guide("help_command", "help_title", 0x2E5E4E, (
-        *(Section(f"help_{key}", f"help_{key}_text") for key in HELP),
-        Section("help_keeper", "help_keeper_text", audience="gm"),
-        Section("help_more", "help_more_text")))
+TOPICS = (
+    Topic("make", "help_make", _pages("make", "make_more")),
+    Topic("sheet", "help_sheet", _pages("sheet")),
+    Topic("campaigns", "help_campaigns", _pages("campaigns")),
+    Topic("rolling", "help_rolling", _pages("rolling", "rolling_more")),
+    Topic("fights", "help_fights", _pages("fights")),
+    Topic("sanity", "help_sanity", _pages("sanity")),
+    Topic("wounds", "help_wounds", _pages("wounds")),
+    Topic("improve", "help_improve", _pages("improve")),
+    Topic("pulp", "help_pulp", _pages("pulp"), when="pulp"),
+    Topic("keeper", "help_keeper", _pages("kp_setup", "kp_first", "kp_people", "kp_rules", "kp_creation",
+                                          "kp_pulp_rules", "kp_console", "kp_rolls", "kp_change", "kp_fights",
+                                          "kp_rest", "kp_awards"), when="gm"),
+    Topic("wrong", "help_wrong", _pages("wrong", "wrong_more")),
+)
+
+
+def _start(conn, asker) -> Start:
+    """The starting card for this asker here, the most useful first, and one line for the next one (if any)."""
+    s = help_situation.read(conn, asker.user, asker.channel)
+    names = {k: escape_markdown(v) for k, v in (("campaign", s.campaign), ("playing", s.playing),
+                                                 ("draft", s.draft), ("ready", s.ready)) if v}
+    keeper = s.runs_here or (s.campaign is None and s.runs_any)
+    cards = [*((("help_start_keeper", {"campaign": names["campaign"]}),) if s.runs_here else ()),
+             *((("help_start_keeper_away", {}),) if keeper and not s.runs_here else ()),
+             *((("help_start_play", {"name": names["playing"], "campaign": names["campaign"]}),) if s.playing else ()),
+             *((("help_start_draft", {"name": names["draft"], "number": s.draft_id}),) if s.draft else ())]
+    if not s.playing and not s.runs_here:
+        if s.ready:
+            params = {"name": names["ready"], "number": s.ready_id}
+            cards.append(("help_start_join", dict(params, campaign=names["campaign"])) if s.campaign
+                         else ("help_start_ready", params))
+        elif s.blocked:
+            cards.append(("help_start_blocked", {"campaign": names["campaign"]}))
+    also = [("help_also" + key[len("help_start"):], params) for key, params in cards[1:]]
+    if s.runs_any and not keeper:
+        also.append(("help_also_keeper", {}))
+    card, params = cards[0] if cards else ("help_start_new", {})
+    flags = frozenset({"gm"} if s.runs_any else ()) | frozenset({"pulp"} if s.pulp_here or s.pulp_owned else ())
+    return Start(card, params, *(also[0] if also else ("", {})), flags=flags)
+
+
+def help_page() -> Help:
+    """/help (engine/discord/help.py): a starting card for the asker's situation here, and the topics."""
+    return Help("help_command", "help_title", 0x2E5E4E, _start, TOPICS)

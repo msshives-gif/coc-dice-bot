@@ -36,12 +36,18 @@ async def table(g):
     await g.cmd("campaign join", sheet=str(amber))
     assert g.has("campaign_cast", character_id=amber, campaign_id=cid, status="active")
     await g.cmd("campaign info")
-    await g.cmd("help")
-    assert g.shows("/campaign join") and not g.shows("/gm remove")
-    assert g.shows("GM awards XP and starts the session")
+    start = await g.cmd("help")
+    assert g.shows(f"sheet:{amber}") and not g.shows("/gm remove")
+    await g.press(start, g.r.MENU, value="players")
+    assert g.shows("/campaign join") and g.shows("In a campaign the GM awards XP and starts the session.")
+    assert not g.shows("/gm remove")
+    xp = await g.press(start, g.r.MENU, value="xpc")
+    await g.press(xp, "Next")
     assert g.shows("For a sheet in no campaign, use /xp award")
+    await g.press(start, g.r.MENU, value="fatec")
     assert g.shows("For a sheet in no campaign, use /fate session") and not g.shows("/fate session resets")
-    await g.cmd("help", who=GM)
+    start = await g.cmd("help", who=GM)
+    await g.press(start, g.r.MENU, value="gm", who=GM)
     assert g.shows("/gm remove") and g.shows("/gm award-all") and g.shows("/gm fumble")
     await g.cmd("test", subject="Spark", sheet=amber, feed=(8, 6))
     assert g.has("tests", character_id=amber, campaign_id=cid)
@@ -77,6 +83,24 @@ async def table(g):
     assert g.shows("Amber")
     await g.restart(prompt, "Confirm")
     assert not g.has("campaign_cast", character_id=amber, status="active")
+
+
+async def help_join(g):
+    """The newer sheet plays elsewhere. Only the older one can join, including on the draft card."""
+    cast = g.sheet("Jasper")
+    await g.cmd("campaign create", name="Harbor", who=GM)
+    await g.cmd("gm invite", player=player(g), who=GM)
+    await g.cmd("campaign join", sheet=str(cast))
+    assert g.has("campaign_cast", character_id=cast, status="active")
+    await g.cmd("help")
+    assert g.shows(f"sheet:{cast}") and g.shows("Jasper")
+    g.at(934)
+    await g.cmd("campaign create", name="Bridge", who=GM)
+    await g.cmd("help")
+    assert g.shows("Amber") and not g.shows("Jasper")
+    await g.cmd("sheet", name="Cedar")
+    await g.cmd("help")
+    assert g.shows("Cedar") and g.shows(f"/campaign join sheet:{g.number('Amber')}") and not g.shows("Jasper")
 
 
 async def mixed(g):
@@ -1149,6 +1173,7 @@ def register(add):
     for case in (burn, unlink, standalone, cancelled, identity, other, quiet, choices):
         add(case.__name__, case)
     add("table", table)
+    add("help_join", help_join)
     add("mixed", mixed)
     add("missing", missing)
     add("roster", roster)

@@ -1,4 +1,5 @@
 """Words for the talent page, its forms and roll reminders."""
+from imbot.catalogue_campaigns import TALENT_PURCHASE
 
 
 def _talent_guide(session):
@@ -16,7 +17,7 @@ def _talent_guide(session):
 TALENTS = {
     "help_talents": "Talents",
     "help_talents_text": _talent_guide("/fate session"),
-    "camp_talents_text": _talent_guide("Starting a session"),
+    "camp_talents_text": _talent_guide("Starting a session") + TALENT_PURCHASE,
     "talent_recorded": "Recorded only. Fate total unchanged, no grant or draw. Record earlier results by name.",
     "talent_pool_spent": "Available Fate stays unchanged until the next session restores the pool.",
     "talent_pool_empty": "Available Fate unchanged at 0. Set unspent points on the Fate form. "

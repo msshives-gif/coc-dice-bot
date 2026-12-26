@@ -1,6 +1,6 @@
 """English messages. List entries come from the installation's content file."""
 from imbot.catalogue_attacks import ATTACKS
-from imbot.catalogue_campaigns import CAMPAIGNS
+from imbot.catalogue_campaigns import CAMPAIGNS, TALENT_PURCHASE
 from imbot.catalogue_creation import CREATION
 from imbot.catalogue_experience import COMBINED_PRICE, EXPERIENCE
 from imbot.catalogue_talents import TALENTS
@@ -9,7 +9,9 @@ RECENT = "Use /rolls to spend newly available Fate on a roll made within 30 minu
 XP_GUIDE = (
     "Suggested XP • {rewards}.\n"
     "Use /xp spend for one characteristic or skill. For a specialisation, enter its skill first. "
-    "Check the price, any agreed adjustment and the balance before confirming. "
+    "Check the price, any agreed adjustment and the balance before confirming."
+)
+XP_MORE = (
     "For a talent press Talent in XP log or use /xp spend talent:True: the list shows the price, the requirements "
     "and what needs the GM. Handle powers by hand. Use /xp manual for their cost or a price the GM settles. "
     "It changes only XP. Add the details yourself. The GM decides transfers and combined discounts. "
@@ -17,15 +19,11 @@ XP_GUIDE = (
 )
 
 
-def _byhand(cards):
+def _byhand(owner, cards):
     return (
-        "The bot names these steps and computes nothing final for them: Blast (a test against a whole Zone), the "
-        "others near a Spread hit, Flak armour's +1 against explosives, two weapons at once (two attacks, each with "
-        "Disadvantage, ticked by hand), hazards, a tie at equal skill, split protection and a "
-        "weapon's own entry where it says it decides. Fields count as switched at the attack roll. Whoever made a combatant card answers and applies for it; if "
-        "they leave, the attacker can still record no answer, but only the card's maker can apply it. A weapon a "
-        "Fumble destroys costs one item. A throw or fired payload is spent only once. /combatant new makes a card (Wounds, role, Armour, Toughness "
-        "Bonus, the targets it opposes and dodges with, a weapon), /combatant edit changes it and /combatant list "
+        f"{owner} A weapon a Fumble destroys costs one item. A throw or fired payload is spent only once. "
+        "/combatant new makes a card (Wounds, role, Armour, Toughness Bonus, the targets it opposes and dodges "
+        "with, a weapon), /combatant edit changes it and /combatant list "
         f"{cards} A card is counted apart from your sheets and is never your only sheet."
     )
 
@@ -57,12 +55,14 @@ ENGLISH = {
     "sheet_conflict": "Choose one sheet for both your subject (#{selected}) and the sheet option (#{sheet}).",
     "help_command": "Show a private guide to sheets, XP, tests, contests, Fate and wounds.",
     "help_xp": "Experience",
-    "help_xp_text": (
-        "Record your GM’s award with /xp award. " + XP_GUIDE +
+    "help_xp_text": "Record your GM’s award with /xp award. " + XP_GUIDE,
+    "help_xp_more_text": (
+        XP_MORE +
         "In XP log, select an entry and press Take back. Undo the newest award or newest advance on that value first."
     ),
-    "camp_xp_text": (
-        XP_GUIDE + "In XP log, select a purchase and press Take back. Undo the newest advance on that value first. "
+    "camp_xp_text": XP_GUIDE + TALENT_PURCHASE,
+    "camp_xp_more_text": (
+        XP_MORE + "In XP log, select a purchase and press Take back. Undo the newest advance on that value first. "
         "For a sheet in no campaign, use /xp award to record your GM’s award."
     ),
     **EXPERIENCE,
@@ -96,7 +96,10 @@ ENGLISH = {
         "excess. "
         "Excess, or a Critical Hit, brings one Critical Wound: the bot rolls the location if you leave it "
         "out, rolls the severity, adds the conditions its row gives and marks it untreated. /wound critical "
-        "rolls one directly, /wound heal and /wound treat record healing and treatment. The Wounds page on "
+        "rolls one directly, /wound heal and /wound treat record healing and treatment."
+    ),
+    "help_wounds_more_text": (
+        "The Wounds page on "
         "/sheet lists Critical Wounds and conditions to add, edit or remove by hand. /condition add gains a "
         "condition again when you already have it, /condition remove takes it off. /fumble rolls the Fumble "
         "table; name your sheet to say whose it is. Critical Wound and condition numbers count across all "
@@ -124,10 +127,42 @@ ENGLISH = {
         "A changed result is shown again before Apply."
     ),
     "help_byhand": "What the GM settles by hand",
-    "help_byhand_text": _byhand("shows yours."),
-    "camp_byhand_text": _byhand("also shows campaign cards to their GMs. A GM can answer for those cards too."),
+    "help_byhand_text": (
+        "The bot names these steps and computes nothing final for them: Blast (a test against a whole Zone), the "
+        "others near a Spread hit, Flak armour's +1 against explosives, two weapons at once (two attacks, each with "
+        "Disadvantage, ticked by hand), hazards, a tie at equal skill, split protection and a "
+        "weapon's own entry where it says it decides. Fields count as switched at the attack roll."
+    ),
+    "help_byhand_more_text": _byhand(
+        "Whoever made a combatant card answers and applies for it; if they leave, the attacker can still record "
+        "no answer, but only the card's maker can apply it.",
+        "shows yours."),
+    "camp_byhand_text": _byhand(
+        "Whoever made a combatant card answers and applies for it; if they leave, the attacker can still record "
+        "no answer, but only the card's maker can apply it.",
+        "also shows campaign cards to their GMs. A GM can answer for those cards too."),
     "help_reminders": "Table reminders",
     "help_reminders_text": "{reminders}",
+    # /help's starting cards and the lines pointing at another situation (apps/im_bot/commands.py::guide).
+    "im_start_new": "Start with `/sheet name:<name> guided:True`. The bot guides you through creation. "
+                    "For manual entry, leave out `guided:`.",
+    "im_start_draft": "Open {name} with `/sheet sheet:{number}`. Complete the sheet and press Finish. "
+                      "See Guided creation or Sheets below.",
+    "im_start_ready": "Roll for {name} with `/test sheet:{number} subject:<skill>`. "
+                      "To join a campaign, use `/campaign join` in its channel.",
+    "im_start_join": "Use `/campaign join sheet:{number}` to bring {name} to {campaign}. "
+                     "An invitation lets you in at once. Otherwise a GM reviews your request.",
+    "im_start_blocked": "Make a copy for {campaign} with `/sheet sheet:N name:<new name>`. "
+                        "Your finished sheets already play elsewhere. Use `/sheet` to find the number.",
+    "im_start_play": "Roll for {name} in {campaign} with `/test sheet:{number} subject:<skill>`. "
+                     "Only tests with this sheet in a linked place count for the campaign.",
+    "im_start_gm": "Review requests in `/gm panel`. Use `/gm session` to start a session and `/gm award` to give XP. "
+                   "See Running a campaign below.",
+    "im_also_draft": "Resume {name} with `/sheet sheet:{number}`.",
+    "im_also_join": "Bring {name} to {campaign} with `/campaign join sheet:{number}`.",
+    "im_also_blocked": "Your finished sheets play elsewhere. Finish a new sheet for {campaign} or copy one with `/sheet`.",
+    "im_also_ready": "Roll for {name} with `/test sheet:{number} subject:<skill>`.",
+    "im_also_gm": "You also run a campaign. See Running a campaign below.",
     "im_title": "Imperium Maledictum",
     "role_gm": "GM",
     "role_assistant": "Assistant",

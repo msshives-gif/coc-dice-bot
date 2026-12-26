@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -13,8 +14,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 mixed = sys.argv[1:2] == ["mixed"]
-tree = Path(sys.argv[2]) if mixed else Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(tree / "tests"), str(tree)]
+tests_dir = Path(sys.argv[2]) / "tests" if mixed else Path(__file__).resolve().parent
+tree = tests_dir.parent
+sys.path[:0] = [str(tests_dir), str(tree)]
 sys.modules["cocbot"] = sys.modules["apps.discord_bot"] = None
 from helpers import fixed_database_path
 from imbot import game
@@ -252,10 +254,39 @@ async def check():
     thread.client = SimpleNamespace(db_path=DB, get_channel=lambda _: None,
                                     fetch_channel=AsyncMock(side_effect=PermissionError))
     assert await channels.channel_scope(thread) is not None
-    help_it = await command(bot, "help")
-    messages = [reply(help_it), *(data for _, data in help_it.followup.calls)]
-    assert all(msg.get("ephemeral") for msg in messages)
-    cards = [card for msg in messages for card in (msg.get("embeds") or [msg["embed"]])]
+    # Only this tree's screens use the guide checker. The mixed replay can load older tests without it.
+    from help_names import help_check_guide
+    from engine.text.i18n import CATALOG
+    from engine.discord import help
+
+    # A new player's starting card, then every topic opened as a press on an expired panel.
+    start = reply(await command(bot, "help"))
+    assert "/sheet name:" in start["embed"].description
+    help_check_guide(unittest.TestCase(), bot.tree, (k for k in CATALOG if k.startswith(("im_start_", "im_also_"))))
+    # Unknown membership must not offer standalone advice, even from a saved page address.
+    busy = sqlite3.OperationalError("database is locked")
+    busy.sqlite_errorcode = sqlite3.SQLITE_BUSY
+    with patch.object(help, "get_conn", side_effect=busy):
+        opened = message(bot)
+        opened.data = {"component_type": 2}
+        await help.restore(opened, help.PREFIX + "p:xp:0")
+        fallback = reply(opened)
+        assert "busy" in fallback["embed"].description
+        assert "xp" not in {option.value for option in fallback["view"].menu.options}
+    cards = [start["embed"]]
+    for option in start["view"].children[0].options:
+        opened = message(bot)
+        opened.data = {"component_type": 3, "values": [option.value]}
+        await help.restore(opened, help.PREFIX + "m")
+        cards.append(reply(opened)["embed"])
+        assert cards[-1].title == option.label, (cards[-1].title, option.label)
+        view = reply(opened)["view"]
+        while hasattr(view, "next_button") and not view.next_button.disabled:
+            opened = message(bot)
+            await view.next_button.callback(opened)
+            page = reply(opened)
+            cards.append(page["embed"])
+            view = page["view"]
     guide = "\n".join(card.description for card in cards)
     for part in ("Note 4", "Ask the guild", "/fate other", "restart", "GM", "30 minutes", "/answer", "newly available",
                  "/xp award", "/xp spend", "/xp manual", "talent:True", "Lantern festival", "guided:True",

@@ -13,7 +13,7 @@ GAME = Game(
     event_scope="imbot.campaigns:event_scope",
     schema=Schema(("imbot/schema", "engine/schema")), first_install=False,
     operations=("steps", "step_entry", "step_start", "step_delete", "step_finish",
-                "sheet_screens", "sheet_storage", "roll_screens", "pick_screens", "decisions"),
+                "sheet_screens", "sheet_storage", "roll_screens", "pick_screens", "decisions", "help"),
     load_content="imbot.content:load_content",
     commands=Commands(("apps.im_bot.commands:fate_commands", "apps.im_bot.commands:wound_commands",
                        "apps.im_bot.commands:condition_commands", "apps.im_bot.commands:combatant_commands",

@@ -281,8 +281,9 @@ ENGLISH = {
     "jr_number": "Choose a number",
     "jr_invalid": "Check the sheet number, value and options.",
     # /help (engine/discord/help.py)
-    "help_empty": "There is nothing in this guide for you yet.",
-    "help_busy": "The bot was busy, so this guide leaves out what a GM reads. Ask with /help again in a moment.",
+    "help_pick": "Pick a topic…",
+    "help_back": "Back to the start",
+    "help_busy": "The bot was busy, so this guide shows only the topics for everyone. Ask with /help again in a moment.",
     # /report (engine/discord/report.py)
     "rep_command": "Report a bug here privately, with recent game activity.",
     "rep_text": "What looked wrong? Up to {limit} characters.",
@@ -502,8 +503,9 @@ CHINESE = {
     "jr_number": "输入整数",
     "jr_invalid": "请检查角色卡编号、数值和选项。",
     # /help (engine/discord/help.py)
-    "help_empty": "本指南暂时没有给你的内容。",
-    "help_busy": "机器人正忙，本指南未包含主持人的部分。请稍后再用 /help 查看。",
+    "help_pick": "选择主题…",
+    "help_back": "返回开头",
+    "help_busy": "机器人正忙，本指南只显示所有人都能看的主题。请稍后再用 /help 查看。",
     # /report (engine/discord/report.py)
     "rep_command": "私下报告此处的问题，附上最近的游戏记录。",
     "rep_text": "哪里不对？最多 {limit} 个字符。",

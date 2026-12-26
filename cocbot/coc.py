@@ -47,7 +47,7 @@ GAME = Game(
                   before_open="cocbot.db.startup:check_destination", apply_with={13: 102, 14: 103, 15: 104, 16: 105}),
     operations=("run", "character", "copy_sheet", "forget_sheet", "write_test", "change_test", "action_groups",
                 "sheet_view", "sheet_edit", "sheet_list", "confirm", "picker", "decisions", "waiting", "history",
-                "attack_options"),
+                "attack_options", "help"),
     check_options="cocbot.combat_pick:check_options",
     attack_prompt="apps.discord_bot.play.combat.weapon_pick_views:restore",
     history_browser="apps.discord_bot.keeper.history_posts:browser",

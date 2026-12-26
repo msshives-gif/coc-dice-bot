@@ -79,6 +79,7 @@ INTENDED = {
     "cocbot/export/pdf_layout.py": "sheet",
     "cocbot/export/sheet_import.py": "sheet",
     "cocbot/export/sheet_pdf.py": "sheet",
+    "cocbot/help_situation.py": "reports",
     "cocbot/mechanics/methods.py": "creation",
     "cocbot/occupations/__init__.py": "creation",
     "cocbot/occupations/allocation.py": "creation",

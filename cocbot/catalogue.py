@@ -94,136 +94,391 @@ CATALOG: Dict[str, tuple] = {
     "rejoin_channel": ("This channel no longer belongs to that campaign: nothing was changed.", "此频道已不属于该战役：未做任何更改。"),
     "rejoin_changed": ("The hero’s situation has changed. Check the current sheet in `/keeper panel`.",
                        "角色状况已变。请在 `/keeper panel` 查看当前角色卡。"),
-    # /help (engine/discord/help.py; apps/discord_bot/coc_commands.py::help_page): what each command does.
-    # One line of a body is one subject; tests/test_bug_reports.py checks every command, option and caption it names.
+    # /help (engine/discord/help.py; apps/discord_bot/coc_commands.py::help_page): the starting cards, the lines
+    # pointing at another situation, and each topic's heading and pages, the text of docs/GUIDE.md by topic.
+    # tests/test_bug_reports.py checks every command, option and caption a page names.
     "help_command": ("Show a private guide to the bot's commands", "查看机器人命令指南（仅自己可见）"),
     "help_title": ("📖 How to use this bot", "📖 机器人使用指南"),
-    "help_busy": ("The bot was busy, so this guide leaves out the Keeper's tools. Ask with /help again in a moment.",
-                  "机器人正忙，本指南未包含守秘人工具。请稍后再用 /help 查看。"),
-    "help_hero": ("Your investigator", "你的调查员"),
-    "help_hero_text": (
-        "`/character create` opens a form for a new investigator. `/character creation` walks a draft through its "
-        "steps and ends with **Finish creation**; `/character edit` opens the sheet editor, where a draft with no "
-        "occupation has **Finish unchecked**, a finish without the occupation's checks.\n"
-        "`/character pdf` sends yours as the fillable sheet PDF; `/character import` makes a new draft from a "
-        "filled-in copy of that form (not a scan).\n"
-        "`/character list` and `view` show your investigators. `select` chooses the one your rolls use and "
-        "`unselect` clears it; in a campaign's channels you roll the investigator you joined with.\n"
-        "`/character skill` sets a trained skill, `tick` sets or clears an improvement tick, and `development` "
-        "rolls your ticked skills outside a campaign.\n"
-        "`/character copy`, `archive` and `restore` look after the rest; `delete` removes an archived "
-        "investigator for good.",
-        "`/character create` 打开表单，创建新调查员。`/character creation` 带草稿走完创建步骤，最后按 **完成创建**；"
-        "`/character edit` 打开角色卡编辑器，未选职业的草稿在那里有 **不检查直接完成**，即不核验职业的完成方式。\n"
-        "`/character pdf` 把你的角色卡导出为可填写的角色卡 PDF；`/character import` 用填好的同款表单生成新草稿"
-        "（扫描件不行）。\n"
-        "`/character list` 和 `view` 查看你的调查员。`select` 选择检定所用的调查员，`unselect` 取消选择；"
-        "在战役频道中，你检定的是参团的调查员。\n"
-        "`/character skill` 设置受训技能，`tick` 设置或清除成长标记，`development` 在战役外为已标记的技能进行成长掷骰。\n"
-        "`/character copy`、`archive` 和 `restore` 用于复制、归档和恢复；`delete` 永久删除已归档的调查员。"),
-    "help_rolls": ("Checks and dice", "检定与掷骰"),
-    "help_rolls_text": (
-        "`/check` rolls a skill, a characteristic or a number, with bonus or penalty dice and a difficulty. "
-        "`hidden:True` shows the result to you alone. While your investigator plays in a campaign, you cannot roll "
-        "hidden in its channels: ask the Keeper to link a private channel for the two of you, and roll there without it.\n"
-        "Under a roll, where they apply: **Spend Luck**, **Push** and the improvement **Tick**, for at most 30 "
-        "minutes (your next roll, or damage or healing from this one, can end them sooner).\n"
-        "`/check` with `opposed:True` lets someone else **Roll against** it.\n"
-        "`/roll` rolls dice such as `2d6+1` or `1d8+db`. `/rolls` lists your recent checks privately; "
-        "`/rolls` with `roll:N` shows one, and in its own channel brings back the buttons still open to you, "
-        "also after a restart.",
-        "`/check` 进行技能、属性或数值检定，可加奖励骰或惩罚骰并设定难度。`hidden:True` 让结果仅你可见。"
-        "你的调查员参与某个战役时，你不能在该战役的频道中隐藏检定：请守秘人关联一个你们两人的私人频道，在那里掷骰时不加此项。\n"
-        "适用时，检定结果下方会出现 **消耗幸运**、**孤注一掷** 和成长 **标记**，最多 30 分钟"
-        "（你下次掷骰，或用这次检定掷伤害、治疗后，会更早结束）。\n"
-        "`/check` 加上 `opposed:True` 时，其他人可以按 **对抗**。\n"
-        "`/roll` 掷骰子，例如 `2d6+1` 或 `1d8+db`。`/rolls` 私下列出你最近的检定；`/rolls` 加上 `roll:N` "
-        "查看其中一次，并在原频道找回你仍可用的按钮，重启后也可以。"),
-    "help_sanity": ("Sanity", "理智"),
-    "help_sanity_text": (
-        "Roll Sanity with `/check`. In a campaign the Keeper enters the loss with **Sanity loss (Keeper)** on your "
-        "roll's post; the bot keeps each game day's total and asks for the INT roll or a bout when a loss calls "
-        "for one.\n"
-        "In Pulp, once a loss is entered, use **Reduce with Luck** on its post when it is offered. `/pulp sanity` "
-        "is only for a loss the bot has not taken yet: it takes the loss, halved with Luck.",
-        "用 `/check` 进行理智检定。在战役中，守秘人在你的检定消息上按 **理智损失（守秘人）** 录入损失；"
-        "机器人按游戏日累计理智损失，并在需要时提示进行智力检定或疯狂发作。\n"
-        "低俗规则下，损失已录入时，请在损失消息上按 **用幸运减少**（如有）。`/pulp sanity` 仅用于机器人尚未扣除的损失："
-        "它会先用幸运将损失减半，再扣除。"),
-    "help_fights": ("Fights and wounds", "战斗与伤势"),
-    "help_fights_text": (
-        "`/check` with a weapon skill asks which weapon, unless you give `weapon:`. For a single hit, press "
-        "**Roll damage** when it is offered; `/check` with `shots:` (several shots) or `bullets:` (automatic fire "
-        "or a burst) rolls the damage with the attack.\n"
-        "In a campaign the Keeper applies damage with **Apply to… (Keeper)**, and sets armour with "
-        "**Armour (Keeper)**.\n"
-        "A successful First Aid or Medicine check offers **Heal**: in a campaign when someone is hurt, and on a "
-        "Pulp hero's own check outside one.\n"
-        "`/adjust` changes your own HP, MP, SAN or Luck in a campaign's channel, posted for the table.",
-        "用武器技能进行 `/check` 时，若未用 `weapon:` 指定，机器人会询问使用哪件武器。单次命中时，出现 **掷伤害** "
-        "后按它；`/check` 加上 `shots:`（多次射击）或 `bullets:`（全自动射击或点射）时，伤害随攻击一起掷出。\n"
-        "在战役中，守秘人用 **结算给……（守秘人）** 结算伤害，用 **护甲（守秘人）** 设定护甲。\n"
-        "急救或医学检定成功后会出现 **治疗**：在战役中有人受伤时，或在战役外低俗英雄自己的检定上。\n"
-        "`/adjust` 在战役频道中修改你自己的 HP、MP、理智或幸运，并在频道中公开变动。"),
-    "help_pulp": ("Pulp heroes", "低俗英雄"),
-    "help_pulp_text": (
-        "`/pulp scratch`, `cheat_death`, `shrug_fumble`, `sanity`, `conscious` and `talent_luck` spend Luck the "
-        "Pulp way, each confirmed first (for `sanity`, see Sanity above). `/pulp recover` rolls Luck recovery "
-        "outside a campaign.\n"
-        "`/pulp wound` takes one hit's damage on your hero and says what it means (`apply:False` only says it). "
-        "`/pulp heal` heals your hero after a successful First Aid or Medicine check, or for a day's natural "
-        "healing.\n"
-        "`/pulp talents` lists your talents; `talent_add` and `talent_remove` change them. `/pulp table` rolls a "
-        "Pulp table and posts the result; `/pulp reference` has short reminders.",
-        "`/pulp scratch`、`cheat_death`、`shrug_fumble`、`sanity`、`conscious` 和 `talent_luck` "
-        "按低俗规则消耗幸运，每次都先确认（`sanity` 见上方“理智”）。`/pulp recover` 在战役外进行幸运恢复检定。\n"
-        "`/pulp wound` 录入一次命中对你的英雄造成的伤害并说明后果（`apply:False` 只说明不扣除）。"
-        "`/pulp heal` 在急救或医学检定成功后、或一天的自然恢复时，为你的英雄恢复生命值。\n"
-        "`/pulp talents` 列出你的天赋；`talent_add` 和 `talent_remove` 增减天赋。"
-        "`/pulp table` 在低俗克苏鲁随机表上掷骰并公布结果；`/pulp reference` 提供简短提示。"),
-    "help_campaigns": ("Campaigns", "战役"),
+    "help_busy": ("The bot was busy, so this guide leaves out the Keeper's tools and your own situation. "
+                  "Ask with /help again in a moment.",
+                  "机器人正忙，本指南未包含守秘人工具和你自己的情况。请稍后再用 /help 查看。"),
+    "help_start_new": (
+        'Use `/character create` to make your first investigator. The bot walks you through each step. In a campaign, saved steps may be posted to the channel.',
+        '用 `/character create` 创建第一名调查员。机器人会逐步引导你。为战役创建时，保存的步骤可能会发到战役频道。'),
+    "help_start_draft": (
+        '`/character creation investigator:{number}` resumes {name} at the next step you need. **Review** shows what still blocks **Finish creation**.',
+        '`/character creation investigator:{number}` 从草稿 {name} 下一步需要处理的地方继续。**检查** 会列出仍妨碍 **完成创建** 的问题。'),
+    "help_start_join": (
+        'Use `/campaign join investigator:{number}` to bring {name} to {campaign}. An invitation lets you in at once. Otherwise the Keeper reviews your request.',
+        '用 `/campaign join investigator:{number}` 让 {name} 加入 {campaign}。已获邀请可直接加入，否则需等守秘人审核。'),
+    "help_start_ready": (
+        'Choose {name} with `/character select investigator:{number}`. No campaign plays here. Try `/check target_or_skill:Spot Hidden`.',
+        '这里没有战役。用 `/character select investigator:{number}` 选中 {name}，再试试 `/check target_or_skill:Spot Hidden`。'),
+    "help_start_play": (
+        'Roll `/check target_or_skill:Spot Hidden` for {name} in {campaign}.\n'
+        'Sheet: `/character view`.\n'
+        'Rolls may offer **Spend Luck…**, **Push** or **Tick**.',
+        '用 `/check target_or_skill:Spot Hidden` 为 {campaign} 中的 {name} 检定。\n'
+        '用 `/character view` 查看角色卡。\n'
+        '适用时，检定下方有 **消耗幸运…**、**孤注一掷** 或 **标记**。'),
+    "help_start_keeper": (
+        'Open `/keeper panel` for the {campaign} roster and pending decisions. Try `/keeper party what:Spot Hidden`. Keeper tools and player topics are below.',
+        '用 `/keeper panel` 查看 {campaign} 的名册和待办事项。试试 `/keeper party what:Spot Hidden`。下方有守秘人工具和玩家主题。'),
+    "help_start_keeper_away": (
+        'Use `/keeper panel` in your campaign channel to open the Console. See Keeper tools below for checks and adjustments, alongside the player topics.',
+        '在你的战役频道中用 `/keeper panel` 打开控制台。下方有玩家主题和守秘人工具，后者介绍检定和调整。'),
+    "help_also_draft": (
+        'Resume {name} with `/character creation investigator:{number}`.',
+        '用 `/character creation investigator:{number}` 继续草稿 {name}。'),
+    "help_also_join": (
+        'Bring {name} to {campaign} with `/campaign join investigator:{number}`.',
+        '用 `/campaign join investigator:{number}` 让 {name} 加入 {campaign}。'),
+    "help_also_ready": (
+        'Select {name} outside a campaign with `/character select investigator:{number}`.',
+        '战役外用 `/character select investigator:{number}` 选中 {name}。'),
+    "help_also_keeper": (
+        'You also run a campaign: its tools are under Keeper tools in the menu.',
+        '你还主持着一个战役：它的工具在菜单的“守秘人工具”中。'),
+    "help_make": (
+        'Making an investigator',
+        '创建调查员'),
+    "help_make_text": (
+        '1. `/character create` asks for name, occupation, age, residence and birthplace. In a campaign channel it defaults to that campaign and ruleset. Saved steps may be posted to the campaign.\n'
+        '2. Pulp starts on Archetype. Then set characteristics and Luck in `/character edit investigator:<name>`. **Roll**, use point buy or quick fire, or type them in.\n'
+        '3. Press **Occupation & skills** or use `/character creation investigator:<name>`.\n'
+        '• 7th edition: Characteristics → Age (if enabled) → Occupation → Choices → Points → Review\n'
+        '• Pulp: Archetype → Characteristics → Talents → Occupation → Choices → Points → Review\n'
+        '4. **Review** lists what blocks finishing and links to each fix.\n'
+        '5. Press **Finish creation** and confirm. This doesn’t join a campaign. Use `/campaign join`.',
+        '1. `/character create` 让你填写姓名、职业、年龄、居住地和出生地。在战役频道中，默认使用该战役及其规则集。保存的步骤可能会发到战役频道。\n'
+        '2. 低俗先选原型。然后用 `/character edit investigator:<name>` 设定属性和幸运。可按 **掷骰**，或用购点、快速分配，也可直接输入。\n'
+        '3. 按 **职业与技能** 或用 `/character creation investigator:<name>`。\n'
+        '• 第七版：属性 → 年龄（若启用）→ 职业 → 选择 → 点数 → 检查\n'
+        '• 低俗：原型 → 属性 → 天赋 → 职业 → 选择 → 点数 → 检查\n'
+        '4. **检查** 列出妨碍完成的问题，每项都有按钮带你去修正。\n'
+        '5. 按 **完成创建** 并确认。还要另用 `/campaign join` 加入战役。'),
+    "help_make_more_text": (
+        '• Experience package: if the campaign allows it, press **Experience package** on the Points step. Check the package preview for costs and benefits.\n'
+        '• `/character creation investigator:<name>` resumes a draft at the next step you need.\n'
+        '• Build it together: `/character create open_build:True` lets everyone in the channel see, edit and finish the draft. Use a private channel.\n'
+        '• From a filled-in sheet PDF: `/character import sheet:<file>` makes a new draft.\n'
+        '• Type / in Discord to pick a command and see its options.',
+        '• 经历背景：若战役允许，在点数步骤按 **经历背景**。请在预览中查看代价和收益。\n'
+        '• 用 `/character creation investigator:<name>` 从草稿下一步需要处理的地方继续。\n'
+        '• 一起创建：`/character create open_build:True` 让频道里的每个人都能查看、编辑并完成这份草稿。请使用私人频道。\n'
+        '• 从填好的角色卡 PDF：`/character import sheet:<file>` 生成新草稿。\n'
+        '• 在 Discord 中输入 / 选择命令并查看选项。'),
+    "help_sheet": (
+        'Your sheet',
+        '你的角色卡'),
+    "help_sheet_text": (
+        '• See it: `/character view` (`public:True` shows the table)\n'
+        '• Edit it: `/character edit investigator:<name>`\n'
+        '• Get the PDF: `/character pdf`\n'
+        '• List yours: `/character list`\n'
+        '• Choose who rolls (outside a campaign): `/character select investigator:<name>`\n'
+        '• Change HP, MP, SAN or Luck in a campaign: `/adjust hp:-3 reason:Fell`\n'
+        '`/adjust`: `+2` or `-3` changes a value; a bare number sets it (`mp:7`). It is posted for the table, and setting a lower number asks first.',
+        '• 查看：`/character view`（`public:True` 给全桌看）\n'
+        '• 编辑：`/character edit investigator:<name>`\n'
+        '• 获取 PDF：`/character pdf`\n'
+        '• 列出你的调查员：`/character list`\n'
+        '• 选择由谁检定（战役外）：`/character select investigator:<name>`\n'
+        '• 在战役中修改 HP、MP、理智或幸运：`/adjust hp:-3 reason:Fell`\n'
+        '`/adjust`：`+2` 或 `-3` 增减数值；只写数字则设为该值（`mp:7`）。变动会公布给全桌，设为更低的数值前会先询问。'),
+    "help_campaigns": (
+        'Campaigns',
+        '战役'),
     "help_campaigns_text": (
-        "`/campaign info` shows this channel's campaign, its Keeper and its rules.\n"
-        "`/campaign join` brings one of your ready investigators: at once if the Keeper invited you, otherwise "
-        "as a request the Keeper approves. `/campaign leave` takes it out, its values kept.\n"
-        "`/campaign create` starts a campaign with you as its Keeper; `/help` then shows the Keeper's tools.",
-        "`/campaign info` 查看本频道的战役、守秘人和规则。\n"
-        "`/campaign join` 用你的一名已完成调查员加入战役：已受邀则直接加入，否则作为申请等待守秘人批准。"
-        "`/campaign leave` 退出战役，数值保留。\n"
-        "`/campaign create` 创建战役，由你担任守秘人；之后 `/help` 会显示守秘人工具。"),
-    "help_keeper": ("Keeper's tools", "守秘人工具"),
-    "help_keeper_text": (
-        "`/keeper panel` opens your private Console: the roster, each investigator, adjustments, conditions, "
-        "**History** (some changes can be reverted there) and what is waiting on you.\n"
-        "`/keeper invite` invites a player or approves their join request (the Console's "
-        "**Review a join request (Keeper)…** does too); `remove` takes a player out.\n"
-        "Only the campaign's Keeper, not an assistant, can use `/keeper assistant` (grant or revoke an assistant), "
-        "`channel` (link or unlink a channel), `rename`, `end`, and `rules` to change the rules.\n"
-        "`/keeper adjust` and `change` edit a participant's numbers and sheet (`quiet:True` keeps it out of the "
-        "channel); `sheet` and `pdf` show it to you alone; `check` rolls a concealed check, with **Post it** "
-        "for later.\n"
-        "`/keeper party` lists the party's values for one skill or characteristic, with roll prompts; `low_hp` "
-        "switches a Pulp hero to low-pulp hit points or back.\n"
-        "`/keeper day` starts a game day and `rest` gives its rest; `recovery` posts the week's recovery rolls "
-        "for standard 7e Major Wounds; `development` opens the development phase, where each player presses "
-        "**Roll my improvements**; `luck_recovery` rolls Luck recovery for everyone.",
-        "`/keeper panel` 打开仅自己可见的守秘人控制台：名册、每位调查员、数值调整、状态、**记录**"
-        "（可在其中撤销部分更改）以及等你处理的事项。\n"
-        "`/keeper invite` 邀请玩家，或批准其加入申请（控制台的 **审核加入请求（守秘人）…** 也可以）；"
-        "`remove` 移除玩家。\n"
-        "仅战役的守秘人本人（助理不行）可以使用 `/keeper assistant`（任命或撤销助理）、`channel`（关联或取消关联频道）、"
-        "`rename`、`end`，以及用 `rules` 修改规则。\n"
-        "`/keeper adjust` 和 `change` 修改参与者的数值和角色卡（`quiet:True` 不在频道中公开）；"
-        "`sheet` 和 `pdf` 仅你可见；`check` 进行暗中检定，之后可按 **公开结果**。\n"
-        "`/keeper party` 按某项技能或属性列出全队数值，并可提示玩家检定；`low_hp` 让低俗英雄改用低度低俗生命值，或改回。\n"
-        "`/keeper day` 开始新的游戏日，`rest` 给予当天的休息；`recovery` 为标准 7 版的重伤发布每周恢复检定；"
-        "`development` 开启成长阶段，每位玩家按 **进行成长掷骰**；`luck_recovery` 为所有人进行幸运恢复检定。"),
-    "help_more": ("Language, help and reports", "语言、帮助与报告"),
-    "help_more_text": (
-        "`/language` chooses the language the bot uses with you. `/report` saves a private bug report, with "
-        "recent game activity, for whoever runs the bot. `/help` shows this guide.",
-        "`/language` 选择机器人回复你时使用的语言。`/report` 私下保存问题报告和最近的游戏记录，供运行机器人的人查看。"
-        "`/help` 显示本指南。"),
+        '• Start with `/campaign create name:<name>` in your play channel. You become Keeper and Keeper tools appear in this menu.\n'
+        '• Join with a finished investigator who plays nowhere else. The ruleset and any experience package must be allowed.\n'
+        '• Use `/campaign join investigator:<name>` in the campaign channel. An invitation lets you in at once. Otherwise the Keeper reviews your request.\n'
+        '• `/campaign leave` keeps your investigator’s values.\n'
+        '• `/campaign info` shows this channel’s campaign, Keeper and rules.\n'
+        '• In campaign channels you roll the investigator you joined with.',
+        '• 在游戏频道中用 `/campaign create name:<name>` 创建战役。你会成为守秘人，菜单中会出现守秘人工具。\n'
+        '• 请选择已完成且未参加其他战役的调查员。规则集和经历背景须符合战役要求。\n'
+        '• 在战役频道中用 `/campaign join investigator:<name>`。已获邀请可直接加入，否则需等守秘人审核。\n'
+        '• `/campaign leave` 退出战役，调查员保留其数值。\n'
+        '• `/campaign info` 显示本频道的战役、守秘人和规则。\n'
+        '• 在战役频道中，你检定的是你参团的调查员。'),
+    "help_rolling": (
+        'Rolling',
+        '检定'),
+    "help_rolling_text": (
+        '• A skill or characteristic: `/check target_or_skill:Spot Hidden` (or `STR`, `Luck`, `SAN`, a number)\n'
+        '• Bonus or penalty dice: `bonus_penalty:1` / `bonus_penalty:-1` (up to 2)\n'
+        '• The difficulty: `difficulty:Hard` or `difficulty:Extreme`\n'
+        '• Two skills, one roll: `also:Survival (Desert)` (`need:` both or either)\n'
+        '• Opposed roll: `opposed:True`; the other side presses **Roll against**\n'
+        '• Plain dice: `/roll expr:2d6+1` (`1d8+db` adds your damage bonus)\n'
+        '• Your recent rolls: `/rolls`; one roll: `/rolls roll:N`',
+        '• 技能或属性：`/check target_or_skill:Spot Hidden`（或 `STR`、`Luck`、`SAN`、一个数字）\n'
+        '• 奖励骰或惩罚骰：`bonus_penalty:1` / `bonus_penalty:-1`（最多 2 个）\n'
+        '• 难度：`difficulty:Hard` 或 `difficulty:Extreme`\n'
+        '• 两项技能，一次检定：`also:Survival (Desert)`（`need:` 两项都要或任一即可）\n'
+        '• 对抗检定：`opposed:True`；另一方按 **对抗**\n'
+        '• 普通掷骰：`/roll expr:2d6+1`（`1d8+db` 加上你的伤害加值）\n'
+        '• 你最近的检定：`/rolls`；查看一次：`/rolls roll:N`'),
+    "help_rolling_more_text": (
+        'Under a roll, where they apply, for up to 30 minutes (your next roll can end them sooner):\n'
+        '• **Spend Luck…** lowers the roll for Luck. In a campaign the Keeper must allow it (on by default for Pulp). Standalone rolls can use personal Luck. Prices are shown to you only.\n'
+        '• **Push**: agree with the Keeper first what you try and what failure costs. The form asks what you do differently, then rolls at once. No Luck on a pushed roll.\n'
+        '• **Tick** marks the skill for improvement. Press it yourself. Missed it: `/character tick skill:Spot Hidden`.\n'
+        "Secret rolls: `/check hidden:True` is refused in your campaign's channels. Ask the Keeper to link a private channel for the two of you, and roll there without it.",
+        '检定结果下方会在适用时出现以下按钮，最多保留 30 分钟（你下次检定可能使它们更早结束）：\n'
+        '• **消耗幸运…** 用幸运降低骰值。战役中须由守秘人允许（低俗默认开启）。战役外的个人检定可消耗自己的幸运。价格只显示给你。\n'
+        '• **孤注一掷**：先和守秘人商定你要尝试什么、失败的代价是什么。表单会问你这次有何不同，然后立即掷骰。孤注一掷的检定不能消耗幸运。\n'
+        '• **标记** 为该技能做成长标记，需你本人按。错过了：`/character tick skill:Spot Hidden`。\n'
+        '暗骰：在你所在战役的频道中，`/check hidden:True` 会被拒绝。请守秘人关联一个你们两人的私人频道，在那里掷骰时不加此项。'),
+    "help_fights": (
+        'Fights',
+        '战斗'),
+    "help_fights_text": (
+        '• Attack: `/check target_or_skill:Brawl weapon:unarmed`. Leave out `weapon:` and the bot asks.\n'
+        '• Melee: add `opposed:True`; the Keeper presses **Roll against** for the foe.\n'
+        '• Guns: add `range:`, `shots:` (several shots) or `bullets:` (automatic fire or a burst). Only tracked sheet weapons deduct rounds. Track list-only guns yourself.\n'
+        '• You hit: press **Roll damage** (it names the weapon). The Keeper applies damage and armour.\n'
+        '• Damage from no roll (a fall, glass): `/adjust hp:-3 reason:Glass`.',
+        '• 攻击：`/check target_or_skill:Brawl weapon:unarmed`。不写 `weapon:` 时机器人会询问。\n'
+        '• 近战：加上 `opposed:True`；守秘人为敌人按 **对抗**。\n'
+        '• 枪械：加上 `range:`、`shots:`（多次射击）或 `bullets:`（全自动射击或点射）。只有角色卡上跟踪弹药的武器才会扣除弹药。仅从列表选的枪需自己计数。\n'
+        '• 命中后：按 **掷伤害**（按钮上写着武器名）。守秘人结算伤害和护甲。\n'
+        '• 不经检定的伤害（摔落、玻璃）：`/adjust hp:-3 reason:Glass`。'),
+    "help_sanity": (
+        'Sanity',
+        '理智'),
+    "help_sanity_text": (
+        '• Roll `/check target_or_skill:SAN`. In a campaign, the Keeper uses **Sanity loss (Keeper)** on a participant’s public roll.\n'
+        "• In a campaign the bot keeps each game day's total and asks for an INT roll or a bout when a loss calls for one.\n"
+        '• Pulp: once the loss is entered, use **Reduce with Luck** on its post when it is offered.\n'
+        '• When the Keeper prompts the party, press **Roll** on the prompt post.',
+        '• 用 `/check target_or_skill:SAN` 检定。战役中，守秘人在参团者的公开检定上按 **理智损失（守秘人）** 录入损失。\n'
+        '• 战役中，机器人按游戏日累计损失，并在损失需要时要求进行智力检定或疯狂发作。\n'
+        '• 低俗：损失录入后，若其消息上出现 **用幸运减少**，可以使用。\n'
+        '• 守秘人向全队发出提示时，在提示消息上按 **掷骰**。'),
+    "help_wounds": (
+        'Wounds and healing',
+        '伤势与治疗'),
+    "help_wounds_text": (
+        '• When hurt or dying, press the **Roll CON** button the bot gives you.\n'
+        '• Roll First Aid or Medicine with `/check`. On success, where you rolled matters.\n'
+        '• In a campaign, the healer can pick an injured participant with **Heal**.\n'
+        '• Outside a campaign, Pulp **Heal** treats your own hero immediately. Standard 7e has no **Heal** button there.\n'
+        '• In a campaign the Keeper posts rest and recovery rolls.',
+        '• 受伤或濒死时，按机器人给你的“体质检定”按钮。\n'
+        '• 用 `/check` 进行急救或医学检定。成功后能治疗谁，取决于检定地点。\n'
+        '• 战役中，治疗者可按 **治疗** 选择受伤的参团者。\n'
+        '• 战役外，低俗的 **治疗** 会立即治疗你自己的英雄。标准第七版没有 **治疗** 按钮。\n'
+        '• 战役中，由守秘人发布休息和恢复检定。'),
+    "help_improve": (
+        'Improvement',
+        '成长'),
+    "help_improve_text": (
+        '• Ticks come from the **Tick** button on your successful skill rolls (or failed ones, if the Keeper set that house rule).\n'
+        '• End of a session: the Keeper opens the development phase. Press **Roll my improvements** (it names your investigator).\n'
+        '• Outside a campaign: `/character development`.',
+        '• 成长标记来自你成功的技能检定上的 **标记** 按钮（若守秘人设了该房规，则是失败的检定）。\n'
+        '• 一次游戏结束时：守秘人开启成长阶段。按 **进行成长掷骰**（按钮上写着你的调查员名）。\n'
+        '• 战役外：`/character development`。'),
+    "help_pulp": (
+        'Pulp heroes',
+        '低俗英雄'),
+    "help_pulp_text": (
+        '• `/pulp scratch`, `cheat_death`, `shrug_fumble`, `conscious` and `talent_luck` spend Luck the Pulp way (each asks first).\n'
+        '• `/pulp wound damage:5` takes one hit; `/pulp heal kind:` heals.\n'
+        '• `/pulp talents` lists your talents.\n'
+        '• `/pulp reference topic:` has short reminders.',
+        '• `/pulp scratch`、`cheat_death`、`shrug_fumble`、`conscious` 和 `talent_luck` 按低俗规则消耗幸运（每次都先询问）。\n'
+        '• `/pulp wound damage:5` 承受一次命中；`/pulp heal kind:` 进行治疗。\n'
+        '• `/pulp talents` 列出你的天赋。\n'
+        '• `/pulp reference topic:` 提供简短提示。'),
+    "help_keeper": (
+        'Keeper tools',
+        '守秘人工具'),
+    "help_kp_setup": (
+        'Setting up',
+        '开始设置'),
+    "help_kp_setup_text": (
+        '• In your play channel: `/campaign create name:<name> ruleset:` (Standard Call of Cthulhu 7e or Pulp Cthulhu). This links the channel (`link_channel:False` to skip).\n'
+        '• Link more places: `/keeper channel link:True target:#channel` (a channel, forum or thread in this server; without `target:` it is the place you are in). `link:False` unlinks.\n'
+        '• Threads under a linked channel belong to its campaign. The bot cannot post into a forum itself, so keep a text channel linked too.',
+        '• 在你的游戏频道中：`/campaign create name:<name> ruleset:`（标准克苏鲁的呼唤第七版或低俗克苏鲁）。这会关联该频道（`link_channel:False` 则不关联）。\n'
+        '• 关联更多地方：`/keeper channel link:True target:#channel`（本服务器中的频道、论坛或子区；不写 `target:` 则是你所在的地方）。`link:False` 取消关联。\n'
+        '• 已关联频道下的子区属于其战役。机器人无法自己在论坛中发帖，所以也请关联一个文字频道。'),
+    "help_kp_people": (
+        'People',
+        '成员'),
+    "help_kp_people_text": (
+        '• Invite, or approve a request: `/keeper invite user:@name` (or Console → **Review a join request (Keeper)…**)\n'
+        '• Remove a player: `/keeper remove user:@name reason:<why>`\n'
+        '• Assistant Keeper: `/keeper assistant user:@name enabled:True` (`enabled:False` revokes)\n'
+        '• Rename: `/keeper rename name:<new name>`\n'
+        '• End (archive): `/keeper end` (asks first; investigators are released)\n'
+        'Only you, not an assistant, can use `/keeper assistant`, `channel`, `rename`, `end`, and change `rules`. An assistant cannot also play an investigator in the campaign, and Keepers do not join with one.',
+        '• 邀请，或批准申请：`/keeper invite user:@name`（或在控制台 → **审核加入请求（守秘人）…**）\n'
+        '• 移除玩家：`/keeper remove user:@name reason:<why>`\n'
+        '• 助理守秘人：`/keeper assistant user:@name enabled:True`（`enabled:False` 撤销）\n'
+        '• 改名：`/keeper rename name:<new name>`\n'
+        '• 结束（归档）：`/keeper end`（先询问；调查员会被释放）\n'
+        '只有你本人（助理不行）可以使用 `/keeper assistant`、`channel`、`rename`、`end`，以及修改 `rules`。助理不能同时在该战役中扮演调查员，守秘人也不带调查员加入。'),
+    "help_kp_rules": (
+        'Roll rules',
+        '检定规则'),
+    "help_kp_rules_text": (
+        'With no options, `/keeper rules` shows the rules. Each option changes one; the table is told what changed. Defaults in brackets.\n'
+        '• `ruleset:` Standard 7e or Pulp. Switching to Pulp turns Luck spending on\n'
+        '• `critical_max:` criticals at or under this, 1 to 5 [1]\n'
+        '• `fumble:` RAW (96-100 below 50, else 100) or Only 100 [RAW]\n'
+        '• `luck_spending:` players may spend Luck to lower a roll [off; on for Pulp]\n'
+        '• `luck_cap:` most Luck on one roll: no limit, 10 or 25 [no limit]\n'
+        '• `improvement:` ticks on successful rolls (the book) or failed ones (house rule) [successes]\n'
+        '• `mythos_hardened:` Cthulhu Mythos above Sanity halves later losses [off]',
+        '不带选项时，`/keeper rules` 显示规则。每个选项修改一项，并告知全桌改了什么。方括号内为默认值。\n'
+        '• `ruleset:` 标准第七版或低俗。改为低俗会开启消耗幸运\n'
+        '• `critical_max:` 不高于此值为大成功，1 到 5 [1]\n'
+        '• `fumble:` RAW（低于 50 时 96-100，否则 100）或仅 100 [RAW]\n'
+        '• `luck_spending:` 玩家可消耗幸运降低骰值 [关；低俗为开]\n'
+        '• `luck_cap:` 一次检定最多消耗的幸运：无上限、10 或 25 [无上限]\n'
+        '• `improvement:` 成功的检定（规则书）或失败的检定（房规）获得标记 [成功]\n'
+        '• `mythos_hardened:` 克苏鲁神话高于理智时，之后的损失减半 [关]'),
+    "help_kp_pulp_rules": (
+        'Pulp rules',
+        '低俗规则'),
+    "help_kp_pulp_rules_text": (
+        'The Pulp options of `/keeper rules`:\n'
+        '• `talents:` talents per hero at creation, 0 to 4 [2]\n'
+        '• `certain_death:` allow Avoiding Certain Death [on]\n'
+        '• `halve_sanity:` allow halving a Sanity loss with Luck [on]\n'
+        '• `fumble_cost:` Luck to ignore a fumble or malfunction: 10, 25 or not allowed [10]\n'
+        '• `talent_pick:` who picks the effect of Scary, Shadow and Handy: Keeper or player [Keeper]\n'
+        '• `low_hp:` low-pulp hit points for drafts made for it [off]. For a finished hero: `/keeper low_hp investigator:<name> on:True`',
+        '`/keeper rules` 的低俗选项：\n'
+        '• `talents:` 创建时每名英雄的天赋数，0 到 4 [2]\n'
+        '• `certain_death:` 允许避免必死 [开]\n'
+        '• `halve_sanity:` 允许用幸运将理智损失减半 [开]\n'
+        '• `fumble_cost:` 忽略一次大失败或故障所需的幸运：10、25 或不允许 [10]\n'
+        '• `talent_pick:` 由谁选择 Scary、Shadow 和 Handy 的效果：守秘人或玩家 [守秘人]\n'
+        '• `low_hp:` 为其创建的草稿使用低度低俗生命值 [关]。已完成的英雄：`/keeper low_hp investigator:<name> on:True`'),
+    "help_kp_console": (
+        'The Console',
+        '控制台'),
+    "help_kp_console_text": (
+        '`/keeper panel` is private. It shows the roster and what is waiting on you. **Inspect an investigator…** then:\n'
+        '• **Adjust HP·MP·SAN·Luck (Keeper)**, **Add condition (Keeper)**, **Remove condition (Keeper)…**, **Change sheet (Keeper)**\n'
+        '• **History** → **Revert a change (Keeper)…** can undo resource changes, conditions and Pulp talent changes made with `/keeper change`. For skills or characteristics, run that command again. You cannot undo a revert.',
+        '`/keeper panel` 仅你可见。它显示名册以及等你处理的事项。**查看调查员…** 之后：\n'
+        '• **调整 HP·MP·理智·幸运（守秘人）**、**添加状态（守秘人）**、**移除状态（守秘人）…**、**修改角色卡（守秘人）**\n'
+        '• **记录** → **撤销某项更改（守秘人）…** 可撤销资源和状态变动，也可撤销用 `/keeper change` 做的低俗天赋变动。技能或属性需再用该命令改回。撤销本身不能再撤销。'),
+    "help_kp_rolls": (
+        'Rolls you make or ask for',
+        '你进行或要求的检定'),
+    "help_kp_rolls_text": (
+        '• Concealed roll: `/keeper check investigator:<name> subject:Listen` (`difficulty:`, `bonus:`, `penalty:`). This and **Roll it hidden** hide results from players. The primary Keeper can also see an assistant’s roll. **Post it** shares the result in the campaign channel.\n'
+        "• Ask the party: in the campaign channel, `/keeper party what:Spot Hidden` (a skill, Luck or SAN). You get the party's values, high to low, then **Prompt picked** or **Prompt everyone** (one post pings them; each presses **Roll**). **Roll it hidden** rolls for one picked name. Luck readouts add **Group Luck roll**.\n"
+        '• See a sheet: `/keeper sheet investigator:<name>`, or `/keeper pdf investigator:<name>`. Only you see them.',
+        '• 暗中检定：`/keeper check investigator:<name> subject:Listen`（`difficulty:`、`bonus:`、`penalty:`）。此命令和 **暗骰** 的结果对玩家隐藏。主守秘人也能看到助理守秘人的检定。按 **公开结果** 可发到战役频道。\n'
+        '• 要求全队检定：在战役频道中，`/keeper party what:Spot Hidden`（一项技能、幸运或理智）。你会得到全队数值，从高到低，然后按 **提示所选** 或 **提示全员**（一条消息提醒他们；每人按 **掷骰**）。**暗骰** 为选中的一人掷骰。幸运数值还有 **团队幸运检定**。\n'
+        '• 查看角色卡：`/keeper sheet investigator:<name>`，或 `/keeper pdf investigator:<name>`。仅你可见。'),
+    "help_kp_change": (
+        'Changing an investigator',
+        '修改调查员'),
+    "help_kp_change_text": (
+        '• Resources: `/keeper adjust investigator:<name> hp:-7 reason:Rifle` (also `mp:`, `san:`, `luck:`). `+2`/`-3` changes; a bare number sets.\n'
+        '• Skills, characteristics, talents: `/keeper change investigator:<name> what:Spot Hidden value:+5 reason:<why>`.\n'
+        '• Both post in the channel; `quiet:True` shows only you (History still keeps it).',
+        '• 资源：`/keeper adjust investigator:<name> hp:-7 reason:Rifle`（还有 `mp:`、`san:`、`luck:`）。`+2`/`-3` 增减；只写数字则设为该值。\n'
+        '• 技能、属性、天赋：`/keeper change investigator:<name> what:Spot Hidden value:+5 reason:<why>`。\n'
+        '• 两者都会在频道中公布；`quiet:True` 则只给你看（记录中仍会保留）。'),
+    "help_kp_fights": (
+        'Fights and Sanity',
+        '战斗与理智'),
+    "help_kp_fights_text": (
+        '• Damage: on the damage post, **Armour (Keeper)** sets armour, then **Apply to… (Keeper)** picks who takes it. NPC hit points are not tracked. Any other hit: `/roll`, then `/keeper adjust`.\n'
+        '• Sanity: use **Sanity loss (Keeper)** on a player’s public SAN roll. For the party use `/keeper party what:SAN` → **Set the loss** (e.g. `0/1D6`) → **Prompt everyone**. The bot tries to enter each loss. If a bout may still be running or entry is refused, check the notice and use **Sanity loss (Keeper)** on that roll for the missing loss.\n'
+        '• Bouts: `/pulp table table:` includes standard 7e bouts of madness and phobias.',
+        '• 伤害：在伤害消息上，**护甲（守秘人）** 设定护甲，然后 **结算给……（守秘人）** 选择谁承受。不记录 NPC 的生命值。其他伤害：先 `/roll`，再 `/keeper adjust`。\n'
+        '• 理智：在玩家的公开理智检定上按 **理智损失（守秘人）**。全队用 `/keeper party what:SAN` → **设置损失**（如 `0/1D6`）→ **提示全员**。机器人会尝试逐次录入。若疯狂发作可能尚未结束或录入被拒绝，损失会留空。查看提示，在该次检定上按 **理智损失（守秘人）** 处理。\n'
+        '• 疯狂发作：`/pulp table table:` 包含标准第七版的疯狂发作和恐惧症。'),
+    "help_kp_awards": (
+        'Awards and the end of a session',
+        '奖励与一次游戏的结束'),
+    "help_kp_awards_text": (
+        '• On `/keeper party what:SAN` or `what:Luck`, press **Set an award** (e.g. `1D6` or `3`). Then press **Prompt picked** or **Prompt everyone** on that readout to send it. Players press **Roll my award**.\n'
+        '• In the campaign channel, use `/keeper development` once you have players on the roster. Players press **Roll my improvements** or you can press for them.\n'
+        '• Use `/keeper luck_recovery` at session start for Pulp. In 7e use it after a session with Luck spending enabled.',
+        '• 用 `/keeper party what:SAN` 或 `what:Luck`，按 **设置奖励**（如 `1D6` 或 `3`）。然后在该次查询结果上按 **提示所选** 或 **提示全员** 发送奖励。玩家按 **掷我的奖励**。\n'
+        '• 名册中有参团者时，在战役频道中用 `/keeper development`。玩家按 **进行成长掷骰**，你也可以代按。\n'
+        '• 低俗在游戏开始时用 `/keeper luck_recovery`。第七版需开启消耗幸运，在游戏结束后使用。'),
+    "help_kp_first": (
+        'Before session one',
+        '第一次游戏之前'),
+    "help_kp_first_text": (
+        '1. `/campaign create` in the play channel, with the ruleset you want.\n'
+        '2. `/keeper rules`: set `luck_spending:`, `improvement:` and anything else you house-rule.\n'
+        '3. `/keeper invite user:@name` for each player; they make investigators and `/campaign join`.\n'
+        '4. For secret rolls, make a private channel per player (them, you, the bot) and `/keeper channel link:True` in it.\n'
+        '5. `/keeper panel` to check the roster; try `/keeper party what:Luck` to see it work.',
+        '1. 在游戏频道中用你想要的规则集执行 `/campaign create`。\n'
+        '2. `/keeper rules`：设置 `luck_spending:`、`improvement:` 以及你的其他房规。\n'
+        '3. 为每位玩家执行 `/keeper invite user:@name`；他们创建调查员并 `/campaign join`。\n'
+        '4. 需要暗骰时，为每位玩家建一个私人频道（玩家、你和机器人），并在其中执行 `/keeper channel link:True`。\n'
+        '5. 用 `/keeper panel` 检查名册；试试 `/keeper party what:Luck` 看看效果。'),
+    "help_wrong": (
+        'When something looks wrong',
+        '出问题时'),
+    "help_wrong_text": (
+        '• "Only you can see this" means a private reply. Nobody else sees it.\n'
+        "• A button marked (Keeper) is the Keeper's. The bot refuses it to players.\n"
+        "• If a roll button expires, keep the original result; don't reroll. `/rolls roll:N` (its number) in the same channel brings back the buttons still open to you, also after a bot restart.\n"
+        '• "This menu was just redrawn. This press saved nothing. Pick again.": pick again on the menu now showing.\n'
+        '• A screen expired or vanished: run its command again (`/character edit investigator:<name>`, `/character creation investigator:<name>`, `/keeper panel`, `/character view`). Saved work is kept; unsaved form entries are not.',
+        '• Discord 标注“只有您可以看到”的是私人回复，其他人看不到。\n'
+        '• 标有（守秘人）的按钮属于守秘人，机器人会拒绝玩家使用。\n'
+        '• 检定按钮过期时，保留原结果，不要重掷。在同一频道中用 `/rolls roll:N`（检定编号）可找回你仍可用的按钮，机器人重启后也可以。\n'
+        '• “菜单刚刚刷新。此次点击未保存任何内容。请重新选择。”：在当前显示的菜单上重新选择。\n'
+        '• 某个界面过期或消失：再次执行其命令（`/character edit investigator:<name>`、`/character creation investigator:<name>`、`/keeper panel`、`/character view`）。已保存的内容会保留；未保存的表单内容不会。'),
+    "help_wrong_more_text": (
+        '• "Saved, but the table post failed.": the Keeper reverts it in History before anyone enters it again.\n'
+        '• Development buttons expired: the Keeper runs `/keeper development` again in the campaign channel. Unrolled ticks stay.\n'
+        '• A bug: `/report text:<what looked wrong>` in that channel (`roll:N` to point at a roll). Only you see the reply.\n'
+        '• `/language` switches the bot between English and Chinese for you.',
+        '• “已保存，但发帖失败。”：在有人再次录入之前，守秘人先在记录中撤销它。\n'
+        '• 成长按钮过期：守秘人在战役频道中再次执行 `/keeper development`。未掷的标记会保留。\n'
+        '• 发现问题：在那个频道中用 `/report text:<what looked wrong>`（`roll:N` 指向一次检定）。只有你能看到回复。\n'
+        '• `/language` 为你切换机器人的语言（英文或中文）。'),
+    "help_start_blocked": (
+        'Use `/character create` here for {campaign}. Your finished investigators play elsewhere or don’t meet this campaign’s ruleset or package requirements.',
+        '在这里用 `/character create` 为 {campaign} 新建调查员。你已完成的调查员都在其他战役中，或规则集、经历背景不符合本战役要求。'),
+    "help_also_blocked": (
+        'Your finished investigators play elsewhere or don’t fit {campaign}’s rules. Finish a matching draft.',
+        '已完成的调查员都在其他战役中或不符合 {campaign} 的规则。请用符合要求的草稿。'),
+    "help_kp_creation": (
+        'Creation rules',
+        '创建规则'),
+    "help_kp_creation_text": (
+        'Creation and joining options in `/keeper rules` (defaults in brackets)\n'
+        '• `skill_cap:` highest starting skill, 30 to 200, 0 = no cap [80]\n'
+        '• `packages:` experience packages at creation and on joining [on]\n'
+        '• `age:` 7e: the age table changes characteristics at creation [on]\n'
+        '• `modern:` offer Computer Use and Electronics [off]\n'
+        '• `other_rulesets:` investigators of the other ruleset may join [off]\n'
+        '• `creation_log:` post saved creation steps in the campaign channel [on]',
+        '`/keeper rules` 中创建和加入战役的选项（方括号内为默认值）\n'
+        '• `skill_cap:` 初始技能上限，30 到 200，0 = 无上限 [80]\n'
+        '• `packages:` 创建和加入时允许经历背景 [开]\n'
+        '• `age:` 第七版：创建时年龄表改变属性 [开]\n'
+        '• `modern:` 提供计算机使用和电子学 [关]\n'
+        '• `other_rulesets:` 另一规则集的调查员可以加入 [关]\n'
+        '• `creation_log:` 在战役频道发布已保存的创建步骤 [开]'),
+    "help_kp_rest": (
+        'Game days and recovery',
+        '游戏日与恢复'),
+    "help_kp_rest_text": (
+        "• In the campaign channel, `/keeper day` starts a new day and resets the Sanity count. Give the current day’s rest once with **A day's rest (Keeper)** on that post or `/keeper rest`.\n"
+        "• Major Wounds (7e): `/keeper recovery` posts the week's recovery rolls.",
+        '• 在战役频道中用 `/keeper day` 开始新的游戏日，重新累计理智损失。按该消息上的 **休息一天（守秘人）** 或用 `/keeper rest` 让队伍在当天休息，每天一次。\n'
+        '• 重伤（第七版）：`/keeper recovery` 发布每周的恢复检定。'),
     "rep_roll": ("A roll number from this channel, yours or one you can act on as Keeper or assistant (/rolls)",
                  "本频道中你自己的检定编号，或你作为守秘人或助理可处理的检定编号（见 /rolls）"),
     "rep_unrecognised": ("Roll number not recognised here. Saved without it.", "此处无法识别该检定编号，已保存报告并略过编号。"),

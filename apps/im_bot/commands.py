@@ -8,13 +8,10 @@ from apps.im_bot.campaigns import show_request
 from engine.errors import CharacterError
 from engine.discord import announcer, attacks, interactions, picker, replies, rolls, sheets
 from engine.discord.channels import at_channel
-from engine.discord.help import Guide, Section
-from engine.launch import current
-from engine.storage import requests
+from engine.discord.help import Help, Page, Start, Topic
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table import audience, results
-from engine.table.campaigns import Membership
 from engine.table.contracts import Change
 from engine.table.records import Action
 from engine.text.i18n import render
@@ -27,7 +24,7 @@ from imbot.gear_sheet import recharges
 from imbot.rolls import COUNT_LIMIT, KINDS, MODIFIER_LIMIT, SL_LIMIT
 from imbot.subjects import VALUE_LIMIT, finished_sheets, split_selection
 from imbot.wound_changes import AMOUNT_LIMIT, fumble
-from imbot import combatants, creation, xp_sheet
+from imbot import combatants, creation, help_situation, xp_sheet
 
 
 PositiveID = app_commands.Range[int, 1]
@@ -610,9 +607,6 @@ def xp_commands(bot, db_path):
     return Experience()
 
 
-HELP = ("sheets", "tests", "opposed", "fate", "wounds", "gear", "attacks", "byhand", "talents", "creation")
-
-
 def _rewards():
     return {"rewards": " · ".join(f"{escape_markdown(name)} {low}" + (f"–{high}" if low != high else "")
                                   for name, low, high in content().xp_rewards)}
@@ -622,24 +616,58 @@ def _reminders():
     return {"reminders": "\n".join("• " + line for line in content().reminders)}
 
 
-def _campaign_guide():
-    """Keep the standalone guide for tables without campaigns."""
-    if (request := requests.current.get()) and request.path:
-        with get_conn(request.path) as tx:
-            role = current().campaign_player_role
-            if linked_channel(tx, request.channel) or Membership(tx).list_for(request.actor, (role,)):
-                return (Section("camp_players", "camp_players_text"),)
-    return ()
+def _topic(key, heading, body, when=""):
+    return Topic(key, heading, (Page(body),), when)
+
+
+# /help's topics in menu order (engine/discord/help.py): a campaign table (this place has a campaign, or the asker plays
+# in one) reads the campaign's Fate, cards, talents and XP; GM tools are for GMs and assistants of any active campaign.
+# The table reminders come from the private content file, read when a page is drawn: start-up checks help before the
+# content is loaded.
+TOPICS = (
+    *(_topic(key, f"help_{key}", f"help_{key}_text") for key in ("sheets", "creation", "tests", "opposed")),
+    _topic("fate", "help_fate", "help_fate_text", "!campaign"),
+    _topic("fatec", "help_fate", "camp_fate_text", "campaign"),
+    Topic("wounds", "help_wounds", (Page("help_wounds_text"), Page("help_wounds_more_text"))),
+    _topic("gear", "help_gear", "help_gear_text"),
+    _topic("attacks", "help_attacks", "help_attacks_text"),
+    Topic("byhand", "help_byhand", (Page("help_byhand_text"), Page("help_byhand_more_text")), "!campaign"),
+    Topic("byhandc", "help_byhand", (Page("help_byhand_text"), Page("camp_byhand_text")), "campaign"),
+    _topic("talents", "help_talents", "help_talents_text", "!campaign"),
+    _topic("talentsc", "help_talents", "camp_talents_text", "campaign"),
+    Topic("xp", "help_xp", (Page("help_xp_text", params=_rewards), Page("help_xp_more_text")), "!campaign"),
+    Topic("xpc", "help_xp", (Page("camp_xp_text", params=_rewards), Page("camp_xp_more_text")), "campaign"),
+    _topic("players", "camp_players", "camp_players_text"),
+    Topic("gm", "camp_help", (Page("camp_help_text"), Page("camp_help_more_text")), "gm"),
+    Topic("reminders", "help_reminders", (Page("help_reminders_text", params=_reminders, lines="reminders"),)),
+)
+
+
+def _start(tx, asker) -> Start:
+    """The starting card for this asker here, the most useful first, and one line for the next one (if any)."""
+    s = help_situation.read(tx, asker.user, asker.channel)
+    names = {k: escape_markdown(v) for k, v in (("campaign", s.campaign), ("playing", s.playing),
+                                                 ("draft", s.draft), ("ready", s.ready)) if v}
+    gm = s.runs_here or (s.campaign is None and s.runs_any)
+    cards = [*((("im_start_gm", {}),) if gm else ()),
+             *((("im_start_play", {"name": names["playing"], "campaign": names["campaign"],
+                                   "number": s.playing_id}),) if s.playing else ()),
+             *((("im_start_draft", {"name": names["draft"], "number": s.draft_id}),) if s.draft else ())]
+    if not s.playing and not s.runs_here:
+        if s.ready:
+            params = {"name": names["ready"], "number": s.ready_id}
+            cards.append(("im_start_join", dict(params, campaign=names["campaign"])) if s.campaign
+                         else ("im_start_ready", params))
+        elif s.blocked:
+            cards.append(("im_start_blocked", {"campaign": names["campaign"]}))
+    also = [("im_also" + key[len("im_start"):], params) for key, params in cards[1:]]
+    if s.runs_any and not gm:
+        also.append(("im_also_gm", {}))
+    card, params = cards[0] if cards else ("im_start_new", {})
+    flags = frozenset({"gm"} if s.runs_any else ()) | frozenset({"campaign"} if s.in_campaigns else ())
+    return Start(card, params, *(also[0] if also else ("", {})), flags=flags)
 
 
 def guide():
-    """The sections of /help (engine/discord/help.py). The table reminders come from the private content file, read
-    when the guide is drawn: start-up checks the guide before the content is loaded."""
-    campaign = _campaign_guide()
-    return Guide("help_command", "im_title", 0x936C32, (
-        *(Section("help_" + key, f"camp_{key}_text" if campaign and key in ("fate", "talents", "byhand")
-                  else f"help_{key}_text") for key in HELP),
-        Section("help_xp", "camp_xp_text" if campaign else "help_xp_text", _rewards),
-        *campaign,
-        Section("camp_help", "camp_help_text", audience="gm"),
-        Section("help_reminders", "help_reminders_text", _reminders)))
+    """/help (engine/discord/help.py): a starting card for the asker's situation here, and the topics."""
+    return Help("help_command", "im_title", 0x936C32, _start, TOPICS)

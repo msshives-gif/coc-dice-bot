@@ -250,6 +250,12 @@ five numbers as the waiting list. Back, Refresh, Older, Newer and the picker use
 the first range. A revert keeps the `console` question with its event, range and prompt. The shared
 decision answers it with `confirm` or `cancel`. A linked heal also saves its event number in `data.hp_event`.
 
+`/help` uses `screen:jhelp:m` for its topic menu (the option's value is the topic's key), `screen:jhelp:p:<topic>:<page>`
+for ◀ and ▶ (the page they open, from 0) and `screen:jhelp:s` for Back. Nothing is stored:
+`engine/discord/help.py::restore` reads the presser's situation again and draws that page, or the starting card for a
+topic the presser does not see. A topic's key is in the game's `Help.topics`; renaming one sends an older press to the
+starting card.
+
 Shared screens reserve `c:` for Confirm, `x:` for Cancel and `screen:j…`
 for sheet controls (`jlist`, `jpage`, `jtab`, `jedit`, `jform`, `jrows`, `jopen`, `jsec`, `jbegin`, `jstep`, and `jpick` for the list picker). A `jopen` names a card section to enter.
 `jsec` restores the card or its form with the same place as `jrows`. A positional choice also

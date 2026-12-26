@@ -22,7 +22,7 @@ import discord
 from engine.discord import menu_reset, open_build
 from engine.config import GAME
 from engine.discord import (
-    action_groups, announcer, attacks, confirm, controls, decisions, history, picker, replies, roll_posts, rolls,
+    action_groups, announcer, attacks, confirm, controls, decisions, help, history, picker, replies, roll_posts, rolls,
     sheet_editor, sheet_open, sheets, step_place, steps, waiting,
 )
 from engine.game import SCREENS, resolve
@@ -287,6 +287,7 @@ register("x:", "confirm", _decision, (discord.InteractionType.component,))
 register(decisions.PREFIX, "decisions", decisions.restore)
 register(history.PREFIX, "history", history.restore, (discord.InteractionType.component,))
 register(waiting.PREFIX, "waiting", waiting.press, (discord.InteractionType.component,))
+register(help.PREFIX, "help", help.restore, (discord.InteractionType.component,))
 
 
 def prepare_decisions():

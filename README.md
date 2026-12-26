@@ -410,10 +410,10 @@ They are written for Pulp Cthulhu and say where standard 7e differs.
 /character view public:True         show your sheet to the table
 /character pdf                      your sheet as the official form-fillable PDF, filled in (only you get it)
 /character import sheet:<file>      a new draft from a filled-in form-fillable sheet PDF (standard 7e or Pulp)
-/character creation                 occupation → choices → skill points → review (resumable)
+/character creation                 characteristics → age (if on) → occupation → choices → skill points → review (resumable)
 /character occupation occupation:医生   choose an occupation (autocomplete, EN/中文)
 /character allocate skill:Law occupation_points:40   spend creation points on one skill (previewed before saving)
-/language language:Chinese          text catalogue, including parts of the sheet (English / Chinese / both)
+/language language:简体中文          text catalogue, including parts of the sheet (English / 简体中文 / English + 简体中文)
 /character copy Ada name:Ada two      a separate copy (default name "Ada (copy)"); Finish also keeps "Ada (as created)" archived
 /character edit | archive | restore | delete
 ```

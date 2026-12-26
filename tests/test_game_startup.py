@@ -23,7 +23,7 @@ from engine import config
 from engine.bootstrap import bootstrap
 from engine.game import Commands, Game, Schema, Texts
 from engine.discord import help
-from engine.discord.help import Guide, Section
+from engine.discord.help import Help, Page, Start, Topic
 from engine.discord.report import issue_link
 from cocbot.db.startup import check_destination
 from engine.storage import connection, migrate as runner
@@ -418,14 +418,21 @@ def test_broken_installation_before_run(tmp_path, monkeypatch):
         # A guide that resolves but could not answer as declared stops at the same place: before login, before the
         # database is opened or migrated (engine/discord/bot.py::GameBot).
         monkeypatch.setattr(main, "GAME", replace(game, help=f"{__name__}:misdeclared_guide"))
-        with pytest.raises(SystemExit, match="unknown audience"):
+        with pytest.raises(SystemExit, match="different keys"):
             main.main()
         run.assert_not_called()
         opened.assert_not_called()
 
 
+def _help_start(conn, asker):
+    return Start("help_title")
+
+
+_TOPIC = Topic("topic", "help_title", (Page("help_title"),))
+
+
 def misdeclared_guide():
-    return Guide("help_command", "help_title", 0, (Section("help_hero", "help_hero_text", audience="keeper"),))
+    return Help("help_command", "help_title", 0, _help_start, (_TOPIC, _TOPIC))
 
 
 @pytest.mark.parametrize("player, gms", [("manager", ()), ("foreman", ("manager", "foreman")), ("guest", ())])
@@ -468,13 +475,29 @@ def test_target_errors_name_the_field(game):
     assert "No module named 'missing_greetings_module'" in str(stop.value) and len(str(stop.value).splitlines()) == 1
     with pytest.raises(SystemExit, match="field reports must be a Reports"):    # a name where the type belongs
         replace(game, reports="cocbot.bug_reports:save").resolve_startup()
-    # /help's guide: a blank title, an unknown audience, a GM's section in a game with no GM role (engine/discord/help.py)
-    for guide, why in ((Guide("help_command", "blank", 0, ()), "blank title"),
-                       (Guide("help_command", "title", 0, (Section("a", "b", audience="keeper"),)), "unknown audience"),
-                       (Guide("help_command", "title", 0, (Section("a", "b", audience="gm"),)), "no GM role")):
-        with patch.object(help, "render", lambda key, *args, **kwargs: " " if key == "blank" else key), \
-                pytest.raises(SystemExit, match=why):
-            help.check(guide, game)
+
+
+def test_help_must_redraw_after_startup(monkeypatch):
+    game = main.GAME
+    for broken in (replace(game, help=None), replace(game, operations=tuple(x for x in game.operations if x != "help"))):
+        with pytest.raises(SystemExit, match="help operation"):
+            broken.resolve_startup()
+    guide = Help("help_command", "help_title", 0, _help_start, (_TOPIC,))
+    with pytest.raises(SystemExit, match="different keys"):
+        help.check(replace(guide, topics=(_TOPIC, _TOPIC)))
+    monkeypatch.setitem(help.CATALOG, "blank", (" ", "标题"))
+    with pytest.raises(SystemExit, match="blank title"):
+        help.check(replace(guide, title="blank"))
+    monkeypatch.setitem(help.CATALOG, "incomplete", ("English only",))
+    monkeypatch.setitem(help.CATALOG, "long", ("x" * 3000, "字" * 2000))
+    for topic, why in ((replace(_TOPIC, when="Not a flag"), "unreadable rule"),
+                       (replace(_TOPIC, when="gm"), "for everyone"),
+                       (replace(_TOPIC, heading="absent_heading"), "heading"),
+                       (replace(_TOPIC, pages=(Page("incomplete"),)), "incomplete"),
+                       (replace(_TOPIC, pages=(Page("long"),)), "4096"),
+                       (replace(_TOPIC, pages=_TOPIC.pages * 1001), "1000")):
+        with pytest.raises(SystemExit, match=why):
+            help.check(replace(guide, topics=(topic,)))
 
 
 @pytest.fixture(scope="module", params=["delete", "wal"])
