@@ -14,6 +14,7 @@ from engine.storage.one_tx import one_tx
 from cocbot.campaigns import questions as store
 from cocbot.campaigns.waiting import PUBLIC_SOURCES
 from engine.discord import announcer, decisions, post_views, replies
+from engine.discord.screen_tags import StoredQuestion
 from engine.storage.connection import get_conn, using_connection
 from engine.storage.requests import current
 
@@ -42,7 +43,7 @@ def restoring(kind):
     return row if row and row["kind"] == kind else None
 
 
-class Question:
+class Question(StoredQuestion):
     """A single decision can have several controls and any number of copies."""
 
     @contextmanager
@@ -153,13 +154,6 @@ class Question:
         with get_conn(self.question_db) as conn, one_tx(conn):
             message, delivery = _address(self, msg, private=bool(private), actor=interaction.user.id)
             question_records.present(conn, self.question_id, text, channel, message, delivery=delivery)
-
-    def tag(self):
-        for item in ([self] if isinstance(self, discord.ui.Modal) else self.children):
-            item.question = self
-            if getattr(item, "custom_id", None):
-                item.custom_id = f"question:{self.question_id}:{item.custom_id.split(':')[-1]}"
-        return self
 
     @contextmanager
     def answering(self, interaction, answer, *, withdrawn=False, validate=None, selected=None):

@@ -66,8 +66,10 @@ def check(root):
     errors = []
     paths = [path for folder in ("cocbot", "apps/discord_bot") for path in (root / folder).rglob("*.py")]
     # Campaign writers use the same transaction discipline after moving into the engine.
+    for folder in ("engine/discord", "engine/table"):
+        paths.extend((root / folder).glob("campaign*.py"))
     paths.extend(root / name for name in (
-        "engine/table/roster.py", "engine/table/lifecycle.py", "engine/table/campaign_actions.py",
+        "engine/table/roster.py", "engine/table/lifecycle.py", "engine/discord/screen_tags.py",
         "engine/storage/campaigns.py", "engine/storage/history.py", "engine/storage/questions.py",
     ) if (root / name).is_file())
     for path in sorted(paths):

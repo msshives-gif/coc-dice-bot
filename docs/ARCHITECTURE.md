@@ -107,11 +107,11 @@ The description supplies the following inputs to shared tools.
 - Set `Game.campaign_gm_role` to enable campaign links and role lookup. The engine
   reads `campaign_links`, `campaign_records` and `campaign_people`. `Game.gm_roles` names the stored roles
   that count as the audience `gm` of `engine/table/audience.py` (Call of Cthulhu: Keeper and assistant). Start-up
-  rejects undeclared GM roles. When both fields are set, the primary must be in the GM roles.
+  checks every entry of `gm_roles` against `roles`. When both fields are set, the primary must be in the GM roles.
   Without a primary, GM audiences can still use the declared roles, but links and locked role lookup are off.
   Campaign writers use `campaign_player_role` for players and `campaign_assistant_role` for promotions.
   With a primary GM, start-up requires a declared player role distinct from every GM role.
-  The assistant role must be a GM role distinct from the primary. In a scoped
+  Declaring an assistant requires a primary and a distinct assistant in `gm_roles` at startup. In a scoped
   campaign action the runner supplies the actor's active role through `Call.authority`
   (otherwise `anyone`). The game checks rights in its own refusal order.
 - `engine/text/neutral.py` supplies the shared messages in English and Chinese. Rendering
@@ -397,6 +397,16 @@ gets `action_gone`. Call of Cthulhu enables `sheet_view` for pages, `sheet_edit`
 and `decisions` for campaign confirmations. The decision post also claims older buttons for those
 confirmations before normal routing ([restart](code/restart.md#the-decision-post)).
 
+Campaign groups inherit `engine/discord/campaign_commands.py::CampaignCogBase`. Each game owns the
+command declarations and delegates to the functions in that module. `Commands.campaign_screen` names
+a factory for `engine/discord/campaign_screen.py::Screen`. It supplies catalogue keys, character lookup,
+profile text, private and public notes, extra terms and lines, and the GM panel to redraw.
+Call of Cthulhu binds `apps/discord_bot/keeper/campaign_hooks.py::CampaignScreen`.
+Register `engine/discord/campaign_confirmations.py::decision_kinds` in `Commands.decisions` for
+leave, remove and end. Join review uses `engine/discord/campaign_requests.py::render_request`.
+Route its stored question back through `engine/discord/campaign_requests.py::restore_request` after
+checking audience, channel and subject. See [restart](code/restart.md#rebuilding-a-stored-question).
+
 The private sheet list (`engine/discord/sheet_list.py`) reads only the viewer's sheets. The picker
 pages them as direct buttons by default. A game's `sheet_entries` can return a `Picks` of
 `SheetEntry` with marks, categories and cards. A card can also offer Archive or Restore. The engine
@@ -568,7 +578,7 @@ without loading the sheet editor.
 |---|---|
 | Event kinds, text, errors, configuration | `cocbot/event_kinds.py` supplies stored History names, including keys for `cocbot/catalogue.py`. `engine/text/i18n.py` renders the texts. `engine/errors.py` defines shared exceptions. Investigator-specific refusals live in `cocbot/characters/errors.py`. |
 | Database, mechanics, characters | `engine/storage/connection.py` opens the database. `cocbot/characters/skill_bases.py` computes skill bases. `cocbot/characters/sheet_values.py` reads the rest of the sheet. `cocbot/characters/sheet_log.py` records edits in History. |
-| Posts, campaigns, creation | `engine/text/post_text.py` splits posts. `engine/table/campaigns.py` reads membership. The game handles membership changes and campaign rules. Creation owns the occupation catalogues. |
+| Posts, campaigns, creation | `engine/text/post_text.py` splits posts. `engine/table/campaigns.py` reads membership. `engine/table/roster.py` changes membership with the game’s rules. Creation owns the occupation catalogues. |
 | Bootstrap | `engine/bootstrap.py::bootstrap` applies migrations before syncing the standard and Pulp occupation catalogues. |
 | Play, sheet, Keeper, reports | The five moments of play share a rank. `cocbot/characters/sheet_edit.py` holds form validation and writes. The Keeper tools and reports can use both play and sheet code. |
 
@@ -620,7 +630,7 @@ Its bases share one connection.
   `require_gm` uses the same roles as `engine/table/audience.py`. A read by number allows an active member
   to open an archived campaign. A write check tells former members when it ended and hides it from outsiders.
 - `cocbot/campaigns/membership.py::Membership` inherits those reads, aliases `require_keeper` to `require_gm`
-  and reads membership revisions for stored questions. Its game registers
+  and inherits `engine/table/campaigns.py::Membership.membership_revision` for stored questions. Its game registers
   `cocbot/campaigns/membership.py::participant` as `Game.campaign_participant` to add HP, MP, Sanity and Luck
   to the shared cast record. Games without the callback get the character, campaign, user and status alone.
   A single lookup can return no participant for a missing sheet. An active cast list or lookup by player
@@ -630,7 +640,8 @@ Its bases share one connection.
   uses character identities alone. The shared service changes links and membership, versions settings
   and logs History. `engine/table/lifecycle.py` uses the same service for renames and endings.
 - `cocbot/campaigns/roster.py::CampaignRoster` extends that service with investigator access,
-  profile validation and effects at creation, entry, departure and rules changes.
+  profile validation and effects at creation, entry, departure and rules changes. CoC selects
+  its subclass `cocbot/campaigns/service.py::CampaignService` so return offers can also read History.
   [Campaign writes](code/writes.md) gives the transaction order.
 - `cocbot/campaigns/changes.py::CampaignChanges` handles adjustments, rolls and Luck payments.
   See `cocbot/campaigns/records.py` for events, resource limits and the values on the sheet.
@@ -667,7 +678,7 @@ The parts of `play` share one rank and import from one another.
 | Package or file under `apps/discord_bot/` | What to look for |
 |---|---|
 | `posts` | Panels and the Discord side of stored questions. |
-| `campaigns` | Campaign commands, confirmations and join offers, channel context and the Keeper's choice of participant. |
+| `campaigns` | Campaign command definitions and join offers, channel context and the Keeper’s choice of participant. |
 | `creation` | The steps from a draft to a finished investigator, including occupations, Pulp choices, points and review. |
 | `play` | `rolls` handles checks and their follow-ups, `wounds` handles injuries and healing, and `combat` handles weapons and damage. `sanity` handles losses, bouts and table results. `luck` holds Pulp commands and spending prompts. |
 | `sheet` | Character commands, the investigator list, player and Keeper sheets, the editor and PDF exchange. |

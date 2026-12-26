@@ -347,7 +347,7 @@ class DiscordTests(unittest.TestCase):
 
     def test_approval_basis_on_review_sheet_and_join(self):
         from apps.discord_bot.creation.creation_views import render_step
-        from apps.discord_bot.keeper.roster_views import render_request
+        from engine.discord.campaign_requests import render_request
         from apps.discord_bot.sheet.sheet_view import creation_notes_field
         from cocbot.campaigns.service import CampaignService
         from cocbot.characters.service import InvestigatorService

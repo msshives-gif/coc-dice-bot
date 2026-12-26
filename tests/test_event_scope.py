@@ -1,4 +1,5 @@
 """A small game with a shared workshop."""
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from dataclasses import replace
@@ -10,6 +11,8 @@ from threading import Barrier
 import pytest
 
 from engine import launch
+from engine.discord import campaign_requests, decisions
+from engine.discord.campaign_screen import Context, Screen
 from engine.errors import InvalidState, NotFound
 from engine.game import Game
 from engine.launch import current
@@ -25,6 +28,8 @@ from engine.table.confirmation import Button, OfferButton
 from engine.table.contracts import EventPermit, EventScope, Value, Values
 from engine.table.journal import JournalError, Line, Pays, UnauthorizedRecord, UnsettledDebit, WrongPrice
 from engine.table.records import Action, Need, Outcome, Request, Rules, Throw
+from engine.text import i18n
+from tests.fakes import fake_interaction
 from tests.helpers import SeqRandom
 
 
@@ -39,6 +44,8 @@ def values(tx, character, keys, viewer, place, purpose):
 
 
 def scope(tx, request):
+    if request.action.kind == "campaign.approve":
+        return EventScope("manager", (), question=request.action.data["question"], may="gm")
     if request.action.kind == "visit":
         return EventScope("guest", ())
     if request.action.kind != "shop":
@@ -62,6 +69,7 @@ def workshop_image():
         journal_tables(conn)
         conn.executescript("""
             CREATE TABLE wallets (character_id INTEGER PRIMARY KEY, shop INTEGER, tokens INTEGER, fee INTEGER);
+            CREATE TABLE user_preferences(user_id TEXT, language TEXT);
             INSERT INTO characters(owner,name,variant) VALUES ('A','Red','x'), ('B','Blue','x'), ('C','Green','x');
             INSERT INTO wallets VALUES (1,4,10,2), (2,4,8,3), (3,5,7,1);
         """)
@@ -299,8 +307,6 @@ def test_group_prices_and_form_address(trials):
     hosted, = results.offers_for(db, target, records.Viewer("A", 1), "channel", 10, "c")
     it.client, it.user, it.id = SimpleNamespace(db_path=path), SimpleNamespace(id="A"), 123
     send.reset_mock()
-    with db:
-        db.execute("CREATE TABLE user_preferences(user_id TEXT, language TEXT)")
     button = OfferButton.shown(target, hosted)
     assert actions.inspect_button(path, replace(player, request="123"), button, "channel") == hosted
     asyncio.run(rolls.press(it, roll_posts.code(button, "channel")))
@@ -510,6 +516,51 @@ def test_workshop_campaign(workshop, monkeypatch):
     assert not table.participations(2)
     assert table.get("M", shop.id)[0].status == "archived"
     table.link_channel("M", 4, "kiln")
+
+
+class WorkshopScreen(Screen):
+    words = {"request_line": "apprentice", "approve": "accept", "deny": "decline",
+             "back": "return", "replaced": "new_application"}
+
+
+def workshop_answering(conn, key, actor, channel, answer, *, selected, defer_stale):
+    # The screen must catch a replacement even when the game only checks the question is open.
+    assert questions.is_open(conn, key)
+    return one_tx(conn)
+
+
+def test_restored_review_cannot_approve_a_second_application_for_the_same_character(workshop, monkeypatch):
+    path, db, _ = workshop
+    game = replace(current(), roles={"manager": "boss", "worker": "hand"}, gm_roles=("manager",),
+                   campaign_player_role="worker", campaign_assistant_role=None, campaign_roster=None,
+                   campaign_participant=None, campaign_answering=__name__ + ":workshop_answering",
+                   commands=replace(current().commands, campaign_screen=__name__ + ":WorkshopScreen"))
+    monkeypatch.setattr(launch, "_game", game)
+    game.resolve_startup()
+    labels = {"apprentice": "Review {name}", "accept": "Accept", "decline": "Decline",
+              "return": "Back", "new_application": "Apply again"}
+    for code, line in labels.items():
+        monkeypatch.setitem(i18n.CATALOG, code, (line,))
+    table = roster(db)
+    table.join("B", 4, 2)
+    ctx = Context(path, 17, None, "en", 53)
+
+    async def approve_after_restart():
+        card, view = campaign_requests.render_request(ctx, 4, "B")
+        assert card.description == "Review Blue"
+        table.deny("M", 4, "B")
+        table.join("B", 4, 2)
+        saved = decisions.read_in(db, view.question_id)
+        review = campaign_requests.restore_request(ctx, saved.campaign, saved.character, saved.key,
+                                                   saved.snapshot["data"])
+        press = fake_interaction(ctx.owner_id)
+        approve = next(button for button in review.children if button.label == "Accept")
+        await approve.callback(press)
+        _, args, kwargs = press.response.calls[0]
+        assert kwargs["ephemeral"] and "Apply again" in args[0]
+
+    asyncio.run(approve_after_restart())
+    assert table._member(4, "B").status == "requested"
 
 
 def test_workshop_records(workshop, monkeypatch):

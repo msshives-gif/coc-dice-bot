@@ -40,6 +40,10 @@ JOURNAL_CONTROLS = {
     ("engine/discord/attacks.py", "OptionView"),  # the stored question names the option and stage
     ("engine/discord/decisions.py", "View"),
     ("engine/discord/decisions.py", "_Form"),
+    # _Review saves a question itself. Approve and Deny answer it through the game's contract.
+    ("engine/discord/campaign_requests.py", "_Review"),
+    ("engine/discord/campaign_requests.py", "RequestView"),
+    ("engine/discord/campaign_requests.py", "Denial"),
 }
 
 

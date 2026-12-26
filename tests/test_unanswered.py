@@ -620,7 +620,7 @@ class GameSites(unittest.TestCase):
             self.assertEqual(c.execute("SELECT count(*) FROM campaign_events WHERE kind='concealed_post'").fetchone()[0], 1)
 
     def test_ending_a_campaign_whose_prompt_is_gone_still_confirms_privately_and_announces_once(self):
-        from apps.discord_bot.campaigns.campaign_confirmations import confirm_end
+        from engine.discord.campaign_confirmations import confirm_end
         from tests.fakes import on_private_button
         from apps.discord_bot.posts.panels import Ctx
         from tests.test_keeper_concealed_checks import GUILD, KEEPER, LOUNGE, TABLE

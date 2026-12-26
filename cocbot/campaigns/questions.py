@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 from contextlib import contextmanager
 
-from cocbot import event_kinds as ek
-from cocbot.campaigns.membership import Membership, ROLE_PLAYER
+from cocbot.campaigns.membership import Membership
+from engine.table.campaign_terms import roster
 from cocbot.db import question_records as records
 from cocbot.db.question_records import StaleAnswer, expire, finish, withdraw_forms
 from engine.storage import builds
@@ -159,64 +159,6 @@ def ask(conn, kind, snapshot, audience, *, user=None, campaign=None, investigato
         if old != key:
             finish(conn, old, "answered", builds.presser(user), f"next:{key}")
     return key
-
-
-def roster(conn, cid, target):
-    rows = conn.execute("SELECT investigator_id,user_id,joined_at FROM campaign_investigators "
-                        "WHERE campaign_id=? AND status='active' AND (? IS NULL OR user_id=?) "
-                        "ORDER BY investigator_id", (cid, target, target))
-    snapshot = [list(r) for r in rows]
-    if target is not None:
-        svc = Membership(conn)
-        member = svc._member(cid, target)
-        if member and member.status == "requested":
-            revision = svc.membership_revision(cid, target, request=True)
-            if revision is not None:
-                snapshot.append(["request", revision])
-        revision = svc.membership_revision(cid, target)
-        if revision is not None:
-            snapshot.append(["membership", revision])
-    return snapshot
-
-
-def campaign_terms(conn, camp, target, held_ticks):
-    """One locked reading for the prompt and its comparison, including a return by the same player.
-    Keep the older roster for readers of existing snapshots. All ids here are plain data."""
-    def membership(user, state):
-        event, = conn.execute(
-            "SELECT max(event_id) FROM campaign_events WHERE campaign_id=? AND "
-            "((kind=? AND actor_user_id=?) OR (kind IN (?,?,?,?) AND new_value=?) "
-            "OR (kind IN (?,?,?) AND old_value=?))",
-            (camp.id, ek.REQUEST, user, ek.INVITE, ek.JOIN, ek.DENY, ek.ASSISTANT_ADD, user,
-             ek.LEAVE, ek.REMOVE, ek.ASSISTANT_REMOVE, user)).fetchone()
-        return dict(user=user, state="member" if state == "active" else state, event=event)
-
-    svc = Membership(conn)
-    participants = conn.execute(
-        "SELECT ci.user_id, ci.investigator_id, i.name FROM campaign_investigators ci JOIN investigators i "
-        "ON i.investigator_id=ci.investigator_id WHERE ci.campaign_id=? AND ci.status='active' "
-        "AND (? IS NULL OR ci.user_id=?) ORDER BY utc_epoch(ci.joined_at) NULLS LAST, ci.user_id",
-        (camp.id, target, target)).fetchall()
-    if target is not None and not participants:
-        participants = [(str(target), None, None)]
-    members, ticks = [], []
-    for user, iid, name in participants:
-        member = svc._member(camp.id, user)
-        state = member.status if member and member.status != "removed" else "none"
-        pending = None
-        if member and member.pending_character_id:
-            hero = member.pending_character_id
-            row = conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (hero,)).fetchone()
-            pending = dict(investigator=hero, name=row[0] if row else None)
-        members.append(dict(membership(user, state), investigator=iid, name=name, pending=pending))
-        if target is None and held_ticks(conn, iid):
-            ticks.append(name)
-    terms = dict(cid=camp.id, name=camp.name, members=members, ticks=ticks)
-    if target is None:
-        terms["pending"] = [membership(user, state) for user, state in conn.execute(
-            "SELECT user_id, status FROM campaign_members WHERE campaign_id=? AND role=? "
-            "AND status IN ('invited', 'requested') ORDER BY user_id", (camp.id, ROLE_PLAYER))]
-    return dict(terms=terms, roster=roster(conn, camp.id, target))
 
 
 def get(conn, key):

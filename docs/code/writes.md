@@ -250,8 +250,10 @@ question stale and saves a receipt that returns the same refusal on retry. It re
 changes, including trigger writes. Other refusals roll back the entire action.
 
 - **Campaign actions.** `engine/table/campaign_actions.py::perform` runs joins, invitations,
-  approvals and damage application. `cocbot/campaigns/journal.py` supplies the action's character
-  field and scope. A stored answer uses `Game.campaign_answering` on the locked connection.
+  approvals and damage application. `engine/discord/campaign_screen.py::press` uses the character
+  field from `apps/discord_bot/keeper/campaign_hooks.py::CampaignScreen`. `cocbot/campaigns/journal.py`
+  supplies the scope. A stored answer uses `Game.campaign_answering` on the locked connection.
+  `engine/discord/campaign_requests.py::Denial` uses that transaction directly for Confirm and Cancel.
   Leave, remove and end use `engine/discord/decisions.py` to call the same runner. The runner takes
   the lock before resolving the affected characters and the actor's role. It
   commits the receipt with the game writes and the stored answer. A failed

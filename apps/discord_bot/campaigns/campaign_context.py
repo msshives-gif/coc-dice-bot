@@ -1,20 +1,17 @@
-"""Campaign selection and autocomplete for both command groups."""
+"""Game context and target selection for both command groups."""
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from typing import Optional
 
 import discord
-from discord import app_commands
-from discord.ext import commands
 
 from engine.discord import replies
 from apps.discord_bot.posts.panels import Ctx, ctx_for
 from cocbot.campaigns.quick_adjust import find_investigator
-from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER
+from cocbot.campaigns.membership import KEEPER_ROLES
 from cocbot.campaigns.service import CampaignService
 from cocbot.characters.models import Investigator
 from cocbot.characters.service import InvestigatorService
-from engine.storage.connection import get_conn
 from engine.table.campaigns import resolve_campaign
 
 
@@ -37,29 +34,3 @@ def resolve_keeper_target(conn, interaction: discord.Interaction, investigator: 
     camp = resolve_campaign(svc, interaction.user.id, getattr(interaction, "channel_id", None), campaign,
                             KEEPER_ROLES)
     return camp, find_investigator(svc, interaction.user.id, camp.id, investigator)
-
-
-class CampaignCogBase(commands.GroupCog):
-    def __init__(self, bot: commands.Bot, db_path: str) -> None:
-        self.bot = bot
-        self.db_path = db_path
-        super().__init__()
-
-    def ctx(self, interaction: discord.Interaction) -> Ctx:
-        return campaign_command_context(self.db_path, interaction)
-
-    async def _campaign_choices(self, interaction: discord.Interaction, current: str, roles: Sequence[str]):
-        with get_conn(self.db_path) as conn:
-            mine = CampaignService(conn).list_for(interaction.user.id, roles)
-        cur = current.lower().strip()
-        return [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
-                for c, _ in mine if not cur or cur in c.name.lower() or cur == str(c.id)][:25]
-
-    async def keeper_campaigns(self, interaction: discord.Interaction, current: str):
-        return await self._campaign_choices(interaction, current, KEEPER_ROLES)
-
-    async def primary_campaigns(self, interaction: discord.Interaction, current: str):
-        return await self._campaign_choices(interaction, current, (ROLE_KEEPER,))
-
-    async def any_campaigns(self, interaction: discord.Interaction, current: str):
-        return await self._campaign_choices(interaction, current, (*KEEPER_ROLES, "player"))

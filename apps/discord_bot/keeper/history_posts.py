@@ -6,7 +6,8 @@ from functools import partial
 
 import discord
 
-from apps.discord_bot.campaigns.campaign_confirmations import LEGACY, ended
+from apps.discord_bot.keeper.campaign_hooks import LEGACY
+from engine.discord.campaign_confirmations import ended
 from apps.discord_bot.keeper import history_notes
 from apps.discord_bot.keeper.console_panels import panel_text
 from apps.discord_bot.play.combat.combat_views import show_revert

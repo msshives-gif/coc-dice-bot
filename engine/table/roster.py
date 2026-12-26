@@ -141,6 +141,11 @@ class CampaignRoster(Membership):
                                 (int(character_id),)).fetchone()
         return Character(*row) if row else None
 
+    def sheet_name(self, character_id: int) -> str | None:
+        """Name for confirmation terms, or None if the game's sheet is missing."""
+        row = self.conn.execute("SELECT name FROM characters WHERE character_id=?", (character_id,)).fetchone()
+        return row[0] if row else None
+
     def pending(self, actor_id: object, campaign_id: int) -> list[tuple[Member, object | None]]:
         return [(m, self._character(m.pending_character_id) if m.pending_character_id else None)
                 for m in self.pending_members(actor_id, campaign_id)]

@@ -298,8 +298,8 @@ Keeper Rulebook p. 169 (Pulp Cthulhu's development phase points there too); `coc
 | The Keeper's sheet view and concealed checks (lane Ks) | `cocbot/campaigns/concealed.py`, `apps/discord_bot/keeper/sheet_and_check.py` |
 | The party readout and roll prompts (batch 15 R) | `cocbot/campaigns/party.py`, `apps/discord_bot/keeper/party_views.py`, `apps/discord_bot/keeper/party_prompts.py` |
 | Commands | `apps/discord_bot/campaigns/campaign_cog.py` (`/campaign`), `apps/discord_bot/keeper/keeper_cog.py` (`/keeper`) |
-| Campaign selection and confirmations | `apps/discord_bot/campaigns/campaign_context.py`, `apps/discord_bot/campaigns/campaign_confirmations.py` |
-| Roster and join requests | `apps/discord_bot/keeper/roster_views.py` |
+| Campaign selection and confirmations | `engine/discord/campaign_commands.py`, `engine/discord/campaign_confirmations.py`, `engine/table/campaign_terms.py`, `apps/discord_bot/keeper/campaign_hooks.py` |
+| Roster and join requests | `apps/discord_bot/keeper/roster_views.py`, `engine/discord/campaign_requests.py` |
 | Investigator detail and forms | `apps/discord_bot/keeper/keeper_views.py` |
 | History and revert | `engine/discord/history.py`, `apps/discord_bot/keeper/history_posts.py` |
 | Shared Console panels and restart | `apps/discord_bot/keeper/console_panels.py`, `apps/discord_bot/recovery/console_recovery.py` |

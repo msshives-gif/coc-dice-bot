@@ -57,3 +57,17 @@ def tag_form(form, parent, *, marker=""):
     prefix = getattr(parent, "recovery_prefix", None)
     if prefix:
         form.custom_id = _tagged(prefix, form.custom_id.split(":")[-1], marker)
+
+
+class StoredQuestion:
+    """All copies address the same stored row, while each control keeps its random suffix."""
+
+    question_db: str
+    question_id: int
+
+    def tag(self):
+        for item in ([self] if isinstance(self, discord.ui.Modal) else self.children):
+            item.question = self
+            if getattr(item, "custom_id", None):
+                item.custom_id = f"question:{self.question_id}:{item.custom_id.split(':')[-1]}"
+        return self

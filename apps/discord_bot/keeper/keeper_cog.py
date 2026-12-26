@@ -6,8 +6,9 @@ from typing import List, Optional
 import discord
 from discord import app_commands
 
-from apps.discord_bot.campaigns.campaign_confirmations import confirm_end, confirm_remove, press
-from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, CampaignCogBase, resolve_campaign
+from apps.discord_bot.campaigns.campaign_context import CAMPAIGN_DESC, resolve_campaign
+from engine.discord import campaign_commands
+from engine.discord.campaign_commands import CampaignCogBase
 from apps.discord_bot.keeper.adjust_commands import DESCRIBE as ADJUST_DESCRIBE, investigator_choices, keeper_command
 from apps.discord_bot.keeper.change_options import closest_change_name, change_choices
 from apps.discord_bot.keeper.keeper_views import change_ruling
@@ -17,17 +18,14 @@ from apps.discord_bot.keeper.rule_options import (
     PULP_ONLY_RULES, RULESET_CHOICES, TALENT_PICK_CHOICES, rules_changes,
 )
 from engine.discord import announcer, replies
-from engine.discord.channels import LINKABLE, THREADS, LinkTarget, at_channel
+from engine.discord.channels import LinkTarget, at_channel
 from engine.discord.post_views import announce
 from cocbot.campaigns.creation import heroes_over_talents
 from cocbot.campaigns.keeper_sheet import keeper_change
-from cocbot.campaigns.lifecycle import rename as rename_campaign
 from cocbot.campaigns.quick_adjust import find_investigator
-from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER, Campaign
-from apps.discord_bot.campaigns.rejoin import announce_join
+from cocbot.campaigns.membership import KEEPER_ROLES, ROLE_KEEPER
 from cocbot.campaigns.service import CampaignService
 from engine.errors import CharacterError, NotFound
-from engine.storage.channel_links import linked_channel, thread_parent
 from engine.storage.connection import get_conn
 from cocbot.db.repo_investigators import get as repo_get
 from engine.text.i18n import Msg, localize, render
@@ -36,8 +34,7 @@ from cocbot.pulp.condition_text import unfit_line
 from cocbot.rulesets import PULP, default_ruleset
 from cocbot.ui.keeper_text import rules_summary
 from engine.table.console_text import mention
-from cocbot.campaigns.roster import public_join_notes
-from engine.text.variant_text import notes_text, variant_name
+from engine.text.variant_text import variant_name
 from apps.discord_bot.play.sanity.game_day_views import day_command
 from apps.discord_bot.play.luck.pulp_views import keeper_luck_recovery
 from apps.discord_bot.play.rolls.improvement_views import keeper_development
@@ -54,11 +51,6 @@ CHECK_DIFFICULTIES = [app_commands.Choice(name="Regular", value="regular"),     
 
 
 class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper Console for campaigns you run"):
-    def _resolve(self, interaction: discord.Interaction, campaign: Optional[str], roles=KEEPER_ROLES) -> Campaign:
-        with get_conn(self.db_path) as conn:
-            return resolve_campaign(CampaignService(conn), interaction.user.id,
-                                    getattr(interaction, "channel_id", None), campaign, roles)
-
     @announcer.command(name="panel", description="Open the private Keeper Console")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def panel(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
@@ -75,120 +67,27 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
     @app_commands.describe(user="Player to invite", campaign=CAMPAIGN_DESC)
     async def invite(self, interaction: discord.Interaction, user: discord.User,
                      campaign: Optional[str] = None) -> None:
-        ctx = self.ctx(interaction)
-        try:
-            camp = self._resolve(interaction, campaign)
-
-            def invite_player(conn):
-                svc = CampaignService(conn)
-                pending = {m.user_id: inv for m, inv in svc.pending(interaction.user.id, camp.id)}
-                status = svc.invite(interaction.user.id, camp.id, user.id)
-                inv = pending.get(str(user.id))
-                notes = svc.join_warnings(camp.id, inv) if status == "active" and inv is not None else ()
-                return status, inv, notes, svc.last_rejoin
-
-            status, inv, notes, offers = press(ctx, interaction, camp.id, "invite", invite_player, target=user.id)
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, ctx.db_path)
-            return
-        if status == "invited":
-            text = render("kp_invited", ctx.lang, user=mention(user.id), campaign=camp.name)
-        else:                                           # the hero who joins is named
-            text = render("cs_k_invite_approved", ctx.lang, user=mention(user.id), campaign=camp.name,
-                          name=inv.name if inv else "?")
-        if notes:
-            text += "\n" + notes_text(notes, ctx.lang)
-        await replies.private(interaction, text)
-        if status == "invited":                         # the player is told
-            post = render("un_post_invited", ctx.lang, keeper=mention(interaction.user.id), user=mention(user.id),
-                          campaign=camp.name)
-        else:
-            post = render("un_post_approved", ctx.lang, user=mention(user.id), name=inv.name if inv else "?",
-                          campaign=camp.name)
-            public = public_join_notes(notes)
-            if public:
-                post += "\n" + notes_text(public, ctx.lang)
-        await announce_join(interaction, ctx, camp.id, post, offers)
+        await campaign_commands.invite(self, interaction, user, campaign)
 
     @announcer.command(name="remove", description="Remove a player from a campaign")
     @app_commands.describe(user="Player to remove", reason="Reason (kept in the campaign history)",
                            campaign=CAMPAIGN_DESC)
     async def remove(self, interaction: discord.Interaction, user: discord.User, reason: Optional[str] = None,
                      campaign: Optional[str] = None) -> None:
-        ctx = self.ctx(interaction)
-        try:
-            camp = self._resolve(interaction, campaign)
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, ctx.db_path)
-            return
-
-        await confirm_remove(interaction, ctx, camp, user, reason)
+        await campaign_commands.remove(self, interaction, user, reason, campaign)
 
     @announcer.command(name="assistant", description="Grant or revoke assistant Keeper (primary Keeper only)")
     @app_commands.describe(user="User", enabled="True to grant, False to revoke", campaign=CAMPAIGN_DESC)
     async def assistant(self, interaction: discord.Interaction, user: discord.User, enabled: bool,
                         campaign: Optional[str] = None) -> None:
-        ctx = self.ctx(interaction)
-        try:
-            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
-            with get_conn(self.db_path) as conn:
-                CampaignService(conn).set_assistant(interaction.user.id, camp.id, user.id, enabled)
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, ctx.db_path)
-            return
-        code = "kp_assistant_added" if enabled else "kp_assistant_removed"
-        await replies.private(interaction, render(code, ctx.lang, user=mention(user.id), campaign=camp.name))
+        await campaign_commands.assistant(self, interaction, user, enabled, campaign)
 
     @announcer.command(name="channel", description="Link or unlink this channel (primary Keeper only)")
     @app_commands.describe(link="True to link this channel, False to unlink it", campaign=CAMPAIGN_DESC,
                            target="Channel, forum or thread in this server (defaults to here)")
     async def channel(self, interaction: discord.Interaction, link: bool, campaign: Optional[str] = None,
                       target: Optional[app_commands.Transform[object, LinkTarget]] = None) -> None:
-        ctx = self.ctx(interaction)
-        place = ctx.channel_id
-        parent = thread_parent(place)
-        if target is not None:
-            guild = getattr(target, "guild_id", None) or getattr(getattr(target, "guild", None), "id", None)
-            if not interaction.guild_id or guild != interaction.guild_id or getattr(target, "type", None) not in LINKABLE:
-                await replies.private(interaction, render("channel_unresolved", ctx.lang))
-                return
-            place = target.id
-            parent = target.parent_id if target.type in THREADS else None
-        inherited = None
-        removed = False
-        try:
-            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
-            with get_conn(self.db_path) as conn:
-                svc = CampaignService(conn)
-                if link:
-                    svc.link_channel(interaction.user.id, camp.id, place, guild_id=interaction.guild_id)
-                else:
-                    try:
-                        svc.unlink_channel(interaction.user.id, camp.id, place)
-                        removed = True
-                    except NotFound as error:
-                        # An inherited-only link belongs to the parent. Never delete it here.
-                        effective = linked_channel(conn, place, parent)
-                        if (getattr(error.args[0], "code", None) != "channel_not_linked" or not effective
-                                or effective[0] != camp.id or effective[1] != str(parent)):
-                            raise
-                    if parent:
-                        inherited = svc.campaign_for_channel(place, parent_id=parent)
-        except CharacterError as e:
-            if target is not None:
-                text = replies.error_text(e, ctx.lang, ctx.db_path)
-                await replies.private(interaction, f"<#{place}> {text}")
-            else:
-                await replies.reply_error(interaction, e, ctx.db_path)
-            return
-        lines = []
-        if link or removed:
-            code = "kp_channel_linked" if link else "kp_channel_unlinked"
-            lines.append(render(code, ctx.lang, channel=f"<#{place}>", campaign=camp.name))
-        if inherited:
-            lines.append(render("kp_channel_inherited", ctx.lang, channel=f"<#{place}>",
-                                parent=f"<#{parent}>", campaign=inherited.name))
-        await replies.private(interaction, "\n".join(lines))
+        await campaign_commands.channel(self, interaction, link, campaign, target)
 
     @announcer.command(name="rules", description="Show or change campaign rules (changes: primary Keeper only)")
     @app_commands.describe(critical_max="Rolls at or under this are criticals (1 = RAW, up to 5)",
@@ -486,30 +385,12 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
     @announcer.command(name="rename", description="Rename a campaign (primary Keeper only; posted in its channel)")
     @app_commands.describe(name="The new name", campaign=CAMPAIGN_DESC)
     async def rename(self, interaction: discord.Interaction, name: str, campaign: Optional[str] = None) -> None:
-        ctx = self.ctx(interaction)
-        try:
-            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
-            with get_conn(self.db_path) as conn:
-                old, camp = rename_campaign(conn, interaction.user.id, camp.id, name,
-                                            getattr(interaction, "guild_id", None))
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, ctx.db_path)
-            return
-        await replies.private(interaction, render("sw_k_renamed", ctx.lang, old=old, new=camp.name))
-        await announce(interaction, self.db_path, camp.id,
-                       render("sw_k_renamed_post", ctx.lang, keeper=mention(interaction.user.id), old=old,
-                              new=camp.name), ctx.lang)
+        await campaign_commands.rename(self, interaction, name, campaign)
 
     @announcer.command(name="end", description="End (archive) a campaign: its investigators are released (asks first)")
     @app_commands.describe(campaign=CAMPAIGN_DESC)
     async def end(self, interaction: discord.Interaction, campaign: Optional[str] = None) -> None:
-        ctx = self.ctx(interaction)
-        try:
-            camp = self._resolve(interaction, campaign, (ROLE_KEEPER,))
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, ctx.db_path)
-            return
-        await confirm_end(interaction, ctx, camp)
+        await campaign_commands.end(self, interaction, campaign)
 
     sheet.autocomplete("investigator")(_adjust_investigators)
     low_hp.autocomplete("investigator")(_adjust_investigators)
@@ -520,10 +401,10 @@ class KeeperCog(CampaignCogBase, group_name="keeper", group_description="Keeper 
     party.autocomplete("what")(_party_what)
 
     for _cmd in (panel, invite, remove, luck_recovery, development, adjust, sheet, check, pdf, change, low_hp):
-        _cmd.autocomplete("campaign")(CampaignCogBase.keeper_campaigns)
+        _cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for _cmd in (assistant, channel, rename, end):
         _cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)
-    rules.autocomplete("campaign")(CampaignCogBase.keeper_campaigns)
+    rules.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     del _cmd
 
 

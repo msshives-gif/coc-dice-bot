@@ -1,0 +1,319 @@
+"""Campaign command bodies. The game registers and describes its own command groups."""
+from __future__ import annotations
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+from engine import launch
+from engine.discord import replies
+from engine.discord.campaign_confirmations import confirm_end, confirm_leave, confirm_remove
+from engine.discord.campaign_screen import Notes, approved_post, key, press, screen, text
+from engine.discord.channels import LINKABLE, THREADS, gm_mention
+from engine.discord.post_views import announce
+from engine.errors import CharacterError, InvalidState, NotFound
+from engine.storage.channel_links import linked_channel, thread_parent
+from engine.storage.connection import get_conn
+from engine.table import audience, lifecycle
+from engine.table.campaigns import resolve_campaign
+from engine.table.console_text import mention
+from engine.table.roster import primary_role, roster
+from engine.text import refusals
+from engine.text.i18n import Msg
+
+
+def _all_roles():
+    return (*audience.gm_roles(), launch.current().campaign_player_role)
+
+
+class CampaignCogBase(commands.GroupCog):
+    def __init__(self, bot: commands.Bot, db_path: str) -> None:
+        self.bot = bot
+        self.db_path = db_path
+        super().__init__()
+
+    def ctx(self, interaction):
+        return screen().context(self.db_path, interaction)
+
+    def _resolve(self, interaction, campaign, roles=None):
+        with get_conn(self.db_path) as conn:
+            return resolve_campaign(roster(conn), interaction.user.id, getattr(interaction, "channel_id", None),
+                                    campaign, audience.gm_roles() if roles is None else roles)
+
+    async def _campaign_choices(self, interaction: discord.Interaction, current: str, roles):
+        with get_conn(self.db_path) as conn:
+            mine = roster(conn).list_for(interaction.user.id, roles)
+        cur = current.lower().strip()
+        return [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
+                for c, _ in mine if not cur or cur in c.name.lower() or cur == str(c.id)][:25]
+
+    async def gm_campaigns(self, interaction: discord.Interaction, current: str):
+        return await self._campaign_choices(interaction, current, audience.gm_roles())
+
+    async def primary_campaigns(self, interaction: discord.Interaction, current: str):
+        return await self._campaign_choices(interaction, current, (primary_role(),))
+
+    async def any_campaigns(self, interaction: discord.Interaction, current: str):
+        return await self._campaign_choices(interaction, current, _all_roles())
+
+    async def join_characters(self, interaction: discord.Interaction, current: str):
+        with get_conn(self.db_path) as conn:
+            choices = screen().choices(roster(conn), interaction.user.id)
+        cur = current.lower().strip()
+        return [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
+                for c in choices if not cur or cur in c.name.lower()][:25]
+
+
+def campaign_to_leave(svc, user_id, channel_id, ref):
+    """An explicit choice, the linked campaign, or the only membership in an unlinked place."""
+    roles = _all_roles()
+    if ref:
+        camp = resolve_campaign(svc, user_id, channel_id, ref, roles)
+    else:
+        here = svc.campaign_for_channel(channel_id)
+        mine = svc.list_for(user_id, roles)
+        if here is not None and svc.role_of(here.id, user_id) in roles:
+            camp = here
+        elif here is not None:
+            raise NotFound(Msg(key("leave_not_member"), campaign=here.name))
+        elif len(mine) == 1:
+            camp = mine[0][0]
+        elif not mine:
+            raise NotFound(Msg(key("leave_none")))
+        else:
+            raise NotFound(Msg(key("leave_choose")))
+    svc.check_leave(user_id, camp.id)
+    return camp
+
+
+def join_action(conn, user_id, campaign_id, character_id, lang):
+    """Join or request from the command or a button on the finished sheet."""
+    svc = roster(conn)
+    character = svc._owned(user_id, character_id, None)
+    before = svc._member(campaign_id, user_id)
+    status = svc.join(user_id, campaign_id, character.id)
+    replaced = None
+    if (status == "requested" and before is not None and before.status == "requested"
+            and before.pending_character_id and int(before.pending_character_id) != character.id):
+        old = svc._character(int(before.pending_character_id))
+        replaced = old.name if old is not None else "?"
+    camp = svc._campaign(campaign_id)
+    notes = screen().notes(svc, campaign_id, character, lang)
+    code = "joined" if status == "active" else "requested"
+    reply = text(code, lang, name=character.name, campaign=camp.name)
+    if replaced is not None:
+        reply += "\n" + text("replaces", lang, old=replaced, name=character.name)
+    if notes.private:
+        reply += "\n" + notes.private
+    post = text("post_joined" if status == "active" else "post_requested", lang, name=character.name,
+                user=mention(user_id), campaign=camp.name, gm=gm_mention(conn, campaign_id))
+    if replaced is not None:
+        post += " " + text("post_replaces", lang, old=replaced)
+    if notes.public:
+        post += "\n" + notes.public
+    return reply, post, notes.offers
+
+
+async def create(cog, interaction, name, link_channel=True, **settings):
+    ctx = cog.ctx(interaction)
+    try:
+        with get_conn(cog.db_path) as conn:
+            svc = roster(conn)
+            clean = " ".join(str(name or "").split())
+            if interaction.guild_id and clean and lifecycle._name_taken(conn, 0, clean, interaction.guild_id):
+                raise InvalidState(Msg(refusals.key("campaign_name_taken"), name=clean))
+            camp = svc.create(interaction.user.id, name,
+                              channel_id=ctx.channel_id if link_channel and interaction.guild_id else None,
+                              guild_id=interaction.guild_id)
+            if settings:
+                svc.set_rules(interaction.user.id, camp.id, **settings)
+            extra = screen().created(svc, camp.id, ctx.lang)
+    except CharacterError as e:
+        return await replies.reply_error(interaction, e, ctx.db_path)
+    linked = text("created_channel", ctx.lang) if link_channel and interaction.guild_id else ""
+    reply = text("created", ctx.lang, name=camp.name, id=camp.id, channel=linked)
+    await replies.private(interaction, reply + ("\n" + extra if extra else ""))
+
+
+async def info(cog, interaction):
+    ctx = cog.ctx(interaction)
+    with get_conn(cog.db_path) as conn:
+        svc = roster(conn)
+        camp = svc.campaign_for_channel(ctx.channel_id)
+        if camp is None:
+            return await replies.private(interaction, text("info_none", ctx.lang))
+        gm = gm_mention(conn, camp.id) or "—"
+        role = svc.role_of(camp.id, interaction.user.id)
+        body = screen().info(svc, camp.id, gm, role, ctx.lang)
+        playing = screen().playing(svc, camp.id, interaction.user.id, role)
+        channels = [f"<#{c}>" for c in svc.linked_channels(camp.id)]
+    body += "\n" + text("info_channels", ctx.lang, channels={"en": ", ".join(channels), "zh": "、".join(channels)})
+    if playing:
+        body += "\n" + text("info_playing", ctx.lang, name=playing)
+    embed = discord.Embed(title=text("info_title", ctx.lang, name=camp.name)[:256], description=body,
+                          color=discord.Color.dark_purple())
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+async def join(cog, interaction, character, campaign=None):
+    ctx = cog.ctx(interaction)
+    try:
+        with get_conn(cog.db_path) as conn:
+            svc = roster(conn)
+            if campaign:
+                if not campaign.strip().isdigit():
+                    raise NotFound(refusals.message("campaign_missing"))
+                cid = int(campaign)
+            else:
+                here = svc.campaign_for_channel(ctx.channel_id)
+                if here is None:
+                    raise NotFound(Msg(key("info_none")))
+                cid = here.id
+            chosen = screen().find(svc, interaction.user.id, character)
+        reply, post, offers = press(ctx, interaction, cid, "join",
+                                    lambda tx: join_action(tx, interaction.user.id, cid, chosen.id, ctx.lang),
+                                    character=chosen.id)
+    except CharacterError as e:
+        return await replies.reply_error(interaction, e, ctx.db_path)
+    await replies.private(interaction, reply)
+    await screen().announce_join(interaction, ctx, cid, post, offers)
+
+
+async def invite(cog, interaction, user, campaign=None):
+    ctx = cog.ctx(interaction)
+    try:
+        camp = cog._resolve(interaction, campaign)
+
+        def invite_player(conn):
+            svc = roster(conn)
+            pending = {m.user_id: c for m, c in svc.pending(interaction.user.id, camp.id)}
+            status = svc.invite(interaction.user.id, camp.id, user.id)
+            character = pending.get(str(user.id))
+            notes = (screen().notes(svc, camp.id, character, ctx.lang)
+                     if status == "active" and character is not None else Notes())
+            return status, character, notes
+
+        status, character, notes = press(ctx, interaction, camp.id, "invite", invite_player, target=user.id)
+    except CharacterError as e:
+        return await replies.reply_error(interaction, e, ctx.db_path)
+    if status == "invited":
+        reply = text("invited", ctx.lang, user=mention(user.id), campaign=camp.name)
+        post = text("post_invited", ctx.lang, gm=mention(interaction.user.id), user=mention(user.id), campaign=camp.name)
+    else:
+        reply = text("invite_approved", ctx.lang, user=mention(user.id), campaign=camp.name,
+                     name=character.name if character else "?")
+        post = approved_post(user.id, character, camp, notes, ctx.lang)
+    if notes.private:
+        reply += "\n" + notes.private
+    await replies.private(interaction, reply)
+    await screen().announce_join(interaction, ctx, camp.id, post, notes.offers)
+
+
+async def leave(cog, interaction, campaign=None):
+    ctx = cog.ctx(interaction)
+    try:
+        with get_conn(cog.db_path) as conn:
+            camp = campaign_to_leave(roster(conn), interaction.user.id, ctx.channel_id, campaign)
+    except CharacterError as e:
+        await replies.reply_error(interaction, e, ctx.db_path)
+        return
+
+    await confirm_leave(interaction, ctx, camp)
+
+
+async def remove(cog, interaction, user, reason=None, campaign=None):
+    ctx = cog.ctx(interaction)
+    try:
+        camp = cog._resolve(interaction, campaign)
+    except CharacterError as e:
+        await replies.reply_error(interaction, e, ctx.db_path)
+        return
+
+    await confirm_remove(interaction, ctx, camp, user, reason)
+
+
+async def assistant(cog, interaction, user, enabled, campaign=None):
+    ctx = cog.ctx(interaction)
+    try:
+        camp = cog._resolve(interaction, campaign, (primary_role(),))
+        with get_conn(cog.db_path) as conn:
+            roster(conn).set_assistant(interaction.user.id, camp.id, user.id, enabled)
+    except CharacterError as e:
+        await replies.reply_error(interaction, e, ctx.db_path)
+        return
+    code = "assistant_added" if enabled else "assistant_removed"
+    await replies.private(interaction, text(code, ctx.lang, user=mention(user.id), campaign=camp.name))
+
+
+async def channel(cog, interaction, link, campaign=None, target=None):
+    ctx = cog.ctx(interaction)
+    place = ctx.channel_id
+    parent = thread_parent(place)
+    if target is not None:
+        guild = getattr(target, "guild_id", None) or getattr(getattr(target, "guild", None), "id", None)
+        if not interaction.guild_id or guild != interaction.guild_id or getattr(target, "type", None) not in LINKABLE:
+            await replies.private(interaction, text("channel_unresolved", ctx.lang))
+            return
+        place = target.id
+        parent = target.parent_id if target.type in THREADS else None
+    inherited = None
+    removed = False
+    try:
+        camp = cog._resolve(interaction, campaign, (primary_role(),))
+        with get_conn(cog.db_path) as conn:
+            svc = roster(conn)
+            if link:
+                svc.link_channel(interaction.user.id, camp.id, place, guild_id=interaction.guild_id)
+            else:
+                try:
+                    svc.unlink_channel(interaction.user.id, camp.id, place)
+                    removed = True
+                except NotFound as error:
+                    # An inherited-only link belongs to the parent. Never delete it here.
+                    effective = linked_channel(conn, place, parent)
+                    if (getattr(error.args[0], "code", None) != refusals.key("channel_not_linked") or not effective
+                            or effective[0] != camp.id or effective[1] != str(parent)):
+                        raise
+                if parent:
+                    inherited = svc.campaign_for_channel(place, parent_id=parent)
+    except CharacterError as e:
+        if target is not None:
+            reason = replies.error_text(e, ctx.lang, ctx.db_path)
+            await replies.private(interaction, f"<#{place}> {reason}")
+        else:
+            await replies.reply_error(interaction, e, ctx.db_path)
+        return
+    lines = []
+    if link or removed:
+        code = "channel_linked" if link else "channel_unlinked"
+        lines.append(text(code, ctx.lang, channel=f"<#{place}>", campaign=camp.name))
+    if inherited:
+        lines.append(text("channel_inherited", ctx.lang, channel=f"<#{place}>",
+                         parent=f"<#{parent}>", campaign=inherited.name))
+    await replies.private(interaction, "\n".join(lines))
+
+
+async def rename(cog, interaction, name, campaign=None):
+    ctx = cog.ctx(interaction)
+    try:
+        camp = cog._resolve(interaction, campaign, (primary_role(),))
+        with get_conn(cog.db_path) as conn:
+            old, camp = lifecycle.rename(conn, interaction.user.id, camp.id, name,
+                                         getattr(interaction, "guild_id", None))
+    except CharacterError as e:
+        await replies.reply_error(interaction, e, ctx.db_path)
+        return
+    await replies.private(interaction, text("renamed", ctx.lang, old=old, new=camp.name))
+    await announce(interaction, cog.db_path, camp.id,
+                   text("post_renamed", ctx.lang, gm=mention(interaction.user.id), old=old,
+                        new=camp.name), ctx.lang)
+
+
+async def end(cog, interaction, campaign=None):
+    ctx = cog.ctx(interaction)
+    try:
+        camp = cog._resolve(interaction, campaign, (primary_role(),))
+    except CharacterError as e:
+        await replies.reply_error(interaction, e, ctx.db_path)
+        return
+    await confirm_end(interaction, ctx, camp)

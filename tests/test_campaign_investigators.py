@@ -337,7 +337,7 @@ class CampaignInvestigatorsMembershipTests(unittest.TestCase):
         self.assertIn(f"<@{play.KEEPER}>", announcement.args[0])
 
     def test_request_approve_leave_each_post_a_line(self):
-        from apps.discord_bot.keeper.roster_views import render_request
+        from engine.discord.campaign_requests import render_request
         from apps.discord_bot.posts.panels import Ctx
         from cocbot.campaigns.service import CampaignService
         cid = self.campaign(pulp=False)

@@ -53,7 +53,7 @@ class CampaignJoinLeaveTests(unittest.TestCase):
         self.assertEqual(catalogue.find(self.conn, ALICE, "Photojournalist").key, "photojournalist")
 
     def test_leave_refuses_in_a_players_words_before_asking(self):
-        from apps.discord_bot.campaigns.campaign_cog import campaign_to_leave
+        from engine.discord.campaign_commands import campaign_to_leave
         from engine.errors import CharacterError
         camp = self.camps.create(KEEPER, "Masks", channel_id=TABLE, guild_id=GUILD)
         for user, channel, code in ((BOB, LOUNGE, "cs_k_leave_none"), (BOB, TABLE, "cs_k_leave_not_member"),

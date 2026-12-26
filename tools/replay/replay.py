@@ -103,6 +103,7 @@ OLD_STEMS = {
     "bout_gate": ("sanity_loss_views",),
     "bout_roll": ("bout_views",),
     "campaign_context": ("keeper_target",),
+    "campaign_requests": ("roster_views",),
     "channels": ("announcer",),
     "characteristic_methods": ("char_methods",),
     "creation_display": ("creation_standing",),

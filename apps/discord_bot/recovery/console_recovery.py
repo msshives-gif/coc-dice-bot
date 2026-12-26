@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from apps.discord_bot.keeper.keeper_views import AdjustModal, DetailView, ask_confirmation, render_detail
-from apps.discord_bot.keeper.roster_views import RequestView
+from engine.discord.campaign_requests import restore_request
 from apps.discord_bot.keeper.console_panels import panel_text
 from cocbot.campaigns.service import CampaignService
 from engine.storage.connection import get_conn
@@ -14,8 +14,8 @@ def restore_console(conn, ctx, q):
     data = q["snapshot"]["data"]
     cid, iid, db = q["campaign_id"], q["investigator_id"], ctx.db_path
     if "deny" in data:
-        request = RequestView(ctx, cid, data["deny"], iid)
-        return resume(db, q, ctx.lang, request._deny)
+        denial = restore_request(ctx, cid, iid, q["question_id"], data)
+        return resume(db, q, ctx.lang, denial.present)
     entry = CampaignService(conn).entry(ctx.owner_id, cid, iid)
     if "condition" in data:
         detail = DetailView(ctx, cid, entry)

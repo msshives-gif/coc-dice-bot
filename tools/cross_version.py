@@ -95,9 +95,13 @@ RANDOM_POSTS = ("roll buttons", "ammunition", "choices", "free draw undone", "fr
 TABLE_POSTS = ("table mark", "table picked", "table apply", "table hit", "table return",
                "table battered", "table robbed", "table picked both", "table replaced")
 
+CAMPAIGN_POSTS = ("campaign leave", "campaign remove", "campaign end", "join request", "deny request")
+
 
 def sequences():
     yield from draft_addresses.sequences()
+    for kind in CAMPAIGN_POSTS:
+        yield kind, False, False
     for kind in TABLE_POSTS:
         yield kind, False, kind == "table robbed"
         if kind in ("table mark", "table picked"):
@@ -423,6 +427,20 @@ async def check_random_posts(g, kind, recovery):
 
 async def prepare(g, kind):
     """Stop just before the decision. Return the live posts for the uninterrupted play."""
+    if kind == "campaign leave":
+        return g.mark(await g.cmd("campaign leave"), "confirm_button")
+    if kind == "campaign remove":
+        return g.mark(await g.keep("remove", SimpleNamespace(id=g.uid(P), bot=False)), "confirm_button", K)
+    if kind == "campaign end":
+        return g.mark(await g.keep("end"), "confirm_button", K)
+    if kind in ("join request", "deny request"):
+        await g.leave()
+        await g.cmd("campaign join", g.name[P])
+        request = await g.press(await g.keep("panel"), "requests", K, g.uid(P))
+        assert isinstance(request.get(0)[0], D.bot_module("campaign_requests").RequestView)
+        if kind == "join request":
+            return g.mark(request, "~Approve", K)
+        return g.mark(await g.press(request, 1, K), "confirm_button", K)
     if kind == "history":
         for _ in range(20):
             await g.cmd("adjust", luck="-1")
@@ -713,6 +731,8 @@ class Recovery:
             draft_addresses.visible(g.line)
         elif not any(m["kind"] in ("send_message", "followup", "send_modal") and
                    (m.get("content") or m.get("embeds") or m.get("controls"))
+                   or self.kind in CAMPAIGN_POSTS and m["kind"] in ("edit_message", "edit_original")
+                   and m["message"] == mid and m.get("content")
                    or self.kind in ("tick", "price", "starter price", "roll buttons", "fight search") and m["kind"] == "edit_message"
                    and m["message"] == mid
                    and (m.get("embeds") or m.get("content"))
@@ -823,7 +843,16 @@ async def finish(g, kind, live=None, recovery=None):
     async def get(key, *alternatives):
         return live if recovery is None else await recovery.get(key, *alternatives)
 
-    if kind == "damage":
+    if kind in CAMPAIGN_POSTS:
+        key = "~Approve" if kind == "join request" else "confirm_button"
+        if recovery:
+            live = await recovery.press(*recovery.saved["targets"][key])
+            if kind.startswith("campaign "):
+                return  # jd: settles on the original press
+            if kind == "deny request":
+                live = await g.press(live, 0, K)  # Resume the console confirmation
+        await g.press(live, key, P if kind == "campaign leave" else K)
+    elif kind == "damage":
         page = await get("damage_buttons.0", "~Roll damage")
         if not page.has("~Roll damage"):
             page = await g.detail(E, 1)
@@ -1251,7 +1280,15 @@ def verify(g, kind, state, failures):
         if not condition:
             failures.append(message)
 
-    if kind == "damage":
+    if kind in CAMPAIGN_POSTS:
+        archived = kind == "campaign end"
+        status, = g.db.execute("SELECT status FROM campaign_records WHERE campaign_id=?", (g.cid,)).fetchone()
+        expect(status == ("archived" if archived else "active"), "wrong campaign status")
+        member, = g.db.execute("SELECT status FROM campaign_people WHERE campaign_id=? AND user_id=?",
+                               (g.cid, str(g.uid(P)))).fetchone()
+        expect(member == ("active" if kind == "join request" else "removed"), "wrong membership")
+        expect(len(public) == 1, "expected one public campaign announcement including retries")
+    elif kind == "damage":
         expect([r["roll_id"] for r in state.get("combat_damage", {}).values()] == [1], "expected one damage roll")
     elif kind == "psychic cost":
         expect([r["natural"] for r in rolls] == [30, 10] and hero["mp_current"] == 0,
@@ -1595,6 +1632,14 @@ async def press(file, kind, std, zh, result, *, rollback=False):
                 result["final"] = D.delta(start, end)
                 compare(result, once, end)
                 verify(g, kind, end, failures)
+                if kind in CAMPAIGN_POSTS:
+                    (_, custom, _), = saved["targets"].values()
+                    key = int(D.bare_id(custom).split(":")[1])
+                    expected = {"join request": "approve", "deny request": "confirm"}.get(kind, kind.split()[1])
+                    settled = db.execute("SELECT status,answer FROM question_records WHERE question_id=?",
+                                         (key,)).fetchone()
+                    if not settled or tuple(settled) != ("answered", expected):
+                        failures.append("the original campaign question did not settle")
         finally:
             await g.bot.close()
 

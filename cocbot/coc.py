@@ -30,7 +30,8 @@ GAME = Game(
     default_variant="coc7e", variant_aliases={"coc7": "coc7e"},
     roles={"keeper": "kp_role_keeper", "assistant": "kp_role_assistant", "player": "kp_role_player"},
     gm_roles=("keeper", "assistant"), campaign_assistant_role="assistant",
-    campaign_roster="cocbot.campaigns.roster:CampaignRoster",
+    # Return offers read History through CampaignService.later_belief.
+    campaign_roster="cocbot.campaigns.service:CampaignService",
     campaign_answering="cocbot.campaigns.questions:answering",
     campaign_participant="cocbot.campaigns.membership:participant",
     history_quiet_exclusions=(event_kinds.ROLL,),  # matches the sheet_event trigger
@@ -94,8 +95,9 @@ GAME = Game(
         has_open_question="apps.discord_bot.posts.questions:has_open_question",
         step_restore="apps.discord_bot.recovery.dead_buttons:restore_step",
         dead_press="apps.discord_bot.recovery.dead_buttons:catch",
+        campaign_screen="apps.discord_bot.keeper.campaign_hooks:CampaignScreen",
         decisions=("apps.discord_bot.play.combat.damage_offers:decision_kinds",
-                   "apps.discord_bot.campaigns.campaign_confirmations:decision_kinds",
+                   "engine.discord.campaign_confirmations:decision_kinds",
                    "apps.discord_bot.creation.arrangement_requests:decision_kinds",
                    "apps.discord_bot.keeper.history_posts:decision_kinds",
                    "apps.discord_bot.play.sanity.table_views:decision_kinds"),

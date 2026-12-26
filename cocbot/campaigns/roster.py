@@ -112,6 +112,10 @@ class CampaignRoster(Membership, shared.CampaignRoster):
     def _character(self, character_id):
         return repo.get(self.conn, character_id)
 
+    def sheet_name(self, character_id: int) -> str | None:
+        row = self.conn.execute("SELECT name FROM investigators WHERE investigator_id=?", (character_id,)).fetchone()
+        return row[0] if row else None
+
     def _owned(self, actor_id, character_id, expect_rev):
         inv = self.investigators.get(actor_id, character_id)
         self._check_revision(inv, expect_rev)

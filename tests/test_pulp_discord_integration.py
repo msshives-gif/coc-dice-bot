@@ -288,7 +288,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertNotIn("Other rulesets allowed", info.response.calls[0][2]["embed"].description)
 
     def test_join_refusal_reads_clearly_and_warnings_reach_player_and_keeper(self):
-        from apps.discord_bot.keeper.roster_views import render_request
+        from engine.discord.campaign_requests import render_request
         cid = self.campaign()
         bob = self.hero(BOB, "Bob", "coc7e", finish=True)
         text = text_of(self.camp_cmd("join", it(BOB, TABLE), str(bob)))

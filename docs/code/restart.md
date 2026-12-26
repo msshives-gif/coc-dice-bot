@@ -113,7 +113,7 @@ answers and records the outcome in `engine/storage/questions.py`.
 
 - `apps/discord_bot/posts/questions.py::Question.ask` stores the row (or, while a copy is being rebuilt, reuses the
   existing one) and tags every control's custom id as `question:<question_id>:<suffix>`
-  (`apps/discord_bot/posts/questions.py::Question.tag`). The custom id is what brings a press back to the row.
+  (`engine/discord/screen_tags.py::StoredQuestion.tag`). The custom id is what brings a press back to the row.
   A screen that is built before it is pressable says which question it asks with
   `apps/discord_bot/posts/questions.py::Question.declare` and asks it with
   `apps/discord_bot/posts/questions.py::Question.attach`, once: the creation screens do, so what a step shows
@@ -157,7 +157,8 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `sheet.skill` | the skill form | opener | `cocbot/sheet/editor.py::opened` | the current editor, with an expired-form notice |
 | `sheet.resources` | the resources form | opener | `cocbot/sheet/editor.py::opened` | the current editor, with an expired-form notice |
 | `join.offer` | join a campaign with this investigator | opener | `apps/discord_bot/campaigns/join_views.py::JoinOfferView` | the same class |
-| `join` | the Keeper approves or refuses a join request | opener_keeper | `apps/discord_bot/keeper/roster_views.py::RequestView` | the same class |
+| `join` | the Keeper approves or refuses a join request | opener_keeper | `engine/discord/campaign_requests.py::RequestView` | `engine/discord/campaign_requests.py::restore_request` |
+| `console` with `data.deny` | confirm denying a join request | opener_keeper | `engine/discord/campaign_requests.py::Denial` | `apps/discord_bot/recovery/console_recovery.py::restore_console` resumes the same row |
 | `rejoin` | ask a wound prompt again after a return | keeper | `cocbot/campaigns/rejoin.py::offers` | `apps/discord_bot/campaigns/rejoin.py::ApplyView` |
 | `console` with an event | a History revert | opener_keeper | `apps/discord_bot/keeper/history_posts.py::_ask` | `engine/discord/decisions.py::press` |
 | `console` | other Console confirmations before a write | opener_keeper, or opener outside a campaign | `apps/discord_bot/keeper/keeper_views.py::ask_confirmation` | `apps/discord_bot/recovery/console_recovery.py::restore_console` |
@@ -165,9 +166,9 @@ id. A form is never sent straight back: `recover` wraps it in a **Reopen form** 
 | `keeper.change` | the Console's Change sheet form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ChangeModal` | the same form, once it has been seen |
 | `keeper.condition` | the Console's Condition form | opener_keeper | `apps/discord_bot/keeper/keeper_views.py::ConditionModal` | the same form |
 | `creation.arrange` | approve or refuse a draft arrangement | Keeper or assistant | `apps/discord_bot/creation/arrangement_requests.py::request` | shared decision post, original public buttons only |
-| `campaign.leave` | confirm leaving a campaign | opener | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |
-| `campaign.remove` | confirm removing a player | opener_keeper | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |
-| `campaign.end` | confirm ending a campaign | opener_keeper | `apps/discord_bot/campaigns/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |
+| `campaign.leave` | confirm leaving a campaign | opener | `engine/discord/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |
+| `campaign.remove` | confirm removing a player | opener_keeper | `engine/discord/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |
+| `campaign.end` | confirm ending a campaign | opener_keeper | `engine/discord/campaign_confirmations.py::_confirm_command` | not rebuilt: the shared decision post answers it (below) |
 | `campaign.luck` | confirm the Keeper's campaign Luck recovery | opener_keeper | `apps/discord_bot/play/luck/pulp_views.py::confirm_then_post` | Resume, `apps/discord_bot/play/luck/pulp_views.py::keeper_luck_recovery` |
 | `spend` | confirm a Pulp Luck spend | opener | `apps/discord_bot/play/luck/pulp_views.py::confirm_then_post` | Resume, `apps/discord_bot/play/luck/pulp_views.py::start_spend` |
 | `personal.luck` | confirm a hero's own Luck recovery | opener | `apps/discord_bot/play/luck/pulp_cog.py::confirm_recovery` | Resume, `apps/discord_bot/play/luck/pulp_cog.py::confirm_recovery` |
@@ -429,7 +430,7 @@ address:
 | `screen:<step>:<channel>:<investigator>:<detail>:<suffix>` on buttons, menus and child forms | update 27 | `apps/discord_bot/creation/places.py::legacy` | Age, occupation, choices, allocation, Review, archetype and talents reopen through the current draw, including a card, group and category, points panel or preview when still available. Zero means the channel was unspecified. A lost draft or form has to be entered again. |
 | `screen:weapons:<channel>:<investigator>:<selection>:<suffix>` on a button, a menu or a form | update 13 | `apps/discord_bot/recovery/screen_recovery.py::recover` | The shared weapons section with the saved row selected if it still exists. An empty selection opens the list of held weapons. A form saves nothing. |
 | `screen:history:<channel>:<investigator or 0>:<campaign>:<suffix>` | update 26 | `apps/discord_bot/recovery/screen_recovery.py::recover` | reopens the first visible range privately. The suffix carried neither action nor offset. |
-| `question:<id>:<suffix>` for a History revert | update 26 | `apps/discord_bot/campaigns/campaign_confirmations.py::_old_choice` | reads Confirm, Cancel or Resume from the pressed message. The shared decision checks the event, current role, channel and deadline. |
+| `question:<id>:<suffix>` for a History revert | update 26 | `apps/discord_bot/keeper/campaign_hooks.py::_old_choice` | reads Confirm, Cancel or Resume from the pressed message. The shared decision checks the event, current role, channel and deadline. |
 | `screen:console:<channel>:<investigator or 0>:<campaign>:<suffix>` on an older waiting button | update 25 | `apps/discord_bot/recovery/screen_recovery.py::recover` | reopens the roster or investigator at the first range privately. The suffix never identified a range. Other Console controls still use this shape. |
 | `screen:catalogue:<channel>:<investigator>::<suffix>`, on a button, a menu or the search form of the weapons list | update 12 | `apps/discord_bot/recovery/screen_recovery.py::recover`, which calls `apps/discord_bot/sheet/weapon_list_views.py::legacy` | "Recovered the saved sheet…" above the picker at the start of the list (a form adds that it saved nothing); an archived investigator gets `/character restore` |
 
@@ -587,11 +588,18 @@ answer or replacement edits only a private standalone question. On a host or mul
 `cocbot/campaigns/standing.py::roll_campaign` decides whether a stored roll has campaign scope; `require_roll` applies `engine/table/campaigns.py::require` to it.
 The game selects the refusal keys through `Texts.refusals`.
 
-**The first game's campaign confirmations** (`campaign.leave`, `campaign.remove`, `campaign.end`,
-`apps/discord_bot/campaigns/campaign_confirmations.py::decision_kinds`) keep one game question each.
-`cocbot/campaigns/questions.py::campaign_terms` captures the campaign id and name, membership and its latest
+**Join review.** The private panel reads `engine/discord/campaign_requests.py::render_request`.
+Approve and Deny keep the displayed character and the original request revision across restart.
+`engine/table/campaigns.py::Membership.membership_revision` omits the revision for a first request.
+Even a new request for the same character invalidates the earlier review. Deny asks a separate
+`console` question. Resume reopens that confirmation with the stored ID and data.
+
+**Campaign confirmations** (`campaign.leave`, `campaign.remove`, `campaign.end`,
+`engine/discord/campaign_confirmations.py::decision_kinds`) keep one game question each.
+`engine/table/campaign_terms.py::campaign_terms` captures the campaign id and name, membership and its latest
 event, the investigator and any pending investigator. End includes everyone being released and the names
-with unrolled ticks. The prompt and comparison use the same locked reading. A changed membership, invitation,
+with unrolled ticks supplied by `apps/discord_bot/keeper/campaign_hooks.py::CampaignScreen.terms`.
+The prompt and comparison use the same locked reading. A changed membership, invitation,
 request, name or warning is identified on the replacement. A roster alone or unreadable terms require a fresh
 confirmation. If Remove has lost the identity of the target altogether, start the command again.
 `engine/table/roster.py::CampaignRoster.check_leave`, `check_remove` and

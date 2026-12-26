@@ -5,8 +5,8 @@ from unittest import mock
 
 import discord
 
-from apps.discord_bot.campaigns.campaign_confirmations import confirm_end, confirm_leave, confirm_remove
-from apps.discord_bot.keeper.roster_views import render_request
+from engine.discord.campaign_confirmations import confirm_end, confirm_leave, confirm_remove
+from engine.discord.campaign_requests import render_request
 from apps.discord_bot.play.wounds.wound_followups import dying_view
 from apps.discord_bot.posts.panels import Ctx
 from apps.discord_bot.recovery.question_recovery import recover
@@ -156,6 +156,11 @@ class CampaignConfirmations(KeeperAdjustBase):
             _, view = render_request(ctx, self.cid, str(ALICE))
             await view._deny(ask)
         self.arun(deny())
+        # Even under the answer lock, the Console's refusal is for a private control.
+        other = play.it(CAROL, TABLE)
+        self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(other))
+        self.assertIn("Only the person who opened this", play.text_of(other.response.calls[0]))
+        self.assertTrue(other.response.calls[0][2]["ephemeral"])
         self.svc.join(ALICE, self.cid, alex.id)
         self.arun(ask.response.calls[0][2]["view"].confirm_button.callback(play.it(KEEPER, TABLE)))
         self.assertEqual([inv.name for _, inv in self.svc.pending(KEEPER, self.cid)], ["Alex"])
@@ -764,6 +769,21 @@ class CampaignConfirmations(KeeperAdjustBase):
         self.assertEqual(self.q("SELECT status FROM questions WHERE kind IN ('campaign.remove','campaign.leave')"),
                          [("stale",), ("stale",)])
 
+    def test_missing_pending_sheet_requires_new_remove_terms(self):
+        self.request_again()
+        ask = self.decision("remove")
+        self.assertIn("with **Ada**?", play.text_of(ask))
+        with self.reader:
+            self.reader.execute("DELETE FROM coc_sheets WHERE investigator_id=?", (self.ada_id,))
+        press = self.restored(ask[2]["view"])
+        self.assertEqual(self.svc._member(self.cid, ALICE).status, "requested")
+        self.assertFalse(press.followup.calls)
+        self.assertNotIn("Ada", play.text_of(press.response.calls[0]))
+        rows = self.q("SELECT status, answer, snapshot FROM questions WHERE kind='campaign.remove' ORDER BY question_id")
+        self.assertEqual([(status, answer) for status, answer, _ in rows], [("stale", "replaced"), ("open", None)])
+        pending = json.loads(rows[-1][2])["terms"]["members"][0]["pending"]
+        self.assertEqual(pending, {"investigator": self.ada_id, "name": None})
+
     def test_missing_active_sheet_blocks_release_and_restored_confirmations(self):
         prompts = [(actor, self.decision(kind, actor)[2]["view"])
                    for kind, actor in (("leave", ALICE), ("remove", KEEPER), ("end", KEEPER))]
@@ -772,6 +792,10 @@ class CampaignConfirmations(KeeperAdjustBase):
             self.reader.execute("UPDATE campaign_people SET updated_at='2000-01-01' WHERE campaign_id=? AND user_id=?",
                                 (self.cid, ERIN))
             self.reader.execute("DELETE FROM coc_sheets WHERE investigator_id=?", (self.ada_id,))
+        with self.subTest("preview"):
+            preview = play.text_of(self.decision("end"))
+            self.assertIn("**Erin**", preview)
+            self.assertNotIn("Ada", preview)
         with self.subTest("roster"):
             with self.assertRaises(NotFound) as missing:
                 self.svc.active_participants(self.cid)

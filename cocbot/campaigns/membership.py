@@ -75,16 +75,6 @@ class Membership(shared.Membership):
         super().__init__(conn)
         self.investigators = InvestigatorService(conn)
 
-    def membership_revision(self, campaign_id, user_id, *, request=False):
-        """An older snapshot without a revision is valid only for the first request or membership."""
-        if request:
-            where, args = "actor_user_id=? AND kind=?", (str(user_id), ek.REQUEST)
-        else:
-            where, args = "new_value=? AND kind IN (?,?)", (str(user_id), ek.JOIN, ek.ASSISTANT_ADD)
-        rows = self.conn.execute(f"SELECT event_id FROM campaign_events WHERE campaign_id=? AND {where} "
-                                 "ORDER BY event_id DESC LIMIT 2", (campaign_id, *args)).fetchall()
-        return rows[0][0] if len(rows) == 2 else None
-
     def _view(self, p: Participant) -> Investigator:
         inv = repo.get(self.conn, p.investigator_id)
         if inv is None:   # pragma: no cover - FK cascade removes participants of deleted investigators

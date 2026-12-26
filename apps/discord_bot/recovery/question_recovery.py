@@ -12,7 +12,7 @@ from apps.discord_bot.play.sanity.table_views import table_bout
 from apps.discord_bot.recovery.play_control_recovery import recover_reduction
 from apps.discord_bot.recovery.roll_question_recovery import rebuild_roll
 from apps.discord_bot.recovery.talent_recovery import recover_talent, spent_controls
-from apps.discord_bot.keeper.roster_views import RequestView
+from engine.discord.campaign_requests import restore_request
 from engine.discord import announcer, confirm, delivery, replies, step_layout
 from apps.discord_bot.play.combat.soak_views import SoakView
 from apps.discord_bot.play.wounds import wound_followups
@@ -449,10 +449,10 @@ def rebuild(conn, db_path, q, lang):
         if kind == "sheet.method":
             return MethodPreview(ctx, inv, data["method"], data["text"], data["rev"], existing=q).attach()
         return None
-    if kind.startswith("keeper.") or kind == "join":
+    if kind == "join":
+        return restore_request(ctx, cid, iid, q["question_id"], data)
+    if kind.startswith("keeper."):
         from apps.discord_bot.keeper import keeper_views as keeper
-        if kind == "join":
-            return RequestView(ctx, cid, data["user"], iid)
         if kind == "keeper.adjust":
             return keeper.AdjustModal(ctx, cid, CampaignService(conn).entry(ctx.owner_id, cid, iid))
         if kind == "keeper.condition":

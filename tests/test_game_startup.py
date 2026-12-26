@@ -436,6 +436,19 @@ def test_campaign_player_must_be_declared_and_cannot_be_a_gm(game, player, gms):
         campaign.resolve_startup()
 
 
+@pytest.mark.parametrize("primary, assistant, gms", [
+    (None, "foreman", ("foreman",)),
+    ("manager", "manager", ("manager",)),
+    ("manager", "foreman", ("manager",)),
+])
+def test_campaign_assistant_must_be_a_second_gm(game, primary, assistant, gms):
+    campaign = replace(game, roles={"manager": "boss", "foreman": "lead", "worker": "hand"},
+                       campaign_gm_role=primary, campaign_assistant_role=assistant, gm_roles=gms,
+                       campaign_player_role="worker")
+    with pytest.raises(SystemExit, match="campaign_assistant_role"):
+        campaign.resolve_startup()
+
+
 def test_target_errors_name_the_field(game):
     for value in ("missing_separator", "builtins:missing_name", "builtins:None"):
         broken = replace(game, commands=Commands((), (value,)))

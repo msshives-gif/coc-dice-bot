@@ -165,6 +165,7 @@ class Commands:
     # () -> engine/discord/decisions.py::Kind for each kind of stored decision the game moved onto the shared
     # decision post (its screen opt-in is "decisions")
     decisions: tuple[str, ...] = ()
+    campaign_screen: str | None = None  # () -> game wording and campaign screen hooks
     roll_number: str = "number"  # slash option, also named in the way back after a failed delivery
     rolls_per_channel: bool = True
     step_action: str | None = None  # (interaction, place, key, pending) -> checked host response
@@ -331,6 +332,7 @@ class Game:
             ("commands.step_editor", commands.step_editor),
             ("commands.step_host", commands.step_host),
             ("commands.step_restore", commands.step_restore),
+            ("commands.campaign_screen", commands.campaign_screen),
             ("commands.groups", commands.groups),
             ("commands.free", commands.free), ("commands.dead_press", commands.dead_press),
             ("commands.after_ready", commands.after_ready), ("commands.decisions", commands.decisions),
@@ -428,6 +430,10 @@ class Game:
                 raise SystemExit(f"{self.title} field campaign_player_role names {player!r}, which is not in roles.")
             if player == self.campaign_gm_role or player in self.gm_roles:
                 raise SystemExit(f"{self.title} field campaign_player_role cannot name a GM role ({player!r}).")
+        assistant = self.campaign_assistant_role
+        if assistant is not None and (not self.campaign_gm_role or assistant == self.campaign_gm_role
+                                      or assistant not in self.gm_roles):
+            raise SystemExit(f"{self.title} field campaign_assistant_role must name a distinct second GM role.")
         if self.reports is not None and not (isinstance(self.reports, Reports) and isinstance(self.reports.last, str)
                                              and isinstance(self.reports.save, str)):
             raise SystemExit(f"{self.title} field reports must be a Reports naming last and save.")

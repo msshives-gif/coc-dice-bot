@@ -5,7 +5,7 @@ in a fresh interpreter (four at once). Offer the game before testing engine
 modules that can read settings or texts. Separately run the real setup_hook on
 a disposable database with synthetic settings, no login, gateway or sync.
 Resolve direct imports and module attributes in question_recovery.rebuild,
-roll_question_recovery and dead_buttons, including local aliases. This does not exercise view factories,
+roll and console recovery, campaign posts and dead_buttons, including local aliases. This does not exercise view factories,
 computed attribute names or the contents of saved rows.
 
 The JSON is the global Discord command payload plus extras and per-command
@@ -50,9 +50,12 @@ def resolve_views():
     checked, failures = set(), []
     dispatcher = restart_module(paths, "question_recovery", "questions")
     sources = [dispatcher, restart_module(paths, "dead_buttons")]
-    # Older checkouts keep the roll branches in rebuild itself.
-    if any(m.endswith(".roll_question_recovery") for m in paths):
-        sources.append(restart_module(paths, "roll_question_recovery"))
+    # Older checkouts keep branches in rebuild itself or in the roster panel.
+    for stem in ("roll_question_recovery", "console_recovery", "campaign_confirmations"):
+        if any(m.endswith("." + stem) for m in paths):
+            sources.append(restart_module(paths, stem))
+    if any(m.endswith(".roster_views") for m in paths):
+        sources.append(restart_module(paths, "campaign_requests", "roster_views"))
     for source in sources:
         tree = ast.parse((root / paths[source]).read_bytes())
         statements = tree.body

@@ -552,9 +552,10 @@ a choice. Armour and target receipts use `damage.armour` and `campaign.damage` r
 The `rejoin` question holds the join event and the condition the prompt is for. Its data names the action, the
 original question and its source event (a week's recovery post); a question answered `rejoin` was closed by a return.
 
-- **Kinds:** written by `cocbot/campaigns/questions.py::ask`, reached through
-  `apps/discord_bot/posts/questions.py::Question.ask`. No CHECK: the full list is the set of `kind` arguments to `.ask(`
-  calls, plus three built prefixes: `"campaign." + kind` (`apps/discord_bot/campaigns/campaign_confirmations.py`), `"damage." + kind`
+- **Kinds.** `apps/discord_bot/posts/questions.py::Question.ask` calls `cocbot/campaigns/questions.py::ask`.
+  Campaign decisions and join reviews use `engine/storage/questions.py::ask` directly. A review saves
+  `join` and its denial saves `console` with `data.deny`. Find the full list in the `kind` arguments to `.ask(`
+  calls, plus three built prefixes: `"campaign." + kind` (`engine/discord/campaign_confirmations.py`), `"damage." + kind`
   (`apps/discord_bot/play/combat/combat_views.py`) and `"run." + kind` (`apps/discord_bot/play/combat/talent_run_controls.py`).
   The creation screens declare theirs through `apps/discord_bot/creation/creation_views.py::declare`: `sheet.step`,
   and a screen's own `waiting_kind` (`sheet.age` and `sheet.package`). Package data keeps `rev`, refused entries
@@ -672,7 +673,7 @@ engine's prefixes by `tests/test_control_generation.py`.
 
 | Prefix | Made in | Parsed in |
 |---|---|---|
-| `question:<question id>:<suffix>` | `apps/discord_bot/posts/questions.py::Question.tag` | `apps/discord_bot/recovery/question_recovery.py::recover`; for the kinds on the shared decision post, `engine/discord/decisions.py::restore_old` |
+| `question:<question id>:<suffix>` | `engine/discord/screen_tags.py::StoredQuestion.tag` | `apps/discord_bot/recovery/question_recovery.py::recover`; for the kinds on the shared decision post, `engine/discord/decisions.py::restore_old` |
 | `roll:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/luck_offers.py::tell_luck_unseen` | `apps/discord_bot/recovery/dead_buttons.py::reply` |
 | `against:<roll id>:<suffix>`, `opposed_luck:<roll id>:<suffix>` | `apps/discord_bot/play/rolls/contest.py::Contest`, `apps/discord_bot/play/rolls/contest.py::Response.form`, `apps/discord_bot/play/rolls/comparisons.py::side_luck` | `apps/discord_bot/recovery/contest_ids.py::restore` |
 | `opposed_damage:<roll id>:<suffix>` | `apps/discord_bot/play/combat/damage_views.py::OpposedDamageView.__init__` | `apps/discord_bot/recovery/contest_ids.py::restore` |

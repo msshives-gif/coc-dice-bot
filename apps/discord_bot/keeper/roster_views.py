@@ -1,26 +1,21 @@
 """Show the campaign roster and let the Keeper review join requests."""
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import List, Tuple
 
 import discord
 
-from engine.discord import history, replies, waiting
-from apps.discord_bot.keeper.keeper_views import ask_confirmation, render_detail
-from apps.discord_bot.keeper.console_panels import ROSTER_COLOR, to_embed, campaigns, show, panel_text
+from engine.discord import history, waiting
+from apps.discord_bot.keeper.keeper_views import render_detail
+from apps.discord_bot.keeper.console_panels import to_embed, campaigns, show
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context
-from apps.discord_bot.campaigns.rejoin import announce_join
-from apps.discord_bot.posts.questions import Question
+from engine.discord.campaign_requests import render_request
 from engine.discord.screen_tags import tag
 from cocbot.campaigns.records import RESOURCES, resource_max, resource_value
-from cocbot.campaigns.roster import RosterEntry, public_join_notes
-from engine.errors import CharacterError, InvalidState, NotFound
-from engine.text.i18n import Msg, label, render
+from cocbot.campaigns.roster import RosterEntry
 from cocbot.ui.keeper_text import roster_screen, waiting_feed
-from engine.table.console_text import mention
-from engine.text.post_text import split_message
-from engine.text.variant_text import notes_text
+from engine.text.i18n import label, render
 
 
 def waiting_host(interaction, campaign, character, start):
@@ -102,102 +97,3 @@ def _resources_short(entry: RosterEntry) -> str:
         v, m = resource_value(inv, f), resource_max(inv, f)
         parts.append(f"{f.upper()} {'—' if v is None else v}" + (f"/{m}" if m is not None and f != "luck" else ""))
     return " · ".join(parts)
-
-
-# --- join requests -------------------------------------------------------------------------
-
-def render_request(ctx: Ctx, campaign_id: int, user_id: str) -> Tuple[discord.Embed, "RequestView"]:
-    with campaigns(ctx) as svc:
-        pending = {m.user_id: inv for m, inv in svc.pending(ctx.owner_id, campaign_id)}
-        inv = pending.get(user_id)
-        notes = svc.join_warnings(campaign_id, inv) if inv is not None else ()
-    if user_id not in pending:
-        raise NotFound(Msg("no_request"))
-    text = (panel_text(ctx, "kp_request_line", user=mention(user_id), name=inv.name) if inv
-            else panel_text(ctx, "kp_request_gone", user=mention(user_id)))
-    if inv and not inv.imported_sheet:
-        text += "\n" + panel_text(ctx, "tr3_checked" if inv.creation_validated else "tr3_unchecked")
-    if notes:          # shown before the Keeper approves; they never block
-        text += "\n" + notes_text(notes, ctx.lang)
-    return (discord.Embed(description=text, color=ROSTER_COLOR),
-            RequestView(ctx, campaign_id, user_id, inv.id if inv is not None else None))
-
-
-class RequestView(Question, OwnedView):
-    def __init__(self, ctx: Ctx, campaign_id: int, user_id: str, investigator_id: Optional[int] = None):
-        super().__init__(ctx)
-        self.campaign_id, self.user_id = campaign_id, user_id
-        self.investigator_id = investigator_id          # the investigator this screen showed
-        for code, style, cb in (("kp_btn_approve", discord.ButtonStyle.success, self._approve),
-                                ("kp_btn_deny", discord.ButtonStyle.danger, self._deny),
-                                ("kp_btn_back", discord.ButtonStyle.secondary, self._back)):
-            b = btn(ctx, code, style)
-            b.callback = cb  # type: ignore[assignment]
-            self.add_item(b)
-
-        data = dict(guild=ctx.guild_id, user=user_id)
-        with campaigns(ctx) as svc:
-            revision = svc.membership_revision(campaign_id, user_id, request=True)
-            if revision is not None:
-                data["request_event"] = revision
-        self.ask(ctx.db_path, "join", "opener_keeper", user=ctx.owner_id, campaign=campaign_id,
-                 investigator=investigator_id, channel=ctx.channel_id, data=data)
-
-    def _roster(self):
-        return render_roster(self.ctx, self.campaign_id)
-
-    async def _approve(self, interaction: discord.Interaction) -> None:
-        try:
-            from apps.discord_bot.campaigns.campaign_confirmations import press
-            from cocbot.campaigns.service import CampaignService
-
-            def approve(tx):
-                svc = CampaignService(tx)
-                inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
-                revision = svc.membership_revision(self.campaign_id, self.user_id, request=True)
-                if (revision != self.question_data.get("request_event")
-                        or (inv.id if inv is not None else None) != self.investigator_id):
-                    raise InvalidState(Msg("un_request_changed"))
-                svc.approve(interaction.user.id, self.campaign_id, self.user_id)
-                notes = svc.join_warnings(self.campaign_id, inv) if inv is not None else ()
-                return inv, notes, svc._campaign(self.campaign_id), svc.last_rejoin
-
-            inv, notes, camp, offers = press(self.ctx, interaction, self.campaign_id, "approve", approve,
-                                     target=self.user_id, question=self, answer="approve")
-        except CharacterError as e:
-            await replies.reply_error(interaction, e, self.ctx.db_path)
-            return
-        content = panel_text(self.ctx, "cs_k_approved", name=inv.name) if inv else panel_text(self.ctx, "kp_approved")
-        if notes:
-            content += "\n" + notes_text(notes, self.ctx.lang)
-        first, *overflow = split_message(content)
-        await show(interaction, self.ctx, self._roster, content=first)
-        if overflow:
-            await replies.private(interaction, "\n".join(overflow))
-        post = panel_text(self.ctx, "un_post_approved", user=mention(self.user_id), name=inv.name if inv else "?",
-                 campaign=camp.name)
-        public = public_join_notes(notes)
-        if public:
-            post += "\n" + notes_text(public, self.ctx.lang)
-        await announce_join(interaction, self.ctx, self.campaign_id, post, offers)
-
-    async def _deny(self, interaction: discord.Interaction) -> None:
-        def action():
-            with campaigns(self.ctx) as svc:
-                inv = {m.user_id: i for m, i in svc.pending(interaction.user.id, self.campaign_id)}.get(self.user_id)
-                if (inv.id if inv else None) != self.investigator_id:
-                    raise InvalidState(Msg("un_request_changed"))
-                svc.deny(interaction.user.id, self.campaign_id, self.user_id)
-                camp = svc._campaign(self.campaign_id)
-            post = panel_text(self.ctx, "un_post_denied", user=mention(self.user_id), name=inv.name if inv else "?",
-                     campaign=camp.name)
-            return panel_text(self.ctx, "kp_denied"), (self.campaign_id, post)
-        data = dict(deny=self.user_id, guild=self.ctx.guild_id)
-        if self.question_data.get("request_event"):
-            data["request_event"] = self.question_data["request_event"]
-        await ask_confirmation(interaction, self.ctx, panel_text(self.ctx, "kp_btn_deny") + f" — {mention(self.user_id)}?",
-                               action, self._roster, campaign=self.campaign_id, investigator=self.investigator_id,
-                               data=data)
-
-    async def _back(self, interaction: discord.Interaction) -> None:
-        await show(interaction, self.ctx, self._roster)

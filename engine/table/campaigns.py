@@ -8,7 +8,7 @@ from engine.errors import CharacterError, InvalidState, NotFound
 from engine.launch import current
 from engine.storage import campaigns
 from engine.storage.channel_links import linked_channel
-from engine.table import audience, contracts
+from engine.table import audience, campaign_events as ek, contracts
 from engine.table.contracts import Reader
 from engine.text import refusals
 from engine.text.i18n import Msg
@@ -65,6 +65,17 @@ class Membership:
     def _member(self, campaign_id: int, user_id: object) -> Member | None:
         row = campaigns.person(self.conn, campaign_id, user_id)
         return Member(*row) if row else None
+
+    def membership_revision(self, campaign_id, user_id, *, request=False):
+        """An older snapshot without a revision is valid only for the first request or membership."""
+        if request:
+            where, args = "actor=? AND kind=?", (str(user_id), ek.REQUEST)
+        else:
+            where = "CAST(json_extract(lines,'$[0].new') AS TEXT)=? AND kind IN (?,?)"
+            args = (str(user_id), ek.JOIN, ek.ASSISTANT_ADD)
+        rows = self.conn.execute(f"SELECT event_id FROM events WHERE campaign_id=? AND {where} "
+                                 "ORDER BY event_id DESC LIMIT 2", (campaign_id, *args)).fetchall()
+        return rows[0][0] if len(rows) == 2 else None
 
     def role_of(self, campaign_id: int, user_id: object) -> str | None:
         """The person's active role, independent of the campaign's status."""
