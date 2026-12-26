@@ -1,0 +1,194 @@
+"""A menu pick that opened a form draws the menu again (engine/discord/menu_reset.py).
+
+Discord's client keeps a closed form's entry shown in the menu and sends nothing when that entry is picked again
+(the package menu's Mythos entry, found on real Discord). Pressed through discord.py's own dispatch, as
+test_unanswered does. The fake response fails on a second response to one interaction.
+"""
+import asyncio
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace
+
+import discord
+
+from tests.fakes import FakeFollowup, fake_interaction
+
+OWNER, MESSAGE = 7001, 5150
+
+
+class EditingFollowup(FakeFollowup):
+    def __init__(self):
+        super().__init__()
+        self.edits = []
+
+    async def edit_message(self, message_id, **kw):
+        self.edits.append((message_id, kw))
+        return SimpleNamespace(id=message_id, flags=SimpleNamespace(ephemeral=True))
+
+
+async def form(view, it):
+    from engine.discord import announcer
+    modal = announcer.Modal(title="Mythos experience")
+    modal.add_text("Cthulhu Mythos")
+    await it.response.send_modal(modal)
+
+
+class Menu(unittest.TestCase):
+    def setUp(self):
+        from tests.helpers import fresh_db
+        handle, self.path = tempfile.mkstemp(suffix=".sqlite3")
+        os.close(handle)
+        self.addCleanup(os.remove, self.path)
+        fresh_db(self.path).close()
+
+    @staticmethod
+    def view(answer):
+        """Two packages, the stored one marked as chosen; ``answer(view, it)`` is what a pick does."""
+        from engine.discord import announcer, controls
+
+        class Packages(announcer.View):
+            def __init__(self):
+                super().__init__()
+                self.pick = discord.ui.Select(options=[discord.SelectOption(label="Police", value="police", default=True),
+                                                       discord.SelectOption(label="Mythos", value="mythos")])
+                self.pick.callback = self.picked
+                self.add_item(self.pick)
+
+            async def picked(self, it):
+                await answer(self, it)
+        view = Packages()
+        controls.prepare(view)
+        return view
+
+    def press(self, view, *, private=True, store=None):
+        it = fake_interaction(OWNER)
+        it.followup = EditingFollowup()
+        if store is None:
+            store = SimpleNamespace(_synced_message_views={MESSAGE: view})
+        it.client = SimpleNamespace(db_path=self.path, _connection=SimpleNamespace(_view_store=store))
+        it.locale, it.channel_id, it.channel, it.id = None, None, None, 41
+        it.type = discord.InteractionType.component
+        it.message = SimpleNamespace(id=MESSAGE, flags=SimpleNamespace(ephemeral=private), edits=[])
+
+        async def edit(**kw):
+            it.message.edits.append(kw)
+        it.message.edit = edit
+        it.data = dict(custom_id=view.pick.custom_id, component_type=3, values=["mythos"])
+        asyncio.run(view._scheduled_task(view.pick, it))
+        return it
+
+    def test_a_form_closed_unsent_leaves_the_menu_drawn_again_with_the_stored_choice(self):
+        for private in (True, False):
+            with self.subTest(private=private):
+                view = self.view(form)
+                it = self.press(view, private=private)
+                self.assertEqual([c[0] for c in it.response.calls], ["send_modal"])     # the one response
+                edits = [kw for _, kw in it.followup.edits] if private else it.message.edits
+                self.assertEqual(edits, [{"view": view}])                                # only the controls
+                self.assertEqual([o.value for o in view.pick.options if o.default], ["police"])   # as stored
+                self.assertEqual(it.followup.calls, [])                                  # no note, no reply
+
+    def test_a_private_refusal_leaves_the_menu_alone(self):
+        async def refuse(view, it):
+            from engine.discord import replies
+            await replies.refuse(it, "gone", self.path)
+
+        it = self.press(self.view(refuse))
+        self.assertEqual([c[0] for c in it.response.calls], ["send_message"])
+        self.assertEqual(it.followup.edits, [])
+
+    def test_left_alone_when_drawn_by_the_press_kept_as_a_selection_or_replaced_by_a_newer_screen(self):
+        from engine.discord import delivery
+
+        async def update(view, it):
+            await it.response.edit_message(view=view)
+
+        async def remember(view, it):
+            await it.response.defer()
+            delivery.selection_only(it)
+
+        for name, answer in (("drawn", update), ("kept", remember)):
+            with self.subTest(name):
+                it = self.press(self.view(answer))
+                self.assertEqual((it.followup.edits, it.message.edits), ([], []))
+        with self.subTest("newer screen"):
+            view, newer = self.view(form), self.view(form)
+            it = self.press(view, store=SimpleNamespace(_synced_message_views={MESSAGE: newer}, _views={}))
+            self.assertEqual([c[0] for c in it.response.calls], ["send_modal"])
+            self.assertEqual(it.followup.edits, [])
+        with self.subTest("a menu outside the dispatcher fails every test and proof that draws it"):
+            from tests.fakes import check_controls
+            view = self.view(form)
+            view.pick.callback = form                         # set after the view wrapped it
+            with self.assertRaisesRegex(AssertionError, "announcer.py::run"):
+                check_controls(view)
+
+    def test_a_deferred_clear_retires_the_menu_even_when_dispatch_entries_survive(self):
+        from discord.ui.view import ViewStore
+        from engine.discord import delivery, replies
+        store = ViewStore(None)
+        other = fake_interaction(OWNER)
+
+        async def clear(view, it):
+            store.add_view(view, MESSAGE)
+            await form(view, it)
+            other.client, other.message, other.type = it.client, it.message, it.type
+            other.client._connection.prevent_view_updates_for = store.remove_message_tracking
+            delivery.watch(other, control=True)
+            await other.response.defer()
+            await replies.update(other, view=None)
+
+        it = self.press(self.view(clear), store=store)
+        self.assertEqual(other.edited, [{"view": None}])
+        self.assertEqual([c[0] for c in it.response.calls], ["send_modal"])
+        self.assertEqual(it.followup.edits, [])
+
+
+class Handoff(unittest.TestCase):
+    def test_a_press_queued_behind_a_woken_waiter_acknowledges_before_it_waits(self):
+        """Three presses on one panel: A holds the edit lock (a reset's edit in flight), B queues and defers, and C
+        reaches the lock in the very turn A releases it. locked() is False then, but C still queues behind B; it
+        must defer first, or a slow edit of B's outlives C's token (review of the fix run, finding 1)."""
+        from engine.discord import delivery
+
+        class Response:
+            def __init__(self):
+                self.done, self.calls = False, []
+
+            def is_done(self):
+                return self.done
+
+            async def defer(self):
+                self.calls.append("defer")
+                self.done = True
+
+        def press(n):
+            return SimpleNamespace(id=n, message=SimpleNamespace(id=6262), response=Response(),
+                                   edit_original_response=None)
+
+        async def run():
+            lock = delivery.edit_lock(None, None, 6262)
+            b, c, ready = press(2), press(3), asyncio.Event()
+            seen = {}
+
+            async def edit(it, hold, gate=None):
+                if gate:
+                    await gate.wait()
+                async with delivery.card_edit(it, None, None):
+                    seen.setdefault("order", []).append(it.id)
+                    seen[it.id] = list(it.response.calls)      # what it had answered when it got the lock
+                    await asyncio.sleep(hold)
+
+            await lock.acquire()                               # A
+            tb = asyncio.create_task(edit(b, 0.05))
+            tc = asyncio.create_task(edit(c, 0, ready))
+            await asyncio.sleep(0)
+            ready.set()                                        # C's own work ends ...
+            lock.release()                                     # ... in the turn A lets go
+            await asyncio.gather(tb, tc)
+            return seen
+
+        seen = asyncio.run(run())
+        self.assertEqual(seen["order"], [2, 3])                # C really waited behind B
+        self.assertEqual((seen[2], seen[3]), (["defer"], ["defer"]))

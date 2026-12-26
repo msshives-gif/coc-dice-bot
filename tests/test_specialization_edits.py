@@ -165,6 +165,19 @@ class SpecializationEditsScreenTests(spec_tests.ScreenTests):
                     kw = self.modal_submit(kw["view"].previous_button.callback, "7")
                     self.assertEqual(self.points(a)[0]["survival__raft"], (0, 7))
 
+    def test_edit_again_shows_the_base_typed_with_the_name(self):
+        """A new Firearms named with base 10 and no points ("No changes."): the reopened form's title said 0."""
+        a = self.hero()
+        _, view = self.step(a, "allocation", picking=True, query="firearms")
+        _, _, kw = self.click(view.picker_selected, "firearms")
+        _, (modal,), _ = self.click(kw["view"].type_button.callback)
+        set_input(modal.name_input, "Crossbow")
+        set_input(modal.base_input, "10")
+        set_input(modal.points_input, "")
+        kw = self.click(modal.on_submit)[2]
+        _, (again,), _ = self.click(kw["view"].previous_button.callback)
+        self.assertTrue(again.title.endswith("= 10"), again.title)
+
     def test_archetype_screen_remakes_a_named_specialization_set_to_zero(self):
         h = self.hero("pulp", "pulp_archaeologist", archetype="adventurer")
         _, ap = self.step(h, "allocation", screen="archetype")

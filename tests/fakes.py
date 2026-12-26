@@ -40,6 +40,16 @@ def check_controls(view, args=(), sent=None):
                           **payload})
     if view is None:
         return
+    if not isinstance(view, discord.ui.Modal):
+        # A form-opening menu needs the actual host in announcer.run to restore its defaults.
+        from engine.discord.menu_reset import SELECTS, hosts
+        for item in view.walk_children():
+            if item.type.value not in SELECTS:
+                continue
+            owner = getattr(item.callback, "parent", None)
+            if not getattr(item.callback, "sheet_entry", False) or not hosts(owner, view):
+                raise AssertionError(f"menu {item.custom_id!r} on {type(view).__qualname__} does not run through "
+                                     "engine/discord/announcer.py::run (set its callback before add_item)")
 
     def check(part):
         if "custom_id" in part:

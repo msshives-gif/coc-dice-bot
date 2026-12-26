@@ -608,6 +608,11 @@ class Table(unittest.TestCase):
 
     def test_talent_list_limits(self):
         # Limits that do not depend on the choice grey the entry before any option is asked (core pp. 102, 114).
+        blank = self.create(B)
+        card = talent_sheet.pick_card(self.tx, "xp_talents", "woven_path", blank.character, blank)
+        reason = next(e.disabled for e in talent_sheet.pick_list(self.tx, "xp_talents", blank.character, blank).entries
+                      if e.key == "woven_path")
+        assert "Spark bonus" in " ".join(card.lines) and "Spark" in reason and "talent" in reason
         a = self.a  # Spark 38: Woven Path is capped at 3
         self.agree(a, "xp_award", {"amount": 900})
         for subject in ("A", "B", "C"):
@@ -651,6 +656,8 @@ class Table(unittest.TestCase):
         self.agree(a, "xp_award", {"amount": 43})
         assert self.buy(a, "guild_seal").why.code == "xp_blank"  # Tide is blank on this sheet
         self.edit(a, **{"stat:Ti": 35})
+        entry = next(e for e in talent_sheet.pick_list(self.tx, "xp_talents", 1, a).entries if e.key == "guild_seal")
+        assert "GM to check" in entry.line and not entry.disabled
         card = "\n".join(talent_sheet.pick_card(self.tx, "xp_talents", "guild_seal", 1, a).lines)
         assert "GM to check" in card and "No requirements" not in card
         ask = self.buy(a, "guild_seal")

@@ -42,14 +42,31 @@ def edit_lock(path, channel, message_id):
     return _EDITS.setdefault(key, asyncio.Lock())
 
 
+def busy(lock) -> bool:
+    """Someone holds the lock or is queued for it. In the turn the holder releases it, ``locked()`` is already False
+    while a woken waiter has not yet taken it, and a newcomer still queues behind that waiter (asyncio's Lock keeps
+    a waiter's place until it is cancelled), so it waits too."""
+    return lock.locked() or any(not w.cancelled() for w in (getattr(lock, "_waiters", None) or ()))
+
+
 @asynccontextmanager
 async def card_edit(it, path, channel):
     """Acknowledge a queued component press before waiting. Both edits target the pressed card."""
     lock = edit_lock(path, channel, getattr(getattr(it, "message", None), "id", None))
-    if lock.locked() and not it.response.is_done():
+    rec = record(it)
+    task = asyncio.current_task()
+    # A caller may already hold this press's lock across both rendering and delivery.
+    if rec.editing is task:
+        yield it.edit_original_response if it.response.is_done() else it.response.edit_message
+        return
+    if busy(lock) and not it.response.is_done():
         await it.response.defer()
     async with lock:
-        yield it.edit_original_response if it.response.is_done() else it.response.edit_message
+        rec.editing = task
+        try:
+            yield it.edit_original_response if it.response.is_done() else it.response.edit_message
+        finally:
+            rec.editing = None
 
 
 @dataclass(frozen=True)
@@ -95,6 +112,8 @@ class Record:
     build: object = None
     build_id: str | None = None
     sheet: SheetPress | None = None
+    form: bool = False           # the response successfully opened a modal
+    editing: asyncio.Task | None = None  # this press's task inside card_edit
     watched: bool = False        # the recorder is installed, so the record alone says what was shown
     refused: list = field(default_factory=list)   # sends and edits Discord refused, in order
     # What the interaction's original response became: "" not used yet, "update" the pressed message itself
@@ -218,8 +237,10 @@ class _Call:
         if self._name:
             rec.original = rec.original or ("update" if self._name == "edit_message" else "message")
         shown(self._it)
-        if card and self._name == "send_modal":
-            await card.opened(self._it)
+        if modal:
+            rec.form = True
+            if card:
+                await card.opened(self._it)
         _remember_prompt(kwargs.get("view"), result)
         return result
 

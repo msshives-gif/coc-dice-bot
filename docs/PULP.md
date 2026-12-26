@@ -1170,8 +1170,15 @@ mention them: offering them to Pulp heroes as well is **ours**.
   its confirmation lists each pool it clears with the points spent in it now, occupation, personal interest,
   experience package and archetype, and says the package itself stays taken). Sweep P
   (Investigator Handbook pp. 61-62): with package points spent, choosing another package or none first says what goes
-  ("discards the 60 package points already spent: Law 60") with **Discard them and go on** and **Keep the package**;
-  a Cthulhu Mythos entered by hand that the Mythos package replaced (a lower one) comes back as it was typed when
+  ("discards the 60 package points already spent: Law 60") with **Discard them and go on** and **Keep the package**,
+  and, for a change, what happens to starting Sanity: the current package's cost is given back and the new one's
+  taken (its kept roll, a roll still to make, or for the Mythos package only a believer's), or that it stays when
+  both cost the same (`cocbot/characters/experience.py::swap_sanity`). With creation logging on, the campaign
+  sees the package taken, replaced or dropped and the starting Sanity cost charged or removed, including
+  when there was no cost. The total can reveal a single roll or a believer's Mythos value. The log gives
+  no dice breakdown. An Age undo's line lists the hit points it gives back, as its panel does.
+  Use **Edit Mythos answer** to reopen the form when Mythos is already selected.
+  A Cthulhu Mythos entered by hand that the Mythos package replaced (a lower one) comes back as it was typed when
   that package is changed or dropped, and the reply says so; and after a change or a drop current Sanity is never
   above POW, so a Sanity typed while the package was held cannot end above POW less what the next package takes
   (ours: the give-back stops at POW).
@@ -1846,6 +1853,9 @@ covers 19-20); 68 pulp occupations; 10 + 10 bout-of-madness entries; 20 failed-c
 5 psychic skills. Sweep S, from the Keeper Rulebook: 10 + 10 standard 7e bout entries, 100 phobias, 100 manias.
 
 ## 7. Known limits
+
+Saving a new answer for the same Mythos package logs another take. After a refused menu pick
+or a private reply alone, Discord may ignore the same choice until you reopen that screen.
 
 Accepted differences a standard 7e user can see (the Pulp support is otherwise invisible to them):
 

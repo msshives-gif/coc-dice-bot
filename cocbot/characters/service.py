@@ -235,7 +235,7 @@ class InvestigatorService(Characteristics):
                     changes["age_band"] = json.dumps(moved)
             self._write(inv, changes, sync=ask is not None)
             if ask is not None:
-                creation_log.moves(self.conn, inv, changes, Msg("creation_log_undo"))
+                creation_log.moves(self.conn, inv, changes, Msg("creation_log_undo"), hp=True)
         return self.get(actor_id, inv.id)
 
     # --- the Age step (cocbot.characters.age) ---------------------------------------------------------
@@ -292,7 +292,7 @@ class InvestigatorService(Characteristics):
                 raise InvalidState(Msg("ag_err_nothing"))
             _refuse_blank_undo(inv, rec)
             changes = age_rules.undo_changes(inv, rec)
-            creation_log.moves(self.conn, inv, changes, Msg("creation_log_undo"))
+            creation_log.moves(self.conn, inv, changes, Msg("creation_log_undo"), hp=True)
             changes.update(_clamp_resources_for(inv, changes))
             self._write(inv, changes, sync=True)
         return self.get(actor_id, inv.id)

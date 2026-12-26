@@ -233,7 +233,7 @@ def buy(call, change):
     sheet = talents.Sheet.read(call.tx, call.character)
     row, needs = talents.purchase(sheet, key, option, subject)
     if isinstance(row, str):
-        return Outcome("refused", talent_sheet.refusal(row, needs))
+        return Outcome("refused", talent_sheet.refusal(row, needs, data.entries[key], sheet))
     item = data.entries[key]
 
     notes = talent_purchases.reminders(call.tx, call.character, row, back=False)

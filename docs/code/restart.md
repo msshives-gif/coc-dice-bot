@@ -882,6 +882,16 @@ derive from `engine/discord/announcer.py::View` and `engine/discord/announcer.py
   id and the callback, and sends one private note, the game's `reply_refused`: check before trying
   again, it may already be saved. The note is sent at most once per press. `on_error` adds no second
   note for a Discord refusal. A slash command is recorded but not settled here.
+- **A live menu pick that opens a form** restores the screen's defaults so the player can dismiss the
+  form and pick the same entry again. Discord can ignore a pick that already looks selected.
+  `engine/discord/announcer.py::run` calls `engine/discord/menu_reset.py::redraw` for a controls-only
+  edit under the host lock. Private panels use the press's webhook by message ID, then try the
+  original response if Discord refuses. Public posts use the bot's message edit. A shared build
+  includes the controls in its existing attribution edit under the card lock, after checking the
+  stored build. Only the live view tracked for that message can restore its menu. A failed edit,
+  an expired screen or a recovered press can leave the selection showing.
+  After a refusal or a private reply alone, Discord may ignore the same choice until you reopen the menu's screen.
+  `tests/fakes.py::check_controls` checks the dispatcher and host of menus drawn through the fakes.
 - **A refusing check** (`interaction_check` returning False without an answer) gets the game's
   "not yours" text from the outermost check, also when the check comes from a mix-in.
 - **An error** that reaches a view or form without its own `on_error` gets `replies.reply_error`,

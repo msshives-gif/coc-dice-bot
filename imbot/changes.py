@@ -110,7 +110,8 @@ def copy_sheet(call, source, target):
 
 def forget_sheet(call, character):
     # Deleting the identity cascades to every game table. The journal survives.
-    return Outcome("done", redraw=("list",))
+    name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (character,)).fetchone()
+    return Outcome("done", redraw=("list",), detail=Msg("sheet_deleted", name=escape_markdown(name), id=character))
 
 
 class InvalidEdit(ValueError):
@@ -439,6 +440,8 @@ def tell(tx, result, viewer, place):
     """
     if isinstance(result, Outcome) and result.status == "refused":
         return (result.why,) if isinstance(result.why, Msg) else ()
+    if place == "private" and isinstance(result, Outcome) and isinstance(result.detail, Msg):
+        return (result.detail,)
     events = result.events if isinstance(result, Outcome) else result
     public = place == "channel"
     if public and len(events) > 1:

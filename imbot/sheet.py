@@ -386,7 +386,8 @@ def sheet_view(tx, character, page, viewer, place):
     reminders = [(render("form_fate"), t) for t in content().reminders]
     for i in range(0, len(reminders), 5):
         sections["reminders"+str(i//5)] = reminders[i:i+5]
-    sections["details"] = [(render("field_"+k), escape_markdown(fields[k]) or "—") for k in ("talents", "notes")]
+    sections["details"] = [(render("sheet_talent_notes"), escape_markdown(fields["talents"]) or "—"),
+                           (render("field_notes"), escape_markdown(fields["notes"]) or "—")]
     if page == "details":
         sections[page].extend(creation.details(tx, character))
     sections[WOUNDS_PAGE] = []

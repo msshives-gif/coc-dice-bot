@@ -327,17 +327,35 @@ def quote_edit(message, upload=None):
     return {"attachments": keep} if upload or len(keep) != len(old) else {}
 
 
+async def _replace(it, **fields):
+    """Only edits to an existing private host compete with a pending menu reset.
+    Choose the route after acquiring the lock since a queued press defers first.
+    """
+    message = getattr(it, "message", None)
+    private = (getattr(message, "id", None) is not None and getattr(getattr(message, "flags", None), "ephemeral", False)
+               and delivery.record(it).original != "message")
+    async with host_lock(it) if private else nullcontext():
+        if not it.response.is_done():
+            return await it.response.edit_message(**fields)
+        sent = await it.edit_original_response(**fields)
+        # Unlike response.edit_message, discord.py's @original edit does not untrack a cleared view.
+        view = fields.get("view")
+        if private and "view" in fields and (view is None or view.is_finished() or not view.is_dispatchable()):
+            state = getattr(getattr(it, "client", None), "_connection", None)
+            if state is not None:
+                state.prevent_view_updates_for(message.id)
+        return sent
+
+
 async def update(interaction, **fields):
     """Replace the current card, retaining omitted fields on a partial edit."""
     if card := delivery.record(interaction).build:
         return await card.draw(interaction, fields.pop("content", None), fields.pop("view", None), **fields)
     if "view" in fields and "attachments" not in fields:
         fields.update(quote_edit(getattr(interaction, "message", None)))
-    if not interaction.response.is_done():
-        return await interaction.response.edit_message(**fields)
-    if delivery.record(interaction).original == "update":
-        return await interaction.edit_original_response(**fields)
-    raise discord.InteractionResponded(interaction)
+    if interaction.response.is_done() and delivery.record(interaction).original != "update":
+        raise discord.InteractionResponded(interaction)
+    return await _replace(interaction, **fields)
 
 
 async def screen(interaction, text: str, view: discord.ui.View | None = None):
@@ -362,7 +380,6 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
     the controls on the last part. Clear an old sheet card on the original edit."""
     if card := delivery.record(interaction).build:
         return await card.draw(interaction, text, view, **fields)
-    edit = interaction.edit_original_response if interaction.response.is_done() else interaction.response.edit_message
     if clear_embed:
         fields.pop("embed", None)
     elif hasattr(view, "card"):
@@ -378,7 +395,7 @@ async def edit_private(interaction: discord.Interaction, text: str, view: discor
             source = None if delivery.record(interaction).reserved else getattr(interaction, "message", None)
             upload = more.pop("file") if getattr(more.get("file"), "description", None) == _QUOTE else None
             more.update(quote_edit(source, upload))
-        return await edit(content=part, view=view, **more)
+        return await _replace(interaction, content=part, view=view, **more)
 
     try:
         sent = await send_parts(replace, interaction.followup.send, text, view, track=track, ephemeral=True,

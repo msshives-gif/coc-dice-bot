@@ -327,12 +327,39 @@ def _roll(expr: str) -> Dict[str, object]:
     return {"expr": expr, "dice": dice, "plus": bonus, "total": sum(dice) + bonus}
 
 
+def swap_sanity(conn: sqlite3.Connection, inv: Investigator, key: str) -> Msg:
+    """What changing to the package ``key`` does to starting Sanity, in one clause: the current package's cost is
+    given back and the new one's is taken (its kept roll, or a roll made when it is taken; the Mythos package's only
+    from a believer), or, when both cost the same, that starting Sanity stays."""
+    old = int(inv.experience_san or 0)
+    back = Msg("sw_p_san_back", old=old) if old else Msg("sw_p_san_none")
+    p = package(key)
+    if p is not None and p.mythos:
+        return Msg("sw_p_discard_san_mythos", back=back)
+    roll = (_state(conn, inv.id).get("rolls") or {}).get(key)
+    if roll is None:
+        return Msg("sw_p_discard_san_roll", back=back, dice=(p.sanity if p else None) or "1D10")
+    new = min(99, int(roll["total"]))
+    return Msg("sw_p_discard_san_same", n=new) if new == old else Msg("sw_p_discard_san", back=back, new=new)
+
+
+def _creation_line(conn: sqlite3.Connection, inv: Investigator, old: Optional[Taken], new: Dict[str, str],
+                   san: int) -> None:
+    """Log a take or swap with its starting cost, without a dice breakdown."""
+    cost = Msg("creation_log_xp_san", n=san) if san else Msg("creation_log_xp_no_san")
+    if old is not None and old.label != new:
+        creation_log.record(conn, inv, Msg("creation_log_xp_swap", package=new, old=old.label), cost)
+    else:
+        creation_log.record(conn, inv, Msg("creation_log_xp_take", package=new), cost)
+
+
 class ExperienceService:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         self.investigators = InvestigatorService(conn)
         self.restore: Optional[Dict[str, int]] = None     # hand-entered values to put back (_undo)
         self.restored: Dict[str, int] = {}                # what the last write put back
+        self.drop_cost: Optional[Msg] = None
 
     def _gate(self, inv: Investigator) -> None:
         if inv.status != STATUS_DRAFT:
@@ -426,6 +453,7 @@ class ExperienceService:
             if inv.experience_package == p.key and state.get("variant") == (v.key if v else None):
                 tx.discard()
                 return inv
+            old = taken(self.conn, inv)
             san = self._undo(inv, state)
             rolls = state.setdefault("rolls", {})
             if p.key not in rolls:
@@ -435,6 +463,7 @@ class ExperienceService:
             state.pop("mythos", None)
             self._save(actor_id, inv, {"experience_package": p.key, "experience_san": min(99, loss),
                                        "san_current": self._lower(san, loss)}, state, san)
+            _creation_line(self.conn, inv, old, choice_label(p, v), min(99, loss))
         return self.investigators.get(actor_id, inv.id)
 
     def take_mythos(self, actor_id: object, investigator_id: int, value: Optional[object], believer: bool,
@@ -464,6 +493,7 @@ class ExperienceService:
                 raise ValidationError(Msg("sw_o_scholar_believer"))
             row = self.conn.execute("SELECT value FROM investigator_skills WHERE investigator_id=? AND skill_key=? AND "
                                     "specialization='' AND source='manual'", (inv.id, CTHULHU_MYTHOS)).fetchone()
+            old = taken(self.conn, inv)
             san = self._undo(inv, state)
             kept = self.restore or ({CTHULHU_MYTHOS: int(row[0])} if row is not None and int(row[0]) < n else None)
             if kept:                 # the package replaces a lower hand-entered value; kept to put back
@@ -474,6 +504,7 @@ class ExperienceService:
             state["mythos"] = {"value": n, "believer": bool(believer), "roll": roll}
             self._save(actor_id, inv, {"experience_package": MYTHOS, "experience_san": loss,
                                        "san_current": self._lower(san, loss)}, state, san)
+            _creation_line(self.conn, inv, old, choice_label(package(MYTHOS), None), loss)
         return self.investigators.get(actor_id, inv.id)
 
     def drop(self, actor_id: object, investigator_id: int, expect_rev: Optional[int] = None) -> Investigator:
@@ -484,12 +515,17 @@ class ExperienceService:
             if not inv.experience_package:
                 tx.discard()
                 return inv
+            old = taken(self.conn, inv)
             state = _state(self.conn, inv.id)
             state["variant"] = None
             state.pop("mythos", None)
             san = self._undo(inv, state)
             self._save(actor_id, inv, {"experience_package": None, "experience_san": 0,
                                        "experience_json": json.dumps(state), "san_current": san})
+            self.drop_cost = (Msg("xp_cost_removed", n=inv.experience_san) if inv.experience_san
+                              else Msg("creation_log_xp_no_san"))
+            if old is not None:
+                creation_log.record(self.conn, inv, Msg("creation_log_xp_drop", old=old.label), self.drop_cost)
         return self.investigators.get(actor_id, inv.id)
 
     # --- the package's points ----------------------------------------------------------------------------------

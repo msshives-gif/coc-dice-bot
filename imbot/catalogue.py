@@ -126,6 +126,8 @@ ENGLISH = {
     "field_name": "Character name",
     "field_dominant_hand": "Dominant hand",
     "field_talents": "Talent names",
+    "sheet_talent_notes": "Talent names (free text)",
+    "sheet_deleted": "Deleted {name} (#{id}).",
     "field_notes": "Notes",
     "field_fate_total": "Fate total",
     "field_fate_now": "Fate available",

@@ -197,6 +197,11 @@ class PackageView(PackageDecision, StepView):
                                       disabled=not allowed and not current)
         self.pick.callback = self._on_pick  # type: ignore[assignment]
         self.add_item(self.pick)
+        if current == xp.MYTHOS:
+            # Discord may suppress picking the already selected package.
+            change = discord.ui.Button(label=label("xp_edit_mythos", lang, 80), row=1, disabled=not allowed)
+            change.callback = self._edit_mythos
+            self.add_item(change)
         if keys:
             edit = discord.ui.Button(label=label("pc_btn_ap_edit", lang, 80), emoji="✏️", row=1,
                                      style=discord.ButtonStyle.primary)
@@ -262,6 +267,9 @@ class PackageView(PackageDecision, StepView):
     async def _on_pick(self, interaction: discord.Interaction) -> None:
         await self.choose(interaction, self.pick.values[0])
 
+    async def _edit_mythos(self, interaction: discord.Interaction) -> None:
+        await self.choose(interaction, xp.MYTHOS)
+
     async def choose(self, interaction, value, decision=None):
         source = decision or self
         if not await source.ready(interaction):
@@ -291,7 +299,8 @@ class PackageView(PackageDecision, StepView):
                 service = xp.ExperienceService(svc.conn)
                 if value == NONE:
                     service.drop(self.ctx.owner_id, self.investigator_id, expect_rev=self.rev)
-                    content = self.t("xp_dropped")
+                    content = (self.t("xp_dropped", cost=service.drop_cost) if service.drop_cost is not None
+                               else self.t("result_nothing_changed"))
                 else:
                     inv = service.take(self.ctx.owner_id, self.investigator_id, value, expect_rev=self.rev)
                     t = xp.taken(svc.conn, inv)
@@ -322,7 +331,10 @@ class PackageView(PackageDecision, StepView):
             return self.t("sw_p_discard_drop", n=n, skills=skills)
         p, v = next(((p, v) for c, p, v in xp.choices() if c == value), (None, None))
         package = localize(Msg("xp_name", package=xp.choice_label(p, v)), self.ctx.lang) if p else value
-        return self.t("sw_p_discard_change", package=package, n=n, skills=skills)
+        with creation(self.ctx) as (svc, _):
+            sanity = localize(xp.swap_sanity(svc.conn, svc.get(self.ctx.owner_id, self.investigator_id),
+                                             value.partition(":")[0]), self.ctx.lang)
+        return self.t("sw_p_discard_change", package=package, n=n, skills=skills) + " " + sanity
 
     async def submit(self, interaction, proposals, parse_errors, fields):
         typed = unsaved_entries(self.ctx.lang, "", "\n".join(f"{self.names.get(k, k)}: {v}" for k, v in fields.items()))

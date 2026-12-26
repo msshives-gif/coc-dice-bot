@@ -218,7 +218,7 @@ class InterestPointsModal(announcer.Modal):
         name = parent.names.get(skill_key, skill_key)
         current = parent.points.get(skill_key, (0, 0))[1]
         left = parent.left[1]
-        value = skill_value(parent.ctx, parent.investigator_id, skill_key)
+        value = skill_value(parent.ctx, parent.investigator_id, skill_key, getattr(parent, "named_specs", ()))
         tail = f" = {'?' if value is None else value}"       # the skill's value, not only its interest points
         super().__init__(title=name[:45 - len(tail)] + tail, timeout=PANEL_TIMEOUT)
         tag_form(self, parent)

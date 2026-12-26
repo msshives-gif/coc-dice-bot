@@ -428,7 +428,9 @@ def cap_note(row, sheet):
         held = sum(r["entry"] == row["entry"] for r in sheet.held)
         if value is not None and held > value + 1:
             return render("talent_over", value=value)
-        return render("talent_cap_note", value="?" if value is None else value)
+        if value is None:
+            return render("xp_talent_cap_missing", stat=content().characteristics[stat])
+        return render("talent_cap_note", value=value)
 
 
 def reset(row):

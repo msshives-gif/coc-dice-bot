@@ -8,7 +8,7 @@ from uuid import uuid4
 import discord
 
 from engine.config import GAME
-from engine.discord import controls, delivery, replies
+from engine.discord import controls, delivery, menu_reset, replies
 from engine.errors import CharacterError, StaleScreen
 from engine.game import resolve
 from engine.storage import builds
@@ -142,8 +142,9 @@ async def retire(it, old, text):
                 source = await post.fetch() if hasattr(post, "fetch") else None
             except (discord.HTTPException, OSError, LookupError):
                 source = None  # still retire the controls if the bot lacks message history
-        await post.edit(content=text, embed=None, view=None, allowed_mentions=discord.AllowedMentions.none(),
-                        **replies.quote_edit(source))
+        async with delivery.edit_lock(it.client.db_path, old.channel, old.message):
+            await post.edit(content=text, embed=None, view=None, allowed_mentions=discord.AllowedMentions.none(),
+                            **replies.quote_edit(source))
         return True
     except (discord.HTTPException, OSError, LookupError):
         return False
@@ -346,11 +347,16 @@ class Card:
             return await self.failed(it, press, text)
 
     async def opened(self, it):
-        """A modal must be the initial response. Attribute even an abandoned form."""
+        """Attribute even an abandoned form. Dispatch still holds the card lock."""
         with get_conn(it.client.db_path) as conn, one_tx(conn) as tx:
+            if not self.live or builds.read(tx, self.build.character) != self.build:
+                raise builds.Expired
             tx.execute("UPDATE open_builds SET presser=? WHERE run=?", (str(it.user.id), self.build.run))
         content = self.banner(it) + ("\n" + self.body if self.body else "")
-        await self.message.edit(content=split_message(content)[-1], allowed_mentions=discord.AllowedMentions.none())
+        fields = {"view": self.issuer} if menu_reset.current(it, self.issuer) else {}
+        with builds.outside_press():
+            await self.message.edit(content=split_message(content)[-1], allowed_mentions=discord.AllowedMentions.none(),
+                                    **fields)
 
 
 async def dispatch(it, view, callback, args, kwargs):

@@ -56,6 +56,33 @@ class ExperiencePackageTests(unittest.TestCase):
         self.assertEqual(taken(self.conn, again).roll, first)    # the same roll, not a new one
 
 
+    def test_taking_changing_and_dropping_say_so_in_the_log_and_the_change_says_what_sanity_does(self):
+        """Only "Points spent" reached the campaign log, and the change question named no Sanity (25 December)."""
+        from unittest import mock
+        from cocbot.characters.experience import swap_sanity
+        from engine.text.i18n import localize
+
+        def logged(act):
+            with mock.patch("cocbot.characters.creation_log.record") as log:
+                hero = act()
+            return hero, [" · ".join(localize(p, "en") for p in call[0][2:]) for call in log.call_args_list]
+
+        dice.set_rng(mock.Mock(randint=mock.Mock(side_effect=[6, 8])))
+        hero, lines = logged(lambda: self.xp.take(ALICE, self.id, "police"))
+        self.assertEqual(lines, ["Experience package Police experience · starting Sanity −6"])
+        self.assertEqual(localize(swap_sanity(self.conn, hero, "medical"), "en"),
+                         "Starting Sanity: the 6 starting Sanity the current one took is given back, and the "
+                         "new one takes a 1D10 roll, made when it is taken.")
+        hero, lines = logged(lambda: self.xp.take(ALICE, self.id, "medical"))
+        self.assertEqual(lines, ["Experience package Medical experience, replacing Police experience · "
+                                 "starting Sanity −8"])
+        self.assertIn("takes 6 (its kept roll)", localize(swap_sanity(self.conn, hero, "police"), "en"))
+        _, lines = logged(lambda: self.xp.drop(ALICE, self.id))
+        self.assertEqual(lines, ["Experience package Medical experience dropped · starting Sanity cost of 8 removed"])
+        self.xp.take_mythos(ALICE, self.id, 12, False)
+        _, lines = logged(lambda: self.xp.drop(ALICE, self.id))
+        self.assertEqual(lines, ["Experience package Mythos experience dropped · no Sanity cost"])
+
     def test_sanity_comes_back_exactly_after_a_stored_value(self):
         hero = self.xp.take(ALICE, self.id, "police")
         roll = taken(self.conn, hero).roll["total"]

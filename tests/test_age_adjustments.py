@@ -448,9 +448,12 @@ class AgeStepTests(unittest.TestCase):
             applied = s.apply_age(ALICE, iid, split, rng=SeqRandom([93, 7, 40]))
             self.assertEqual((applied.hp_current, applied.derived().hp_max), (11, 11))
         self.assertIn("EDU 82 → 75, HP 11 → 12.", self.step(iid, "age", ag_undo=True)[0].description)
-        with self.svc() as conn:
+        with self.svc() as conn, mock.patch("cocbot.characters.creation_log.record") as log:
             s = InvestigatorService(conn)
             self.assertEqual(s.undo_age(ALICE, iid).hp_current, 12)
+        self.assertTrue(log.call_args[0][3].endswith("EDU 82 → 75, HP 11 → 12"), log.call_args)   # the log says it too
+        with self.svc() as conn:
+            s = InvestigatorService(conn)
             s.apply_age(ALICE, iid, split, rng=SeqRandom([]))
             s.set_resources(ALICE, iid, hp=9)
             self.assertEqual(s.undo_age(ALICE, iid).hp_current, 9)

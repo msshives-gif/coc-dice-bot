@@ -51,14 +51,18 @@ def signed_in_set(raw: Optional[str], mode: str) -> bool:
     return mode == MODE_SET and (raw or "").strip()[:1] in _SIGNS
 
 
-def skill_value(ctx: Ctx, investigator_id: int, key: str) -> Optional[int]:
+def skill_value(ctx: Ctx, investigator_id: int, key: str, named_specs: Pending = ()) -> Optional[int]:
     """What a skill is at now: base plus every kind of points, or for an untouched skill the value the
-    sheet holds. None when its base cannot be worked out."""
+    sheet holds. None when its base cannot be worked out. A specialization named on the screen and not saved yet
+    (``named_specs``) is at the base typed with its name, which the save keeps."""
     try:
         with creation(ctx) as (inv_svc, svc):
             inv = inv_svc.get(ctx.owner_id, investigator_id, include_archived=False)
             bases = skill_bases(svc.conn, inv)
             base = bases.get(key)
+            typed = next((p[3] for p in named_specs if p[0] == key and len(p) > 3 and p[3] is not None), None)
+            if base is None and typed is not None:
+                base = int(typed)
             if base is None and specs.family_of(key):        # named, not saved yet: its family's base
                 base = bases.get(specs.family_of(key))
             if base is None:

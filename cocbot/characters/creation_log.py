@@ -36,12 +36,13 @@ def numbers(tx, inv, changes, method):
     record(tx, inv, Msg(method), values)
 
 
-def moves(tx, inv, changes, heading, unchanged=True):
+def moves(tx, inv, changes, heading, unchanged=True, *, hp=False):
     """The heading and the values that moved; "No numbers changed" when none did, unless ``unchanged`` is False
-    (the heading already says what changed)."""
+    (the heading already says what changed). With ``hp``, current hit points too: an Age undo gives back the ones
+    the step took, and its panel lists them."""
     moved = []
-    for key, column in (*CHAR_COLUMNS.items(), ("LUCK", "luck")):
-        old = inv.luck if column == "luck" else inv.characteristics.get(key)
+    for key, column in (*CHAR_COLUMNS.items(), ("LUCK", "luck"), *((("HP", "hp_current"),) if hp else ())):
+        old = inv.characteristics.get(key) if key in CHAR_COLUMNS else getattr(inv, column)   # Luck, HP
         if column in changes and changes[column] != old:
             moved.append(f"{key} {old} → {changes[column]}")
     record(tx, inv, heading, *([", ".join(moved)] if moved else [Msg("creation_log_no_change")] if unchanged else []))

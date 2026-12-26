@@ -1,4 +1,5 @@
 """Competing private copies of the experience package menu and its prompts."""
+import asyncio
 import random
 import unittest
 from types import SimpleNamespace
@@ -227,8 +228,63 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
             self.assertIn(word, text)
 
     async def test_direct_mythos(self):
-        await submit(await press(self.start(spent=False).choose, "mythos"), "12", "yes")
+        saved = await submit(await press(self.start(spent=False).choose, "mythos"), "12", "yes")
         self.assertEqual(self.inv().experience_san, 12)
+        change = next(b for b in saved.children if getattr(b, "label", "") == "Edit Mythos answer")
+        await press(change.callback)  # dismiss, then reopen without changing the selected package
+        await submit(await press(change.callback), "12", "no")
+        self.assertEqual(self.inv().experience_san, 0)
+
+    async def test_back_while_mythos_menu_reset_is_in_flight(self):
+        from discord.ui.view import ViewStore
+        from apps.discord_bot.creation.points_views import AllocationStepView
+        from tests.fakes import source_message
+
+        menu = self.start(spent=False)
+        back = next(b for b in menu.children if getattr(b, "label", "") == "Back")
+        message = SimpleNamespace(id=5150, flags=SimpleNamespace(ephemeral=True))
+        store = ViewStore(None)
+        menu.to_components()
+        store.add_view(menu, message.id)
+        started, release = asyncio.Event(), asyncio.Event()
+        edits = []
+
+        async def reset(number, *, view):
+            started.set()
+            await release.wait()
+            edits.append(view.to_components())
+            store.add_view(view, number)
+
+        async def replace(**fields):
+            edits.append(fields["view"])
+            store.add_view(fields["view"], message.id)
+            return message
+
+        def interaction(item):
+            it = self.interaction(message=message)
+            it.client._connection = SimpleNamespace(_view_store=store)
+            it.type = discord.InteractionType.component
+            source_message(it, menu, menu.children.index(item))
+            return it
+
+        pick, leave = interaction(menu.pick), interaction(back)
+        pick.data["values"] = ["mythos"]
+        pick.followup.edit_message = reset
+        leave.edit_original_response = leave.response.edit_message = replace
+        first = asyncio.create_task(menu._scheduled_task(menu.pick, pick))
+        try:
+            await asyncio.wait_for(started.wait(), 3)
+            second = asyncio.create_task(menu._scheduled_task(back, leave))
+            await asyncio.sleep(0)
+            self.assertEqual([kind for kind, *_ in leave.response.calls], ["defer"])
+            self.assertFalse(edits)
+        finally:
+            release.set()
+        await asyncio.wait_for(asyncio.gather(first, second), 3)
+        options = edits[0][0]["components"][0]["options"]
+        self.assertEqual([o["value"] for o in options if o.get("default")], ["police"])
+        self.assertIsInstance(edits[-1], AllocationStepView)
+        self.assertIs(store._synced_message_views[message.id], edits[-1])
 
     async def test_legacy_drop_owns_the_only_claim(self):
         self.start()
@@ -454,7 +510,21 @@ class PackageDecisions(unittest.IsolatedAsyncioTestCase):
 
     async def shared_retry(self, invalid):
         menu = await self.shared_crime()
-        form = await self.shared(menu.pick, 333, "mythos")
+        from tests.fakes import source_message
+        it = self.interaction(333, self.message)
+        it.type = discord.InteractionType.component
+        source_message(it, menu, menu.children.index(menu.pick))
+        it.data["values"] = ["mythos"]
+        store = SimpleNamespace(_synced_message_views={self.message.id: menu})
+        it.client._connection = SimpleNamespace(_view_store=store)
+        self.message.edit.reset_mock()
+        await menu._scheduled_task(menu.pick, it)
+        self.assertEqual([kind for kind, *_ in it.response.calls], ["send_modal"])
+        form = it.response.calls[0][1][0]
+        self.message.edit.assert_awaited_once()
+        fields = self.message.edit.await_args.kwargs
+        self.assertIs(fields["view"], menu)
+        self.assertIn("<@333>", fields["content"])
         if invalid:
             set_input(form.value, "12")
             set_input(form.believer, "maybe")

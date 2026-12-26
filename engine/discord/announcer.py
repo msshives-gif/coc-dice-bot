@@ -10,7 +10,7 @@ from functools import wraps
 import discord
 from discord import app_commands
 
-from engine.discord import cards, controls, delivery, open_build, replies
+from engine.discord import cards, controls, delivery, menu_reset, open_build, replies
 from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
 from engine.game import resolve
@@ -472,6 +472,11 @@ async def run(it, callback, *args, announce=True, source_view=None, control=Fals
                 if settle and (control or rec.reserved):
                     # This press's own sheet delivery counts; other requests' late lines (sweep) do not.
                     await replies.settle(it, callback, req.path)
+                if control and rec.form:
+                    try:
+                        await menu_reset.redraw(it, source_view)
+                    except Exception:
+                        log.exception("Menu edit failed after interaction %s", it.id)
                 if outbox:
                     await sweep(req.path, it=it)
             except Exception:

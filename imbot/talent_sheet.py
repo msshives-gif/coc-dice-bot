@@ -131,7 +131,7 @@ def _lines(data, sheet, entry, item, n, *, panel=True):
             lines.append(note)
     elif stat := item["effects"].get("cap"):  # a purchase counts every taking (T6, p. 114)
         value = bonus(sheet.scores.get(stat))
-        lines.append(render("xp_talent_cap", value="?" if value is None else value))
+        lines.append(talents.cap_note(row, sheet) if value is None else render("xp_talent_cap", value=value))
     return lines
 
 
@@ -148,8 +148,10 @@ def pick_card(tx, key, entry, character, viewer):
     return c.Card(tuple(_lines(data, sheet, entry, item, n)), form=("take_talent", item["name"]))
 
 
-def refusal(why, rule=""):
+def refusal(why, rule, item, sheet):
     """The words for a talent XP cannot buy now (imbot/talents.py::purchase)."""
+    if why == "xp_blank" and (stat := item["effects"].get("cap")) and sheet.scores.get(stat) is None:
+        return Msg("xp_talent_enter_score", stat=content().characteristics[stat])
     if why in ("xp_requirement", "xp_talent_unchecked"):
         return Msg("xp_talent_requirement" if why == "xp_requirement" else why, rule=escape_markdown(rule))
     return Msg({"talent_creation": "xp_talent_creation", "talent_limit": "xp_repeat",
@@ -195,7 +197,9 @@ def _xp_list(tx, character):
         if not blocked and row == "xp_requirement":
             blocked = render("xp_talent_unmet", rule=escape_markdown(rule))
         elif not blocked and isinstance(row, str) and row != "talent_option":
-            blocked = str(refusal(row, rule))
+            blocked = str(refusal(row, rule, item, sheet))
+        if isinstance(rule, tuple) and any(why == "talent_check" for why, _ in rule):
+            entry = replace(entry, line=render("xp_talent_check") + " · " + entry.line)
         if not blocked and left < price:
             blocked = render("xp_talent_short", price=price, left=left)
         entries.append(replace(entry, disabled=blocked))
