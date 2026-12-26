@@ -72,7 +72,7 @@ winner’s choice and gets any unsaved form text back privately.
 or start alone with `/patron action:private`. Any current GM can continue.
 The table gets a notice when private work starts and the public card at
 **Finish**. Only the party fields and positive starting Influence are shared.
-Liabilities, live rows, contacts, intel and both notes boxes stay private
+Liabilities, live rows, contacts, intel and both GM notes stay private
 (core pp. 17, 28, 42–45, 192–195). A starting score marked as a contact
 applies to that contact. The GM checks the suggested payment before finishing.
 
@@ -91,6 +91,81 @@ If posting fails, check channel permissions and use the command again. A GM
 working alone uses the same command to resume privately.
 Ending a campaign closes its patron and history to everyone. Previously
 delivered messages remain readable wherever Discord retains them.
+
+### Official patron PDF
+
+Install the optional `pypdf` version in [requirements.txt](../requirements.txt)
+and place your own **blank, editable** official patron form at
+`im-data/patron.pdf` under the bot checkout. Keep this file private. No settings
+change is needed. The bot checks the file on use, so a missing or incompatible
+form leaves the rest of the game available. Use a pristine original. The
+bot checks the editable fields, widgets and default values but cannot
+verify the page artwork. A successful check is reused while the path, file
+size and modification time stay the same. Touch the file after replacing
+it if your copy tool preserves both size and timestamp.
+
+From the checkout, run `python -m imbot.patron_form` with the service's
+Python interpreter and account. This read-only check runs the isolated
+helper on the installed blank without loading settings or opening the
+database. It prints the field count on success or one reason on failure.
+Check the service log for that reason if a download or upload fails.
+
+The helper needs permission to start with `-I` and set its limits. Install
+`pypdf` in the service virtual environment. Isolated Python ignores user
+packages and `PYTHONPATH`. Each run has four seconds and a 192 MiB limit.
+On Linux this caps **virtual address space**, including mapped libraries
+and stack reservations. A lower service hard limit still applies. Windows
+limits committed process memory. If a future environment exceeds the cap,
+check the service limits and retry in a clean virtual environment with
+the listed dependencies. If that still fails, measure peak address space
+on the host before adjusting `MEMORY` in `imbot/patron_worker.py`. Allow
+for concurrent helpers and repeat the check, a fill and a read under the
+service account. Keep the limit in place.
+
+- Press **Sheet (PDF)** on a finished patron to download the party copy.
+  **GM view** offers **Party sheet** and **GM sheet**, including during a
+  draft. Both downloads are private. A draft has `draft` in its filename.
+  The PDF stays editable. Check any boxes named in the reply before printing.
+- Attach a filled editable PDF of up to 1 MiB to the **sheet** option of
+  `/patron` in the linked place. Only a current GM can do this. Use the
+  attachment option directly, since a file posted to the channel is public.
+  The bot keeps no uploaded file. Discord can retain attachments.
+- Use one name per line in each list. The Duty grant comes first in Boons.
+  A lone hyphen marks a skipped Liability. **NOTES 1 is public background.**
+  **NOTES 2 is private.** A line of three hyphens separates the two GM notes.
+  Prefix a literal separator or a leading backslash with a backslash.
+  A contact score on the party copy has **contact** after the faction.
+  The party gets the frozen starting scores. The GM gets signed live scores,
+  contacts and intel in the eleven numbered rows.
+- Check the private preview. Pick a replacement or drop an unrecognised
+  entry. Free writing is allowed in the same places as in the editor.
+  A dropped or blank single choice keeps a compatible existing value.
+  **Public fields only** skips the file's GM entries and rows. Manual rows
+  and finished grids stay intact. Automatic draft rows follow changes to
+  the choices, just as in GM view. This scope is the default for a party
+  copy, including one with recognisable starting rows and hand edits.
+  **Everything** also replaces GM entries. A clean party copy supplies no
+  live rows, so this can clear a manual or finished grid. An edited copy
+  can supply live rows, including the starting pairs still on the form.
+  Check **Will clear**, **Will replace** and **Will fill** before confirming.
+  Switching scope draws a new preview.
+  Each **Confirm** saves the scope shown on its own preview. Check the
+  details below the summary. GM History shows replaced private values.
+  Dismiss to leave the record alone.
+  After a restart or expiry, attach the file again.
+- A new patron starts as a private GM draft. Review the choices and rows,
+  then finish in GM view. An update keeps the current phase. On a shared
+  draft or finished patron the table sees which public fields changed.
+  Previous starting scores on a finished patron stay fixed.
+  For a new patron, compact positive scores alone look like party scores,
+  even when typed by hand. Enter those rows in GM view. An empty grid gets
+  the usual proposed starting rows once the Duty is known.
+
+Two exports can run together. Further downloads wait up to ten seconds
+for a slot. Uploads have two separate slots, with one upload at a time
+per campaign. Repeated saves or compression can exceed the PDF structure
+limits. If that happens, fill a fresh copy. Printing to PDF loses the
+editable fields.
 
 ### Rollback limits
 

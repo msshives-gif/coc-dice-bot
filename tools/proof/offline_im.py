@@ -9,6 +9,7 @@ import atexit
 from contextlib import closing, contextmanager
 import datetime as dt
 from dataclasses import replace
+import importlib.util
 import itertools
 import json
 import os
@@ -86,6 +87,9 @@ populate, = borrow(source / "tests/im_screens.py", "populate")
 populate(folder / "im-content.json")
 CONTENT = folder / "im-content.json"
 APPLICATION = 432
+if importlib.util.find_spec("pypdf"):
+    from im_patron_form import form
+    (folder / "patron.pdf").write_bytes(form())
 
 dt.datetime = Clock
 from engine.launch import choose
@@ -137,7 +141,10 @@ play = SimpleNamespace(GUILD=GUILD, choice=choice, it=interaction)
 
 class Attachment:
     def __init__(self, value, data):
-        self.value, self.data = value, data
+        self.value, self.data, self.size = value + ".pdf", data, len(data)
+
+    async def read(self):
+        return self.data
 
 
 def encode(x):

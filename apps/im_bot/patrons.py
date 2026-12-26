@@ -1,4 +1,6 @@
 """Campaign patron. Only the signed notice and a party projection can go to a channel."""
+import asyncio
+from io import BytesIO
 from contextlib import AsyncExitStack, asynccontextmanager
 from functools import partial, wraps
 import re
@@ -15,8 +17,8 @@ from engine.table import audience
 from engine.table.console_text import mention
 from engine.table.contracts import Page
 from engine.text.i18n import render
-from engine.text.post_text import escape_markdown
-from imbot import patrons
+from engine.text.post_text import escape_markdown, split_message
+from imbot import patron_pdf, patrons
 from imbot.patrons import catalogue, label, require
 
 
@@ -29,7 +31,6 @@ class Address(NamedTuple):
     key: str = ""
     page: int = 0
     faction: str = ""
-
     source: str = ""
     reader: bool = False
 
@@ -51,15 +52,21 @@ def guarded(callback):
 
 def register(bot):
     @bot.tree.command(name="patron", description="Read or resume this campaign’s patron, or start a new one.")
-    @app_commands.describe(action="Create together or start privately as a GM. Omit to open the patron.")
-    async def patron(interaction, action: Literal["create", "private"] = None):
+    @app_commands.describe(action="Create together or start privately as a GM. Omit to open the patron.",
+                           sheet="GM only · Attach a filled patron PDF for a private preview.")
+    async def patron(interaction, action: Literal["create", "private"] = None,
+                     sheet: discord.Attachment = None):
         it = interaction
         try:
             with get_conn(bot.db_path) as tx:
-                cid = patrons.access(tx, it.channel_id, it.user.id, gm=action == "private")
+                cid = patrons.access(tx, it.channel_id, it.user.id, gm=sheet is not None or action == "private")
                 row = tx.execute("SELECT phase FROM im_patrons WHERE campaign_id=?", (cid,)).fetchone()
                 private = bool(row and row[0] == "private" and audience.is_gm(tx, cid, it.user.id))
             at = Address(cid, str(it.channel_id), 0, private or action == "private")
+            if sheet is not None:
+                require(not action, "pdf_action")
+                from apps.im_bot.patron_upload import upload  # review uses the patron editor on Confirm
+                return await upload(it, at._replace(gm=True).bind(it), sheet)
             if action:
                 return await save(it, at, action)
             await show(it, at)
@@ -150,7 +157,7 @@ class Board(announcer.View):
         if isinstance(item, discord.ui.Select):
             action = ("step", "pick", "remove")[item.row]
         else:
-            action = next((x for x in ("manage", "show", "history", "lock", "confirm", "back", "previous", "forward")
+            action = next((x for x in ("manage", "show", "pdf", "history", "lock", "confirm", "back", "previous", "forward")
                            if item.label == label(x)), "form")
         step = "wait" if at.key in patrons.GM else at.key
         item.custom_id = f"patron:{at.campaign}:{at.revision}:{step}:{at.page}:{action}"
@@ -168,6 +175,7 @@ def _board(doc, channel, key="", page=0, prompt=None, history=()):
     if doc.finished:
         view.add(label("show"), partial(show, at=at._replace(key="")))
         view.add(label("manage"), partial(show, at=at._replace(gm=True, key="")))
+        view.add(label("pdf"), partial(download, at=at))
         return _sheet(doc), view
     if history:
         shown, page, count = pick_controls.window(history, page, size=6, measure=len, limit=1500)
@@ -343,6 +351,8 @@ def _private_ids(view, at):
 @guarded
 async def reopen(it, custom):
     """Dead controls route through the campaign handler. Never replay an expired confirmation."""
+    if custom.startswith("patron:upload:"):
+        return await replies.private(it, label("pdf_expired"))
     if custom.startswith("patron:input:"):
         fields = (item.get("component", item) for row in it.data.get("components", ())
                   for item in row.get("components", [row]))
@@ -364,6 +374,8 @@ async def reopen(it, custom):
     if now.gm or action == "manage":
         return await show(it, now._replace(gm=True, key="", page=0))
     if doc.finished:
+        if action == "pdf":
+            return await download(it, at)
         return await show(it, at._replace(key=""))
     if action == "back":
         return await show(it, at._replace(key="", page=0))
@@ -389,8 +401,6 @@ async def reopen(it, custom):
     return await replies.private(it, label("open"))
 
 
-
-
 @guarded
 async def show(it, at, *, text=""):
     command = not at.revision
@@ -410,6 +420,8 @@ async def show(it, at, *, text=""):
     if at.key == "history":
         with get_conn(it.client.db_path) as tx:
             lines = patrons.history(tx, at.channel, at.actor, at.campaign, gm=at.gm)
+        if at.gm:
+            lines = [part for line in lines for part in split_message(line, 3500)]
         shown, page, count = pick_controls.window(lines, at.page, size=6, measure=len, limit=3500)
         pick_controls.arrows(view, at._replace(page=page), count, _move, (label("previous"), label("forward")), row=0)
         view.add(label("back"), partial(show, at=at._replace(key="", page=0)), row=1)
@@ -425,6 +437,11 @@ async def show(it, at, *, text=""):
         card = _sheet(doc, [label("confirm_" + at.key)])
     else:
         card = _editor(view, at, doc)
+        if at.gm:
+            view.add(label("pdf_party"), partial(download, at=at), row=4)
+            view.add(label("pdf_gm"), partial(download, at=at, gm=True), row=4)
+        elif doc.finished:
+            view.add(label("pdf"), partial(download, at=at), row=4)
     _private_ids(view, at)
     await replies.private(it, text, view, embed=card, allowed_mentions=discord.AllowedMentions.none())
 
@@ -436,8 +453,7 @@ async def _move(it, there):
 def _editor(view, at, doc):
     keys = doc.editable()
     key = at.key or ("" if doc.finished else doc.next_key())
-    at = at._replace(key=key)
-    home = at._replace(key="", page=0, faction="")
+    at, home = at._replace(key=key), at._replace(key="", page=0, faction="")
     if keys:
         titles = {s.key: s.title for s in doc.steps()}
         options = [(k, titles.get(k, label(k)), "") for k in keys]
@@ -476,7 +492,9 @@ def _editor(view, at, doc):
                 view.add(label("lock"), partial(save, at=at, key=key, op="done"),
                          disabled=required or bool(p.get("locked")), row=3)
             else:
-                extra.append(render("patron_pair", count=limit-len(items)))
+                left = limit - len(items)
+                extra.append(render("patron_pair", count=left) if left >= 0 else
+                             render("patron_pdf_excess", count=-left))
                 view.add(label("skip"), partial(save, at=at, key=key), disabled=full, row=3)
         remove = [(str(i), f"{i+1} · {v or label('skip')}", "") for i, v in enumerate(items)]
         if remove:
@@ -588,3 +606,25 @@ class Edit(announcer.Modal):
         values = [item.value.strip() for item in self.inputs]
         await save(interaction, self.at, self.at.key, values if len(values) > 1 else values[0], op=self.index,
                    submitted=" · ".join(item.value for item in self.inputs))
+
+
+@guarded
+async def download(it, at, *, gm=False):
+    """No file ever goes through the table announcer, including on a failed private send."""
+    at = at.bind(it)
+    require(not gm or at.gm, "gm")
+    _, doc = _current(it, at)
+    require(at.gm or doc.finished, "gm")
+    if not it.response.is_done():
+        await it.response.defer(ephemeral=True, thinking=True)
+    fields = patron_pdf.values(doc, gm=gm)
+    blank = await asyncio.to_thread(patron_pdf.installed)
+    data, check = await asyncio.to_thread(patron_pdf.fill, blank, fields)
+    name = re.sub(r"[^\w -]", "_", doc.public.get("name", "")).strip() or "Patron"
+    kind = label("pdf_gm" if gm else "pdf_party")
+    filename = f"{name} - {kind}" + ("" if doc.finished else " - draft") + ".pdf"
+    text = kind + (" · " + render("patron_pdf_fit", fields=", ".join(check)) if check else "")
+    # Rendering ran off the event loop. Check authority and the exact revision again at delivery.
+    with get_conn(it.client.db_path) as tx:
+        patrons.read(tx, at.channel, at.actor, at.campaign, gm=at.gm, revision=doc.revision)
+    await replies.private(it, text, file=discord.File(BytesIO(data), filename=filename))

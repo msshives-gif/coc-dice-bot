@@ -346,6 +346,43 @@ async def patron_race(bot):
     assert "already has a patron" in args[0] and followup["ephemeral"]
     assert kind == "defer" and options.get("ephemeral"), (kind, options)
 
+    from apps.im_bot import patrons as screen
+    from imbot import patron_pdf as pdf
+    cid, = query("SELECT campaign_id FROM im_patrons")[0]
+    at = screen.Address(cid, str(place), 1, gm=True, actor=str(C))
+    with patch.object(pdf, "BLANK", "absent.pdf"), unittest.TestCase().assertLogs(pdf.log):
+        export = message(bot, user=C, channel=place)
+        await screen.download(export, at, gm=True)
+        upload = await command(bot, "patron", C, place, sheet=SimpleNamespace())
+        for request in (export, upload):
+            words = reply(request)["body"]
+            assert "isn’t installed" in words and "absent.pdf" not in words and not request.sent
+
+    # Removing the assistant during the first send must cut off the rest of the private preview.
+    from engine.table.roster import roster
+    with get_conn(DB) as tx:
+        roster(tx).set_assistant(C, cid, B, True)
+    it = interaction(bot, B, place, None)
+    await it.response.defer(ephemeral=True, thinking=True)
+    send = it.followup.send
+
+    async def revoke(*args, **kwargs):
+        result = await send(*args, **kwargs)
+        if len(it.followup.calls) == 1:
+            with get_conn(DB) as tx:
+                roster(tx).set_assistant(C, cid, B, False)
+        return result
+
+    it.followup.send = revoke
+    fields = dict.fromkeys(pdf.NAMES, "")
+    for faction, score, contact, intel in pdf.GRID:
+        fields.update({faction: "Orchard", score: "-2", contact: "C" * 120, intel: "I" * 180})
+    from apps.im_bot import patron_upload
+    await patron_upload._preview(it, at=at._replace(actor=str(B)), fields=fields, answers={})
+    assert all(opts["ephemeral"] and not opts.get("view") for _, opts in it.followup.calls)
+    first, last = it.followup.calls
+    assert "INTEL 1" in first[0][0] and "current GM" in last[0][0] and "INTEL" not in last[0][0]
+
 
 def patron_readers(bot):
     """Sweep every public step and form before and after Finish, with planted GM values."""
@@ -404,10 +441,125 @@ def patron_readers(bot):
         card = screen._editor(view, screen.Address(cid, str(HERE), doc.revision, reader=True), doc)
         assert "Lantern Guild +3" in str(card.to_dict())
         assert all(getattr(item, "label", "") != "GM view" for item in view.children)
-        shown = str((seen, receipts, card.to_dict(), view.to_components()))
+        from imbot import patron_pdf
+        party = patron_pdf.values(doc, gm=False)
+        assert party == patron_pdf.values(private, gm=False)
+        assert party["FACTION 1"] == "Lantern Guild" and party["INFL 1"] == "+3"
+        assert not party["LIABILITIES"] and not party["NOTES 2"]
+        with case.assertRaises(InvalidState):
+            patron_pdf.values(doc, gm=True)
+        shown = str((seen, receipts, card.to_dict(), view.to_components(), party))
         for marker in ("Brass Shadow", "Violet", "Saffron", "Thorns", "Whisper", "Raven", "Embers",
                        "Quill", "Charcoal", "-6", "+7"):
             assert marker not in shown, marker
+        patron_files(private)
+
+
+def patron_files(doc):
+    from imbot import patron_import, patron_pdf as pdf
+    from engine.errors import InvalidState
+    from im_patron_form import NAMES, form
+
+    case = unittest.TestCase()
+    with case.assertLogs(pdf.log, level="WARNING") as missing, case.assertRaisesRegex(InvalidState, "installed"):
+        pdf.installed()
+    path = root / "patron.pdf"
+    assert str(path) in " ".join(missing.output)
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        return
+    from io import BytesIO
+    path.write_bytes(form(names=NAMES[:-1]))
+    with case.assertLogs(pdf.log, level="WARNING") as missing, case.assertRaisesRegex(InvalidState, "installed"):
+        pdf.installed()
+    assert "INTEL 11" in str(missing.output)
+    for unsafe in (form(defaults={"NOTES 2": "HiddenDefault"}),
+                   form({"Other": "HiddenDefault"}, names=(*NAMES, "Other"))):
+        path.write_bytes(unsafe)
+        with case.assertLogs(pdf.log) as logs, case.assertRaisesRegex(InvalidState, "installed"):
+            pdf.installed()
+        assert "HiddenDefault" not in str(logs.output) and str(path) in " ".join(logs.output)
+    path.write_bytes(form())
+    # The isolated interpreter needs its own dependency, even when the parent has it.
+    missing_library = SimpleNamespace(stdout=b'[["pypdf"], null]\n')
+    with patch("subprocess.run", return_value=missing_library), case.assertLogs(pdf.log) as logs, \
+            case.assertRaisesRegex(InvalidState, "installed"):
+        pdf.installed()
+    assert "PDF helper could not load pypdf" in str(logs.output)
+    with case.assertRaisesRegex(InvalidState, "encrypted"):
+        pdf.read(form(encrypted=True))
+    with case.assertRaisesRegex(InvalidState, "too large"):
+        pdf.read(b"x" * (pdf.MAX_BYTES + 1))
+
+    # Exercise the actual reader, including normalization into an independent, initially empty record.
+    doc.public.update(background="B" * 300, boons=["Signal Bell"], authors=[str(C)])
+    doc.secret.update(notes="one\n---\ntwo", notes2="HiddenGlyph🚦" + "S" * 388, liabilities=["Brass Shadow", None],
+                      authors=[str(C)] * 2)
+    doc.secret["rows"][-1] = ["Rook", 0, "", "X" * 180]
+    expected = dict.fromkeys(NAMES, "")
+    expected.update({"PATRON NAME": "Lark", "FACTION": "Lantern Guild", "DUTY": "Lamplighter",
+                     "MOTIVATION": "Shelter", "DEMEANOUR": "Patient", "PAY GRADE": "Tin",
+                     "BOONS": "Spare Wick\nSignal Bell", "LIABILITIES": "Brass Shadow\n-",
+                     "NOTES 1": "B" * 300, "NOTES 2": "one\n\\---\ntwo\n---\nHiddenGlyph🚦" + "S" * 388,
+                     "FACTION 1": "Embers", "INFL 1": "+7", "CONTACTS 1": "Quill", "INTEL 1": "Charcoal",
+                     "FACTION 2": "Orchard", "INFL 2": "-3",
+                     "FACTION 3": "Thorns", "INFL 3": "-6", "CONTACTS 3": "Whisper", "INTEL 3": "Raven",
+                     "FACTION 11": "Rook", "INFL 11": "+0", "INTEL 11": "X" * 180})
+    import logging
+    blank = pdf.installed()
+    with patch("subprocess.run", side_effect=AssertionError("unchanged blank checked again")):
+        assert pdf.installed() == blank
+    with case.assertLogs(level="WARNING") as logs:
+        data, warnings = pdf.fill(blank, pdf.values(doc, gm=True))
+        logging.warning("ordinary log still works")
+    assert "ordinary log" in str(logs.output) and "HiddenGlyph" not in str(logs.output)
+    assert "NOTES 1" in warnings and "NOTES 2" in warnings and "INTEL 11" in warnings
+    fields = pdf.read(data)
+    assert fields == expected
+    assert all(not f.get("/Ff", 0) & 1 for f in PdfReader(BytesIO(data)).get_fields().values())
+    fresh = type(doc)(doc.campaign, 0, "private", dict(boons=[], authors=[], by={}),
+                      dict(liabilities=[], authors=[], rows=[]))
+    # A Duty edit must leave automatic rows following the choices in either scope,
+    # even when a GM export carries the old scores in its grid.
+    draft = patron_import.propose(fresh, {**fields, **dict.fromkeys(pdf.ROW_BOXES, "")}, {}, C)
+    draft.revision = 1
+    assert draft.secret["rows"][1][:2] == ["Orchard", -2]
+    with patch.dict(patron_import.catalogue()["boons"], {"Blue Lens": {"changes": {"Orchard": 2}}}):
+        for gm in (False, True):
+            edited = {**pdf.values(draft, gm=gm), "DUTY": "Glassblower"}
+            updated = patron_import.propose(draft, edited, {}, C)
+            assert updated.secret["rows"][1][:2] == ["Orchard", 0]
+            assert not updated.secret.get("manual") and not updated.secret.get("pending")
+    result = patron_import.propose(fresh, fields, {}, C)
+    assert result.secret["rows"] == doc.secret["rows"]
+    assert result.secret["notes"] == "one\n---\ntwo" and result.secret["notes2"] == "HiddenGlyph🚦" + "S" * 388
+    assert pdf.values(result, gm=True) == expected
+    party, _ = pdf.fill(blank, pdf.values(doc, gm=False))
+    assert all(value not in party for value in (b"HiddenGlyph", b"Whisper", b"Charcoal", b"Brass Shadow"))
+    public = pdf.read(party)
+    assert not any(public[k] for k in ("NOTES 2", "LIABILITIES", "INTEL 1", "CONTACTS 1"))
+    proposed = patron_import.propose(doc, {**public, "PATRON NAME": "Kite"}, {}, C)
+    assert proposed.secret == doc.secret and proposed.public["name"] == "Kite"
+    assert proposed.public["starting"] == doc.public["starting"]
+    assert pdf.notes("---  \r\nsecond\r\\---") == ("", "second\n---")
+    with case.assertRaisesRegex(InvalidState, "separator"):
+        pdf.notes("first\n---\nsecond\n---  \nthird")
+    # A route change can leave a choice that is valid to retain but unavailable to add.
+    # A literal leading slash must not select the similarly named ordinary entry.
+    with patch.dict(patron_import.catalogue()["boons"], {"Restricted": {"guide": True}, r"\Signal Bell": {}}):
+        with case.assertRaises(patron_import.Pick) as pick:
+            patron_import.propose(doc, {**fields, "BOONS": "Restricted"}, {}, C)
+        assert "Restricted" not in pick.exception.names
+        edited = patron_import.propose(doc, {**fields, "BOONS": r"\Signal Bell"}, {}, C)
+        assert edited.public["boons"] == [r"\Signal Bell"]
+        edited.public.update(boons=["Restricted"], demeanour="Patien")
+        again = patron_import.propose(edited, {**pdf.values(edited, gm=True), "PATRON NAME": "Kite"}, {}, C)
+        assert again.public["boons"] == ["Restricted"] and again.public["demeanour"] == "Patien"
+    doc.public.update(starting=[["Orchard", 2], ["Orchard", 4]], contact_scores=[1])
+    party = pdf.values(doc, gm=False)
+    assert party["FACTION 1"] == "Orchard" and party["FACTION 2"] == "Orchard contact"
+    assert not party["CONTACTS 2"] and not party["INTEL 2"]
 
 
 async def replay_deleted_form(bot):

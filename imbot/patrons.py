@@ -12,8 +12,8 @@ from engine.table.steps import Step
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 from imbot.content import content
+from imbot.patron_form import ROWS
 
-ROWS = 11  # form capacity
 LIST_LIMIT = 12  # one correction menu and one compact card field per list in play
 TEXT = {"name": 80, "background": 300, "notes": 400, "notes2": 400, "motivation": 64, "demeanour": 64}
 GM = {"take", "liabilities", "influence", "finish", "notes", "notes2"}
@@ -130,11 +130,16 @@ class Patron:
             if not boons and self.secret is None:
                 return []
             used = [p["grant"], *p["boons"]] if boons else self.secret[key]
-            choices = data[key]
-            if boons and self.needs_first():
-                choices = self.route["paths"][p["motivation"]]
-            return sorted(x for x in choices if x not in used and (self.route or not data[key][x].get("guide")))
+            return sorted(x for x in self.available(key, p["boons"]) if x not in used)
         return []
+
+    def available(self, key, extras):
+        data = catalogue()[key]
+        if key == "boons" and self.route and not self.finished:
+            path = self.route["paths"].get(self.public.get("motivation"), [])
+            if not any(x in path for x in extras):
+                return path
+        return [x for x, entry in data.items() if self.route or not entry.get("guide")]
 
     def effects(self):
         """Private only. Static entries, never a table mark or a temporary modifier (P5)."""
@@ -201,7 +206,7 @@ def starting_rows(doc):
     return [[k, min(data["high"], max(data["low"], n)), "", ""] for k, n in totals.items()] + contacts
 
 
-def _influence(value):
+def influence(value):
     data = catalogue()
     field, number, contact, intel = value
     if not any(value):
@@ -337,7 +342,7 @@ def _row_change(doc, op, value):
             pending.remove(value)
         else:
             require(type(op) is int and 0 <= op < ROWS)
-            rows[op] = _influence(value)
+            rows[op] = influence(value)
             if op in pending:
                 pending.remove(op)
         p["influence_done"] = doc.finished
@@ -425,19 +430,25 @@ def change(conn, channel, actor, campaign, revision, key, value=None, *, op="", 
             if reset and not confirmed:
                 raise ConfirmReset(Msg("patron_reset", fields=reset))
             doc.revision += 1
-        args = (doc.revision, doc.phase, json.dumps(doc.public), json.dumps(doc.secret), cid)
-        if creating:
-            tx.execute("INSERT INTO im_patrons(revision,phase,choices,gm_data,campaign_id) VALUES (?,?,?,?,?)", args)
-        else:
-            tx.execute("UPDATE im_patrons SET revision=?,phase=?,choices=?,gm_data=? WHERE campaign_id=?", args)
         public, detail = _lines(doc, key, op, removed, value)
         if reset:
             detail += " · " + render("patron_cleared", fields=reset)
             if doc.phase != "private":
                 public = detail
-        tx.execute("INSERT INTO im_patron_history VALUES (?,?,?,?,?)",
-                   (cid, doc.revision, str(actor), public, detail))
+        store(tx, doc, actor, creating, public, detail)
         return render("patron_notice", campaign=cid, actor=mention(actor), change=public), doc.phase
+
+
+def store(tx, doc, actor, creating, public, detail):
+    """One revision, both history projections. Caller has checked access inside one_tx."""
+    cid = doc.campaign
+    args = (doc.revision, doc.phase, json.dumps(doc.public), json.dumps(doc.secret), cid)
+    if creating:
+        tx.execute("INSERT INTO im_patrons(revision,phase,choices,gm_data,campaign_id) VALUES (?,?,?,?,?)", args)
+    else:
+        tx.execute("UPDATE im_patrons SET revision=?,phase=?,choices=?,gm_data=? WHERE campaign_id=?", args)
+    tx.execute("INSERT INTO im_patron_history VALUES (?,?,?,?,?)",
+               (cid, doc.revision, str(actor), public, detail))
 
 
 def _lines(doc, key, op, removed, value):
