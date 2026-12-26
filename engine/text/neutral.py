@@ -2,6 +2,89 @@
 
 A game's catalogue may override a key only for its own vocabulary, and keeps its parameters."""
 
+# Only games using a fallback register its text. A game supplying its own terms keeps its whole catalogue.
+CAMPAIGN_REFUSALS = {
+    "refuse_campaign_missing": (
+        "I can’t find that campaign among yours.",
+        "找不到你所属的这个团。"),
+    "refuse_participant_missing": (
+        "A character’s sheet is missing. Ask the GM to check the cast.",
+        "有角色缺少角色卡，请让主持人检查名单。"),
+    "refuse_campaign_none": (
+        "You have no active campaign for this action.",
+        "你没有可执行此操作的进行中的团。"),
+    "refuse_campaign_choose": (
+        "You have more than one campaign. Choose which one to use.",
+        "你有多个团，请选择一个。"),
+    "refuse_campaign_gm_join": (
+        "You’re a GM of this campaign, so you can’t join it as a player.",
+        "你是本团的主持人，不能以玩家身份加入。"),
+    "refuse_campaign_remove_gm": (
+        "You can’t remove a GM as a player. Only the primary GM can revoke an assistant’s role.",
+        "不能按玩家移除主持人。只有主主持人可以撤销助理的身份。"),
+    "refuse_campaign_unavailable": (
+        "That character is unavailable. Ask the player to check their sheet and apply again.",
+        "该角色不可用，请玩家检查角色卡后重新申请。"),
+    "refuse_campaign_elsewhere": (
+        "**{name}** is already playing in **{campaign}**. Leave that campaign first or use another character.",
+        "**{name}** 已在 **{campaign}** 中，请先退出那个团或换一个角色。"),
+    "refuse_campaign_elsewhere_private": (
+        "**{name}** is already playing in another campaign. Ask the player to use another character.",
+        "**{name}** 已在另一个团中，请玩家换一个角色。"),
+    "refuse_campaign_same_name": (
+        "This campaign is already called **{campaign}**. Choose a different name.",
+        "本团已经叫 **{campaign}** 了，请另取名字。"),
+    "refuse_campaign_name_taken": (
+        "There’s already an active campaign called **{name}** on this server. Choose another name.",
+        "本服务器已有名为 **{name}** 的团在进行中，请另取名字。"),
+    "refuse_campaign_name_invalid": (
+        "Give the campaign a name of 1 to {max} characters.",
+        "团名须为 1 到 {max} 个字符。"),
+    "refuse_channel_taken": (
+        "This place is already linked to another campaign. Its primary GM can unlink it.",
+        "这里已关联另一个团，请该团的主主持人解除关联。"),
+    "refuse_channel_not_linked": (
+        "This place has no direct link to that campaign.",
+        "这里没有直接关联该团。"),
+    "refuse_cannot_invite_self": (
+        "You’re already a GM of this campaign. Invite another player.",
+        "你已经是本团的主持人，请邀请其他玩家。"),
+    "refuse_already_member": (
+        "That person is already a member of this campaign.",
+        "此人已经是本团成员。"),
+    "refuse_join_needs_ready": (
+        "Choose a finished character sheet to join this campaign.",
+        "请选择已完成的角色卡加入本团。"),
+    "refuse_already_participating": (
+        "You already play a character here. Leave first to switch characters.",
+        "你已有角色在本团中，请先退出再更换角色。"),
+    "refuse_no_request": (
+        "That player has no pending request to join this campaign.",
+        "该玩家没有待处理的入团申请。"),
+    "refuse_not_a_member": (
+        "That person has no membership, invitation or request in this campaign.",
+        "此人不是本团成员，也没有邀请或入团申请。"),
+    "refuse_primary_cannot_leave": (
+        "The primary GM can’t leave an active campaign. End the campaign to release everyone.",
+        "主主持人不能退出进行中的团。结束本团即可让所有角色离团。"),
+    "refuse_cannot_change_own_role": (
+        "As primary GM, you can only change someone else’s assistant role.",
+        "作为主主持人，你只能更改他人的助理身份。"),
+    "refuse_assistant_is_player": (
+        "That person is playing a character here. Remove them as a player before making them an assistant GM.",
+        "此人在本团有角色，请先移除其玩家身份再授予助理主持人身份。"),
+    "refuse_not_an_assistant": (
+        "That person isn’t an assistant GM of this campaign.",
+        "此人不是本团的助理主持人。"),
+    "refuse_reason_too_long": (
+        "Shorten the reason to {max} characters or fewer.",
+        "请将原因缩短至 {max} 个字符以内。"),
+    "refuse_campaign_primary_gm": (
+        "Only the primary GM of this campaign can do that.",
+        "只有本团的主主持人可以执行此操作。"),
+}
+
+
 ENGLISH = {
     "history_pick": "Revert a change (GM)…",
     "history_title": "📜 History — {name}",
@@ -447,4 +530,6 @@ CATALOGUES = {"en": ENGLISH, "zh": CHINESE}
 
 
 def template(code: str, lang: str) -> str:
+    if code in CAMPAIGN_REFUSALS:
+        return CAMPAIGN_REFUSALS[code][int(lang == "zh")]
     return CATALOGUES.get(lang, {}).get(code, ENGLISH[code])

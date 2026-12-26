@@ -33,24 +33,33 @@ def render_request(ctx, campaign_id, user_id):
         character = pending[user_id]
         notes = screen().notes(svc, campaign_id, character, ctx.lang) if character else Notes()
         revision = svc.membership_revision(campaign_id, user_id, request=True)
+        context = screen().request_context(svc, campaign_id, character, ctx.lang)
+    card = request_card(ctx, user_id, character, notes, context=context)
+    data = dict(guild=ctx.guild_id, user=user_id)
+    if revision is not None:
+        data["request_event"] = revision
+    view = RequestView(ctx, campaign_id, user_id, character.id if character else None, data)
+    view.save(ctx.channel_id)
+    return card, view
+
+
+def request_card(ctx, user_id, character, notes=Notes(), *, context=""):
+    """Draw a new review or an admitted, restored review without asking a second question."""
     body = (text("request_line", ctx.lang, user=mention(user_id), name=character.name) if character
             else text("request_missing", ctx.lang, user=mention(user_id)))
     if character and (detail := screen().request_detail(character, ctx.lang)):
         body += "\n" + detail
     if notes.private:
         body += "\n" + notes.private
-    data = dict(guild=ctx.guild_id, user=user_id)
-    if revision is not None:
-        data["request_event"] = revision
-    view = RequestView(ctx, campaign_id, user_id, character.id if character else None, data)
-    view.save(ctx.channel_id)
-    return discord.Embed(description=body, color=discord.Color.dark_purple()), view
+    if context:
+        body = context + "\n" + body
+    return discord.Embed(description=body, color=discord.Color.dark_purple())
 
 
-def restore_request(ctx, campaign, character, row, data):
+def restore_request(ctx, campaign, character, row, data, *, context=""):
     """After channel, subject and GM admission. A Deny confirmation resumes its own row."""
     if "deny" in data:
-        return Denial(ctx, campaign, data["deny"], character, data).bind(row)
+        return Denial(ctx, campaign, data["deny"], character, data, context=context).bind(row)
     return RequestView(ctx, campaign, data["user"], character, data).bind(row)
 
 
@@ -68,13 +77,20 @@ class _Review(StoredQuestion, announcer.View):
         self.question_db, self.question_id = self.ctx.db_path, row
         return self.tag()
 
-    def save(self, channel, prompt=None):
+    def save(self, channel, prompt=None, *, review=None, actor=None):
         if channel is None and (request := current.get()) is not None:
             channel = request.channel
-        snapshot = dict(data=self.question_data, prompt=prompt, premises=None, sets=None, amounts=None)
-        if parent := thread_parent(channel):
-            snapshot["thread"] = {str(channel): parent}
         with get_conn(self.ctx.db_path) as conn, one_tx(conn) as tx:
+            if review and (check := screen().check_denial):
+                check(tx, review, actor, channel)
+                svc = roster(tx)
+                character = svc._character(self.character_id) if self.character_id else None
+                context = screen().request_context(svc, self.campaign_id, character, self.ctx.lang)
+                if context:
+                    self.prompt = prompt = context + "\n" + prompt
+            snapshot = dict(data=self.question_data, prompt=prompt, premises=None, sets=None, amounts=None)
+            if parent := thread_parent(channel):
+                snapshot["thread"] = {str(channel): parent}
             row = questions.ask(tx, "console" if prompt else "join", json.dumps(snapshot, ensure_ascii=False),
                                 screen().gm_audience, user=self.ctx.owner_id, campaign=self.campaign_id,
                                 character=self.character_id, channel=channel)
@@ -106,6 +122,8 @@ class RequestView(_Review):
 
     def _request_button(self, code, style, callback):
         button = discord.ui.Button(label=label(key(code), self.ctx.lang, 80), style=style, row=0)
+        if code == "approve" and self.character_id is None and screen().require_request_sheet:
+            button.disabled = True
         button.callback = callback
         self.add_item(button)
 
@@ -139,7 +157,11 @@ class RequestView(_Review):
         if self.question_data.get("request_event"):
             data["request_event"] = self.question_data["request_event"]
         view = Denial(self.ctx, self.campaign_id, self.user_id, self.character_id, data)
-        view.save(getattr(interaction, "channel_id", self.ctx.channel_id), view.prompt)
+        try:
+            view.save(getattr(interaction, "channel_id", self.ctx.channel_id), view.prompt,
+                      review=self, actor=interaction.user.id)
+        except CharacterError as exc:
+            return await replies.reply_error(interaction, exc, self.ctx.db_path)
         await view.present(interaction)
 
     async def _back(self, interaction):
@@ -147,9 +169,11 @@ class RequestView(_Review):
 
 
 class Denial(_Review):
-    def __init__(self, ctx, campaign, user, character, data):
+    def __init__(self, ctx, campaign, user, character, data, *, context=""):
         super().__init__(ctx, campaign, user, character, data)
         self.prompt = text("deny", ctx.lang) + f" — {mention(user)}?"
+        if context:
+            self.prompt = context + "\n" + self.prompt
         self.confirm_button, self.cancel_button = confirm.buttons(
             label(key("deny_confirm"), ctx.lang, 80), label(key("cancel"), ctx.lang, 80),
             danger=True, emoji="✔️", row=0)

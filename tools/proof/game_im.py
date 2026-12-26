@@ -20,7 +20,7 @@ CASE_PREFIX = "im_"
 UI = ("apps.im_bot.", "engine.discord.")                 # where controls are built
 PACKAGES = ("engine.", "imbot.", "apps.im_bot.")          # whose exceptions count as refusals
 # Command options that carry a stored number, by handle group.
-HANDLES = {"sheet": "sheet", "number": "roll", "contest": "contest", "critical": "critical", "weapon": "weapon",
+HANDLES = {"sheet": "sheet", "campaign": "campaign", "number": "roll", "contest": "contest", "critical": "critical", "weapon": "weapon",
            "target": "sheet", "card": "sheet"}   # an attack's target and a combatant card are sheets
 ACTIONS = True       # each press names its callback, so coverage can tell controls with one caption apart
 FOUR_WAYS = True     # coverage enforces that every control the tape shows is attempted every way (FOUR_WAYS_KINDS)
@@ -41,6 +41,7 @@ QUESTIONS = (
       for section in ("armour", "conditions", "critical", "gear", "special", "weapons", "talents")),
 )
 TABLES = {"sheet": ("characters", "character_id"), "roll": ("tests", "test_id"), "contest": ("contests", "contest_id"),
+          "campaign": ("campaign_records", "campaign_id"),
           "critical": ("im_critical_wounds", "critical_id"), "weapon": ("im_weapons", "weapon_id")}
 facts = facts_im
 Balances = balances_im.Balances
@@ -141,8 +142,9 @@ def randomness(r):
 def suggestion(ids, option, choice):
     label, value = choice.name, choice.value
     group = {"sheet": "sheet", "contest": "contest", "critical": "critical", "weapon": "weapon", "target": "sheet",
-             "card": "sheet"}.get(option)
+             "card": "sheet", "campaign": "campaign"}.get(option)
     if group and str(value).isdecimal():
+        label = re.sub(r"\(#(\d+)\)$", lambda m: f"(#⟨{ids.get(group, m[1])}⟩)", label)
         label = re.sub(r"^#(\d+) ·", lambda m: f"#⟨{ids.get(group, m[1])}⟩ ·", label)
         value = ids.get(group, value)
     elif option == "subject" and isinstance(value, str):

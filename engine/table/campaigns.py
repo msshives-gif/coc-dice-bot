@@ -18,6 +18,12 @@ class Forbidden(CharacterError):
     """The member's role does not allow this action."""
 
 
+def _gm_required(roles):
+    primary = current().campaign_gm_role
+    allows_deputy = any(role != primary and role in roles for role in audience.gm_roles())
+    return Forbidden(refusals.message("campaign_gm" if allows_deputy else "campaign_primary_gm"))
+
+
 @dataclass(frozen=True)
 class Campaign:
     id: int
@@ -106,9 +112,7 @@ class Membership:
         if member.status != "active":
             raise NotFound(refusals.message("campaign_missing"))
         if member.role not in roles:
-            primary = current().campaign_gm_role
-            allows_deputy = any(role != primary and role in roles for role in audience.gm_roles())
-            raise Forbidden(refusals.message("campaign_gm" if allows_deputy else "campaign_primary_gm"))
+            raise _gm_required(roles)
         return camp, member
 
     def get(self, actor_id: object, campaign_id: int) -> tuple[Campaign, Member]:
@@ -118,15 +122,17 @@ class Membership:
     def require_gm(self, actor_id: object, campaign_id: int) -> Campaign:
         return self._require(campaign_id, actor_id, audience.gm_roles())[0]
 
-    def list_for(self, actor_id: object, roles: Sequence[str] | None = None) -> list[tuple[Campaign, str]]:
+    def list_for(self, actor_id: object, roles: Sequence[str] | None = None, *,
+                 statuses=("active",)) -> list[tuple[Campaign, str]]:
         if roles is None:
             roles = tuple(current().roles)
         marks = ",".join("?" for _ in roles)
+        states = ",".join("?" for _ in statuses)
         rows = self.conn.execute(
             "SELECT c.campaign_id, c.name, c.status, c.created_by, c.created_at, m.role "
             "FROM campaign_records c JOIN campaign_people m USING(campaign_id) "
-            f"WHERE m.user_id=? AND m.status='active' AND c.status='active' AND m.role IN ({marks}) "
-            "ORDER BY lower(c.name), m.rowid", (str(actor_id), *roles))
+            f"WHERE m.user_id=? AND m.status IN ({states}) AND c.status='active' AND m.role IN ({marks}) "
+            "ORDER BY lower(c.name), m.rowid", (str(actor_id), *statuses, *roles))
         return [(Campaign(*row[:5]), row[5]) for row in rows]
 
     def members(self, actor_id: object, campaign_id: int) -> list[Member]:
@@ -204,7 +210,7 @@ class Membership:
 
 
 def resolve_campaign(svc: Membership, user_id: object, channel_id: object | None, ref: str | None,
-                     roles: Sequence[str]) -> Campaign:
+                     roles: Sequence[str], *, linked_refusal=None) -> Campaign:
     """Select a campaign. The action checks its own roles even for an explicit choice."""
     if ref:
         if not str(ref).strip().isdigit():
@@ -214,6 +220,10 @@ def resolve_campaign(svc: Membership, user_id: object, channel_id: object | None
     if here is not None and svc.role_of(here.id, user_id) in roles:
         return here
     mine = svc.list_for(user_id, roles)
+    if here is not None and linked_refusal:
+        if mine:
+            raise Forbidden(Msg(linked_refusal))
+        raise _gm_required(roles)
     if len(mine) == 1:
         return mine[0][0]
     if not mine:

@@ -114,6 +114,13 @@ The description supplies the following inputs to shared tools.
   Declaring an assistant requires a primary and a distinct assistant in `gm_roles` at startup. In a scoped
   campaign action the runner supplies the actor's active role through `Call.authority`
   (otherwise `anyone`). The game checks rights in its own refusal order.
+- With `Commands.cast_actions`, the shared sheet and roll commands ask
+  `engine/table/authority.py::at_table` to resolve the place under the write lock.
+  An active link and a cast row for the acting player and character give an ordinary
+  owner action its campaign and saved profile. This grants no GM powers. Each side
+  of a public contest and each named target answers for its own sheet. A roller's
+  follow-ups retain that side's recorded campaign or lack of one. A public invitation
+  originating in a campaign still needs the original place to link to it.
 - `engine/text/neutral.py` supplies the shared messages in English and Chinese. Rendering
   looks in the game's catalogue first. Override an entry only for the game's own
   vocabulary, and keep its format parameters. A game row has one column per language;
@@ -407,6 +414,13 @@ leave, remove and end. Join review uses `engine/discord/campaign_requests.py::re
 Route its stored question back through `engine/discord/campaign_requests.py::restore_request` after
 checking audience, channel and subject. See [restart](code/restart.md#rebuilding-a-stored-question).
 
+Imperium Maledictum binds `apps/im_bot/campaigns.py::CampaignScreen` and uses
+`apps/im_bot/campaigns.py::dead_press` for its private panel, review and Resume.
+`imbot/campaigns.py::event_scope` binds the affected sheets and original question to
+the campaign action. `imbot/campaigns.py::answering` checks the GM, place and request
+revision under the lock. A replaced request can retire its old question without
+admitting the replacement.
+
 The private sheet list (`engine/discord/sheet_list.py`) reads only the viewer's sheets. The picker
 pages them as direct buttons by default. A game's `sheet_entries` can return a `Picks` of
 `SheetEntry` with marks, categories and cards. A card can also offer Archive or Restore. The engine
@@ -639,6 +653,10 @@ Its bases share one connection.
   `Game.campaign_roster`, defaulting to `engine/table/roster.py::CampaignRoster` for a game that
   uses character identities alone. The shared service changes links and membership, versions settings
   and logs History. `engine/table/lifecycle.py` uses the same service for renames and endings.
+- `imbot/campaigns.py::Roster` checks for a finished playable sheet and stores the
+  initial profile. `imbot/subjects.py::rules_in_force` reads that snapshot for campaign
+  actions. `imbot/changes.py::forget_sheet` refuses to delete a sheet in an active cast
+  before the database can cascade its membership away.
 - `cocbot/campaigns/roster.py::CampaignRoster` extends that service with investigator access,
   profile validation and effects at creation, entry, departure and rules changes. CoC selects
   its subclass `cocbot/campaigns/service.py::CampaignService` so return offers can also read History.

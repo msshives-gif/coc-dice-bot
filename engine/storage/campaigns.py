@@ -25,6 +25,13 @@ def linked(tx, channel):
         "WHERE channel_id=? AND status='active'", (str(channel),)).fetchone()
 
 
+def may_inherit(tx, guild):
+    """An unknown parent can only matter where an active link could be on this server."""
+    return tx.execute(
+        "SELECT 1 FROM campaign_links JOIN campaign_records USING(campaign_id) "
+        "WHERE (guild_id=? OR guild_id IS NULL) AND status='active' LIMIT 1", (str(guild),)).fetchone() is not None
+
+
 def other_links(tx, campaign):
     """Index active links before unlinking. A remote thread's parent may only be known at delivery."""
     return frozenset((cid, channel) for cid, channel in tx.execute(

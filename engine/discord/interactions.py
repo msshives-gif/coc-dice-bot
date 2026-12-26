@@ -288,7 +288,8 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
             return saved
         await confirmation.report_end(it, confirm)
         return None
-    request = Request(str(it.id), _owner(it, action.character), str(it.channel_id), action, expect)
+    request = Request(str(it.id), _owner(it, action.character), str(it.channel_id), action, expect,
+                      in_place=GAME.commands.cast_actions)
     run = partial(actions.run, path, request, write, confirm=confirm, preview=preview)
     result = receipts.submit_form(path, request.request, form_id, run) if form_id and not confirm else run()
     if result.status in ("done", "replayed"):
@@ -338,7 +339,8 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
                 body = "\n".join(filter(None, (body, screen)))
         elif confirm is not None and (screen := confirmation.back(it, ask)):
             # It replaced a screen: that screen comes back with the reason, so no one is left without one.
-            body, view, fields = body + "\n" + screen[0], screen[1], screen[2]
+            text, view, fields = screen
+            body = text if text == body or text.startswith(body + "\n") else body + "\n" + text
         # A question that can no longer be confirmed says why in its own place, so no live Confirm is left behind.
         if confirm:
             await confirmation.deliver(it, body, view, **fields)

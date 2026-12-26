@@ -170,6 +170,7 @@ class Request:
     action: Action
     expect: Expect = field(default_factory=Expect)
     campaign: int | None = None
+    in_place: bool = field(default=False, kw_only=True)  # resolve from the acting sheet under the write lock
 
     @property
     def authority(self) -> Authority:

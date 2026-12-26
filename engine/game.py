@@ -115,7 +115,7 @@ PICKERS = FAMILIES["pick_screens"]
 # kind of answer the game offered (an "answer:<kind>" offer).
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope", "touches",
               "answer_with", "sheet_entries", "sheet_editor", "editor_form", "editor_save", "delete_sheet",
-              "offer_channel", "step_valid", "campaign_participant", "campaign_roster", "campaign_answering")
+              "delete_refusal", "offer_channel", "step_valid", "campaign_participant", "campaign_roster", "campaign_answering")
 
 
 def is_engine_schema(folder: str) -> bool:
@@ -166,6 +166,7 @@ class Commands:
     # decision post (its screen opt-in is "decisions")
     decisions: tuple[str, ...] = ()
     campaign_screen: str | None = None  # () -> game wording and campaign screen hooks
+    cast_actions: bool = False  # shared sheet and roll commands play in the linked campaign for its cast
     roll_number: str = "number"  # slash option, also named in the way back after a failed delivery
     rolls_per_channel: bool = True
     step_action: str | None = None  # (interaction, place, key, pending) -> checked host response
@@ -262,6 +263,7 @@ class Game:
     finish_sheet: str | None = None
     copy_sheet: str | None = None
     forget_sheet: str | None = None
+    delete_refusal: str | None = None  # (tx, character) -> reason to disable Delete, or None
     history_browser: str | None = None  # () -> campaign History feed, host and undo decision
     waiting_host: str | None = None  # (interaction, campaign, character or None, start) -> private card and controls
     sheet_entries: str | None = None

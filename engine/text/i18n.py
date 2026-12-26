@@ -38,6 +38,11 @@ def _load_texts(game=None):
     entries = game.resolve_target("texts.entries", texts.entries)
     if texts.replaces:
         entries = entries | texts.replaces
+    # Register only fallback wording this game can show. Its own catalogue always wins.
+    entries = {
+        key: tuple(zh if lang == "zh" else en for lang in texts.languages)
+        for key, (en, zh) in neutral.CAMPAIGN_REFUSALS.items() if key.removeprefix("refuse_") not in texts.refusals
+    } | entries
     if len(texts.languages) > 1 and not game.uses_journal:
         # /language saves the choice in the shared schema's user_preferences.
         raise RuntimeError(f"{game.title} declares {len(texts.languages)} languages, so it offers /language, which "
@@ -190,7 +195,7 @@ class Msg(str):
     params: Dict[str, Any]
 
     def __new__(cls, code: str, names: Optional[Mapping[str, str]] = None, **params: Any) -> "Msg":
-        if code not in CATALOG and code not in neutral.ENGLISH:
+        if code not in CATALOG and code not in neutral.ENGLISH and code not in neutral.CAMPAIGN_REFUSALS:
             raise KeyError(code)
         obj = super().__new__(cls, _render_one(code, DEFAULT_LANG, params, {DEFAULT_LANG: names or {}}))
         obj.code = code

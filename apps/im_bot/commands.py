@@ -5,8 +5,12 @@ from discord import app_commands
 from discord.ext.commands import GroupCog
 
 from engine.discord import announcer, attacks, interactions, picker, replies, rolls, sheets
+from engine.discord.channels import at_channel
 from engine.discord.help import Guide, Section
+from engine.storage import requests
+from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
+from engine.table import results
 from engine.table.contracts import Change
 from engine.table.records import Action
 from engine.text.i18n import render
@@ -75,15 +79,18 @@ async def _subjects(it, current: str):
     return await rolls.suggestions(it, current, sheet)
 
 
+@at_channel(0)
 async def _contests(it, current: str):
     with get_conn(it.client.db_path) as tx:
         rows = tx.execute("""
-            SELECT contests.contest_id, label FROM contests JOIN tests ON test_id=first_test_id
+            SELECT contests.contest_id, label, campaign_id FROM contests JOIN tests ON test_id=first_test_id
             WHERE contests.channel=? AND starter<>? AND state='open' AND until>=?
+              AND (campaign_id IS NULL OR contests.may='others')
             ORDER BY contests.contest_id DESC
         """, (str(it.channel_id), str(it.user.id), int(time.time())))
         return [app_commands.Choice(name=f"#{n} · {label}"[:100], value=n)
-                for n, label in rows if current.casefold() in f"{n} {label}".casefold()][:25]
+                for n, label, campaign in rows if current.casefold() in f"{n} {label}".casefold()
+                and not results.invitation_refusal(tx, it.channel_id, campaign)][:25]
 
 
 async def _test(it, subject, sheet, value, contest, **options):
@@ -576,10 +583,21 @@ def _reminders():
     return {"reminders": "\n".join("• " + line for line in content().reminders)}
 
 
+def _campaign_guide():
+    """Keep the standalone guide for tables without campaigns."""
+    if (request := requests.current.get()) and request.path:
+        with get_conn(request.path) as tx:
+            if linked_channel(tx, request.channel):
+                return (Section("camp_players", "camp_players_text"),)
+    return ()
+
+
 def guide():
     """The sections of /help (engine/discord/help.py). The table reminders come from the private content file, read
     when the guide is drawn: start-up checks the guide before the content is loaded."""
     return Guide("help_command", "im_title", 0x936C32, (
         *(Section("help_" + key, f"help_{key}_text") for key in HELP),
         Section("help_xp", "help_xp_text", _rewards),
+        *_campaign_guide(),
+        Section("camp_help", "camp_help_text", audience="gm"),
         Section("help_reminders", "help_reminders_text", _reminders)))

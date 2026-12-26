@@ -172,7 +172,7 @@ class Posts:
         try:
             declined = []
             offers = results.offers_for(tx, about, viewer, place, now, self.channel, declined=declined)
-            offers += tuple(o for o in declined if (about.id, o.key) in links)
+            offers += tuple(o for o in declined if (about.id, o.key) in links or results.unlinked(o.unavailable))
         except results.DuplicateOfferKey as exc:
             log.exception("Invalid buttons for request %s", self.it.id)
             offers = exc.available
@@ -188,6 +188,9 @@ class Posts:
             # Another person's controls (a contest's answers, a named follow-up) keep rows apart from the roller's.
             item.group = "answer" if offer.may == "named" else group
             item.record = offer.sheet if offer.may == "named" else viewer.character
+            if results.unlinked(offer.unavailable):
+                item.disabled = True
+                warning = interactions.reason(offer.unavailable, self.lang, roll=True)
             if (about.id, offer.key) in links:
                 item.link = (about.id, offer.key)
                 if offer.unavailable is not None:

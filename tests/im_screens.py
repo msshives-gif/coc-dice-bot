@@ -72,7 +72,7 @@ if mode not in ("screens", "wounds", "treatment", "gear", "attacks"):
     raise AssertionError("launcher continued")
 
 from apps.im_bot import main, commands
-from engine.discord import rolls, roll_posts
+from engine.discord import channels, rolls, roll_posts
 from engine.discord.controls import bare
 from engine.storage.generation import BARE_LIMIT
 from engine.discord.bot import GameBot
@@ -115,7 +115,7 @@ async def boot():
 def interaction(bot, user, channel, request):
     it = fake_interaction(user)
     it.id, it.client, it.channel_id = request or next(requests), bot, channel
-    it.channel = fake_thread(channel, None)
+    it.channel = fake_thread(channel, None, discord.ChannelType.text)
     return it
 
 
@@ -213,7 +213,7 @@ async def check():
     entries = {c.name: c.to_dict(bot.tree) for c in bot.tree.get_commands()}
     tree_limits(entries.values())
     assert set(entries) == {"sheet", "test", "answer", "rolls", "fate", "help", "wound", "condition", "fumble", "reload",
-                            "attack", "combatant", "xp"}
+                            "attack", "combatant", "xp", "campaign", "gm"}
     for name in ("test", "answer"):
         opts = {o["name"]: o for o in entries[name]["options"]}
         for field in ("buy", "buy_extra", "advantage", "disadvantage"):
@@ -225,6 +225,12 @@ async def check():
     assert opts["contest"]["autocomplete"] and "opposed" not in opts
     other = next(o for o in entries["fate"]["options"] if o["name"] == "other")
     assert len(next(o for o in other["options"] if o["name"] == "use")["choices"]) == 18
+    thread = message(bot)
+    thread.channel = fake_thread(HERE, None)
+    thread.guild_id = 456
+    thread.client = SimpleNamespace(db_path=DB, get_channel=lambda _: None,
+                                    fetch_channel=AsyncMock(side_effect=PermissionError))
+    assert await channels.channel_scope(thread) is not None
     help_it = await command(bot, "help")
     messages = [reply(help_it), *(data for _, data in help_it.followup.calls)]
     assert all(msg.get("ephemeral") for msg in messages)

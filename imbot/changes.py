@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from engine.table.campaigns import Membership
 from engine.table.contracts import Edit
 from engine.table.journal import Line
 from engine.table.records import Made, Need, Outcome, Viewer
@@ -108,7 +109,14 @@ def copy_sheet(call, source, target):
     return Outcome("done", made=Made(rows=rows), redraw=(f"sheet:{target}",))
 
 
+def delete_refusal(tx, character):
+    if camp := Membership(tx).playing_elsewhere(character, 0):
+        return Msg("camp_delete", campaign=escape_markdown(camp.name), id=camp.id)
+
+
 def forget_sheet(call, character):
+    if reason := delete_refusal(call.tx, character):
+        return Outcome("refused", reason)
     # Deleting the identity cascades to every game table. The journal survives.
     name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (character,)).fetchone()
     return Outcome("done", redraw=("list",), detail=Msg("sheet_deleted", name=escape_markdown(name), id=character))

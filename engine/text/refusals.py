@@ -6,40 +6,16 @@ catalogue only for its own vocabulary (its word for a GM)."""
 from __future__ import annotations
 
 from engine import launch
+from engine.text import neutral
 from engine.text.i18n import Msg, render
 
 # Why a press goes no further. "unseen" is the one note for a press that showed nothing: it claims no outcome.
 PRESS = {
     "not_yours": "refuse_not_yours",
     "gm_only": "refuse_gm",
-    "campaign_missing": "action_gone",
-    "participant_missing": "action_gone",
+    **{key.removeprefix("refuse_"): key for key in neutral.CAMPAIGN_REFUSALS},
     "campaign_gm": "refuse_gm",
-    "campaign_primary_gm": "refuse_gm",
-    "campaign_none": "action_gone",
-    "campaign_choose": "action_gone",
     "campaign_already_ended": "refuse_ended",
-    "campaign_gm_join": "action_gone",
-    "campaign_remove_gm": "action_gone",
-    "campaign_unavailable": "action_gone",
-    "campaign_elsewhere": "action_gone",
-    "campaign_elsewhere_private": "action_gone",
-    "campaign_same_name": "action_gone",
-    "campaign_name_taken": "action_gone",
-    "campaign_name_invalid": "action_gone",
-    "channel_taken": "action_gone",
-    "channel_not_linked": "action_gone",
-    "cannot_invite_self": "action_gone",
-    "already_member": "action_gone",
-    "join_needs_ready": "action_gone",
-    "already_participating": "action_gone",
-    "no_request": "action_gone",
-    "not_a_member": "action_gone",
-    "primary_cannot_leave": "action_gone",
-    "cannot_change_own_role": "action_gone",
-    "assistant_is_player": "action_gone",
-    "not_an_assistant": "action_gone",
-    "reason_too_long": "action_gone",
     "post_ended": "refuse_ended",
     "post_left": "refuse_not_playing",
     "wrong_channel": "screen_channel",

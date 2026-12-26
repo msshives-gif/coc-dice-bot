@@ -15,6 +15,52 @@ Work from the repository root.
 3. Run `python -m apps.im_bot.main`. The bot checks the settings and content, verifies
    its identity, prepares `im-data/im.sqlite3` and registers commands. Use `/help` in Discord.
 
+## Playing in a campaign
+
+You can play without joining a campaign. In a linked place, `/help` includes a guide to
+campaigns. A GM also sees the controls for running one.
+
+1. Use `/campaign create name:` in a channel or thread. You become the primary GM.
+   Set `link_channel` to False to start without a link. Until you link a place, there
+   are no public announcements. Give invited players the campaign number and tell
+   them to add `campaign:<number>` to `/campaign join`. The campaign keeps a copy of
+   the rules profile in effect when you created it.
+2. Use `/campaign info` to see the campaign number, GM, players and linked places.
+   With `/gm channel`, the primary GM can link the current place or choose a
+   `target`. Link a forum to include all its posts. A direct link on one post wins
+   there. Set `link` to False to remove a direct link and reveal any inherited link.
+   GM commands default to the campaign linked here. To act elsewhere, add
+   `campaign:<number>`. In an unlinked place the bot can select your only eligible campaign.
+3. Use `/gm invite player:` to invite someone. They join with `/campaign join sheet:`
+   and their finished character's number. Without an invitation this sends a request.
+   Another application replaces the pending one. Open `/gm panel` to pick a request
+   and approve or deny it, or specify `player` to open it directly. Inviting a player
+   who has already applied approves that request.
+4. Each player has one active character per campaign. A sheet can play in one campaign
+   at a time. To play in two, use `/sheet` with `sheet` set to the original number
+   and `name` set to a new name. Join the other campaign with the copy. Drafts and
+   combatant cards cannot join. GMs cannot play a character in a campaign they run.
+5. A test counts for the campaign when you use your cast character in a linked
+   place. Other sheets and tests with a typed value and no character play as usual.
+   Each side of an opposed test keeps its own history. You can still change your
+   own roll in the original place within the usual time and cost limits after a
+   membership or link change, even after the campaign ends. An open invitation
+   from a campaign needs that campaign's link for someone else to answer.
+   You still record your own XP, wounds and conditions.
+6. Use `/campaign leave campaign:<number>` before deleting a cast sheet. A GM can use `/gm remove`
+   to release a player, close a request or revoke an invitation. Check the details
+   before confirming. Leaving keeps the character and its conditions and wounds.
+
+The primary GM can use `/gm assistant` with `enabled` set to True or False to grant
+or revoke an assistant's role. Assistants can manage players and requests. Only the
+primary GM can manage links, use `/gm rename` or confirm `/gm end`. Ending archives
+the campaign, releases its cast, closes requests and invitations and removes its links.
+
+If you roll back to a version without campaigns, pause play and fix forward.
+Migration 107 keeps older Delete commands from removing active cast sheets, but
+the older bot shows only a generic error. It cannot credit new rolls to campaigns
+or process campaign decisions and follow-ups on campaign rolls.
+
 ## Content format
 
 Follow [the invented example](../tests/im_fixture.json) for the UTF-8 JSON object.

@@ -44,9 +44,9 @@ def schema(db):
     return journal_facts.schema(db, SCHEMA)
 
 
-SHOWN = ("sheet", "roll", "contest", "critical", "condition", "spec", "weapon", "armour", "gear", "talent")   # rows a person sees numbered
+SHOWN = ("sheet", "roll", "contest", "critical", "condition", "spec", "weapon", "armour", "gear", "talent", "campaign")
 SECTION = ("critical", "condition", "spec", "weapon", "armour", "gear", "talent")                         # rows a sheet section lists
-NUMBER = re.compile(r"(#|number:|contest:|critical:|sheet:|card:|row:|@)(\d{4,})")
+NUMBER = re.compile(r"(#|number:|contest:|critical:|sheet:|campaign:|card:|row:|@)(\d{4,})")
 CODE = re.compile(r"c:[A-Za-z0-9_-]+:[A-Za-z0-9_-]*:\S+|(?:test|contest):\d+:\d+:[A-Za-z0-9_-]{1,20}:[A-Za-z0-9_-]{16}")
 # Keys inside an attack's records and lines whose numbers name rows (imbot/attack_changes.py): the target, the tests
 # its settling line names, the record a line is about, and the kind of answer, "m" with the weapon's row.
@@ -54,6 +54,7 @@ NAMED_KEYS = ("target", "new", "old", "character", "kind", "asked")
 ANSWER = re.compile(r"(m|us|b|db)(\d{4,})(?:s(\d{4,}))?")  # an answer's kind: its weapon or shield rows
 # The tables whose rows get handles before each read, in row order, so a line written in the same step can name them.
 KNOWN = (("characters", "character_id", "sheet"), ("tests", "test_id", "roll"), ("contests", "contest_id", "contest"),
+         ("campaign_records", "campaign_id", "campaign"),
          ("im_critical_wounds", "critical_id", "critical"), ("im_conditions", "condition_id", "condition"),
          ("im_specialisations", "specialisation_id", "spec"), ("im_weapons", "weapon_id", "weapon"),
          ("im_armour", "armour_id", "armour"), ("im_gear", "gear_id", "gear"),
@@ -102,7 +103,14 @@ class Handles(journal_facts.Handles):
             return value
         return f"{kind[1]}⟨{first}⟩" + (f"s⟨{shield}⟩" if shield else "")
 
+    JSON_LINKS = journal_facts.Handles.JSON_LINKS | {
+        "campaign": "campaign", "cid": "campaign", "question": "question", "characters": "sheet",
+        "request_event": "event", "close_question": "question"}
+
     def nested(self, obj, key="", table=""):
+        if key == "roster" and isinstance(obj, list):
+            return [[self.get("sheet", row[0]), *row[1:]] if len(row) == 3
+                    else [row[0], self.get("event", row[1])] for row in obj]
         if key == "row" and type(obj) is int:
             # A History line's row, or a stored question's: a section's row (an attack's line: a roll, a sheet)
             return self.find(obj, SECTION) or self.find(obj) or obj

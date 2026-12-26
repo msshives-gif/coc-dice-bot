@@ -8,6 +8,7 @@ from dataclasses import replace
 from sqlite3 import Connection
 
 from engine.storage import campaigns
+from engine.storage.channel_links import linked_channel
 from engine.storage.connection import PathLike, get_conn
 from engine.storage.one_tx import Shared, one_tx
 from engine.table import audience, contracts
@@ -16,6 +17,7 @@ from engine.table.journal import KIND, NAMED_AUDIENCES, UNANSWERED, Dependency, 
 from engine.table.records import (
     About, ChoiceSpec, Comparison, Contest, Entry, Offer, Place, Position, Result, Test, Throw, Verdict, Version, Viewer, in_time,
 )
+from engine.text import refusals
 
 
 def answerer(tx: Reader, match: Contest) -> tuple[str, tuple[str, ...], int | None]:
@@ -59,8 +61,24 @@ def test_subject(tx, number):
     if not row:
         raise Unreadable(number)
     channel, campaign, roller, owner, sheet, visibility = row
-    return audience.About(channel, campaign, roller, owner, in_play=campaign is not None,
+    # With cast attribution the campaign records where the roll happened. The roller
+    # and current holder still have to match, but neither needs a seat today.
+    return audience.About(channel, campaign, roller, owner,
+                          in_play=campaign is not None and not contracts.current().commands.cast_actions,
                           private=visibility != "public"), sheet
+
+
+def invitation_refusal(tx, channel, campaign):
+    """An invitation from a campaign stays local to its link. A standalone one needs no link."""
+    if campaign is not None and contracts.current().commands.cast_actions:
+        link = linked_channel(tx, channel)
+        if not link or link[0] != campaign:
+            return refusals.message("invitation_unlinked")
+
+
+def unlinked(why):
+    return (getattr(why, "code", None) is not None and contracts.current().commands.cast_actions
+            and why.code == refusals.key("invitation_unlinked"))
 
 
 def offer_refusal(tx, offer, subject, viewer, sheet, test):
@@ -71,6 +89,9 @@ def offer_refusal(tx, offer, subject, viewer, sheet, test):
             raise ValueError("A named follow-up must be free, unconfirmed and name its record")
         people, _ = holder(tx, offer.sheet)
         subject = replace(subject, people=people)
+        if (contracts.current().commands.cast_actions and subject.campaign is not None
+                and (subject.private or rule != audience.NAMED)):
+            subject = replace(subject, in_play=True)
     elif rule == audience.SIDES:
         people = tuple(user for user, in tx.execute(
             "SELECT roller FROM tests WHERE contest_id=(SELECT contest_id FROM tests WHERE test_id=?)", (test,)))
@@ -406,8 +427,9 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
         if not state.reads or (not resolving and not visible(state.histories, viewer.user, place)):
             return ()
         test, match = state.test, state.contest
-        origin = state.histories[0]
-        if not active(tx, origin.campaign):
+        cast = contracts.current().commands.cast_actions
+        origin = test if cast and test else state.histories[0]
+        if not cast and not active(tx, origin.campaign):
             return ()
         if test:
             if not contracts.offer_channel(tx, origin.channel, channel, origin.campaign):
@@ -420,6 +442,7 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
                   tx, audience.OTHERS, audience.About(actor=match.starter), viewer.user)))
               or not _answerable(tx, match)):
             return ()
+        invitation = invitation_refusal(tx, origin.channel, origin.campaign) if cast and not test else None
         offers = tuple(contracts.offers_for(tx, state, viewer, place, now))
         counts = Counter(item.key for item in offers)
         repeated = tuple(key for key, count in counts.items() if count > 1)
@@ -450,6 +473,8 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
                   or (offer.key == UNANSWERED) != (match.state == "expired")
                   or (offer.key == UNANSWERED and match.may == audience.OTHERS)):
                 continue
+            if invitation and offer.key != UNANSWERED and offer.unavailable is None:
+                offer = replace(offer, unavailable=invitation)
             if not in_time(now, offer.until):
                 if expired is not None:
                     expired.add(offer.key)

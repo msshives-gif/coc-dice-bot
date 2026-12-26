@@ -320,7 +320,11 @@ def _page(tx, it, viewer, index, lang, public=False):
     if edits and state is not None and state.next is not None and _uses("confirm") and game.finish_sheet:
         view.add(render("sheets_finish", lang), partial(finish, character=character, index=index))
     if edits and not game.sheet_entries and _uses("confirm") and (game.delete_sheet or game.forget_sheet):
-        view.add(render("sheets_delete", lang), partial(delete, character=character, index=index))
+        blocked = contracts._read("delete_refusal", tx, character) if game.delete_refusal else None
+        if blocked and not public:
+            note = localize(blocked, lang)
+        view.add(render("sheets_delete", lang), partial(delete, character=character, index=index),
+                 disabled=bool(blocked))
     if edits and not game.sheet_entries and _uses("sheet_list"):
         view.add(render("sheets_list", lang), collection)
     if sheet_page.is_card(page):
@@ -506,12 +510,6 @@ async def finish(it, character, *, confirm=None, index=None, asked=None, revisio
                          ask=_ask(it, {"do": "finish", "character": character, "page": index}, asked=asked))
 
 
-def _delete_terms(tx, character, actor):
-    name, = _owned(tx, Viewer(actor, character))
-    prompt = Msg("sheets_delete_ask", name=escape_markdown(name), id=character)
-    return Need(("delete",), prompt, {"name": name})
-
-
 def _delete(call, *, it):
     if launch.current().delete_sheet:
         return contracts.delete_sheet(call)
@@ -521,7 +519,11 @@ def _delete(call, *, it):
         if not sheet_list.allows_delete(call.tx, _viewing(call.tx, it, None, lang), call.character):
             return Outcome("refused", why="unavailable")
     if call.confirmed is None:
-        return Outcome("needs", need=_delete_terms(call.tx, call.character, call.actor))
+        if launch.current().delete_refusal and (why := contracts._read("delete_refusal", call.tx, call.character)):
+            raise authority.Cancel(Outcome("refused", why))  # preserve the reason during confirmation preview
+        name, = _owned(call.tx, Viewer(call.actor, call.character))
+        prompt = Msg("sheets_delete_ask", name=escape_markdown(name), id=call.character)
+        return Outcome("needs", need=Need(("delete",), prompt, {"name": name}))
     return contracts.forget_sheet(call)
 
 

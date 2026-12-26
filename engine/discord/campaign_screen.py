@@ -35,6 +35,9 @@ class Screen:
     words: dict[str, str]
     gm_param = "gm"
     gm_audience = "actor_if_gm"
+    report_ended_channels = False  # by default only explain a lost thread override
+    require_request_sheet = False  # disable approval if the requested sheet has since been deleted
+    check_denial = None  # optional locked check of the review that opens a confirmation
     character_key = "character"       # in saved terms
     action_character = "character"    # in the game's event scope
     legacy = None
@@ -65,6 +68,9 @@ class Screen:
         """Characters offered by join autocomplete."""
         raise NotImplementedError
 
+    def join_choices(self, svc, interaction):
+        return self.choices(svc, interaction.user.id)
+
     def notes(self, svc, campaign, character, lang) -> Notes:
         return Notes()
 
@@ -72,6 +78,10 @@ class Screen:
         await post_views.announce(interaction, ctx.db_path, campaign, post, ctx.lang)
 
     def request_detail(self, character, lang):
+        return ""
+
+    def request_context(self, svc, campaign, character, lang):
+        """Optional identifying line on the review and any confirmation or recovery."""
         return ""
 
     def roster(self, ctx, campaign):

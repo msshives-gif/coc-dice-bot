@@ -50,6 +50,11 @@ async def channel_scope(interaction):
     if here and not parent and getattr(interaction, "guild_id", None) and (
             isinstance(channel, discord.PartialMessageable) or thread):
         client = getattr(interaction, "client", None)
+        if GAME.commands.cast_actions and getattr(client, "db_path", None):
+            # No possible inherited link: even a cold, inaccessible thread can play standalone.
+            with get_conn(client.db_path) as conn:
+                if not campaigns.may_inherit(conn, interaction.guild_id):
+                    return in_channel(here, None, thread=thread)
         if client is not None:
             try:
                 # Controls that can defer do so in the dispatcher. A form

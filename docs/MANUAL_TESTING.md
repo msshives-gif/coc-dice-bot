@@ -7,6 +7,22 @@ show: modal rendering, ephemeral visibility, autocomplete and button behaviour.
 **Setup:** a private test server (commands register globally; `DISCORD_GUILD_ID` is not needed), two Discord
 accounts (A and B), and a fresh database (`COC_DB_PATH=data/test.sqlite3`).
 
+## Imperium Maledictum campaigns
+
+Use the separate [IM test application](im-setup.md) and invented characters.
+
+1. Create a campaign in a channel, link a forum and check `/campaign info` in two posts.
+   Create a different campaign in one post. Unlink that post and check the forum takes over.
+2. Invite a player. Check that join suggestions omit drafts and combatants. Join, then
+   try joining the other campaign with that sheet. Follow the copy instructions.
+3. In one thread, make a test with a cast character and another with a non-member.
+   Check the GM sees no additional sheet controls. Try deleting the cast sheet.
+4. Have another player apply. Follow the public post to `/gm panel`. Try replacing
+   the request before approval. Try a denial after a restart and use **Resume**.
+5. Keep a Leave or Remove confirmation open through a restart. Confirm twice.
+   Check for one announcement and a private answer to the repeat. End the campaign
+   and check that all links are gone and released sheets retain their values.
+
 ## Imperium Maledictum guided creation
 
 Use the separate [IM test application](im-setup.md) on two phones.

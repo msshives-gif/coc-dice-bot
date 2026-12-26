@@ -41,6 +41,8 @@ class Character:
 class CampaignRoster(Membership):
     """Manage people, links and History. Games may extend the steps that concern their sheets and settings."""
 
+    membership_changes_sheet = True
+
     def _log(self, campaign_id: int, actor_id: object, kind: str, character_id: Optional[int] = None,
              field: Optional[str] = None, old: object = None, new: object = None, reason: Optional[str] = None,
              ref_id: Optional[int] = None, reverts: Optional[int] = None) -> int:
@@ -170,7 +172,8 @@ class CampaignRoster(Membership):
         if character is None:
             raise NotFound(refusals.message("campaign_unavailable"))
         self._check_revision(character, expect_rev)
-        self.conn.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (character_id,))
+        if self.membership_changes_sheet:
+            self.conn.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (character_id,))
 
     def join(self, actor_id: object, campaign_id: int, character_id: int, expect_rev: Optional[int] = None) -> str:
         """Check ownership and revision first. A request alone does not advance the sheet."""

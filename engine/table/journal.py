@@ -324,11 +324,12 @@ class Journal:
         version = metadata.pop("version", None)
         number = self.tx.execute("""
             INSERT INTO events(request, action, kind, character_id, actor, authority, reason, lines,
-                               follows, reads, reverts, pays, paid_test_id, paid_version, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                               follows, reads, reverts, pays, paid_test_id, paid_version, created_at, campaign_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (req.request, first, kind, character_id, req.actor, authority, reason,
               json.dumps(lines, default=_stored), follows, json.dumps(reads, default=asdict), reverts,
-              json.dumps(metadata) if pays else None, test, version, self.now)).lastrowid
+              json.dumps(metadata) if pays else None, test, version, self.now,
+              req.campaign if req.in_place else None)).lastrowid
         if reverts is not None:
             history.reverse(self.tx, number, reverts)
         self.tx.executemany("INSERT INTO event_causes(event_id, kind, record_id, version) VALUES (?, ?, ?, ?)",

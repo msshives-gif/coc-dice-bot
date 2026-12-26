@@ -17,12 +17,22 @@ KIND_ARGUMENT = {"event": 0, "_record": 1}
 
 
 class Inventory(inventory.Inventory):
-    TEXT_STEMS = (*inventory.Inventory.TEXT_STEMS, "catalogue_talents", "catalogue_creation", "catalogue_experience")
+    TEXT_STEMS = (*inventory.Inventory.TEXT_STEMS, "catalogue_talents", "catalogue_creation", "catalogue_experience",
+                  "catalogue_campaigns")
     FOLDERS = ("apps/im_bot", "imbot", "engine")
     UI_PATHS = ("apps/im_bot/", "engine/discord/")
     FORM_MODULES = ("apps.im_bot.", "engine.discord.")
     SQL_WRITERS = SQL_WRITERS
     CALLS = tuple(KIND_ARGUMENT)
+
+    def binding(self, path, module, n, top_level):
+        if module == "engine.table.campaign_events" and isinstance(n, ast.Assign):
+            for kind in literals(n.value):
+                self.add("event", "history." + kind, f"{path}:{n.lineno}")
+        if module == "engine.text.neutral" and isinstance(n, ast.Assign) and any(
+                getattr(target, "id", "") == "CAMPAIGN_REFUSALS" for target in n.targets):
+            for key in n.value.keys:
+                self.add("text", key.value, f"{path}:{key.lineno}")
 
     def template(self, path, sql):
         # a sheet's own rows: the fixed table lists of copy_sheet and the score and advance edits; and a gear row's

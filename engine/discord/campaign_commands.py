@@ -27,6 +27,8 @@ def _all_roles():
 
 
 class CampaignCogBase(commands.GroupCog):
+    linked_refusal = None
+
     def __init__(self, bot: commands.Bot, db_path: str) -> None:
         self.bot = bot
         self.db_path = db_path
@@ -38,11 +40,12 @@ class CampaignCogBase(commands.GroupCog):
     def _resolve(self, interaction, campaign, roles=None):
         with get_conn(self.db_path) as conn:
             return resolve_campaign(roster(conn), interaction.user.id, getattr(interaction, "channel_id", None),
-                                    campaign, audience.gm_roles() if roles is None else roles)
+                                    campaign, audience.gm_roles() if roles is None else roles,
+                                    linked_refusal=self.linked_refusal)
 
-    async def _campaign_choices(self, interaction: discord.Interaction, current: str, roles):
+    async def _campaign_choices(self, interaction: discord.Interaction, current: str, roles, *, statuses=("active",)):
         with get_conn(self.db_path) as conn:
-            mine = roster(conn).list_for(interaction.user.id, roles)
+            mine = roster(conn).list_for(interaction.user.id, roles, statuses=statuses)
         cur = current.lower().strip()
         return [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
                 for c, _ in mine if not cur or cur in c.name.lower() or cur == str(c.id)][:25]
@@ -58,7 +61,7 @@ class CampaignCogBase(commands.GroupCog):
 
     async def join_characters(self, interaction: discord.Interaction, current: str):
         with get_conn(self.db_path) as conn:
-            choices = screen().choices(roster(conn), interaction.user.id)
+            choices = screen().join_choices(roster(conn), interaction)
         cur = current.lower().strip()
         return [app_commands.Choice(name=f"{c.name} (#{c.id})"[:100], value=str(c.id))
                 for c in choices if not cur or cur in c.name.lower()][:25]
@@ -142,7 +145,7 @@ async def info(cog, interaction):
         camp = svc.campaign_for_channel(ctx.channel_id)
         links = svc.linked_channels(camp.id) if camp else []
         notice = None
-        if thread_parent(ctx.channel_id) and str(ctx.channel_id) not in links:
+        if (thread_parent(ctx.channel_id) or screen().report_ended_channels) and str(ctx.channel_id) not in links:
             if ended := lifecycle.ended_here(conn, ctx.channel_id):
                 notice = text("info_ended", ctx.lang, id=ended)
         if camp is None:
@@ -205,6 +208,10 @@ async def invite(cog, interaction, user, campaign=None):
         return await replies.reply_error(interaction, e, ctx.db_path)
     if status == "invited":
         reply = text("invited", ctx.lang, user=mention(user.id), campaign=camp.name)
+        if "invite_quiet" in screen().words:
+            with get_conn(ctx.db_path) as conn:
+                if not roster(conn).linked_channels(camp.id):
+                    return await replies.private(interaction, reply + "\n" + text("invite_quiet", ctx.lang, id=camp.id))
         post = text("post_invited", ctx.lang, gm=mention(interaction.user.id), user=mention(user.id), campaign=camp.name)
     else:
         reply = text("invite_approved", ctx.lang, user=mention(user.id), campaign=camp.name,

@@ -1,7 +1,9 @@
 """Search the same subjects that a locked roll can resolve."""
+import json
 from collections import Counter
 from dataclasses import replace
 
+from engine.storage.campaigns import latest_settings
 from engine.table.contracts import Suggestion
 from engine.table.records import Outcome, Rules, Subject, Viewer
 from engine.text.i18n import Msg, render
@@ -19,6 +21,9 @@ VALUE_LIMIT = 1000
 
 
 def rules_in_force(tx, campaign, character):
+    if campaign is not None and (settings := latest_settings(tx, campaign)):
+        profile = json.loads(settings[1])
+        return Rules(profile["values"], profile["version"])
     return Rules(PROFILE.copy(), VERSION)
 
 
@@ -114,7 +119,7 @@ def _choice_label(subject, sheet, value, number=None):
 def finished_sheets(tx, user):
     return tx.execute("""
         SELECT character_id, name FROM characters JOIN im_sheets USING(character_id)
-        WHERE owner=? AND finished=1 AND variant<>'combatant' ORDER BY character_id
+        WHERE owner=? AND finished=1 AND variant='im' ORDER BY character_id
     """, (user,))
 
 

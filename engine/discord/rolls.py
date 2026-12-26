@@ -97,7 +97,8 @@ async def history(it, number=None, *, bot=None, project=None):
 
 
 def _request(it, action, expect=Expect()):
-    return Request(str(it.id), str(it.user.id), str(it.channel_id), action, expect)
+    return Request(str(it.id), str(it.user.id), str(it.channel_id), action, expect,
+                   in_place=GAME.commands.cast_actions)
 
 
 def _target(it, about):
@@ -134,6 +135,10 @@ async def _refused(it, result, about, *, here=False, named=None):
             await posts.redraw(number)
             return
     await (confirmation.deliver if here else replies.private)(it, text)
+    if about and about.kind == "contest" and results.unlinked(result.why):
+        number, _ = _target(it, about)
+        if number:
+            await posts.redraw(number)
     if about and about.kind == "test" and f"test:{about.id}" in result.redraw:
         await posts.redraw(about.id, controls_only=True)
 

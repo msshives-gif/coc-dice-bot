@@ -1,5 +1,6 @@
 """English messages. List entries come from the installation's content file."""
 from imbot.catalogue_attacks import ATTACKS
+from imbot.catalogue_campaigns import CAMPAIGNS
 from imbot.catalogue_creation import CREATION
 from imbot.catalogue_experience import COMBINED_PRICE, EXPERIENCE
 from imbot.catalogue_talents import TALENTS
@@ -7,6 +8,7 @@ from imbot.catalogue_talents import TALENTS
 RECENT = "Use /rolls to spend newly available Fate on a roll made within 30 minutes."
 
 ENGLISH = {
+    **CAMPAIGNS,
     "control_expired": ("This button predates an update and no longer works. "
                         "Use `/rolls` to review a roll, `/answer` to join a contest or `/sheet` to open your sheets."),
     "fate_recent": RECENT,

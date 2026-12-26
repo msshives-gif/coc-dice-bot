@@ -92,7 +92,7 @@ def _resolve(callback, found, depth=0):
     return next((r for r in resolved if "<locals>" not in r), resolved[0] if resolved else name)
 
 
-def action_of(view, item):
+def action_of(view, item, db):
     """What a control does, apart from its caption: the function its callback ends in (or the form's class) with
     what its bound values say (key, form, section, private or channel). The one identity the recorder gives a
     control when it is shown and when it is attempted, so the five ways are counted per control."""
@@ -102,6 +102,11 @@ def action_of(view, item):
         name = type(item).__module__ + "." + type(item).__qualname__
     else:
         name = _resolve(getattr(item, "callback", None), found)
+    if found.get("custom", "").startswith("jd:"):
+        # A decision's address is a row number. Count each stored kind separately across fresh copies.
+        key = int(found["custom"].split(":")[1])
+        kind, = db.execute("SELECT kind FROM question_records WHERE question_id=?", (key,)).fetchone()
+        found["custom"] = "jd:" + kind
     if isinstance(getattr(view, "asks", None), dict):
         found["question"] = question(view.asks)    # a question's identity, the same on both its buttons
     return name + "".join(f",{k}={v}" for k, v in sorted(found.items()))
@@ -245,7 +250,7 @@ class Actions(screens.Screens):
         for index, item, label, person in controls:
             # A disabled (greyed) control is shown but cannot be attempted on this copy: coverage keeps it apart.
             self.hits.add(("greyed" if getattr(item, "disabled", False) else "offered", "control:" + json.dumps(
-                [post, edition, index, action_of(view, item), self.reader.ids.text(label), person],
+                [post, edition, index, action_of(view, item, self.db), self.reader.ids.text(label), person],
                 ensure_ascii=False)))
 
     def person(self, item, msg):
@@ -438,7 +443,7 @@ class Actions(screens.Screens):
             view, msg, item = self.locate(address, normalize)
             self.last_target = self.identify(item, {"press": "pressed", "submit": "submitted", "dead": "retried"}[mode])
             if self.recording and self.game.ACTIONS:
-                self.hits.add(("attempted", "action:" + action_of(view, item)))
+                self.hits.add(("attempted", "action:" + action_of(view, item, self.db)))
             if mode == "submit":
                 for _, field in screens.children(view):
                     if hasattr(field, "options"):

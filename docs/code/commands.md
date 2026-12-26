@@ -3,9 +3,19 @@
 For anyone who needs to find the code behind a slash command: where it is registered, what it calls, which test
 covers it, and whether what it posts has to work again after a restart.
 
+## Imperium Maledictum campaigns
+
+`imbot/game.py::GAME` registers `apps/im_bot/campaigns.py::Campaign` for
+`/campaign create|info|join|leave` and `apps/im_bot/campaigns.py::GM` for
+`/gm invite|remove|assistant|channel|rename|end|panel`. Both use
+`engine/discord/campaign_commands.py::CampaignCogBase`. Leave, remove and end use
+the shared stored decisions. The panel opens a private join review and a separate
+denial confirmation. See [playing in a campaign](../im-setup.md#playing-in-a-campaign)
+and `tools/proof/cases/im_campaign.py`.
+
 ## How a command is registered
 
-The bot builds its command tree in `engine/discord/bot.py::GameBot.setup_hook`. It adds four cogs (`CharacterCog`,
+The Call of Cthulhu bot builds its command tree in `engine/discord/bot.py::GameBot.setup_hook`. It adds four cogs (`CharacterCog`,
 `CampaignCog`, `KeeperCog`, `PulpCog`, each a `commands.GroupCog` that is one top-level group) and then calls
 `engine/discord/bot.py::register_commands`. It follows the order in `cocbot/coc.py::GAME` for
 `/roll`, `/check`, `/rolls` and `/adjust`, adds the shared `/language` (`engine/discord/language.py::register`,

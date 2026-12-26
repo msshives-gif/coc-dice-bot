@@ -7,8 +7,10 @@ After the writer, check that a touched record changed exactly when an event name
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 from engine.storage import builds
+from engine.storage.channel_links import linked_channel
 from engine.storage.one_tx import Shared
 from engine.table import audience, contracts, results
 from engine.table.journal import JournalError
@@ -27,6 +29,31 @@ def _refuse(reason: str):
 FOLLOW_UPS = ("answer", "answer_p", "inspect")  # presses of an offer on a test
 
 
+def at_table(tx, req):
+    """An ordinary owner action gets context, never extra rights. Explicit campaign writers use a scope."""
+    if not req.in_place:
+        return req
+    if req.campaign is not None:
+        raise ValueError("Choose either an explicit campaign or the acting sheet's table")
+    if req.action.test is not None and req.action.kind in FOLLOW_UPS:
+        try:
+            record, sheet = results.test_subject(tx, req.action.test)
+        except results.Unreadable:
+            _refuse("unavailable")
+        if record.actor == req.actor and sheet == req.action.character:
+            return replace(req, campaign=record.campaign)
+    if req.action.character is not None and (link := linked_channel(tx, req.channel)):
+        if tx.execute("SELECT 1 FROM campaign_cast WHERE campaign_id=? AND character_id=? "
+                      "AND user_id=? AND status='active'", (link[0], req.action.character, req.actor)).fetchone():
+            return replace(req, campaign=link[0])
+    return req
+
+
+def _public_reply(req, original):
+    """A public invitation or named target can cross the cast boundary in the original place."""
+    return req.in_place and not original.private and original.channel == req.channel
+
+
 def authorize(tx: Shared, req: Request, scope) -> bool:
     """Check the acting record first. A different actor must still qualify for the specific offer."""
     action = req.action
@@ -34,12 +61,13 @@ def authorize(tx: Shared, req: Request, scope) -> bool:
         b = press.build
         if (req.actor, req.channel, action.character) != (b.owner, b.channel, b.character) or req.campaign:
             _refuse("unavailable")
-    if req.campaign is not None and scope is None:
+    if req.campaign is not None and scope is None and not req.in_place:
         _refuse("unsupported_authority")
     if scope and not (action.kind == "start_test" or action.test is not None or action.contest is not None
                       or action.offer or scope.may):
         return True  # event-only writer with its own rights and refusal order
-    if not results.active(tx, req.campaign):
+    historical = req.in_place and action.test is not None and action.kind in FOLLOW_UPS
+    if not historical and not results.active(tx, req.campaign):
         _refuse("unavailable")
     rule = scope.may if scope else None
     subject = audience.About(req.channel, req.campaign, in_play=req.campaign is not None)
@@ -53,9 +81,10 @@ def authorize(tx: Shared, req: Request, scope) -> bool:
             record, sheet = results.test_subject(tx, action.test)
         except results.Unreadable:
             _refuse("unavailable")
-        if record.campaign != req.campaign:
+        if record.campaign == req.campaign:
+            subject = audience.About(record.channel, record.campaign, record.actor, subject.owner, in_play=record.in_play)
+        elif not (action.offer and action.character != sheet and _public_reply(req, record)):
             _refuse("unavailable")
-        subject = audience.About(record.channel, record.campaign, record.actor, subject.owner, in_play=record.in_play)
     if rule or action.character is not None or req.campaign is not None:
         default = audience.OWNER if action.character is not None else audience.MEMBER
         if not audience.may(tx, rule or default, subject, req.actor):
@@ -112,7 +141,10 @@ def invitation(tx: Shared, req: Request, now: int, scope):
         _refuse("channel")
     subject, _ = results.test_subject(tx, match.first)
     authorize(tx, req, scope)
-    if subject.campaign != req.campaign:
+    settle = req.action.offer == results.UNANSWERED
+    # Closing an expired invitation is the starter's own action, never a new player's answer.
+    closing = settle and req.in_place and req.actor == match.starter
+    if not closing and subject.campaign != req.campaign and not _public_reply(req, subject):
         _refuse("unavailable")
     if match.state == "answered":
         state = results.position(tx, About("contest", number), now)
@@ -123,13 +155,15 @@ def invitation(tx: Shared, req: Request, now: int, scope):
         rule, people, sheet = results.answerer(tx, match)
     except results.Unreadable:
         _refuse("unavailable")  # an answerer this version cannot read
-    settle = req.action.offer == results.UNANSWERED
     about = audience.About(match.channel, req.campaign, match.starter, people=people, in_play=req.campaign is not None)
     if settle:
         if (rule == audience.OTHERS or not audience.may(tx, audience.ACTOR, about, req.actor)
                 or req.action.character is not None or match.state != "expired"):
             _refuse("unavailable")
     else:
+        if req.in_place and match.state == "open":
+            if why := results.invitation_refusal(tx, subject.channel, subject.campaign):
+                _refuse(why)
         reason = audience.refusal(tx, rule, about, req.actor)
         if reason == audience.STARTER:
             _refuse("starter")

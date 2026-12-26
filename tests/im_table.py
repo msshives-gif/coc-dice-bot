@@ -5,6 +5,7 @@ from functools import partial
 from itertools import count
 import json
 import os
+import sqlite3
 from pathlib import Path
 from string import Formatter
 import sys
@@ -740,10 +741,36 @@ class Table(unittest.TestCase):
         assert self.start(who, None, "Rain").status == "refused"
         page = c.sheet_view(self.tx, clone.character, "", clone, "private")
         assert any("Rain" in str(c.sheet_view(self.tx, clone.character, k, clone, "private")) for k in page.pages)
+        self._admit_copy(clone)  # only the copy is protected from deletion
         actions.run(self.path, request(who), c.forget_sheet)
         assert self.state(original).result.detail.number == 66
         assert not self.offers(who, original)
         assert not self.tx.execute("PRAGMA foreign_key_check").fetchall()
+
+    def _admit_copy(self, clone):
+        """Approval must check readiness again, even when the application was valid."""
+        from engine.errors import InvalidState
+        from engine.table.roster import roster
+        table = roster(self.tx)
+        cid = table.create(C, "Ferry", CHANNEL).id
+        sheet = clone.character
+        assert table.join(clone.user, cid, sheet) == "requested"
+        for variant, finished in (("combatant", 1), ("im", 0)):
+            self.tx.execute("UPDATE characters SET variant=? WHERE character_id=?", (variant, sheet))
+            self.tx.execute("UPDATE im_sheets SET finished=? WHERE character_id=?", (finished, sheet))
+            assert sheet not in {c.id for c in table.choices(clone.user)}
+            with self.assertRaises(InvalidState):
+                table.approve(C, cid, clone.user)
+        self.tx.execute("UPDATE im_sheets SET finished=1 WHERE character_id=?", (sheet,))
+        self.tx.commit()
+        table.approve(C, cid, clone.user)
+        refusal = actions.run(self.path, request(clone, r.Action("delete", sheet)), c.forget_sheet)
+        assert refusal.status == "refused" and "/campaign leave" in str(refusal.why)
+        # The pre-campaign bot has no cleanup guard. Its DELETE must not orphan a player.
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.tx.execute("DELETE FROM characters WHERE character_id=?", (sheet,))
+        self.tx.rollback()
+        assert table.participations(sheet)[0].id == cid
 
     def test_finish_complete_and_restriction(self):
         who = self.create(B)

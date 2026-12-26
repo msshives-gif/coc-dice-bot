@@ -180,6 +180,11 @@ async def _decision(it, custom):
         return await _newer(it)
 
 
+def recover(it, callback, *args):
+    """Give a game's dead control the same dispatch and private error handling as a shared route."""
+    _schedule(_recover(it, callback, *args))
+
+
 async def _recover(it, callback, *args):
     try:
         await announcer.run(it, callback, it, *args, control=True)

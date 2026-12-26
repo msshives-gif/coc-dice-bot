@@ -20,7 +20,7 @@ from engine.table import contracts, prompts, results
 from engine.table.authority import (  # who may write: the runner's checks before the writer
     Cancel as _Cancel, _refuse, authorize as _authorize, check_touched as _check_touched, follow_up as _follow_up,
     check_choice as _check_choice, invitation as _invitation,
-    revisions as _revisions,
+    revisions as _revisions, at_table,
 )
 from engine.table.confirmation import Button, OfferButton
 from engine.table.journal import ChangedOffer, InvalidSource, Journal, JournalError, UnauthorizedRecord, closed, version_of
@@ -377,6 +377,7 @@ def run(path: PathLike, request: Request, write: Callable[[Call], Outcome] | Non
                 now = int(clock())
                 invitation = scope = None
                 roller = True
+                request = at_table(tx, request)
                 action = request.action
                 if contracts.current().event_scope is not None:
                     with _preview(conn, path, request) as reader:
