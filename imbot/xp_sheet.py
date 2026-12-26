@@ -1,4 +1,6 @@
 """Experience section, XP totals and the sheet's permanent log."""
+from datetime import datetime, timezone
+
 from engine.table import audience, contracts as c
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
@@ -83,13 +85,19 @@ def page(tx, character, title, fields, footer, pages, *, reading=False):
             WHERE p.character_id=? ORDER BY p.entry DESC""", (character,)):
         signed = role in audience.gm_roles() and original == character
         line = summary(target, label, amount, old, new, note if signed or not reading else "", undo)
+        menu = line
         if signed:
+            # Discord expands mentions and dates in the log, never in option labels.
+            date = datetime.fromtimestamp(int(when), timezone.utc).strftime("%Y-%m-%d %H:%M")
+            menu = render("cast_menu_by", time=date) + " · " + line
             line += " · " + cast.stamp(actor, when)
         creation = target.startswith("talent:") and not played  # bought before handoff: no Take back
         active = not (undo or returned or creation)
         greyed = ()
         if returned:
-            line += render("xp_reversed" if target else "xp_withdrawn")
+            status = render("xp_reversed" if target else "xp_withdrawn")
+            line += status
+            menu += status
         elif not undo and creation:
             line += " · "+render("build_debit", amount=-amount)
         elif active and signed and restricted and not target:
@@ -103,7 +111,7 @@ def page(tx, character, title, fields, footer, pages, *, reading=False):
             line += render(why.code + "_row", **why.params)
             greyed = ("refund",)
         actions = (("refund", render("xp_undo")),) if active else ()
-        rows.append(c.Row(n, line, line, actions, greyed=greyed))
+        rows.append(c.Row(n, menu if signed else line, line, actions, greyed=greyed))
     # The shared card section paginates by both text length and number of choices.
     hint = render("cast_xp_hint" if restricted else "xp_hint")
     section = c.Section(SECTION, render("xp_log"), tuple(rows), empty=render("cast_xp_empty" if restricted else "xp_empty"),

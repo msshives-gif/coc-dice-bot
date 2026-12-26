@@ -29,7 +29,7 @@ from engine.storage import campaigns, questions
 from engine.storage.connection import get_conn, using_connection
 from engine.storage.one_tx import one_tx
 from engine.table import actions, audience
-from engine.table.records import Action, Offer, Outcome as Ran, Request
+from engine.table.records import Action, Offer, Outcome as Ran, Post, Request
 from engine.text import limits
 from engine.text.i18n import decode_msgs, encode_msgs, localize, render
 
@@ -109,16 +109,6 @@ class Ask:
 
 
 @dataclass(frozen=True)
-class Post:
-    """Publish once in the campaign, using the supplied destinations when links were captured
-    before the write. An empty list means no destination and a private delivery warning."""
-    text: str
-    campaign: int
-    targets: tuple[str, ...] | None = None
-    prior_links: frozenset[tuple[int, str]] = frozenset()
-
-
-@dataclass(frozen=True)
 class Outcome:
     """What an answer did: the lines the presser sees in place of the decision, the posts that follow it, and the
     word stored as the row's answer (the choice's key when None)."""
@@ -162,6 +152,7 @@ class Call:
     guild: object = None
     request: object = None
     legacy: bool = False
+    action_call: object = None  # the journal call, for an answer with an action
 
 
 @dataclass(frozen=True)
@@ -189,6 +180,7 @@ class Kind:
     replay: Callable | None = None  # (it, path, ask, host) privately show a saved result
     read_label: Callable | None = None  # (ask) caption for a saved result, or None
     address: Callable | None = None  # (ask, choice, message) an additional public copy
+    portable: bool = False  # standalone private decision that can be reopened in another place
     public_post: bool = False  # standalone buttons, acknowledged before the lock, complete edits the post
     ended: Callable | None = None   # (ask, lang) -> why a closed one can no longer be answered, or None
     close_invalid: Callable | None = None  # async (it, path, ask, lang) -> public expiry reason or None
@@ -216,9 +208,9 @@ def kinds() -> dict[str, Kind]:
 
 def read_in(tx, key) -> Ask | None:
     row = tx.execute("SELECT question_id, kind, snapshot, status, answer, user_id, campaign_id, channel_id, message_id, "
-                     "audience, character_id, (SELECT name FROM characters c WHERE c.character_id=q.character_id "
-                     "AND c.owner=q.user_id), event_id, object_id, test_id "
-                     "FROM question_records q WHERE question_id=?", (key,)).fetchone()
+                     "audience, character_id, CASE WHEN status='open' OR ? THEN (SELECT name FROM characters c "
+                     "WHERE c.character_id=q.character_id AND c.owner=q.user_id) END, event_id, object_id, test_id "
+                     "FROM question_records q WHERE question_id=?", (not GAME.commands.cast_actions, key)).fetchone()
     if row is None:
         return None
     try:
@@ -257,8 +249,6 @@ def _about(kind: Kind, ask: Ask) -> audience.About:
     return audience.About(channel=ask.channel, campaign=ask.campaign, actor=ask.user, in_play=ask.campaign is not None,
                           private=True)
 
-
-# --- drawing ------------------------------------------------------------------------------------------------------
 
 def custom_id(key: int, choice: str) -> str:
     return f"{PREFIX}{key}:{choice}"
@@ -312,8 +302,6 @@ async def send(it, path, keys, lang: str):
     text = "\n".join(kinds()[ask.kind].draw(ask, it.user.id, lang).text for ask in asks)
     return await replies.private(it, text, View(path, asks, lang, viewer=it.user.id))
 
-
-# --- answering ----------------------------------------------------------------------------------------------------
 
 async def _live(it, *, path, key, choice, view, custom):
     if not _button(it):
@@ -488,10 +476,10 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
     if not open_now:
         # who it was asked of hears how it was settled, even after leaving the campaign it settled
         rule = audience.ACTOR if kind.audience == audience.ACTOR_IF_GM else kind.audience
-        if not await replies.admit(it, rule, replace(about, in_play=False), path, channel=True):
+        if not await replies.admit(it, rule, replace(about, in_play=False), path, channel=not kind.portable):
             return None
         if ask.status == "answered" and kind.replay and (not kind.read_label or kind.read_label(ask)):
-            if not await replies.admit(it, kind.audience, about, path, channel=True):
+            if not await replies.admit(it, kind.audience, about, path, channel=not kind.portable):
                 return None
             try:
                 with get_conn(path) as tx:
@@ -504,7 +492,10 @@ async def press(it, path, key, choice, *, typed=None, view=None, legacy_id=None)
     if kind.public_post and typed is None and kind.close_invalid:
         if reason := await kind.close_invalid(it, path, ask, lang):
             return await replies.private(it, reason)
-    if not await replies.admit(it, kind.audience, about, path, channel=True):
+    rule = kind.audience
+    if kind.portable and rule == audience.ACTOR_OR_GM and str(it.user.id) != ask.user:
+        rule = audience.GM  # a former GM on a private review is still its opener
+    if not await replies.admit(it, rule, about, path, channel=not kind.portable):
         return None if kind.present else _retire_if_ended(path, it, kind, ask)
     chosen = next((c for c in kind.draw(ask, it.user.id, lang).choices if c.key == choice), None)
     if choice is SHOW:
@@ -560,7 +551,7 @@ def _run(path, it, kind: Kind, ask: Ask, write, replacement):
                       Action(ask.kind, data=data), campaign=ask.campaign)
 
     def runner(call):
-        refused = write(call.tx)
+        refused = write(call.tx, call)
         if refused is _SKIP:
             return Ran("refused", why="unavailable")       # undone, and no receipt
         return Ran("refused", why=refused, close_question=ask.key) if refused else Ran("done")
@@ -572,19 +563,20 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
     channel = getattr(it, "channel_id", None)
     said = {}
 
-    def write(tx):
+    def write(tx, action_call=None):
         current = read_in(tx, ask.key)
         if current is None or kind_for(current) != kind or not available(tx, kind, current):
             return _SKIP
         if kind.accepts and current != ask:
             return _SKIP
-        if why := audience.refusal(tx, kind.audience, _about(kind, current), presser, channel=channel):
+        if why := audience.refusal(tx, kind.audience, _about(kind, current), presser,
+                                   channel=audience.ANYWHERE if kind.portable else channel):
             said["refused"] = why
             return "refused:" + why if not kind.present and _terminal(kind, why) else _SKIP
         if kind.expired and kind.expired(tx, current):
             said["gone"] = render("action_expired", lang)
             return "expired" if current.status == "open" else _SKIP
-        if (kind.present or kind.public_post) and (
+        if (kind.present or kind.public_post or kind.portable) and (
                 not current.snapshot or chosen not in kind.draw(current, presser, lang).choices):
             said["refused"] = "gone"
             return _SKIP
@@ -609,7 +601,7 @@ async def _settle(it, path, kind: Kind, ask: Ask, chosen: Choice, typed, lang, v
                 said["show"] = current
                 return _SKIP
             done = kind.answer(Call(tx, current, chosen.key, presser, typed, lang, path, channel,
-                                    getattr(it, "guild_id", None), getattr(it, "id", None), legacy))
+                                    getattr(it, "guild_id", None), getattr(it, "id", None), legacy, action_call))
             if not done.pending and not questions.finish(tx, current.key, "answered", presser, done.stored or chosen.key):
                 raise RuntimeError("Expected one open decision")
             said["done"] = done
@@ -675,7 +667,7 @@ async def _show(it, ask, view, text, fresh=None, *, cancelled=None):
 
     standalone = ask.message is None and (view is None or isinstance(view, View))
     content = getattr(getattr(it, "message", None), "content", None)
-    if standalone and content and view is None:
+    if standalone and content and view is None and not kind.portable:
         # On recovery there is no live view to distinguish a host with only this row.
         prompt = kind.draw(ask, it.user.id, replies.language(it.client.db_path, it)).text
         standalone = bool(prompt and (content == prompt or any(

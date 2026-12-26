@@ -32,6 +32,7 @@ def result(row):
 
 async def replay(g, steps, check):
     r = g.r
+    g.option_labels = check.option_labels
     for row in steps:
         actual = []
         g.emit = actual.append

@@ -1,12 +1,13 @@
 """Talent writes under the journal lock, including the effects of taking and losing a row."""
 import re
+from dataclasses import replace
 
 from engine.table.journal import Line
 from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 from imbot import (advancement, combatants, experience, gear_changes, payments, talent_purchases, talent_sheet,
-                   talents, xp_sheet)
+                   talent_requests, talents, xp_sheet)
 from imbot.content import content
 from imbot.sheet import balance
 
@@ -169,7 +170,19 @@ def take(call, entry, *, option="", subject="", source="play", count=1, legacy=N
     _changed(call, before, sheet.held, lines, conversion=legacy is not None)
     if not event:
         return lines
-    return done(call, lines, proposed[-1]["talent_id"])
+    result = done(call, lines, proposed[-1]["talent_id"])
+    return close_taken(call, result, lines)
+
+
+def close_taken(call, result, lines):
+    rows = [line.row for line in lines if line.key == "talent_add"]
+    if rows and (cid := talent_requests.campaign(call.tx, call.character)):
+        entries = {r["entry"] for r in talents.rows(call.tx, call.character) if r["talent_id"] in rows}
+        announcements = talent_requests.cancel(call.tx, cid, call.character, call.actor, taken=entries,
+                                               channel=call.channel)
+        if announcements:
+            return replace(result, announcements=announcements)
+    return result
 
 
 def give_back(call, entry):
@@ -230,6 +243,13 @@ def buy(call, change):
         key = data.names.get(name.casefold())
     if not isinstance(key, str) or key not in data.entries:
         return Outcome("refused", Msg("xp_talent_unknown"))
+    if waiting := talent_requests.waiting(call.tx, call.character).get(key):
+        return Outcome("refused", Msg("request_duplicate", number=waiting))
+    return purchase(call, key, option, subject)
+
+
+def purchase(call, key, option, subject, *, approval=None):
+    data = content().talents
     sheet = talents.Sheet.read(call.tx, call.character)
     row, needs = talents.purchase(sheet, key, option, subject)
     if isinstance(row, str):
@@ -246,8 +266,21 @@ def buy(call, change):
         if isinstance(lines, Outcome):
             return lines
         return [*lines, *(Line("talent_warning", None, note) for note in notes)]
-    # With no GM role (ruling A1), Confirm is the player's word: that the GM allows what is the GM's to allow, and
-    # that the GM has checked what the bot has no record of.
+    if approval:
+        if row["taking"] != approval["taking"] or talents.label(row) != approval["label"]:
+            return Outcome("refused", Msg("request_step"))
+        recorded = {tuple(pair) for pair in approval.get("checks", ())}
+        extra = [pair for pair in needs if pair not in recorded]
+        if extra:
+            return Outcome("refused", Msg("request_new", check=talent_sheet.review_lines(extra)))
+        return experience.buy_talent(call, key, talents.label(row), taking, note=render("request_signed"), approval=True)
+    if needs and (cid := talent_requests.campaign(call.tx, call.character)):
+        reasons = talent_sheet.review_lines(needs)
+        options = "".join("\n" + line for line in (reasons, *notes))
+        result = experience.buy_talent(call, key, talents.label(row), taking, options=options, request=cid)
+        if isinstance(result, Outcome):
+            return result
+        return talent_requests.hold(call, cid, row, -result.amount, needs)
     lines, said = talent_sheet.gm_lines(needs)
     options = "".join("\n" + line for line in (*lines, *notes))
     return experience.buy_talent(call, key, talents.label(row), taking, note=" · ".join(said), options=options)

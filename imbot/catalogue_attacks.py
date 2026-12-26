@@ -145,6 +145,7 @@ ATTACKS = {
     "attack_already_applied": "That part of the result is already applied or declined.",
     "attack_nothing_to_apply": "There is nothing to apply here now.",
     "attack_fumble_done": "That Fumble is already rolled.",
+    "attack_fumble_removed": "The correction removed the Fumble.",
     "attack_auto_sl": "+{sl} SL from the weapon or the burst, kept when SL is set by hand.",
     "attack_thrown": "{weapon}: one thrown.",
     "attack_charge_note": "Charged: until your next turn your own defences, Melee or Reflexes, are at Disadvantage. "

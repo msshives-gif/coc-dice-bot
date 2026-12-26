@@ -7,7 +7,9 @@ owns the transaction.
 """
 from __future__ import annotations
 
-from engine.table import audience
+from engine.storage import history
+from engine.storage.channel_links import linked_channel, thread_parent
+from engine.table import audience, campaign_events
 from engine.table.journal import Line
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
@@ -19,6 +21,48 @@ VARIANT = "combatant"
 FIELDS = ("maximum", "armour", "toughness", "role", "allowance", "melee", "dodge", "weapon", "damage")
 NUMBER_LIMIT = 1000
 _COLUMNS = ", ".join(FIELDS)
+
+
+def record_place(tx, character, actor, channel, *, copied=False):
+    """Copies have no creation event. An inherited link also needs a permanent record of the parent."""
+    link = linked_channel(tx, channel)
+    if link and (copied or thread_parent(channel)):
+        history.append_change(tx, link[0], character, actor, "card_place", "channel", None, link[1], None)
+
+
+def campaign(tx, character):
+    """The campaign at creation, including older originals. A later link never adopts an existing card."""
+    row = tx.execute("SELECT channel FROM im_combatants WHERE character_id=?", (character,)).fetchone()
+    if not row:
+        return None
+    channel, = row
+    saved = tx.execute("SELECT campaign_id,json_extract(lines,'$[0].new') FROM events "
+                       "WHERE character_id=? AND kind='card_place'", (character,)).fetchone()
+    if saved:
+        cid, parent = saved
+    else:
+        # Only initialisation writes the mandatory maximum with an empty old value.
+        made = tx.execute("SELECT event_id FROM events WHERE character_id=? AND kind='card' "
+                          "AND json_extract(lines,'$[0].key')='card_maximum' "
+                          "AND json_extract(lines,'$[0].old') IS NULL ORDER BY event_id LIMIT 1",
+                          (character,)).fetchone()
+        if not made:
+            return None
+        last = tx.execute("""
+            SELECT campaign_id,kind FROM events WHERE event_id<? AND
+            ((kind=? AND json_extract(lines,'$[0].new')=?) OR (kind=? AND json_extract(lines,'$[0].old')=?))
+            ORDER BY event_id DESC LIMIT 1""", (made[0], campaign_events.CHANNEL_LINK, channel,
+                                                campaign_events.CHANNEL_UNLINK, channel)).fetchone()
+        if not last or last[1] != campaign_events.CHANNEL_LINK:
+            return None
+        cid, parent = last[0], None
+    link = linked_channel(tx, channel, parent)
+    return cid if link and link[0] == cid else None
+
+
+def manager(tx, character, user):
+    cid = campaign(tx, character)
+    return cid if cid and audience.is_gm(tx, cid, user) else None
 
 
 def may_see_numbers(tx, character, viewer, place, *, own_correction=False):
@@ -39,8 +83,9 @@ def may_see_numbers(tx, character, viewer, place, *, own_correction=False):
             (subject LIKE 'stat:%' OR subject LIKE 'skill:%' OR subject LIKE 'spec:%' OR subject LIKE 'row:%')
         """, (character,)).fetchone() is not None
     variant, owner = row
-    return variant != VARIANT or (place == "private" and audience.may(
-        tx, audience.OWNER, audience.About(owner=owner), viewer.user))
+    return variant != VARIANT or (place == "private" and (
+        audience.may(tx, audience.OWNER, audience.About(owner=owner), viewer.user)
+        or manager(tx, character, viewer.user) is not None))
 
 
 def card(tx, character):
@@ -163,6 +208,7 @@ def start(call, name, data):
     call.tx.execute(f"INSERT INTO im_combatants(character_id, {_COLUMNS}, channel) VALUES (?, {', '.join('?' * 9)}, ?)",
                     (call.character, *(values[k] for k in FIELDS), call.channel))
     call.journal.event("card", call.character, lines=_lines(None, values))
+    record_place(call.tx, call.character, call.actor, call.channel)
     return Outcome("done", redraw=(f"sheet:{call.character}",))
 
 
@@ -186,7 +232,8 @@ def change(call, data):
         changed = (*changed, Line("card_wounds", wounds, values["maximum"]))
     call.tx.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (call.character,))
     call.journal.event("card", call.character, lines=changed)
-    return Outcome("done", redraw=(f"sheet:{call.character}",))
+    from imbot import cast
+    return cast.announced(call, Outcome("done", redraw=(f"sheet:{call.character}",)))
 
 
 def shown(key, value):

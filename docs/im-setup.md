@@ -56,7 +56,9 @@ or revoke an assistant's role. Assistants can manage players and requests. Only 
 primary GM can manage links, use `/gm rename` or confirm `/gm end`. Ending archives
 the campaign, releases its cast, closes requests and invitations and removes its links.
 
-If you roll back to a version without campaigns, pause play and fix forward.
+Once campaigns or talent requests are in use, stop all bot writes during a rollback.
+Keep play paused and fix forward before allowing writes again. Older versions can
+leave a purchase request open when a sheet leaves, even if it later rejoins.
 Migration 107 keeps older Delete commands from removing active cast sheets, but
 the older bot shows only a generic error. It cannot credit new rolls to campaigns
 or process campaign decisions and follow-ups on campaign rolls.

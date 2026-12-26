@@ -437,6 +437,13 @@ class Actions(screens.Screens):
             mode = next(k for k in ("press", "submit", "dead") if k in action)
             address = action[mode]
             source = address["post"], address["edition"]
+            # Only an exact, already accepted change to this option on this
+            # edition can rename the choice. Keep the recorded input intact.
+            choices = action.get("choose", ())
+            if choices and self.option_labels:
+                menu = (self.scenario, *source, address["index"])
+                choices = [dict(c, label=self.option_labels.get((*menu, c["index"], c["label"]), c["label"]))
+                           for c in choices]
             if source in self.input_addresses:
                 post, edition = self.input_addresses[source]
                 address = dict(address, post=post, edition=edition)
@@ -467,7 +474,7 @@ class Actions(screens.Screens):
                     if "legacy" in action:
                         i.data["custom_id"] = self.game.LEGACY[action["legacy"]](i.data["custom_id"], view)
                     if "choose" in action:
-                        i.data["values"] = screens.select(item, action["choose"], normalize)
+                        i.data["values"] = screens.select(item, choices, normalize)
                     if modal and "fields" in action:     # the answers typed into the old form travel with it
                         i.data["components"] = screens.submitted(item, [
                             dict(e, value=str(self.reader.ids.raw[e.pop("handle")])) if "handle" in e else e
@@ -514,7 +521,7 @@ class Actions(screens.Screens):
                         i.type = discord.InteractionType.modal_submit
                         i.data = dict(custom_id=view.custom_id, components=screens.submitted(view, fields, normalize))
                 elif "choose" in action:
-                    item._values = screens.select(item, action["choose"], normalize)
+                    item._values = screens.select(item, choices, normalize)
                 if action.get("expire_group"):
                     await view.expire(view.offers)
                 if await view.interaction_check(i):
@@ -709,6 +716,7 @@ class World:
             g.r, g.game, g.sites, g.recording, g.deliver = r, self.game, self.sites, self.recording, self.deliver
             g.interactions = {}
             g.input_addresses = {}
+            g.option_labels = {}
             g.scenario, g.emit, g.setup = spec["scenario"], emit, []
             r.Game.__init__(g, await r.offline_bot(uri), db, fixtures, spec["standard"], spec["language"] == "zh", g.finish)
             g.previous = g.bot

@@ -260,11 +260,12 @@ async def answerer(it, button, *, path=None):
                 return False
             return None
         name, words = (_holder_words(tx, sheet, rule) if sheet is not None else (None, None))
+        campaign = results.named_campaign(tx, sheet, contest=match.id)
         gone = sheet is not None and not people
     if gone and button.key != results.UNANSWERED:  # nobody can answer for a deleted record: say so, and who can end it
         await replies.private(it, render("jr_named_gone", replies.language(it.client.db_path, it)))
         return False
-    about = audience.About(channel=match.channel, actor=match.starter, people=people, name=name)
+    about = audience.About(match.channel, campaign, match.starter, people=people, name=name)
     return sheet if await replies.admit(it, rule, about, channel=True, words=words) else False
 
 
@@ -274,7 +275,7 @@ def _holder_words(tx, sheet, rule):
     if not found:
         return None, None
     made = found[1] in contracts.current().made_variants
-    return escape_markdown(found[0]), ("made" if made else None)
+    return escape_markdown(found[0]), ("made" if made and rule != audience.NAMED_OR_GM else None)
 
 
 async def follower(it, button, place):
@@ -291,7 +292,7 @@ async def follower(it, button, place):
         if button.key in withheld:
             await replies.refuse(it, "not_yours", it.client.db_path, hidden=True)
             return False
-        offer = next((o for o in offers if o.key == button.key and o.may == "named"), None)
+        offer = next((o for o in offers if o.key == button.key and o.may in results.NAMED_AUDIENCES), None)
         if offer is None:
             offer = results.unavailable_named(declined, button.key)
             if offer and offer.unavailable != "out_of_date":
@@ -315,9 +316,10 @@ async def follower(it, button, place):
             about = audience.About(channel=str(it.channel_id), actor=found[0], name=name)
             return None if await replies.admit(it, audience.ACTOR, about, channel=True, words=words) else False
         people, _ = results.holder(tx, offer.sheet)
-        name, words = _holder_words(tx, offer.sheet, audience.NAMED)
-    about = audience.About(channel=str(it.channel_id), people=people, name=name)
-    return offer.sheet if await replies.admit(it, audience.NAMED, about, channel=True, words=words) else False
+        name, words = _holder_words(tx, offer.sheet, offer.may)
+        cid = results.named_campaign(tx, offer.sheet, button.about.id, key=offer.key)
+    about = audience.About(str(it.channel_id), cid, people=people, name=name)
+    return offer.sheet if await replies.admit(it, offer.may, about, channel=True, words=words) else False
 
 
 def _current(it, about, key, place):

@@ -1,7 +1,9 @@
 """Current cast and the narrow set of sheet events a GM can write for it."""
 import json
+from dataclasses import replace
 
 from engine.storage import campaigns
+from engine.table.records import Post
 from engine.storage.channel_links import linked_channel
 from engine.table import audience, authority, contracts
 from engine.table.campaigns import Membership
@@ -96,6 +98,22 @@ def stamp(actor, when):
     return render("cast_by", gm=mention(actor), when=when)
 
 
+DECISIONS = ("card", "card_answer", "attack", "attack_back", "attack_declined", "attack_manual",
+             "xp_spend", "talent_decision", "talent_cancel")
+
+
+def announced(call, outcome):
+    """An extra signed post for a GM roll, including when the original post is only edited."""
+    if outcome.status != "done" or call.authority not in audience.gm_roles():
+        return outcome
+    event = call.tx.execute("""
+        SELECT e.character_id,c.name,e.actor,e.created_at,e.kind,e.lines,e.campaign_id
+        FROM events e JOIN characters c USING(character_id) WHERE e.request=? AND e.character_id=?""",
+        (call.request, call.character)).fetchone()
+    post = Post.capture(call.tx, call.campaign, call.channel, notice(call.tx, event, public=True))
+    return replace(outcome, announcements=(post,))
+
+
 def notice(tx, event, *, public=False):
     """The same signed result on the post, the receipt and the owner's sheet."""
     from imbot import wound_text  # wound_text uses the sheet's labels
@@ -103,7 +121,21 @@ def notice(tx, event, *, public=False):
     lines = json.loads(raw)
     heading = render("cast_notice", by=stamp(actor, when), sheet=character,
                      name=escape_markdown(name or "—"), campaign=cid)
-    if kind in ("xp_award", "xp_refund"):
+    if kind == "talent_cancel":
+        heading = render("request_cancel_by", actor=mention(actor), campaign=cid, sheet=character,
+                         name=escape_markdown(name or "—"))
+    if kind == "card_answer":
+        body = [render("cast_answer", attack=lines[0]["new"], answer=escape_markdown(lines[0]["asked"]))]
+    elif kind == "card":
+        from imbot import attack_text, combatants  # use the sheet
+        body = attack_text.public_event(tx, kind, character, lines) if public else [
+            render("cast_value", field=render(line["key"]), value=combatants.shown(line["key"], line["new"]))
+            for line in lines]
+    elif kind.startswith("attack"):
+        body = [render("cast_" + kind, attack=lines[0]["new"])]
+    elif kind in ("talent_decision", "talent_cancel"):
+        body = [lines[0]["new"]]
+    elif kind in ("xp_award", "xp_refund", "xp_spend"):
         body = [lines[0]["asked"].split("\n")[0]]
     elif kind == "session":
         body = [render("cast_refreshed")]
@@ -150,9 +182,9 @@ def log(tx, character, title):
     for event in tx.execute("""
             SELECT e.character_id, c.name, e.actor, e.created_at, e.kind, e.lines, e.campaign_id
             FROM events e JOIN characters c USING(character_id)
-            WHERE e.character_id=? AND e.campaign_id IS NOT NULL AND e.authority IN (?,?)
+            WHERE e.character_id=? AND e.campaign_id IS NOT NULL AND (e.authority IN (?,?) OR e.kind='talent_cancel')
             ORDER BY e.event_id""", (character, *audience.gm_roles())):
-        if event[4] not in EVENTS.values():
+        if event[4] not in EVENTS.values() and event[4] not in DECISIONS:
             continue
         text = notice(tx, event)
         # Assign stable row numbers oldest first, then show newest first with each entry in reading order.

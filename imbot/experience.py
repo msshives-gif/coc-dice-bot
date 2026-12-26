@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from types import SimpleNamespace
 
+from engine.table import audience
 from engine.table.journal import Line
 from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
@@ -36,7 +37,7 @@ def _refuse(code, **params):
     return Outcome("refused", Msg(code, **params))
 
 
-def _quote(call, move, check="", options=""):
+def _quote(call, move, check="", options="", *, approval=False, request=None):
     earned, spent = totals(call.tx, call.character)
     left = earned - spent
     if left + move.amount < 0:
@@ -53,7 +54,7 @@ def _quote(call, move, check="", options=""):
                     blocked = back
             return blocked or _refuse("xp_unavailable")
         return _refuse("xp_short", price=-move.amount, left=left, options=options)
-    if call.confirmed:
+    if call.confirmed or approval:
         return move
     name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (call.character,)).fetchone()
     shown = dict(name=escape_markdown(name), sheet=call.character, label=escape_markdown(move.label),
@@ -68,7 +69,10 @@ def _quote(call, move, check="", options=""):
             earned += move.amount
         text = render(code, **shown) + "\n" + balance(earned, spent)
     else:
-        text = render("xp_confirm_return" if move.refund_of else "xp_confirm", **shown)
+        if request is not None:
+            text = render("request_price", campaign=request, **shown)
+        else:
+            text = render("xp_confirm_return" if move.refund_of else "xp_confirm", **shown)
     text += options
     if move.note and (move.refund_of or not move.target.startswith("talent:")):
         # A talent's GM line asks before Confirm; the note says afterwards what the player confirmed.
@@ -197,18 +201,20 @@ def _refund_move(call, entry, *, whole_step=False):
     if paid:
         return _refuse("build_debit", amount=paid[0])
     found = call.tx.execute("""
-        SELECT p.target,p.label,p.amount,p.previous,p.current,p.note,p.event_id,e.character_id
+        SELECT p.target,p.label,p.amount,p.previous,p.current,p.note,p.event_id,e.character_id,e.authority
         FROM im_xp_active p JOIN events e USING(event_id)
         WHERE p.character_id=? AND p.entry=? AND (p.target='manual' OR NOT EXISTS (
             SELECT 1 FROM im_xp_active later WHERE later.character_id=p.character_id
             AND later.target=p.target AND later.entry>p.entry))""", (call.character, entry)).fetchone()
     if not found:
         return _refuse("xp_unavailable")
-    target, label, amount, before, after, note, event, owner = found
+    target, label, amount, before, after, note, event, owner, authority = found
     row = None
     if target in ("", "manual"):
         pass  # These entries only change the balances.
     elif target.startswith("talent:"):
+        if authority in audience.gm_roles():
+            note = ""  # The GM approved the purchase. The holder alone takes it back.
         if why := talent_purchases.blocked(call.tx, call.character, entry):
             return Outcome("refused", why)
     elif target.startswith("spec:"):
@@ -247,7 +253,7 @@ def entry(call, amount, reason, *, manual):
     return _quote(call, move)
 
 
-def buy_talent(call, key, label, take, *, note="", options=""):
+def buy_talent(call, key, label, take, *, note="", options="", approval=False, request=None):
     """A talent bought in play (core pp. 90, 102). take(call, key, apply=False) reads the option's eligibility,
     count and limit as a Talent, or returns a refusal. With apply=True it adds the taking and returns its event
     lines, or a refusal. Both calls stay in this action's transaction. The option is part of the confirmed change:
@@ -260,15 +266,20 @@ def buy_talent(call, key, label, take, *, note="", options=""):
         price = rules.talent_price(content(), talent)
     except rules.Limit as error:
         return _refuse(str(error))
-    change = _quote(call, Move("talent:"+key, label, -price, talent.takings, talent.takings+1, note), options=options)
+    change = _quote(call, Move("talent:"+key, label, -price, talent.takings, talent.takings+1, note),
+                    options=options, approval=approval, request=request)
     if isinstance(change, Outcome):
         return change
+    if request is not None:
+        return change  # The owner confirmed a request. Only approval goes on to take and pay.
     lines = take(call, key, apply=True)
     if isinstance(lines, Outcome):
         if lines.status != "refused":
             raise ValueError("A successful taking must return the changes for the XP event")
         return lines
-    return record(call, change, lines)
+    result = record(call, change, lines)
+    from imbot import talent_changes  # talent purchases use this ledger
+    return talent_changes.close_taken(call, result, lines)
 
 
 def record(call, move, changes=()):

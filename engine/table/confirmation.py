@@ -73,6 +73,12 @@ class OfferButton:
         if any(self == self.shown(about, replace(offer, subjects=keys))
                for keys in offer.wider if offer.subjects and set(offer.subjects) < set(keys)):
             return True
+        # Changing who else can act must not invalidate the holder's own unchanged quote.
+        # The runner checks today's audience and journal permissions independently.
+        if offer.may in ("named", "named_or_gm"):
+            previous = "named" if offer.may == "named_or_gm" else "named_or_gm"
+            if self == self.shown(about, replace(offer, may=previous)):
+                return True
         # Already posted buttons can still match their original, fully bound quote.
         return (offer.immediate and any(v.kind == "sheet" for v in offer.reads)
                 and self == self.shown(about, offer, bind_revision=True))

@@ -13,7 +13,8 @@ else:
 SQL_WRITERS = inventory.JOURNAL_WRITERS
 # A History event's kind is the first argument of the journal's event(), or the second of the wound
 # recorder that calls it (imbot/wound_changes.py::_record); that one passes its own parameter on.
-KIND_ARGUMENT = {"event": 0, "_record": 1}
+# Roster changes and provenance go through engine/storage/history.py::append_change.
+KIND_ARGUMENT = {"event": 0, "_record": 1, "append_change": 4}
 
 
 class Inventory(inventory.Inventory):

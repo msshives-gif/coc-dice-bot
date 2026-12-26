@@ -1,7 +1,8 @@
 """Campaigns, with the same invented players and sheets as the rest of the game."""
 from types import SimpleNamespace
 
-from cases.im_controls import five
+from cases.im_controls import five, five_forms
+from cases.im_experience import award, buy, by_hand, talent_card, talent_list
 from cases.im_attacks import armed, attack, settled
 from cases.im_contests import ANSWER
 from cases.im_tests import ADD, BURN, REROLL
@@ -494,6 +495,9 @@ async def awards(g):
         assert g.has("events", character_id=sheet, campaign_id=cid, reason="Safe return",
                      actor=str(g.uid(GM)), authority="keeper")
     row = await g.section(n, "XP log", 2)
+    labels = [o.label for o in row.get(g.r.MENU)[2].options]
+    assert all("a GM" in label and "UTC" in label and "<@" not in label and "<t:" not in label
+               for label in labels)
     assert row.get("Take back")[2].disabled and g.shows("Safe return") and g.shows("Scouting")
     ask = await g.cmd("gm take-back", sheet=n, who=GM)
     await g.press(ask, "Confirm", who=GM)
@@ -757,7 +761,375 @@ async def heal(g):
     assert g.has("im_sheets", character_id=n, wounds=15)
 
 
+async def seal(g):
+    g.fixture("score", "Amber", "Ti", 39)
+    listed = await g.fill(await g.press(await talent_list(g), "Search"), "Guild Seal")
+    return await g.pick(listed, "e:guild_seal")
+
+
+async def waiting(g, entry="lantern_keeper"):
+    if not g.has("campaign_cast", status="active"):
+        await award(g, 129)
+        await seated(g)
+    if not g.has("question_records", kind="talent_request", status="open"):
+        prompt = await g.press(await seal(g) if entry == "guild_seal" else await talent_card(g, entry), "Take")
+        assert g.shows("Only approval spends XP") and not g.shows("Confirm only if")
+        await g.press(prompt, "Confirm")
+        assert g.shows("waiting for a GM") and g.shows("/gm talents")
+        assert not g.has("im_talents", entry=entry)
+        assert all("available" not in (m.get("content") or "") for m in g.line["messages"] if not m["private"])
+    return g.last("question_records", kind="talent_request", key="question_id")
+
+
+async def order(g, way):
+    n = g.number("Amber")
+    key = await waiting(g)
+    if way in ("assistant", "revoke"):
+        await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
+        review = await g.cmd("gm talents", who="peer")
+        if way == "revoke":
+            await g.cmd("gm assistant", player=player(g, "peer"), enabled=False, who=GM)
+            await g.press(review, "Approve", who="peer")
+            assert g.has("question_records", question_id=key, status="open")
+        else:
+            await g.restart(review, "Approve", who="peer")
+            assert g.has("im_sheets", character_id=n, xp_spent=43)
+            assert g.has("events", kind="xp_spend", character_id=n, authority="assistant")
+            return
+    review = await g.cmd("gm talents", request=key, who=GM)
+    assert g.shows("Lantern Keeper") and g.shows("GM to check")
+    if way in ("refuse", "spent"):
+        kept = await g.cmd("xp requests", request=key)
+    if way == "refuse":
+        await g.fill(await g.press(review, "Refuse", who=GM), "Wait for the festival", who=GM)
+        await g.cmd("sheet", sheet=n)
+        assert g.shows("Wait for the festival")
+        await g.press(kept, "Withdraw")
+        assert g.shows("Refused") and g.shows("Wait for the festival")
+    elif way == "withdraw":
+        await talent_card(g, "lantern_keeper")
+        assert g.shows("/xp requests")
+        await g.press(await g.cmd("xp requests", request=key), "Withdraw")
+        await g.press(review, "Approve", who=GM)
+        assert g.shows("withdrawn")
+    elif way == "spent":
+        await g.press(await g.cmd("xp manual", amount=100, reason="Travel"), "Confirm")
+        await g.press(review, "Approve", who=GM)
+        assert g.shows("29 XP") and g.has("im_sheets", character_id=n, xp_spent=100)
+        assert any(not m["private"] and "Not enough XP" in m["content"] and "29 XP" not in m["content"]
+                   for m in g.line["messages"])
+        assert not g.has("im_talents", entry="lantern_keeper")
+        await g.cmd("sheet", sheet=n)
+        assert g.shows("29 XP")
+        await g.press(kept, "Withdraw")
+        assert g.shows("Couldn’t buy") and g.shows("Not enough XP")
+        return
+    elif way in ("end", "leave", "remove", "taken"):
+        if way == "end":
+            await g.press(await g.cmd("gm end", who=GM), "Confirm", who=GM)
+            assert g.shows("Join requests and invitations closed")
+        elif way == "leave":
+            await g.press(await g.cmd("campaign leave"), "Confirm")
+        elif way == "remove":
+            await g.press(await g.cmd("gm remove", player=player(g), who=GM), "Confirm", who=GM)
+        else:
+            await by_hand(g, "Lantern Keeper", source="gm")
+        assert g.shows("Request cancelled")
+        await g.restart(review, "Approve", who=GM)
+        assert g.has("question_records", question_id=key, status="stale")
+        await g.cmd("sheet", sheet=n)
+        assert g.shows("Request cancelled")
+    else:
+        await g.cmd("campaign create", name="Elsewhere", link_channel=False, who="peer")
+        await g.press(review, "Approve", who="peer")
+        assert g.has("question_records", question_id=key, status="open")
+        await g.press(review, "Approve", who=GM)
+        assert g.has("im_talents", entry="lantern_keeper", source="xp")
+        await g.press(review, "Approve", who=GM)
+        assert g.has("im_sheets", character_id=n, xp_spent=43)
+        await g.cmd("sheet", sheet=n)
+        assert g.shows("GM approved")
+        log = await g.section(n, "XP log", 2)
+        assert g.shows("GM approved") and g.shows(str(g.uid(GM)))
+        prompt = await g.press(log, "Take back")
+        assert not g.shows("GM approved")
+        await g.press(prompt, "Confirm")
+        assert g.has("im_xp_log", character_id=n, refund_of=2, note="")
+        assert not g.has("im_talents", entry="lantern_keeper")
+    assert not g.has("question_records", kind="talent_request", status="open")
+    assert g.has("im_sheets", character_id=n, xp_spent=0)
+
+
+async def talent_control(g, key):
+    async def reach(g):
+        if g.has("im_talents", entry="lantern_keeper"):
+            log = await g.section(g.number("Amber"), "XP log", 2)
+            await g.press(await g.press(log, "Take back"), "Confirm")
+        await waiting(g)
+        if key == "Withdraw":
+            return await g.cmd("xp requests")
+        card = await g.cmd("gm talents", who=GM)
+        return await g.press(card, "Refuse", who=GM) if key == "form" else card
+    if key == "form":
+        await five_forms(g, reach, ("",), owner=GM)
+    else:
+        await five(g, reach, key, owner="hero" if key == "Withdraw" else GM)
+
+
+async def purchases(g):
+    await award(g, 129)
+    await g.press(await g.press(await seal(g), "Take"), "Confirm")
+    assert g.shows("player said") and g.has("im_talents", entry="guild_seal")
+    await seated(g)
+    await buy(g, "pollen")
+    assert g.has("im_talents", entry="pollen") and not g.has("question_records", kind="talent_request")
+
+
+async def checked(g):
+    await waiting(g, "guild_seal")
+    review = await g.cmd("gm talents", who=GM)
+    assert g.shows("Reed Guild") and g.shows("Ti ·")
+    assert not g.shows("You can withdraw")
+    await g.press(review, "Approve", who=GM)
+    assert g.has("im_talents", entry="guild_seal")
+
+
+async def repeat_request(g):
+    await award(g, 129)
+    await seated(g)
+    await buy(g, "blue_string", "Blue String", "Harbour")
+    assert g.has("im_talents", entry="blue_string", option="Harbour")
+    await buy(g, "blue_string", "Blue String", "Garden", "Ferry")
+    assert g.shows("Garden") and g.shows("Ferry") and g.shows("/gm talents")
+    review = await g.cmd("gm talents", who=GM)
+    assert g.shows("Garden") and g.shows("Ferry")
+    await g.press(review, "Approve", who=GM)
+    assert g.has("im_talents", entry="blue_string", option="Garden", subject="Ferry")
+    await buy(g, "blue_string", "Blue String", "Harbour", "Market")
+    assert g.shows("waiting for a GM")
+    await take(g, "Blue String", "Garden", "Orchard", source="gm")
+    assert g.shows("Another taking") and not g.has("question_records", kind="talent_request", status="open")
+
+
+async def other_place(g):
+    key = await waiting(g)
+    review = await g.cmd("gm talents", who=GM)
+    await g.cmd("gm channel", link=False, who=GM)
+    await g.cmd("campaign create", name="Another table", who=GM)
+    await g.press(review, "Approve", who=GM)
+    assert g.has("question_records", question_id=key, status="open")
+    assert not g.has("im_talents", entry="lantern_keeper")
+    g.at(999)
+    await g.press(await g.cmd("xp requests"), "Withdraw")
+    assert not g.has("question_records", question_id=key, status="open")
+
+
+async def relink_card(g):
+    await seated(g)
+    await g.cmd("gm channel", target=g.channel(930, "forum"), who=GM)
+    g.at(931, "public_thread", 930)
+    await g.cmd("combatant new", name="Bee", role="Pawn", wounds=8, melee=42, who="peer")
+    bee = g.number("Bee")
+    for command in ("combatant list", "combatant edit"):
+        assert await g.autocomplete(command, "card", "Be", who=GM)
+    await g.cmd("combatant edit", card=bee, melee=44, who=GM)
+    assert g.has("im_combatants", character_id=bee, melee=44)
+    g.at(965)
+    await g.cmd("gm channel", target=g.channel(930, "forum"), link=False, who=GM)
+    g.at(931, "public_thread", 930)
+    await g.cmd("campaign create", name="Another table", who=GM)
+    for command in ("combatant list", "combatant edit"):
+        assert not await g.autocomplete(command, "card", "Be", who=GM)
+    await g.cmd("combatant edit", card=bee, melee=46, who=GM)
+    assert g.has("im_combatants", character_id=bee, melee=44)
+    await g.cmd("combatant edit", card=bee, melee=47, who="peer")
+    assert g.has("im_combatants", character_id=bee, melee=47)
+
+
+async def late_correction(g, kept, form, reason):
+    await g.press(kept, "Set added SL", who="peer")
+    assert g.shows(reason)
+    await g.fill(form, "1", who="peer")
+    assert g.shows(reason)
+
+
+async def card_fumbles(g, hazel, weapon, grub, result, kept, number):
+    correct, fumble = "Set added SL", "Roll the Fumble"
+    gm = await g.cmd("rolls", number=number, who=GM)
+    assert not gm.has(correct) and not gm.has(fumble)
+    await g.press(result, fumble, who=GM)
+    assert g.shows("Only the person who made Grub")
+    await g.fill(await g.press(kept, correct, who="peer"), "1", who="peer")
+    assert g.has("test_versions", test_id=number, version=2)
+    fresh = await g.cmd("rolls", number=number, who="peer")
+    form = await g.press(fresh, correct, who="peer")
+    await g.press(fresh, fumble, who="peer", feed=(5,))
+    for post in (fresh, result):
+        await g.press(post, fumble, who="peer")
+        assert g.shows("That Fumble is already rolled.")
+    await late_correction(g, fresh, form, "result is closed")
+    closed = await g.cmd("rolls", number=number, who="peer")
+    assert not closed.has(correct) and not closed.has(fumble)
+
+    async def defence():
+        post = await attack(g, hazel, weapon, grub, 3, 3, 5, 7, 3, 4)
+        public = await g.press(post, "Oppose: its weapon", who=GM, feed=(8, 8))
+        roll = g.last("tests", "test_id")
+        return public, await g.cmd("rolls", number=roll, who="peer"), roll
+
+    public, copy, roll = await defence()
+    await g.fill(await g.press(copy, correct, who="peer"), "8", who="peer")
+    assert not (await g.cmd("rolls", number=roll, who="peer")).has(fumble)
+    for post in (public, copy):
+        await g.press(post, fumble, who="peer")
+        assert g.shows("The correction removed the Fumble.")
+    assert g.db.execute("SELECT count(*) FROM events WHERE kind='attack_fumble' AND character_id=?",
+                        (grub,)).fetchone()[0] == 1
+
+    _, copy, roll = await defence()
+    g.later(1790)
+    form = await g.press(copy, correct, who="peer")
+    g.later(15)
+    await late_correction(g, copy, form, "Time is up for this roll.")
+    page = await g.cmd("sheet", sheet=grub, who="peer")
+    await g.press(await g.press(page, "Delete", who="peer"), "Confirm", who="peer")
+    assert not g.has("characters", character_id=grub)
+    assert not (await g.cmd("rolls", number=roll, who=GM)).has(fumble)
+
+
+async def campaign_card(g, change=None):
+    await g.cmd("combatant new", name="Early", wounds=8, role="Pawn", who="peer")
+    hazel, weapon = await armed_cast(g, "brolly")
+    await g.cmd("combatant new", name="Grub", wounds=9, role="Pawn", melee=50, damage=4, who="peer")
+    grub = g.number("Grub")
+    await g.cmd("combatant list", card=grub, who=GM)
+    assert g.shows("50")
+    await g.cmd("combatant edit", card=grub, melee=52, who=GM)
+    assert g.has("im_combatants", character_id=grub, melee=52)
+    assert any(not m["private"] and "card saved" in m["content"] and "52" not in m["content"]
+               for m in g.line["messages"])
+    await g.cmd("sheet", sheet=grub, who="peer")
+    assert g.shows("Latest GM change")
+    post = await attack(g, hazel, weapon, grub, 3, 3, 5, 7, 3, 4)
+    result = await g.restart(post, "Oppose: its weapon", who=GM, feed=(9, 9) if change == "fumble" else (3, 4))
+    assert g.shows("Answered attack")
+    assert g.has("events", kind="card_answer", character_id=grub, authority="keeper")
+    number = g.last("tests", "test_id")
+    kept = await g.cmd("rolls", number=number, who="peer")
+    if change == "fumble":
+        return await card_fumbles(g, hazel, weapon, grub, result, kept, number)
+    form = await g.press(kept, "Set added SL", who="peer")
+    if change == "end":
+        await g.press(await g.cmd("gm end", who=GM), "Confirm", who=GM)
+    elif change == "unlink":
+        await g.cmd("gm channel", link=False, who=GM)
+    await g.press(result, "Apply", who="peer")
+    settled(g, "attack", grub, critical=True)
+    await g.press(kept, "Decline", who="peer")
+    assert g.shows("already applied") and not g.has("events", kind="attack_declined")
+    await late_correction(g, kept, form, "result is closed")
+    if change:
+        return
+
+    # Applying the critical defeated Grub. Use a fresh card for the maker's answers.
+    await g.cmd("combatant new", name="Moth", wounds=9, role="Pawn", melee=52, damage=4, who="peer")
+
+    async def another(g):
+        return await attack(g, hazel, weapon, g.number("Moth"), 3, 3, 5, 7, 3, 4)
+
+    await five(g, another, "Oppose: its weapon", owner="peer", other="hero", feed=(3, 4))
+    pending = await g.press(await another(g), "No defence", who=GM)
+    await g.press(pending, "Apply", who=GM)
+    assert g.shows("Only the person who made Moth")
+    await g.press(pending, "Decline", who="peer")
+    settled(g, "attack_declined", g.number("Moth"))
+    await g.cmd("combatant edit", card=g.number("Early"), melee=52, who=GM)
+    assert not g.has("im_combatants", character_id=g.number("Early"), melee=52)
+    post = await attack(g, hazel, weapon, g.number("Early"), 3, 3, 5, 7, 3, 4)
+    await g.press(post, "No defence", who=GM)
+    assert g.has("contests", state="open")
+    await g.press(post, "No defence", who="peer")
+    assert not g.has("contests", state="open")
+
+
+async def npc(g, way):
+    hazel, _ = await armed_cast(g, "brolly")
+    if way == "later_link":
+        await g.cmd("gm channel", link=False, who=GM)
+    await g.cmd("test", subject="Spark", sheet=hazel, feed=(5, 5))
+    oak, club = armed(g, "Oak", GM, "brolly")
+    result = await attack(g, oak, club, hazel, 3, 3, 5, 7, 3, 4, who=GM, unaware=way == "unaware")
+    if way == "later_link":
+        await g.cmd("gm channel", who=GM)
+        result = await g.press(result, "No defence")
+        assert g.has("tests", test_id=g.last("tests", "test_id"), character_id=hazel,
+                     campaign_id=g.last("campaign_records", "campaign_id"))
+        await g.press(result, "Apply", who=GM)
+        assert g.shows("Only Hazel’s player can use this.") and not g.has("events", kind="attack")
+        await g.press(result, "Apply")
+        settled(g, "attack", hazel)
+        return
+    if way != "unaware":
+        result = await g.press(result, "No defence")
+    first, second = ("hero", GM) if way == "owner" else (GM, "hero")
+    decline = way == "unaware"
+    await g.press(result, "Decline" if decline else "Apply", who=first)
+    settled(g, "attack_declined" if decline else "attack", hazel)
+    await g.press(result, "Apply", who=second)
+    assert g.shows("already applied")
+    if first == GM:
+        await g.cmd("sheet", sheet=hazel)
+        assert g.shows("Declined this part" if decline else "Applied attack")
+
+
+async def gm_result(g, way):
+    hazel, weapon = await armed_cast(g, "peashooter" if way == "tie" else "brolly")
+    willow, _ = armed(g, "Willow", "peer", "brolly")
+    await g.cmd("gm invite", player=player(g, "peer"), who=GM)
+    await g.cmd("campaign join", sheet=str(willow), who="peer")
+    await g.cmd("test", subject="Spark", sheet=willow, who="peer", feed=(5, 5))
+    if way == "tie":
+        post = await attack(g, hazel, weapon, willow, 4, 10, 1, 1, 1, 1)
+        result = await g.press(post, "Dodge", who="peer", feed=(4, 10))
+        await g.press(result, "Close: settled by hand", who=GM)
+        settled(g, "attack_manual", willow)
+        return
+    post = await attack(g, hazel, weapon, willow, 3, 3, 5, 7, 3, 4)
+    result = await g.press(post, "Oppose: Brolly", who="peer", feed=(2, 2))
+    await g.cmd("campaign create", name="Other club", link_channel=False)
+    await g.press(result, "Apply")
+    assert not g.has("events", kind="attack")
+    if way == "end":
+        await g.press(await g.cmd("gm end", who=GM), "Confirm", who=GM)
+        await g.press(result, "Apply", who=GM)
+        assert not g.has("events", kind="attack")
+        await g.press(result, "Apply", who="peer")
+        settled(g, "attack", willow)
+        return
+    first, second = ("peer", GM) if way == "owner" else (GM, "peer")
+    await g.press(result, "Decline" if way == "decline" else "Apply", who=first)
+    settled(g, "attack_declined" if way == "decline" else "attack", willow)
+    await g.press(result, "Apply", who=second)
+    assert g.shows("already applied")
+    await g.press(result, "Apply the blow back", who=GM)
+    settled(g, "attack_back", hazel)
+    await g.cmd("sheet", sheet=hazel)
+    assert g.shows("Applied the blow back")
+
+
 def register(add):
+    for way in ("approve", "refuse", "withdraw", "spent", "leave", "end", "remove", "taken", "assistant", "revoke"):
+        add("decisions.order." + way, order, way)
+    for key in ("Approve", "Refuse", "Withdraw", "form"):
+        add("decisions.controls." + key.lower(), talent_control, key)
+    for case in (purchases, checked, campaign_card, repeat_request, other_place, relink_card):
+        add("decisions." + case.__name__, case)
+    for way in ("unlink", "end", "fumble"):
+        add("decisions.card." + way, campaign_card, way)
+    for way in ("gm", "owner", "unaware", "later_link"):
+        add("decisions.npc." + way, npc, way)
+    for way in ("gm", "owner", "decline", "end", "tie"):
+        add("decisions.attack." + way, gm_result, way)
     add("powers.settled_awards", settled_awards)
     add("powers.source", source)
     for case in (awards, refresh, injuries, withdrawn, boundaries, read_only, log_controls, blocked, assistant, heal):

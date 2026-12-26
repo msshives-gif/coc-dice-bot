@@ -115,7 +115,7 @@ PICKERS = FAMILIES["pick_screens"]
 # kind of answer the game offered (an "answer:<kind>" offer).
 _CONTRACTS = (*dict.fromkeys(field for fields in OPERATIONS.values() for field in fields), "event_scope", "touches",
               "answer_with", "sheet_entries", "sheet_editor", "editor_form", "editor_save", "delete_sheet",
-              "delete_refusal", "offer_channel", "step_valid", "campaign_participant", "campaign_roster", "campaign_answering")
+              "delete_refusal", "named_campaign", "offer_channel", "step_valid", "campaign_participant", "campaign_roster", "campaign_answering")
 
 
 def is_engine_schema(folder: str) -> bool:
@@ -292,6 +292,7 @@ class Game:
     pick_list: str | None = None
     pick_card: str | None = None
     event_scope: str | None = None
+    named_campaign: str | None = None  # Which campaign, if any, may also answer for this record.
     offer_channel: str | None = None  # (tx, original, channel, campaign) -> bool; default same channel
     touches: str | None = None
     answer_with: str | None = None

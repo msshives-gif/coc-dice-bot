@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 
+from engine.table import results
 from engine.table.records import Result, Section
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
@@ -268,7 +269,10 @@ def sections(tx, attack, first_test, reading, answer, match, viewer, *, post=Non
     if not attack.decided:
         name = escape_markdown(attack.record["target_name"])
         if match is not None and match.state == "open":
-            text = render("attack_waiting_card" if card else "attack_waiting", name=name, until=match.until, id=attack.first)
+            key = "attack_waiting_card" if card else "attack_waiting"
+            if card and results.named_campaign(tx, attack.target, contest=attack.contest):
+                key = "cast_waiting_card"
+            text = render(key, name=name, until=match.until, id=attack.first)
         else:
             text = render("attack_unanswered_waiting", id=attack.first)
         return (Section(title, (text,)),)
@@ -303,7 +307,13 @@ def sections(tx, attack, first_test, reading, answer, match, viewer, *, post=Non
         else:
             number = attack.second or attack.first
             text = describe(tx, _lines(part.lines), owner, name)
-            text.append(_status(part, name, is_card, number))
+            status = _status(part, name, is_card, number)
+            if part.blocked == "gm" and results.named_campaign(tx, owner, attack.first, key="manual"):
+                text = [render("cast_tie") if line == render("attack_tie") else line for line in text]
+                status = render("cast_tie_card" if is_card else "cast_tie_sheet", name=name)
+            elif part.applies and results.named_campaign(tx, owner, attack.first, key="apply"):
+                status = render("cast_pending_wear" if part.wear else "cast_pending", name=name)
+            text.append(status)
             pending_title = part.applies or part.blocked in attack_apply.WHY_CLOSED + ("blank",)
             if pending_title and not visible:
                 text.append(render("attack_card_copy", id=number))

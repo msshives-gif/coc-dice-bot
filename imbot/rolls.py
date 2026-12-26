@@ -7,6 +7,7 @@ from engine.table.results import position
 from engine.text.i18n import Msg, render
 
 from imbot import attack_apply, attack_changes, attack_records, combatants, creation, talent_changes, talents
+from imbot import cast
 from imbot.content import content
 from imbot.gear_sheet import weapons
 from imbot.history import reconstruct
@@ -280,7 +281,8 @@ def answer(call, about, key, typed):
             return Outcome("refused", "unavailable")
         first = next(t for t in current.histories if t.id == attack.first)
         reading, answer = attack_records.readings(current)
-        return attack_apply.apply(call, attack, first, reading, answer, key)
+        outcome = attack_apply.apply(call, attack, first, reading, answer, key)
+        return cast.announced(call, outcome)
     if attack and (attack_records.closed(call.tx, attack) or attack_records.fumbles(call.tx, test.id, test.character)):
         return Outcome("refused", Msg("attack_fate_closed"))  # as applied: no Fate on either test now
     if attack and key.startswith("location_"):

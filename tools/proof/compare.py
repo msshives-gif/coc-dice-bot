@@ -67,6 +67,7 @@ class Compare:
         self.normalize = normalize
         self.unused = set()
         self.insertions = {}
+        self.option_labels = {}
         self.public = {}
         self.count = self.accepted = 0
         for change in intended:
@@ -129,6 +130,11 @@ class Compare:
             key = encode(change)
             if key in self.unused and path not in ("/messages/edit", "/messages/ack"):
                 self.accept(key)
+                if path == "/messages/controls/options/label":
+                    message, menu, option = pos
+                    post = expected["messages"][message - 1]
+                    address = (expected["scenario"], post["post"], post["edition"], menu - 1, option - 1, a)
+                    self.option_labels[address] = b
             else:
                 self.count += 1
                 self.report(key)

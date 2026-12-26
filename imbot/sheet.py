@@ -431,7 +431,8 @@ def card_view(tx, character, page, found):
     hints = (render("card_edit_hint", id=character),)
     if found["melee"] and found["damage"] is None:
         hints += (render("card_no_weapon"),)
-    return c.Page(title, combatants.fields(found, wounds), hints, footer, pages)
+    latest, log = cast.log(tx, character, title)
+    return c.Page(title, combatants.fields(found, wounds), hints + latest, footer, pages, log)
 
 
 def _shown(value):

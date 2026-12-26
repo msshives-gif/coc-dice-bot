@@ -17,6 +17,19 @@ XP_GUIDE = (
 )
 
 
+def _byhand(cards):
+    return (
+        "The bot names these steps and computes nothing final for them: Blast (a test against a whole Zone), the "
+        "others near a Spread hit, Flak armour's +1 against explosives, two weapons at once (two attacks, each with "
+        "Disadvantage, ticked by hand), hazards, a tie at equal skill, split protection and a "
+        "weapon's own entry where it says it decides. Fields count as switched at the attack roll. Whoever made a combatant card answers and applies for it; if "
+        "they leave, the attacker can still record no answer, but only the card's maker can apply it. A weapon a "
+        "Fumble destroys costs one item. A throw or fired payload is spent only once. /combatant new makes a card (Wounds, role, Armour, Toughness "
+        "Bonus, the targets it opposes and dodges with, a weapon), /combatant edit changes it and /combatant list "
+        f"{cards} A card is counted apart from your sheets and is never your only sheet."
+    )
+
+
 def _fate_guide(session):
     return (
         "Spend for Advantage before rolling. Afterwards buy +1 SL, or reroll once on failure or defeat. Use "
@@ -111,16 +124,8 @@ ENGLISH = {
         "A changed result is shown again before Apply."
     ),
     "help_byhand": "What the GM settles by hand",
-    "help_byhand_text": (
-        "The bot names these steps and computes nothing final for them: Blast (a test against a whole Zone), the "
-        "others near a Spread hit, Flak armour's +1 against explosives, two weapons at once (two attacks, each with "
-        "Disadvantage, ticked by hand), hazards, a tie at equal skill, split protection and a "
-        "weapon's own entry where it says it decides. Fields count as switched at the attack roll. Whoever made a combatant card answers and applies for it; if "
-        "they leave, the attacker can still record no answer, but only the card's maker can apply it. A weapon a "
-        "Fumble destroys costs one item. A throw or fired payload is spent only once. /combatant new makes a card (Wounds, role, Armour, Toughness "
-        "Bonus, the targets it opposes and dodges with, a weapon), /combatant edit changes it and /combatant list "
-        "shows yours. A card is counted apart from your sheets and is never your only sheet."
-    ),
+    "help_byhand_text": _byhand("shows yours."),
+    "camp_byhand_text": _byhand("also shows campaign cards to their GMs. A GM can answer for those cards too."),
     "help_reminders": "Table reminders",
     "help_reminders_text": "{reminders}",
     "im_title": "Imperium Maledictum",
@@ -642,6 +647,7 @@ ENGLISH = {
     "gear_field_waits": "{name} stays off while {other} is on: one force field at a time.",
     "reload_none": "Choose a weapon with a magazine. See the Weapons page of /sheet.",
 }
+
 # The attack and combatant cards' text lives beside this file; no key is in both.
 if ENGLISH.keys() & ATTACKS.keys():
     raise RuntimeError("Text keys in both catalogues: " + ", ".join(sorted(ENGLISH.keys() & ATTACKS.keys())))

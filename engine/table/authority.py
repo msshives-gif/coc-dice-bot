@@ -40,8 +40,18 @@ def at_table(tx, req):
             record, sheet = results.test_subject(tx, req.action.test)
         except results.Unreadable:
             _refuse("unavailable")
-        if record.actor == req.actor and sheet == req.action.character:
+        # The holder may have delegated a public roll. Keep its context for
+        # the offer only. follow_up still checks its audience and exact record.
+        if sheet == req.action.character and (record.actor == req.actor or (
+                req.action.offer and sheet is not None and record.owner == req.actor and _public_reply(req, record))):
             return replace(req, campaign=record.campaign)
+    action = req.action
+    if action.offer and action.character is not None and contracts.current().named_campaign:
+        people, _ = results.holder(tx, action.character)
+        if req.actor not in people:
+            cid = results.named_campaign(tx, action.character, action.test, action.contest, action.offer)
+            if cid is not None and audience.is_gm(tx, cid, req.actor):
+                return replace(req, campaign=cid)
     if req.action.character is not None and (link := linked_channel(tx, req.channel)):
         if tx.execute("SELECT 1 FROM campaign_cast WHERE campaign_id=? AND character_id=? "
                       "AND user_id=? AND status='active'", (link[0], req.action.character, req.actor)).fetchone():
@@ -81,7 +91,10 @@ def authorize(tx: Shared, req: Request, scope) -> bool:
             record, sheet = results.test_subject(tx, action.test)
         except results.Unreadable:
             _refuse("unavailable")
-        if record.campaign == req.campaign:
+        if rule == audience.GM and action.offer and req.in_place and contracts.current().named_campaign and not record.private:
+            # The named record may be on the other side of a public contest. The game checks the opener.
+            subject = replace(subject, channel=record.channel, actor=record.actor)
+        elif record.campaign == req.campaign:
             subject = audience.About(record.channel, record.campaign, record.actor, subject.owner, in_play=record.in_play)
         elif not (action.offer and action.character != sheet and _public_reply(req, record)):
             _refuse("unavailable")

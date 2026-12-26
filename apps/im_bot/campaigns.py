@@ -1,16 +1,18 @@
 """Campaign commands, private GM review and recovery of an unanswered review."""
 from functools import partial
+import logging
 import re
 
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, campaign_commands, campaign_requests, recovery, replies, sheet_open, sheets
+from engine.discord import announcer, campaign_commands, campaign_requests, decisions, recovery, replies, sheet_open, sheets
 from engine.discord.campaign_commands import CampaignCogBase
 from engine.discord.campaign_screen import Screen
 from engine.discord.channels import LinkTarget, at_channel
 from engine.errors import CharacterError, InvalidState
 from engine.storage.connection import get_conn
+from engine.storage.one_tx import one_tx
 from engine.table import audience
 from engine.table.console_text import mention
 from engine.table.contracts import Change
@@ -18,7 +20,7 @@ from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from imbot import cast, xp_sheet
+from imbot import cast, talent_requests, xp_sheet
 from imbot.campaigns import review
 from imbot.catalogue_campaigns import CAMPAIGNS
 from imbot.content import content
@@ -241,14 +243,98 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
     async def grades(self, interaction, current: str):
         return _matching(content().grades, current)
 
+    @announcer.command(name="talents", description="Review a waiting talent purchase. Defaults to the oldest.")
+    @app_commands.describe(request="Request number from the post.", campaign=CAMPAIGN)
+    async def talents(self, interaction, request: SheetID = None, campaign: str = None):
+        try:
+            cid = self._resolve(interaction, campaign).id
+            await show_request(interaction, request, cid)
+        except CharacterError as exc:
+            await replies.reply_error(interaction, exc, self.db_path)
+
     targeted = (view_sheet, award, take_back, damage, critical, heal, treat, condition, remove_condition, fumble)
     for cmd in targeted:
         cmd.autocomplete("sheet")(cast_choices)
-    for cmd in (panel, invite, remove, award_all, session, *targeted):
+    for cmd in (panel, talents, invite, remove, award_all, session, *targeted):
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for cmd in (assistant, channel, rename, end):
         cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)
     del cmd, targeted
+
+
+async def recover_requests(bot):
+    """Reconcile before a stranded request can block a standalone sheet's picker."""
+    with get_conn(bot.db_path) as conn:
+        keys = conn.execute("SELECT question_id FROM question_records WHERE kind=? AND status='open'",
+                            (talent_requests.KIND,)).fetchall()
+        for key, in keys:
+            try:
+                with one_tx(conn) as tx:
+                    ask = decisions.read_in(tx, key)
+                    if not ask or ask.status != "open":
+                        continue
+                    if ask.snapshot is None:
+                        raise ValueError
+                    talent_requests.reconcile(tx, ask)
+            except Exception as error:
+                logging.getLogger(__name__).warning("Request %s: %s", key, type(error).__name__)
+
+
+async def show_request(it, number, cid=None):
+    path, user = it.client.db_path, str(it.user.id)
+    with get_conn(path) as conn, one_tx(conn) as tx:
+        if cid is not None:
+            roster(tx).require_gm(user, cid)
+        ids = [key for key, in tx.execute(
+            "SELECT question_id FROM question_records WHERE kind=? AND status='open' AND "
+            "((? IS NULL AND user_id=?) OR campaign_id=?) ORDER BY question_id",
+            (talent_requests.KIND, cid, user, cid))]
+        view = None
+        text = render("request_none")
+        if ids and (number is None or number in ids):
+            ask = decisions.read_in(tx, number or ids[0])
+            talent_requests.validate(tx, ask, it.channel_id)
+            text = talent_requests.reconcile(tx, ask)
+            if not text:
+                text = talent_requests.review(tx, ask)
+                view = decisions.View(path, [ask], "en", viewer=user)
+            ids.remove(ask.key)
+            if ids:
+                text += "\n" + render("request_other", numbers=", ".join(f"#{key}" for key in ids))
+    await replies.private(it, text, view)
+
+
+def _talent_draw(ask, viewer, lang):
+    if str(viewer) == ask.user:
+        choices = (decisions.Choice("withdraw", render("request_withdraw"), "danger"),)
+    else:
+        refuse = render("request_refuse")
+        reason = decisions.Field("reason", render("request_reason"), required=False, max_length=100)
+        choices = (decisions.Choice("approve", render("request_approve"), "success"),
+                   decisions.Choice("refuse", refuse, "danger", form=decisions.Form(refuse, (reason,))))
+    return decisions.Drawn("", choices)
+
+
+def _talent_answer(call):
+    text, post, stored = talent_requests.decide(call.action_call, call.ask, call.choice, call.typed.get("reason", ""))
+    notice = decisions.Post.capture(call.tx, call.ask.campaign, call.channel, post)
+    return decisions.Outcome(text, (notice,), stored=stored)
+
+
+def _talent_end(ask, lang):
+    if (ask.answer or "").startswith(("failed:", "refused:")):
+        return ask.answer.partition(":")[2]
+    if ask.answer in ("released", "taken", "withdraw"):
+        key = "withdrawn" if ask.answer == "withdraw" else ask.answer
+        return render("request_" + key, talent=escape_markdown(ask.snapshot["label"]))
+    return render("action_already")
+
+
+def talent_decisions():
+    return (decisions.Kind(talent_requests.KIND, audience.ACTOR_OR_GM, _talent_draw,
+                           still=lambda tx, ask, user: None, answer=_talent_answer,
+                           waiting_label=lambda ask, viewer, lang: None, action=lambda ask: {},
+                           validate=talent_requests.validate, portable=True, ended=_talent_end),)
 
 
 def _matching(names, current):
@@ -261,6 +347,12 @@ class CampaignScreen(Screen):
     require_request_sheet = True
     words = {key.removeprefix("camp_"): key for key in CAMPAIGNS}
     words.update(channel_unresolved="channel_unresolved", cancel="action_cancel", cancelled="action_cancelled")
+
+    def leave_line(self, tx, character, campaign, lang):
+        return "\n".join(talent_requests.cancellations(tx, campaign, character))
+
+    def end_lines(self, tx, campaign, lang):
+        return talent_requests.cancellations(tx, campaign)
 
     def check_denial(self, tx, original, actor, channel):
         row, data = review(tx, original.question_id, actor, channel)

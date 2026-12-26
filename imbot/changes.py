@@ -83,6 +83,7 @@ def copy_sheet(call, source, target):
     else:
         creation_changes.stamp(call.tx, target)
     if card:
+        combatants.record_place(call.tx, target, call.actor, call.channel, copied=True)
         # A copied card is a fresh one of the same kind, offered as a target where the copy was made.
         call.tx.execute("UPDATE im_combatants SET channel=? WHERE character_id=?", (call.channel, target))
         call.tx.execute("UPDATE im_sheets SET wounds=0 WHERE character_id=?", (target,))
@@ -279,6 +280,9 @@ def _session(call):
     if not call.confirmed:
         shown = balances(old, new)
         question = render("fate_session", **shown)
+        if call.authority == "owner":
+            name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (call.character,)).fetchone()
+            question = render("cast_sheet", name=escape_markdown(name), sheet=call.character) + "\n" + question
         if any(talents.reset(r) == "session" for r in talents.rows(call.tx, call.character)):
             question += " " + render("talent_session")
         return Outcome("needs", need=Need(("session",), question, shown))
@@ -534,7 +538,9 @@ def tell(tx, result, viewer, place):
         if not row:
             continue
         owner, kind, raw, payment, role, cid, when = row
-        if role in audience.gm_roles() and kind in cast.EVENTS.values():
+        if role in audience.gm_roles() and (kind in cast.EVENTS.values() or kind in cast.DECISIONS):
+            if public and kind == "card":  # sent separately to the linked place
+                continue
             name = tx.execute("SELECT name FROM characters WHERE character_id=?", (owner,)).fetchone()
             # A private treatment receipt goes to the GM. Only the owner's history includes earlier sources.
             output.append(cast.notice(tx, (owner, name[0] if name else None, viewer.user, when, kind, raw, cid),

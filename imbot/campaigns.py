@@ -7,12 +7,12 @@ from typing import NamedTuple
 from engine.errors import InvalidState, NotFound
 from engine.storage import campaigns, questions
 from engine.table import audience
-from engine.table.contracts import EventScope
+from engine.table.contracts import EventPermit, EventScope, TestPermit
 from engine.table.records import Rules
 from engine.table.roster import CampaignRoster
 from engine.text import refusals
 from engine.text.i18n import Msg
-from imbot import cast
+from imbot import attack_records, cast, combatants, talent_requests
 from imbot.subjects import finished_sheets, rules_in_force
 
 
@@ -30,6 +30,9 @@ class Roster(CampaignRoster):
     # Membership has its own revision. It changes no sheet values and must not
     # invalidate a roll's outstanding form or payment confirmation.
     membership_changes_sheet = False
+
+    def _before_leave(self, campaign_id, character_id, actor_id):
+        talent_requests.cancel(self.conn, campaign_id, character_id, actor_id)
 
     def _first_settings(self):
         rules = rules_in_force(self.conn, None, None)
@@ -62,9 +65,69 @@ class Roster(CampaignRoster):
         return sheet
 
 
+def named_campaign(tx, sheet, test=None, contest=None, key=""):
+    """Use the opening table, or the target's recorded table for a standalone opener."""
+    if isinstance(contest, int):
+        attack = attack_records.of_contest(tx, contest)
+        if not attack or attack.target != sheet:
+            return None
+    elif test and key.startswith(("apply", "decline", "manual")):
+        attack = attack_records.of_test(tx, test)
+        if not attack or sheet not in (attack.target, attack.attacker):
+            return None
+    else:
+        return None
+    cid, channel = tx.execute("SELECT campaign_id,channel FROM tests WHERE test_id=?", (attack.first,)).fetchone()
+    if contest:
+        card = combatants.campaign(tx, sheet)
+        if card and cid in (None, card) and cast.here(tx, channel, card):
+            return card
+    else:
+        if cid is None and sheet == attack.target:
+            cid = attack.record.get("target_campaign")
+            if "target_campaign" not in attack.record and attack.second:
+                # Earlier attacks may have only the target's own answer as evidence.
+                answer = tx.execute("SELECT campaign_id FROM tests WHERE test_id=? AND character_id=?",
+                                    (attack.second, sheet)).fetchone()
+                cid = answer and answer[0]
+        if not cid or not cast.here(tx, channel, cid):
+            return None
+        if key == "manual" and combatants.campaign(tx, sheet) == cid:
+            return cid
+        if any(n == sheet and owner == player and finished and variant == "im"
+               for n, _, owner, player, finished, variant in cast.sheets(tx, cid)):
+            return cid
+
+
+def _delegate(tx, request):
+    a, cid = request.action, request.campaign
+    if not (cid and a.character and audience.is_gm(tx, cid, request.actor)):
+        return None
+    if a.kind == "card":
+        if combatants.manager(tx, a.character, request.actor) != cid or not cast.here(tx, request.channel, cid):
+            cast._refuse("cast_card")
+        return EventScope("anyone", (EventPermit("card", a.character),), may=audience.GM, record_campaign=True)
+    if (not request.in_place or not a.offer or not cast.here(tx, request.channel, cid)
+            or named_campaign(tx, a.character, a.test, a.contest, a.offer) != cid):
+        return None
+    if tx.execute("SELECT 1 FROM characters WHERE character_id=? AND owner=?",
+                  (a.character, request.actor)).fetchone():
+        return None
+    if isinstance(a.contest, int):
+        return EventScope("anyone", (EventPermit("card_answer", a.character),), may=audience.GM,
+                          versions=(TestPermit(),))
+    kind = ("attack_declined" if a.offer.startswith("decline") else "attack_manual" if a.offer.startswith("manual")
+            else "attack_back" if a.offer.startswith(("apply_back", "apply_bw")) else "attack")
+    return EventScope("anyone", (EventPermit(kind, a.character),), may=audience.GM)
+
+
 def event_scope(tx, request):
     """Bind the affected sheets and the very question being answered. The roster checks rights."""
     kind, data, cid = request.action.kind, request.action.data, request.campaign
+    if kind == talent_requests.KIND:
+        return talent_requests.scope(tx, request)
+    if kind in ("card", "inspect", "answer", "answer_p", "start_test"):
+        return _delegate(tx, request)
     if kind == "gm":
         return cast.scope(tx, request)
     if kind in ("campaign.join", "campaign.invite", "campaign.approve"):

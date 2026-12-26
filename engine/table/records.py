@@ -395,6 +395,21 @@ class Answer:
 
 
 @dataclass(frozen=True)
+class Post:
+    """Publish once in the campaign, using the supplied destinations when links were captured
+    before the write. An empty list means no destination and a private delivery warning."""
+    text: str
+    campaign: int
+    targets: tuple[str, ...] | None = None
+    prior_links: frozenset[tuple[int, str]] = frozenset()
+
+    @classmethod
+    def capture(cls, tx, campaign, channel, text):
+        from engine.storage.requests import destinations
+        return cls(text, campaign, tuple(target for target, _ in destinations(tx, campaign, channel)))
+
+
+@dataclass(frozen=True)
 class Outcome:
     status: Literal["done", "refused", "needs", "replayed", "cancelled"]
     why: str | None = None
@@ -411,6 +426,7 @@ class Outcome:
     successor: int | None = None
     # Post-commit presentation only, never returned on a duplicate delivery.
     detail: object = None
+    announcements: tuple[Post, ...] = ()
 
 
 @dataclass(frozen=True)

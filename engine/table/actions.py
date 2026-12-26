@@ -275,7 +275,7 @@ def _names(context: Context, request: Request, place: Place) -> bool:
     declined = []
     available = results.offers_for(context.tx, About("test", action.test), viewer, place, context.now,
                                    request.channel, declined=declined, resolving=True)
-    return (any(item.key == action.offer and item.may == "named" for item in available)
+    return (any(item.key == action.offer and item.may in results.NAMED_AUDIENCES for item in available)
             or results.unavailable_named(declined, action.offer) is not None)
 
 

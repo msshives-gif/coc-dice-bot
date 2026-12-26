@@ -1,4 +1,5 @@
 """Offline IM journal scenarios. Run by test_im with a temporary installation."""
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from functools import partial
@@ -10,6 +11,7 @@ from pathlib import Path
 from string import Formatter
 import sys
 from threading import Barrier
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -43,7 +45,7 @@ from engine.table.roster import roster
 from engine.text.i18n import render
 from engine.text.preferences import language_from_locale
 from imbot.catalogue import ENGLISH
-from imbot import advancement, experience, talent_sheet, talents, xp_sheet
+from imbot import advancement, experience, talent_requests, talent_sheet, talents, xp_sheet
 from imbot.sheet import balance
 from imbot.rules import PROFILE
 from helpers import check_orphan_upgrade, fixed_database_path
@@ -61,7 +63,8 @@ with get_conn(root / "other.db") as db:
         bootstrap(db)
     assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='im_sheets'").fetchone()
 assert not {"cocbot", "apps.discord_bot"}.intersection(sys.modules)
-from engine.discord import cards
+from engine.discord import cards, decisions
+from fakes import fake_interaction
 from imbot.subjects import _choice_label
 
 # A long sheet name in a suggestion is cut by the one rule: never inside a number.
@@ -671,6 +674,45 @@ class Table(unittest.TestCase):
         self.agree(a, "refund", {"row": self.entry("talent:guild_seal")})
         with patch.object(talents, "UNCHECKED", "refuse"):
             assert self.buy(a, "guild_seal").why.code == "xp_talent_unchecked"
+
+    def test_approval_stays_with_the_requested_checks_and_seat(self):
+        self.agree(self.a, "xp_award", {"amount": 129})
+        table = roster(self.tx)
+        cid = table.create(C, "Ferry", CHANNEL).id
+
+        def join():
+            table.invite(C, cid, A)
+            table.join(A, cid, self.a.character)
+
+        def approve(number):
+            it = fake_interaction(int(C))
+            it.channel_id, it.client = int(CHANNEL), SimpleNamespace(db_path=self.path)
+            asyncio.run(decisions.press(it, self.path, number, "approve"))
+            assert self.spent() == (129, 43)
+            assert not talent_requests.waiting(self.tx, 1)
+
+        join()
+        data = talents.content().talents
+        alternative = ["any", ["min", "Sp", 30], ["influence", "Reed Guild", 4]]
+        with patch.dict(data.entries["harbour"], requirements=alternative), patch.dict(
+                data.levels["harbour"][2], requirements=["manual", "Festival permission"]):
+            self.agree_buy(self.a, "harbour")
+            self.agree_buy(self.a, "harbour")
+            key = talent_requests.waiting(self.tx, 1)["harbour"]
+            self.edit(self.a, **{"stat:Sp": 20})
+            now = talent_requests.review(self.tx, decisions.read_in(self.tx, key)).split("**Now**")[-1]
+            assert "Reed Guild" in now and "GM to check" in now and "Sp · 20" in now
+            approve(key)
+            home = c.sheet_view(self.tx, 1, "", self.a, "private")
+            assert "Reed Guild" in home.lines[0] and "fresh request" in home.lines[0]
+
+            self.agree_buy(self.a, "harbour")
+            key = talent_requests.waiting(self.tx, 1)["harbour"]
+            with patch.object(table, "_before_leave"):  # earlier writer
+                table.leave(A, cid)
+            join()
+            approve(key)
+            assert "Request cancelled" in c.sheet_view(self.tx, 1, "", self.a, "private").lines[0]
 
     def test_talent_manual_reminders(self):
         a = self.a

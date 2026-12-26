@@ -9,7 +9,7 @@ import discord
 
 from engine.storage import builds
 from engine.config import GAME
-from engine.discord import announcer, campaign_screen, confirm as confirmation, controls, delivery, replies
+from engine.discord import announcer, campaign_screen, confirm as confirmation, controls, delivery, post_views, replies
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table import actions, contracts, prompts, receipts
@@ -179,6 +179,12 @@ def _saved(result, lang):
     return render("action_saved", lang)
 
 
+async def announcements(it, result):
+    path = it.client.db_path
+    for post in result.announcements:
+        await post_views.publish(it, path, post.campaign, post.targets, post.text, replies.language(path, it))
+
+
 async def present(it, result, character, *, public=False, confirm=None, redraw=None, announce=False, unlinked=False):
     """A committed request must never reach the pre-commit retry advice.
 
@@ -313,6 +319,8 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
                     unlinked = not announce
             await present(it, result, action.character, public=public, confirm=confirm, redraw=redraw,
                           announce=announce, unlinked=unlinked)
+            if result.announcements:
+                await announcements(it, result)
             if after and result.status == "done" and not builds.current.get():
                 await after(it, result)
         return result

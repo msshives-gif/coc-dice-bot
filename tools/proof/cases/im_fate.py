@@ -19,6 +19,7 @@ async def session(g):
     """A new session after a restart, pressed twice: one refill."""
     await g.cmd("fate other", use="Chorus", source="now")
     prompt = await g.cmd("fate session", sheet=g.number("Amber"))
+    assert g.shows(f"**Amber** (#{g.number('Amber')})")
     await g.restart(prompt, "Confirm")
     await g.dead(prompt, "Confirm", "hero", True)
     await g.cmd("sheet", sheet=g.number("Amber"))

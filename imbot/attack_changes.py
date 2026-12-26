@@ -9,13 +9,16 @@ writes only on the presser's own records. Only the caller owns the transaction.
 """
 from __future__ import annotations
 
-from engine.table import results
+from dataclasses import replace
+
+from engine.storage.channel_links import linked_channel
+from engine.table import audience, results
 from engine.table.journal import Line
-from engine.table.records import Offer, Outcome, Subject, Version, number_choice
+from engine.table.records import Offer, Outcome, Subject, Version, in_time, number_choice
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
-from imbot import attack_apply, attack_records, attacks, combatants, gear, gear_sheet
+from imbot import cast, attack_apply, attack_records, attacks, combatants, gear, gear_sheet
 from imbot.attack_records import Answered, readings
 from imbot.content import content
 from imbot.gear_content import DICE
@@ -257,6 +260,13 @@ def prepare(call, options):
     fields = dict(target=_field_of(tx, target), attacker=_field_of(tx, character))
     record = dict(weapon=weapon, target=target, target_name=name, situation=situation, fields=fields,
                   auto_sl=automatic)
+    # An NPC has no cast seat and an unaware target never rolls. Save the
+    # target's table now so that a later link cannot adopt this attack.
+    if call.campaign is None:
+        link = linked_channel(tx, call.channel)
+        record["target_campaign"] = None
+        if link and any(n == target for n, *_ in cast.sheets(tx, link[0])):
+            record["target_campaign"] = link[0]
     subject = weapon_subject(call, character, row["skill"], row["specialisation"]) if row["skill"] else None
     if not isinstance(subject, Subject):
         return subject if isinstance(subject, Outcome) else _refuse("attack_weapon")
@@ -413,6 +423,9 @@ def answer_with(call, contest, kind, write_test):
             test = write_test(call, subject, favour, lacking, automatic, dict(answer=answer),
                               attack.record["weapon"]["group"])
     call.journal.answer_contest(contest, test)
+    if call.authority in audience.gm_roles():
+        call.journal.event("card_answer", call.character, lines=(Line("answer", None, attack.first, label),))
+        return cast.announced(call, Outcome("done"))
     return Outcome("done")
 
 
@@ -424,6 +437,27 @@ def _may_fumble(attack, test, reading):
     return test.id == attack.first or attacks.is_melee_answer(attack.kind or "")
 
 
+def _card_correction(tx, attack, position, fate, closed, visible, maker):
+    """Keep the maker on a withdrawn control, including when the form outlives its deadline."""
+    if not visible and not maker:
+        return
+    why = None
+    if closed:
+        why = Msg("attack_fate_closed")
+    elif attack_records.defeated(tx, attack.target):
+        why = Msg("attack_defeated", name=escape_markdown(attack.record["target_name"]))
+    if why and not maker:
+        return
+    for offer in fate():
+        if offer.key != "correct":
+            continue
+        if maker and not why and not in_time(position.now, offer.until):
+            why = Msg("jr_expired")
+        if visible or why:
+            yield replace(offer, may=audience.NAMED, sheet=attack.target, unavailable=why,
+                          until=None if why else offer.until)
+
+
 def test_offers(tx, position, viewer, place, visible, fate):
     """The offers on a test of an attack: Fate on its own side until the attack is closed (``fate()`` gives them),
     its Fumble once both sides are known, and on the newest side the result's Apply and Decline for the player of
@@ -433,10 +467,17 @@ def test_offers(tx, position, viewer, place, visible, fate):
     done = attack_records.closings(tx, attack)
     rolled = attack_records.fumbles(tx, test.id, test.character)
     detail = position.result.detail
+    defence = test.id == attack.second and test.character == attack.target and test.campaign is not None
+    holders = results.holder(tx, test.character)[0] if defence else ()
+    delegated = defence and test.roller not in holders and combatants.card(tx, test.character) is not None
+    maker = viewer.user in holders
     out = []
-    if (visible and not isinstance(detail, Answered) and not any(done.values()) and not rolled
-            and not attack_records.defeated(tx, attack.target)):
-        out += list(fate())
+    closed = any(done.values()) or bool(rolled)
+    if delegated:
+        if not isinstance(detail, Answered):
+            out.extend(_card_correction(tx, attack, position, fate, closed, visible, maker))
+    elif visible and not isinstance(detail, Answered) and not closed and not attack_records.defeated(tx, attack.target):
+        out.extend(fate())
         if detail.chosen is not None and attack.decided:
             _, outcome = attack_apply.verdict(attack, *readings(position))
             strikes = outcome.critical_hit if test.id == attack.first else outcome.retaliation
@@ -445,8 +486,16 @@ def test_offers(tx, position, viewer, place, visible, fate):
                     if location != detail.location:
                         out.append(Offer((), None, position.reads, f"location_{i}",
                                          render("attack_pick_location", name=location), "roller"))
-    if attack.decided and not rolled and _may_fumble(attack, test, detail):
-        out.append(Offer((), None, position.reads, "fumble", render("offer_fumble"), "roller"))
+    # A deleted card has no maker left to act. Never hand its Fumble back to the GM who rolled.
+    if attack.decided and (not defence or holders) and (delegated or not rolled) and _may_fumble(attack, test, detail):
+        offer = Offer((), None, position.reads, "fumble", render("offer_fumble"), "roller")
+        if delegated:
+            offer = replace(offer, may=audience.NAMED, sheet=test.character,
+                            unavailable=Msg("attack_fumble_done") if rolled else None)
+        out.append(offer)
+    elif delegated and maker and attack.kind == attacks.CARD_MELEE and test.version > 1:
+        out.append(Offer((), None, position.reads, "fumble", render("offer_fumble"), audience.NAMED,
+                         sheet=test.character, unavailable=Msg("attack_fumble_removed")))
     if not attack.decided or test.id != (attack.second or attack.first):
         return tuple(out)
     first = next(t for t in position.histories if t.id == attack.first)
@@ -489,7 +538,10 @@ def _part_offers(tx, reads, attack, owner, keys, part, closed, picks):
             elif part.applies and not part.wear:
                 labels[apply_key] = render("attack_" + apply_key)
     for key, label in labels.items():
-        yield Offer((), None, reads, key, label, "named", sheet=owner)
+        may = audience.NAMED
+        if (key != manual or part.blocked == "gm") and results.named_campaign(tx, owner, attack.first, key=key):
+            may = audience.NAMED_OR_GM
+        yield Offer((), None, reads, key, label, may, sheet=owner)
     for key in keys:
         if key not in labels:
             yield Offer((), None, reads, key, render("attack_closed_gone"), "named", sheet=owner, unavailable=why)

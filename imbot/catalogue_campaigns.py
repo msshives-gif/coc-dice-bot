@@ -1,5 +1,50 @@
 """Words for the shared campaign commands, confirmations and GM review."""
 CAMPAIGNS = {
+    "request_price": "**{name} (#{sheet}) · {label}**\nAsk a GM of campaign #{campaign} to approve **{cost} XP**? "
+                     "You have {left} XP available. Confirm sends the request. Only approval spends XP.",
+    "request_check": "GM to check · {reasons}",
+    "request_hint": "Confirm sends a request. You can withdraw it in /xp requests before a GM answers.",
+    "request_wait": "{talent} · {price} XP · waiting for a GM. No XP spent. Withdraw with /xp requests request:{number}.",
+    "request_duplicate": "Already waiting for a GM. Withdraw with /xp requests request:{number}.",
+    "request_post": "{sheet} · {talent} · waiting for a GM. Review with /gm talents request:{number} campaign:{campaign}.",
+    "request_heading": "Request #{number} · Campaign #{campaign} · {sheet} · {talent}\n**As requested**",
+    "request_now": "**Now** · costs {price} XP · {left} XP available",
+    "request_recorded": "{name} · from recorded talents",
+    "request_none": "No matching talent request is waiting.",
+    "request_other": "Other requests · {numbers}. Choose one with the request option.",
+    "request_elsewhere": "Open this request in a place linked to campaign #{campaign} or in an unlinked place.",
+    "request_approve": "Approve",
+    "request_refuse": "Refuse",
+    "request_reason": "Reason shared with the table (optional)",
+    "request_withdraw": "Withdraw",
+    "request_signed": "GM approved",
+    "request_bought": "Approved · {talent} bought for {price} XP.",
+    "request_refused": "Refused · {talent}. No XP spent.",
+    "request_failed": "Couldn’t buy {talent}. {why} No XP spent.",
+    "request_changed": "The price changed from {old} to {new} XP. Ask the player to request it again.",
+    "request_balance": "This sheet has {left} XP available and needs {price} XP.",
+    "request_new": "New check needed. {check}. Ask the player for a fresh request.",
+    "request_step": "This is no longer the same purchase. A fresh request is needed.",
+    "request_short": "Couldn’t buy {talent}. Not enough XP to pay {price} XP. No XP spent.",
+    "request_withdrawn": "Request withdrawn · {talent}. No XP spent.",
+    "request_taken": "Request cancelled · {talent}. Another taking of this talent was recorded. The request spent no XP.",
+    "request_released": "Request cancelled · {talent}. This sheet left the campaign. No XP spent.",
+    "request_cancel_by": "Request update · {actor} · Campaign #{campaign} · **{name}** (#{sheet})",
+    "cast_waiting_card": "Waiting for {name}’s maker or a campaign GM to answer by <t:{until}:T>. "
+                         "After that the attacker can press No answer in /rolls number:{id}.",
+    "cast_pending": "Pending · {name}’s player or a campaign GM can apply or decline this part.",
+    "cast_pending_wear": "Pending · {name}’s player or a campaign GM picks the armour worn down and applies it, or declines.",
+    "cast_tie": "A tie at equal skill. The GM decides who wins.",
+    "cast_tie_sheet": "A GM can record damage with /gm damage. Once settled, {name}’s player or a GM can close this part.",
+    "cast_tie_card": "Once settled by hand, {name}’s maker or a campaign GM can close this part.",
+    "cast_card": "Only the maker or a GM in the campaign where this card was made can use it here.",
+    "cast_cards": "Your cards and cards you manage here",
+    "cast_value": "{field} · {value}",
+    "cast_answer": "Answered attack #{attack} · {answer}",
+    "cast_attack": "Applied attack #{attack}.",
+    "cast_attack_back": "Applied the blow back from attack #{attack}.",
+    "cast_attack_declined": "Declined this part of attack #{attack}.",
+    "cast_attack_manual": "Closed the tie on attack #{attack} after the table settled it by hand.",
     "cast_gm": "Only a current GM of this campaign can change its cast sheets.",
     "cast_target": "Choose a sheet in this campaign’s active cast.",
     "cast_place": "The link here changed. Start again and specify the campaign number.",
@@ -33,6 +78,7 @@ CAMPAIGNS = {
     "cast_part": "GM change · part {part} of {total}",
     "cast_sheet": "**{name}** (#{sheet})",
     "cast_question": "**{name}** · Campaign #{id}",
+    "cast_menu_by": "a GM · {time} UTC",
     "cast_by": "GM {gm} · <t:{when}:f>",
     "cast_notice": "{by} · Campaign #{campaign} · **{name}** (#{sheet})",
     "cast_refreshed": "New session. Fate refreshed and session talents ready.",
@@ -51,13 +97,17 @@ CAMPAIGNS = {
         "a channel, thread or whole forum, /gm rename to change the name and /gm end to archive the campaign. "
         "Read a sheet with /gm sheet, give XP with /gm award or /gm award-all, reverse an award with /gm take-back "
         "and start a session with /gm session. For injuries and mishaps use /gm damage, /gm critical, /gm heal, "
-        "/gm treat, /gm condition, /gm remove-condition and /gm fumble."
+        "/gm treat, /gm condition, /gm remove-condition and /gm fumble. "
+        "Review talent requests with /gm talents. Use /combatant list and /combatant edit for campaign cards. "
+        "You can answer for those cards, apply or decline a cast member’s part of an attack and close a tie."
     ),
     "camp_players": "Campaigns",
     "camp_players_text": (
         "Use /campaign info to see who plays here. Join with /campaign join and a finished character sheet. "
         "An invitation lets you join immediately. Otherwise a GM reviews your request. "
         "In a campaign the GM awards XP and starts the session. "
+        "If a talent needs a GM, Confirm asks for approval. No XP is spent until approval. "
+        "Use /xp requests to withdraw. You or a GM can apply or decline your part of a campaign attack. "
         "Only tests with your cast character in a linked place count for that campaign. "
         "Use /campaign leave to leave and keep the sheet. Start a campaign with /campaign create."
     ),
@@ -119,7 +169,7 @@ CAMPAIGNS = {
         "End **{campaign}** (#{id})? This permanently archives the campaign and unlinks all its places. "
         "Players keep their sheets and all their values.\n**Characters released ({n})** {who}"
     ),
-    "camp_end_requests": "**Requests closed ({n})** {who}",
+    "camp_end_requests": "**Join requests closed ({n})** {who}",
     "camp_end_invites": "**Invitations revoked ({n})** {who}",
     "camp_review_terms": "Things have changed. Check the details again.",
     "camp_name_changed": "The campaign is now called **{campaign}**.",
@@ -139,7 +189,7 @@ CAMPAIGNS = {
     "camp_post_removed": "{user}{name} was removed from **{campaign}**.",
     "camp_removed": "You removed {user} from **{campaign}**.",
     "camp_post_ended": "{gm} ended **{campaign}**. Characters released • {n}.",
-    "camp_post_closed": "Requests and invitations closed • {closed}.",
+    "camp_post_closed": "Join requests and invitations closed • {closed}.",
     "camp_ended": "You archived **{campaign}** (#{id}). Characters released • {n}.",
     "camp_closed": "This campaign has ended. Its open questions are closed.",
     "camp_inactive": "This campaign is no longer active.",

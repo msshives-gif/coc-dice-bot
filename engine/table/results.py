@@ -20,6 +20,12 @@ from engine.table.records import (
 from engine.text import refusals
 
 
+def named_campaign(tx, sheet, test=None, contest=None, key=""):
+    """Additional audience for a named invitation or free follow-up. Never grants a journal permit."""
+    if contracts.current().named_campaign and sheet is not None:
+        return contracts._read("named_campaign", tx, sheet, test, contest, key)
+
+
 def answerer(tx: Reader, match: Contest) -> tuple[str, tuple[str, ...], int | None]:
     """Who may answer the contest: (audience, the people named, the named sheet or None). A named sheet's owner is
     read now, so a sheet that changed hands is answered by its new owner and a deleted one by nobody."""
@@ -35,6 +41,8 @@ def answerer(tx: Reader, match: Contest) -> tuple[str, tuple[str, ...], int | No
         raise Unreadable(match.id)
     sheet = int(value)
     owner = tx.execute("SELECT owner FROM characters WHERE character_id=?", (sheet,)).fetchone()
+    if rule == audience.NAMED and named_campaign(tx, sheet, contest=match.id) is not None:
+        rule = audience.NAMED_OR_GM
     return rule, ((owner[0],) if owner else ()), sheet
 
 
@@ -89,8 +97,9 @@ def offer_refusal(tx, offer, subject, viewer, sheet, test):
             raise ValueError("A named follow-up must be free, unconfirmed and name its record")
         people, _ = holder(tx, offer.sheet)
         subject = replace(subject, people=people)
-        if (contracts.current().commands.cast_actions and subject.campaign is not None
-                and (subject.private or rule != audience.NAMED)):
+        if rule == audience.NAMED_OR_GM and contracts.current().named_campaign:
+            subject = replace(subject, campaign=named_campaign(tx, offer.sheet, test, key=offer.key))
+        if contracts.current().commands.cast_actions and subject.campaign is not None and subject.private:
             subject = replace(subject, in_play=True)
     elif rule == audience.SIDES:
         people = tuple(user for user, in tx.execute(
@@ -412,7 +421,7 @@ def unavailable_named(declined, key):
     refusal for the whole family (the key without its trailing row number). Never used to authorize a write."""
     for candidate in (key, key.rstrip("0123456789")):
         for item in declined:
-            if item.may == "named" and item.key == candidate:
+            if item.may in NAMED_AUDIENCES and item.key == candidate:
                 return item
     return None
 
@@ -460,9 +469,9 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
             if test:
                 reason = offer_refusal(tx, offer, subject, viewer, sheet, test.id)
                 # A named follow-up on a public post is visible even to people who cannot press it.
-                if reason and not (place == "channel" and offer.may == audience.NAMED
+                if reason and not (place == "channel" and offer.may in NAMED_AUDIENCES
                                    and visible(state.histories, viewer.user, place)):
-                    if withheld is not None and offer.may == audience.NAMED:
+                    if withheld is not None and offer.may in NAMED_AUDIENCES:
                         withheld.add(offer.key)
                     if (owner_only is not None and place == "channel" and offer.may == audience.OWNER
                             and subject.owner and subject.owner != viewer.user and subject.channel == channel

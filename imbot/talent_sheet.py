@@ -4,7 +4,7 @@ from dataclasses import replace
 from engine.table import contracts as c
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from imbot import gear_sheet, talents, xp_sheet
+from imbot import gear_sheet, talent_requests, talents, xp_sheet
 from imbot.content import content
 from imbot.wounds import bonus
 
@@ -161,6 +161,12 @@ def refusal(why, rule, item, sheet):
 PERMITS = ("talent_permission", "talent_repeat_gm", "talent_purchase_check")  # the GM's to allow (pp. 102, 110)
 
 
+def review_lines(needs):
+    reasons = [render("xp_gm_" + why.removeprefix("talent_")) if why in PERMITS else escape_markdown(rule)
+               for why, rule in needs]
+    return render("request_check", reasons=" · ".join(reasons))
+
+
 def gm_lines(needs):
     """What needs the GM, as the lines before Confirm and the words the log keeps afterwards: what the text leaves
     to the GM's permission ("allows"), and facts the bot has no record of, which the player declares the GM checked."""
@@ -186,6 +192,7 @@ def _xp_list(tx, character):
     """Core pp. 90, 102. Creation-only talents are not for sale in play; the rest are greyed with the reason."""
     data = content().talents
     sheet = talents.Sheet.read(tx, character)
+    waiting = talent_requests.waiting(tx, character)
     entries, hidden = [], []
     for name, item in data.entries.items():
         entry = c.Entry(name, item["name"], reference(item), words=" ".join(item["aliases"]))
@@ -202,9 +209,17 @@ def _xp_list(tx, character):
             entry = replace(entry, line=render("xp_talent_check") + " · " + entry.line)
         if not blocked and left < price:
             blocked = render("xp_talent_short", price=price, left=left)
+        if number := waiting.get(name):
+            blocked = render("request_duplicate", number=number)
         entries.append(replace(entry, disabled=blocked))
     return c.Picks(tuple(entries), title=render("xp_talent_title"), hidden=tuple(hidden),
                    hidden_note=render("xp_talent_creation"))
+
+
+def check_status(sheet, met, text, rule):
+    key = {True: "xp_talent_met", False: "xp_talent_unmet"}.get(
+        met, "xp_talent_blank" if sheet.blank(rule) else "talent_check")
+    return render(key, rule=escape_markdown(text))
 
 
 def _xp_card(tx, entry, character):
@@ -218,9 +233,7 @@ def _xp_card(tx, entry, character):
     checked = dict(entry=entry, option="", taking=n)
     rules = [rule for rule in (item["requirements"], data.levels[entry].get(n, {}).get("requirements")) if rule]
     for met, text, rule in sheet.checks(checked):
-        key = {True: "xp_talent_met", False: "xp_talent_unmet"}.get(
-            met, "xp_talent_blank" if sheet.blank(rule) else "talent_check")
-        lines.append(render(key, rule=escape_markdown(text)))
+        lines.append(check_status(sheet, met, text, rule))
     for rule in rules:
         if ":$" in str(rule):  # checked once the option is chosen
             lines.append(render("talent_requirement", rule=describe_rule(rule)))
@@ -231,7 +244,13 @@ def _xp_card(tx, entry, character):
     permits, _ = gm_lines([(why, rule) for why, rule in asks if why in PERMITS])
     if not rules and not permits:
         lines.append(render("xp_talent_free"))
-    lines.extend(permits)
+    if asks and talent_requests.campaign(tx, character):
+        check = review_lines(asks)
+        if check not in lines:
+            lines.append(check)
+        lines.append(render("request_hint"))
+    else:
+        lines.extend(permits)
     if left >= price:
         lines.append(render("xp_talent_price", price=price, left=left, after=left - price))
     # A talent with a choice at this taking asks it first, with the Talents panel's own fields.

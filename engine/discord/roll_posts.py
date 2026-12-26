@@ -178,7 +178,7 @@ class Posts:
             offers = exc.available
             warning = render("jr_choices", self.lang)
         for offer in action_groups.primary(offers):
-            if named_only and offer.may != "named":
+            if named_only and offer.may not in results.NAMED_AUDIENCES:
                 continue
             address = partial(code, place=place)
             if about.kind == "contest" and offer.key.startswith(results.KIND):
@@ -186,8 +186,8 @@ class Posts:
             else:
                 item = action_groups.control(offer, about, self.lang, address, self.press)
             # Another person's controls (a contest's answers, a named follow-up) keep rows apart from the roller's.
-            item.group = "answer" if offer.may == "named" else group
-            item.record = offer.sheet if offer.may == "named" else viewer.character
+            item.group = "answer" if offer.may in results.NAMED_AUDIENCES else group
+            item.record = offer.sheet if offer.may in results.NAMED_AUDIENCES else viewer.character
             if results.unlinked(offer.unavailable):
                 item.disabled = True
                 warning = interactions.reason(offer.unavailable, self.lang, roll=True)
@@ -526,7 +526,13 @@ class Posts:
         """Event-only actions reopen the test that hosted them."""
         number = outcome.tests[0] if outcome.tests else about.id if about and about.kind == "test" else None
         def followups(result):
-            return (partial(self._show, result, number, new, confirm, place),)
+            async def show():
+                try:
+                    return await self._show(result, number, new, confirm, place)
+                finally:
+                    if result.announcements:
+                        await interactions.announcements(self.it, result)
+            return (show,)
 
         return await action_groups.deliver(self.it, outcome, self.path, about, followups)
 

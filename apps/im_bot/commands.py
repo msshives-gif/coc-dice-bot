@@ -4,6 +4,8 @@ import time
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
+from apps.im_bot.campaigns import show_request
+from engine.errors import CharacterError
 from engine.discord import announcer, attacks, interactions, picker, replies, rolls, sheets
 from engine.discord.channels import at_channel
 from engine.discord.help import Guide, Section
@@ -11,7 +13,7 @@ from engine.launch import current
 from engine.storage import requests
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
-from engine.table import results
+from engine.table import audience, results
 from engine.table.campaigns import Membership
 from engine.table.contracts import Change
 from engine.table.records import Action
@@ -25,7 +27,7 @@ from imbot.gear_sheet import recharges
 from imbot.rolls import COUNT_LIMIT, KINDS, MODIFIER_LIMIT, SL_LIMIT
 from imbot.subjects import VALUE_LIMIT, finished_sheets, split_selection
 from imbot.wound_changes import AMOUNT_LIMIT, fumble
-from imbot import creation, xp_sheet
+from imbot import combatants, creation, xp_sheet
 
 
 PositiveID = app_commands.Range[int, 1]
@@ -442,11 +444,24 @@ def condition_commands(bot, db_path):
     return Condition()
 
 
+@at_channel(0)
 async def _cards(it, current: str):
     with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("SELECT character_id, name FROM characters WHERE owner=? AND variant=? ORDER BY character_id",
-                          (str(it.user.id), VARIANT))
-        return _sheet_choices(rows, current)
+        return _sheet_choices([(n, name) for n, name, *_ in _managed(tx, it)], current)
+
+
+def _managed(tx, it):
+    here = linked_channel(tx, it.channel_id)
+    cid = here[0] if here and audience.is_gm(tx, here[0], it.user.id) else None
+    # Bound the provenance checks to this campaign's places, including inherited links.
+    for n, name, wounds, maximum, owner in tx.execute(
+            "SELECT c.character_id,c.name,s.wounds,k.maximum,c.owner FROM characters c "
+            "JOIN im_sheets s USING(character_id) JOIN im_combatants k USING(character_id) "
+            "WHERE c.owner=? OR k.channel IN (SELECT channel_id FROM campaign_links WHERE campaign_id=?) "
+            "OR k.character_id IN (SELECT character_id FROM events WHERE campaign_id=? AND kind='card_place') "
+            "ORDER BY c.character_id", (str(it.user.id), cid, cid)):
+        if owner == str(it.user.id) or here and combatants.manager(tx, n, it.user.id) == here[0]:
+            yield n, name, wounds, maximum, owner
 
 
 def combatant_commands(bot, db_path):
@@ -479,22 +494,36 @@ def combatant_commands(bot, db_path):
         async def edit(self, interaction, card: PositiveID, wounds: Target = None, role: str = None,
                        armour: str = None, toughness: Number = None, melee: Target = None, dodge: Target = None,
                        weapon: str = None, damage: Number = None, allowance: Number = None):
+            campaign = None
             if not _owned(interaction, card):
-                return await replies.private(interaction, render("card_not_yours"))
+                with get_conn(db_path) as tx:
+                    link = linked_channel(tx, interaction.channel_id)
+                    campaign = combatants.manager(tx, card, interaction.user.id)
+                if not campaign or not link or link[0] != campaign:
+                    return await replies.private(interaction, render("cast_card" if link else "card_not_yours"))
             await sheets.change(interaction, Change("card", card, (), "", dict(
                 maximum=wounds, role=role, armour=armour, toughness=toughness, melee=melee, dodge=dodge,
-                weapon=weapon, damage=damage, allowance=allowance)))
+                weapon=weapon, damage=damage, allowance=allowance)), campaign=campaign, command=bool(campaign))
 
-        @announcer.command(name="list", description="List your combatant cards and their Wounds.")
-        async def list_cards(self, interaction):
+        @announcer.command(name="list", description="List combatant cards or read one card’s numbers privately.")
+        @app_commands.describe(card="Your card or a card in a campaign you run here.")
+        @app_commands.autocomplete(card=_cards)
+        async def list_cards(self, interaction, card: PositiveID = None):
             with get_conn(interaction.client.db_path) as tx:
-                rows = tx.execute("SELECT c.character_id, c.name, s.wounds, k.maximum FROM characters c "
-                                  "JOIN im_sheets s USING(character_id) JOIN im_combatants k USING(character_id) "
-                                  "WHERE c.owner=? ORDER BY c.character_id", (str(interaction.user.id),)).fetchall()
+                rows = list(_managed(tx, interaction))
+                if card is not None:
+                    if not any(n == card for n, *_ in rows):
+                        return await replies.private(interaction, render("cast_card"))
+                    row = next(r for r in rows if r[0] == card)
+                    fields = combatants.fields(combatants.card(tx, card), row[2])
+                    body = [render("cast_sheet", name=escape_markdown(row[1]), sheet=card)]
+                    body.extend(render("cast_value", field=k, value=v) for k, v in fields)
+                    return await replies.private(interaction, "\n".join(body))
             if not rows:
                 return await replies.private(interaction, render("card_none"))
-            lines = [render("card_list_title")] + [render("card_list_line", id=n, name=escape_markdown(name),
-                                                          wounds=w, maximum=m) for n, name, w, m in rows]
+            shared = any(r[-1] != str(interaction.user.id) for r in rows)
+            lines = [render("cast_cards" if shared else "card_list_title")] + [render("card_list_line", id=n, name=escape_markdown(name),
+                                                          wounds=w, maximum=m) for n, name, w, m, _ in rows]
             shown = fit("\n".join(lines), MESSAGE, lines_only=True)
             if shown != "\n".join(lines):
                 while len(lines) > 1:
@@ -570,6 +599,14 @@ def xp_commands(bot, db_path):
                 return await picker.show(interaction, target, spot=picker.Spot(place))
             await sheets.edit(interaction, target, xp_sheet.FORM, place=place)
 
+        @announcer.command(name="requests", description="Review or withdraw your oldest waiting talent request or choose one.")
+        @app_commands.describe(request="Request number from your receipt.")
+        async def requests_waiting(self, interaction, request: PositiveID = None):
+            try:
+                await show_request(interaction, request)
+            except CharacterError as exc:
+                await replies.reply_error(interaction, exc, db_path)
+
     return Experience()
 
 
@@ -600,7 +637,7 @@ def guide():
     when the guide is drawn: start-up checks the guide before the content is loaded."""
     campaign = _campaign_guide()
     return Guide("help_command", "im_title", 0x936C32, (
-        *(Section("help_" + key, f"camp_{key}_text" if campaign and key in ("fate", "talents")
+        *(Section("help_" + key, f"camp_{key}_text" if campaign and key in ("fate", "talents", "byhand")
                   else f"help_{key}_text") for key in HELP),
         Section("help_xp", "camp_xp_text" if campaign else "help_xp_text", _rewards),
         *campaign,

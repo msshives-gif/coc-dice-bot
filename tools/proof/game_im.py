@@ -21,7 +21,7 @@ UI = ("apps.im_bot.", "engine.discord.")                 # where controls are bu
 PACKAGES = ("engine.", "imbot.", "apps.im_bot.")          # whose exceptions count as refusals
 # Command options that carry a stored number, by handle group.
 HANDLES = {"sheet": "sheet", "campaign": "campaign", "number": "roll", "contest": "contest", "critical": "critical", "weapon": "weapon",
-           "target": "sheet", "card": "sheet"}   # an attack's target and a combatant card are sheets
+           "target": "sheet", "card": "sheet", "request": "question"}   # an attack's target and a combatant card are sheets
 ACTIONS = True       # each press names its callback, so coverage can tell controls with one caption apart
 FOUR_WAYS = True     # coverage enforces that every control the tape shows is attempted every way (FOUR_WAYS_KINDS)
 # Every kind of question the game asks (tools/proof/driver.py::question): coverage fails on one not attempted every
@@ -42,7 +42,7 @@ QUESTIONS = (
       for section in ("armour", "conditions", "critical", "gear", "special", "weapons", "talents")),
 )
 TABLES = {"sheet": ("characters", "character_id"), "roll": ("tests", "test_id"), "contest": ("contests", "contest_id"),
-          "campaign": ("campaign_records", "campaign_id"),
+          "campaign": ("campaign_records", "campaign_id"), "question": ("question_records", "question_id"),
           "critical": ("im_critical_wounds", "critical_id"), "weapon": ("im_weapons", "weapon_id")}
 facts = facts_im
 Balances = balances_im.Balances
