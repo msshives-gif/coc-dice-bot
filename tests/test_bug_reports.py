@@ -40,7 +40,7 @@ from cocbot.pulp.service import PulpService
 if HAVE_DISCORD:
     from tests.help_names import help_check_guide
     from engine.discord.bot import GameBot, register_commands
-    from engine.discord import help, recovery
+    from engine.discord import controls, help, recovery
     from engine.text import limits
     from engine.discord.report import file as report
     from apps.discord_bot.coc_commands import help_page
@@ -309,21 +309,38 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[str(KEEPER)], self.roll)
         self.assertIsNone(rows[str(BOB)])
 
-    async def _help(self, actor, channel=TABLE, topic=None, page=0, custom=None):
-        """One /help (or, with ``custom``, a press on an expired panel routed by its id): (card, its menu, buttons)."""
+    async def _help(self, actor, channel=TABLE, topic=None, page=0, custom=None, *, menu_id=False):
+        """One /help (or, with ``custom``, a press on an expired panel routed by its id): (card, its menu, buttons),
+        and with ``menu_id`` the id the panel's menu was drawn with."""
         interaction = it(actor, channel)
         interaction.client = self.interaction.client
         if custom is None:
             await interaction.client.tree.get_command("help").callback(interaction)
         else:
-            interaction.data = {"component_type": 3 if custom.endswith(":m") else 2, "values": [topic]}
+            menu = custom.startswith(help.PREFIX + "m")
+            interaction.data = {"component_type": 3 if menu else 2, "values": [topic]}
             await recovery.route(custom).answer(interaction, custom)
         (_, _, options), = interaction.response.calls
         self.assertTrue(options["ephemeral"])
         card, view = options["embed"], options["view"]
         self.assertLessEqual(len(card.description), limits.DESCRIPTION)
         menu, *buttons = view.children
-        return card, [o.label for o in menu.options], [(b.label, b.disabled) for b in buttons]
+        shown = card, [o.label for o in menu.options], [(b.label, b.disabled) for b in buttons]
+        return (*shown, controls.bare(menu.custom_id)) if menu_id else shown
+
+    async def test_help_menu_has_a_new_id_on_every_draw(self):
+        """A client keeps a menu's pick while its id is unchanged and sends nothing when that entry is picked again,
+        so every draw of the help panel gives the topic menu a new id. A press on such an id, and on the ids drawn
+        before this (the menu as ``m`` alone, the page and Back buttons), still opens the page it names."""
+        drawn = [(await self._help(KEEPER, menu_id=True))[3] for _ in range(2)]
+        drawn.append((await self._help(KEEPER, topic="keeper", custom=drawn[0], menu_id=True))[3])
+        self.assertEqual(len(set(drawn)), 3, drawn)
+        for custom in (drawn[0], help.PREFIX + "m"):
+            card = (await self._help(KEEPER, topic="keeper", custom=custom))[0]
+            self.assertEqual(card.title, "Keeper tools · Setting up")
+        card = (await self._help(KEEPER, custom=help.PREFIX + "p:keeper:1"))[0]
+        self.assertEqual(card.footer.text.split("/")[0], "2")
+        self.assertIn(HERO, (await self._help(ALICE, custom=help.PREFIX + "s"))[0].description)
 
     async def test_help_starts_from_the_askers_situation(self):
         """/help is a short private card for the asker's situation here, with the topics they need one pick away: Pulp

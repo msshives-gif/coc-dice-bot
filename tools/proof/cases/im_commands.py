@@ -1,4 +1,5 @@
 """The second game's commands and options the other modules leave out: /help, every sheet suggestion, a Critical Hit."""
+from cases.gateway_menus import help_topic_again
 
 SHEET_OPTIONS = ("test", "answer", "sheet", "fate session", "fate other", "wound damage", "wound critical",
                  "wound heal", "wound treat", "condition add", "condition remove", "fumble", "reload")
@@ -30,7 +31,14 @@ async def critical_hit(g):
     await g.cmd("wound damage", sheet=n, amount=0, critical_hit=True, feed=(5, 2))
 
 
+async def help_again(g):
+    """The guide as a live client: Wounds, Back, Wounds again; Next, then Wounds' first page again from the menu
+    (each draw gives the menu a new ID: cases/gateway_menus.py)."""
+    await help_topic_again(g, "hero", "wounds", g.r.MENU, "Back to the start", "Next")
+
+
 def register(add):
     add("help", help_page)
+    add("help-again", help_again)
     add("sheet-suggestions", sheet_suggestions)
     add("critical-hit", critical_hit)

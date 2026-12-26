@@ -17,6 +17,7 @@ import re
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from secrets import token_hex
 from typing import Callable, NamedTuple
 
 import discord
@@ -36,7 +37,11 @@ _KEY = re.compile(r"[a-z0-9]{1,16}")
 _FLAG = re.compile(r"!?[a-z_]{1,32}")
 _PAGE_DIGITS = 3
 _MAX_PAGES = 10 ** _PAGE_DIGITS
-_ADDRESS = re.compile(r"screen:jhelp:(?:(s)|(m)|p:([a-z0-9]{1,16}):([0-9]{1,%d}))" % _PAGE_DIGITS)
+_DRAW_DIGITS = 12
+# The menu's id has a part new on every draw: a client keeps a menu's pick while its id is unchanged and sends
+# nothing when that entry is picked again (after Back, or a page turn). Ids drawn before it ("m" alone) restore too.
+_ADDRESS = re.compile(r"screen:jhelp:(?:(s)|(m)(?::[0-9a-f]{%d})?|p:([a-z0-9]{1,16}):([0-9]{1,%d}))"
+                      % (_DRAW_DIGITS, _PAGE_DIGITS))
 
 
 class Asker(NamedTuple):
@@ -205,7 +210,8 @@ class View(announcer.View):
     def __init__(self, lang, topics, chosen, page, count):
         super().__init__(timeout=decisions.TIMEOUT)
         menu = discord.ui.Select(
-            placeholder=label("help_pick", lang, limits.PLACEHOLDER), row=0, custom_id=PREFIX + "m",
+            placeholder=label("help_pick", lang, limits.PLACEHOLDER), row=0,
+            custom_id=f"{PREFIX}m:{token_hex(_DRAW_DIGITS // 2)}",
             options=[discord.SelectOption(label=label(t.heading, lang, limits.OPTION_TEXT), value=t.key)
                      for t in topics])
         menu.callback = self._pick

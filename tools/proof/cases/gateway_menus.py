@@ -121,7 +121,29 @@ async def talent_choice(g):
     await again(g, menu, key, gadget, labelled(menu, "Fast Load")[1])
 
 
+async def help_topic_again(g, who, topic, menu, back, ahead):
+    """/help as a live client: topic `topic` (of several pages), Back, the same topic again; then a page turn and the
+    topic's first page again from the menu. Each draw must publish the menu with an ID the post has not shown
+    (engine/discord/help.py), or the client model sends nothing for the repeat. The second game's case uses it too."""
+    shown = await g.cmd("help", who=who)
+    index = entry(shown, menu, topic)
+    seen = {posted(g, shown, menu)}
+    shown = await g.live_press(shown, menu, index, who)
+    for step in (back, ahead):
+        shown = await g.live_press(shown, step, None, who)
+        assert posted(g, shown, menu) not in seen, "the help menu was drawn again with an ID the post already showed"
+        seen.add(posted(g, shown, menu))
+        shown = await g.live_press(shown, menu, index, who)
+        seen.add(posted(g, shown, menu))
+
+
+async def help_again(g):
+    """The Keeper's guide: Keeper tools, Back, Keeper tools again; Next, then Keeper tools' first page again."""
+    await help_topic_again(g, g.r.K, "keeper", "menu", "back_button", "next_button")
+
+
 def register(add):
+    add("help_again", help_again)
     add("package.pulp", package)
     add("package.shared", shared_package)
     add("package.7e", package, std=True)
