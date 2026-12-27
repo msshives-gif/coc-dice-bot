@@ -6,7 +6,7 @@ from discord.ext.commands import GroupCog
 
 from apps.im_bot import corruption, standing
 from apps.im_bot.campaigns import show_request
-from apps.im_bot.combatants import _access, _managed, combatant_commands
+from apps.im_bot.combatants import _access, _managed, combatant_commands, manage_magazine, show_magazine
 from engine.errors import CharacterError
 from engine.discord import announcer, attacks, interactions, picker, replies, rolls, sheets
 from engine.discord.channels import at_channel
@@ -266,17 +266,27 @@ def register(bot):
             return await replies.private(interaction, str(why))
         if subject is None:
             return await replies.private(interaction, render("attack_weapon"))
-        await attacks.start(interaction, subject, dict(
+        result = await attacks.start(interaction, subject, dict(
             weapon=weapon, distance=distance, aim=aim, cover=cover, exposed=exposed, charge=charge, location=location,
             burst=burst,
             volley=volley, overcharge=overcharge, unaware=unaware, pull=pull, difficulty=difficulty,
             modifier=modifier, advantage=advantage, disadvantage=disadvantage, added=added), character=sheet,
             target=target)
+        if result and getattr(result.why, "code", "") in ("npc_empty", "npc_short", "npc_too_many"):
+            await show_magazine(interaction, sheet, weapon)
 
     @bot.tree.command(name="reload", description="Reload a weapon from its spare magazines, or mark one that recharges.")
     @app_commands.describe(weapon="The weapon number on your sheet.", sheet=SHEET_HINT)
     @app_commands.autocomplete(weapon=_weapons, sheet=_sheets)
     async def reload_command(interaction, weapon: PositiveID, sheet: PositiveID = None):
+        with get_conn(interaction.client.db_path) as tx:
+            if sheet is None:
+                row = tx.execute("SELECT character_id FROM im_card_weapons WHERE weapon_id=?", (weapon,)).fetchone()
+                card = row[0] if row else None
+            else:
+                card = sheet if combatants.card(tx, sheet) else None
+        if card:
+            return await manage_magazine(interaction, card, weapon, "reload")
         await _public(interaction, sheet if sheet is not None else _weapon_sheet(interaction, weapon),
                       "reload", section="weapons", row=weapon)
 

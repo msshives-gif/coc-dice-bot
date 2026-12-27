@@ -1,19 +1,21 @@
 """Private combatant editors and the maker or campaign GM who may open them."""
+from functools import partial
+
 import discord
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
-from engine.discord import announcer, replies, sheets
+from engine.discord import announcer, interactions, replies, sheets
 from engine.discord.channels import at_channel
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table import audience
-from engine.table.contracts import Change
+from engine.table.contracts import Change, make_change
 from engine.text.i18n import render
-from engine.text.limits import MESSAGE, fit
+from engine.text.limits import MESSAGE, OPTIONS, fit
 from engine.text.post_text import escape_markdown
 
-from imbot import card_profiles, combatants
+from imbot import card_profiles, cast, combatants, gear_sheet
 from imbot.combatants import NUMBER_LIMIT, VARIANT
 from imbot.content import content
 
@@ -41,19 +43,24 @@ def _managed(tx, it):
             yield n, name, wounds, maximum, owner
 
 
+def _announce(tx, it, card):
+    return cast.here(tx, it.channel_id, combatants.campaign(tx, card))
+
+
 class Profile(announcer.Modal):
-    def __init__(self, card, campaign, values, announce):
+    def __init__(self, card, campaign, values):
         super().__init__(title=render("card_profile"), timeout=900)
         self.card, self.opened, self.campaign = card, values, campaign
-        self.announce = announce
         self.scores = self.add_text(render("npc_profile_label"), card_profiles.profile_text(values),
                                     max_length=4000, style=discord.TextStyle.paragraph,
                                     placeholder=render("npc_placeholder"))
 
     async def on_submit(self, interaction):
+        with get_conn(interaction.client.db_path) as tx:
+            announce = _announce(tx, interaction, self.card)
         await sheets.change(interaction, Change("card", self.card, (), "", dict(
             profile=self.scores.value, opened=self.opened)), campaign=self.campaign,
-            command=bool(self.campaign), announce=self.announce)
+            command=bool(self.campaign), announce=announce)
 
 
 async def _payloads(it, current: str):
@@ -75,6 +82,60 @@ def _access(tx, it, card):
         if card == n:
             return None if owner == str(it.user.id) else combatants.manager(tx, n, it.user.id)
     return False
+
+
+def _magazine_screen(it, card, weapon, loads):
+    mag = loads[weapon]
+    view = sheets.Controls(it)
+    if len(loads) > 1:
+        options = [(str(n), f"#{n} · {row['name']}", card_profiles.magazine_text(row))
+                   for n, row in loads.items()]
+
+        async def choose(interaction, value):
+            await show_magazine(interaction, card, int(value))
+
+        for start in range(0, len(options), OPTIONS):
+            view.choose_keys(options[start:start + OPTIONS], str(weapon), render("npc_choose"), choose,
+                             row=start // OPTIONS)
+    change = partial(manage_magazine, card=card, weapon=weapon)
+    if mag["manual"]:
+        note = "npc_paused"
+        view.add(render("npc_count_on"), partial(change, action="count"))
+    else:
+        recharge = gear_sheet.recharges(mag)
+        note = "npc_wait_charge" if recharge else "npc_supply"
+        view.add(render("gear_recharged" if recharge else "gear_reload"), partial(change, action="reload"),
+                 disabled=bool(card_profiles.reload_problem(mag)))
+        view.add(render("npc_manual_on"), partial(change, action="manual"))
+    return render("npc_manage", id=weapon, name=escape_markdown(mag["name"]),
+                  ammo=card_profiles.magazine_text(mag), note=render(note)), view
+
+
+def _read_magazine(it, card, weapon):
+    with get_conn(it.client.db_path) as tx:
+        if _access(tx, it, card) is False:
+            return render("npc_access"), None
+        loads = card_profiles.magazines(tx, card)
+    if weapon not in loads:
+        return render("npc_no_load"), None
+    return _magazine_screen(it, card, weapon, loads)
+
+
+async def show_magazine(it, card, weapon):
+    text, view = _read_magazine(it, card, weapon)
+    await replies.private(it, text, view)
+
+
+async def manage_magazine(it, card, weapon, action):
+    with get_conn(it.client.db_path) as tx:
+        campaign = _access(tx, it, card)
+        announce = _announce(tx, it, card)
+    if campaign is False:
+        return await replies.private(it, render("npc_access"))
+    change = Change("card", card, (), "", dict(armament=True, manage=action, weapon=weapon))
+    await interactions.perform(it, change.action(), partial(make_change, change=change),
+                               campaign=campaign, announce=announce,
+                               redraw=lambda interaction, result: _read_magazine(interaction, card, weapon))
 
 
 def combatant_commands(bot, db_path):
@@ -127,13 +188,13 @@ def combatant_commands(bot, db_path):
                 campaign = _access(tx, interaction, card)
                 if campaign is False:
                     return await replies.private(interaction, render("npc_access"))
-                form = Profile(card, campaign, card_profiles.scores(tx, card), bool(combatants.campaign(tx, card)))
+                form = Profile(card, campaign, card_profiles.scores(tx, card))
             await interaction.response.send_modal(form)
 
         async def _arm(self, interaction, card, **values):
             with get_conn(db_path) as tx:
                 campaign = _access(tx, interaction, card)
-                announce = bool(combatants.campaign(tx, card))
+                announce = _announce(tx, interaction, card)
             if campaign is False:
                 return await replies.private(interaction, render("npc_access"))
             await sheets.change(interaction, Change("card", card, (), "", dict(armament=True, **values)),
@@ -143,14 +204,15 @@ def combatant_commands(bot, db_path):
         @app_commands.describe(card=render("npc_card_hint"), score=render("npc_score_hint"),
                                entry=render("npc_entry_hint"), distance=render("npc_distance_hint"),
                                damage=render("npc_damage_hint"), payload=render("npc_payload_hint"),
-                               weapon=render("npc_replace_hint"))
+                               weapon=render("npc_replace_hint"), capacity=render("npc_capacity_hint"))
         @app_commands.autocomplete(card=_cards, entry=_entries, payload=_payloads)
         @app_commands.choices(distance=_choices(content().armoury["ranges"]))
         async def weapon(self, interaction, card: PositiveID, score: Number, entry: str = None, name: str = None,
                          skill: str = None, damage: Number = None, distance: str = None, traits: str = None,
-                         weapon: PositiveID = None, payload: str = None):
+                         weapon: PositiveID = None, payload: str = None, capacity: Target = None):
             await self._arm(interaction, card, score=score, entry=entry, name=name, skill=skill,
-                            damage=damage, distance=distance, traits=traits, weapon=weapon, payload=payload)
+                            damage=damage, distance=distance, traits=traits, weapon=weapon, payload=payload,
+                            capacity=capacity)
 
         @announcer.command(name="disarm", description=render("npc_remove_command"))
         @app_commands.autocomplete(card=_cards)
@@ -170,8 +232,13 @@ def combatant_commands(bot, db_path):
                     fields = combatants.fields(combatants.card(tx, card), row[2])
                     body = [render("cast_sheet", name=escape_markdown(row[1]), sheet=card)]
                     body.extend(render("cast_value", field=k, value=v) for k, v in fields)
-                    body.extend(card_profiles.lines(tx, card))
-                    return await replies.private(interaction, "\n".join(body))
+                    loads = card_profiles.magazines(tx, card)
+                    body.extend(card_profiles.lines(tx, card, loads))
+                    view = None
+                    if loads:
+                        text, view = _magazine_screen(interaction, card, next(iter(loads)), loads)
+                        body.append(text)
+                    return await replies.private(interaction, "\n".join(body), view)
             if not rows:
                 return await replies.private(interaction, render("card_none"))
             shared = any(r[-1] != str(interaction.user.id) for r in rows)

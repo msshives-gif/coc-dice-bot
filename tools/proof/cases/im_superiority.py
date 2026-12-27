@@ -449,6 +449,27 @@ async def outside_opener(g, weapon=False):
     assert g.shows("Superiority +3 SL")
 
 
+async def standalone_card(g, strike):
+    await table(g)
+    await gm(g, "prepare", 3)
+    await gm(g, "fight")
+    card, _, _ = await make_card(g, "Finch")
+    await g.fill(await g.cmd("combatant profile", card=card, who=GM), "Sp 73\nResolve 2", who=GM)
+    hero, blade = armed(g, "Iris", "peer", "brolly")
+    if strike:
+        await attack(g, hero, blade, card, 3, 2, 4, 5, 1, 1, who="peer")
+    else:
+        await g.cmd("test", sheet=hero, subject="Spark", opposed=True, who="peer", feed=(4, 3))
+        await g.cmd("answer", contest=g.last("contests", "contest_id"), sheet=card,
+                    subject="Spark", who=GM, feed=(6, 2))
+    for message in g.line["messages"]:
+        if not message["private"]:
+            assert "Resolve 2" not in str(message), message
+    number = g.last("tests", "test_id")
+    await g.cmd("rolls", number=number, who=GM)
+    assert g.shows("Finch · Resolve 2 · This roll has no recorded encounter."), g.line["messages"]
+
+
 async def before_start(g):
     hero = await table(g)
     peer = g.sheet("Fern", "peer", Sp=45)
@@ -576,5 +597,7 @@ def register(add):
                  elsewhere, closed, card_check, quiet_checks, patron_answer, boundary, unused, standalone):
         add(case.__name__, case)
     add("standalone_attack", outside_opener, True)
+    add("standalone_target", standalone_card, True)
+    add("standalone_answer", standalone_card, False)
     add("private_answer", patron_answer, False)
     add("new_foe", boundary, "prepare")

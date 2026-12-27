@@ -217,6 +217,11 @@ def prepare(call, options):
         return _refuse("attack_weapon_blank", which=escape_markdown(content().characteristics.get(
             profile.blank, profile.blank)))
     weapon = snapshot(row, profile)
+    if card:
+        mag = card_profiles.magazines(tx, character).get(row["weapon_id"])
+        if mag and not mag["manual"]:
+            weapon["magazine"] = mag["capacity"]
+            row["loaded"] = mag["loaded"]
     group, traits = weapon["group"], weapon["traits"]
     if weapon["damage"] is None and not any(_has(traits, role) for role in ("inflicts", "blast")):
         return _refuse("attack_missing_damage")
@@ -252,8 +257,15 @@ def prepare(call, options):
                           overcharge=flags["overcharge"], volley_kind=bool(rapid or _has(traits, "burst")))
     loaded = row["loaded"] if row["loaded"] is not None else weapon["magazine"]
     if weapon["magazine"] is not None and not loaded:
+        if card:
+            return _refuse("npc_empty", weapon=escape_markdown(row["name"]), id=character,
+                           button=render("gear_recharged" if gear_sheet.recharges(row) else "gear_reload"))
         return _refuse("attack_empty", weapon=escape_markdown(row["name"]))  # pp. 132, 209: reload first
     if uses and (loaded or 0) < uses:
+        if card:
+            return _refuse("npc_short" if uses <= weapon["magazine"] else "npc_too_many",
+                           have=loaded, need=uses, id=character,
+                           button=render("gear_recharged" if gear_sheet.recharges(row) else "gear_reload"))
         return _refuse("attack_rounds", have=loaded or 0, need=uses)  # p. 125, p. 209
     strength = stats.get(content().wound_scores["strength"])
     # pp. 104–106. Change only the specified source, before cancelling or reversing dice.
@@ -303,14 +315,18 @@ def _field_of(tx, character):
 def _fire(call, weapon):
     """The attack's own write on the attacker's record: the rounds or charge it uses, or the grenade thrown."""
     tx, character = call.tx, call.character
-    row = weapon_rows(tx, character)[weapon["row"]]
+    card = weapon.get("card")
+    row = (card_profiles.magazines(tx, character) if card else weapon_rows(tx, character))[weapon["row"]]
     lines = []
     if weapon["uses"]:
         old = row["loaded"]
         new = (weapon["magazine"] if old is None else old) - weapon["uses"]
-        tx.execute("UPDATE im_weapons SET loaded=? WHERE weapon_id=?", (new, row["weapon_id"]))
+        if card:
+            tx.execute("UPDATE im_card_magazines SET loaded=? WHERE weapon_id=?", (new, row["weapon_id"]))
+        else:
+            tx.execute("UPDATE im_weapons SET loaded=? WHERE weapon_id=?", (new, row["weapon_id"]))
         lines.append(Line("loaded", old, new, weapon["uses"], row["weapon_id"]))
-    if weapon["thrown"]:
+    if weapon["thrown"] and not card:
         tx.execute("UPDATE im_weapons SET quantity=? WHERE weapon_id=?", (row["quantity"] - 1, row["weapon_id"]))
         lines.append(Line("thrown", row["quantity"], row["quantity"] - 1, row["name"], row["weapon_id"]))
         lines += attack_apply._settle_load(tx, character)
@@ -324,7 +340,7 @@ def after_reading(call, test, record, contest, until):
     unaware target makes no answer, p. 212: its result is pending at once). The dice come after the attack's own, in
     this order: two d10 for a fresh location (the target's, then a Critical Hit dealt back), two d10 for their
     Severities, then the target's field's Protection and the attacker's (record["fields"])."""
-    if not record.get("card"):  # p. 125: the GM manages expenditure by encounter
+    if not record.get("card") or record["weapon"]["uses"]:
         _fire(call, record["weapon"])
     for _ in range(4):
         call.dice(1, 10)

@@ -52,6 +52,7 @@ def sheet_storage():
         c.Storage("im_combatants", "character_id", combatants.FIELDS, True, False),
         c.Storage("im_card_scores", "character_id", ("subject", "score"), True, False),
         c.Storage("im_card_weapons", "character_id", ("weapon_id", "score"), True, False),
+        c.Storage("im_card_magazines", "character_id", ("weapon_id", "capacity", "loaded", "manual"), True, False),
         c.Storage("im_talents", "character_id", talents.FIELDS, True, True),
     )
 

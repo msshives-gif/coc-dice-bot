@@ -1,4 +1,5 @@
 """The totals on a combatant profile (p. 316). Keep the printed attack score with its weapon."""
+from engine.storage.one_tx import one_tx
 from engine.table.journal import Line
 from engine.table.records import Outcome, Subject
 from engine.text.i18n import Msg, render
@@ -62,7 +63,68 @@ def profile_text(values):
     return "\n".join(lines)
 
 
-def lines(tx, character):
+def _fill(tx, character, weapon, capacity, previous=None):
+    if capacity:
+        loaded = min(previous["loaded"], capacity) if previous else capacity
+        manual = previous["manual"] if previous else 0
+        tx.execute("INSERT INTO im_card_magazines(weapon_id,character_id,capacity,loaded,manual) VALUES (?,?,?,?,?)",
+                   (weapon, character, capacity, loaded, manual))
+
+
+def backfill(conn, armoury):
+    """A pre-116 catalogue weapon had its magazine stripped. Recover only missing loads at startup."""
+    query = ("SELECT w.* FROM im_weapons w JOIN im_card_weapons USING(weapon_id) "
+             "LEFT JOIN im_card_magazines m USING(weapon_id) WHERE w.entry<>'' AND m.weapon_id IS NULL")
+    if not conn.execute(query).fetchone():
+        return
+    with one_tx(conn) as tx:
+        for row in tx.execute(query).fetchall():
+            capacity = armoury["weapons"][row["entry"]]["magazine"]
+            if capacity:
+                weapon = gear_sheet._split(row, "traits", "qualities", "modifications", "bonus")
+                weapon["magazine"] = capacity
+                _fill(tx, row["character_id"], row["weapon_id"], gear.profile(weapon, {}, armoury).magazine)
+
+
+def magazines(tx, character):
+    return {r["weapon_id"]: dict(r) for r in tx.execute(
+        "SELECT m.*,w.name,w.entry FROM im_card_magazines m JOIN im_weapons w USING(weapon_id) "
+        "WHERE m.character_id=? ORDER BY m.weapon_id", (character,))}
+
+
+def magazine_text(mag):
+    if not mag or mag["manual"]:
+        return render("npc_by_hand")
+    return render("npc_loaded", left=mag["loaded"], size=mag["capacity"])
+
+
+def reload_problem(mag):
+    # Cards have no stock of spares. The GM checks supplies and action timing.
+    return gear.reload(mag["capacity"], mag["loaded"], 0, needs=0)
+
+
+def _manage(call, data):
+    weapon = data["weapon"]
+    mag = magazines(call.tx, call.character).get(weapon)
+    if not mag:
+        return Outcome("refused", Msg("npc_no_load"))
+    action = data["manage"]
+    if action in ("manual", "count"):
+        manual = int(action == "manual")
+        if manual == mag["manual"]:
+            return Outcome("refused", Msg("card_unchanged"))
+        call.tx.execute("UPDATE im_card_magazines SET manual=? WHERE weapon_id=?", (manual, weapon))
+        return Line("card_armament", mag["manual"], manual, action, weapon)
+    if action != "reload" or mag["manual"]:
+        return Outcome("refused", Msg("npc_ammo"))
+    if reload_problem(mag):
+        return Outcome("refused", Msg("gear_reload_full", name=escape_markdown(mag["name"])))
+    call.tx.execute("UPDATE im_card_magazines SET loaded=capacity WHERE weapon_id=?", (weapon,))
+    return Line("card_armament", mag["loaded"], mag["capacity"],
+                "recharge" if gear_sheet.recharges(mag) else "reload", weapon)
+
+
+def lines(tx, character, loads):
     values = scores(tx, character)
     if values:
         yield render("npc_scores", values=escape_markdown(profile_text(values)))
@@ -74,7 +136,9 @@ def lines(tx, character):
                          skill=escape_markdown(test.label), score=test.value,
                          damage=shown.damage if shown.damage is not None else shown.written,
                          band=shown.range or render("answer_melee_word"),
-                         traits=escape_markdown(", ".join(shown.traits)) or render("card_blank"))
+                         traits=escape_markdown(", ".join(shown.traits)) or render("card_blank"),
+                         ammo="" if gear.weapon_group(row, gear_sheet.armoury()) == "melee" else
+                         " · " + magazine_text(loads.get(row["weapon_id"])))
 
 
 def _profile(call, text, opened):
@@ -115,11 +179,13 @@ def _weapon(call, data):
     from imbot.gear_forms import FormError, _name_text, _range, _skill, _traits
     tx, character = call.tx, call.character
     old = data.get("weapon")
+    previous = None
     rows = gear_sheet.weapons(tx, character)
     if old is not None:
         prior = next((row for row in rows if row["weapon_id"] == old), None)
         if not prior:
             return Outcome("refused", Msg("gear_missing"))
+        previous = magazines(tx, character).get(old)
         tx.execute("DELETE FROM im_weapons WHERE character_id=? AND weapon_id=?", (character, old))
         if data.get("remove"):
             return Line("card_armament", prior["name"], None, row=old)
@@ -137,8 +203,9 @@ def _weapon(call, data):
             payload = payload or source["ammunition"]
             if payload not in items or not gear.launches(source, items[payload], catalogue):
                 return Outcome("refused", Msg("attack_payload"))
+    capacity = data.get("capacity")
     if entry:
-        if any(data.get(k) is not None for k in ("name", "skill", "damage", "distance", "traits")):
+        if any(data.get(k) is not None for k in ("name", "skill", "damage", "distance", "traits", "capacity")):
             return Outcome("refused", Msg("npc_either"))
         added = gear_changes.insert_item(call, "weapons", entry)
         if isinstance(added, Outcome):
@@ -146,6 +213,7 @@ def _weapon(call, data):
         row, name = added.row, added.new
         if payload:
             tx.execute("UPDATE im_weapons SET ammunition=? WHERE weapon_id=?", (payload, row))
+        capacity, = tx.execute("SELECT loaded FROM im_weapons WHERE weapon_id=?", (row,)).fetchone()
         tx.execute("UPDATE im_weapons SET magazine=NULL,loaded=NULL,spares=0 WHERE weapon_id=?", (row,))
     else:
         try:
@@ -156,13 +224,18 @@ def _weapon(call, data):
         except FormError as exc:
             return Outcome("refused", Msg(exc.code, **exc.params))
         damage = data.get("damage")
+        if capacity is not None and (not band or type(capacity) is not int or not 1 <= capacity <= 1000):
+            return Outcome("refused", Msg("npc_capacity_hint"))
         if not name.isprintable() or not skill or type(damage) is not int or not 0 <= damage <= 1000:
             return Outcome("refused", Msg("npc_hand"))
         row = tx.execute("INSERT INTO im_weapons(character_id,name,skill,specialisation,damage,range,traits) "
                          "VALUES (?,?,?,?,?,?,?)", (character, name, skill, spec, damage, band, traits)).lastrowid
     tx.execute("INSERT INTO im_card_weapons(weapon_id,character_id,score) VALUES (?,?,?)", (row, character, score))
+    _fill(tx, character, row, capacity, previous)
     return Line("card_armament", prior["name"] if old else None, name, row=row)
 
 
 def edit(call, data):
+    if "manage" in data:
+        return _manage(call, data)
     return _profile(call, data["profile"], data["opened"]) if "profile" in data else _weapon(call, data)

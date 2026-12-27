@@ -243,11 +243,12 @@ def corruption_balances():
             return
         visited.add(state)
         for amount in (-9, -2, 1, 6):
-            changed = replace(track)
+            changed = replace(track, takings=track.takings.copy())
             changed.gain(amount)
             coins = purse[:amount] if amount < 0 else purse + "x" * amount + ("xxx" if wet else "")
+            debt = due if amount < 0 else len(coins) > 4 and (due or not protected)
             sweep(changed, coins, aside, actions + [amount], held=held, wet=wet, protected=protected,
-                  due=len(coins) > 4 if amount > 0 and not protected else due)
+                  due=debt)
         sweep(replace(track, entries=[] if wet else [extra]), purse, aside, actions + ["toggle row"],
               due=due, held=held, wet=not wet, protected=protected)
         if visible:
@@ -258,7 +259,7 @@ def corruption_balances():
         lines = []
         after = ([talent] if held else []) + ([] if protected else [protection])
         corruption_changes.adjust_grants(changed, track.held, after, lines)
-        assert ("Threshold check cancelled." in lines) == visible, actions
+        assert any(line.startswith("Threshold check paused.") for line in lines) == visible, actions
         sweep(changed, purse, aside, actions + ["toggle protection"], due=due, held=held,
               wet=wet, protected=not protected)
         changed = replace(track, takings=track.takings.copy())

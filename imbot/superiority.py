@@ -234,7 +234,7 @@ def notes(tx, histories, sides, attack, viewer, place):
             explained.add(why or render("sup_reminder", total=pool.total))
     if attack:
         cards.update(n for n in (attack.target, attack.attacker) if combatants.card(tx, n))
-    if cards:
+    if cards and first.campaign:
         pool = current(tx, first.campaign)
         if pool.revision:
             explained.add(render(encounter_issue(first, pool) or "sup_compare"))
@@ -258,6 +258,10 @@ def notes(tx, histories, sides, attack, viewer, place):
             check = render("sup_uncompared") if issue else summary(pool) + " · " + render(
                 "sup_over" if pool.total > score else "sup_under")
         else:
+            # A standalone opener has no encounter snapshot. Show the private caveat
+            # only for a card in a fight at the table where the roll was made.
+            if not first.campaign and (not cast.here(tx, first.channel, cid) or current(tx, cid).phase != "fight"):
+                continue
             check = render("sup_unknown")
         yield render("sup_private", name=escape_markdown(name), score=score, check=check)
         if not score:

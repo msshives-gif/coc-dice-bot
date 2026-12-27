@@ -448,16 +448,34 @@ async def protection_removed(g):
     g.fixture("score", "Amber", "Fl", 25)
     await gain(g, n, 6)
     await take(g, "Pollen")
-    assert g.shows("Threshold check cancelled.") and g.has("im_corruption", total=6, due=0)
+    assert g.shows("Threshold check paused.") and g.has("im_corruption", total=6, due=0)
     await g.restart()
     row = await g.section(n, "Talents", g.last("im_talents", "talent_id", entry="pollen"))
     await g.press(await g.press(row, "Remove"), "Confirm")
     post = await g.cmd("wound corruption", sheet=n)
     assert post.has("Test · Kiting") and post.has("Cancel threshold check")
     await g.press(post, "Cancel threshold check")
+    assert g.shows("Threshold check cancelled.")
     row = await take(g, "Pollen")
     await g.press(await g.press(row, "Remove"), "Confirm")
     assert g.has("im_corruption", total=6, due=0)
+
+
+async def protected_gain(g):
+    n = g.number("Amber")
+    g.fixture("score", "Amber", "Bl", 22)
+    g.fixture("score", "Amber", "Fl", 25)
+    await seated(g)
+    await gain(g, n, 6)
+    await take(g, "Pollen")
+    await g.cmd("wound corruption", sheet=n, amount=-5)
+    await gain(g, n, 1)
+    assert g.has("im_corruption", total=2)
+    row = await g.section(n, "Talents", g.last("im_talents", "talent_id", entry="pollen"))
+    await g.press(await g.press(row, "Remove"), "Confirm")
+    await g.cmd("gm corruption", sheet=n, correction=True, amount=3, who=GM)
+    post = await g.cmd("wound corruption", sheet=n)
+    assert g.has("im_corruption", total=5, due=0) and not post.has("Test · Kiting"), g.line["messages"]
 
 
 async def correction(g):
@@ -485,6 +503,7 @@ def register(add):
         add("fix." + route, owed, route)
     add("fix.correction", correction)
     add("fix.protection", protection_removed)
+    add("fix.protected_gain", protected_gain)
     add("fix.copy", busy_copy)
     for fn in (player_track, gm_track, edit, absent, burn, talents, grants, legacy, recovery, protected,
                settle, effects, exhausted, earlier, modifiers, guarded, gm_cancel, taking_pair, changes,

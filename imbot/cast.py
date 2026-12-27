@@ -175,9 +175,15 @@ def notice(tx, event, *, public=False):
         body = [render("cast_answer", attack=lines[0]["new"], answer=escape_markdown(lines[0]["asked"]))]
     elif kind == "card":
         from imbot import attack_text, combatants  # use the sheet
-        body = attack_text.public_event(tx, kind, character, lines) if public else [
-            render("cast_value", field=render(line["key"]), value=combatants.shown(line["key"], line["new"]))
-            for line in lines]
+        if public:
+            body = attack_text.public_event(tx, kind, character, lines)
+        elif lines[0]["key"] == "card_armament" and lines[0].get("asked"):
+            label = {"reload": "gear_reload", "recharge": "gear_recharged",
+                     "manual": "npc_manual_on", "count": "npc_count_on"}[lines[0]["asked"]]
+            body = [render("cast_value", field=render(label), value=f"#{lines[0]['row']}")]
+        else:
+            body = [render("cast_value", field=render(line["key"]), value=combatants.shown(line["key"], line["new"]))
+                    for line in lines]
     elif kind.startswith("attack"):
         body = [render("cast_" + kind, attack=lines[0]["new"])]
     elif kind in ("talent_decision", "talent_cancel"):

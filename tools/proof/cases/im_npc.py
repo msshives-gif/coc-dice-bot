@@ -38,7 +38,7 @@ async def card(g, name="Lark", who=GM):
     gun = g.last("im_weapons", "weapon_id", character_id=n)
     assert gun != blade, g.line["messages"]
     await g.cmd("combatant list", card=n, who=who)
-    assert g.shows("Ammo by hand") and g.shows("624") and g.shows("Paddle")
+    assert g.shows("Magazine 6/6") and g.shows("624") and g.shows("Paddle")
     return n, blade, gun
 
 

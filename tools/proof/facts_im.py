@@ -32,6 +32,7 @@ SCHEMA = journal_facts.SCHEMA | {
     "im_characteristics": ("score", "character_id short_name score"),
     "im_card_scores": ("card_score", "character_id subject score"),
     "im_card_weapons": ("card_weapon", "weapon_id character_id score"),
+    "im_card_magazines": ("card_magazine", "weapon_id character_id capacity loaded manual"),
     "im_combatants": ("combatant", "character_id maximum armour toughness role allowance melee dodge weapon damage "
                                    "channel"),
     "im_conditions": ("condition", "condition_id character_id name grade source until load"),

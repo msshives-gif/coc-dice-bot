@@ -515,6 +515,8 @@ def load_content(conn, settings, log):
             raise _load_error(path, f"talents lacks saved step for {saved}")
         if not data.talents.valid_choice(key, taking, option, subject):
             raise _load_error(path, f"talent_options incompatible with {saved}, option {option!r}")
+    from imbot import card_profiles  # profiles use the loaded catalogue during play
+    card_profiles.backfill(conn, data.armoury)
     standing_data.backfill(conn, data)
     _loaded = data
     return _loaded

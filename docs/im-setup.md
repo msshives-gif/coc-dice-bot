@@ -785,6 +785,7 @@ at the start of a session to reset session uses along with Fate (core pp. 48, 10
   while switched on, and is switched on when taken (W32).
 - `/reload` (or Reload on the row) fills the magazine and uses as many spares as one fill takes (more for an
   enlarged magazine); it refuses a full magazine, a weapon with no magazine, and one without enough spares (W31).
+  For card weapons, see [Rolling from combatant cards](#rolling-from-combatant-cards).
   A weapon that recharges has **Mark recharged** instead. On a full weapon either button is shown greyed out, and
   works again once a round is spent. Weapon numbers count across all sheets, so the number
   alone finds the sheet; with no sheet chosen, the suggestions come from every sheet.
@@ -877,7 +878,22 @@ Existing cards can keep their original defence values and leave the profile and 
   Damage including any bonus, and optional traits. Give a range only for a ranged weapon.
   Catalogue Damage can need a characteristic on the profile. Give a weapon number to
   replace a row. Use `/combatant disarm` to remove one. Check numbers privately with
-  `/combatant list card:N`. The GM manages ammunition and reloads by hand (p. 125).
+  `/combatant list card:N`. Catalogue guns start full. For a typed gun, set **distance**
+  and **capacity**. Omit capacity to see **Ammo by hand**. Replace that row to add a capacity.
+- A card pays at the attack roll, even on a miss. A single shot costs one, or zero on a
+  weapon capable of bursts. A burst costs one. Either volley costs its rating. Overcharge
+  doubles the cost (core pp. 123–125, 132, 212). An empty gun cannot fire.
+- In `/combatant list card:N`, choose the magazine and press **Reload** (also offered
+  when short). The maker and current campaign GMs can see the count and refill it.
+  Check spares and spend the action at the table (core p. 209). For **Mark recharged**,
+  check elapsed time instead (PG p. 85). A full weapon greys out its refill button.
+  For the optional enemy shortcut (core p. 125), press **Count by hand** on that weapon.
+  **Resume counting** restores the saved count. Copies keep the setting and start full.
+  A replacement keeps the counting setting and as many loaded rounds as will fit.
+  With no new capacity, count by hand. Adding a first capacity starts the weapon full.
+  Old attacks keep their original weapon details. Profile, weapon and magazine saves
+  are announced only in a channel linked to the card’s campaign. Elsewhere the maker
+  gets a private reply.
 - Choose the card as **sheet** in `/test`. For opposition, turn on **opposed** and
   have the other side use `/answer`. One GM can play two different cards. For a secret
   test in a linked place use `/gm test`. Reveal shows the public reading. Conditions and
@@ -1033,7 +1049,8 @@ or an extra-gain row (core pp. 50, 103, 221–224 and guide pp. 64–67).
   To close it without loss, cancel any open test, then choose **Cancel threshold check**.
   For an old held loss, use **Resolved by hand**, then **No loss**.
   Adding protection suspends an unpaid check. Removing protection restores
-  that check if still above threshold. Settled checks stay closed.
+  that check if still above threshold. If a gain leaves the total at or below
+  the threshold, it clears the paused check. Settled checks stay closed.
 - **Keep result** is required for each threshold draw, including a Malignancy
   or **Roll alternative** pair (guide p. 66). Only an ordinary rolled Mutation
   offers the owner **Burn Fate instead** under **Private details** to reject it and restore the loss
@@ -1139,7 +1156,5 @@ and reconcile any changes before resuming.
 - On character sheets the bot counts magazine use by firing mode (core
   pp. 123–125, 209). Weapons with a burst or volley option spend ammunition
   when using that option. Foundry decrements the magazine on every ranged attack.
-- For an NPC card, the GM tracks ammunition and reloads by hand. The card
-  has no magazine balance to check before firing (core pp. 123–125, 209).
 
 Back up the database and content together. Existing sheets refer to codes and names.

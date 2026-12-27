@@ -46,7 +46,7 @@ def adjust_grants(track, before, after, text, conversion=False):
     if track.owed and not protected and track.has("protected"):
         # Keep the unpaid check with the reversible grants, across restarts.
         if track.due:
-            text.append(render("corr_dismissed"))
+            text.append(render("corr_paused"))
         track.takings["suspended"] = True
         track.owed = False
     elif protected and not track.has("protected") and track.takings.pop("suspended", False):

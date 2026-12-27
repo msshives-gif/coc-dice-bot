@@ -147,7 +147,8 @@ def _delegate(tx, request):
     if (a.kind == "start_test" and request.in_place and not a.offer and not a.test
             and cast.here(tx, request.channel, cid) and combatants.manager(tx, a.character, request.actor) == cid
             and not {"due", "care"}.intersection(a.data.get("options", {}))):
-        return EventScope("anyone", (), may=audience.GM, versions=(TestPermit(),))
+        fired = (EventPermit("attack_fired", a.character),) if "weapon" in a.data.get("options", {}) else ()
+        return EventScope("anyone", (), optional=fired, may=audience.GM, versions=(TestPermit(),))
     if (not request.in_place or not a.offer or not cast.here(tx, request.channel, cid)
             or named_campaign(tx, a.character, a.test, a.contest, a.offer) != cid):
         return None

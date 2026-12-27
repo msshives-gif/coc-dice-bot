@@ -140,6 +140,8 @@ class Track:
         # Guide p. 67. Suppress new checks only. A saved check or held loss
         # from the earlier reading keeps its existing settlement controls.
         self.owed = self.above and not self.has("protected")
+        if not self.above:
+            self.takings.pop("suspended", None)
 
     def gain(self, amount):
         if amount > 0 and not self.immune:

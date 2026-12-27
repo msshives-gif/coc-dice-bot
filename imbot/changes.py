@@ -122,6 +122,8 @@ def copy_sheet(call, source, target):
         for old, new in rows["im_weapons"].items():
             call.tx.execute("INSERT INTO im_card_weapons SELECT ?,?,score FROM im_card_weapons WHERE weapon_id=?",
                             (new, target, old))
+            call.tx.execute("INSERT INTO im_card_magazines SELECT ?,?,capacity,capacity,manual "
+                            "FROM im_card_magazines WHERE weapon_id=?", (new, target, old))
     elif creation.draft_problem(call.tx, source) is None:
         track = corruption.read(call.tx, source)
         if track.total or track.owed or track.takings or track.entries:

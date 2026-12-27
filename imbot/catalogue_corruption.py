@@ -15,6 +15,7 @@ CORRUPTION = {
     "corr_discarded": "Test closed without applying it. Existing costs stand.",
     "corr_dismiss": "Cancel threshold check",
     "corr_dismissed": "Threshold check cancelled.",
+    "corr_paused": "Threshold check paused. Removing protection restores it if still owed.",
     "corr_loss_choice": "loss decision",
     "corr_held": "Loss of {amount} on hold. Resolve the outcome by hand, then decide the loss.",
     "corr_stands": "Loss stands",
