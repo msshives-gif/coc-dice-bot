@@ -6,14 +6,22 @@ Discord application and invite that bot with slash commands enabled and the Send
 and Send Messages in Threads permissions. Install the project's Python dependencies.
 Work from the repository root.
 
-1. Create a private UTF-8 file named `im.settings` here. Use one `KEY=value` per line.
-   Put the application's bot token in `DISCORD_TOKEN` and its numeric application ID in
-   `IM_APPLICATION_ID`. Remove any inherited `DISCORD_TOKEN` before launching.
+1. For live play, create a private UTF-8 `im.settings` with `IM_APPLICATION_ID` set to
+   the live application's numeric ID. Run `python scripts/set_token.py im` and paste the
+   token at the hidden prompt. Clear any inherited `DISCORD_TOKEN` before launching.
+   Restart the service after rotating a token.
 2. Write `im-data/im-content.json` from your copies of the rulebooks. This private file
    is not distributed. To store it elsewhere set `IM_CONTENT_FILE` in the settings file
    to an absolute path or a path relative to `im-data`.
 3. Run `python -m apps.im_bot.main`. The bot checks the settings and content, verifies
    its identity, prepares `im-data/im.sqlite3` and registers commands. Use `/help` in Discord.
+
+For [shared testing](adding-a-game.md#6-how-the-work-is-done), the dispatcher puts only
+`IM_APPLICATION_ID` with the test application's ID in `im.test.settings` and sets
+`IM_TEST_BOT_ID` independently in the environment. Put the private test content in
+`im-test-data/im-content.json`. Stop the previous test game and run
+`python scripts/run_test_bot.py --game im`. The launcher reads the existing test token
+from `COC_ENV_FILE` or `.env.test`. No new paste is needed.
 
 ## Playing in a campaign
 

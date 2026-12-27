@@ -303,14 +303,29 @@ recorded after landing.
 **Real-client checks** for what only Discord shows (layout, long pages, forms, threads, two
 accounts, presses after a restart; [docs/MANUAL_TESTING.md](MANUAL_TESTING.md)), on a test
 application. Run `python scripts/run_test_bot.py --game <key>` from the test checkout. For the
-first game follow [docs/TEST_BOT.md](TEST_BOT.md). For later games use `<key>.test.settings`
-with the test token and prefixed application ID, and put test content in `<key>-test-data/`.
-The database defaults to `test.sqlite3` there. Leave live settings and databases alone.
-Set `<PREFIX>TEST_BOT_ID` in the environment separately, using the test application's ID from
-the Discord Developer Portal. For example, `IM_TEST_BOT_ID` must match the file's `IM_APPLICATION_ID`.
-The launcher locks the settings file for the session. Use just one process per token, even when
-different files or machines hold it. The owner may let a game under construction share the existing test
-application, one game at a time, or give it its own: ask.
+first game follow [docs/TEST_BOT.md](TEST_BOT.md). On the existing shared test application
+the owner has no token step for a new game. The dispatcher creates `<key>.test.settings`
+with just `<PREFIX>APPLICATION_ID=<numeric test application ID>`. This file holds no secret.
+Put test content in `<key>-test-data/`. The database defaults to `test.sqlite3` there.
+Clear any inherited `DISCORD_TOKEN`. Set `<PREFIX>TEST_BOT_ID` in the environment separately
+from the Discord Developer Portal. For example, `IM_TEST_BOT_ID` must match `IM_APPLICATION_ID`.
+
+The launcher uses only the token from `COC_ENV_FILE` or, by default, the checkout's
+`.env.test`. Use a regular test file without links. An existing game file with its own
+`DISCORD_TOKEN` still takes precedence. Every launch first locks the same empty
+`.test-bot.lock` in the checkout, then locks the settings files it uses. Leave the lock
+file in place. The OS releases the lock when the process exits. Stop the previous game
+first, including copies in other checkouts or on other machines.
+
+**Going live.** Give the game its own Discord application. Prepare `<key>.settings` with
+`<PREFIX>APPLICATION_ID` set to the live application's numeric ID. From the live checkout
+the owner runs `python scripts/set_token.py <key>` as the service account and pastes the
+token once at the hidden prompt. A password manager can pipe it with `--stdin`. Never put
+it in arguments or chat. The command checks the IDs and rejects tokens matching any
+`<PREFIX>TEST_BOT_ID` set in the environment. If it creates the file, it leaves the
+application ID blank and commented. Fill it from the live application's **General
+Information** page in the Discord Developer Portal and uncomment the line before launch.
+Restart that game's service separately.
 
 **When it keeps cycling.** If a mechanism fails review twice, go around it: remove it, or land
 without it as a known limit.
@@ -322,8 +337,8 @@ without it as a known limit.
    to the owner and record the answers.
 3. Write the survey of the book against sections 1 and 2, with pages; agree it with the owner.
 4. Plan the entry in `tools/packages.py` and verify the settings and data paths are ignored (section 5).
-5. Ask the owner for a Discord application, and whether testing shares the existing test
-   application or uses one of its own (section 6); the owner puts the tokens in the settings files.
+5. Prepare the non-secret test settings for the shared application (section 6).
+   Ask for a separate live application when the game is ready to go live.
 6. Build the first slice: game description with the operations and screens start-up asks for,
    launcher, `001` migration, content loader and validator with an invented fixture (where tables
    are private), catalogue, typed sheet entry, core roll, one screen, subprocess tests, the proof

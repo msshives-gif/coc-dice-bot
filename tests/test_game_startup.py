@@ -43,6 +43,7 @@ def test_installation_paths():
         game = import_module(packages.description).GAME
         assert (game.key, game.env_file, game.data_dir) == (key, packages.settings, packages.data)
         assert game.first_install == (key == DEFAULT)
+        assert game.test_token is None
         if not game.first_install:
             assert game.env_file == f"{key}.settings" and game.data_dir == f"{key}-data"
         for name in (game.env_file, game.data_dir, game.env_prefix, game.first_migration):

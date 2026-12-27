@@ -71,12 +71,17 @@ def _load_dotenv() -> dict[str, str]:
     except (OSError, RuntimeError, UnicodeError):
         raise SystemExit(f"Cannot read {GAME.title} settings file: {path}") from None
     token = values.get("DISCORD_TOKEN") or ""
+    if GAME.test_token is not None and not token.strip() and "DISCORD_TOKEN" not in os.environ:
+        # Only the test launcher supplies this reader. Keep every other setting local.
+        token = values["DISCORD_TOKEN"] = GAME.test_token()
     if "DISCORD_TOKEN" in os.environ or not token.strip() or "${" in token:
         raise SystemExit(f"Set DISCORD_TOKEN directly in {path} and remove it from the environment.")
     expected = values.get(PREFIX + "APPLICATION_ID") or ""
     if not valid_id(expected):
         raise SystemExit(f"Set {PREFIX}APPLICATION_ID to the numeric Discord application ID in {path}.")
     actual = token_bot_id(token)
+    if GAME.test_token is not None and actual != expected:
+        raise SystemExit(f"Use a test token whose bot ID matches {PREFIX}APPLICATION_ID.")
     if actual and actual != expected:
         raise SystemExit(f"The token for {GAME.title} identifies bot {actual}, expected {expected}. Stopping before login.")
     return {k: v for k, v in values.items() if v is not None}

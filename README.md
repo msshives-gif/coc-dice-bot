@@ -308,22 +308,31 @@ pip install -r requirements-dev.txt    # + test tools
 
 ---
 
-### 4. Configure Environment Variables
+### 4. Configure the live bot
+
+Run this from the checkout root as the service account. Paste the live bot token from
+the Discord Developer Portal at the hidden prompt. Keep it out of commands and chat.
 
 ```bash
-cp .env.example .env      # Windows: copy .env.example .env
+python scripts/set_token.py coc
 ```
 
-Then edit `.env` (it is git-ignored — never commit it):
+The first game's private `.env` has no active application ID line unless you add one.
+Set `COC_APPLICATION_ID` from the live application's **General Information** page
+in the Discord Developer Portal to let the setter check later rotations. If the setter
+creates the file, it leaves a blank commented line for you to fill in and uncomment.
+The setter also rejects tokens matching a test bot ID set in the environment.
+Clear any inherited `DISCORD_TOKEN` and use the checkout's default settings path.
+Restart an existing service after rotation. For a new installation continue below.
+
+Optional settings in `.env` (never commit it):
 
 ```env
-DISCORD_TOKEN=your_discord_bot_token_here
 DISCORD_GUILD_ID=          # optional: a server whose old per-server command copies are cleared at start
 COC_DB_PATH=               # optional: database path (default data/coc_journal.sqlite3)
 COC_DEFAULT_RULESET=       # optional: coc7e (default) or pulp, for new investigators and campaigns
 ```
 
-* **DISCORD_TOKEN**: Bot token from the Discord Developer Portal
 * **DISCORD_GUILD_ID**: optional. Commands are always registered globally, so they appear in every server the bot is invited to. A server named here once held its own copies: they are cleared at start so that server does not list every command twice
 * **COC_SHEETS_DIR**: optional, the folder of the blank sheets for `/character pdf` (default `data/sheets/`)
 

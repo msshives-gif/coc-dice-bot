@@ -11,15 +11,19 @@ own books. Do not distribute the content file or put it in source control.
 Install the project dependencies. Invite the application with slash commands, channel
 and thread posting, message history and embeds enabled. Work from the checkout root.
 
-- For testing, put the test application's token in DISCORD_TOKEN and its numeric ID in
-  MOSH_APPLICATION_ID, one KEY=value per line in a private UTF-8 file named
-  `mosh.test.settings`. Remove any inherited DISCORD_TOKEN. Separately set
+- For [shared testing](adding-a-game.md#6-how-the-work-is-done), the dispatcher creates
+  `mosh.test.settings` with only `MOSH_APPLICATION_ID` set to the numeric test ID.
+  The launcher reads the existing test token from `COC_ENV_FILE` or `.env.test`.
+  An existing `DISCORD_TOKEN` in the game file takes precedence. No new paste is needed.
+  Stop the previous test game and clear any inherited `DISCORD_TOKEN`. Separately set
   `MOSH_TEST_BOT_ID` in the environment to the test application's numeric bot ID
   from the Discord Developer Portal. It must match MOSH_APPLICATION_ID in the file.
   Put the content file at
   `mosh-test-data/mosh-content.json`. Run `python scripts/run_test_bot.py --game mosh`.
   The test database defaults to `mosh-test-data/test.sqlite3`. Use one process per token.
-- A separate installation uses `mosh.settings`, `mosh-data/mosh-content.json` and
+- For live play, set `MOSH_APPLICATION_ID` in `mosh.settings` to the live application's
+  numeric ID. Run `python scripts/set_token.py mosh` and paste the token at the hidden
+  prompt. Restart the service after rotating a token. The live bot uses `mosh-data/mosh-content.json` and
   `mosh-data/mosh.sqlite3`. Its launcher is `python -m apps.mosh_bot.main`.
   Keep any MOSH_DB_PATH override inside that installation's data directory.
   To use a different content file, set MOSH_CONTENT_FILE in the installation's settings.

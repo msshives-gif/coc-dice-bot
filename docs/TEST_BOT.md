@@ -4,6 +4,13 @@ Use a **second Discord application** in a private server. Keep the live service 
 Use a separate checkout on the Linux server or on Windows, and run just one test copy at a time.
 Once set up, skip to [Start and stop](#start-and-stop).
 
+This one-time setup supplies the [shared test application](adding-a-game.md#6-how-the-work-is-done)
+for later games too. Use a regular private file without symbolic or hard links.
+Stop one game before starting another. All games in the checkout use the same empty
+`.test-bot.lock` file. Leave it in place even after stopping the bot. Adding a game
+needs no further token paste.
+Keep `scripts/set_token.py` for live installations only.
+
 ## One-time setup
 
 1. Create a private Discord server with two text channels, **#table** and **#lounge**.

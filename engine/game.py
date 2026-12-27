@@ -1,7 +1,7 @@
 """Data a launcher supplies before loading settings or commands."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from importlib import import_module
 from os import listdir, path as paths
@@ -306,6 +306,7 @@ class Game:
     touches: str | None = None
     answer_with: str | None = None
     campaign_participant: str | None = None  # (tx, participant) -> extended cast record or None (engine/table/campaigns.py)
+    test_token: Callable[[], str] | None = field(default=None, repr=False)  # test launcher only, on demand
 
     def screens(self) -> set[str]:
         """The shared screens the game switched on, alone or with their family."""
