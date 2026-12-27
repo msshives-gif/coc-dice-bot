@@ -224,6 +224,15 @@
   "reminders": [
     "Ask the guild about costs."
   ],
+  "care": {
+    "test": "skill:Whistling",
+    "fail": "Homesick",
+    "skill": "Chiming",
+    "advances": 1,
+    "bonus": "Sp",
+    "rest": [2, 3],
+    "difficulty": ["Stormy", "Cloudy"]
+  },
   "wound_scores": {
     "strength": "Ti",
     "toughness": "Bl",
@@ -289,6 +298,12 @@
     },
     {
       "id": "cloth-3",
+      "care": ["Cloudy", "Sunlit"],
+      "play": [
+        {"op": "disadvantage", "on": ["stat:Sp"]},
+        {"op": "difficulty", "value": "Stormy", "when": "If reading music", "linger": true},
+        {"op": "record"}
+      ],
       "table": "cloth",
       "min": 3,
       "max": 7,
@@ -415,11 +430,90 @@
   ],
   "conditions": [
     {
+      "name": "Breezy",
+      "steps": [
+        {
+          "label": "Breezy",
+          "effect": "A gust catches the music.",
+          "play": [
+            {"op": "advantage", "on": ["skill:Whistling", "attack", "defence"]},
+            {"op": "disadvantage", "when": "If outdoors"},
+            {"op": "disadvantage", "on": ["near"]},
+            {"op": "advantage", "on": ["far"]},
+            {"op": "disadvantage", "on": ["against"], "when": "If downwind"},
+            {"op": "damage", "when": "At the bell", "amount": 2},
+            {"op": "check", "when": "After a song", "test": "skill:Whistling", "clear": true},
+            {"op": "manual", "when": "Tie your hat down."}
+          ]
+        }
+      ],
+      "until": "the last bell",
+      "removal": "Sing.",
+      "at_maximum": ""
+    },
+    {
+      "name": "Scratchy",
+      "steps": [
+        {
+          "label": "Scratchy",
+          "effect": "A stray sound.",
+          "play": [
+            {"op": "gain", "when": "At sunrise", "name": "Homesick", "once": true},
+            {"op": "damage", "when": "At sunset", "sides": 4, "stop": true}
+          ]
+        }
+      ],
+      "until": "the encore",
+      "removal": "Change strings.",
+      "at_maximum": ""
+    },
+    {
+      "name": "Muted",
+      "steps": [
+        {
+          "label": "Muted",
+          "effect": "The hall goes quiet.",
+          "play": [
+            {"op": "cap"},
+            {"op": "fail", "when": "If singing", "on": ["skill:Whistling"], "exclude": ["defence"]}
+          ]
+        }
+      ],
+      "until": "applause",
+      "removal": "Clap.",
+      "at_maximum": ""
+    },
+    {
+      "name": "Tangled",
+      "steps": [
+        {
+          "label": "Tangled",
+          "effect": "Your strings are in knots.",
+          "play": [
+            {"op": "blocked", "on": ["attack", "defence"]},
+            {"op": "critical", "on": ["against_melee"]},
+            {"op": "undefended", "on": ["against"]},
+            {"op": "note", "on": ["against"], "when": "Check the spare bow."},
+            {"op": "fail", "on": ["skill:Kiting"]},
+            {"op": "difficulty", "value": "Stormy"},
+            {"op": "limit", "on": ["stat:Sp"], "value": 8},
+            {"op": "cap"}
+          ]
+        }
+      ],
+      "until": "dusk",
+      "removal": "Find scissors.",
+      "at_maximum": ""
+    },
+    {
       "name": "Damp",
       "steps": [
         {
           "label": "Dewy",
-          "effect": "Paper sticks to your fingers."
+          "effect": "Paper sticks to your fingers.",
+          "play": [
+            {"op": "limit", "on": ["attack"], "value": 8, "when": "If the handle slips"}
+          ]
         },
         {
           "label": "Soaked",

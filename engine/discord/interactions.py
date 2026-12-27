@@ -9,6 +9,7 @@ import discord
 
 from engine.storage import builds
 from engine.config import GAME
+from engine.game import resolve
 from engine.discord import announcer, campaign_screen, confirm as confirmation, controls, delivery, post_views, replies
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
@@ -90,7 +91,8 @@ async def _publish(it, outcome, viewer, lang, *, confirmed, body=None, receipt_s
     if channel_only:
         send = announcer.campaign_sender(it, send, partial(_destination, it))
     try:
-        sent = await replies.send_parts(send, send, body, None, allowed_mentions=discord.AllowedMentions.none())
+        view = resolve(GAME.commands.event_controls)(it, outcome) if GAME.commands.event_controls else None
+        sent = await replies.send_parts(send, send, body, view, allowed_mentions=discord.AllowedMentions.none())
         if sent is None:
             raise RuntimeError("No public response")
         return

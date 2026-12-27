@@ -273,10 +273,10 @@ class Posts:
                     buttons.append(self._publication(number, campaign, again=again, disabled=bool(why)))
                     note = "secret_retry" if again else "secret_private"
                     warnings.append(self._publication_text(why or note))
+            links = {n[:2] for n in card.notes if isinstance(n, tuple)}
             if replacement:
                 warnings.append(render("jr_replaced", self.lang, id=replacement[0]))
             elif side:
-                links = {n[:2] for n in card.notes if isinstance(n, tuple)}
                 warnings.append(self._choices(tx, buttons, About("test", side.id), viewer, place, now, links=links))
                 if public and side.visibility == "public" and GAME.commands.post_controls:
                     buttons.extend(resolve(GAME.commands.post_controls)(tx, side))
@@ -304,7 +304,7 @@ class Posts:
                 for other in state.histories:
                     if other != side:
                         warnings.append(self._choices(tx, buttons, About("test", other.id), viewer, place, now,
-                                                      named_only=True))
+                                                      named_only=True, links=links))
                 records = {t.character for t in owned if t.character is not None}
                 records.update(b.record for b in buttons if getattr(b, "record", None))
                 if named and len(records) > 1:
@@ -313,6 +313,10 @@ class Posts:
                                          (getattr(item, "record", None),)).fetchone()
                         if row:
                             item.label = f"{limits.fit(row[0], 16)} · {item.label}"
+            if not replacement and GAME.commands.roll_controls:
+                notice = resolve(GAME.commands.roll_controls)(tx, state, PUBLIC if public else viewer, place, buttons)
+                if notice:
+                    warnings.insert(0, notice)
             # Reserve space for a private notice. The card stays visible on every page.
             fixed = "\n".join(filter(None, (line, next(filter(None, warnings), None))))
             room = max(1, limits.MESSAGE - len(fixed) - 250)
@@ -677,7 +681,7 @@ class Posts:
             with get_conn(self.path) as tx:
                 announcer.guard_link(tx, self.channel, campaign=campaign, require_link=True)
 
-        if outcome.status == "replayed":
+        if outcome.status == "replayed" or not outcome.events:
             if confirm:
                 return await confirmation.closed(self.it, outcome, self.lang)
             return await self.private(number)

@@ -312,7 +312,7 @@ def after_reading(call, test, record, contest, until):
         if field:
             count, sides, _ = DICE.fullmatch(field["protection"]).groups()
             call.dice(int(count), int(sides))
-    if record["situation"]["unaware"]:
+    if record["situation"]["unaware"] or record.get("undefended"):
         return None
     if contest not in ("open", "named"):
         return _refuse("attack_contest")
@@ -422,6 +422,8 @@ def answer_with(call, contest, kind, write_test):
                           auto_sl=automatic)
             test = write_test(call, subject, favour, lacking, automatic, dict(answer=answer),
                               attack.record["weapon"]["group"])
+            if isinstance(test, Outcome):
+                return test
     call.journal.answer_contest(contest, test)
     if call.authority in audience.gm_roles():
         call.journal.event("card_answer", call.character, lines=(Line("answer", None, attack.first, label),))
@@ -449,13 +451,14 @@ def _card_correction(tx, attack, position, fate, closed, visible, maker):
     if why and not maker:
         return
     for offer in fate():
-        if offer.key != "correct":
+        if offer.key != "correct" and not offer.key.startswith("effect_"):
             continue
         if maker and not why and not in_time(position.now, offer.until):
             why = Msg("jr_expired")
         if visible or why:
-            yield replace(offer, may=audience.NAMED, sheet=attack.target, unavailable=why,
-                          until=None if why else offer.until)
+            unavailable = why or offer.unavailable
+            yield replace(offer, may=audience.NAMED, sheet=attack.target, unavailable=unavailable,
+                          until=None if unavailable else offer.until)
 
 
 def test_offers(tx, position, viewer, place, visible, fate):
@@ -477,9 +480,14 @@ def test_offers(tx, position, viewer, place, visible, fate):
         if not isinstance(detail, Answered):
             out.extend(_card_correction(tx, attack, position, fate, closed, visible, maker))
     elif visible and not isinstance(detail, Answered) and not closed and not attack_records.defeated(tx, attack.target):
-        out.extend(fate())
-        if detail.chosen is not None and attack.decided:
-            _, outcome = attack_apply.verdict(attack, *readings(position))
+        used = detail
+        outcome = None
+        if attack.decided:
+            attacking, outcome = attack_apply.verdict(attack, *readings(position))
+            if test.id == attack.first:
+                used = attacking
+        out.extend(fate(used))
+        if detail.chosen is not None and outcome is not None:
             strikes = outcome.critical_hit if test.id == attack.first else outcome.retaliation
             if strikes:
                 for i, location in enumerate(content().hit_locations):

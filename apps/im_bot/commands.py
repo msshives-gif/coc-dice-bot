@@ -401,6 +401,17 @@ def wound_commands(bot, db_path):
         async def critical(self, interaction, location: str = None, add: Amount = 0, sheet: PositiveID = None):
             await _public(interaction, sheet, "critical", location=location, add=add)
 
+        if data.care:
+            @announcer.command(name="aid", description=render("care_command"))
+            @app_commands.autocomplete(sheet=_sheets)
+            async def aid(self, interaction, patient: PositiveID, sheet: PositiveID = None,
+                          combat: bool = False, critical: PositiveID = None, speciality: str = None):
+                healer = await _target(interaction, sheet)
+                if healer is not None:
+                    subject = speciality or "skill:" + data.care["skill"]
+                    await rolls.start(interaction, subject, {"care": dict(patient=patient, wound=critical,
+                                                                          combat=combat)}, character=healer)
+
         @announcer.command(name="heal", description="Heal Wounds, worked out at the table.")
         @app_commands.describe(amount="Wounds healed.", sheet=SHEET_HINT)
         @app_commands.autocomplete(sheet=_sheets)
@@ -628,7 +639,8 @@ TOPICS = (
     *(_topic(key, f"help_{key}", f"help_{key}_text") for key in ("sheets", "creation", "tests", "opposed")),
     _topic("fate", "help_fate", "help_fate_text", "!campaign"),
     _topic("fatec", "help_fate", "camp_fate_text", "campaign"),
-    Topic("wounds", "help_wounds", (Page("help_wounds_text"), Page("help_wounds_more_text"))),
+    Topic("wounds", "help_wounds", (Page("help_wounds_text"), Page("help_wounds_more_text", params=lambda: {
+        "care": "\n" + render("care_help") if content().care else ""}))),
     _topic("gear", "help_gear", "help_gear_text"),
     _topic("attacks", "help_attacks", "help_attacks_text"),
     Topic("byhand", "help_byhand", (Page("help_byhand_text"), Page("help_byhand_more_text")), "!campaign"),

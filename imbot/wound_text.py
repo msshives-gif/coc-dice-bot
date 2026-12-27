@@ -71,6 +71,8 @@ def tell_event(tx, kind, owner, changes, viewer, place, *, name=None, campaign=N
 
 
 def _tell_event(tx, kind, owner, changes, saved=None, campaign=None, public=False):
+    if public and kind == "condition" and changes and changes[-1]["key"] == "resolution":
+        return [render("state_line", name=saved or sheet_name(tx, owner), effect=render("care_"+changes[-1]["new"]))]
     if kind == "fumble":
         face = changes[0]["new"]
         row = content().fumble_for(face)
@@ -99,6 +101,14 @@ def _tell_event(tx, kind, owner, changes, saved=None, campaign=None, public=Fals
             out.append(render(word, name=name, amount=line["asked"], healed=healed, old=line["old"], new=line["new"]))
             if highest is not None:  # the table sees how close the maximum is
                 out[-1] += render("wound_of_maximum", maximum=highest)
+        elif key == "resolution":
+            out.append(render("care_" + line["new"]))
+        elif key == "stopped":
+            out.append(render("state_stopped"))
+        elif key == "maximum_check":
+            out.append(render("care_prompt"))
+        elif key == "recovery":
+            out.append(render("care_" + line["new"]))
         elif key == "settled":
             out.append(render("wounds_settled", name=name, wounds=line["old"], maximum=line["new"]))
         elif key == "excess":

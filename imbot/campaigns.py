@@ -67,6 +67,10 @@ class Roster(CampaignRoster):
 
 def named_campaign(tx, sheet, test=None, contest=None, key=""):
     """Use the opening table, or the target's recorded table for a standalone opener."""
+    if test and key.startswith("effect_"):
+        row = tx.execute("SELECT campaign_id, channel FROM tests WHERE test_id=? AND character_id=? "
+                         "AND visibility='concealed'", (test, sheet)).fetchone()
+        return row[0] if row and cast.here(tx, row[1], row[0]) and cast.eligible(tx, row[0], sheet) else None
     if isinstance(contest, int):
         attack = attack_records.of_contest(tx, contest)
         if not attack or attack.target != sheet:
@@ -122,6 +126,9 @@ def _delegate(tx, request):
     if isinstance(a.contest, int):
         return EventScope("anyone", (EventPermit("card_answer", a.character),), may=audience.GM,
                           versions=(TestPermit(),))
+    if a.test and a.offer.startswith("effect_"):
+        version, = tx.execute("SELECT MAX(version) FROM test_versions WHERE test_id=?", (a.test,)).fetchone()
+        return EventScope("anyone", (), may=audience.GM, versions=(TestPermit(a.test, version+1),))
     kind = ("attack_declined" if a.offer.startswith("decline") else "attack_manual" if a.offer.startswith("manual")
             else "attack_back" if a.offer.startswith(("apply_back", "apply_bw")) else "attack")
     return EventScope("anyone", (EventPermit(kind, a.character),), may=audience.GM)
@@ -130,6 +137,15 @@ def _delegate(tx, request):
 def event_scope(tx, request):
     """Bind the affected sheets and the very question being answered. The roster checks rights."""
     kind, data, cid = request.action.kind, request.action.data, request.campaign
+    due = kind == "start_test" and "due" in data.get("options", {})
+    if (due or kind in ("recover", "ongoing")) and cid and not request.in_place:
+        character = request.action.character
+        if not (audience.is_gm(tx, cid, request.actor) and cast.here(tx, request.channel, cid)
+                and (cast.eligible(tx, cid, character) or combatants.manager(tx, character, request.actor) == cid)):
+            cast._refuse("state_denied")
+        choices = ("condition",) if due else ("heal", "treated") if kind == "recover" else ("damage", "condition")
+        return EventScope("anyone", (), optional=tuple(EventPermit(k, character) for k in choices),
+                          versions=(TestPermit(),) if due else (), may=audience.GM, record_campaign=True)
     if kind == talent_requests.KIND:
         return talent_requests.scope(tx, request)
     if kind == "start_test" and "concealed" in data.get("options", {}):

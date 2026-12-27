@@ -154,6 +154,7 @@ class Reading:
     chosen: int | None
     profile: dict
     location: str = ""
+    limits: dict | None = None
 
     @property
     def added(self):
@@ -161,7 +162,18 @@ class Reading:
         return initial + (("fate", 1),) * self.bought
 
 
-def evaluate(inputs, thrown, *, chosen=None, kept=False, typed=0, bought=0, profile=PROFILE):
+def restricted(level, number, limits):
+    """Apply the same final restrictions to a reading and a prospective purchase (pp. 187, 220, 356–357)."""
+    if not limits:
+        return level
+    if level.passed and (limits.get("fail") or ("limit" in limits and number > limits["limit"])):
+        return Level(0, False)
+    if "cap" in limits and level.score > limits["cap"]:
+        return Level(limits["cap"], level.passed)
+    return level
+
+
+def evaluate(inputs, thrown, *, chosen=None, kept=False, typed=0, bought=0, profile=PROFILE, limits=None):
     # pp. 186–191, 220. Modifiers affect the target, purchases affect levels.
     net = inputs.advantage - inputs.disadvantage
     extra = spare(net)
@@ -179,12 +191,12 @@ def evaluate(inputs, thrown, *, chosen=None, kept=False, typed=0, bought=0, prof
             number = other
             mode = "reversed"
     base = base_level(target, number, profile)
-    final = adjustments(base, number, typed, bought, profile)
+    final = restricted(adjustments(base, number, typed, bought, profile), number, limits)
     double = number == reverse(number)
     band = "low" if number <= 5 else "high" if number >= 96 else None
     return Reading(inputs, target, extra, thrown, number, mode, band, base, final, typed, bought,
                    double, number in (99, 100), combat_word(inputs.kind, final.passed, profile) if double else None,
-                   chosen, profile.copy())
+                   chosen, profile.copy(), limits=limits)
 
 
 def compare(left, right, promised, profile=PROFILE):
@@ -251,10 +263,11 @@ def allowed(count, ruling, profile=PROFILE):
 
 def can_buy(reading, profile=PROFILE):
     # p. 220. R12, R16 and R1
-    return ((reading.chosen is None or profile["R16"])
+    return (not (reading.limits and reading.limits.get("fail"))
+            and (reading.chosen is None or profile["R16"])
             and allowed(reading.bought+1, "R12", profile)
-            and adjustments(reading.base, reading.number, reading.typed,
-                            reading.bought+1, profile) != reading.final)
+            and restricted(adjustments(reading.base, reading.number, reading.typed, reading.bought+1, profile),
+                           reading.number, reading.limits) != reading.final)
 
 
 def may_replace_choice(choice, profile=PROFILE):

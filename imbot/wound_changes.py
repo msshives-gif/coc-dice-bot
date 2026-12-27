@@ -185,17 +185,17 @@ def _remaining(tx, character, row, entry):
     return out
 
 
-def _record(call, kind, lines, rows=(), *, facts=True):
+def _record(call, kind, lines, rows=(), *, facts=True, causes=()):
     if facts:
         lines = [*lines, *wound_facts(call.tx, call.character)[3]]
-    event = call.journal.event(kind, call.character, lines=tuple(lines))
+    event = call.journal.event(kind, call.character, lines=tuple(lines), causes=causes)
     for row in rows:
         call.tx.execute("UPDATE im_critical_wounds SET event_id=? WHERE critical_id=?", (event, row))
     revise(call.tx, call.character)
     return event
 
 
-def damage(call, data):
+def damage(call, data, *, task=None):
     amount = _amount(data)
     if amount is None:
         return _refuse("wound_amount", limit=AMOUNT_LIMIT)
@@ -211,6 +211,10 @@ def damage(call, data):
         return _refuse("wound_unknown", which=missing_scores(tx, character, ("strength", "toughness", "willpower")))
     lines, rows = take_hit(call, character, amount, location, bool(data.get("critical")),
                            record_terms=call.action.kind == "gm")
+    if task:
+        lines.append(Line("tick", None, amount, row=task["ref"][1]))
+        if task.get("stop") and any(line.key == "excess" for line in lines):
+            lines.append(Line("stopped", None, amount, row=task["ref"][1]))
     _record(call, "damage", lines, rows)
     return _done(call, rows[0] if rows else None)
 
@@ -229,6 +233,8 @@ def take_hit(call, character, amount, location, critical_hit, *, pulled=False, r
     lines = [Line("settled", old, highest)] if old > highest else []
     lines.append(Line("wounds", min(old, highest), hit.wounds, amount))
     lines.append(Line("maximum", None, highest))
+    if content().care and amount and hit.at_maximum:
+        lines.append(Line("maximum_check", None, 1))
     if pulled and amount and hit.wounds >= highest:
         lines.append(Line("pulled_pain", None, 1))
     if hit.excess:
@@ -273,7 +279,7 @@ def critical(call, data):
     return _done(call, row)
 
 
-def healing(call, data):
+def healing(call, data, *, causes=(), method=None, warn=False):
     amount = _amount(data, low=1)
     if amount is None:
         return _refuse("wound_amount", limit=AMOUNT_LIMIT)
@@ -281,6 +287,7 @@ def healing(call, data):
     if not old:
         return _refuse("wound_none")
     counted = old if highest is None else min(old, highest)
+    warning = render("care_warning", method=render("care_"+method), amount=amount) if warn else ""
     if highest is not None and old >= highest and not call.confirmed:
         # p. 356: such a condition can bar healing until it is treated, if it was the cause. Only the GM knows.
         barred = [(condition_label(name, grade), content().conditions[name]["at_maximum"])
@@ -290,11 +297,15 @@ def healing(call, data):
             text = render("wound_heal_ask_if", name=sheet_name(call.tx, call.character),
                           conditions=escape_markdown(", ".join(label for label, _ in barred)),
                           note=escape_markdown(" ".join(note for _, note in barred)), amount=amount)
-            return Outcome("needs", need=Need(("heal",), text, {"wounds": old, "amount": amount}))
+            warning = "\n".join(filter(None, (warning, text)))
+    if warning and not call.confirmed:
+        return Outcome("needs", need=Need(("heal",), warning, {"wounds": old, "amount": amount}))
     new = heal(counted, amount)
     call.tx.execute("UPDATE im_sheets SET wounds=? WHERE character_id=?", (new, call.character))
     settled = (Line("settled", old, highest),) if old > counted else ()
-    _record(call, "heal", (*settled, Line("wounds", counted, new, amount), Line("maximum", None, highest)))
+    uses = (Line("recovery", None, method),) if method else ()
+    _record(call, "heal", (*settled, Line("wounds", counted, new, amount), Line("maximum", None, highest), *uses),
+            causes=causes)
     return _done(call)
 
 
@@ -310,7 +321,7 @@ def _critical_row(call, data):
         (row, call.character)).fetchone()
 
 
-def treat(call, data, treated):
+def treat(call, data, treated, *, causes=()):
     found = _critical_row(call, data)
     if not found:
         return _refuse("critical_missing")
@@ -321,7 +332,8 @@ def treat(call, data, treated):
         return _refuse("critical_already_treated" if treated else "critical_already_untreated")
     call.tx.execute("UPDATE im_critical_wounds SET treated=? WHERE critical_id=?", (int(treated), row))
     remains = _remaining(call.tx, call.character, row, entry) if treated else ()
-    _record(call, "treated", (_place(row, entry, location), Line("treated", was, int(treated), row=row), *remains))
+    _record(call, "treated", (_place(row, entry, location), Line("treated", was, int(treated), row=row), *remains),
+            causes=causes)
     return _done(call, row)
 
 

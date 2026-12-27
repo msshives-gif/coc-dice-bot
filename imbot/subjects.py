@@ -242,6 +242,14 @@ def resolve_subject(call, text, character, number, purpose):
     action = getattr(call, "action", None)
     if why := creation.busy(call.tx, character):
         return Outcome("refused", why)
+    if action and "card_value" in action.data.get("options", {}):
+        from imbot import combatants, effects
+        options = action.data["options"]
+        value = options["card_value"]
+        if ("due" not in options or type(value) is not int or not 1 <= value <= 999
+                or not combatants.card(call.tx, character) or text != options["due"].get("test")):
+            return Outcome("refused", Msg("care_invalid"))
+        return Subject("card", text, effects.subject_label(text), value, {"kind": "ordinary"})
     if action and action.contest == "named":
         if why := target_problem(call, character, action.data["options"].get("target")):
             return Outcome("refused", why)
@@ -258,6 +266,10 @@ def resolve_subject(call, text, character, number, purpose):
     if number is not None:
         return Outcome("refused", Msg("roll_sheet_number"))
     query = text.casefold()
+    if action and "due" in action.data.get("options", {}) and text.startswith("spec:"):
+        # A trained specialisation is keyed by its sheet row instead of the printed topic.
+        _, parent, name = text.split(":", 2)
+        query = special_label(parent, name, "").casefold()
     for alias, target in content().talents.aliases.items():
         plain = alias.replace(":", " (") + (")" if ":" in alias else "")
         if query in (alias.casefold(), plain.casefold()):

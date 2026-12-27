@@ -176,6 +176,8 @@ class Commands:
     step_editor: str | None = None  # (interaction, link) -> text and editor with a way back
     step_host: str | None = None  # (interaction, frame, panel, language) -> add the host's own controls
     sheet_links: str | None = None  # (connection, interaction, viewer, page key, view) -> add navigation
+    event_controls: str | None = None  # (interaction, outcome) -> controls on the final receipt
+    roll_controls: str | None = None  # (connection, position, viewer, place, buttons) -> related actions
     post_controls: str | None = None  # (connection, test) -> additional controls for its public post
     step_restore: str | None = None  # (interaction, channel, coded place) -> host admission and fresh screen
 
@@ -339,6 +341,8 @@ class Game:
             ("commands.step_editor", commands.step_editor),
             ("commands.step_host", commands.step_host),
             ("commands.sheet_links", commands.sheet_links),
+            ("commands.event_controls", commands.event_controls),
+            ("commands.roll_controls", commands.roll_controls),
             ("commands.post_controls", commands.post_controls),
             ("commands.step_restore", commands.step_restore),
             ("commands.campaign_screen", commands.campaign_screen),

@@ -1,5 +1,6 @@
 """Numeric cases for percentiles and point accounting."""
 from dataclasses import replace
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -175,6 +176,58 @@ def test_opposed():
         result = r.compare(side(a, x), side(b, y), promises)
         assert (result[0], result[2]) == (winner, margin)
     assert r.compare(side("+6", 75), side("+3", 35), ("second",)) == ("second", "promise", 1)
+
+
+def test_restrictions_and_fate():
+    """Check the signed levels before and after one purchase, including the melee reread."""
+    from imbot import attack_apply, attacks
+    from imbot.attack_records import Attack
+
+    record = {"weapon": {"group": "melee"}, "situation": {"unaware": False}}
+    other = r.evaluate(r.Inputs(40), 62)  # -2 SL
+    restrictions = ({}, {"cap": 2}, {"limit": 8}, {"fail": True}, {"cap": 2, "limit": 8})
+    contexts = ("plain", "opposed", attacks.DODGE, attacks.NONE, attacks.UNANSWERED)
+    # Against 40, by number read. Signed unrestricted level, then whether +1 helps
+    # with no restriction, ceiling, limit, automatic failure, or both ceiling and limit.
+    expected = {
+        20: ("+2", (True, False, False, False, False)),
+        2:  ("+4", (True, False, True,  False, False)),
+        85: ("-4", (True, True,  True,  False, True)),
+        58: ("-1", (True, True,  True,  False, True)),
+        42: ("-0", (True, True,  False, False, False)),
+        24: ("+2", (True, False, False, False, False)),
+        33: ("+1", (True, True,  False, False, False)),
+        99: ("-5", (True, True,  True,  False, True)),
+    }
+    # Pass, failure remaining a failure, failure becoming a pass, and both kinds of double.
+    throws = ((20, 2), (85, 58), (42, 24), (33, 33), (99, 99))
+    for (column, limits), (dice, reversed_dice), kind in product(enumerate(restrictions), throws, contexts):
+        defended = kind == attacks.DODGE
+        melee = kind not in ("plain", "opposed")
+        inputs = r.Inputs(40, kind="attack" if melee else "ordinary")
+        number = reversed_dice if melee and not defended else dice
+        level, purchases = expected[number]
+        context = limits, dice, kind
+        readings = []
+        for bought in (0, 1):
+            reading = r.evaluate(inputs, dice, limits=limits, bought=bought)
+            if melee:
+                attack = Attack(1, record, 3, 4, 5, "answered", 2, kind)
+                reading, result = attack_apply.verdict(attack, reading, other if defended else None)
+                if defended:
+                    assert result.hit == (reading.final.score > -2), context
+            elif kind == "opposed":
+                winner, _, _ = r.compare(reading, other, ())
+                assert (winner == "first") == (reading.final.score > -2), context
+            readings.append(reading)
+        before, after = readings
+        assert before.number == after.number == number, context
+        assert before.final.score <= int(level), context
+        if level.startswith("-") or not limits:
+            assert str(before.final) == level, context
+        assert r.can_buy(before) == purchases[column], context
+        if not limits.get("fail"):  # With automatic failure the purchase itself is forbidden.
+            assert (after.final != before.final) == purchases[column], context
 
 
 def test_fate():

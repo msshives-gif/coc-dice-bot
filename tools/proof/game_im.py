@@ -22,13 +22,16 @@ UI = ("apps.im_bot.", "engine.discord.")                 # where controls are bu
 PACKAGES = ("engine.", "imbot.", "apps.im_bot.")          # whose exceptions count as refusals
 # Command options that carry a stored number, by handle group.
 HANDLES = {"sheet": "sheet", "campaign": "campaign", "number": "roll", "contest": "contest", "critical": "critical", "weapon": "weapon",
-           "target": "sheet", "card": "sheet", "request": "question"}   # an attack's target and a combatant card are sheets
+           "target": "sheet", "patient": "sheet", "card": "sheet", "request": "question"}
 ACTIONS = True       # each press names its callback, so coverage can tell controls with one caption apart
 FOUR_WAYS = True     # coverage enforces that every control the tape shows is attempted every way (FOUR_WAYS_KINDS)
 # Every kind of question the game asks (tools/proof/driver.py::question): coverage fails on one not attempted every
 # way, or one shown and not listed here. tests/test_proof.py checks that every reason the game's code gives a question
 # is in one of them.
 QUESTIONS = (
+    "roll/answer/effect_1/effects/False/channel", "roll/answer_p/effect_1/effects/False/private",
+    "roll/start_test//effects/False/channel", "sheet/recover//heal/False/change:",
+    "sheet/recover//treatment/False/change:",
     "roll/answer/burn/burn/False/channel", "roll/answer_p/burn/burn/False/private",
     "roll/start_test//burn/False/channel", "roll/start_test//burn/True/invitation channel",
     "roll/start_test//restricted/False/channel", "roll/start_test//restricted+burn/False/channel",
@@ -206,6 +209,10 @@ def _rename(g, old, new):
     g.db.execute("UPDATE characters SET name=? WHERE character_id=?", (new, _number(g, old)))
 
 
+def _training(g, name, skill):
+    g.db.execute("INSERT INTO im_skills(character_id,name,advances) VALUES (?,?,1)", (_number(g, name), skill))
+
+
 def _score(g, name, short, score):
     g.db.execute("INSERT INTO im_characteristics VALUES (?,?,?) ON CONFLICT DO UPDATE SET score=excluded.score",
                  (_number(g, name), short, score))
@@ -362,7 +369,8 @@ def _influence_rate(g, value):
         content().patrons["test_sl_per_point"] = value
 
 
-FIXTURES = {"influence_rate": _influence_rate, "old_patron": _old_patron, "remove_assistant": _remove_assistant,
+FIXTURES = {"influence_rate": _influence_rate, "training": _training,
+            "old_patron": _old_patron, "remove_assistant": _remove_assistant,
             "sheet": _sheet, "rename": _rename, "score": _score, "finished": _finished, "fate": _fate,
             "wounds": _wounds, "specialisation": _specialisation, "later": _later, "rules": _rules,
             "highest": _highest, "gear_rows": _gear_rows, "weapon": _weapon, "armed": _armed, "armoured": _armoured,
@@ -413,6 +421,15 @@ class Mixin:
         the attacker."""
         import driver
         bound = driver._unwrap(getattr(item, "callback", None))        # the roll code the press is bound to
+        if (getattr(getattr(bound, "func", None), "__module__", "") == "apps.im_bot.care"
+                and "character" in bound.keywords):
+            # A treatment on a healer's post belongs to the patient.
+            row = self.db.execute("SELECT owner FROM characters WHERE character_id=?",
+                                  (bound.keywords["character"],)).fetchone()
+            if row:
+                for name, ids in self.players.items():
+                    if str(ids[0]) == row[0]:
+                        return name
         custom = getattr(bound, "keywords", {}).get("custom") or ""
         if custom.startswith("inf:open:"):
             return "third"  # primary GM of the offline patron cases

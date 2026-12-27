@@ -108,10 +108,15 @@ class Handles(journal_facts.Handles):
         return f"{kind[1]}⟨{first}⟩" + (f"s⟨{shield}⟩" if shield else "")
 
     JSON_LINKS = journal_facts.Handles.JSON_LINKS | {
+        "patient": "sheet", "wound": "critical",
         "campaign": "campaign", "cid": "campaign", "question": "question", "characters": "sheet",
         "request_event": "event", "close_question": "question", "target_campaign": "campaign", "seat": "event"}
 
     def nested(self, obj, key="", table=""):
+        if key == "weapon" and type(obj) is int:
+            return self.find(obj, ("weapon",)) or obj
+        if key == "ref" and isinstance(obj, list) and len(obj) == 3 and obj[0] in ("condition", "critical"):
+            return [obj[0], self.get(obj[0], obj[1]), obj[2]]
         if key == "roster" and isinstance(obj, list):
             return [[self.get("sheet", row[0]), *row[1:]] if len(row) == 3
                     else [row[0], self.get("event", row[1])] for row in obj]

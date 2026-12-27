@@ -8,7 +8,7 @@ from pathlib import Path
 from engine.config import checked_input_path, setting
 from engine.table.contracts import sheet_storage
 
-from imbot import attack_content, creation_content, detail_content, gear_content, patron_content, talent_content
+from imbot import attack_content, creation_content, detail_content, effect_content, gear_content, patron_content, talent_content
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,8 @@ class Content:
     xp_prerequisites: tuple = ()
     creation: dict = None
     patrons: dict = None
+    care: dict = None
+    effects: bool = False
 
     def band_name(self, level):
         return next(b["name"] for b in self.bands if b["passed"] == level.passed
@@ -122,10 +124,10 @@ _FIELDS = {
     "xp_rewards": {"name", "min", "max"},
     "hit_locations": {"name", "table", "units"},
     "critical_wounds": {"id", "table", "min", "max", "name", "effects", "conditions", "treatment",
-                        "needs_treatment", "deadly", "further"},
+                        "needs_treatment", "deadly", "further", "play", "care"},
     "gives": {"name", "grade", "until"},
     "conditions": {"name", "steps", "until", "removal", "at_maximum"},
-    "steps": {"label", "effect"},
+    "steps": {"label", "effect", "play"},
     "fumbles": {"min", "max", "name", "effect"},
     **gear_content.FIELDS,
     **attack_content.FIELDS,
@@ -356,7 +358,7 @@ def validate(data):
     _require(isinstance(data, dict), "root", "expected an object")
     _known(data, (_FIELDS.keys() - _PARTS) | set(gear_content.KEYS) | set(attack_content.KEYS)
            | set(talent_content.KEYS) | set(creation_content.KEYS) | set(detail_content.KEYS)
-           | {"patrons", "starting_fate", "reminders", "wound_scores", "wound_notes", "talent_cost", "training_discount"}, "root")
+           | {"care", "patrons", "starting_fate", "reminders", "wound_scores", "wound_notes", "talent_cost", "training_discount"}, "root")
     stats, skills, difficulties, uses = {}, {}, {}, {}
     aliases = set()
     for row, field in _named(data, "characteristics"):
@@ -419,7 +421,8 @@ def validate(data):
     return Content(stats, skills, difficulties, defaults[0], tuple(data["bands"]), fate, uses, reminders,
                    *wounds, armoury, combat, talents, *_experience(data, skills),
                    creation_content.validate(data, CHECK, stats, skills, talents) |
-                   detail_content.validate(data, CHECK, armoury), patron_content.validate(data, CHECK))
+                   detail_content.validate(data, CHECK, armoury), patron_content.validate(data, CHECK),
+                   data.get("care"), effect_content.validate(data, stats, skills, difficulties, wounds[3], wounds[2], CHECK))
 
 
 CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named)

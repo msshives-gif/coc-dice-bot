@@ -327,6 +327,32 @@ code together.
 - `fumbles`: rows with an inclusive `min` and `max`, a `name` and an `effect`. Together they
   cover every roll of a d10 exactly once.
 
+The following members are optional. Leave them out to keep manual play. Install the code
+before adding them. Older readers reject the extra keys.
+
+- Each condition step and each Critical Wound row can carry a `play` list. Each item has
+  an `op`. The optional `on` list names alternatives and `exclude` takes precedence.
+  Use `stat:short`, `skill:name`, `spec:skill:name`, a test kind, `attack` or `defence`.
+  A parent skill includes its specialisations. A characteristic names a direct test.
+  Target triggers are `against`, `against_melee`, `near` and `far`. Put a target effect in
+  its own item. Without a trigger the item concerns the holder.
+- Use `advantage`, `disadvantage`, `difficulty` (a difficulty name in `value`), `limit`
+  (highest passing roll in `value`) or `cap` (the sheet's toughness bonus limits SL).
+  A `when` clause makes a modifier situational, including `fail`. An unconditional
+  `fail` or `blocked` asks before a throw.
+  `undefended` and `critical` describe effects on an incoming attack. A step can
+  `include` another condition's initial step by `name`.
+- For timing, supply `when` and `damage` (fixed `amount` or a die's `sides`, with optional
+  `stop` on excess), `gain` (condition `name`) or `check` (`test` key, optional `difficulty`,
+  `once`, `clear` on success, condition names in `success`, `failure` and `extra` on failure,
+  and an optional `until`). Use `manual` or `note` with `when` for a table decision.
+  `record` repeats the Critical Wound's summary. `linger` retains an item after treatment.
+- Top-level `care` supplies the maximum check's `test` and `fail` condition, `rest`
+  multipliers for ordinary and full-day rest, and the healer's `skill`, required
+  `advances`, `bonus` characteristic and `difficulty` pair. Each treatable Critical Wound
+  can supply its own `care` pair. Pair order is in combat, then outside combat.
+  See the invented examples in `tests/im_fixture.json` (core pp. 185–191, 211–219, 356–361).
+
 Weapons, armour and gear (core book pp. 118–145; Player's Guide pp. 76–93) need seventeen more entries.
 A file without them stops startup, as above, and says it is for an earlier version of the bot. Every row of a list with an `id` gets a unique lowercase id of
 letters, digits and hyphens (up to 24 characters): sheets store it. A *trait text* is a trait's name, or its name
@@ -705,6 +731,26 @@ at the start of a session to reset session uses along with Fate (core pp. 48, 10
   rolls no Severity for that hit. The GM resolves it.
 - A pulled blow never brings a Critical Wound (p. 215). Set Wounds under Edit instead.
 - `/wound critical` rolls one directly, for a fall or a Critical Hit without damage.
+- With the optional tables, read each roll for modifiers already counted. Press a situational
+  modifier once if it fits. It uses the same throw. The result remembers the sheet at the throw,
+  including load conditions and the target's effects. Public rolls omit private names.
+  Use `/rolls` privately for the names and instructions you can read. The rolling GM can
+  apply situational effects before revealing a secret result. If the action is barred or has
+  an automatic outcome, cancel or confirm the throw with the GM. Confirming an automatic
+  failure still gives a failure. Fate cannot be spent on it. A +1 SL purchase disappears
+  when the roll's restrictions would cancel its benefit.
+- Use the Wounds page or the roll to apply a due effect. Track turns, elapsed time,
+  movement, expiry, equipment, recovery from injuries and exceptional circumstances by hand.
+  A press means it is due now. Open a fresh page for the next occurrence. Press **Check at
+  maximum Wounds** on the hit or the Wounds page. The result records any condition immediately.
+  A combatant card asks for a test value it does not store. A card defeated by its
+  Critical Wound count has no further maximum check (p. 317).
+- For natural recovery use **Rest** or **Full day** on Wounds. For another active cast member
+  use `/wound aid` in the linked channel. Choose the patient before rolling, specify combat
+  if applicable and optionally select a Critical Wound by number. The patient or GM presses
+  **Apply treatment** on success. Check any equipment, specialist and surgery requirements
+  before confirming. The Wounds page records recent uses and extra opportunities from new
+  Critical Wounds. A repeat asks first. The table decides when a day has passed.
 - `/wound heal` records healing worked out at the table; at Maximum Wounds with a condition that changes there, it
   asks first. `/wound treat` marks a successful treatment and names the conditions from that wound still on the
   sheet; remove the ones it ended. Critical Wound and condition numbers count across all sheets, so a number
@@ -753,5 +799,19 @@ at the start of a session to reset session uses along with Fate (core pp. 48, 10
   allowance, as a character by its Toughness Bonus (which it then needs). A card is counted apart from sheets
   against the limit, is marked as a card where records are listed, is never anyone's only sheet, and is copied as
   a fresh card offered as a target in the channel where the copy is made.
+
+### How we read conditions and injuries
+
+- A roll that would pass outside its allowed range counts as a marginal failure
+  (−0 SL). On an attack, a double then counts as a Fumble (pp. 187, 213, 356–357).
+- Against a target that cannot act, the automatic melee Critical upgrades a hit.
+  A miss gives no Critical Wound. This leaves the separate rule for a successful
+  double that loses an opposed roll unchanged (pp. 213, 215, 357).
+- A characteristic test means a roll directly against that characteristic. A skill
+  based on it has its own triggers (pp. 185–186, 216, 357).
+- The bot reminds you of injury penalties that last until recovery. Treating a
+  Critical Wound does not tell the bot when the injury heals (pp. 216–218, 358–361).
+- At maximum Wounds, the public outcome says only whether a condition was gained.
+  Check the sheet privately for its name (pp. 214–215).
 
 Back up the database and content together. Existing sheets refer to codes and names.

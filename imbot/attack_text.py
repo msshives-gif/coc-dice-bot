@@ -386,6 +386,8 @@ def _card_saved(tx, owner, lines):
 
 def public_event(tx, kind, owner, lines):
     """History has the same audience as the result, including when the maker triggered a channel post."""
+    if kind == "condition" and lines and lines[-1]["key"] == "resolution":
+        return wound_lines(tx, kind, owner, lines, None, "channel")
     if kind == "card":
         return [_card_saved(tx, owner, lines)]
     if kind not in attack_records.CLOSING and kind not in ("damage", "critical", "condition"):

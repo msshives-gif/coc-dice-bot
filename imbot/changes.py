@@ -413,6 +413,11 @@ def _gm_change(call, change):
 def make_change(call, change):
     if change.kind == "gm":
         return _gm_change(call, change)
+    if change.kind in ("recover", "ongoing") and call.character and not change.fields:
+        from imbot import care  # care uses the sheet writers
+        if why := creation.busy(call.tx, call.character):
+            return Outcome("refused", why)
+        return (care.recover if change.kind == "recover" else care.ongoing)(call, change.data)
     if not call.character:
         return Outcome("refused", "unavailable")
     if change.kind == "step":
@@ -500,6 +505,9 @@ def make_change(call, change):
         return Outcome("refused", Msg("sheet_field", name=label or render("sheets_value")))
     if changes:
         changes.extend(_effects(call, fields))
+        if (content().care and any(l.key == "at_maximum" for l in changes)
+                and any(l.key == "wounds" and l.new > l.old for l in changes)):
+            changes.append(Line("maximum_check", None, 1))
         revise(call.tx, call.character)
         call.journal.event("correct", call.character, reason=change.reason, lines=tuple(changes))
     rows = {line.row for line in changes if line.row} if fields.keys() <= set(SPECIAL) else ()
@@ -538,6 +546,9 @@ def tell(tx, result, viewer, place):
         if not row:
             continue
         owner, kind, raw, payment, role, cid, when = row
+        if public and kind in wound_changes.EVENTS and not combatants.may_see_numbers(tx, owner, viewer, place):
+            output.extend(attack_text.public_event(tx, kind, owner, json.loads(raw)))
+            continue
         if role in audience.gm_roles() and (kind in cast.EVENTS.values() or kind in cast.DECISIONS):
             if public and kind == "card":  # sent separately to the linked place
                 continue

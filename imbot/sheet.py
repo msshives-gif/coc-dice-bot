@@ -493,6 +493,19 @@ def wounds_page(tx, character, title, footer, pages, *, reading=False):
         if reason := _over_reason(tx, character, wounds, values["maximum"]):
             lines = tuple(render("wounds_over_suit", wounds=wounds, maximum=values["maximum"], reason=reason)
                           if fact.key == "over_maximum" else line for fact, line in zip(facts, lines))
+    if content().effects or content().care:
+        from imbot import care, effects  # follow-ups read these sheet functions
+        if content().care:
+            lines += (render("care_repeat"),)
+            lines += tuple(care.limit_text(tx, character))
+            if not wounds or not values["toughness"]:
+                lines += (render("care_blank" if not values["toughness"] else "care_zero"),)
+        for source, row, label, until, rules in effects.sources(tx, character):
+            for i, rule in enumerate(rules):
+                if rule["op"] in effects.DUE:
+                    text = effects.effect(rule) if care.current(tx, character, (source, row, i)) else render(
+                        "state_stopped" if rule.get("stop") else "state_resolved")
+                    lines += (render("state_line", name=escape_markdown(label), effect=text),)
     toughness = content().characteristics[content().wound_scores["toughness"]]
     extra, suit = gear_sheet.strength_bonus(tx, character)
     shown = render("wounds_of", wounds=wounds, maximum=_shown(values["maximum"]))

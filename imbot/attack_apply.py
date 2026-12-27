@@ -90,8 +90,11 @@ def verdict(attack: Attack, reading, answer):
     used = reading
     if group == "melee" and attack.kind in (attacks.NONE, attacks.UNANSWERED):
         used = attacks.with_advantage(reading)  # p. 211: a target that does not oppose (unaware: counted once)
-    return used, attacks.outcome(group, used, answered, attack.kind or attacks.UNAWARE,
-                                 unaware=situation["unaware"], promised=promised(reading, answered))
+    outcome = attacks.outcome(group, used, answered, attack.kind or attacks.UNAWARE,
+                              unaware=situation["unaware"], promised=promised(reading, answered))
+    if record.get("forced_critical") and outcome.hit:
+        outcome = outcome._replace(critical_hit=True)  # pp. 213, 215, 357. Upgrade the hit only.
+    return used, outcome
 
 
 def _exists(tx, character):

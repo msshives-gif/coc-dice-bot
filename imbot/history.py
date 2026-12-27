@@ -10,7 +10,7 @@ from engine.text.i18n import render
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
-from imbot import attack_records, attack_text, combatants, influence, talents
+from imbot import attack_records, attack_text, care, combatants, effects, influence, talents
 from imbot.changes import payment_text
 from imbot.content import content
 from imbot.rules import ORIGINAL, VERSION, Inputs, adjustments, compare, evaluate, may_replace_choice, percentile
@@ -31,9 +31,12 @@ class State:
     location: str = ""
     notes: tuple = ()
     added: int = 0
+    effects: tuple = ()
+    used: tuple = ()
 
     def reading(self):
-        value = evaluate(self.inputs, self.thrown, chosen=self.choice, kept=self.kept,
+        inputs, limits = effects.modified(self.inputs, self.effects, self.used) if self.effects else (self.inputs, None)
+        value = evaluate(inputs, self.thrown, chosen=self.choice, kept=self.kept, limits=limits or None,
                         typed=self.typed + self.added, bought=self.bought, profile=self.profile)
         return replace(value, location=self.location) if self.location else value
 
@@ -45,6 +48,13 @@ class State:
                 self.bought += 1
             elif set(entry.record) == {"talent"} and type(entry.record["talent"]) is int:
                 self.added += self.notes[entry.record["talent"]]["sl"]
+            elif set(entry.record) == {"effect"}:
+                index = entry.record["effect"]
+                if (type(index) is not int or index < 0 or index in self.used
+                        or not effects.optional(self.effects[index])):
+                    raise Unreadable(entry.version)
+                self.used += (index,)
+                self.kept = False
             elif set(entry.record) == {"typed"} and type(entry.record["typed"]) is int:
                 self.typed = entry.record["typed"]
             else:
@@ -85,7 +95,8 @@ def reconstruct(test, history=None):
         first = test.history[0].record
         inputs = Inputs(**first["inputs"])
         if (test.rules_version != VERSION or type(first["typed"]) is not int
-                or set(first) - {"inputs", "typed", "profile", "character", "session_event", "attack", "answer", "talents"}
+                or set(first) - {"inputs", "typed", "profile", "character", "session_event", "attack", "answer", "talents",
+                                 "effects", "care", "due"}
                 or set(first["inputs"]) != {f.name for f in fields(Inputs)}
                 or not isinstance(inputs.difficulty_name, str)
                 or any(type(v) is not int for v in (inputs.value, inputs.difficulty, inputs.modifier,
@@ -107,6 +118,7 @@ def reconstruct(test, history=None):
             raise Unreadable(test.id)
         notes = tuple(first.get("talents", ()))
         state = State(inputs, first["typed"], profile, automatic=automatic + talents.automatic(notes), notes=notes)
+        state.effects = tuple(first.get("effects", ()))
         for version, entry in enumerate(test.history, 1):
             if (entry.version != version or (version == 1 and entry.source not in ("thrown", "chosen"))
                     or (version > 1 and entry.source in ("thrown", "chosen")
@@ -160,6 +172,22 @@ def _reading(d):
     return render("read_"+why, dice=_number(d.thrown) if d.thrown else "", number=_number(d.number))
 
 
+def _resolution(tx, test, viewer, place):
+    task = test.history[0].record.get("due")
+    if not task:
+        return []
+    row = tx.execute("SELECT lines FROM events WHERE request=(SELECT request FROM tests WHERE test_id=?) "
+                     "AND kind='condition'", (test.id,)).fetchone()
+    if not row:
+        return []
+    changes = json.loads(row[0])
+    change = render("care_"+changes[-1]["new"])
+    allowed = effects.readable(tx, test.character, test.campaign, viewer, place)
+    if allowed:
+        change += " " + ", ".join(escape_markdown(l["asked"]) for l in changes if l["key"] == "condition")
+    return [render("care_outcome", reason=task["label"] if allowed else render("state_hidden"), change=change)]
+
+
 def _side(tx, test, result, full, viewer, place):
     visible = combatants.may_see_numbers(tx, test.character, viewer, place)
     if isinstance(result.detail, attack_text.Answered):
@@ -178,19 +206,22 @@ def _side(tx, test, result, full, viewer, place):
         elif "answer" in record:
             lines.append(attack_text.answer_line(test, visible=False))
         lines.extend((_reading(d), f"**{d.final} SL · {render('card_pass' if d.final.passed else 'card_fail')}**"))
-        return lines
+        return lines + _resolution(tx, test, viewer, place)
     total = render("roll_result", base=str(d.base), typed=d.typed, bought=d.bought,
                    final=str(d.final), word=result.word)
     if test.history[0].record.get("talents"):
         state = reconstruct(test)
         total = render("talent_result", base=str(d.base), typed=state.typed - state.automatic,
                        auto=state.automatic, applied=state.added, bought=d.bought, final=str(d.final), word=result.word)
+    forced_failure = d.limits and d.limits.get("fail")
+    if forced_failure:
+        total = f"**{d.final} SL · {result.word}**"
     lines = [render("roll_title" if owner else "roll_title_bare", id=test.id, roller=test.roller, character=owner,
                     name=escape_markdown(test.label), value=i.value),
              render("roll_target", target=d.target, value=i.value, difficulty=i.difficulty_name,
                     mod=i.difficulty, other=i.modifier, a=i.advantage, b=i.disadvantage, spare=d.spare*10),
              _reading(d), total]
-    if d.band and (d.base.passed != (d.number <= d.target) or
+    if d.band and not forced_failure and (d.base.passed != (d.number <= d.target) or
                    d.final != adjustments(d.base, d.number, d.typed, d.bought, d.profile | {"R1": False})):
         prefix = "automatic_" if d.profile["R1"] else "initial_"
         lines.append(render(prefix+d.band))
@@ -223,7 +254,11 @@ def _side(tx, test, result, full, viewer, place):
         lines.insert(1, attack_text.answer_line(test))
     if "attack" in record or "answer" in record:
         lines += attack_text.fumbles_of(tx, test, d)
-    return [*lines, *paid]
+    if info := record.get("care"):
+        lines.append(care.offer(info, result))
+        if result.passed:
+            lines.append(render("care_applied" if result.closed else "care_ready" if info["wound"] else "care_limit"))
+    return [*lines, *_resolution(tx, test, viewer, place), *paid]
 
 
 def _footer(histories):
@@ -311,6 +346,8 @@ def show_result(tx, position, viewer, place, size):
             lines.extend(_side(tx, test, side, full, viewer, place))
             if test.visibility != "concealed" and combatants.may_see_numbers(tx, test.character, viewer, place):
                 notes.extend(talents.reminders(test))
+            if test.visibility != "concealed" or place == "private":
+                notes.extend(effects.reminders(tx, test, viewer, place))
         attack = attack_records.of_test(tx, histories[0].id)
         if attack is not None:
             reading, answer = attack_records.readings(position)

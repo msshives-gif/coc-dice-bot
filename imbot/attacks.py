@@ -98,7 +98,7 @@ def with_advantage(reading, more=1):
     attacker that (p. 211), and it is known only once the target has chosen. An unaware target is counted once."""
     inputs = Inputs(**{**reading.inputs.__dict__, "advantage": reading.inputs.advantage + more})
     return evaluate(inputs, reading.thrown, chosen=reading.chosen, typed=reading.typed, bought=reading.bought,
-                    profile=reading.profile)
+                    profile=reading.profile, limits=reading.limits)
 
 
 def dodge(attack_sl, dodge_sl, attack_skill, dodge_skill):

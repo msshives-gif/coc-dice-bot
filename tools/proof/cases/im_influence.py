@@ -64,14 +64,23 @@ async def play(g):
     await g.press(result, "Post again", who=GM)
 
 
-async def identical(g):
+async def identical(g, conditioned=False):
     post = await grid(g)
     for slot, score in enumerate((0, -2), 1):
         post = await edit(g, post, slot, "Moon" + str(slot), score)
         post = await g.press(await choose(g, post, PICK, slot), "Reveal now", who=GM)
+    readings = ((0, "+2"), (1, "-4"), (2, "-8"), (10, "-16"))
+    if conditioned:
+        await g.cmd("condition add", sheet=g.number("Amber"), name="Breezy")
+        # Advantage turns 86 into 68 before the GM considers the four standings.
+        readings = ((0, "+4"), (1, "-2"), (2, "-6"), (10, "-14"))
     public = []
-    for slot, degree in ((0, "+2"), (1, "-4"), (2, "-8"), (10, "-16")):
-        first = await roll(g)
+    for slot, degree in readings:
+        if conditioned:
+            first = await g.cmd("test", sheet=g.number("Amber"), subject="Whistling", feed=(8, 6))
+            assert "86 → 68" in channel(g)
+        else:
+            first = await roll(g)
         number = g.last("tests", "test_id")
         sequence = []
 
@@ -89,6 +98,12 @@ async def identical(g):
         assert g.shows(f"Target 44 · {degree} SL")
         await g.press(view, APPLY, who=GM)
         capture()
+        if conditioned:
+            for step, prefix in ((0, ""), (1, "Amber asks"), (4, "Unadjusted result")):
+                card, = [m for m in sequence[step] if m.get("embeds")]
+                text = card["content"]
+                assert text.startswith(prefix) and "Breezy" not in text
+                assert text.index("Sheet effect · +1 Advantage") < text.index("Check timing and instructions")
         # Keep the step boundaries, every edition and every field. Only this roll and its post vary.
         post = sequence[0][0]["post"]
         full = json.dumps(sequence, sort_keys=True, ensure_ascii=False)
@@ -363,6 +378,7 @@ def register(add):
         add("elsewhere." + place, elsewhere, place)
     for case in (unlinked, contest, decline_edit, play, identical, reveal, race, stale, fate, off, ended):
         add(case.__name__, case)
+    add("conditioned", identical, True)
     for name, key in (("ask", ASK), ("withdraw", WITHDRAW), ("open", OPEN), ("pick", PICK_ROW),
                       ("apply", APPLY), ("share", REVEAL), ("confirm", "Confirm"), ("back", "Back"),
                       ("decline", DECLINE), ("form", "form"), ("retry", "Post again"),

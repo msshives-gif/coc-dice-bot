@@ -2,6 +2,7 @@
 from imbot.catalogue_attacks import ATTACKS
 from imbot.catalogue_campaigns import CAMPAIGNS, TALENT_PURCHASE
 from imbot.catalogue_creation import CREATION
+from imbot.catalogue_effects import EFFECTS
 from imbot.catalogue_experience import COMBINED_PRICE, EXPERIENCE
 from imbot.catalogue_patrons import PATRONS
 from imbot.catalogue_influence import INFLUENCE
@@ -108,7 +109,7 @@ ENGLISH = {
         "condition again when you already have it, /condition remove takes it off. /fumble rolls the Fumble "
         "table; name your sheet to say whose it is. Critical Wound and condition numbers count across all "
         "sheets. Changes made with the page's buttons are posted for the table too. The bot works out the "
-        "numbers. The GM decides what they mean at the table."
+        "numbers. The GM decides what they mean at the table.{care}"
     ),
     "help_gear": "Weapons, armour and gear",
     "help_gear_text": (
@@ -692,5 +693,6 @@ if ENGLISH.keys() & ATTACKS.keys():
     raise RuntimeError("Text keys in both catalogues: " + ", ".join(sorted(ENGLISH.keys() & ATTACKS.keys())))
 ENGLISH.update(ATTACKS)
 ENGLISH.update(TALENTS)
+ENGLISH.update(EFFECTS)
 
 ENTRIES = {key: (text,) for key, text in ENGLISH.items()}

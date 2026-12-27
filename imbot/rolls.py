@@ -1,13 +1,14 @@
 """Options, first readings and subsequent decisions inside the engine's lock."""
 from dataclasses import asdict, replace
 
-from engine.table.records import NUMBER, Offer, Option, Outcome, Version, number_choice
-from engine.table.results import position
+from engine.table import audience
+from engine.table.records import NUMBER, Need, Offer, Option, Outcome, Version, number_choice
+from engine.table.results import position, reveal_address, secret_visible
 
 from engine.text.i18n import Msg, render
 
 from imbot import attack_apply, attack_changes, attack_records, combatants, creation, talent_changes, talents
-from imbot import cast
+from imbot import care, cast, effects
 from imbot.content import content
 from imbot.gear_sheet import weapons
 from imbot.history import reconstruct
@@ -94,6 +95,12 @@ def start_test(call, subject, options, contest, replaces):
     concealed = options.get("concealed", False)
     if concealed:
         options = {k: v for k, v in options.items() if k != "concealed"}
+    plan_data = None
+    if "care" in options or "due" in options:
+        prepared = care.prepare(call, subject, options)
+        if isinstance(prepared, Outcome):
+            return prepared
+        plan_data, options = prepared
     attack = extra = None
     if "target" in options or "weapon" in options:
         prepared = attack_changes.prepare(call, options)
@@ -136,7 +143,11 @@ def start_test(call, subject, options, contest, replaces):
         if choice and not fate.now and fate.extra:
             return Outcome("refused", Msg("burn_extra"))
         return Outcome("refused", Msg("fate_short"))
-    if pending := confirm(call, payments, subject=subject, choice=choice):
+    notes = effects.snapshot(call, subject, attack)
+    if payments and any(n["op"] == "fail" and not effects.optional(n) for n in notes):
+        return Outcome("refused", Msg("state_no_fate"))
+    pending = confirm(call, payments, subject=subject, choice=choice)
+    if pending := effects.question(call, notes, pending, subject, price(payments)):
         if concealed:
             heading = render("secret_question", campaign=call.campaign, sheet=call.character)
             return replace(pending, need=replace(pending.need, text=heading + "\n" + pending.need.text))
@@ -149,7 +160,13 @@ def start_test(call, subject, options, contest, replaces):
     test = call.journal.reserve(subject.key, subject.label, visibility="concealed" if concealed else "public")
     ids = pay(call, payments, "choose" if choice else "advantage", test, 1)
     data = {"inputs": asdict(inputs), "typed": values["added"] + more["sl"], "profile": profile}
+    if notes:
+        data["effects"] = notes
+    if plan_data:
+        data.update(plan_data)
     if attack:
+        if attack.get("undefended") and attack["weapon"]["group"] == "melee" and not attack["situation"]["unaware"]:
+            data["inputs"]["advantage"] += 1
         data["attack"] = attack
     if call.character:
         talents.snapshot(talents.Sheet.read(call.tx, call.character), subject, data,
@@ -158,6 +175,8 @@ def start_test(call, subject, options, contest, replaces):
         data["character"], = call.tx.execute("SELECT name FROM characters WHERE character_id=?",
                                               (call.character,)).fetchone()
     _record(call, test, data, payments, ids, choice)
+    if "due" in data:
+        return care.settle(call, test, data["due"])
     if concealed:
         call.journal.event("secret_test", call.character)
         return Outcome("done")
@@ -184,6 +203,11 @@ def write_side(call, subject, favour, lacking, sl, more, incoming):
     difficulty = content().default
     inputs = Inputs(subject.value, content().difficulties[difficulty], 0, favour, lacking,
                     subject.parts.get("kind", "ordinary"), False, difficulty)
+    notes = effects.snapshot(call, subject, answer=more["answer"])
+    if pending := effects.question(call, notes, None, subject, ()):
+        return pending
+    if notes:
+        more["effects"] = notes
     test = call.journal.reserve(subject.key, subject.label)
     data = {"inputs": asdict(inputs), "typed": sl, "profile": profile, **more}
     if call.character:
@@ -203,7 +227,13 @@ def answer_with(call, contest, kind):
 
 def offers_for(tx, position, viewer, place, now):
     if position.test and position.test.visibility == "concealed":
-        # A reveal publishes the original reading. It never delegates the player's resources.
+        # Only the rolling GM can resolve situational instructions, only before publication.
+        test = position.test
+        if (place == "private" and viewer.user == test.roller and not reveal_address(tx, test.id)
+                and secret_visible(tx, test.id, test.campaign, viewer.user, place)
+                and cast.here(tx, test.channel, test.campaign) and cast.eligible(tx, test.campaign, test.character)):
+            return tuple(replace(o, may=audience.NAMED_OR_GM, sheet=test.character)
+                         for o in effects.offers(test, position.reads, position.last_roll_or_choice_at + PROFILE["R24"]))
         return ()
     if not position.test:
         if attack_records.of_contest(tx, position.contest.id):
@@ -211,7 +241,8 @@ def offers_for(tx, position, viewer, place, now):
         return (Offer((), position.contest.until, position.reads, "answer", render("jr_answer"), "anyone"),)
     visible = combatants.may_see_numbers(tx, position.test.character, viewer, place)
     if attack_records.of_test(tx, position.test.id):
-        return attack_changes.test_offers(tx, position, viewer, place, visible, lambda: _fate_offers(tx, position))
+        return attack_changes.test_offers(tx, position, viewer, place, visible,
+                                          lambda used=None: _fate_offers(tx, position, used))
     return _fate_offers(tx, position) if visible else ()
 
 
@@ -230,11 +261,11 @@ def _talent_offers(tx, test, reads, until, new_session):
         yield Offer((), until, reads, f"talent_{i}", label, unavailable=why)
 
 
-def _fate_offers(tx, position):
+def _fate_offers(tx, position, used=None):
     test = position.test
     fate = balance(tx, test.character)
     if test.character is not None and fate is None:
-        return ()
+        return tuple(effects.offers(test, position.reads, position.last_roll_or_choice_at + PROFILE["R24"]))
     profile = position.result.detail.profile
     until = position.last_roll_or_choice_at + profile["R24"]
     reads = position.reads
@@ -245,7 +276,8 @@ def _fate_offers(tx, position):
         offers.append(Offer((), until, reads, "reverse", render("offer_reverse"), "roller"))
     elif detail.read == "reversed" and detail.thrown is not None and detail.number < detail.thrown:
         offers.append(Offer((), until, reads, "keep", render("offer_keep"), "roller"))
-    if not fate:
+    offers.extend(effects.offers(test, reads, until))
+    if not fate or (detail.limits and detail.limits.get("fail")):
         return tuple(offers)
     new_session = _session_event(tx, test.character) > test.history[0].record.get("session_event", 0)
     revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (test.character,)).fetchone()
@@ -265,7 +297,7 @@ def _fate_offers(tx, position):
             if replaceable and allowed(rerolls+1, "R13", profile):
                 offers.append(Offer(cost, until, reads, "reroll_"+source, render("offer_reroll_"+source),
                                     unavailable=unavailable))
-            if can_buy(detail, profile):
+            if can_buy(used or detail, profile):
                 offers.append(Offer(cost, until, reads, "add_"+source, render("offer_add_"+source),
                                     unavailable=unavailable))
     if replaceable:
@@ -302,7 +334,15 @@ def answer(call, about, key, typed):
         call.journal.adjust(test.id, {"location": location}, (), ())
         return Outcome("done")
     automatic = _automatic(test)
-    if key.startswith("talent_"):
+    if key.startswith("effect_"):
+        index = int(key[7:])
+        if index in effects.selected(test):
+            return Outcome("refused", Msg("state_already"))
+        note = test.history[0].record["effects"][index]
+        if note["op"] == "fail" and current.result.detail.bought and not call.confirmed:
+            return Outcome("needs", need=Need(("effects",), render("state_fail_spent"), {}))
+        call.journal.adjust(test.id, {"effect": index}, (), ())
+    elif key.startswith("talent_"):
         index = int(key[7:])
         note = test.history[0].record["talents"][index]
         row = next((r for r in talents.rows(call.tx, call.character) if r["talent_id"] == note["row"]), None)
