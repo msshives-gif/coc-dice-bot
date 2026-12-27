@@ -104,6 +104,8 @@ async def make(bot):
     failed, = (await command(bot, "test", subject="Glee", sheet=first)).sent
     assert button(failed.data["view"], "Panic required").disabled
     pick, = (await command(bot, "panic", sheet=second, advantage=True)).sent
+    if bot.tree.get_command("damage"):
+        patient = await finished(bot, "Ivory")
     if GAME.commands.campaign_screen:
         caller = await finished(bot, "Mint", stress=4)
         mate = await finished(bot, "Fern", B, stress=2)
@@ -118,6 +120,9 @@ async def make(bot):
         call, = (await press(bot, preview, "Confirm", C)).sent
         (folder / "crew.json").write_text(json.dumps([offer.id, key(offer.data, "2 · I am Close"),
                                                      call.id, key(call.data, "Panic Check required")]), encoding="utf-8")
+    if bot.tree.get_command("damage"):
+        preview = reply(await command(bot, "damage", sheet=patient, kind="mist", amount=13))
+        (folder / "damage.json").write_text(json.dumps([patient, key(preview, "Confirm")]), encoding="utf-8")
     transfer.write_text(json.dumps([failed.id, key(failed.data, "Choose loss · 1"),
                                     pick.id, key(pick.data, "3 · Bell fog")]), encoding="utf-8")
 
@@ -143,6 +148,19 @@ async def resume(bot):
         assert query("SELECT status FROM question_records WHERE kind='crew_check'") == [("answered" if current else "open",)]
         assert query("SELECT count(*) FROM campaign_cast WHERE status='active'") == [(2,)]
         assert not query("PRAGMA foreign_key_check")
+    if (folder / "damage.json").exists():
+        n, confirm = json.loads((folder / "damage.json").read_text(encoding="utf-8"))
+        await click(bot, confirm)
+        if not bot.tree.get_command("damage"):
+            # A reader without combat must leave the new hit unapplied.
+            assert query(f"SELECT health,wounds FROM mosh_sheets WHERE character_id={n}") == [(11, 0)]
+            assert not query("SELECT 1 FROM mosh_defence")
+            confirmations = query("SELECT snapshot,status FROM question_records WHERE kind='confirm'")
+            assert [state for saved, state in confirmations if json.loads(saved)["button"] == confirm] == ["stale"]
+            return
+        await click(bot, confirm)
+        assert query(f"SELECT health,wounds,bleeding FROM mosh_sheets JOIN mosh_defence USING(character_id) "
+                     f"WHERE character_id={n}") == [(12, 1, 2)]
 
 
 async def check():
@@ -155,6 +173,8 @@ async def check():
     bot.tree.sync = AsyncMock(return_value=[])
     try:
         await bot.setup_hook()
+        if phase == "press" and (folder / "damage.json").exists() and bot.tree.get_command("damage"):
+            faces = iter([*faces, 1])
         await (make(bot) if phase == "make" else resume(bot))
         assert next(faces, None) is None
         bot.http.request.assert_not_awaited()

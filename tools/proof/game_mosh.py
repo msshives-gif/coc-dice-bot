@@ -18,14 +18,14 @@ NAME, LABEL, CASE_PREFIX = "mosh", "Mothership", "mosh_"
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
-HANDLES = {"call": "question", "campaign": "campaign", "remove": "condition", "sheet": "sheet", "roll": "roll", "number": "roll"}
+HANDLES = {"weapon": "weapon", "call": "question", "campaign": "campaign", "remove": "condition", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
 FOUR_WAYS = False
 QUESTIONS = ("sheet/delete//delete/False/delete:",)
 links, registration, spec, classes = adapter.links, adapter.registration, adapter.spec, adapter.classes
 actor, restart, tolerate = adapter.actor, adapter.restart, adapter.tolerate
 randomness, Setup, Mixin = adapter.randomness, adapter.Setup, adapter.Mixin
-shift = partial(adapter.shift, sections_with_ids=("mosh_skills", "mosh_conditions"))
+shift = partial(adapter.shift, sections_with_ids=("mosh_skills", "mosh_conditions", "mosh_weapons"))
 
 
 class Hooks:
@@ -50,7 +50,7 @@ absent = partial(adapter.absent, adapter.TABLES | {"campaign": ("campaign_record
 
 
 def suggestion(ids, option, choice):
-    value = ids.get(option, choice.value) if option in ("sheet", "campaign") else choice.value
+    value = ids.get(option, choice.value) if option in ("sheet", "campaign", "weapon") else choice.value
     return dict(label=ids.text(choice.name), value=value)
 
 
@@ -77,21 +77,24 @@ def check_invalid(r):
 
 
 SCHEMA = journal.SCHEMA | {
+    "mosh_defence": ("defence", "character_id armour ap dr special bleeding pending"),
+    "mosh_weapons": ("weapon", "weapon_id character_id profile shots manual"),
     "mosh_offers": ("offer", "test_id slot character_id condition_id status"),
     "mosh_sheets": ("sheet", "character_id finished career health max_health wounds max_wounds stress minimum notes"),
     "mosh_scores": ("score", "character_id code score"),
     "mosh_skills": ("skill", "skill_id character_id code"),
     "mosh_conditions": ("condition", "condition_id character_id code note"),
 }
-LINKS = journal.LINKS | {"condition_id": "condition", "skill_id": "skill"}
+LINKS = journal.LINKS | {"weapon_id": "weapon", "condition_id": "condition", "skill_id": "skill"}
 KNOWN = (("campaign_records", "campaign_id", "campaign"), ("question_records", "question_id", "question"),
          ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
-         ("mosh_skills", "skill_id", "skill"), ("mosh_conditions", "condition_id", "condition"))
+         ("mosh_skills", "skill_id", "skill"), ("mosh_conditions", "condition_id", "condition"),
+         ("mosh_weapons", "weapon_id", "weapon"))
 
 
 class Handles(journal.Handles):
-    ROW_GROUPS = {"mosh_skills": "skill", "mosh_conditions": "condition"}
-    JSON_LINKS = journal.Handles.JSON_LINKS | {"confirm_question": "question", "close_question": "question",
+    ROW_GROUPS = {"mosh_weapons": "weapon", "mosh_skills": "skill", "mosh_conditions": "condition"}
+    JSON_LINKS = journal.Handles.JSON_LINKS | {"weapon_id": "weapon", "weapon": "weapon", "confirm_question": "question", "close_question": "question",
                                              "question": "question", "campaign": "campaign", "characters": "sheet",
                                              "cid": "campaign", "request_event": "event", "seat": "event",
                                              "remove": "condition"}
@@ -110,8 +113,10 @@ class Handles(journal.Handles):
         if key == "roster" and isinstance(obj, list):
             return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|gm|crew)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|gm|crew|damage|effect(?:_plus|_minus)?|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
             return "⟨confirmation⟩"
+        if isinstance(obj, dict) and obj.get("row") and (obj.get("key") == "shots" or obj.get("section") == "weapons"):
+            obj = dict(obj, row=self.get("weapon", obj["row"]))
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("condition", "skill"):
             obj = dict(obj, row=self.get(obj["key"], obj["row"]))
         return super().nested(obj, key, table)
@@ -136,7 +141,7 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
-    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns")
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI

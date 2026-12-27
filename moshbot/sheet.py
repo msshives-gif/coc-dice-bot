@@ -3,7 +3,7 @@ from engine.table import contracts as c
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import campaigns, crew
+from moshbot import campaigns, crew, gear
 from moshbot.content import content
 
 
@@ -19,6 +19,8 @@ def sheet_storage():
         c.Storage("mosh_scores", "character_id", ("code", "score"), True, False),
         c.Storage("mosh_skills", "character_id", ("code",), True, True),
         c.Storage("mosh_conditions", "character_id", ("code", "note"), True, True),
+        c.Storage("mosh_weapons", "character_id", ("profile", "shots", "manual"), True, True),
+        c.Storage("mosh_defence", "character_id", gear.DEFENCE, True, False),
     )
 
 
@@ -72,7 +74,8 @@ def forms():
 
 def value_list():
     return tuple(c.Definition(k, "stat" if k.startswith("score:") else "counter" if k in COUNTERS else "text")
-                 for keys in forms().values() for k in keys) + (c.Definition("reminder", "text"),)
+                 for keys in forms().values() for k in keys) + (
+        c.Definition("reminder", "text"), *(c.Definition(k, "text") for k in gear.LIMITS))
 
 
 def sheet_forms():
@@ -82,7 +85,7 @@ def sheet_forms():
                            maximum={"notes": 400, "name": 70, "career": 40}.get(k, 9))
     manual = c.Form("reminder", "section", (c.FormField("reminder", render("hint_reminder"),
                                                        required=True, maximum=140),))
-    return tuple(c.Form(key, "always", tuple(map(field, keys))) for key, keys in forms().items()) + (manual,)
+    return tuple(c.Form(key, "always", tuple(map(field, keys))) for key, keys in forms().items()) + (manual, *gear.forms())
 
 
 def name_of(tx, kind, key, owner, viewer, place):
@@ -108,6 +111,10 @@ def read_values(tx, character, keys, viewer, place, purpose):
     for definition in value_list():
         key = definition.key
         if keys is not None and key not in keys:
+            continue
+        if key in gear.LIMITS:
+            if purpose == "edit":
+                values.extend(gear.edit_values(tx, character, key, row["revision"]))
             continue
         if key == "reminder":
             if purpose == "edit":
@@ -167,7 +174,10 @@ def sheet_view(tx, character, page, viewer, place):
     if repair_note:
         status = render("sheet_incomplete")
     title = f'#{character} · {escape_markdown(row["name"])} · {status}'
-    lines = [render("sheet_counts", skills=len(skills), conditions=len(notes)), render("sheet_manual")]
+    lines = [render("sheet_counts", skills=len(skills), conditions=len(notes)),
+             render("gear_help" if content().combat else "sheet_manual")]
+    if content().combat:
+        sections += gear.sections(tx, character, row, lines)
     if repair_note:
         lines.append(repair_note)
     if "mute" in effects:
@@ -191,6 +201,8 @@ def sheet_view(tx, character, page, viewer, place):
 
 
 def pick_list(tx, key, character, viewer):
+    if content().combat and key in ("weapons", "armour"):
+        return gear.picks(key)
     known = set(learned(tx, character).values())
     return c.Picks(tuple(c.Entry(code, skill["name"], f'{skill["tier"]} +{skill["bonus"]}',
                                  disabled=render("sheet_known") if code in known else "")
@@ -199,5 +211,8 @@ def pick_list(tx, key, character, viewer):
 
 
 def pick_card(tx, key, entry, character, viewer):
+    if content().combat and key in ("weapons", "armour"):
+        if item := gear.entry(key, entry):
+            return (gear.describe(item), render("gear_replace" if key == "armour" else "gear_supply"))
     if key == "skills" and entry in content().skills:
         return (skill_line(content().skills[entry]), render("sheet_prereq"))

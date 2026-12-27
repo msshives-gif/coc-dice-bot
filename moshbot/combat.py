@@ -1,0 +1,103 @@
+"""One locked path for a player's changes and signed Warden previews."""
+import json
+
+from engine.table import contracts
+from engine.table.changes import InvalidEdit
+from engine.table.journal import Line
+from engine.table.outcomes import refuse, sheet_done
+from engine.table.records import Need, Outcome
+from engine.text.i18n import render
+from engine.text.post_text import escape_markdown
+
+from moshbot import campaigns, gear, sheet, wounds
+from moshbot.content import content
+
+
+def hit_count(tx, character):
+    """Count confirmed hits only. Signed gear changes and effect payments are separate."""
+    return tx.execute("SELECT count(*) FROM events WHERE character_id=? AND kind IN ('damage','fight') "
+                      "AND json_extract(lines, '$[0].key')='impact'", (character,)).fetchone()[0]
+
+
+def change(call, change):
+    from moshbot import changes, warden  # both dispatch combat changes here
+    if not content().combat:
+        return refuse("gear_missing")
+    tx, n = call.tx, call.character
+    gm = change.kind == "gm"
+    row = sheet.sheet(tx, n)
+    scores = sheet.scores(tx, n)
+    suit = gear.defence(tx, n)
+    previous, numbers, before = row.copy(), scores.copy(), suit.copy()
+    write = finish = None
+    try:
+        data = change.data if gm or change.kind == "damage" else gear.inputs(change)
+        move = data["move"]
+        hit = move in ("damage", "bleed") or move.startswith("bleed_")
+        injury = hit or move in gear.EFFECTS or move.startswith(("keep_", "reduce_"))
+        if injury:
+            plan = wounds.prepare(call, row, suit, scores, data)
+            if isinstance(plan, Outcome):
+                return plan
+            notes, finish = plan
+        else:
+            plan = gear.prepare(tx, n, suit, data)
+            if isinstance(plan, Outcome):
+                return plan
+            text, write = plan
+            notes = [text]
+    except (InvalidEdit, ValueError, TypeError, KeyError, IndexError):
+        return refuse("gear_invalid")
+
+    def details():
+        lines = [Line("impact" if hit and i == 0 else "combat", None, text) for i, text in enumerate(notes)]
+        lines.extend(Line(k, previous[k], row[k]) for k in sheet.COUNTERS if previous[k] != row[k])
+        lines.extend(Line("score:" + k, numbers[k], v) for k, v in scores.items() if numbers[k] != v)
+        if before["bleeding"] != suit["bleeding"] and move != "bleeding":
+            lines.append(Line("bleeding", before["bleeding"], suit["bleeding"]))
+        if suit["bleeding"] and injury:
+            lines.append(Line("combat", None, render("hit_rate", n=suit["bleeding"])))
+        return tuple(lines)
+
+    if not call.confirmed and (gm or injury or move == "doff" or before["armour"] and
+                               (move == "armour" or data.get("group") == "armour")):
+        name = escape_markdown(row["name"])
+        params = dict(name=name, sheet=n, body=warden.summary(details()))
+        shown = dict(revision=row["revision"])
+        if hit and "prior" in data and hit_count(tx, n) > data["prior"]:
+            params["body"] = render("hit_repeat", sheet=n) + "\n" + params["body"]
+        if gm:
+            cid = call.campaign
+            shown["seat"] = campaigns.Roster(tx).membership_revision(cid, campaigns.player(tx, cid, n))
+            prompt = render("warden_preview", **params, campaign=cid,
+                            delivery=render("warden_public" if data["linked"] else "camp_change_unlinked"))
+        else:
+            prompt = render("hit_preview", **params)
+        return Outcome("needs", need=Need(("combat",), prompt, shown))
+    if finish:
+        finish(notes)
+    if write:
+        write()
+    if suit != before:
+        gear.store(tx, n, suit)
+    if row != previous or scores != numbers:
+        changes.save(tx, n, row, scores)
+    else:
+        contracts.revise(tx, n)
+    if gm:
+        call.journal.event("fight", n, lines=details())
+    elif injury or move == "reload":
+        call.journal.event("damage" if injury else "reload", n, lines=details())
+    else:
+        call.journal.event("gear", n, lines=details())
+    return sheet_done(n)
+
+
+def receipts(tx, events):
+    from moshbot import warden  # same line vocabulary for signed and player changes
+    for key in events:
+        row = tx.execute("SELECT e.character_id, c.name, e.lines FROM events e JOIN characters c USING(character_id) "
+                         "WHERE e.event_id=? AND e.kind IN ('damage','reload')", (key,)).fetchone()
+        if row:
+            yield render("hit_receipt", sheet=row[0], name=escape_markdown(row[1]),
+                         body=warden.summary([Line(**item) for item in json.loads(row[2])]))

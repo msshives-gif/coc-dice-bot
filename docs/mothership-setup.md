@@ -34,13 +34,23 @@ and thread posting, message history and embeds enabled. Work from the checkout r
 - The offline cross-version check uses [mosh_screens.py](../tests/mosh_screens.py)
   when both trees provide it. It carries finished sheets, pending loss and required Panic
   controls, and a pending row choice across a restart. A campaign writer also leaves a called Panic
-  Check and a crew offer. A reader without campaigns leaves both pending.
+  Check and a crew offer. A reader without campaigns leaves both pending. A combat
+  writer leaves a damage confirmation. A combat reader checks that two presses
+  across the restart produce one Wound. Pressing it in the previous release makes
+  the question stale without applying damage.
 - Back up the database and private file together before upgrade. The additive game
   migration `100_mosh_campaigns.sql` reserves one primary Warden, protects seated
   sheets from deletion and records crew offers. Keep the matching earlier file for a
   downgrade. **Restore the pre-upgrade pair before playing on older code.** The older
   reader can start offline with the new tables, but ignores campaign authority and
   lacks the concealed-result guard. Preserve the newer database separately for recovery.
+
+- Combat uses the additive game migration `101_mosh_combat.sql`. Install the extended
+  private file for combat. Earlier content remains valid on a database without saved
+  gear or injury records. On rollback to the campaign release use its content file.
+  It can open the migrated database offline and ignores the new tables. It cannot
+  settle combat choices, show weapon use or copy the new sheet parts. Preserve the
+  newer pair and restore the pre-upgrade backup before resuming older play.
 
 ## Private data
 
@@ -60,7 +70,8 @@ unknown field stops startup. Back up database and data file together.
   To enable buttons, add at most one optional field to the matching class. Use
   `crew_save` with a Save code for panic, `crew_stress` with a positive integer for
   failed, or `session_edge` set to true for panic_check. Retain the short response for
-  manual use. The nearby penalty is a reminder before choosing signs, never inferred.
+  manual use. For a panic trigger, optional training names the skill code that
+  can lead to that response later. The nearby penalty is a reminder before choosing signs, never inferred.
 - `skills` lists objects with code, name, tier and integer bonus.
   The operator enters finished scores, including any class adjustments. See PSG pp. 4–5, 22–23.
 - `rules` contains failure (start of the automatic failure band), minimum (starting
@@ -89,7 +100,9 @@ unknown field stops startup. Back up database and data file together.
 Use `/sheet name` to create a draft. Edit opens Details, Stats, Saves, Health and Wounds,
 and Stress. Select Skills, Choose skill, an entry and Take. Review the scores and press
 Finish. With no arguments `/sheet` lists your sheets. A number opens one, and adding
-a name makes a copy. Owners edit and roll. Wardens have separate signed controls. Notes are private. Record
+a name makes a copy. A copy keeps current Health, Wounds and equipment. The
+original keeps its Bleeding and open injury decisions. The copy starts with no
+Bleeding or pending payments or choices. Owners edit and roll. Wardens have separate signed controls. Notes are private. Record
 class adjustments and check skill prerequisites by hand. In Conditions use Add reminder
 for a private note and Remove to end an effect. When a condition suspends a skill bonus,
 select that skill under Skills and press Suspend bonus. Until the first choice is made,
@@ -103,7 +116,9 @@ Use `/test` with a sheet score and optionally one learned skill. Omit the sheet 
 when you own just one sheet. The result is public. `/rolls` lists recent rolls here.
 Give a number to reopen the post privately, including outstanding buttons.
 Choose loss opens the score choices. Resolve this before Panic. Press Panic required
-or its marked variant on the same post. For each relief roll choose Relief, Relief [+]
+or its marked variant on the same post. Choose Extra draw, Extra draw [+] or
+Extra draw [−] separately for each additional table roll. If two rows appear,
+agree which to keep and press it. For each relief roll choose Relief, Relief [+]
 or Relief [−] before the dice are thrown. The row changes wait for these choices.
 Use `/panic` for a separate check. Use the required button for a recorded call. `/rest` uses the lowest Save. Choose the circumstances for
 each roll at the table. Finish required actions before rolling again. A pending choice
@@ -151,10 +166,11 @@ PSG refers to the Player’s Survival Guide and WOM to the Warden’s Operations
   Each press shows the die and the next outstanding choice. At the cutoff resolve
   each remaining draw fully and raise the floor at the indicated points.
 - PSG pp. 19, 21, 32.3. A sign on Panic can have a narrower scope than a standing
-  effect. The bot rolls each extra draw and each duration once and shows the dice.
-  The table decides separately which of these rolls take a sign. Where needed roll
-  a second result manually, agree on the better or worse outcome and correct the
-  sheet or reminder. Duration dice use the specified count and sum.
+  effect. Choose a fresh sign for each additional draw before rolling. Since these
+  draws can change scores and counters, the post waits for the choices before
+  applying the rows. Agree on any sign for each timer separately. Duration dice
+  are summed once for the reminder. Roll a second pool by hand if needed and
+  correct the timer after agreeing on the result.
 - PSG p. 21. Apply a one-time crew cost once per draw. Keep only the continuing
   effect and duration in the timer. Reading a later post incurs no new crew cost.
 - PSG pp. 21–22. The text leaves repeated skill choices open. Existing suspensions
@@ -247,7 +263,8 @@ Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
   fixed benefit and verdict checks as a self-started one. Agree relevance before rolling.
 - PSG pp. 4, 21, 25. Training can add another class response. A learned skill alone
   does not establish the character’s training history. On failed Panic the post names
-  the possible additional response. If acquired, have each affected friendly player
+  the possible additional response only for another class with its training skill.
+  With older content track acquired responses manually. If acquired, have each affected friendly player
   who was Close make the named Save with `/test`. Record training by hand.
 - PSG p. 21. Keep the roller’s stated cost separate from offers to Close crew.
   A whole-crew cost reaches the other players regardless of distance. Decide the
@@ -263,4 +280,130 @@ Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
   checks. A general advantage might have another source. Track unlinked and off-bot
   uses manually. A new session refreshes eligibility without assuming survival,
   advancing High Score, clearing conditions or resting anyone. Track survival by hand.
-  Optional difficulty rules, guided creation, combat and medical care remain outside play.
+  Apply optional difficulty rules by hand. Guided creation and medical care remain outside play.
+
+## Combat data
+
+The optional combat object enables Fights and Wounds in help and two sections on
+each sheet. It supplies the following members. Keep range names and Wound codes
+stable. A saved weapon keeps a snapshot of its profile. Installing new data changes
+future picks. To replace an existing weapon, take a new one and set its current shots.
+An invalid saved range or Wound code at startup identifies the weapon by its
+sheet weapon number. Restore the missing reference before changing the weapon.
+
+- stat and strength are Stat codes for attacks and the stat/10 expression. ranges
+  lists band names from nearest to farthest. See PSG pp. 2, 18, 30–31.
+- weapons lists name, range, damage, shots and wound. Use a fixed whole number,
+  dice like 2d6+1, or stat/10. Use null for an unlimited weapon and a positive
+  capacity otherwise. The optional manual flag starts counted gear in hand mode.
+  Optional aa enables anti-armour, minus names one band with disadvantage and
+  far with far_damage replaces damage at that band and beyond. Use optional special
+  for a short public reminder in your own words. See PSG pp. 2, 7, 12–13.
+- armour and cover each list name, ap and dr with optional special. Use a positive
+  AP rating and zero for no reduction. Only one suit is worn. See PSG pp. 2, 14–15, 28.
+- wounds lists columns. Each has a lowercase code, display name and rows in face
+  order from 0 through 9. Every row has face and note. Optional bleeding and minimum
+  give increases. stress gives the size of one Stress die. For a score loss supply
+  loss (score code) and dice (number of ten-sided dice). Set fatal to true for an
+  explicit death without a save. Include other effects and deadlines in note.
+  A weapon’s wound is a column code. Append + or - for a sign, separate alternatives
+  with | or join two distinct unsigned columns with & for both. See PSG pp. 2, 29, 32.
+
+## Fights at the table
+
+1. Open Weapons on `/sheet`. Choose weapon, select a card and Take, or Type weapon.
+   Enter the listed range, damage and Wound code. Append AA to damage if applicable.
+   Leave capacity blank for unlimited use. Append hand to capacity for manual tracking.
+   Select the weapon to Edit current shots or Edit special. Type exceptional range
+   rules in the reminder and apply them by hand. Under Armour & Bleeding choose or
+   type the worn suit. Confirm a replacement. Track stored gear and supplies separately.
+2. Agree on reach, cover, skill relevance, special effects and signs before rolling.
+   On `/attack` select a weapon and actual distance. Add relevant cover, skill,
+   advantage or disadvantage. Use damage_plus or damage_minus separately. The post
+   shows the weapon, count, range, cover and result. Finish required choices on that
+   roll. Reopen it with `/rolls`. A roll selects no opponent and initiates no contest.
+3. The receiving player uses `/damage`, or a Warden uses `/warden damage` with a
+   cast sheet. Copy the raw amount, Wound code with any sign, applicable cover and
+   aa from the post. Agree the sign on each column separately. Append + or - to
+   the code when applicable. Choose one alternative or join two required codes
+   with &. Each can carry its own sign on /damage.
+   For one direct Wound omit the amount and protections and choose direct.
+   Check the preview. Confirm once for each actual hit. A refreshed damage
+   preview warns when the sheet already took a hit or Bleeding round. Cancel a
+   duplicate. A new command is a new hit, even with identical inputs.
+4. Under Armour & Bleeding keep the agreed result when offered two. For each
+   rolled cost choose Effect, Effect [+] or Effect [−] and Confirm. For excess
+   Stress choose the relevant score. Resolve these choices before the next hit.
+   Press Bleed one round and Confirm each round until treatment. When this will cause
+   a Wound, agree on a column and use its labelled button or Bleed with sign
+   to enter a signed code. At zero Health, settle additional Wounds and edit
+   Health before continuing Bleeding. Set Bleeding to zero
+   once stopped. The bot keeps the rate, never advances time and never assumes care.
+5. A Warden uses `/warden gear` to add listed or typed equipment, set protection,
+   remove gear, set or reload shots, switch counting, edit a reminder, set Bleeding
+   or apply a round. Use the weapon number on the cast sheet. Count supplies the
+   current shots, rate or face for keep. Choose effect, effect_plus or effect_minus
+   separately for each rolled cost. Use reduce with a score for excess Stress.
+   These and damage use the ordinary signed preview, linked notice and owner log.
+   Ordinary Warden adjustments and direct edits correct counters as typed. They
+   bypass hit processing. Use damage for actual hits.
+
+### How we read fights and injuries
+
+- PSG pp. 17–22, 26–28 and WOM pp. 32–34. Attack with Combat as an ordinary Stat
+  Check, including one relevant learned skill, cancelled signs, failure Stress,
+  overflow, criticals and required Panic. The Warden judges special benefits,
+  setbacks and any damage allowed despite failure. A critical hit rolls ordinary
+  damage. We found no prescribed multiplier. Resolve surprise, timing and simultaneous
+  actions at the table. Track no turns. Apply WOM p. 52 variants by hand.
+- PSG pp. 2, 12–13, 17, 19, 21. Sum the dice and add the constant once per throw.
+  A damage sign compares two complete throws, keeping more for + or less for -.
+  Mark timed effects on the command. They expire by hand. We use ordinary numbered
+  dice for sums, zero-based percentile damage, and the printed zero-based faces for
+  Wound lookups. For stat/10 show the calculation and leave fractions or negative
+  results to the table. Apply extra effects, affected bystanders, Saves, secondary
+  damage, recharge and special equipment checks from the reminders manually.
+- PSG pp. 2, 12–15, 28, 30–31. Adjacent is contact, Close a short run or throw,
+  Long favours rifles and Extreme calls for exceptional reach. The table judges
+  feasibility and any general penalty. Apply explicit weapon band exceptions only.
+  Mark armour signs on the relevant checks. Cover normally protects against fire.
+  Decide exceptions for close fighting. Shooting from cover exposes the firer until their next turn.
+- PSG pp. 2, 10–15, 33. The printed oxygen figures need their equipment context.
+  Check the worn reminder for supply, stressful use, hazards and repairs. Track
+  air, battery charging and protective equipment requirements by hand. A stored
+  item keeps its old reminder. Retake it to refresh the description and restore
+  its current AP or shot count as appropriate.
+- PSG pp. 2, 7, 27 and WOM pp. 33, 52. The owner chose one shot per accepted
+  attack, hit or miss. Undo Stress leaves that shot spent. Reload assumes supplies
+  and fills the weapon. Track spares, special consumption and action cost manually.
+  Count by hand pauses even at zero. Resume counting retains the saved count.
+  A listed single-use explosive and a rechargeable tool start in hand mode as
+  a precaution. Their descriptions do not set a universal cost per attack.
+- PSG pp. 28, 44. Subtract applicable DR first, including on the breaking hit.
+  DR remains with the worn item even at zero AP. Anti-armour ignores and destroys
+  worn AP on contact, even if DR absorbs everything. Agree whether cover applies
+  separately. Sum applicable protection, using the combined AP on the reference
+  page. Below AP there is no loss. At equality p. 28 explicitly breaks protection,
+  taking priority over the shorter summary. Only excess reaches Health. With both
+  protections the text does not allocate destruction. At the combined threshold
+  specify breaks. Below it check individual wear by hand. Track cover itself manually.
+- PSG pp. 4–5, 28–29, 42, 44. Use zero per p. 28 despite the sheet's lower
+  threshold. Take a Wound, draw by type, refill Health and subtract the remainder.
+  If that empties another full track, stop at zero. The post gives any excess.
+  Settle further Wounds and check the maximum before correcting Health manually.
+  Direct Wounds bypass protection and have no stated Health cost. They are available
+  even at zero Health. A Wound filling the track calls for a manual Death Save
+  unless the row rules it out. Later Health losses alone do not call for another.
+  Above the maximum, the post flags the extra Wound for the Warden. Resolve earlier
+  deadlines and any row-specific saves by hand. No death roll or automatic retirement.
+- PSG pp. 2, 19, 29, 32. Treat signs beside a Wound column as applying to that
+  draw. The book gives no total ordering of injuries or universal perspective.
+  Agree which result helps whom. The sheet saves two distinct choices until one is
+  kept. Equal faces resolve once. A two-column hit rolls twice for one Wound.
+  A sign on a column never settles a rolled effect. Choose separately for each
+  Stress gain or score loss. For [+] keep the smaller cost and for [−] the larger,
+  comparing whole pools. Only the selected amount affects the sheet. The bot
+  applies floor increases and cumulative Bleeding. For recurring damage such as
+  burns, roll by hand each round and use /damage.
+  Handle nearby effects, treatment, ongoing penalties and timers manually. Bleeding
+  bypasses AP and DR. Its own Wound column is a table decision.

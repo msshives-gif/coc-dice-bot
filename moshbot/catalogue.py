@@ -1,11 +1,13 @@
 """English interface. The installation supplies game lists and individual effects."""
 
 from moshbot.catalogue_campaigns import CAMPAIGNS
+from moshbot.catalogue_combat import COMBAT
 
 NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
 ENGLISH = {
     **CAMPAIGNS,
+    **COMBAT,
     "mosh_title": "Mothership",
     "help_command": "Start a sheet, roll or review what stays with the table.",
     "help_start": "Start with /sheet name, then Edit and Finish. Use /test, /panic or /rest. "
@@ -16,7 +18,7 @@ ENGLISH = {
                  "Mark advantage or disadvantage once each. Both cancel. "
                  "Press the required buttons on a failed roll before continuing. "
                  "Undo Stress is available before later changes or rolls. "
-                 "Use bonus and reason for a fixed item or effect. Choose relief signs separately. "
+                 "Use bonus and reason for a fixed item or effect. Choose signs for extra draws and relief separately. "
                  "Before Rest, agree whether the underlying Save’s class response applies. "
                  "Remove expired conditions. Handle timers, injuries and High Score by hand.",
     "help_campaign": "Campaigns",
@@ -124,6 +126,14 @@ ENGLISH = {
                    "On success edit Health to its maximum. Leave Wounds unchanged.",
     "roll_excess": "This draw exceeded the Stress cap by {n}. Later relief does not cancel that loss.",
     "roll_limit": "That loss exceeds the editor range. Check the score with the Warden before continuing.",
+    "panic_draw": "Extra draw",
+    "panic_draw_plus": "Extra draw [+]",
+    "panic_draw_minus": "Extra draw [−]",
+    "panic_faces": "Extra draw{mark} · rolled {faces}",
+    "draw_required": "Required · extra draw {n}. Check standing and earlier effects. Choose its own sign. "
+                     "Changes wait until the draws and relief are settled.",
+    "timer_sign": "Duration dice are rolled once. Decide separately if a sign applies to each timer. "
+                  "If needed roll again by hand, agree which result to keep and correct the reminder.",
     "roll_draws": "Draw order · {faces}",
     "roll_preview": "Resolution order · changes pending",
     "roll_once": "By hand once for this draw · {note}",
@@ -179,7 +189,8 @@ ENGLISH = {
     "sheet_manual": "Enter final values. Apply class adjustments and handle injuries by hand.",
     "sheet_prereq": "Check prerequisites by hand before taking a skill.",
     "sheet_remind": "Remove resolved conditions and expired timers. Private reminders stay on this sheet.",
-    "sheet_danger": "Warden and player must resolve injury or death by hand.",
+    "sheet_danger": "Review unresolved injuries. A Death Save is due when a Wound fills the track unless the result "
+                    "rules it out. Check whether it was already resolved.",
     "roll_sheet": "Choose a sheet you own with the sheet option.",
     "roll_draft": "Finish your sheet before rolling.",
     "roll_unfinished": "Finish the required choice on roll #{number} here first. Use /rolls to reopen it.",
@@ -198,6 +209,7 @@ ENGLISH = {
     "roll_required": "Panic required",
     "roll_choose": "Choose loss · {n}",
     "roll_undo": "Undo Stress",
+    "roll_undone_solo": "Failure Stress undone. The verdict stands. Finish any required Panic.",
     "roll_undone": "Failure Stress undone. The verdict still stands. Finish any required Panic to continue. "
                    "If the verdict was wrong, ignore outstanding offers, withdraw mistaken calls and correct "
                    "Panic and crew effects with the Warden.",

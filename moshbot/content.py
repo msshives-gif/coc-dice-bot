@@ -1,9 +1,12 @@
 """Installed vocabulary, thresholds and effects. Paths in errors use zero-based JSON indices."""
 from dataclasses import dataclass
+import json
 import re
 
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, load_error, read_json, reference, require
+
+from moshbot import combat_content
 
 
 @dataclass(frozen=True)
@@ -14,6 +17,7 @@ class Content:
     skills: dict
     panic: tuple
     rules: dict
+    combat: dict | None = None
 
     @property
     def scores(self):
@@ -47,7 +51,7 @@ def unique(names, name, path):
 
 def validate(data):
     lists = ("stats", "saves", "classes", "skills", "panic")
-    fields(data, "root", (*lists, "rules"))
+    fields(data, "root", (*lists, "rules"), ("combat",))
     for key in lists:
         checks.entries(data[key], "root." + key, problem="expected a nonempty list")
     rules = data["rules"]
@@ -91,7 +95,7 @@ def validate(data):
         path = f"root.classes[{i}]"
         if isinstance(row, str):
             row = {"name": row}
-        fields(row, path, ("name",), ("trigger", "response", "crew_stress", "crew_save", "session_edge"))
+        fields(row, path, ("name",), ("trigger", "response", "crew_stress", "crew_save", "session_edge", "training"))
         text(row["name"], path + ".name")
         unique(names, row["name"], path + ".name")
         if "response" in row or "trigger" in row:
@@ -109,6 +113,9 @@ def validate(data):
         if "session_edge" in row:
             require(row["session_edge"] is True and row.get("trigger") == "panic_check", path,
                     "expected true and a panic_check trigger")
+        if "training" in row:
+            require(row.get("trigger") == "panic", path, "training needs a Panic response")
+            reference(row["training"], groups["skills"], path + ".training", "unknown skill")
         classes[row["name"]] = row
     numeric = ("relief", "stress", "wounds", "minimum", "extra")
     for i, row in enumerate(data["panic"]):
@@ -145,16 +152,19 @@ def validate(data):
                 text(row[key], path + "." + key, 160)
     require(len(data["panic"]) == rules["cap"], "root.panic", "one ordered entry per die face up to rules.cap")
     return Content(groups["stats"], groups["saves"], classes, groups["skills"],
-                   tuple(data["panic"]), rules)
+                   tuple(data["panic"]), rules,
+                   combat_content.validate(data["combat"], groups["stats"], groups["stats"] | saves)
+                   if "combat" in data else None)
 
 
 def read_file(path):
     # Stop the decoder before it can print an arbitrary member in a duplicate path.
     keys = {
-        "root": "stats saves classes skills panic rules",
+        **combat_content.KEYS,
+        "root": "stats saves classes skills panic rules combat",
         "root.rules": "failure minimum cap stress_gain recovery",
         "root.rules.recovery": "save hours",
-        "root.classes[]": "name trigger response crew_save crew_stress session_edge",
+        "root.classes[]": "name trigger response crew_save crew_stress session_edge training",
         "root.stats[]": "code name", "root.saves[]": "code name",
         "root.skills[]": "code name bonus tier",
         "root.panic[]": "face name relief stress wounds minimum extra condition code manual once duration timed all_stress close_stress echo",
@@ -178,4 +188,25 @@ def load_content(conn, settings, log):
         check_saved(conn, path, query, choices, f"root.{group} lacks a saved entry")
     if conn.execute("SELECT 1 FROM mosh_sheets WHERE stress > ?", (data.rules["cap"],)).fetchone():
         raise load_error(path, "root.rules.cap is below a saved Stress value")
+    for wid, raw, shots in conn.execute("SELECT weapon_id, profile, shots FROM mosh_weapons ORDER BY weapon_id"):
+        try:
+            require(data.combat, "root.combat", "needed for saved weapons")
+            item = json.loads(raw)
+            field = f"saved weapon #{wid}"
+            combat_content.weapon(item, field, data.combat)
+            require(shots is item["shots"] is None or
+                    shots is not None and item["shots"] is not None and 0 <= shots <= item["shots"],
+                    field, "invalid saved magazine")
+        except ValueError as exc:
+            raise load_error(path, exc) from None
+    if not data.combat and conn.execute("SELECT 1 FROM mosh_defence LIMIT 1").fetchone():
+        raise load_error(path, "root.combat needed for saved protection or injuries")
+    for pending, in conn.execute("SELECT pending FROM mosh_defence WHERE pending != ''"):
+        state = json.loads(pending)
+        items = [*state.get("items", ()), *state.get("effects", ())]
+        for result in state.get("more", ()):
+            items.extend(result["items"])
+        for item in items:
+            if "loss" in item and item["loss"] not in data.scores:
+                raise load_error(path, "root.stats/saves lacks a pending Wound score")
     catalogue.install(data)

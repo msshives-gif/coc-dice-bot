@@ -23,28 +23,23 @@ def panic(faces, stress, edge):
     return dict(kept=None if choose else selected, passed=selected > stress, critical=False)
 
 
-def panic_rows(dice, face, *, chosen=None):
-    """PSG 21. Resolve nested draws left to right before a parent changes the floor."""
-    table = content().panic
+def panic_rows(draws):
+    """PSG 21. Rebuild resolution order from the selected draws, stopping at missing children."""
+    source = iter(draws)
     rows = []
-    count = 0
     pending = 0
 
-    def visit(item):
-        nonlocal count, pending
-        count += 1
-        result = item.copy()
+    def visit():
+        nonlocal pending
+        item = next(source, None)
+        if item is None:
+            pending += 1
+            return
         for _ in range(item.get("extra", 0)):
-            if count == 5:
-                pending += 1
-            else:
-                visit(table[dice(1, len(table))[0] - 1])
-        if pending:
-            # A parent cannot be settled before an unfinished child.
-            result["deferred"] = True
-        rows.append(result)
+            visit()
+        rows.append(dict(item, deferred=True) if pending else item.copy())
 
-    visit(chosen or table[face - 1])
+    visit()
     return rows, pending
 
 

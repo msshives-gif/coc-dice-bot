@@ -30,7 +30,8 @@
       "name": "Pond Singer",
       "trigger": "panic",
       "response": "Ask nearby singers to check Glee.",
-      "crew_save": "glee"
+      "crew_save": "glee",
+      "training": "kite_bells"
     },
     {
       "name": "Rain Caller",
@@ -134,5 +135,180 @@
       "save": "glee",
       "hours": 4
     }
+  },
+  "combat": {
+    "stat": "lilt",
+    "strength": "glint",
+    "ranges": [
+      "Lap",
+      "Pond",
+      "Hill"
+    ],
+    "weapons": [
+      {
+        "name": "Mint sprayer",
+        "range": "Pond",
+        "damage": "2d6+1",
+        "shots": 2,
+        "wound": "mist",
+        "special": "A puff of gold.",
+        "far": "Hill",
+        "far_damage": "1d4"
+      },
+      {
+        "name": "Dawn gong",
+        "range": "Hill",
+        "damage": "1d8",
+        "shots": 3,
+        "wound": "mist+",
+        "special": "Refit the reed between strikes.",
+        "manual": true,
+        "aa": true,
+        "minus": "Pond"
+      },
+      {
+        "name": "Petal wand",
+        "range": "Lap",
+        "damage": "3",
+        "shots": null,
+        "wound": "mist&chime"
+      },
+      {
+        "name": "Lake jar",
+        "range": "Lap",
+        "damage": "stat/10",
+        "shots": null,
+        "wound": "chime"
+      }
+    ],
+    "armour": [
+      {
+        "name": "Willow hoop",
+        "ap": 4,
+        "dr": 1,
+        "special": "Check the weave."
+      },
+      {
+        "name": "Acorn hood",
+        "ap": 3,
+        "dr": 0
+      }
+    ],
+    "cover": [
+      {
+        "name": "Trellis",
+        "ap": 2,
+        "dr": 0
+      },
+      {
+        "name": "Sunshade",
+        "ap": 6,
+        "dr": 2
+      }
+    ],
+    "wounds": [
+      {
+        "name": "Mist",
+        "code": "mist",
+        "rows": [
+          {
+            "face": 0,
+            "note": "Cold toes"
+          },
+          {
+            "face": 1,
+            "note": "Pink mist",
+            "bleeding": 2
+          },
+          {
+            "face": 2,
+            "note": "Petal rash",
+            "loss": "glint",
+            "dice": 1
+          },
+          {
+            "face": 3,
+            "note": "Torn bud",
+            "bleeding": 1
+          },
+          {
+            "face": 4,
+            "note": "Snagged vine",
+            "stress": 4
+          },
+          {
+            "face": 5,
+            "note": "Golden palm"
+          },
+          {
+            "face": 6,
+            "note": "Sour note"
+          },
+          {
+            "face": 7,
+            "note": "Flutter"
+          },
+          {
+            "face": 8,
+            "note": "Wet petals"
+          },
+          {
+            "face": 9,
+            "note": "Last bell",
+            "fatal": true
+          }
+        ]
+      },
+      {
+        "name": "Chime",
+        "code": "chime",
+        "rows": [
+          {
+            "face": 0,
+            "note": "Dull note"
+          },
+          {
+            "face": 1,
+            "note": "Rattle",
+            "minimum": 1
+          },
+          {
+            "face": 2,
+            "note": "Flat tone"
+          },
+          {
+            "face": 3,
+            "note": "Chirp"
+          },
+          {
+            "face": 4,
+            "note": "Splinter"
+          },
+          {
+            "face": 5,
+            "note": "Drizzle"
+          },
+          {
+            "face": 6,
+            "note": "Bright ringing",
+            "loss": "glee",
+            "dice": 2
+          },
+          {
+            "face": 7,
+            "note": "Dusk",
+            "stress": 5
+          },
+          {
+            "face": 8,
+            "note": "Rain"
+          },
+          {
+            "face": 9,
+            "note": "Dust"
+          }
+        ]
+      }
+    ]
   }
 }

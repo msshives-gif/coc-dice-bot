@@ -7,6 +7,7 @@ from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.roster import roster
 from engine.text.i18n import render
+from apps.mosh_bot import combat
 from moshbot.content import content
 from moshbot.sheet import learned, skill_line
 
@@ -18,14 +19,18 @@ def guide():
     def start(tx, asker):
         recovery = content().rules["recovery"]
         gm = roster(tx).list_for(asker.user, audience.gm_roles())
+        flags = {"warden"} if gm else set()
+        if content().combat:
+            flags.add("fight")
         return Start("help_warden_start" if gm else "help_start", also="rest_health",
                      also_params=dict(hours=recovery["hours"], save=content().saves[recovery["save"]]),
-                     flags=frozenset({"warden"} if gm else ()))
+                     flags=frozenset(flags))
 
     return Help("help_command", "mosh_title", 0x296575, start,
                 (Topic("table", "help_table", (Page("help_body"),)),
                  Topic("campaign", "help_campaign", (Page("help_join"),)),
-                 Topic("warden", "help_warden", (Page("help_tools"),), when="warden")))
+                 Topic("warden", "help_warden", (Page("help_tools"),), when="warden"),
+                 Topic("fight", "help_fight", (Page("help_combat"), Page("help_injuries")), when="fight")))
 
 
 async def sheets(it, current: str):
@@ -61,6 +66,7 @@ async def roll(it, sheet, subject, advantage, disadvantage, skill=None, bonus=No
 
 
 def register(bot):
+    combat.register(bot, skills, sheets)
     rolls.register_history(bot, "Review your rolls and campaign rolls here.", "Open this roll and its remaining choices.")
 
     @bot.tree.command(name="sheet", description="List or open sheets. Give a name to create a sheet or copy one.")

@@ -9,7 +9,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import campaigns, crew, rules, sheet
+from moshbot import campaigns, combat, crew, rules, sheet
 from moshbot.content import content
 
 
@@ -63,7 +63,7 @@ def summary(lines):
     for line in lines:
         if line.key == "condition":
             body.append(render("warden_remove" if line.old else "warden_add", note=escape_markdown(line.old or line.new)))
-        elif line.key in ("call", "session", "crew"):
+        elif line.key in ("call", "session", "crew", "combat", "impact"):
             body.append(line.new)
         else:
             label = sheet.name_of(None, "value", line.key, None, None, None)
@@ -74,6 +74,8 @@ def summary(lines):
 def change(call, change):
     data, tx, cid, n = change.data, call.tx, call.campaign, call.character
     op = data["operation"]
+    if op == "fight":
+        return combat.change(call, change)
     if op == "session":
         old, _ = crew.session(tx, cid)
         body = render("warden_start", campaign=cid, number=old+1)
@@ -163,7 +165,7 @@ def change(call, change):
     return Outcome("done")
 
 
-SIGNED = ("adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")
+SIGNED = ("fight", "adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")
 
 
 def notice(tx, event):

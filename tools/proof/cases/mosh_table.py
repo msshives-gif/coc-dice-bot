@@ -91,11 +91,18 @@ async def recovery(g):
     await g.cmd("sheet", sheet=number(g))
 
 
+async def extra(g, *faces):
+    post = await g.cmd("panic", feed=[4])
+    for face in faces:
+        post = await g.press(post, "Extra draw", feed=[face])
+    return post
+
+
 async def panic(g):
     """Standalone Panic above Stress, equality, extra draws, a timer, a crew reminder and a loss."""
     await enter(g)
     await g.cmd("panic", advantage=True, feed=[1, 6])
-    post = await g.cmd("panic", feed=[4, 1, 5])
+    post = await extra(g, 1, 5)
     await g.press(post, "Relief", feed=[4, 1, 2, 3])
     await g.cmd("panic", feed=[2, 2])
     await g.cmd("panic", feed=[2, 2])
@@ -108,7 +115,7 @@ async def panic(g):
 async def order(g):
     """Both gains fit before the parent changes the floor. No loss is due."""
     await enter(g, "4", "4")
-    await g.cmd("panic", feed=[4, 2, 2])
+    await extra(g, 2, 2)
     assert tuple(g.db.execute("SELECT stress, minimum FROM mosh_sheets").fetchone()) == (6, 5)
     await g.cmd("rest", feed=[12, 13])
     await g.cmd("sheet", sheet=number(g))
@@ -126,7 +133,7 @@ async def relief(g):
 async def earlier(g):
     """Relief cannot erase an earlier overflow."""
     await enter(g, "6")
-    post = await g.cmd("panic", feed=[4, 2, 1])
+    post = await extra(g, 2, 1)
     post = await g.press(post, "Relief", feed=[2, 2, 3])
     await g.press(await g.press(post, "Choose loss · 1"), "Hush −1")
     await g.cmd("sheet", sheet=number(g))
@@ -230,7 +237,7 @@ def shown(g):
 async def scope(g):
     """A broad penalty before relief, then the opposite order on a new sheet in scope_later."""
     await enter(g, "6")
-    post = await g.cmd("panic", feed=[4, 5, 1])
+    post = await extra(g, 5, 1)
     text = shown(g)
     assert text.index("every roll") < text.index("Relief pending")
     await g.restart(post, "Relief [−]", feed=[4, 2, 6, 2, 3])
@@ -239,7 +246,7 @@ async def scope(g):
 
 async def scope_later(g):
     await enter(g, "6")
-    post = await g.cmd("panic", feed=[4, 1, 5])
+    post = await extra(g, 1, 5)
     text = shown(g)
     assert text.index("Relief pending") < text.index("every roll")
     await g.press(post, "Relief", feed=[4, 2, 3, 6])
@@ -262,7 +269,12 @@ async def marked(g):
     await g.cmd("panic", disadvantage=True, feed=[5, 5, 2])
     assert "Duration dice · 2" in shown(g) and "Decide separately" in shown(g)
     post = await g.cmd("panic", feed=[4, 3])
-    await g.press(post, "4 · Twin peaks", feed=[2, 3])
+    post = await g.press(post, "4 · Twin peaks")
+    pair = await g.restart(post, "Extra draw [+]", feed=[2, 3])
+    await g.press(pair, "2 · Ripple", who="peer")
+    post = await g.press(pair, "2 · Ripple")
+    assert scalar(g, "SELECT stress FROM mosh_sheets") == 6
+    await g.press(post, "Extra draw [−]", feed=[3, 3])
     assert "Draw order · 4 → 2 → 3" in shown(g)
 
 
@@ -270,7 +282,7 @@ async def cutoff(g):
     """Same tallies, different places for the last two draws."""
     await enter(g, "4", "4")
     for faces, order in (([4, 3, 4, 3, 4], "DDFFF"), ([4, 4, 3, 4, 3], "DFFDF")):
-        await g.cmd("panic", feed=faces)
+        await extra(g, *faces[1:])
         steps = shown(g).split("draws left) · ")[1].splitlines()[0].split(" → ")
         assert "".join("D" if s.startswith("Draw") else "F" for s in steps) == order
 
@@ -304,7 +316,7 @@ async def underlying(g):
 
 async def two_reliefs(g):
     await enter(g, "6")
-    post = await g.cmd("panic", feed=[4, 1, 1])
+    post = await extra(g, 1, 1)
     post = await g.press(post, "Relief [−]", feed=[4, 2])
     assert "kept 2" in shown(g) and "relief 2 of 2" in shown(g)
     assert g.db.execute("SELECT stress FROM mosh_sheets").fetchone()[0] == 6
@@ -316,7 +328,8 @@ def register(add):
     for case in (entry, critical, overflow, recovery, panic, both, startup, order, relief, earlier, modifiers,
                  controls, private_panic, skills, scope, scope_later, timers, marked, cutoff, duplicate, underlying,
                  two_reliefs, roster, signed, concealed, summons, crew, cascade, departed, permissions, required_skill, withdrawals,
-                 places, repeated_holder, session_links):
+                 places, repeated_holder, session_links, firing, equipment, impact, trauma, signed_hits,
+                 protection, readiness, interruptions, costs, overlapping, limits, paired):
         add(case.__name__, case)
 
 
@@ -635,7 +648,7 @@ async def repeated_holder(g):
     await cast(g, mate=True, career="Lantern Tender")
     for _ in range(2):
         await g.cmd("panic", feed=[1])
-        assert "Pond Singer" in shown(g)
+        assert "Pond Singer" not in shown(g)
         await g.press(await history(g), "Relief", feed=[1,1,1])
     post = await g.cmd("test", subject="Hush", who="peer", feed=[45])
     await g.press(await g.cmd("warden condition", sheet=number(g), who=WARDEN,
@@ -643,7 +656,7 @@ async def repeated_holder(g):
                   "Confirm", who=WARDEN)
     await g.restart(post, "1 · I am Close")
     assert scalar(g, "SELECT stress FROM mosh_sheets ORDER BY character_id") == 4
-    post = await g.cmd("panic", feed=[4,5,1])
+    post = await extra(g, 5, 1)
     assert "before later relief" in shown(g)
     await g.press(post, "Relief", feed=[2,1,1,1])
 
@@ -660,3 +673,314 @@ async def session_links(g):
     assert (await history(g)).get("Class [+]")[2].disabled
     await g.press(await g.cmd("warden end", who=WARDEN), "Confirm", who=WARDEN)
     assert (await history(g)).get("Class [+] and [−]")[2].disabled
+
+
+async def panel(g, label="Weapons"):
+    return await g.press(await g.cmd("sheet", sheet=number(g)), label)
+
+
+async def take(g, index=0, armour=False):
+    section = await panel(g, "Armour & Bleeding" if armour else "Weapons")
+    cards = await g.press(section, "Choose armour" if armour else "Choose weapon")
+    return await g.press(await g.option(cards, g.r.MENU, index), "Take")
+
+
+async def firing(g):
+    page = await enter(g)
+    skills = await g.press(await g.press(page, "Skills"), "Choose skill")
+    await g.press(await g.option(skills, g.r.MENU), "Take")
+    await take(g)
+    wid = scalar(g, "SELECT weapon_id FROM mosh_weapons")
+    assert await g.autocomplete("attack", "weapon", sheet=number(g))
+    assert not await g.autocomplete("attack", "weapon", who="peer", sheet=number(g))
+    await g.autocomplete("attack", "distance")
+    await g.autocomplete("attack", "cover")
+    await g.cmd("attack", sheet=number(g), who="peer", weapon=wid, distance="Pond")
+    await g.cmd("attack", weapon=wid, distance="Hill", skill="kite_bells")
+    assert scalar(g, "SELECT shots FROM mosh_weapons") == 2
+    await g.cmd("attack", weapon=wid, distance="Hill", cover="Trellis", skill="cloud_pleating",
+                advantage=True, disadvantage=True, damage_plus=True, feed=[47, 3, 1])
+    assert "1d4" in shown(g) and "**3**" in shown(g) and "instead of" in shown(g)
+    post = await g.cmd("attack", weapon=wid, distance="Pond", feed=[55])
+    assert scalar(g, "SELECT stress FROM mosh_sheets") == 6
+    await g.restart(post, "Panic required", feed=[3])
+    await g.cmd("attack", weapon=wid, distance="Pond")
+    assert "Reload" in str(g.line["messages"])
+    assert not scalar(g, "SELECT count(*) FROM contests")
+    selected = await g.option(await panel(g), g.r.MENU)
+    await g.press(selected, "Count by hand")
+    await g.cmd("attack", weapon=wid, distance="Pond", feed=[12, 6, 1])
+    assert "**8**" in shown(g)
+    await g.press(await g.option(await panel(g), g.r.MENU), "Resume counting")
+    assert scalar(g, "SELECT shots FROM mosh_weapons") == 0
+    await g.press(await g.option(await panel(g), g.r.MENU), "Reload")
+    selected = await g.option(await panel(g), g.r.MENU)
+    assert selected.get("Reload")[2].disabled
+    assert scalar(g, "SELECT shots FROM mosh_weapons") == 2
+    await g.cmd("rolls", roll=scalar(g, "SELECT min(test_id) FROM tests"))
+    assert "1/2 shots" in shown(g)
+
+
+async def equipment(g):
+    await enter(g)
+    form = await g.press(await panel(g), "Type weapon")
+    await g.fill(form, "Starlight", "Pond", "2d6 AA", "mist+", "7")
+    selected = await g.option(await panel(g), g.r.MENU)
+    await g.fill(await g.press(selected, "Edit"), "4")
+    selected = await g.option(await panel(g), g.r.MENU)
+    await g.fill(await g.press(selected, "Edit special"), "Silver sparks")
+    wid = scalar(g, "SELECT weapon_id FROM mosh_weapons")
+    await g.cmd("attack", weapon=wid, distance="Lap", damage_minus=True, feed=[11, 6, 1, 1, 4])
+    assert "**5**" in shown(g) and "Silver sparks" in shown(g) and "Anti-armour" in shown(g)
+    await take(g, 1)
+    wid = scalar(g, "SELECT max(weapon_id) FROM mosh_weapons")
+    await g.cmd("attack", weapon=wid, distance="Pond", feed=[5, 50])
+    assert "Count by hand" in shown(g) and "default" in shown(g)
+    assert scalar(g, "SELECT sum(shots) FROM mosh_weapons") == 6
+    armour = await panel(g, "Armour & Bleeding")
+    await g.fill(await g.press(armour, "Type armour"), "Bark", "7", "2", "Keep it dry")
+    await g.cmd("sheet", sheet=number(g), name="Rye")
+    assert scalar(g, "SELECT sum(ap) FROM mosh_defence") == 14
+    assert scalar(g, "SELECT sum(shots) FROM mosh_weapons") == 12
+    await g.press(await g.option(await panel(g), g.r.MENU), "Remove")
+    assert scalar(g, "SELECT sum(shots) FROM mosh_weapons") == 9
+
+
+async def hit(g, amount, *dice, kind="mist", **options):
+    ask = await g.cmd("damage", amount=amount, kind=kind, **options)
+    await g.press(ask, "Confirm", feed=list(dice))
+
+
+async def impact(g):
+    await enter(g)
+    await take(g, armour=True)
+    await g.autocomplete("damage", "kind")
+    await hit(g, 4)
+    assert scalar(g, "SELECT ap FROM mosh_defence") == 4
+    await hit(g, 5)
+    assert scalar(g, "SELECT ap FROM mosh_defence") == 0
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 11
+    ask = await g.cmd("damage", kind="mist", amount=15)
+    await g.press(ask, "Confirm", who="peer")
+    assert scalar(g, "SELECT wounds FROM mosh_sheets") == 0
+    await g.restart(ask, "Confirm", feed=[1])
+    await g.dead(ask, "Confirm", "hero", True)
+    assert tuple(g.db.execute("SELECT health,wounds FROM mosh_sheets").fetchone()) == (11, 1)
+    await hit(g, 12, 3)
+    assert scalar(g, "SELECT bleeding FROM mosh_defence") == 3
+    ask = await g.press(await panel(g, "Armour & Bleeding"), "Bleed one round")
+    await g.restart(ask, "Confirm")
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 11
+    await hit(g, 12, 2)
+    assert "Death Save" in str(g.line["messages"])
+    await pay(g, "Effect", 4)
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='glint'") == 34
+    assert scalar(g, "SELECT wounds FROM mosh_sheets") == 3
+
+
+async def trauma(g):
+    await enter(g)
+    await hit(g, 20, 1, 2, kind="mist+")
+    assert scalar(g, "SELECT bleeding FROM mosh_defence") == 0
+    await g.cmd("damage", amount=1, kind="mist")
+    page = await panel(g, "Armour & Bleeding")
+    await g.press(page, "Keep row 1", who="peer")
+    await g.restart(await g.press(page, "Keep row 1"), "Confirm")
+    assert scalar(g, "SELECT bleeding FROM mosh_defence") == 2
+    await hit(g, 3)
+    page = await panel(g, "Armour & Bleeding")
+    await g.press(await g.press(page, "Bleed · Mist"), "Confirm", feed=[10])
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 14
+    page = await panel(g, "Armour & Bleeding")
+    await g.fill(await g.press(page, "Set Bleeding"), "0")
+    assert scalar(g, "SELECT bleeding FROM mosh_defence") == 0
+    await hit(g, 31, 9)
+    assert "Fatal" in str(g.line["messages"])
+    assert "3 excess" in str(g.line["messages"])
+
+
+async def signed_hits(g):
+    n = await cast(g)
+
+    async def sign(move, **values):
+        preview = await g.cmd("warden gear", sheet=n, who=WARDEN, move=move, **values)
+        await g.press(preview, "Confirm", who=WARDEN)
+
+    await sign("take weapon", item="Dawn gong")
+    wid = scalar(g, "SELECT weapon_id FROM mosh_weapons")
+    await sign("resume", weapon=wid)
+    await sign("counts", weapon=wid, count=1)
+    await sign("reload", weapon=wid)
+    await sign("wear armour", item="Willow hoop")
+    await sign("points", ap=3)
+    await g.cmd("warden damage", who="peer", sheet=n, amount=15, kind="mist")
+    ask = await g.cmd("warden damage", who=WARDEN, sheet=n, amount=15, kind="mist-", aa=True)
+    await g.restart(ask, "Confirm", who=WARDEN, feed=[2, 1])
+    assert str(g.uid(WARDEN)) in str(g.line["messages"])
+    await sign("keep", count=1)
+    await sign("bleed", wound="mist")
+    await sign("bleeding", count=0)
+    assert tuple(g.db.execute("SELECT ap,dr,bleeding FROM mosh_defence").fetchone()) == (0, 1, 0)
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 9
+    await g.cmd("warden sheet", who=WARDEN, sheet=n)
+    await g.press(await g.cmd("sheet", sheet=n), "Warden changes")
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=True, who=WARDEN)
+    ask = await g.cmd("warden damage", who="peer", sheet=n, amount=5, kind="mist")
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=False, who=WARDEN)
+    await g.restart(ask, "Confirm", who="peer")
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 9
+
+
+async def protection(g):
+    await enter(g)
+    await take(g, armour=True)
+    await g.cmd("damage", amount=9, kind="mist", cover="Trellis")
+    assert "breaks" in str(g.line["messages"])
+    await hit(g, 9, cover="Trellis", breaks="cover")
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 9
+    assert scalar(g, "SELECT ap FROM mosh_defence") == 4
+    await hit(g, 1, aa=True)
+    assert scalar(g, "SELECT ap FROM mosh_defence") == 0
+    await hit(g, 17, kind="mist&chime", cover="Sunshade")
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 1
+    ask = await g.cmd("damage", kind="mist&chime", direct=True)
+    await g.restart(ask, "Confirm", feed=[1, 1])
+    assert tuple(g.db.execute("SELECT health,wounds,minimum FROM mosh_sheets").fetchone()) == (1, 1, 3)
+
+
+async def readiness(g):
+    page = await enter(g, career="Rain Caller")
+    await g.cmd("panic", feed=[2])
+    assert "gained" not in shown(g)
+    page = await g.cmd("sheet", sheet=number(g))
+    skills = await g.press(await g.press(page, "Skills"), "Choose skill")
+    await g.press(await g.option(skills, g.r.MENU, 1), "Take")
+    await g.cmd("panic", feed=[2])
+    assert "gained" in shown(g)
+    await g.cmd("campaign create", who="peer", name="Dawn")
+    await g.cmd("warden panic", sheet=number(g), who=WARDEN)
+    assert "linked" in str(g.line["messages"])
+
+
+async def interruptions(g):
+    """Stale preview, a Wound payment, correction before confirm and a first-aid pause."""
+    await enter(g)
+    await g.press(await g.cmd("help"), g.r.MENU, value="fight")
+    preview = await g.cmd("damage", amount=11, kind="mist")
+    await take(g, armour=True)
+    fresh = await g.restart(preview, "Confirm")
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 11
+    await g.press(fresh, "Cancel")
+    assert scalar(g, "SELECT ap FROM mosh_defence") == 4
+    await hit(g, 16, 4)
+    await pay(g, "Effect", 3)
+    assert scalar(g, "SELECT stress FROM mosh_sheets") == 6
+    panel_ = await panel(g, "Armour & Bleeding")
+    await g.restart(await g.press(panel_, "Glee −2"), "Confirm")
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='glee'") == 34
+    await take(g, 3)
+    wid = scalar(g, "SELECT weapon_id FROM mosh_weapons")
+    await g.cmd("attack", weapon=wid, distance="Lap", feed=[9])
+    assert "rounding" in shown(g)
+    await g.cmd("attack", weapon=wid, distance="Lap", feed=[52])
+    await g.press(await history(g), "Undo Stress")
+    assert "withdraw" not in shown(g)
+    await g.press(await g.press(await panel(g, "Armour & Bleeding"), "Remove armour"), "Confirm")
+    assert scalar(g, "SELECT dr FROM mosh_defence") == 0
+    await take(g)
+    wid = scalar(g, "SELECT max(weapon_id) FROM mosh_weapons")
+    await g.cmd("attack", weapon=wid, distance="Pond", feed=[52])
+    await g.press(await history(g), "Undo Stress")
+    assert "shot spent" in shown(g)
+    assert scalar(g, "SELECT shots FROM mosh_weapons ORDER BY weapon_id DESC") == 1
+
+
+async def pay(g, label, *dice):
+    preview = await g.press(await panel(g, "Armour & Bleeding"), label)
+    await g.restart(preview, "Confirm", feed=list(dice))
+
+
+async def costs(g):
+    """One point below the cap. Equal Wound faces still require a separate sign on the cost."""
+    await enter(g, "5")
+    await hit(g, 11, 7, 7, kind="chime+")
+    assert scalar(g, "SELECT stress FROM mosh_sheets") == 5
+    await g.cmd("damage", amount=1, kind="mist")
+    assert "Effect" in str(g.line["messages"])
+    choice = await panel(g, "Armour & Bleeding")
+    await g.press(choice, "Effect [+]", who="peer")
+    await pay(g, "Effect [+]", 5, 1)
+    assert scalar(g, "SELECT stress FROM mosh_sheets") == 6
+    assert not scalar(g, "SELECT pending FROM mosh_defence")
+    await hit(g, 14, 6, 6, kind="chime-")
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='glee'") == 36
+    await pay(g, "Effect [+]", 8, 8, 1, 1)
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='glee'") == 34
+    await hit(g, 1)
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 13
+
+
+async def overlapping(g):
+    n = await cast(g)
+    player = await g.cmd("damage", amount=5, kind="mist")
+    gm = await g.cmd("warden damage", sheet=n, who=WARDEN, amount=5, kind="mist")
+    await g.press(player, "Confirm")
+    fresh = await g.restart(gm, "Confirm", who=WARDEN)
+    assert "already took a hit" in str(g.line["messages"])
+    await g.press(fresh, "Cancel", who=WARDEN)
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 6
+    player = await g.cmd("damage", amount=1, kind="mist")
+    gm = await g.cmd("warden damage", sheet=n, who=WARDEN, amount=1, kind="mist")
+    await g.press(gm, "Confirm", who=WARDEN)
+    fresh = await g.press(player, "Confirm")
+    assert "already took a hit" in str(g.line["messages"])
+    await g.press(fresh, "Cancel")
+    gm = await g.cmd("warden damage", sheet=n, who=WARDEN, amount=5, kind="chime")
+    await g.press(gm, "Confirm", who=WARDEN, feed=[6])
+    preview = await g.cmd("warden gear", sheet=n, move="effect_minus", who=WARDEN)
+    await g.restart(preview, "Confirm", who=WARDEN, feed=[1, 1, 8, 8])
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='glee'") == 20
+    assert str(g.uid(WARDEN)) in str(g.line["messages"])
+
+
+async def limits(g):
+    page = await enter(g)
+    form = await g.press(await g.press(page, "Edit"), "Health and Wounds")
+    await g.fill(form, "5", "15", "0", "2")
+    await g.fill(await g.press(await panel(g, "Armour & Bleeding"), "Type armour"), "Spruce", "10", "3", "")
+    await hit(g, 33, 1)
+    assert "maximum Wounds" in str(g.line["messages"]) and "0 excess" in str(g.line["messages"])
+    page = await panel(g, "Armour & Bleeding")
+    assert page.get("Bleed one round")[2].disabled and "Health is zero" in str(g.line["messages"])
+    await g.press(await g.cmd("damage", kind="mist", direct=True), "Confirm", feed=[10])
+    assert "Death Save" in str(g.line["messages"])
+    page = await g.cmd("sheet", sheet=number(g))
+    form = await g.press(await g.press(page, "Edit"), "Health and Wounds")
+    await g.fill(form, "14", "14", "3", "3")
+    await g.press(await g.press(await panel(g, "Armour & Bleeding"), "Remove armour"), "Confirm")
+    await hit(g, 2, kind="chime")
+    assert "Death Save" not in str(g.line["messages"])
+    await g.press(await g.press(await panel(g, "Armour & Bleeding"), "Bleed one round"), "Confirm")
+    assert "Death Save" not in str(g.line["messages"])
+    await hit(g, 10, 1)
+    assert "Beyond maximum" in str(g.line["messages"])
+    assert scalar(g, "SELECT wounds FROM mosh_sheets") == 4
+
+
+async def paired(g):
+    await enter(g)
+    await hit(g, 11, 1, 2, 6, 7, kind="mist+&chime-")
+    await g.cmd("sheet", sheet=number(g), name="Rye")
+    assert not scalar(g, "SELECT pending FROM mosh_defence ORDER BY character_id DESC")
+    await g.press(await g.press(await panel(g, "Armour & Bleeding"), "Keep row 1"), "Confirm")
+    await g.press(await g.press(await panel(g, "Armour & Bleeding"), "Keep row 6"), "Confirm")
+    await pay(g, "Effect", 2, 3)
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='glee' ORDER BY character_id") == 31
+    await g.cmd("sheet", sheet=number(g), name="Pip")
+    assert scalar(g, "SELECT sum(bleeding) FROM mosh_defence") == 2
+    await g.press(await g.cmd("damage", sheet=number(g), kind="mist", amount=12), "Confirm")
+    form = await g.press(await panel(g, "Armour & Bleeding"), "Bleed with sign")
+    ask = await g.fill(form, "mist+")
+    await g.press(ask, "Confirm", feed=[2, 2])
+    await pay(g, "Effect [−]", 3, 5)
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='glint' ORDER BY character_id") == 33

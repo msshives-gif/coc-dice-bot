@@ -6,7 +6,7 @@ from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
 
-from moshbot import campaigns, sheet, warden
+from moshbot import campaigns, combat, gear, sheet, warden
 from moshbot.content import content
 
 
@@ -49,6 +49,8 @@ def copy_sheet(call, source, target):
     for n, code, note in tx.execute("SELECT condition_id,code,note FROM mosh_conditions "
                                     "WHERE character_id=? ORDER BY condition_id", (source,)).fetchall():
         rows["mosh_conditions"][n] = add_condition(tx, target, note, code)
+    if copied := gear.copy(tx, source, target):
+        rows["mosh_weapons"] = copied
     call.journal.event("copy", source, lines=(Line("copy_name", None, name),))
     return sheet_done(target, rows=rows)
 
@@ -137,6 +139,9 @@ def make_change(call, change):
     tx, character = call.tx, call.character
     if not character or call.authority != "owner":
         return Outcome("refused", "not_yours")
+    if (change.kind == "damage" or change.data.get("form") in gear.FORMS
+            or change.data.get("section") in ("weapons", "armour")):
+        return combat.change(call, change)
     if change.kind == "edit":
         return edit(call, change)
     section, n = change.data.get("section"), change.data.get("row")
@@ -178,4 +183,6 @@ def tell(tx, result, viewer, place):
     events = result.events if isinstance(result, Outcome) else result
     if signed := tuple(warden.receipts(tx, events)):
         return signed
+    if lines := tuple(combat.receipts(tx, events)):
+        return lines
     return (Msg("sheet_saved"),) if place == "private" else ()

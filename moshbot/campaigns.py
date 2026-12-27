@@ -92,7 +92,7 @@ def event_scope(tx, request):
         event = "secret_test"
     else:
         event = data.get("operation")
-        if event not in ("adjust", "condition", "session", "call", "withdraw", "crew") or (event == "crew") != (action.kind == "crew"):
+        if event not in ("adjust", "condition", "session", "call", "withdraw", "crew", "fight") or (event == "crew") != (action.kind == "crew"):
             deny("cast_target")
         if linked != data.get("linked") or (not linked and event in ("call", "crew")):
             deny("cast_place")

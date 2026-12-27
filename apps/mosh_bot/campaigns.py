@@ -17,9 +17,10 @@ from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
+from apps.mosh_bot import combat
 from apps.mosh_bot.commands import skill_choices
 from apps.mosh_bot.crew import reopen_call
-from moshbot import campaigns, crew, sheet as records
+from moshbot import campaigns, combat as hits, crew, gear, sheet as records
 from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.content import content
 
@@ -135,13 +136,15 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
             with get_conn(self.db_path) as tx:
                 if operation == "call":
                     link = linked_channel(tx, it.channel_id)
-                    if not link:
+                    if not link or not audience.is_gm(tx, link[0], it.user.id):
                         raise InvalidState(Msg("crew_wrong_place"))
                     cid = link[0]
                 else:
                     cid = self._resolve(it, campaign).id
                 roster(tx).require_gm(it.user.id, cid)
                 linked = campaigns.here(tx, it.channel_id, cid)
+                if operation == "fight" and values.get("move") in ("damage", "bleed"):
+                    values["prior"] = hits.hit_count(tx, sheet)
                 if operation == "withdraw":
                     pending = crew.outstanding(tx, cid, values["question"])
                     if not pending:
@@ -178,6 +181,53 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
     async def condition(self, interaction, sheet: SheetID, note: app_commands.Range[str, 1, 140] = None,
                         remove: SheetID = None, campaign: str = None):
         await self._act(interaction, campaign, "condition", sheet, note=note, remove=remove)
+
+    @announcer.command(name="damage", description="Preview and sign damage on a cast character.")
+    @combat.damage_options
+    async def damage(self, interaction, sheet: SheetID, kind: str, amount: combat.Amount = None, cover: str = None,
+                     aa: bool = False, direct: bool = False, breaks: combat.Breaks = None, campaign: str = None):
+        await self._act(interaction, campaign, "fight", sheet, move="damage", kind=kind, amount=amount,
+                        cover=cover, aa=aa, direct=direct, breaks=breaks)
+
+    @announcer.command(name="gear", description="Sign a gear change, Bleeding round or Wound choice.")
+    @app_commands.describe(item="Listed item for take or wear. For typed gear enter a new name.",
+                           weapon="Weapon number on the cast sheet.", count="Current shots, Bleeding rate or Wound face.",
+                           magazine="Capacity. Append hand to pause tracking.", damage="Dice or number. Append AA if needed.",
+                           wound="Wound code for a typed weapon or Bleeding round.")
+    async def gear_change(self, interaction, sheet: SheetID, move: combat.Move, weapon: SheetID = None,
+                          item: str = None, count: combat.Amount = None, ap: combat.Amount = None,
+                          dr: combat.Amount = None, distance: str = None, damage: str = None, wound: str = None,
+                          magazine: str = None, special: str = None, score: str = None, campaign: str = None):
+        group = "weapons" if move == "take weapon" else "armour"
+        if move in ("take weapon", "wear armour"):
+            move = "take"
+        elif move == "keep":
+            move = f"keep_{count}"
+        elif move == "reduce":
+            move = gear.reduction_key(score)
+        values = dict(weapon=weapon, group=group, item=item, gear_name=item, shots=count, bleeding=count,
+                      ap=ap, dr=dr, damage=damage, distance=distance, magazine=magazine,
+                      special=special, wound=wound, kind=wound)
+        await self._act(interaction, campaign, "fight", sheet, move=move,
+                        **{k: v for k, v in values.items() if v is not None})
+
+    @gear_change.autocomplete("item")
+    async def equipment(self, interaction, current: str):
+        group = {"take weapon": "weapons", "wear armour": "armour"}.get(getattr(interaction.namespace, "move", ""))
+        return combat.choices(((k, k) for k in (content().combat or {}).get(group, {})), current)
+
+    @gear_change.autocomplete("distance")
+    async def ranges(self, interaction, current: str):
+        return await combat.bands(interaction, current)
+
+    @damage.autocomplete("cover")
+    async def covers(self, interaction, current: str):
+        return await combat.covers(interaction, current)
+
+    @damage.autocomplete("kind")
+    @gear_change.autocomplete("wound")
+    async def types(self, interaction, current: str):
+        return await combat.types(interaction, current)
 
     @announcer.command(name="session", description="Start a session and refresh the crew’s class uses.")
     async def session(self, interaction, campaign: str = None):
@@ -218,6 +268,7 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
         await rolls.start(interaction, subject, dict(concealed=True, skill=skill, advantage=advantage,
                           disadvantage=disadvantage, bonus=bonus, reason=reason), character=sheet, campaign=link[0])
 
+    @gear_change.autocomplete("score")
     @test.autocomplete("subject")
     @adjust.autocomplete("loss")
     async def scores(self, interaction, current: str):
@@ -261,9 +312,9 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
         return [app_commands.Choice(name=f"#{n} {name}"[:100], value=n) for n, name in items
                 if current.casefold() in f"#{n} {name}".casefold()][:25]
 
-    for cmd in (view_sheet, adjust, condition):
+    for cmd in (view_sheet, adjust, condition, damage, gear_change):
         cmd.autocomplete("sheet")(cast)
-    for cmd in (panel, invite, remove, session, waiting, withdraw, view_sheet, adjust, condition):
+    for cmd in (panel, invite, remove, session, waiting, withdraw, view_sheet, adjust, condition, damage, gear_change):
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for cmd in (assistant, channel, rename, end):
         cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)
