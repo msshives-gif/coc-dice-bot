@@ -76,6 +76,14 @@ and thread posting, message history and embeds enabled. Work from the checkout r
   editable even if an unused draft remains. Preserve the newer pair and restore
   the pre-upgrade pair before playing on older code.
 
+- Covered saves and horror cards use `104_mosh_death_and_horrors.sql`. It adds
+  three tables. Shared migration 019 expands the visibility constraint on saved
+  rolls. Take a matching backup first. Complete pending saves before unlinking a
+  channel, retiring a sheet or ending a campaign. For rollback keep the newer pair
+  separately and restore the pre-upgrade database and private file together.
+  Older code cannot check a covered roll and admits the roller to its private
+  reader. Do not use it with these saves, even those already opened.
+
 ## Private data
 
 Use a UTF-8 JSON object. Follow the fixture for required members. Keep codes stable and
@@ -118,6 +126,14 @@ unknown field stops startup. Back up database and data file together.
   effects manually. Existing uncoded conditions stay manual even after installing the
   optional data. Supply your own short wording.
   See PSG p. 21. Agree on suitable effects with the group before use.
+
+### Optional Death Save data
+
+For PSG p. 29 use the optional top-level `death` list. Enter ten codes in order,
+starting with face zero. Use `wake`, `dying`, `coma` or `dead` for each entry.
+`tests/mosh_death_fixture.json` is a deliberately invented example of that list.
+Use your book for the actual mapping. Without the list, settle new saves by hand.
+The face and outcome of an existing roll stay together across content changes.
 
 ### Optional creation data
 
@@ -360,7 +376,7 @@ Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
 - WOM pp. 25, 31 and PSG p. 29. Prefer open rolls and keep the result. A concealed
   check is a table option. No sheet change or follow-up can disclose its outcome.
   Settle Stress, loss, class and crew effects and critical Panic manually even after
-  reveal. The separate covered death procedure is outside this tool.
+  reveal. Death Saves use a separate seal that also excludes the Warden.
 - PSG pp. 4–5, 19–21, 30–31. The table judges friendship and range at the event.
   Close is roughly a short dash or throw. Adjacent has its own band. Agree how to
   count it. The bot has no map. A failed Panic Check can offer a Save to each Close
@@ -502,13 +518,17 @@ sheet weapon number. Restore the missing reference before changing the weapon.
   specify breaks. Below it check individual wear by hand. Track cover itself manually.
 - PSG pp. 4–5, 28–29, 42, 44. Use zero per p. 28 despite the sheet's lower
   threshold. Take a Wound, draw by type, refill Health and subtract the remainder.
-  If that empties another full track, stop at zero. The post gives any excess.
-  Settle further Wounds and check the maximum before correcting Health manually.
+  Repeat for every pool emptied by the same hit, applying protection only once.
+  Each Wound gets its own draw from each chosen column. Take any keep decisions
+  in order. On reaching maximum Wounds, settle the save. If the hit would empty
+  yet another pool beyond that limit, the sheet stops at zero and reports excess
+  damage. Decide any further injuries and correct Health manually. For an unusual
+  sheet requiring over 100 Wound dice in one hit, resolve that hit by hand.
   Direct Wounds bypass protection and have no stated Health cost. They are available
-  even at zero Health. A Wound filling the track calls for a manual Death Save
+  even at zero Health. A Wound filling the track offers a Death Save
   unless the row rules it out. Later Health losses alone do not call for another.
   Above the maximum, the post flags the extra Wound for the Warden. Resolve earlier
-  deadlines and any row-specific saves by hand. No death roll or automatic retirement.
+  deadlines and any row-specific saves by hand. Retire the character by hand.
 - PSG pp. 2, 19, 29, 32. Treat signs beside a Wound column as applying to that
   draw. The book gives no total ordering of injuries or universal perspective.
   Agree which result helps whom. The sheet saves two distinct choices until one is
@@ -522,6 +542,102 @@ sheet weapon number. Restore the missing reference before changing the weapon.
   Choose its Wound column at the table. For mixed effects, our order is to raise
   Minimum Stress before rolling Stress. The preview flags that order when possible.
   Correct Stress and score loss by hand for another ruling.
+
+## Checking vitals
+
+When a confirmed Wound fills the track, finish any row choice first. Unless the
+result precludes a save, the owner or a Warden presses **Death Save** on the post.
+The bot rolls once. Even the person pressing sees only a numbered receipt. No
+sheet effect depends on the hidden result. Keep the character down and decide
+possible actions at the table. The bot leaves controls available for corrections,
+care, pending obligations and anything the Warden permits.
+
+After someone spends a turn, any current campaign member, including a Warden, can
+press **Check vitals** in the original channel. On a solo sheet the owner performs
+both steps. The result becomes public there once. A second press points to
+`/rolls`. Recover missing controls with `/vitals sheet:` and the sheet number.
+A numbered `/rolls` lookup in the original channel also gives this route while
+the save is sealed. Only that channel can open it.
+
+- Ending a campaign makes its pending seals permanently unreadable. Leaving or
+  removing a player prevents opening that character's seals while away. The
+  existing confirmations list affected rolls. Check vitals before confirming.
+- `/warden channel link:False` unlinks immediately, with no confirmation.
+  Check vitals **before** unlinking the original channel or a parent that links
+  its threads. A lost link prevents release until the campaign is linked there again.
+- Check solo saves before deleting a sheet. Deletion removes the way to open
+  them. Correcting Wounds and taking a new hit can create a separate save.
+  The table must distinguish a new injury from an attempt to replace a result.
+
+### How we read Death Saves
+
+- PSG pp. 27–29. The Warden would roll a covered d10. We let the owner initiate
+  that same procedure. No skill roll or profession is specified for the person
+  checking. A scanner is an example. Decide equipment, access and turns at the
+  table. Specific injuries can bypass a save or call for one independently.
+  Handle those extra calls, overdose and lack of air by hand (pp. 11, 29, 33).
+- PSG pp. 19, 29, 32. For the waking result, roll the interval in minutes and
+  take the loss from Maximum Health. A dying character has a window in rounds
+  for intervention. **Roll duration** gives one interval. If the table agrees a
+  sign applies, agree which way helps, roll the same die or pool a second time
+  by hand and keep the appropriate interval. Track time by hand.
+- PSG p. 29 specifies the loss. The owner or Warden chooses the sign separately
+  when pressing **Lose Max Health**. Our reading treats the maximum as a ceiling.
+  The same press lowers current Health if necessary and reports both changes.
+  Only a maximum below one leaves both values unchanged. Use the recorded loss,
+  decide the floor at the table and reconcile in **Edit → Health and Wounds**.
+- PSG p. 29. Decide interventions and exceptional treatment for coma at the table.
+  Death calls for a new character. No timer, retirement, cure or new sheet starts
+  automatically. Editing counters alone creates no roll. A seal protects play
+  through the bot. Operators with direct database access can read stored values.
+
+## Warden horror cards
+
+Use `/horror new` in a linked channel. Give a name, Instinct and maximum Wounds.
+Add Combat, AP, Health per Wound and notes as needed. The maker owns the sheet.
+Every current Warden of that campaign can use `/horror list` with or without a
+card number. Add up to four attacks with `/horror weapon`. Supply an attack
+number to replace it. No bestiary file is needed.
+
+- Enter fixed damage as 1–4 digits (0–9999). For dice use a count from 1 to 10,
+  lowercase `d` and 2–100 sides, with no leading zero on the count or sides.
+  Optionally append `+` and 1–3 digits. Use plain digits and no spaces, for
+  example `2d6+1`. Put unusual effects in special. For multipliers such as
+  vehicle damage (Shipbreaker's Toolkit p. 8), enter the base dice, multiply by
+  hand and pass the final amount to the damage command.
+- `/horror instinct` checks Instinct by default. Choose `combat:True` for a
+  standalone Combat check, including defence. Use `/horror attack` for a weapon.
+  Choose signs for the check and
+  damage independently. A hit rolls the damage. Open posts show dice, outcome
+  and rolled damage. Names, targets, notes and profiles stay private. With
+  `secret` only current Wardens can inspect the roll before **Reveal**.
+- Agree on the Wound type and cover. Pass the raw damage to `/damage` or
+  `/warden damage` and confirm on the character. There is no automatic target.
+  For a hit on the card a Warden previews `/horror damage` and presses **Confirm**.
+- A card belongs to one campaign. Ending it closes access and play. The maker can
+  delete an archived card. Past public rolls remain part of channel history.
+
+### How we read horror cards
+
+Unconfirmed Contact Reports p. 2 and PSG pp. 17–19, 28–29. Combat covers fighting.
+Instinct supplies missing scores, including Combat. A missing attack does not
+prevent the Warden from inventing one. Enter the weapon's own damage when needed.
+AP follows character protection. Count one Wound for penetrating damage without
+a Health pool. With Health, apply protection once and count every exhausted
+pool up to the Wound limit. The preview shows all Wounds gained, survival or
+death and the remaining Health. One confirmation saves the hit.
+Change tactics on injury. At the Wound limit the horror dies without a save.
+Special abilities, critical consequences, individual injuries and exceptions
+to ordinary damage are the Warden's calls.
+
+Unconfirmed Contact Reports pp. 19, 39, 42. Track profiles with no Wound
+limit, infinite scores or changing values by hand. Use a card only for the
+parts it can represent. Avoid inventing a limit just to enter a profile.
+
+Warden’s Operations Manual p. 52 offers an optional rule that discards carry.
+Apply it by hand. For one Wound use `direct` if protection and Health need no
+change. Otherwise enter only enough damage to reach the first zero after
+protection, or edit the character's Health and Wounds with the Warden.
 
 ## Care and survival at the table
 
@@ -604,7 +720,7 @@ sheet weapon number. Restore the missing reference before changing the weapon.
   inclusive percentage, separately from checks. Each course has one risk
   roll. Keep the actual duration and any injury, then clear them by hand. Advantage keeps the higher
   die for overdose and side effects to avoid a low trigger. Apply a random Condition,
-  memory loss, pain relief without a stated procedure and any Death Save by
+  memory loss, pain relief without a stated procedure and overdose saves by
   hand. Explicitly recorded sleep sickness clears with the stimulant. Clear
   other copies manually. Timers roll once for information. Decide signs and
   correct timers by hand. Remove reminders when they end.

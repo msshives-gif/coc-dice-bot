@@ -236,7 +236,7 @@ class Posts:
                 replacement = tx.execute("SELECT test_id FROM tests WHERE replaces=? AND channel=?",
                                          (number, self.channel)).fetchone()
             place = "channel" if public else "private"
-            if GAME.commands.cast_actions and not results.readable(tx, number, self.user, place):
+            if not results.readable(tx, number, self.user, place):
                 return None
             now = int(time.time())
             state = results.position(tx, About("test", number), now)
@@ -395,7 +395,7 @@ class Posts:
 
     def _elsewhere(self, tx, number):
         row = tx.execute("SELECT visibility FROM tests WHERE test_id=?", (number,)).fetchone()
-        if not row or not GAME.commands.cast_actions:
+        if not row or (not GAME.commands.cast_actions and row[0] != "sealed"):
             return bool(row)
         if row[0] == "concealed":
             return bool(results.reveal_address(tx, number))

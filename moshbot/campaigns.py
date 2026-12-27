@@ -54,6 +54,9 @@ def pending(tx, campaign, character=None):
 
 
 def delete_refusal(tx, character):
+    if tx.execute("SELECT 1 FROM mosh_horrors JOIN campaign_records USING(campaign_id) "
+                  "WHERE character_id=? AND status='active'", (character,)).fetchone():
+        return Msg("horror_keep")
     if camp := Roster(tx).playing_elsewhere(character, 0):
         return Msg("camp_delete", campaign=escape_markdown(camp.name), id=camp.id)
 
@@ -76,6 +79,12 @@ def deny(key):
 
 def event_scope(tx, request):
     action, cid = request.action, request.campaign
+    if action.kind == "horror" or (action.kind == "start_test" and "attack_id" in action.data.get("options", {})):
+        from moshbot import horrors  # cards use campaign checks
+        return horrors.scope(tx, request)
+    if action.kind == "vitals":
+        from moshbot import death  # checks campaign membership here
+        return death.scope(tx, request)
     if action.kind.startswith("campaign."):
         return campaign_actions.membership_scope(tx, request)
     secret = action.kind == "start_test" and "concealed" in action.data.get("options", {})

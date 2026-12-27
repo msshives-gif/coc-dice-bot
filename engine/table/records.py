@@ -321,7 +321,7 @@ class Test:
     contest: int | None
     last_roll_or_choice_at: int
     created_at: int | str
-    visibility: Literal["public", "private", "concealed"]
+    visibility: Literal["public", "private", "concealed", "sealed"]
     campaign: int | None
     history: tuple[Entry, ...]
 

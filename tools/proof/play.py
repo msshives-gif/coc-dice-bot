@@ -33,6 +33,7 @@ def result(row):
 async def replay(g, steps, check):
     r = g.r
     g.option_labels = check.option_labels
+    feeds = {r["unsealed"]["step"]: r["unsealed"]["feed"] for r in steps if "unsealed" in r}
     for row in steps:
         actual = []
         g.emit = actual.append
@@ -50,7 +51,7 @@ async def replay(g, steps, check):
             else:
                 g.setup = action.pop("setup")
                 g.game.prepare(g, g.setup)
-                feed = action.pop("feed")
+                feed = feeds.get(row["step"], action.pop("feed"))
                 who = g.game.actor(r, row["actor"])
                 if action.get("restart") or action.get("replace"):
                     await g.game.restart(g)

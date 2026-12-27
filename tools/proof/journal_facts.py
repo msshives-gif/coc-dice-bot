@@ -110,7 +110,7 @@ def addresses(db, *, reveals=None):
     for kind, number, side, channel, part, message, private, context in db.execute("SELECT * FROM posts"):
         if kind == "reveal" and reveals is not None:
             if side or part or private or number in reveals or not db.execute(
-                    "SELECT 1 FROM tests WHERE test_id=? AND visibility='concealed'", (number,)).fetchone():
+                    "SELECT 1 FROM tests WHERE test_id=? AND visibility IN ('concealed','sealed')", (number,)).fetchone():
                 raise ValueError(f"invalid reveal for {number}")
             reveals[number] = channel, message
             continue
@@ -267,9 +267,22 @@ class Reader:
         self.ids, self.links = handles, links
         self.rows, self.output, self.computed = {}, {}, {}
         self.history = {}
+        self.covered = {}
         self.hits = set()
 
     KNOWN = ()
+
+    def project_dice(self, row):
+        """Carry the independent fixture input and observed draws only on the release step."""
+        for path, fact in row["facts"].items():
+            if path.startswith("test/") and fact and fact.get("visibility") == "sealed":
+                number = fact["test"]
+                if number not in self.covered:
+                    self.covered[number] = dict(step=row["step"], feed=row["input"]["feed"], dice=row["dice"])
+                    row["input"] = dict(row["input"], feed=[])
+                    row["dice"] = []
+            if path.startswith("reveal/") and path.split('/')[1] in self.covered:
+                row["unsealed"] = self.covered.pop(path.split('/')[1])
 
     def identify(self):
         """Allocate handles in row order before a line or fixture instruction can refer to them."""
@@ -298,6 +311,8 @@ class Reader:
             self.calculated("reveal", self.ids.get("roll", test), {"channel": channel}, changes)
         if sum(path.startswith("reveal/") for path in self.computed) != len(reveals):
             raise ValueError("a public reveal disappeared")
+        sealed = {n for n, in self.db.execute("SELECT test_id FROM tests WHERE visibility='sealed'")
+                  if n not in reveals} if "tests" in self.layout else set()
         for table, (group, columns, pk) in self.layout.items():
             if table == "posts":
                 continue  # mapped back onto each test and contest below
@@ -307,6 +322,11 @@ class Reader:
             if len(cursor.description) != len(columns):
                 raise ValueError(f"{table} has {len(cursor.description)} columns, classified {len(columns)}")
             data = cursor.fetchall()
+            if sealed and table == "test_versions":
+                # Mask before diffing. Publication makes the intact version appear on that step.
+                data = [tuple(None if c in ("record", "throws", "chosen") else v
+                              for c, v in zip(columns, row)) if row[columns.index("test_id")] in sealed else row
+                        for row in data]
             if posts is not None and table in ("tests", "contests"):
                 # Keep the original fact paths and the message handle checks. No dual writes.
                 pairs = (("post", "test_id"),) if table == "tests" else (

@@ -125,10 +125,36 @@ whoever holds the books compares the branch's added text with them for long word
   page restoration and `engine/table/contracts.py::revise` after sheet writes.
   Opt into `pick_screens` for a section picker. Give help both the operation and callback.
   Register history with `engine/discord/rolls.py::register_history`.
+- **Roll visibility.** Choose `public` for an open test, `private` for its roller,
+  `concealed` for a campaign secret that current GMs can see, or `sealed` for
+  a standalone reading nobody can see before publication. Keep dice and verdict
+  solely in its version. Receipts, events, labels, buttons and sheet changes must
+  reveal nothing about them. Supply `Game.may_unseal` as a read-only callback
+  taking the transaction, test number and user ID. No callback means no release.
+  Call `engine/table/results.py::unseal` from the game's control. It checks the
+  original channel and current authority and records one public address under
+  lock. Announce only on `revealed`. On `published` point to history. Use
+  `engine/table/results.py::readable` before projecting or exporting a reading.
+  Reserve a seal outside the ordinary roll post path (for example in a sheet
+  change), or explicitly handle its sealed branch before attempting delivery.
+  A public draw of a sealed test returns nothing. Exclude unreleased seals from
+  the game's own queries before limiting rows. Both `read_result` and
+  `show_result` must return neutral results until publication, including during
+  internal evaluation. Give `register_history` a `sealed` callback for a neutral
+  numbered lookup with a working release route. Name affected seals and their
+  numbers before anything that could make them unreadable. Use
+  `confirmation_warning` for campaign changes so the warning is rechecked
+  when confirmed. Document immediate actions without prompts.
+  Ordinary GM reveal is for `concealed` only. Record the release in proof cases
+  so the fixture feed can travel on that step instead of the sealed step.
 - **Migrations.** The game's own folder, listed first, with `001_<game>.sql` as the identifying
   file, then 100 and up; 002 through 099 belong to `engine/schema/` (the migrations bullet in
   [AGENTS.md](../AGENTS.md); [docs/code/stored-names.md](code/stored-names.md)). Add only: a
   released migration is never changed. Each runs once and is safe on old rows.
+  Engine migration 019 widens the `tests` check in every installation. It waits
+  for 016 and its import partner and runs at the end of a contiguous atomic
+  batch when upgrading through one. Rehearse on copies of every installed game.
+  Never roll back to a reader that predates a visibility value present in the data.
 - **Rehearse migrations offline**, never by starting a connected bot on copied data: start-up
   registers commands and runs recovery, which can deliver pending messages. In a fresh interpreter
   that has not loaded the first game, call `engine/launch.py::choose` with the game pointed at a

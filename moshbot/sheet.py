@@ -3,7 +3,7 @@ from engine.table import contracts as c
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import campaigns, creation, crew, gear
+from moshbot import campaigns, creation, crew, gear, horrors
 from moshbot.content import content
 
 
@@ -15,6 +15,11 @@ COLUMNS = ("finished", "career", *COUNTERS, "notes")
 def sheet_storage():
     return (
         c.Storage("characters", "owner", ("name", "variant", "revision"), True, True),
+        c.Storage("mosh_horrors", "character_id", ("campaign_id", "combat", "instinct", "ap", "wounds",
+                                                   "max_wounds", "health", "max_health", "notes"), False, False),
+        c.Storage("mosh_attacks", "character_id", ("name", "damage", "special"), False, True),
+        c.Storage("mosh_deaths", "character_id", ("event_id", "campaign_id", "channel", "test_id", "seal_event",
+                                                   "duration_event", "loss_event"), False, False),
         c.Storage("mosh_drafts", "character_id", ("revision", "version", "answers", "manual"), False, False),
         c.Storage("mosh_origins", "character_id", ("method", "class_changed"), True, False),
         c.Storage("mosh_sheets", "character_id", COLUMNS, True, False),
@@ -108,6 +113,8 @@ def edit_ops(key):
 
 
 def read_values(tx, character, keys, viewer, place, purpose):
+    if card := horrors.card(tx, character):
+        return c.Values(card["revision"], ())
     row = sheet(tx, character)
     numbers = scores(tx, character)
     values = []
@@ -135,6 +142,8 @@ def missing(row, numbers):
 
 
 def creation_state(tx, character):
+    if horrors.card(tx, character):
+        return c.Creation((), None, forms=())
     if order := creation.creation_steps(tx, character):
         return c.Creation(tuple(s.key for s in order if not s.missing),
                           next((s.key for s in order if s.missing), "review"), forms=())
@@ -157,6 +166,8 @@ def skill_hint(code=None, known=None):
 
 
 def sheet_view(tx, character, page, viewer, place):
+    if card := horrors.card(tx, character):
+        return horrors.page(tx, card, viewer.user, place)
     row = sheet(tx, character)
     owner = getattr(viewer, "campaign", None) is None and place != "channel"
     fields = []

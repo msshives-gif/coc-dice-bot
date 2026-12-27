@@ -95,6 +95,10 @@ class Screen:
     def terms(self, tx, target, participants):
         return {}
 
+    def confirmation_warning(self, tx, campaign, kind, target):
+        """Optional consequences to show and recheck on leave, removal or end."""
+        return ""
+
     def end_terms(self, tx, campaign):
         """Campaign-wide consequences to show and recheck even when the cast is empty."""
         return {}

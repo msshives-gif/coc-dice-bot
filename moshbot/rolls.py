@@ -9,7 +9,7 @@ from engine.table.records import Display, Footer, Menu, Offer, Option, Outcome, 
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import attacks, care, changes, crew, oxygen, rules, sheet
+from moshbot import attacks, care, changes, crew, death, horrors, oxygen, rules, sheet
 from moshbot.content import content
 
 
@@ -38,7 +38,7 @@ def suggest_subjects(tx, text, viewer, place, character, rules, purpose):
 
 
 def resolve_subject(call, text, character, number, purpose):
-    if not character or number is not None:
+    if not character or number is not None or horrors.card(call.tx, character):
         return refuse("roll_sheet")
     row = sheet.sheet(call.tx, character)
     if not row["finished"]:
@@ -60,6 +60,8 @@ def resolve_subject(call, text, character, number, purpose):
 
 
 def start_test(call, subject, options, contest, replaces):
+    if subject.kind == "horror":
+        return horrors.roll(call, options)
     options = dict(options)
     secret = options.pop("concealed", False)
     question = options.pop("question", None)
@@ -318,6 +320,8 @@ def read_result(tx, record, now, sides):
     if record.rules_version != VERSION:
         raise results.UnknownVersion(record)
     first = record.history[0].record
+    if record.visibility == "sealed":
+        return Result(record.id, record.version, "waiting", render("death_title"), False, (), None)
     passed = first["passed"]
     return Result(record.id, record.version, passed, verdict(first), not passed, (), first)
 
@@ -330,7 +334,7 @@ def verdict(roll):
 
 
 def required(test):
-    if test.visibility == "concealed":
+    if test.visibility != "public":
         return False, 0, (), ()
     first = test.history[0].record
     panic = first["critical"] and not first["passed"]
@@ -368,7 +372,7 @@ DRAWS = {"draw": 0, "draw_plus": 1, "draw_minus": -1}
 
 def offers_for(tx, position, viewer, place, now):
     test = position.test
-    if not test or test.visibility == "concealed" or not test.character or not tx.execute(
+    if not test or test.visibility != "public" or test.history[0].record["kind"] == "horror" or not test.character or not tx.execute(
             "SELECT 1 FROM characters WHERE character_id=?", (test.character,)).fetchone():
         return ()
     panic, loss, choices, waiting = required(test)
@@ -652,20 +656,20 @@ def show_result(tx, position, viewer, place, size):
     test = position.test
     if not test or not position.reads:
         return Display(render("jr_unknown"), 0, (), (), "")
+    if test.visibility == "sealed":
+        return death.display(tx, test, size)
     first = test.history[0].record
+    if first["kind"] == "horror":
+        return horrors.display(tx, test, viewer, place, size, verdict(first))
     if size == "line":
         prefix = escape_markdown(first["name"]) + " · " if test.campaign else ""
         lines = [f'{prefix}{test.label} · {verdict(first)}']
     else:
-        lines = []
-        for entry in test.history:
-            lines.extend(describe(care.reading(tx, test.id, entry.record), test.campaign))
-        notes = {}
+        lines, notes = [], {}
         for v in test.history:
-            for note in v.record.get("manual", ()):
-                notes[render("roll_manual", note=note)] = None
-            for note in v.record.get("responses", ()):
-                notes[note] = None
+            lines.extend(describe(care.reading(tx, test.id, v.record), test.campaign))
+            notes.update(dict.fromkeys(render("roll_manual", note=n) for n in v.record.get("manual", ())))
+            notes.update(dict.fromkeys(v.record.get("responses", ())))
         if warning := oxygen.reminder(tx, test.campaign):
             lines.append(warning)
         lines.extend(chain_lines(test.history))

@@ -6,11 +6,13 @@ from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
 
-from moshbot import campaigns, care, combat, creation, creation_changes, gear, sheet, warden
+from moshbot import campaigns, care, combat, creation, creation_changes, death, gear, horrors, sheet, warden
 from moshbot.content import content
 
 
 def start_sheet(call, name, variant):
+    if variant == "horror":
+        return horrors.start(call, name)
     if not valid_name(name) or variant != "mosh":
         return refuse("sheet_bad_name")
     guided = (call.action.data.get("values") or {}).get("guided")
@@ -44,6 +46,8 @@ def finish_sheet(call):
 
 
 def copy_sheet(call, source, target):
+    if horrors.card(call.tx, source):
+        return refuse("horror_copy")
     if creation.draft(call.tx, source) is not None:
         return refuse("build_busy")
     tx = call.tx
@@ -72,7 +76,7 @@ def copy_sheet(call, source, target):
 def forget_sheet(call, character):
     if why := campaigns.delete_refusal(call.tx, character):
         return Outcome("refused", why)
-    name = sheet.sheet(call.tx, character)["name"]
+    name = (horrors.card(call.tx, character) or sheet.sheet(call.tx, character))["name"]
     call.journal.event("delete", character, lines=(Line("name", name, None),))
     return sheet_deleted(name, "sheet_deleted")
 
@@ -149,6 +153,12 @@ def edit(call, change):
 
 
 def make_change(call, change):
+    if change.kind == "horror":
+        return horrors.change(call, change.data)
+    if change.target and horrors.card(call.tx, change.target):
+        return refuse("horror_only")
+    if change.kind == "vitals":
+        return death.change(call, change.data)
     if change.kind in ("gm", "crew"):
         return warden.change(call, change)
     tx, character = call.tx, call.character
@@ -208,6 +218,8 @@ def tell(tx, result, viewer, place):
     events = result.events if isinstance(result, Outcome) else result
     if rolls := tuple(creation_changes.receipts(tx, events)):
         return rolls
+    if lines := tuple(death.receipts(tx, events)):
+        return lines
     if signed := tuple(warden.receipts(tx, events)):
         return signed
     if lines := tuple(combat.receipts(tx, events)):

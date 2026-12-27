@@ -128,7 +128,9 @@ def offer_refusal(tx, offer, subject, viewer, sheet, test):
 
 def secret_visible(tx, number, campaign, user, place):
     return tx is not None and (bool(reveal_address(tx, number)) or (
-        place == "private" and active(tx, campaign) and audience.is_gm(tx, campaign, user)))
+        place == "private" and active(tx, campaign) and audience.is_gm(tx, campaign, user)
+        and tx.execute("SELECT 1 FROM tests WHERE test_id=? AND visibility='concealed' AND campaign_id=?",
+                       (number, campaign)).fetchone() is not None))
 
 
 def readable(tx, number, user, place):
@@ -136,7 +138,7 @@ def readable(tx, number, user, place):
     row = tx.execute("SELECT visibility, campaign_id, roller FROM tests WHERE test_id=?", (number,)).fetchone()
     if not row:
         return False
-    if row[0] == "concealed":
+    if row[0] in ("concealed", "sealed"):
         return secret_visible(tx, number, row[1], user, place)
     return row[0] == "public" or (place == "private" and row[2] == user)
 
@@ -144,7 +146,7 @@ def readable(tx, number, user, place):
 def visible(histories, user, place, *, tx=None):
     """Campaign secrets belong to the original table's current GMs, even when the roller leaves."""
     for t in histories:
-        if t.visibility == "concealed" and contracts.current().commands.cast_actions:
+        if t.visibility == "sealed" or (t.visibility == "concealed" and contracts.current().commands.cast_actions):
             if not secret_visible(tx, t.id, t.campaign, user, place):
                 return False
         elif t.visibility != "public" and (place == "channel" or t.roller != user):
@@ -229,7 +231,7 @@ def contest(tx: Reader, number: int, now: int) -> Contest | None:
 
 # For queries on tests (including attack eligibility). A reveal is a permanent public address,
 # never a rewrite of the immutable visibility saved at reservation.
-PUBLIC_TEST = """(visibility='public' OR (visibility='concealed' AND EXISTS (
+PUBLIC_TEST = """(visibility='public' OR (visibility IN ('concealed','sealed') AND EXISTS (
     SELECT 1 FROM posts WHERE about_kind='reveal' AND about_id=tests.test_id AND side=0 AND part=0 AND private=0)))"""
 
 
@@ -242,7 +244,7 @@ def recent(tx: Reader, user: object, channel: object, *, per_channel: bool) -> l
                 SELECT campaign_id FROM campaign_people p JOIN campaign_records c USING(campaign_id)
                 WHERE p.user_id=? AND p.status='active' AND c.status='active')) OR
             (roller=? AND (visibility='private' OR {PUBLIC_TEST})) OR
-            (visibility='concealed' AND {PUBLIC_TEST} AND character_id IN (
+            (visibility IN ('concealed','sealed') AND {PUBLIC_TEST} AND character_id IN (
                 SELECT character_id FROM characters WHERE owner=?)) OR
             (visibility='concealed' AND NOT {PUBLIC_TEST} AND campaign_id IN (
                 SELECT campaign_id FROM campaign_people p JOIN campaign_records c USING(campaign_id)
@@ -252,18 +254,37 @@ def recent(tx: Reader, user: object, channel: object, *, per_channel: bool) -> l
                                                contracts.current().commands.recent_cast_rolls, str(user),
                                                str(user), str(user), str(user), *roles))
         return [number for number, in rows]
-    rows = tx.execute("""SELECT test_id FROM tests WHERE roller=? AND (? OR channel=?)
+    rows = tx.execute(f"""SELECT test_id FROM tests WHERE roller=? AND (? OR channel=?)
+                         AND (visibility!='sealed' OR {PUBLIC_TEST})
                          ORDER BY test_id DESC LIMIT 10""", (str(user), not per_channel, str(channel)))
     return [number for number, in rows]
 
 
+def unseal(path, test, channel, user, *, parent=None):
+    """The game grants publication only. There is no private preview, even for the publisher."""
+    with get_conn(path) as conn, one_tx(conn) as tx:
+        row = tx.execute("SELECT campaign_id FROM tests WHERE test_id=? AND channel=? AND visibility='sealed'",
+                         (test, str(channel))).fetchone()
+        if (not row or not active(tx, row[0]) or not contracts.current().may_unseal
+                or not contracts._read("may_unseal", tx, test, str(user))):
+            return "denied"
+        if reveal_address(tx, test):
+            return "published"
+        _publish(tx, test, str(channel), "", parent, "sealed")
+        return "revealed"
+
+
 def note_reveal(tx, test: int, channel: str, message: str, *, parent: str | int | None = None) -> None:
     """Publish in this channel. An empty message means the channel alone is the address. Never an edit target."""
+    _publish(tx, test, channel, message, parent, "concealed")
+
+
+def _publish(tx, test, channel, message, parent, visibility):
     context = json.dumps({"thread_parent": str(parent)}) if parent is not None else None
     tx.execute("""
         INSERT INTO posts(about_kind, about_id, side, destination, part, message_id, private, context)
-        SELECT 'reveal', test_id, 0, ?, 0, ?, 0, ? FROM tests WHERE test_id=? AND visibility='concealed'
-    """, (channel, message, context, test))
+        SELECT 'reveal', test_id, 0, ?, 0, ?, 0, ? FROM tests WHERE test_id=? AND visibility=?
+    """, (channel, message, context, test, visibility))
 
 
 def reveal_address(tx: Reader, test: int) -> tuple[str, str, str | None] | None:
@@ -521,6 +542,10 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
                resolving: bool = False, display: bool = False) -> tuple[Offer, ...]:
     """Only the locked resolution of a press can skip the drawing gate. It still checks the audience."""
     with _snapshot(tx):
+        if about.kind == "test" and tx.execute(
+                f"SELECT 1 FROM tests WHERE test_id=? AND visibility='sealed' AND NOT {PUBLIC_TEST}",
+                (about.id,)).fetchone():
+            return ()
         state = position(tx, about, now)
         if not state.reads or (not resolving and not visible(state.histories, viewer.user, place, tx=tx)):
             return ()

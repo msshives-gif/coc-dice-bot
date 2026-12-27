@@ -57,7 +57,7 @@ def game_for(module):
 
 ENGINE_ORDER = (
     "game", "launch", "text", "errors", "config", "rolling",
-    "storage", "bootstrap", "characters", "table", "discord",
+    "schema", "storage", "bootstrap", "characters", "table", "discord",
 )
 ORDER = (
     "event_kinds", "catalogue", "i18n", "errors", "config", "db", "mechanics", "characters", "posts",

@@ -762,6 +762,8 @@ class Actions(screens.Screens):
         row = dict(scenario=self.scenario, step=line["step"], actor=line["actor"], language=lang,
                    input=self.action, dice=line["dice"], messages=self.reader.ids.text(line["messages"]),
                    facts=facts)
+        if project := getattr(self.reader, "project_dice", None):
+            project(row)
         if "exception" in line:
             row["exception"] = line["exception"]
         if line.get("check_failed"):

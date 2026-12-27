@@ -7,7 +7,7 @@ from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.roster import roster
 from engine.text.i18n import render
-from apps.mosh_bot import care, combat
+from apps.mosh_bot import care, combat, death
 from moshbot import care as procedures
 from moshbot.content import content
 from moshbot.sheet import learned, skill_line
@@ -72,9 +72,11 @@ async def roll(it, sheet, subject, advantage, disadvantage, skill=None, bonus=No
 
 
 def register(bot):
+    death.register(bot)
     combat.register(bot, skills, sheets)
     care.register(bot, skills, sheets, subjects)
-    rolls.register_history(bot, "Review your rolls and campaign rolls here.", "Open this roll and its remaining choices.")
+    rolls.register_history(bot, "Review your rolls and campaign rolls here.", "Open this roll and its remaining choices.",
+                           sealed=lambda sheet: render("death_lookup", sheet=sheet))
 
     @app_commands.autocomplete(sheet=sheets)
     async def typed(interaction, sheet: Sheet = None, name: str = None):

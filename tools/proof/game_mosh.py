@@ -18,17 +18,19 @@ NAME, LABEL, CASE_PREFIX = "mosh", "Mothership", "mosh_"
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
-HANDLES = {"patient": "sheet", "condition": "condition", "weapon": "weapon", "call": "question", "campaign": "campaign", "remove": "condition", "sheet": "sheet", "roll": "roll", "number": "roll"}
+HANDLES = {"card": "sheet", "attack": "armament", "patient": "sheet", "condition": "condition", "weapon": "weapon", "call": "question", "campaign": "campaign", "remove": "condition", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
 FOUR_WAYS = False
 QUESTIONS = ("sheet/delete//delete/False/delete:",)
 links, registration, spec, classes = adapter.links, adapter.registration, adapter.spec, adapter.classes
 actor, restart, tolerate = adapter.actor, adapter.restart, adapter.tolerate
 randomness, Setup, Mixin = adapter.randomness, adapter.Setup, adapter.Mixin
-shift = partial(adapter.shift, sections_with_ids=("mosh_skills", "mosh_conditions", "mosh_weapons"))
+shift = partial(adapter.shift, sections_with_ids=("mosh_skills", "mosh_conditions", "mosh_weapons", "mosh_attacks"))
 
 
 class Hooks:
+    LAST_TABLES = ("mosh_attacks",)
+
     @staticmethod
     def populate(r):
         r.CONTENT = r.folder / "mosh-content.json"
@@ -50,17 +52,20 @@ absent = partial(adapter.absent, adapter.TABLES | {"campaign": ("campaign_record
 
 
 def suggestion(ids, option, choice):
-    value = ids.get(option, choice.value) if option in ("sheet", "campaign", "weapon", "condition") else choice.value
+    value = ids.get(HANDLES[option], choice.value) if option in ("sheet", "campaign", "weapon", "condition", "card", "attack") else choice.value
     return dict(label=ids.text(choice.name), value=value)
 
 
 def prepare(g, instructions):
-    for (op,) in instructions:
+    for op, *values in instructions:
         if op == "invalid_content":
             check_invalid(g.r)
-        elif op in ("old_content", "restore_content"):
+        elif op in ("old_content", "restore_content", "death_table"):
             from moshbot.content import catalogue, read_file, validate
-            if op == "old_content":
+            if op == "death_table":
+                data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
+                catalogue.install(validate(dict(data, death=values[0])))
+            elif op == "old_content":
                 data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
                 data.pop("creation")
                 catalogue.install(validate(data))
@@ -86,6 +91,9 @@ def check_invalid(r):
 
 
 SCHEMA = journal.SCHEMA | {
+    "mosh_deaths": ("vitals", "event_id character_id campaign_id channel test_id seal_event duration_event loss_event"),
+    "mosh_horrors": ("horror", "character_id campaign_id combat instinct ap wounds max_wounds health max_health notes"),
+    "mosh_attacks": ("armament", "attack_id character_id name damage special"),
     "mosh_drafts": ("draft", "character_id revision version answers manual"),
     "mosh_origins": ("origin", "character_id method class_changed"),
     "mosh_care": ("care", "event_id test_id campaign_id channel source_id character_id snapshot stage last_event"),
@@ -97,16 +105,17 @@ SCHEMA = journal.SCHEMA | {
     "mosh_skills": ("skill", "skill_id character_id code"),
     "mosh_conditions": ("condition", "condition_id character_id code note"),
 }
-LINKS = journal.LINKS | {"source_id": "sheet", "last_event": "event", "weapon_id": "weapon", "condition_id": "condition", "skill_id": "skill"}
+LINKS = journal.LINKS | {"seal_event": "event", "duration_event": "event", "loss_event": "event",
+                         "attack_id": "armament", "source_id": "sheet", "last_event": "event", "weapon_id": "weapon", "condition_id": "condition", "skill_id": "skill"}
 KNOWN = (("campaign_records", "campaign_id", "campaign"), ("question_records", "question_id", "question"),
          ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
          ("mosh_skills", "skill_id", "skill"), ("mosh_conditions", "condition_id", "condition"),
-         ("mosh_weapons", "weapon_id", "weapon"))
+         ("mosh_weapons", "weapon_id", "weapon"), ("mosh_attacks", "attack_id", "armament"))
 
 
 class Handles(journal.Handles):
     ROW_GROUPS = {"mosh_weapons": "weapon", "mosh_skills": "skill", "mosh_conditions": "condition"}
-    JSON_LINKS = journal.Handles.JSON_LINKS | {"weapon_id": "weapon", "weapon": "weapon", "confirm_question": "question", "close_question": "question",
+    JSON_LINKS = journal.Handles.JSON_LINKS | {"attack_id": "armament", "weapon_id": "weapon", "weapon": "weapon", "confirm_question": "question", "close_question": "question",
                                              "question": "question", "campaign": "campaign", "characters": "sheet",
                                              "cid": "campaign", "request_event": "event", "seat": "event",
                                              "remove": "condition", "patient": "sheet", "care_event": "event", "condition": "condition"}
@@ -125,7 +134,7 @@ class Handles(journal.Handles):
         if key == "roster" and isinstance(obj, list):
             return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
             return "⟨confirmation⟩"
         if isinstance(obj, dict) and obj.get("row") and (obj.get("key") == "shots" or obj.get("section") == "weapons"):
             obj = dict(obj, row=self.get("weapon", obj["row"]))

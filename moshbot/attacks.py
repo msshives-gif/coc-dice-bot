@@ -55,6 +55,10 @@ def fire(call, attack, success, scores):
         attack["left"] = old - 1
     if not success:
         return
+    damage(call, attack, scores)
+
+
+def damage(call, attack, scores):
     expr = attack["damage"]
     if expr == "stat/10":
         code = content().combat["strength"]

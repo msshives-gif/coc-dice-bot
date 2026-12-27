@@ -52,13 +52,13 @@ async def suggestions(interaction, text, character=None):
             f" · {item.shown}" if item.shown is not None else ""))[:100], value=item.key) for item in items]
 
 
-def register_history(bot, description, option, *, project=None, after=None):
+def register_history(bot, description, option, *, project=None, after=None, sealed=None):
     """One private command. A game hosting its own follow-ups returns the viewer's card and controls together."""
     @bot.tree.command(name="rolls", description=description)
     @app_commands.rename(roll=GAME.commands.roll_number)
     @app_commands.describe(roll=option)
     async def rolls(interaction: discord.Interaction, roll: app_commands.Range[int, 1] = None):
-        sent = await history(interaction, roll, bot=bot, project=project)
+        sent = await history(interaction, roll, bot=bot, project=project, sealed=sealed)
         if after:
             await after(bot.db_path, interaction, roll)
         return sent
@@ -72,7 +72,7 @@ def history_embed(display, lang):
     return embed
 
 
-async def history(it, number=None, *, bot=None, project=None):
+async def history(it, number=None, *, bot=None, project=None, sealed=None):
     """Use the game's one projection. Never fall back to another viewer's result."""
     path = (bot or it.client).db_path
     if number is not None and (type(number) is not int or not 0 < number < 2**63):
@@ -93,6 +93,12 @@ async def history(it, number=None, *, bot=None, project=None):
     posts = roll_posts.Posts(it, press)
     if number is None:
         return await posts.recent()
+    if sealed:
+        with get_conn(path) as tx:
+            row = tx.execute(f"SELECT character_id FROM tests WHERE test_id=? AND channel=? "
+                             f"AND visibility='sealed' AND NOT {results.PUBLIC_TEST}", (number, posts.channel)).fetchone()
+        if row:
+            return await replies.private(it, sealed(row[0]))
     return await posts.private(number)
 
 

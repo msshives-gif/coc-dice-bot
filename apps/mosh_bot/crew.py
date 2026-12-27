@@ -12,7 +12,7 @@ from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.contracts import Change
 from engine.text.i18n import Msg, render
-from apps.mosh_bot import care
+from apps.mosh_bot import care, death
 from moshbot import campaigns, crew, gear, sheet
 from moshbot.content import content
 
@@ -96,7 +96,9 @@ def called(it, outcome):
                         item = discord.ui.Button(label=label, custom_id=code)
                         item.callback = partial(pay, custom=code)
                         view.add_item(item)
-                    return view
+                    return death.on_event(tx, event, view)
+            if view := death.on_event(tx, event):
+                return view
 
 
 async def pay(it, custom):
@@ -169,6 +171,8 @@ def dead_press(bot, it):
     custom = it.data.get("custom_id", "")
     if custom.startswith(("care:", "air:")):
         return recovery.recover(it, care.take, custom)
+    if custom.startswith("vitals:"):
+        return recovery.recover(it, death.press, custom)
     if custom.startswith("cost:"):
         return recovery.recover(it, pay, custom)
     recovery.recover(it, take if custom.startswith("crew:") else campaign_requests.reopen, custom)

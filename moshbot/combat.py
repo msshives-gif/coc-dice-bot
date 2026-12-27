@@ -10,7 +10,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import campaigns, gear, sheet, wounds
+from moshbot import campaigns, death, gear, sheet, wounds
 from moshbot.content import content
 
 
@@ -98,6 +98,7 @@ def change(call, change):
         finish(notes)
     if write:
         write()
+    death_due = suit.pop("death_due", False)
     if suit != before:
         gear.store(tx, n, suit)
         if before["bleeding"] and not suit["bleeding"]:
@@ -107,11 +108,13 @@ def change(call, change):
     else:
         contracts.revise(tx, n)
     if gm:
-        call.journal.event("fight", n, lines=details())
+        event = call.journal.event("fight", n, lines=details())
     elif injury or move == "reload":
-        call.journal.event("damage" if injury else "reload", n, lines=details())
+        event = call.journal.event("damage" if injury else "reload", n, lines=details())
     else:
         call.journal.event("gear", n, lines=details())
+    if death_due:
+        death.offer(call, event)
     return sheet_done(n)
 
 

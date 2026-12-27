@@ -1,6 +1,8 @@
 """End-to-end cases for the typed sheet and the roll post."""
 
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 
@@ -332,7 +334,8 @@ def register(add):
                  places, repeated_holder, session_links, firing, equipment, impact, trauma, signed_hits,
                  protection, readiness, interruptions, costs, overlapping, limits, paired, instant, rounds, daily, patients,
                  courses, stimulant, exposure, supply, separate_dice, one_hit, alternatives, one_course, direct_loss,
-                 air_previews, partial_treatment, recovery_routes, reissued, revised_injury):
+                 air_previews, partial_treatment, recovery_routes, reissued, revised_injury, sealed, solo_death,
+                 last_choice, fatal, terminal, horrors, fragile, ceiling, carry):
         add(case.__name__, case)
 
 
@@ -990,12 +993,12 @@ async def limits(g):
     form = await g.press(await g.press(page, "Edit"), "Health and Wounds")
     await g.fill(form, "5", "15", "0", "2")
     await g.fill(await g.press(await panel(g, "Armour & Bleeding"), "Type armour"), "Spruce", "10", "3", "")
-    await hit(g, 33, 1)
-    assert "maximum Wounds" in str(g.line["messages"]) and "0 excess" in str(g.line["messages"])
-    page = await panel(g, "Armour & Bleeding")
-    assert page.get("Bleed one round")[2].disabled and "Health is zero" in str(g.line["messages"])
-    await g.press(await g.cmd("damage", kind="mist", direct=True), "Confirm", feed=[10])
+    await hit(g, 33, 1, 10)
+    assert tuple(g.db.execute("SELECT health,wounds FROM mosh_sheets").fetchone()) == (15, 2)
     assert "Death Save" in str(g.line["messages"])
+    await panel(g, "Armour & Bleeding")
+    await g.press(await g.cmd("damage", kind="mist", direct=True), "Confirm", feed=[10])
+    assert "Beyond maximum" in str(g.line["messages"])
     page = await g.cmd("sheet", sheet=number(g))
     form = await g.press(await g.press(page, "Edit"), "Health and Wounds")
     await g.fill(form, "14", "14", "3", "3")
@@ -1451,3 +1454,205 @@ async def recovery_routes(g):
     await hit(g, 2)
     await g.dead(post, "Restore Health", WARDEN, True)
     assert "Already applied" in str(g.line["messages"]) and health() == 12
+
+
+async def final_wound(g, n, kind="mist", feed=(10,), *, damage=None):
+    table = json.loads((Path(__file__).resolve().parents[3] / "tests/mosh_death_fixture.json").read_text("utf-8"))
+    g.setup.append(["death_table", table])
+    g.game.prepare(g, g.setup)
+    page = await g.cmd("sheet", sheet=n)
+    form = await g.press(await g.press(page, "Edit"), "Health and Wounds")
+    await g.fill(form, "7", "14", "2", "3")
+    options = dict(direct=True) if damage is None else dict(amount=damage)
+    return await g.press(await g.cmd("damage", sheet=n, kind=kind, **options), "Confirm", feed=list(feed))
+
+
+async def sealed(g):
+    """A Warden rolls. Only the other crew member opens it, after restart."""
+    n = await cast(g, mate=True)
+    post = await final_wound(g, n)
+    await g.press(post, "Death Save", who="peer")
+    assert not g.db.execute("SELECT 1 FROM tests").fetchone()
+    held = await g.press(post, "Death Save", who=WARDEN, feed=[10])
+    test = scalar(g, "SELECT test_id FROM tests WHERE visibility='sealed'")
+    await g.press(post, "Death Save")
+    assert scalar(g, "SELECT count(*) FROM tests") == 1
+    for command, options in (("warden panel", {}), ("warden sheet", dict(sheet=n)),
+                             ("rolls", {}), ("rolls", dict(roll=test)), ("vitals", dict(sheet=n))):
+        await g.cmd(command, who=WARDEN, **options)
+        assert not any(part in str(g.line["messages"]) for part in ("d10 ·", "Unconscious", "Lose Max Health"))
+        if command == "rolls":
+            assert not shown(g) and "Death Save" not in str(g.line["messages"])
+    await g.cmd("rolls", roll=test)
+    assert not shown(g)
+    await g.press(held, "Check vitals · one turn", who=987654321)
+    assert not g.db.execute("SELECT 1 FROM posts WHERE about_kind='reveal'").fetchone()
+    await g.restart(held, "Check vitals · one turn", who="peer")
+    assert "d10 · 0" in shown(g)
+    await g.dead(held, "Check vitals · one turn", WARDEN, True)
+    assert "Already revealed" in str(g.line["messages"])
+    follow = await g.cmd("vitals", sheet=n)
+    await g.press(follow, "Lose Max Health [+]", feed=[5, 2])
+    await g.press(follow, "Lose Max Health", who=WARDEN)
+    assert scalar(g, f"SELECT max_health FROM mosh_sheets WHERE character_id={n}") == 12
+    await g.press(follow, "Roll duration", who=WARDEN, feed=[2, 7])
+    await g.cmd("rolls", roll=test, who=WARDEN)
+    assert "9 minutes" in shown(g)
+
+
+async def solo_death(g):
+    await enter(g)
+    n = number(g)
+    held = await g.press(await final_wound(g, n), "Death Save", feed=[2])
+    await g.press(held, "Check vitals · one turn", who="peer")
+    assert not shown(g)
+    reveal = await g.press(held, "Check vitals · one turn")
+    assert "d10 · 2" in shown(g)
+    await g.press(reveal, "Roll duration", feed=[4])
+    assert "4 rounds" in str(g.line["messages"])
+
+
+async def last_choice(g):
+    n = await cast(g)
+    await final_wound(g, n, "mist+&chime", [9, 5, 10])
+    assert not g.db.execute("SELECT 1 FROM mosh_deaths").fetchone()
+    post = await g.press(await g.press(await panel(g, "Armour & Bleeding"), "Keep row 5"), "Confirm")
+    held = await g.press(post, "Death Save", feed=[4])
+    await g.press(held, "Check vitals · one turn", who=WARDEN)
+    assert "Coma" in shown(g)
+    await g.cmd("vitals", sheet=n)
+    assert "No available" in str(g.line["messages"])
+
+
+async def fatal(g):
+    await enter(g)
+    await final_wound(g, number(g), feed=[9])
+    assert not g.db.execute("SELECT 1 FROM mosh_deaths").fetchone()
+    assert "Fatal result" in str(g.line["messages"])
+
+
+async def terminal(g):
+    await enter(g)
+    held = await g.press(await final_wound(g, number(g)), "Death Save", feed=[1])
+    await g.press(held, "Check vitals · one turn")
+    assert "Dead." in shown(g)
+
+
+async def horrors(g):
+    """Typed campaign card. No numbers or private reminders on the player's side."""
+    n = await cast(g)
+    values = dict(name="Tin Kite", instinct=73, combat=82, wounds=3, health=9, ap=4, notes="Find the hinge")
+    await g.cmd("horror new", **values)
+    assert not g.db.execute("SELECT 1 FROM mosh_horrors").fetchone()
+    await g.cmd("horror new", who=WARDEN, **values)
+    card = scalar(g, "SELECT character_id FROM mosh_horrors")
+    assert "Find the hinge" in str(g.line["messages"])
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=True, who=WARDEN)
+    await g.autocomplete("horror weapon", "card", "Tin", who="peer")
+    await g.cmd("horror weapon", card=card, name="Shards", damage="2d6+1", special="Rings twice", who="peer")
+    attack = scalar(g, "SELECT attack_id FROM mosh_attacks")
+    await g.cmd("horror list", card=card)
+    assert "Tin Kite" not in str(g.line["messages"])
+    await g.cmd("horror list", card=card, who=WARDEN)
+    assert "Rings twice" in str(g.line["messages"])
+    await g.cmd("horror attack", card=card, attack=attack)
+    assert not g.db.execute("SELECT 1 FROM tests").fetchone()
+    await g.cmd("horror attack", card=card, attack=attack, who="peer", feed=[42, 2, 4])
+    assert "total 7" in shown(g) and "target" not in shown(g) and "Tin Kite" not in shown(g)
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 11
+    await g.cmd("rolls", roll=scalar(g, "SELECT test_id FROM tests"))
+    assert "target" not in shown(g) and "Rings twice" not in shown(g)
+    await g.cmd("rolls")
+    assert "target 82" not in str(g.line["messages"]) and "Tin Kite" not in str(g.line["messages"])
+    await hit(g, 7)
+    assert scalar(g, "SELECT health FROM mosh_sheets") == 4
+    secret = await g.cmd("horror attack", card=card, attack=attack, secret=True, who=WARDEN, feed=[17, 5, 3])
+    assert "target 82" in shown(g) and "total 9" in shown(g)
+    assert all(m["private"] for m in g.line["messages"] if m.get("embeds"))
+    test = scalar(g, "SELECT max(test_id) FROM tests")
+    await g.cmd("rolls", roll=test)
+    assert not shown(g)
+    await g.press(secret, "Reveal", who="peer")
+    assert "total 9" in shown(g) and "target" not in shown(g) and "Rings twice" not in shown(g)
+    await g.cmd("horror instinct", card=card, who="peer", secret=True, feed=[74])
+    assert "target 73" in shown(g)
+    ask = await g.cmd("horror damage", card=card, amount=15, who="peer")
+    assert scalar(g, "SELECT ap FROM mosh_horrors") == 4
+    await g.press(ask, "Confirm", who="peer")
+    assert all(m["private"] for m in g.line["messages"] if m.get("content"))
+    await g.dead(ask, "Confirm", "peer", True)
+    assert tuple(g.db.execute("SELECT ap,wounds,health FROM mosh_horrors").fetchone()) == (0, 1, 7)
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=False, who=WARDEN)
+    await g.cmd("rolls", roll=test, who="peer")
+    assert "target 82" not in shown(g) and "Tin Kite" not in shown(g)
+    await g.cmd("horror damage", card=card, amount=9, who="peer")
+    assert "Tin Kite" not in str(g.line["messages"])
+    await g.restart(await g.cmd("warden end", who=WARDEN), "Confirm", who=WARDEN)
+    await g.cmd("horror list", card=card, who=WARDEN)
+    assert "Find the hinge" not in str(g.line["messages"])
+    await g.cmd("horror instinct", card=card, who=WARDEN)
+    assert scalar(g, "SELECT count(*) FROM tests") == 3
+
+
+async def fragile(g):
+    await g.cmd("campaign create", name="Mist", who=WARDEN)
+    await g.cmd("horror new", name="Chalk", instinct=36, wounds=1, who=WARDEN)
+    n = scalar(g, "SELECT character_id FROM mosh_horrors")
+    await g.cmd("horror weapon", card=n, name="Dust", damage="6", who=WARDEN)
+    key = scalar(g, "SELECT attack_id FROM mosh_attacks")
+    await g.cmd("horror attack", card=n, attack=key, who=WARDEN, feed=[35])
+    assert "total 6" in shown(g)
+    await g.press(await g.cmd("horror damage", card=n, amount=1, who=WARDEN), "Confirm", who=WARDEN)
+    assert "dead" in str(g.line["messages"])
+    await g.cmd("horror instinct", card=n, who=WARDEN)
+    assert scalar(g, "SELECT count(*) FROM tests") == 1
+
+
+async def covered(g, face):
+    """Include the private views and the departure warnings while nobody knows the result."""
+    n = await cast(g, mate=True)
+    held = await g.press(await final_wound(g, n, damage=7), "Death Save", who=WARDEN, feed=[face])
+    number = scalar(g, "SELECT test_id FROM tests WHERE visibility='sealed'")
+    for who in ("hero", "peer", WARDEN, 987654321):
+        await g.cmd("rolls", who=who)
+        await g.cmd("rolls", who=who, roll=number)
+        assert "/vitals sheet:" in str(g.line["messages"])
+        await g.cmd("vitals", who=who, sheet=n)
+        await g.cmd("sheet", who=who, sheet=n)
+        await g.cmd("warden panel", who=who)
+        await g.cmd("warden sheet", who=who, sheet=n)
+    await g.press(held, "Check vitals · one turn", who=987654321)
+    for cmd, who, opts in (("campaign leave", "hero", {}), ("warden remove", WARDEN, dict(player=person(g))),
+                           ("warden end", WARDEN, {})):
+        await g.cmd(cmd, who=who, **opts)
+        assert "Check vitals first" in str(g.line["messages"])
+    return held
+
+
+async def ceiling(g):
+    held = await covered(g, 10)
+    post = await g.press(held, "Check vitals · one turn", who="peer")
+    await g.press(post, "Lose Max Health", feed=[3])
+    await g.press(post, "Lose Max Health", who=WARDEN)
+    assert tuple(g.db.execute("SELECT health,max_health FROM mosh_sheets WHERE character_id=?",
+                              (number(g),)).fetchone()) == (11, 11)
+    await g.cmd("warden end", who=WARDEN)
+    assert "Check vitals first" not in str(g.line["messages"])
+
+
+async def carry(g):
+    """One application of armour, a partial refill, then two pools to death."""
+    await g.cmd("campaign create", name="Mist", who=WARDEN)
+    await g.cmd("horror new", name="Husk", combat=35, instinct=65, wounds=4, health=10, ap=3, who=WARDEN)
+    n = scalar(g, "SELECT character_id FROM mosh_horrors")
+    await g.cmd("horror instinct", card=n, combat=True, secret=True, who=WARDEN, feed=[51])
+    assert "target 35" in shown(g)
+    await g.cmd("horror instinct", card=n, secret=True, who=WARDEN, feed=[51])
+    assert "target 65" in shown(g)
+    await g.press(await g.cmd("horror damage", card=n, amount=28, who=WARDEN), "Confirm", who=WARDEN)
+    assert tuple(g.db.execute("SELECT ap,wounds,health FROM mosh_horrors").fetchone()) == (0, 2, 5)
+    ask = await g.cmd("horror damage", card=n, amount=15, who=WARDEN)
+    assert "dead" in str(g.line["messages"]) and scalar(g, "SELECT wounds FROM mosh_horrors") == 2
+    await g.press(ask, "Confirm", who=WARDEN)
+    await g.cmd("horror instinct", card=n, who=WARDEN)
+    assert "dead" in str(g.line["messages"]) and scalar(g, "SELECT wounds FROM mosh_horrors") == 4

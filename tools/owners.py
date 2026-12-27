@@ -42,6 +42,10 @@ def check(root):
                 for match in WRITE.finditer(node.value):
                     table = match[1].lower()
                     owner = OWNERS.get(table)
+                    # The migration restores unchanged rows before recreating triggers.
+                    if (path.relative_to(root).as_posix() == "engine/schema/019_sealed.py"
+                            and node.value == "INSERT INTO tests SELECT * FROM temp.saved_rolls"):
+                        continue
                     if path.relative_to(root).as_posix() == "engine/table/results.py" and table in ("tests", "contests"):
                         # Only the compatibility mirrors belong to the post writer.
                         sql = " ".join(node.value.lower().split())

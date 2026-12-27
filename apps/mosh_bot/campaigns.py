@@ -22,7 +22,7 @@ from engine.text.post_text import escape_markdown
 from apps.mosh_bot import combat
 from apps.mosh_bot.commands import skill_choices
 from apps.mosh_bot.crew import reopen_call
-from moshbot import campaigns, combat as hits, crew, gear, oxygen, sheet as records
+from moshbot import campaigns, combat as hits, crew, death, gear, oxygen, sheet as records
 from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.content import content
 
@@ -346,6 +346,9 @@ class CampaignScreen(Screen):
     require_request_sheet = True
     words = {key.removeprefix("camp_"): key for key in CAMPAIGNS}
     words.update(channel_unresolved="channel_unresolved", cancel="action_cancel", cancelled="action_cancelled")
+
+    def confirmation_warning(self, tx, campaign, kind, target):
+        return death.warning(tx, campaign, target if kind != "end" else None)
 
     def end_warning(self, terms, lang):
         if count := terms.get("unrevealed"):

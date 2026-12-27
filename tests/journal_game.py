@@ -40,7 +40,7 @@ game = Game(
     schema=Schema(folders, ("__main__:install",)), load_content=None,
     read_values="__main__:values", rules_in_force="__main__:rules",
     start_sheet="__main__:start", copy_sheet="__main__:copy", forget_sheet="__main__:forget",
-    make_change="__main__:edit",
+    make_change="__main__:edit", may_unseal="__main__:may_unseal" if using_journal else None,
 )
 game_tests = ("check_options", "start_test", "read_result", "show_result", "offers_for", "answer")
 if using_journal:
@@ -67,6 +67,10 @@ from engine.table.records import Action, Expect, Made, Need, Offer, Outcome, Req
 USER = "537614"
 CHANNEL = "983644"
 COST = ({"frills": -1},)
+
+
+def may_unseal(tx, test, user):
+    return user == GUEST
 
 
 def install(conn, path):
@@ -1071,6 +1075,27 @@ class ContestTests(unittest.TestCase):
     def press(self, name, viewer, about, offer, now=813, face=16, typed=None, confirm=None):
         return actions.answer(self.db, self.request(name, viewer), about, offer, typed or r.Answer(),
                               clock=lambda: now, dice=self.dice(face), confirm=confirm)
+
+    def test_sealed(self):
+        def write(call):
+            n = call.journal.reserve("width", "Width", visibility="sealed")
+            call.journal.reading(n, dict(width=20, face=call.dice(1, 43)[0], stiff=False), (), (), source="thrown")
+            return Outcome("done")
+
+        n, = run(self.db, self.request("under", self.a), write, dice=self.dice(17)).tests
+        record = results.recorded_test(self.reader, n)
+        for shown in (False, True):
+            for user in (USER, GUEST, "other"):
+                for place in ("private", "channel"):
+                    self.assertEqual(results.readable(self.reader, n, user, place), shown)
+                    self.assertEqual(results.visible([record], user, place, tx=self.reader), shown)
+            self.assertEqual(results.recent(self.reader, USER, CHANNEL, per_channel=True), [n] if shown else [])
+            if not shown:
+                self.assertEqual(results.unseal(self.db, n, CHANNEL, USER), "denied")
+                self.assertEqual(results.unseal(self.db, n, "elsewhere", GUEST), "denied")
+                self.assertIsNone(results.reveal_address(self.reader, n))
+                self.assertEqual(results.unseal(self.db, n, CHANNEL, GUEST), "revealed")
+        self.assertEqual(results.unseal(self.db, n, CHANNEL, GUEST), "published")
 
     def test_precedence(self):
         match, first = self.open()

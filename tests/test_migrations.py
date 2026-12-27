@@ -59,6 +59,44 @@ def _archive(path):
 
 
 class MigrationTests(unittest.TestCase):
+    def test_visibility_upgrade_preserves_the_old_installation(self):
+        def schema(db):
+            return set(map(tuple, db.execute("SELECT type,name,tbl_name,sql FROM sqlite_master")))
+
+        def contents(db):
+            return {name: sorted(map(tuple, db.execute(f'SELECT * FROM "{name}"')), key=repr)
+                    for name in _tables(db)}
+
+        with closing(connect(":memory:")) as db, closing(connect(":memory:")) as fresh:
+            migrate(fresh)
+            old = [m for m in runner.discover() if m.version != 19]
+            with patch.object(runner, "discover", return_value=old):
+                migrate(db)
+            with db:
+                db.executemany("""INSERT INTO tests(test_id,request,roller,typed_name,subject,label,channel,
+                               rules_version,created_at,visibility,permanent)
+                               VALUES(?,?,'22','Ada','numeric','A','999',1,1,?,1)""",
+                               [(2, "a", "public"), (6, "b", "private"), (7, "c", "concealed")])
+                db.execute("UPDATE sqlite_sequence SET seq=51 WHERE name='tests'")
+                db.execute("""CREATE TEMP TRIGGER halt BEFORE INSERT ON schema_migrations WHEN NEW.version=19
+                              BEGIN SELECT RAISE(ABORT,'interrupted'); END""")
+            before, rows = schema(db), contents(db)
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "interrupted"):
+                migrate(db)
+            self.assertEqual(schema(db), before)
+            self.assertEqual(contents(db), rows)
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            db.execute("DROP TRIGGER halt")
+            migrate(db)
+            self.assertEqual(schema(db), schema(fresh))
+            after = contents(db)
+            ledger = after["schema_migrations"]
+            added, = [r for r in ledger if r[0] == 19]
+            self.assertEqual(added[1], "019_sealed.py")
+            ledger.remove(added)
+            self.assertEqual(after, rows)
+
     def test_draft_guard_before_late_game_migration(self):
         with closing(connect(":memory:")) as db, tempfile.TemporaryDirectory() as tmp:
             migrations = [m for m in runner.discover() if m.version <= 107 and m.version != 106]

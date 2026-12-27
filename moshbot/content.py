@@ -20,6 +20,7 @@ class Content:
     combat: dict | None = None
     care: dict | None = None
     creation: dict | None = None
+    death: tuple[str, ...] = ()
 
     @property
     def scores(self):
@@ -53,7 +54,7 @@ def unique(names, name, path):
 
 def validate(data):
     lists = ("stats", "saves", "classes", "skills", "panic")
-    fields(data, "root", (*lists, "rules"), ("combat", "care", "creation"))
+    fields(data, "root", (*lists, "rules"), ("combat", "care", "creation", "death"))
     for key in lists:
         checks.entries(data[key], "root." + key, problem="expected a nonempty list")
     rules = data["rules"]
@@ -158,6 +159,12 @@ def validate(data):
                    combat_content.validate(data["combat"], groups["stats"], groups["stats"] | saves)
                    if "combat" in data else None,
                    care_content.validate(data["care"], groups["stats"] | saves, saves) if "care" in data else None)
+    if "death" in data:
+        table = data["death"]
+        require(isinstance(table, list) and len(table) == 10, "root.death", "expected ten outcomes in face order")
+        for i, effect in enumerate(table):
+            require(effect in ("wake", "dying", "coma", "dead"), f"root.death[{i}]", "unknown outcome")
+        book = replace(book, death=tuple(table))
     if "creation" in data:
         return replace(book, creation=creation_content.validate(data["creation"], book))
     return book
@@ -167,7 +174,7 @@ def read_file(path):
     # Stop the decoder before it can print an arbitrary member in a duplicate path.
     keys = {
         **combat_content.KEYS, **care_content.KEYS, **creation_content.KEYS,
-        "root": "stats saves classes skills panic rules combat care creation",
+        "root": "stats saves classes skills panic rules combat care creation death",
         "root.rules": "failure minimum cap stress_gain recovery",
         "root.rules.recovery": "save hours",
         "root.classes[]": "name trigger response crew_save crew_stress session_edge training",

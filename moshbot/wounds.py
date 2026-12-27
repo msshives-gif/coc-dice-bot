@@ -1,6 +1,7 @@
 """PSG 28–29, 32, 44. Preview without dice. Draw only inside a confirmed change."""
 import json
 
+from engine.rolling.dice import MAX_DICE_COUNT
 from engine.table.outcomes import refuse
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown as escape
@@ -33,6 +34,12 @@ def protection(suit, amount, cover, aa, breaks, lines):
     elif combined:
         lines.append(render("hit_partial"))
     return max(0, after - ap)
+
+
+def pools(health, maximum, damage):
+    """PSG 28. After protection, each zero refills the pool before the remainder."""
+    gained, spent = divmod(maximum - health + damage, maximum)
+    return gained, maximum - spent
 
 
 def needs_column(row, suit, amount):
@@ -99,7 +106,11 @@ def settle(row, suit, pending, lines):
             return
         apply_effect(row, suit, result["items"][0], lines, pending)
     if pending.pop("maximum", False) and not pending.get("fatal"):
-        lines.append(render("hit_death"))
+        if content().death:
+            suit["death_due"] = True
+            lines.append(render("hit_death"))
+        else:
+            lines.append(render("death_missing"))
     if pending.get("effects"):
         lines.append(render("hit_effect_due", cost=gear.cost(pending["effects"][0])))
     elif pending.get("excess"):
@@ -198,21 +209,30 @@ def prepare(call, row, suit, scores, data):
         row["health"] -= amount
         return lines, None
 
-    if row["wounds"] >= 99_999_999:
-        return refuse("roll_limit")
-    row["wounds"] += 1
-    if row["wounds"] > row["max_wounds"]:
-        lines.append(render("hit_beyond"))
+    gained = 1
     if not direct:
-        original = row["health"]
-        carry = amount - original
-        row["health"] = max(0, row["max_health"] - carry)
-        lines.append(render("hit_carry", maximum=row["max_health"], amount=carry))
+        original, maximum = row["health"], row["max_health"]
+        gained, row["health"] = pools(original, maximum, amount)
+        # The track calls for a save. Never run past it charging extra draws.
+        room = max(1, row["max_wounds"] - row["wounds"])
+        beyond = gained > room
+        gained = min(gained, room)
+        if gained * sum(1 + code.endswith(("+", "-")) for code in codes) > MAX_DICE_COUNT:
+            return refuse("hit_many_manual", n=gained)
+        if beyond:
+            row["health"] = 0
+        carry = amount - original - (gained - 1) * maximum
+        lines.append(render("hit_carry", maximum=maximum, amount=carry))
         if row["health"] == original:
             lines.append(render("hit_same", n=original))
-        if not row["health"]:
-            lines.append(render("hit_more", amount=carry-row["max_health"]))
-    lines.append(render("hit_draw", kind=escape(kind)))
+        if beyond:
+            lines.append(render("hit_more", amount=carry-maximum))
+    if row["wounds"] + gained > 99_999_999:
+        return refuse("roll_limit")
+    row["wounds"] += gained
+    if row["wounds"] > row["max_wounds"]:
+        lines.append(render("hit_beyond"))
+    lines.append(render("hit_draw" if gained == 1 else "hit_draws", kind=escape(kind), n=gained))
 
     if not call.confirmed:
         lines.append(render("hit_pending"))
@@ -222,7 +242,7 @@ def prepare(call, row, suit, scores, data):
             lines.append(render("hit_order"))
 
     def finish(notes):
-        results = [draw(call, code, notes) for code in codes]
+        results = [draw(call, code, notes) for _ in range(gained) for code in codes]
         notes.append(render("hit_manual"))
         settle(row, suit, dict(more=results, maximum=row["wounds"] == row["max_wounds"]), notes)
     return lines, finish

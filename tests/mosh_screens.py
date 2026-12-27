@@ -33,10 +33,17 @@ if phase == "press" and not (Path(DB).exists() and transfer.exists()):
     raise SystemExit("Run make first")
 settings.write_text("DISCORD_TOKEN=offline\nMOSH_APPLICATION_ID=432\n", encoding="utf-8")
 shutil.copyfile(tree / "tests/mosh_fixture.json", folder / "mosh-content.json")
+if getattr(GAME, "may_unseal", None):
+    data = json.loads((folder / "mosh-content.json").read_text(encoding="utf-8"))
+    data["death"] = json.loads((tree / "tests/mosh_death_fixture.json").read_text(encoding="utf-8"))
+    (folder / "mosh-content.json").write_text(json.dumps(data), encoding="utf-8")
 choose(replace(GAME, env_file=str(settings), data_dir=str(folder), db_default=DB))
 
 import discord
 from engine.discord.bot import GameBot
+from engine.discord import recovery
+from engine.discord.controls import stamped
+from engine.table import results
 from engine.rolling import dice
 from engine.storage.connection import get_conn
 from fakes import fake_interaction, fake_thread, source_message
@@ -136,6 +143,17 @@ async def make(bot):
         n, = query("SELECT character_id FROM mosh_drafts")[0]
         draft = reply(await command(bot, "sheet", sheet=n))
         (folder / "draft.json").write_text(json.dumps([n, key(draft, "Roll Saves")]), encoding="utf-8")
+    if getattr(GAME, "may_unseal", None):
+        page = reply(await command(bot, "sheet", B, sheet=mate))
+        editor = reply(await press(bot, page, "Edit", B))
+        form = reply(await press(bot, editor, "Health and Wounds", B))
+        await submit(bot, form, "7", "14", "2", "3", user=B)
+        preview = reply(await command(bot, "damage", B, sheet=mate, kind="mist", direct=True))
+        hit, = (await press(bot, preview, "Confirm", B)).sent
+        held, = (await click(bot, key(hit.data, "Death Save"), message=hit.id, user=C)).sent
+        assert "sealed even" in held.data["content"]
+        saved = [held.id, key(held.data, "Check vitals · one turn")]
+        (folder / "vitals.json").write_text(json.dumps(saved), encoding="utf-8")
     transfer.write_text(json.dumps([failed.id, key(failed.data, "Choose loss · 1"),
                                     pick.id, key(pick.data, "3 · Bell fog")]), encoding="utf-8")
 
@@ -208,11 +226,48 @@ async def resume(bot):
             assert query(f"SELECT minimum FROM mosh_sheets WHERE character_id={n}") == [(2,)]
 
 
+async def resume_vitals(bot):
+    mid, custom = json.loads((folder / "vitals.json").read_text(encoding="utf-8"))
+    test, = query("SELECT test_id FROM tests WHERE visibility='sealed'")[0]
+    assert not query("SELECT 1 FROM posts WHERE about_kind='reveal'")
+    with get_conn(DB) as tx:
+        assert test not in results.recent(tx, C, HERE, per_channel=True)
+        admitted = results.readable(tx, test, str(C), "private")
+    if not getattr(GAME, "may_unseal", None):
+        # This older reader admits the roller on a numbered private lookup.
+        # The old evaluator cannot interpret this reading. Never rely on that for privacy.
+        assert admitted
+        old = reply(await command(bot, "rolls", C, roll=test))
+        print("Older numbered lookup:", old["body"])
+        assert not old.get("embed")
+        await click(bot, custom, message=mid, user=A)
+        assert not query("SELECT 1 FROM posts WHERE about_kind='reveal'")
+        return
+    assert not admitted
+    assert not reply(await command(bot, "rolls", C, roll=test)).get("embed")
+    await click(bot, custom, message=mid, user=975)
+    assert not query("SELECT 1 FROM posts WHERE about_kind='reveal'")
+    # Publication commits a posts address instead of an action receipt.
+    it = message(bot, user=A)
+    it.channel.send = AsyncMock()
+    it.type = discord.InteractionType.component
+    it.message = SimpleNamespace(id=mid, flags=SimpleNamespace(ephemeral=False))
+    it.data = dict(custom_id=stamped(custom), component_type=2)
+    bot.dispatch("interaction", it)
+    await asyncio.gather(*recovery._TASKS)
+    it.channel.send.assert_awaited_once()
+    assert "d10 · 4" in it.channel.send.call_args.kwargs["embed"].description
+    await click(bot, custom, message=mid, user=C)
+    assert query("SELECT about_id FROM posts WHERE about_kind='reveal'") == [(test,)]
+
+
 async def check():
     extra = GAME.commands.campaign_screen and (phase == "make" or (folder / "crew.json").exists())
     faces = iter(([55, 1, 3] + ([2] if extra else [])) if phase == "make" else ([3, 6] if extra else [3]))
     if GAME.uses("steps") and phase == "make":
         faces = iter([*faces, 1, 2, 3, 4])
+    if phase == "make" and getattr(GAME, "may_unseal", None):
+        faces = iter([*faces, 10, 4])
     dice.set_rng(SimpleNamespace(randint=lambda low, high: next(faces)))
     bot = GameBot(DB)
     bot._connection.user = SimpleNamespace(id=432)
@@ -228,6 +283,8 @@ async def check():
             faces = iter([2, 3, 4, 5] if GAME.uses("steps") else [])
             await resume_draft(bot)
             assert next(faces, None) is None
+        if phase == "press" and (folder / "vitals.json").exists():
+            await resume_vitals(bot)
         bot.http.request.assert_not_awaited()
         print("Mothership mixed", phase, "OK")
     finally:

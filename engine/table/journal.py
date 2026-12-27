@@ -234,6 +234,8 @@ class Journal:
     def reserve(self, subject: str, label: str, *, replaces: int | None = None, visibility="public") -> int:
         req = self.request
         self._permit(TestPermit(replaces=replaces))
+        if visibility == "sealed" and (replaces is not None or req.action.contest is not None):
+            raise JournalError("A sealed test stands alone")
         if replaces is not None and replaces != req.action.test:
             raise JournalError("Replacement needs the original test as its target")
         if replaces is not None and not req.action.offer:
@@ -252,7 +254,7 @@ class Journal:
         self._permit(TestPermit())
         if not self.tx.execute("""
                 SELECT 1 FROM tests JOIN test_versions USING(test_id)
-                WHERE test_id=? AND tests.request=? AND contest_id IS NULL AND version=1
+                WHERE test_id=? AND tests.request=? AND contest_id IS NULL AND version=1 AND visibility!='sealed'
                 """, (test, self.request.request)).fetchone():
             raise InvalidContest("A side must be a fresh test with a reading")
 

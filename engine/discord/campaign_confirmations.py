@@ -39,6 +39,8 @@ def _read(tx, cid, kind, actor, target):
         reading["terms"].update(screen().end_terms(tx, cid))
         if screen().warn_secrets and (count := results.unrevealed(tx, cid)):
             reading["terms"]["unrevealed"] = count
+    if warning := screen().confirmation_warning(tx, cid, kind, target):
+        reading["terms"]["warning"] = warning
     return reading
 
 
@@ -129,6 +131,8 @@ def _changes(old, now, lang):
 
 def _snapshot(kind, data, reading, lang, channel, *, previous=None):
     prompt = _prompt(kind, reading["terms"], lang)
+    if warning := reading["terms"].get("warning"):
+        prompt += "\n" + warning
     if previous:
         old = (previous.snapshot or {}).get("terms")
         prompt = _changes(old, reading["terms"], lang) + "\n" + prompt

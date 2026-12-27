@@ -34,6 +34,11 @@ class Migration:
     @property
     def step(self) -> int:
         """A shared migration can wait for the game migration that fills its tables."""
+        # 019 must follow 016 and its import partner, including when their steps tie.
+        # Fresh installs run later contiguous batch SQL before this tail. Future
+        # rebuilds must preserve the widened check and test both upgrade orders.
+        if self.version == 19:
+            return max(19, GAME.schema.apply_with.get(16, 16))
         return GAME.schema.apply_with.get(self.version, self.version)
 
 
@@ -57,7 +62,7 @@ def discover(directory: Path | None = None) -> List[Migration]:
         if (version >= partner or version not in seen or partner not in seen or partner in GAME.schema.apply_with
                 or not all(_batch_script(seen[n]) for n in (version, partner))):
             raise RuntimeError(f"Invalid migration pair {version} and {partner}")
-    return sorted(found, key=lambda m: (m.step, m.version))
+    return sorted(found, key=lambda m: (m.step, m.version == 19, m.version))
 
 
 def _batch_script(path: Path) -> bool:
@@ -176,7 +181,7 @@ def _apply(conn, migrations, done, log):
     applied: List[str] = []
     pending = [m for m in migrations if m.version not in done]
     for mig in pending:
-        if mig.step in done:
+        if mig.version in GAME.schema.apply_with and mig.step in done:
             raise RuntimeError(f"Migration {mig.step} recorded without prerequisite {mig.version}")
     while pending:
         mig = pending.pop(0)
@@ -187,13 +192,22 @@ def _apply(conn, migrations, done, log):
                 # Contiguous opt-in scripts supply statements only. One executescript
                 # avoids Python's implicit commit between the shared and game DDL.
                 if sql.startswith("-- atomic batch\n"):
-                    while pending and pending[0].path.suffix == ".sql":
-                        following = pending[0].path.read_text(encoding="utf-8")
-                        if not following.startswith("-- atomic batch\n"):
+                    # Keep old contiguous batches atomic. The constraint rebuild can
+                    # run on their final schema under the same lock, before the ledger.
+                    # SQL depending on the new shape needs a separate batch after 019.
+                    tails = []
+                    while pending:
+                        if pending[0].name == "019_sealed.py":
+                            tails.append(pending.pop(0))
+                            continue
+                        if not _batch_script(pending[0].path):
                             break
-                        sql += "\n" + following
                         batch.append(pending.pop(0))
+                        sql += "\n" + batch[-1].path.read_text(encoding="utf-8")
                     _atomic_batch(conn, sql)
+                    for tail in tails:
+                        _run_python(conn, tail.path)
+                    batch.extend(tails)
                 else:
                     conn.executescript(sql)
             else:
