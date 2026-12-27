@@ -3,6 +3,7 @@ from engine.table import contracts as c
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
+from moshbot import campaigns, crew
 from moshbot.content import content
 
 
@@ -47,6 +48,9 @@ def active(tx, character):
         if code and code.isdecimal() and 1 <= int(code) <= len(content().panic):
             # Slice-one drafts stored only the face.
             code = content().panic[int(code) - 1].get("code")
+        if code and code.startswith("echo:"):
+            yield code, note
+            continue
         if code not in ("private", "timer", "reverse", "panic_minus", "rest_minus", "mute"):
             if not code or not code.startswith("mute:") or code[5:] not in content().skills:
                 code = None  # Unknown or obsolete effect. Keep its text as a manual reminder.
@@ -135,9 +139,10 @@ def skill_line(skill):
 
 def sheet_view(tx, character, page, viewer, place):
     row = sheet(tx, character)
+    owner = getattr(viewer, "campaign", None) is None and place != "channel"
     fields = []
     for item in read_values(tx, character, None, viewer, place, "show").items:
-        if item.key != "name":
+        if item.key != "name" and (owner or item.key != "notes"):
             fields.append((name_of(tx, "value", item.key, character, viewer, place),
                            escape_markdown(str(item.now)) if item.now not in ("", None) else "—"))
     effects = {code for code, _ in active(tx, character)}
@@ -145,12 +150,15 @@ def sheet_view(tx, character, page, viewer, place):
     skills = tuple(c.Row(n, content().skills[k]["name"], skill_line(content().skills[k]),
                          actions=actions)
                    for n, k in learned(tx, character).items())
-    notes = tuple(c.Row(n, note[:70], escape_markdown(note)) for n, note in conditions(tx, character))
+    # The standard list shows stable IDs for /warden condition. Owner cards use display order.
+    notes = tuple(c.Row(n, note[:70], escape_markdown(note)) if owner else c.Row(n, escape_markdown(note))
+                  for (n, note), (code, _) in zip(conditions(tx, character), active(tx, character))
+                  if owner or code != "private")
     sections = (
         c.Section("skills", render("sheet_skills"), skills, pick="skills", pick_label=render("sheet_learn"),
                   heading=render("sheet_skills"), remove=render("sheet_remove"), empty=render("sheet_empty"),
                   intro=render("sheet_prereq")),
-        c.Section("conditions", render("sheet_conditions"), notes, heading=render("sheet_conditions"),
+        c.Section("conditions", render("sheet_conditions"), notes, heading=render("sheet_conditions") if owner else "",
                   remove=render("sheet_remove"), empty=render("sheet_empty"), intro=render("sheet_remind"),
                   buttons=(("form:reminder", render("sheet_add")),)),
     )
@@ -170,6 +178,15 @@ def sheet_view(tx, character, page, viewer, place):
         lines.append(render("sheet_classes", choices=", ".join(content().classes)))
     if row["health"] == 0 or row["max_wounds"] is not None and (row["wounds"] or 0) >= row["max_wounds"]:
         lines.append(render("sheet_danger"))
+    if owner:
+        from moshbot import warden  # the writer uses this sheet
+        if logs := tuple(warden.log(tx, character, str(viewer.user))):
+            sections += logs
+            lines.append(logs[0].rows[0].line)
+    if content().classes.get(row["career"], {}).get("session_edge"):
+        games = campaigns.Roster(tx).participations(character)
+        ready = games and crew.available(tx, games[0].id, character)
+        lines.append(render("crew_ready" if ready else "crew_spent"))
     return c.Page(title, tuple(fields), tuple(lines), "", ("",), sections)
 
 

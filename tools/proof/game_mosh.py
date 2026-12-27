@@ -1,4 +1,5 @@
 """Offline Mothership adapter. Only the invented fixture is installed here."""
+import ast
 import json
 import re
 import shutil
@@ -17,7 +18,7 @@ NAME, LABEL, CASE_PREFIX = "mosh", "Mothership", "mosh_"
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
-HANDLES = {"sheet": "sheet", "roll": "roll", "number": "roll"}
+HANDLES = {"call": "question", "campaign": "campaign", "remove": "condition", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
 FOUR_WAYS = False
 QUESTIONS = ("sheet/delete//delete/False/delete:",)
@@ -44,11 +45,12 @@ def open_tree(root, install):
 
 header = adapter.header
 cases = partial(adapter.cases, CASE_PREFIX)
-absent = partial(adapter.absent, adapter.TABLES, problem="Use a small number for an absent record")
+absent = partial(adapter.absent, adapter.TABLES | {"campaign": ("campaign_records", "campaign_id"),
+                                                 "condition": ("mosh_conditions", "condition_id")}, problem="Use a small number for an absent record")
 
 
 def suggestion(ids, option, choice):
-    value = ids.get("sheet", choice.value) if option == "sheet" else choice.value
+    value = ids.get(option, choice.value) if option in ("sheet", "campaign") else choice.value
     return dict(label=ids.text(choice.name), value=value)
 
 
@@ -75,19 +77,24 @@ def check_invalid(r):
 
 
 SCHEMA = journal.SCHEMA | {
+    "mosh_offers": ("offer", "test_id slot character_id condition_id status"),
     "mosh_sheets": ("sheet", "character_id finished career health max_health wounds max_wounds stress minimum notes"),
     "mosh_scores": ("score", "character_id code score"),
     "mosh_skills": ("skill", "skill_id character_id code"),
     "mosh_conditions": ("condition", "condition_id character_id code note"),
 }
 LINKS = journal.LINKS | {"condition_id": "condition", "skill_id": "skill"}
-KNOWN = (("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
+KNOWN = (("campaign_records", "campaign_id", "campaign"), ("question_records", "question_id", "question"),
+         ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
          ("mosh_skills", "skill_id", "skill"), ("mosh_conditions", "condition_id", "condition"))
 
 
 class Handles(journal.Handles):
     ROW_GROUPS = {"mosh_skills": "skill", "mosh_conditions": "condition"}
-    JSON_LINKS = journal.Handles.JSON_LINKS | {"confirm_question": "question", "close_question": "question"}
+    JSON_LINKS = journal.Handles.JSON_LINKS | {"confirm_question": "question", "close_question": "question",
+                                             "question": "question", "campaign": "campaign", "characters": "sheet",
+                                             "cid": "campaign", "request_event": "event", "seat": "event",
+                                             "remove": "condition"}
 
     def text(self, value):
         if isinstance(value, str):
@@ -96,12 +103,14 @@ class Handles(journal.Handles):
                     if handle := self.numbers.get(group, {}).get(int(match[2])):
                         return f"{match[1]}⟨{handle}⟩"
                 return match[0]
-            return re.sub(r"(#|number:|sheet:)(\d{4,})", label, value)
+            return re.sub(r"(#|roll:|sheet:|campaign:)(\d{4,})", label, value)
         return super().text(value)
 
     def nested(self, obj, key="", table=""):
+        if key == "roster" and isinstance(obj, list):
+            return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:delete::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|gm|crew)::\S+", obj):
             return "⟨confirmation⟩"
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("condition", "skill"):
             obj = dict(obj, row=self.get(obj["key"], obj["row"]))
@@ -127,15 +136,23 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI
     SQL_WRITERS = scan.JOURNAL_WRITERS
     CALLS = ("event",)
 
+    def binding(self, path, module, n, top_level):
+        if module == "engine.table.campaign_events" and isinstance(n, ast.Assign):
+            for kind in scan.literals(n.value):
+                self.add("event", "history." + kind, f"{path}:{n.lineno}")
+
     def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
         if fn == "event" and target.endswith(".journal.event"):
-            for kind in scan.literals(n.args[0]):
+            kinds = (("adjust", "condition", "crew", "call", "withdraw") if path == "moshbot/warden.py"
+                     and getattr(n.args[0], "id", None) == "op" else scan.literals(n.args[0]))
+            for kind in kinds:
                 self.add("event", "history." + kind, loc)
 
 

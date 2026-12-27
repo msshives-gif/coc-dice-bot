@@ -1,15 +1,18 @@
 """End-to-end cases for the typed sheet and the roll post."""
 
 
-async def enter(g, stress="5", minimum="2", career="Pond Singer", saves=("36", "29")):
+from types import SimpleNamespace
+
+
+async def enter(g, stress="5", minimum="2", career="Pond Singer", saves=("36", "29"), who="hero", name="Elm"):
     """Enter the required values and finish the sheet."""
-    page = await g.cmd("sheet", name="Elm")
-    for label, values in (("Details", ("Elm", career, "Night watch")),
+    page = await g.cmd("sheet", name=name, who=who)
+    for label, values in (("Details", (name, career, "Night watch")),
                           ("Stats", ("42", "38")), ("Saves", saves),
                           ("Health and Wounds", ("11", "14", "0", "3")), ("Stress", (stress, minimum))):
-        editor = await g.press(page, "Edit")
-        page = await g.fill(await g.press(editor, label), *values)
-    page = await g.press(page, "Finish")
+        editor = await g.press(page, "Edit", who=who)
+        page = await g.fill(await g.press(editor, label, who=who), *values, who=who)
+    page = await g.press(page, "Finish", who=who)
     return page
 
 
@@ -312,5 +315,348 @@ async def two_reliefs(g):
 def register(add):
     for case in (entry, critical, overflow, recovery, panic, both, startup, order, relief, earlier, modifiers,
                  controls, private_panic, skills, scope, scope_later, timers, marked, cutoff, duplicate, underlying,
-                 two_reliefs):
+                 two_reliefs, roster, signed, concealed, summons, crew, cascade, departed, permissions, required_skill, withdrawals,
+                 places, repeated_holder, session_links):
         add(case.__name__, case)
+
+
+WARDEN = "third"
+
+
+def person(g, who="hero"):
+    return SimpleNamespace(id=g.uid(who), bot=False)
+
+
+def scalar(g, query):
+    return g.db.execute(query).fetchone()[0]
+
+
+async def cast(g, *, mate=False, career="Pond Singer", stress="4", other="2"):
+    await enter(g, career=career, stress=stress)
+    n = number(g)
+    await g.cmd("campaign create", name="Tin Harbor", who=WARDEN)
+    await g.cmd("warden invite", player=person(g), who=WARDEN)
+    await g.cmd("campaign join", sheet=str(n))
+    assert scalar(g, "SELECT count(*) FROM campaign_cast WHERE status='active'") == 1
+    if mate:
+        await enter(g, who="peer", name="Ash", stress=other, career="Rain Caller")
+        await g.cmd("warden invite", player=person(g, "peer"), who=WARDEN)
+        await g.cmd("campaign join", sheet=str(n+1), who="peer")
+        assert scalar(g, "SELECT count(*) FROM campaign_cast WHERE status='active'") == 2
+    return n
+
+
+async def roster(g):
+    await enter(g)
+    n = number(g)
+    await g.cmd("campaign create", name="Tin Harbor", who=WARDEN)
+    await g.cmd("campaign join", sheet=str(n))
+    await g.cmd("warden panel", who="peer")
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=True, who=WARDEN)
+    panel = await g.cmd("warden panel", who=WARDEN)
+    panel = await g.restart(panel, g.r.MENU, who=WARDEN, value=str(g.uid("hero")))
+    review = await g.option(panel, g.r.MENU, who=WARDEN)
+    await g.press(review, "Approve", who="peer")
+    assert not scalar(g, "SELECT count(*) FROM campaign_cast")
+    fresh = await g.restart(review, "Approve", who=WARDEN)
+    await g.press(fresh, "Approve", who=WARDEN)
+    await g.cmd("campaign info")
+    await g.cmd("warden sheet", sheet=n, who="peer")
+    assert "Night watch" not in str(g.line["messages"])
+    await g.cmd("warden end", who="peer")
+    await g.restart(await g.cmd("campaign leave"), "Confirm")
+    await g.cmd("campaign join", sheet=str(n))
+    card = await g.cmd("warden panel", player=person(g), who="peer")
+    deny = await g.press(card, "Deny", who="peer")
+    resume = await g.restart(deny, "Confirm", who="peer")
+    deny = await g.restart(resume, "Resume", who="peer")
+    await g.press(deny, "Confirm", who="peer")
+    await g.cmd("warden channel", link=False, who=WARDEN)
+    await g.cmd("warden channel", who=WARDEN)
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=False, who=WARDEN)
+    await g.restart(await g.cmd("warden end", who=WARDEN), "Confirm", who=WARDEN)
+    assert scalar(g, "SELECT status FROM campaign_records") == "archived"
+
+
+async def signed(g):
+    n = await cast(g)
+    for field, amount in (("stress", 1), ("stress", -3), ("minimum", 1), ("health", -2),
+                          ("max_health", 2), ("wounds", 1), ("max_wounds", -1), ("Glee", 5)):
+        preview = await g.cmd("warden adjust", who=WARDEN, sheet=n, field=field, amount=amount)
+        if field == "health":
+            await g.restart(preview, "Confirm", who=WARDEN)
+        else:
+            await g.press(preview, "Confirm", who=WARDEN)
+    assert tuple(g.db.execute("SELECT stress,minimum,health,max_health,wounds,max_wounds FROM mosh_sheets").fetchone()) == (3,3,9,16,1,2)
+    await g.restart(await g.cmd("warden condition", sheet=n, note="Blue glow", who=WARDEN), "Confirm", who=WARDEN)
+    await g.cmd("warden sheet", sheet=n, who=WARDEN)
+    k = scalar(g, "SELECT condition_id FROM mosh_conditions")
+    await g.restart(await g.cmd("warden condition", sheet=n, remove=k, who=WARDEN), "Confirm", who=WARDEN)
+    await g.press(await g.cmd("sheet", sheet=n), "Warden changes")
+    assert not scalar(g, "SELECT count(*) FROM mosh_conditions")
+
+
+async def concealed(g):
+    n = await cast(g)
+    await g.cmd("warden test", sheet=n, subject="Glee", who="peer")
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=True, who=WARDEN)
+    secret = await g.cmd("warden test", sheet=n, subject="Glee", who="peer", feed=[55])
+    test = scalar(g, "SELECT test_id FROM tests")
+    assert scalar(g, "SELECT stress FROM mosh_sheets") == 4
+    assert not any(not m["private"] and "55" in str(m["embeds"]) for m in g.line["messages"])
+    await g.cmd("rolls", roll=test)
+    assert "55" not in shown(g)
+    await g.cmd("sheet", sheet=n)
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=False, who=WARDEN)
+    await g.press(secret, "Reveal", who="peer")
+    await g.cmd("rolls", who=WARDEN)
+    copy = await g.cmd("rolls", roll=test, who=WARDEN)
+    await g.restart(copy, "Reveal", who=WARDEN)
+    await g.cmd("rolls", roll=test)
+    assert "55" in shown(g)
+    await g.cmd("sheet", sheet=n)
+    assert "/rolls roll:" in str(g.line["messages"])
+    await g.cmd("test", subject="Hush", feed=[13])
+    await g.cmd("rolls", who=WARDEN)
+
+
+async def summons(g):
+    n = await cast(g, career="Wind Dancer")
+    await g.restart(await g.cmd("warden session", who=WARDEN), "Confirm", who=WARDEN)
+    post = await g.press(await g.cmd("warden panic", sheet=n, who=WARDEN), "Confirm", who=WARDEN)
+    await g.press(post, "Panic Check required", who="peer")
+    await g.cmd("warden waiting", who=WARDEN)
+    assert "Elm" in str(g.line["messages"])
+    await g.cmd("test", subject="Glee")
+    await g.cmd("campaign required")
+    await g.restart(post, "Class [+]", feed=[1,6])
+    await g.cmd("warden waiting", who=WARDEN)
+    assert "Elm" not in str(g.line["messages"])
+    await g.cmd("panic", session_edge=True)
+    assert scalar(g, "SELECT count(*) FROM tests") == 1
+    await g.press(await g.cmd("warden session", who=WARDEN), "Confirm", who=WARDEN)
+    await g.cmd("panic", session_edge=True, feed=[2,6])
+    assert scalar(g, "SELECT count(*) FROM events WHERE kind='session_edge'") == 2
+
+
+async def crew(g):
+    n = await cast(g, mate=True)
+    post = await g.cmd("panic", feed=[2])
+    assert (await history(g)).get("2 · I am Close")[2].disabled
+    await g.press(post, "2 · I am Close", who=74123)
+    await g.press(post, "2 · I am Close")
+    await g.restart(post, "2 · I am Close", who="peer")
+    await g.dead(post, "2 · I am Close", "peer", True)
+    assert scalar(g, "SELECT stress FROM mosh_sheets ORDER BY character_id DESC") == 3
+    pick = await g.dead(post, "1 · I am Close", WARDEN, True)
+    preview = await g.restart(pick, f"#{n+1} Ash", who=WARDEN)
+    called = await g.restart(preview, "Confirm", who=WARDEN)
+    await g.press(called, "Glee required", who=WARDEN)
+    form = await g.restart(called, "Glee [−]", who="peer")
+    await g.fill(form, "", "", "", who="peer", feed=[10,51])
+    assert scalar(g, "SELECT stress FROM mosh_sheets ORDER BY character_id DESC") == 4
+    assert scalar(g, "SELECT count(*) FROM mosh_offers WHERE status='taken'") == 2
+    roll = scalar(g, "SELECT max(test_id) FROM tests")
+    await g.press(await g.cmd("rolls", roll=roll, who="peer"), "Undo Stress", who="peer")
+    assert "verdict still stands" in shown(g)
+    await g.cmd("rolls", who="peer")
+    await g.cmd("sheet", sheet=n+1, who="peer")
+
+
+async def cascade(g):
+    await cast(g, mate=True, career="Lantern Tender", stress="2", other="5")
+    post = await g.cmd("test", subject="Glee", feed=[51])
+    menu = await g.press(post, "1 · I am Close", who="peer")
+    await g.restart(menu, "Hush −1", who="peer")
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='hush' ORDER BY character_id DESC") == 28
+    await g.cmd("panic", feed=[1,2])
+    await g.press(await history(g), "Relief", feed=[2,1,1])
+    post = await g.cmd("test", subject="Hush", who="peer", feed=[45])
+    await g.press(post, "1 · I am Close")
+    assert scalar(g, "SELECT stress FROM mosh_sheets ORDER BY character_id") == 4
+    loss = await g.press(post, "Choose loss · 1", who="peer")
+    await g.press(loss, "Hush −1", who="peer")
+    await g.press(await g.cmd("warden adjust", sheet=number(g)+1, field="stress", amount=-2, who=WARDEN),
+                  "Confirm", who=WARDEN)
+    rest = await g.cmd("rest", who="peer", feed=[45])
+    await g.press(rest, "1 · I am Close")
+    assert scalar(g, "SELECT stress FROM mosh_sheets ORDER BY character_id") == 6
+
+
+async def departed(g):
+    n = await cast(g, mate=True, stress="5")
+    post = await g.cmd("panic", feed=[5,1])
+    await g.press(post, "2 · Take crew effect", who="peer")
+    assert scalar(g, "SELECT stress FROM mosh_sheets ORDER BY character_id DESC") == 3
+    call = await g.press(await g.cmd("warden panic", sheet=n+1, who=WARDEN), "Confirm", who=WARDEN)
+    removal = await g.cmd("warden remove", player=person(g, "peer"), who=WARDEN)
+    await g.restart(removal, "Confirm", who=WARDEN)
+    await g.dead(call, "Panic Check required", "peer", True)
+    await g.dead(post, "1 · I am Close", "peer", True)
+    assert not scalar(g, "SELECT count(*) FROM question_records WHERE kind='crew_check' AND status='open'")
+    await g.cmd("warden invite", player=person(g, "peer"), who=WARDEN)
+    await g.cmd("campaign join", sheet=str(n+1), who="peer")
+    await g.dead(post, "1 · I am Close", "peer", True)
+    assert not scalar(g, "SELECT count(*) FROM question_records WHERE kind='crew_check' AND status='open'")
+    offer = await g.cmd("panic", feed=[2,2])
+    await g.restart(await g.cmd("warden end", who=WARDEN), "Confirm", who=WARDEN)
+    await g.dead(offer, "2 · I am Close", "peer", True)
+    assert scalar(g, "SELECT stress FROM mosh_sheets ORDER BY character_id DESC") == 3
+    assert not scalar(g, "SELECT count(*) FROM mosh_offers WHERE status='open'")
+
+
+async def permissions(g):
+    n = await cast(g, career="Wind Dancer", stress="5")
+    await g.press(await g.cmd("help", who=WARDEN), g.r.MENU, who=WARDEN, value="warden")
+    await g.press(await g.cmd("help"), g.r.MENU, value="campaign")
+    await g.cmd("warden rename", name="Blue Harbor", who=WARDEN)
+    home = g.ch
+    g.at(939)
+    await g.cmd("campaign create", name="Firefly", who="peer")
+    await g.cmd("warden adjust", who="peer", sheet=n, field="stress", amount=-1)
+    g.at(home)
+    await g.cmd("warden test", who="peer", sheet=n, subject="Hush")
+    assert not scalar(g, "SELECT count(*) FROM tests")
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=True, who=WARDEN)
+    approval = await g.cmd("warden adjust", who="peer", sheet=n, field="stress", amount=-1)
+    await g.cmd("warden assistant", player=person(g, "peer"), enabled=False, who=WARDEN)
+    await g.restart(approval, "Confirm", who="peer")
+    assert scalar(g, "SELECT stress FROM mosh_sheets") == 5
+    g.at(943)
+    await g.cmd("warden panic", who=WARDEN, sheet=n)
+    await g.cmd("warden adjust", who=WARDEN, sheet=n, field="stress", amount=2)
+    preview = await g.cmd("warden adjust", who=WARDEN, sheet=n, field="stress", amount=2, loss="glee")
+    await g.press(preview, "Confirm", who=WARDEN)
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='glee'") == 35
+    g.at(home)
+    await g.press(await g.cmd("warden adjust", sheet=n, field="stress", amount=-3, who=WARDEN),
+                  "Confirm", who=WARDEN)
+    await g.press(await g.cmd("warden session", who=WARDEN), "Confirm", who=WARDEN)
+    critical = await g.cmd("test", subject="Hush", feed=[55])
+    await g.restart(critical, "Class [+]", feed=[1,6])
+    assert scalar(g, "SELECT count(*) FROM events WHERE kind='session_edge'") == 1
+
+
+async def required_skill(g):
+    """The same 33 must beat 30 with a learned +10 on an open or requested Save."""
+    n = await cast(g, mate=True, other="5")
+    await g.press(await g.cmd("warden adjust", sheet=n+1, field="Glee", amount=-6, who=WARDEN),
+                  "Confirm", who=WARDEN)
+    page = await g.cmd("sheet", sheet=n+1, who="peer")
+    skills = await g.press(page, "Skills", who="peer")
+    choices = await g.press(skills, "Choose skill", who="peer")
+    await g.press(await g.option(choices, g.r.MENU, 2, who="peer"), "Take", who="peer")
+    assert await g.autocomplete("warden test", "skill", "Tea", sheet=n+1, who=WARDEN)
+    assert not await g.autocomplete("warden test", "skill", "Tea", sheet=n+1)
+    await g.cmd("test", subject="Glee", skill="tea_dowsing", who="peer", feed=[33])
+    assert "Critical success" in shown(g) and "< 40" in shown(g)
+    post = await g.cmd("panic", feed=[1])
+    await g.press(await history(g), "Relief", feed=[2,1,1])
+    assert scalar(g, "SELECT count(*) FROM mosh_conditions WHERE code='echo:1'") == 1
+    called = await g.press(post, "1 · I am Close", who="peer")
+    form = await g.press(called, "Glee required", who="peer")
+    await g.fill(form, "Unknown", "", "", who="peer")
+    assert scalar(g, "SELECT count(*) FROM question_records WHERE kind='crew_check' AND status='open'") == 1
+    prompt = await g.cmd("campaign required", who="peer")
+    assert "Tea Dowsing" in str(g.line["messages"])
+    form = await g.restart(prompt, "Glee required", who="peer")
+    await g.fill(form, "Tea Dowsing", "", "", who="peer", feed=[33])
+    assert "Critical success" in shown(g) and "< 40" in shown(g)
+    assert scalar(g, "SELECT stress FROM mosh_sheets ORDER BY character_id DESC") == 5
+    assert not scalar(g, "SELECT count(*) FROM mosh_offers WHERE condition_id IS NOT NULL")
+    assert "Panic required" not in str(g.line["messages"])
+    await g.cmd("test", subject="Lilt", who="peer", feed=[13])
+    assert "Success" in shown(g)
+    post = await g.cmd("panic", feed=[2])
+    pick = await g.press(post, "1 · I am Close", who=WARDEN)
+    confirm = await g.press(pick, f"#{n+1} Ash", who=WARDEN)
+    called = await g.press(confirm, "Confirm", who=WARDEN)
+    form = await g.press(called, "Glee required", who="peer")
+    await g.fill(form, "tea_dowsing", "2", "Silver kite", who="peer", feed=[33])
+    assert "Critical success" in shown(g) and "< 42" in shown(g) and "Silver kite" in shown(g)
+
+
+async def withdrawals(g):
+    n = await cast(g, mate=True)
+    offer = await g.cmd("panic", feed=[2])
+    called = await g.press(offer, "1 · I am Close", who="peer")
+    form = await g.press(called, "Glee required", who="peer")
+    first = scalar(g, "SELECT question_id FROM question_records WHERE kind='crew_check'")
+    panic = await g.press(await g.cmd("warden panic", sheet=n+1, who=WARDEN), "Confirm", who=WARDEN)
+    last = scalar(g, "SELECT max(question_id) FROM question_records WHERE kind='crew_check'")
+    await g.cmd("warden waiting", who=WARDEN)
+    await g.cmd("warden withdraw", call=first, who="peer")
+    await g.restart(await g.cmd("warden withdraw", call=first, who=WARDEN), "Confirm", who=WARDEN)
+    await g.fill(form, "", "", "", who="peer")
+    await g.cmd("warden waiting", who=WARDEN)
+    assert "Panic Check" in str(g.line["messages"]) and "Glee" not in str(g.line["messages"])
+    await g.cmd("test", subject="Hush", who="peer")
+    await g.press(await g.cmd("warden withdraw", call=last, who=WARDEN), "Confirm", who=WARDEN)
+    await g.dead(panic, "Panic Check required", "peer", True)
+    assert scalar(g, "SELECT count(*) FROM question_records WHERE status='withdrawn' AND kind='crew_check'") == 2
+    assert scalar(g, "SELECT count(*) FROM mosh_offers WHERE status='open'") == 1
+    assert scalar(g, "SELECT stress FROM mosh_sheets ORDER BY character_id DESC") == 2
+    await g.cmd("test", subject="Hush", who="peer", feed=[13])
+    assert "Success" in shown(g)
+    sheet = await g.cmd("sheet", sheet=n+1, who="peer")
+    await g.press(sheet, "Your crew actions", who="peer")
+    await g.press(await g.cmd("sheet", sheet=n+1, who="peer"), "Warden changes", who="peer")
+    assert "withdrawn" in shown(g)
+
+
+async def places(g):
+    n = await cast(g)
+    await g.cmd("warden channel", target=g.channel(930, "forum"), who=WARDEN)
+    g.at(939)
+    assert not await g.autocomplete("warden panic", "sheet", who=WARDEN)
+    assert not await g.autocomplete("warden test", "sheet", who=WARDEN)
+    assert await g.autocomplete("warden adjust", "sheet", who=WARDEN)
+    await g.cmd("campaign create", name="Firefly", who=WARDEN)
+    g.at(940)
+    await g.cmd("warden panic", sheet=n, who=WARDEN)
+    assert "linked" in str(g.line["messages"])
+    g.at(931, "public_thread", 930)
+    for command in ("adjust", "panic", "test"):
+        assert await g.autocomplete("warden " + command, "sheet", "Elm", who=WARDEN)
+    page = await g.cmd("sheet", sheet=n)
+    await g.fill(await g.press(await g.press(page, "Conditions"), "Add reminder"), "Private sunset")
+    for text in ("Blue glow", "Green fog"):
+        await g.press(await g.cmd("warden condition", sheet=n, note=text, who=WARDEN), "Confirm", who=WARDEN)
+    await g.press(await g.cmd("warden sheet", sheet=n, who=WARDEN), "Conditions", who=WARDEN)
+    assert "Private sunset" not in str(g.line["messages"])
+    k = scalar(g, "SELECT condition_id FROM mosh_conditions WHERE note='Green fog'")
+    assert f"#{k} Green fog" in g.line["messages"][0]["content"]
+    await g.press(await g.cmd("warden condition", sheet=n, remove=k, who=WARDEN), "Confirm", who=WARDEN)
+    assert [row[0] for row in g.db.execute("SELECT note FROM mosh_conditions ORDER BY condition_id")] == [
+        "Private sunset", "Blue glow"]
+
+
+async def repeated_holder(g):
+    await cast(g, mate=True, career="Lantern Tender")
+    for _ in range(2):
+        await g.cmd("panic", feed=[1])
+        assert "Pond Singer" in shown(g)
+        await g.press(await history(g), "Relief", feed=[1,1,1])
+    post = await g.cmd("test", subject="Hush", who="peer", feed=[45])
+    await g.press(await g.cmd("warden condition", sheet=number(g), who=WARDEN,
+                              remove=scalar(g, "SELECT min(condition_id) FROM mosh_conditions WHERE code='echo:1'")),
+                  "Confirm", who=WARDEN)
+    await g.restart(post, "1 · I am Close")
+    assert scalar(g, "SELECT stress FROM mosh_sheets ORDER BY character_id") == 4
+    post = await g.cmd("panic", feed=[4,5,1])
+    assert "before later relief" in shown(g)
+    await g.press(post, "Relief", feed=[2,1,1,1])
+
+
+async def session_links(g):
+    await cast(g, career="Wind Dancer")
+    await g.press(await g.cmd("warden session", who=WARDEN), "Confirm", who=WARDEN)
+    await g.cmd("test", subject="Hush", feed=[55])
+    await g.cmd("warden channel", link=False, who=WARDEN)
+    assert (await history(g)).get("Class [+]")[2].disabled
+    await g.cmd("warden channel", who=WARDEN)
+    assert not (await history(g)).get("Class [+]")[2].disabled
+    await g.press(await g.cmd("campaign leave"), "Confirm")
+    assert (await history(g)).get("Class [+]")[2].disabled
+    await g.press(await g.cmd("warden end", who=WARDEN), "Confirm", who=WARDEN)
+    assert (await history(g)).get("Class [+] and [−]")[2].disabled

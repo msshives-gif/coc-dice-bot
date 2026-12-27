@@ -1,0 +1,141 @@
+"""PSG 4–5, 18, 21. A crew offer is optional. A check is a question for one owner."""
+import json
+
+from engine.storage import questions
+from engine.table import audience, results
+from engine.table.journal import Line
+from engine.text.i18n import render
+
+from moshbot import campaigns
+from moshbot.content import content
+
+
+def session(tx, campaign):
+    return tx.execute("SELECT count(*),coalesce(max(event_id),0) FROM events WHERE campaign_id=? "
+                      "AND kind='session'", (campaign,)).fetchone()
+
+
+def available(tx, campaign, character):
+    _, start = session(tx, campaign)
+    return bool(start and not tx.execute("SELECT 1 FROM events WHERE campaign_id=? AND character_id=? "
+                                         "AND kind='session_edge' AND event_id>?", (campaign, character, start)).fetchone())
+
+
+def can_spend(tx, cid, channel, character, actor):
+    return (bool(cid) and results.active(tx, cid) and campaigns.here(tx, channel, cid)
+            and campaigns.player(tx, cid, character) == actor and available(tx, cid, character))
+
+
+def spend(call, row):
+    if (not content().classes[row["career"]].get("session_edge")
+            or not can_spend(call.tx, call.campaign, call.channel, call.character, call.actor)):
+        campaigns.deny("crew_spent")
+    call.journal.event("session_edge", call.character, lines=(Line("session_edge", 1, 0),))
+
+
+def ask(call, event, subject):
+    owner = campaigns.player(call.tx, call.campaign, call.character)
+    terms = dict(subject=subject, label=content().saves.get(subject, render("roll_panic")))
+    career, = call.tx.execute("SELECT career FROM mosh_sheets WHERE character_id=?", (call.character,)).fetchone()
+    terms["class_use"] = bool(content().classes[career].get("session_edge"))
+    return questions.ask(call.tx, "crew_check", json.dumps(terms), audience.ACTOR, campaign=call.campaign,
+                         user=owner, character=call.character, channel=call.channel, event=event)
+
+
+def outstanding(tx, cid, key):
+    return tx.execute("SELECT character_id,channel_id,snapshot FROM question_records WHERE campaign_id=? "
+                      "AND question_id=? AND kind='crew_check' AND status='open'", (cid, key)).fetchone()
+
+
+def require_answer(call, key, subject):
+    """Consume only inside the roll transaction. Invalid options or a failed throw roll it back."""
+    due = call.tx.execute(
+        "SELECT question_id,snapshot FROM question_records WHERE campaign_id=? AND user_id=? "
+        "AND channel_id=? AND character_id=? AND status='open' AND kind='crew_check' ORDER BY question_id",
+        (call.campaign, call.actor, call.channel, call.character)).fetchall()
+    if key is None:
+        if due:
+            campaigns.deny("crew_wait")
+        return
+    if not any(n == key and json.loads(data)["subject"] == subject for n, data in due):
+        campaigns.deny("crew_closed")
+    if not questions.finish(call.tx, key, "answered", call.actor, subject):
+        campaigns.deny("crew_closed")
+
+
+def effects(test):
+    return [effect for v in test.history for effect in v.record.get("crew", ())]
+
+
+def offer(call, test, row, roll):
+    """Freeze effect, audience and, for a reactive condition, the last eligible instance."""
+    cid, tx = call.campaign, call.tx
+    career = content().classes[row["career"]]
+    failed_save = roll["kind"] == "save" and not roll["passed"]
+    class_save = roll["kind"] == "panic" and not roll["passed"] and "crew_save" in career
+    class_stress = failed_save and career.get("trigger") == "failed:" + roll.get("code", "") and "crew_stress" in career
+    if (not cid or not results.active(tx, cid) or not campaigns.here(tx, call.channel, cid)
+            or campaigns.player(tx, cid, call.character) != call.actor):
+        if class_save or class_stress:
+            roll["manual_crew"] = True
+        return
+    cast = [p.character_id for p in campaigns.Roster(tx).active_participants(cid) if p.character_id != call.character]
+    count, = tx.execute("SELECT count(*) FROM test_versions WHERE test_id=?", (test,)).fetchone()
+
+    def add(scope, label, amount=0, save=None, holders=None, echo=None):
+        slot = count * 1000 + len(roll.setdefault("crew", []))
+        roll["crew"].append(dict(slot=slot, scope=scope, label=label, amount=amount, save=save))
+        if echo:
+            roll["crew"][-1]["echo"] = echo
+        tx.executemany("INSERT INTO mosh_offers(test_id,slot,character_id,condition_id) VALUES (?,?,?,?)",
+                       [(test, slot, n, holders.get(n) if holders else None)
+                        for n in cast if holders is None or n in holders])
+
+    if class_save:
+        code = career["crew_save"]
+        add("ally", render("crew_save", save=content().saves[code]), save=code)
+    if roll["kind"] in ("save", "rest") and not roll["passed"]:
+        if class_stress:
+            add("ally", career["name"], career["crew_stress"])
+        for effect in content().panic:
+            if "echo" in effect:
+                code = "echo:" + str(effect["face"])
+                # AUTOINCREMENT bounds the original set even if the newest instance is removed.
+                holders = dict(tx.execute("SELECT character_id,max(condition_id) FROM mosh_conditions "
+                                          "WHERE code=? GROUP BY character_id", (code,)))
+                if any(n in holders for n in cast):
+                    add("holder", effect["name"], effect["echo"], holders=holders, echo=code)
+    for item in roll.get("rows", ()):
+        if not item.get("deferred"):
+            for scope in ("close", "all"):
+                if amount := item.get(scope + "_stress"):
+                    add(scope, item["name"], amount)
+
+
+def description(effect):
+    line = render("crew_" + effect["scope"], label=effect["label"])
+    if effect["amount"]:
+        line += render("crew_gain", n=effect["amount"])
+    if effect["scope"] == "holder" and not effect.get("echo"):
+        line += " " + render("crew_legacy_holder", n=effect["amount"])
+    return line
+
+
+def open_for(tx, test, effect):
+    # Older offers have only their single original ID and no effect code.
+    return [n for n, in tx.execute(
+        "SELECT o.character_id FROM mosh_offers o WHERE test_id=? AND slot=? AND status='open' "
+        "AND (o.condition_id IS NULL OR EXISTS (SELECT 1 FROM mosh_conditions c "
+        "WHERE c.character_id=o.character_id AND (c.condition_id=o.condition_id OR "
+        "(c.code=? AND c.condition_id<o.condition_id)))) ORDER BY o.character_id",
+        (test, effect["slot"], effect.get("echo")))]
+
+
+def lookup(tx, cid, channel, number, slot):
+    try:
+        test = results.recorded_test(tx, number)
+    except results.Unreadable:
+        return None
+    if (test and test.campaign == cid and test.channel == str(channel) and test.visibility == "public"
+            and results.active(tx, cid) and campaigns.here(tx, channel, cid)):
+        return next((item for item in effects(test) if item["slot"] == slot), None)

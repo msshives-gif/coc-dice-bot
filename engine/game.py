@@ -171,6 +171,7 @@ class Commands:
     cast_actions: bool = False  # shared sheet and roll commands play in the linked campaign for its cast
     roll_number: str = "number"  # slash option, also named in the way back after a failed delivery
     rolls_per_channel: bool = True
+    recent_cast_rolls: bool = False  # Include public results of the viewer's active campaigns.
     step_action: str | None = None  # (interaction, place, key, pending) -> checked host response
     step_edit_preview: str | None = None  # (interaction, place, pending) -> reopen the host's input
     step_editor: str | None = None  # (interaction, link) -> text and editor with a way back

@@ -1,22 +1,103 @@
 """English interface. The installation supplies game lists and individual effects."""
 
+from moshbot.catalogue_campaigns import CAMPAIGNS
+
 NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
 ENGLISH = {
+    **CAMPAIGNS,
     "mosh_title": "Mothership",
     "help_command": "Start a sheet, roll or review what stays with the table.",
     "help_start": "Start with /sheet name, then Edit and Finish. Use /test, /panic or /rest. "
                   "Open /rolls here to revisit a result or finish a required choice.\n" + NOTICE,
     "help_table": "At the table",
-    "help_body": "Only the owner edits or rolls. Enter final scores including class adjustments. "
+    "help_body": "Edit your own sheet. Enter final scores including class adjustments. "
                  "Check prerequisites by hand. Choose a relevant learned skill on /test or /rest. "
                  "Mark advantage or disadvantage once each. Both cancel. "
                  "Press the required buttons on a failed roll before continuing. "
                  "Undo Stress is available before later changes or rolls. "
                  "Use bonus and reason for a fixed item or effect. Choose relief signs separately. "
                  "Before Rest, agree whether the underlying Save’s class response applies. "
-                 "Remove expired Conditions. Track class uses, crew effects, timers and injuries by hand. "
-                 "The Warden can request /panic. No campaigns or signed Warden edits yet.",
+                 "Remove expired conditions. Handle timers, injuries and High Score by hand.",
+    "help_campaign": "Campaigns",
+    "help_join": "Create with /campaign create. Bring a finished sheet with /campaign join. Without an invitation "
+                 "the Warden reviews your request. /campaign info lists the crew. /campaign leave keeps your sheet. "
+                 "Only cast rolls here count. /rolls reopens public crew effects. Agree who is Close and friendly. "
+                 "Pressing accepts immediately for yourself. Ignoring an offer does nothing. For a called check press its "
+                 "required button or use /campaign required. Check nearby penalties before rolling. "
+                 "Spend class advantage with session_edge on /panic or Class [+] on a required check. "
+                 "Track other uses by hand. A Warden can adjust your sheet or roll in secret. See Warden changes and Your crew actions.",
+    "help_warden": "Running a campaign",
+    "help_warden_start": "Use /warden panel for requests, /warden waiting for required checks. See Running a campaign.",
+    "help_tools": "/warden invite approves an application or sends an invitation. /warden panel reviews requests. "
+                  "Use /warden remove to release a player. The primary Warden manages assistant, channel, rename and end. "
+                  "Start with /warden session. Record survivors’ High Scores by hand. /warden sheet omits private notes. "
+                  "Confirm /warden adjust and /warden condition. Changes are signed here when linked. "
+                  "/warden panic requires an owner roll. Use /warden withdraw for a mistaken call before it is rolled. "
+                  "On a crew offer pick a sheet and confirm. "
+                  "Prefer open rolls. /warden test conceals the result from players until Reveal. "
+                  "Settle all its consequences by hand, even after reveal.",
+    "warden_field": "Choose a counter or score and give a nonzero signed amount.",
+    "warden_loss": "Stress exceeds the cap by {n}. Choose the relevant Stat or Save in loss.",
+    "warden_same": "Already at the limit. No change.",
+    "warden_condition": "Give one reminder to add or one non-private condition number to remove. See /warden sheet.",
+    "warden_remove": "Condition removed · {note}",
+    "warden_add": "Condition added · {note} · Handle by hand.",
+    "warden_start": "Campaign #{campaign} · Start session {number}. Refresh class uses. Count survivors’ High Scores by hand.",
+    "warden_due": "Panic Check required.",
+    "warden_preview": "Campaign #{campaign} · #{sheet} {name}\n{body}\n{delivery}",
+    "warden_public": "Confirm to sign and announce this here.",
+    "warden_by": "<@{actor}> · <t:{when}:f> · Campaign #{campaign}",
+    "warden_log": "Warden changes",
+    "crew_log": "Your crew actions",
+    "crew_gone": "That call is no longer pending here. Check /warden waiting.",
+    "crew_withdraw_prompt": "Withdraw call #{key} · {label} in <#{channel}>? No roll or sheet change.",
+    "crew_withdraw": "Call #{key} withdrawn · {label} in <#{channel}>. No roll or sheet change.",
+    "crew_form": "{label} Save",
+    "crew_skill": "Relevant learned skill",
+    "crew_skill_hint": "Name or code, or leave blank for none",
+    "crew_learned": "Learned skills · {skills}",
+    "crew_bonus": "Fixed bonus (1–999, requires a reason)",
+    "crew_reason": "Source of the bonus (public)",
+    "crew_acquired_save": "If you gained the {name} response later, ask each friendly player who is Close "
+                          "to roll a {save} Save with /test.",
+    "crew_legacy_holder": "If an older offer lapses while the condition still applies, record +{n} Stress by hand.",
+    "crew_acquired": "If you gained the {name} response later, handle this by hand · {note}",
+    "crew_order": "If the roller shares this cost, count +{n} Stress here before later relief. "
+                  "Correct Stress and any excess score loss by hand.",
+    "crew_used": "Spent this session’s class advantage.",
+    "crew_spent": "Class use unavailable. Start a session with /warden session. Track unlinked uses by hand.",
+    "crew_ready": "Class use ready. Choose session_edge on /panic or Class [+] on a required check.",
+    "crew_class": "Class [+]",
+    "crew_class_minus": "Class [+] and [−]",
+    "crew_due": "<@{owner}> must roll here. Choose signs first. Reopen with /campaign required.",
+    "crew_save_due": "<@{owner}> must roll here. Check nearby penalties before choosing signs. "
+                     "Enter any learned skill and fixed bonus before rolling. "
+                     "Use /campaign required to see learned skills or reopen the call.",
+    "crew_wrong_place": "Call this check in a channel linked to the character’s campaign.",
+    "crew_recheck": "Stress has changed. Press the crew effect again to review the loss.",
+    "jr_recent": "Your rolls and public campaign rolls here",
+    "crew_echo": "Watch for offers on failed crew Saves. Without one, settle by hand · {note}",
+    "crew_manual": "No linked crew offer. Settle any crew effects by hand.",
+    "crew_wait": "Answer the required check here first. Use /campaign required.",
+    "crew_prompt": "Required · #{sheet} · {label}. Check proximity and signs before rolling.",
+    "crew_required": "{label} required",
+    "crew_only": "Only another crew member for their own sheet or a current Warden can do this.",
+    "crew_closed": "This effect is unavailable here or already taken. Only current eligible crew can accept it once.",
+    "crew_from": "Roll #{number} · {effect}",
+    "crew_waiting": "Call #{key} · <@{user}> · {name} · {label} in <#{channel}> · /warden withdraw",
+    "crew_none": "No called checks waiting.",
+    "crew_save": "Make a {save} Save",
+    "crew_ally": "Close allies · {label}",
+    "crew_close": "Close crew · {label}",
+    "crew_all": "All other crew · {label}",
+    "crew_holder": "Close holders of {label}",
+    "crew_gain": " · +{n} Stress",
+    "crew_take": "{i} · I am Close",
+    "crew_take_all": "{i} · Take crew effect",
+    "crew_next": "More crew",
+    "crew_offer": "Decide range and allies at the table. Each eligible player can accept once. "
+                  "Wardens can pick a member. No press means no change. Settle the roller’s own share by hand if applicable.",
     "form_reminder": "Add reminder",
     "field_reminder": "Private reminder",
     "hint_reminder": "Enter one short line. Track the end yourself and remove it when done.",
@@ -109,7 +190,7 @@ ENGLISH = {
     "roll_best": "Required · agree which effect is better with the Warden, then press it.",
     "roll_worst": "Required · agree which effect is worse with the Warden, then press it.",
     "roll_advantage": "Advantage [+]",
-    "roll_disadvantage": "Disadvantage [−]",
+    "roll_disadvantage": "Disadvantage [−]. Check nearby class effects before a Save.",
     "roll_stat": "{score} Check",
     "roll_save": "{score} Save",
     "roll_rest": "Rest Save",
@@ -117,7 +198,9 @@ ENGLISH = {
     "roll_required": "Panic required",
     "roll_choose": "Choose loss · {n}",
     "roll_undo": "Undo Stress",
-    "roll_undone": "Failure Stress undone.",
+    "roll_undone": "Failure Stress undone. The verdict still stands. Finish any required Panic to continue. "
+                   "If the verdict was wrong, ignore outstanding offers, withdraw mistaken calls and correct "
+                   "Panic and crew effects with the Warden.",
     "roll_line": "**{label}** · {op} {target}\nDice {dice} · kept {kept} · **{result}**",
     "roll_change": "{field} · {old} → {new}",
     "roll_success": "Success",

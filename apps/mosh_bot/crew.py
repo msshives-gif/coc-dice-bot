@@ -1,0 +1,177 @@
+"""A required owner decision and optional controls on a public roll."""
+from functools import partial
+import re
+
+import discord
+
+from engine.discord import announcer, campaign_requests, decisions, recovery, replies, rolls, sheets
+from engine.errors import InvalidState
+from engine.storage.channel_links import linked_channel
+from engine.storage.connection import get_conn
+from engine.table import audience
+from engine.table.contracts import Change
+from engine.text.i18n import Msg, render
+from moshbot import campaigns, crew, sheet
+from moshbot.content import content
+
+
+def draw(ask, viewer, lang):
+    label = ask.snapshot["label"]
+    form = None
+    if ask.snapshot["subject"] != "panic":
+        form = decisions.Form(render("crew_form", label=label), (
+            decisions.Field("skill", render("crew_skill"), required=False, max_length=40,
+                            placeholder=render("crew_skill_hint")),
+            decisions.Field("bonus", render("crew_bonus"), required=False, max_length=3),
+            decisions.Field("reason", render("crew_reason"), required=False, max_length=60),
+        ))
+    choices = [decisions.Choice("check", render("crew_required", label=label), "danger", form=form),
+               decisions.Choice("plus", label + " [+]", form=form),
+               decisions.Choice("minus", label + " [−]", form=form)]
+    if ask.snapshot["subject"] == "panic" and ask.snapshot.get("class_use"):
+        choices.extend(decisions.Choice(key, render("crew_" + key)) for key in ("class", "class_minus"))
+    return decisions.Drawn(render("crew_prompt", label=label, sheet=ask.character), tuple(choices))
+
+
+def validate(tx, ask, channel):
+    if not campaigns.here(tx, channel, ask.campaign) or campaigns.player(tx, ask.campaign, ask.character) != ask.user:
+        raise InvalidState(Msg("crew_closed"))
+
+
+def answer(call):
+    # The roll consumes the question under its own journal lock, only on success.
+    fields = {k: v.strip() for k, v in call.typed.items() if v.strip()}
+    if bonus := fields.get("bonus"):
+        if not bonus.isascii() or not bonus.isdecimal() or not int(bonus):
+            raise InvalidState(Msg("roll_need_reason"))
+        fields["bonus"] = int(bonus)
+    return decisions.Outcome("", pending=True, result=(call.choice, fields))
+
+
+async def complete(it, path, ask, lang, outcome, host):
+    choice, fields = outcome.result
+    options = dict(question=ask.key, advantage=choice == "plus", disadvantage=choice in ("minus", "class_minus"),
+                   session_edge=choice in ("class", "class_minus"), **fields)
+    return await rolls.start(it, ask.snapshot["subject"], options, character=ask.character)
+
+
+def kinds():
+    return (decisions.Kind("crew_check", audience.ACTOR, draw, lambda *_: None, answer,
+                           lambda ask, viewer, lang: ask.snapshot["label"], complete=complete, validate=validate,
+                           about=lambda ask: audience.About(ask.channel, ask.campaign, ask.user, in_play=True,
+                                                            name=ask.name)),)
+
+
+def question_view(path, tx, ask):
+    view = decisions.View(path, [ask], "en")
+    if ask.snapshot.get("class_use") and not crew.can_spend(tx, ask.campaign, ask.channel, ask.character, ask.user):
+        for button in view.children:
+            if button.custom_id.endswith((":class", ":class_minus")):
+                button.disabled = True
+    return view
+
+
+def called(it, outcome):
+    path = it.client.db_path
+    with get_conn(path) as tx:
+        for event in outcome.events:
+            row = tx.execute("SELECT question_id FROM question_records WHERE kind='crew_check' AND event_id=?",
+                             (event,)).fetchone()
+            if row:
+                return question_view(path, tx, decisions.read_in(tx, row[0]))
+
+
+async def reopen_call(it):
+    path = it.client.db_path
+    with get_conn(path) as tx:
+        link = linked_channel(tx, it.channel_id)
+        seat = link and campaigns.Roster(tx)._active_participant_of_user(link[0], it.user.id)
+        if seat:
+            for key, in campaigns.pending(tx, link[0], seat.character_id):
+                ask = decisions.read_in(tx, key)
+                if ask.channel == str(it.channel_id):
+                    view = question_view(path, tx, ask)
+                    text = draw(ask, it.user.id, "en").text
+                    if ask.snapshot["subject"] != "panic":
+                        learned = [sheet.skill_line(content().skills[k]) for k in sheet.learned(tx, ask.character).values()]
+                        text += "\n" + render("crew_learned", skills=", ".join(learned) or "—")
+                    break
+            else:
+                seat = None
+    if seat:
+        return await replies.private(it, text, view)
+    await replies.private(it, render("crew_none"))
+
+
+def button(label, code, *, disabled=False):
+    item = discord.ui.Button(label=label[:80], custom_id=code, disabled=disabled)
+    item.callback = partial(take, custom=code)
+    return item
+
+
+def controls(tx, test, viewer=None):
+    for i, effect in enumerate(crew.effects(test), 1):
+        slot = effect["slot"]
+        eligible = crew.open_for(tx, test.id, effect)
+        active = campaigns.here(tx, test.channel, test.campaign) and bool(eligible)
+        if active and viewer and not audience.is_gm(tx, test.campaign, viewer.user):
+            seat = campaigns.Roster(tx)._active_participant_of_user(test.campaign, viewer.user)
+            active = seat is not None and seat.character_id in eligible
+        label = render("crew_take_all" if effect["scope"] == "all" else "crew_take", i=i)
+        yield button(label, f"crew:{test.id}:{slot}", disabled=not active)
+
+
+def private_controls(tx, state, viewer, place, buttons):
+    if place == "private" and state.test and state.test.visibility == "public":
+        buttons.extend(controls(tx, state.test, viewer))
+
+
+def dead_press(bot, it):
+    custom = it.data.get("custom_id", "")
+    recovery.recover(it, take if custom.startswith("crew:") else campaign_requests.reopen, custom)
+
+
+async def take(it, custom):
+    match = re.fullmatch(r"crew:(\d{1,19}):(\d{1,9})(?::(\d{1,19})(?::([0-9]{1,9})(?::([a-z0-9_]{1,30}))?)?)?", custom)
+    if (not match or it.type != discord.InteractionType.component
+            or int(match[1]) >= 2**63 or int(match[3] or 0) >= 2**63):
+        return await replies.private(it, render("crew_closed"))
+    test, slot, target = int(match[1]), int(match[2]), int(match[3] or 0)
+    expected, loss = int(match[4] or 0), match[5]
+    with get_conn(it.client.db_path) as tx:
+        link = linked_channel(tx, it.channel_id)
+        cid = link and link[0]
+        effect = cid and crew.lookup(tx, cid, it.channel_id, test, slot)
+        if not effect:
+            return await replies.private(it, render("crew_closed"))
+        svc = campaigns.Roster(tx)
+        choices = crew.open_for(tx, test, effect)
+        gm = audience.is_gm(tx, cid, it.user.id)
+        if gm and not target:
+            view = announcer.View(timeout=900)
+            offset = expected
+            for n in choices[offset:offset+24]:
+                view.add_item(button(f"#{n} {svc.sheet_name(n)}", f"crew:{test}:{slot}:{n}"))
+            if offset + 24 < len(choices):
+                view.add_item(button(render("crew_next"), f"crew:{test}:{slot}:0:{offset+24}"))
+            if not view.children:
+                return await replies.private(it, render("crew_closed"))
+            return await replies.private(it, crew.description(effect), view)
+        if not gm:
+            member = svc._active_participant_of_user(cid, it.user.id)
+            if not member or target and target != member.character_id:
+                return await replies.private(it, render("crew_only"))
+            target = member.character_id
+        if target not in choices:
+            return await replies.private(it, render("crew_closed"))
+        excess = sheet.sheet(tx, target)["stress"] + effect["amount"] - content().rules["cap"]
+        if loss and expected != excess:
+            return await replies.private(it, render("crew_recheck"))
+        if excess > 0 and not loss:
+            view = announcer.View(timeout=900)
+            for code, name in content().scores.items():
+                view.add_item(button(f"{name} −{excess}", f"crew:{test}:{slot}:{target}:{excess}:{code}"))
+            return await replies.private(it, render("roll_due", n=excess), view)
+    change = Change("crew", target, (), "", dict(operation="crew", test=test, slot=slot, loss=loss,
+                                               excess=expected, linked=True))
+    return await sheets.change(it, change, command=True, campaign=cid)

@@ -15,6 +15,8 @@ PRESS = {
     "gm_only": "refuse_gm",
     **{key.removeprefix("refuse_"): key for key in neutral.CAMPAIGN_REFUSALS},
     "campaign_gm": "refuse_gm",
+    "campaign_question_closed": "action_gone",
+    "campaign_request_replaced": "action_changed",
     "campaign_already_ended": "refuse_ended",
     "post_ended": "refuse_ended",
     "post_left": "refuse_not_playing",

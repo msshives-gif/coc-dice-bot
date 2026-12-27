@@ -91,21 +91,39 @@ def validate(data):
         path = f"root.classes[{i}]"
         if isinstance(row, str):
             row = {"name": row}
-        fields(row, path, ("name",), ("trigger", "response"))
+        fields(row, path, ("name",), ("trigger", "response", "crew_stress", "crew_save", "session_edge"))
         text(row["name"], path + ".name")
         unique(names, row["name"], path + ".name")
         if "response" in row or "trigger" in row:
             text(row.get("response"), path + ".response", 160)
             text(row.get("trigger"), path + ".trigger")
             reference(row["trigger"], triggers, path + ".trigger", "unknown trigger")
+        effects = set(row) & {"crew_stress", "crew_save", "session_edge"}
+        require(len(effects) <= 1, path, "choose one response")
+        if "crew_stress" in row:
+            require(row.get("trigger", "").startswith("failed:"), path, "expected a failed Save trigger")
+            number(row["crew_stress"], path + ".crew_stress", 100)
+        if "crew_save" in row:
+            require(row.get("trigger") == "panic", path, "expected a panic trigger")
+            reference(row["crew_save"], saves, path + ".crew_save", "unknown Save")
+        if "session_edge" in row:
+            require(row["session_edge"] is True and row.get("trigger") == "panic_check", path,
+                    "expected true and a panic_check trigger")
         classes[row["name"]] = row
     numeric = ("relief", "stress", "wounds", "minimum", "extra")
     for i, row in enumerate(data["panic"]):
         path = f"root.panic[{i}]"
-        fields(row, path, ("name", "face"), (*numeric, "condition", "manual", "once", "code", "duration", "timed"))
+        fields(row, path, ("name", "face"), (*numeric, "condition", "manual", "once", "code", "duration", "timed",
+                                                  "close_stress", "all_stress", "echo"))
         number(row["face"], path + ".face", i + 1, i + 1)
         text(row["name"], path + ".name", 60)
         require(any(k in row for k in (*numeric, "condition", "manual", "once")), path, "missing effect")
+        require(len(set(row) & {"all_stress", "close_stress"}) <= 1, path, "choose one crew range")
+        for key in ("all_stress", "close_stress", "echo"):
+            if key in row:
+                number(row[key], path + "." + key, 100)
+                require(("condition" in row and "code" not in row) if key == "echo" else "once" in row,
+                        path, "echo needs an uncoded condition, crew Stress needs once")
         if "code" in row:
             require("condition" in row and row["code"] in ("reverse", "panic_minus", "rest_minus", "mute"),
                     path + ".code", "expected condition and a supported effect")
@@ -136,10 +154,10 @@ def read_file(path):
         "root": "stats saves classes skills panic rules",
         "root.rules": "failure minimum cap stress_gain recovery",
         "root.rules.recovery": "save hours",
-        "root.classes[]": "name trigger response",
+        "root.classes[]": "name trigger response crew_save crew_stress session_edge",
         "root.stats[]": "code name", "root.saves[]": "code name",
         "root.skills[]": "code name bonus tier",
-        "root.panic[]": "face name relief stress wounds minimum extra condition code manual once duration timed",
+        "root.panic[]": "face name relief stress wounds minimum extra condition code manual once duration timed all_stress close_stress echo",
         "root.panic[].duration": "dice sides unit",
     }
 

@@ -4,6 +4,8 @@ from discord import app_commands
 from engine.discord import replies, rolls, sheet_command as entry
 from engine.discord.help import Help, Page, Start, Topic
 from engine.storage.connection import get_conn
+from engine.table import audience
+from engine.table.roster import roster
 from engine.text.i18n import render
 from moshbot.content import content
 from moshbot.sheet import learned, skill_line
@@ -15,11 +17,15 @@ Sheet = app_commands.Range[int, 1]
 def guide():
     def start(tx, asker):
         recovery = content().rules["recovery"]
-        return Start("help_start", also="rest_health",
-                     also_params=dict(hours=recovery["hours"], save=content().saves[recovery["save"]]))
+        gm = roster(tx).list_for(asker.user, audience.gm_roles())
+        return Start("help_warden_start" if gm else "help_start", also="rest_health",
+                     also_params=dict(hours=recovery["hours"], save=content().saves[recovery["save"]]),
+                     flags=frozenset({"warden"} if gm else ()))
 
     return Help("help_command", "mosh_title", 0x296575, start,
-                (Topic("table", "help_table", (Page("help_body"),)),))
+                (Topic("table", "help_table", (Page("help_body"),)),
+                 Topic("campaign", "help_campaign", (Page("help_join"),)),
+                 Topic("warden", "help_warden", (Page("help_tools"),), when="warden")))
 
 
 async def sheets(it, current: str):
@@ -35,21 +41,27 @@ async def skills(it, current: str):
     if not number:
         return []
     with get_conn(it.client.db_path) as tx:
-        known = set(learned(tx, number).values())
+        return skill_choices(tx, number, current)
+
+
+def skill_choices(tx, number, current):
+    known = set(learned(tx, number).values())
     return [app_commands.Choice(name=skill_line(row), value=code) for code, row in content().skills.items()
             if code in known and current.casefold() in row["name"].casefold()][:25]
 
 
-async def roll(it, sheet, subject, advantage, disadvantage, skill=None, bonus=None, reason=None):
+async def roll(it, sheet, subject, advantage, disadvantage, skill=None, bonus=None, reason=None, session_edge=False):
     number = await entry.owned_sheet(it, sheet, missing="roll_sheet", denied="roll_sheet")
     if number is None:
         return
     options = dict(skill=skill, advantage=advantage, disadvantage=disadvantage, bonus=bonus, reason=reason)
+    if session_edge:
+        options["session_edge"] = True
     return await rolls.start(it, subject, options, character=number)
 
 
 def register(bot):
-    rolls.register_history(bot, "Review your rolls in this channel.", "Open this roll and its remaining choices.")
+    rolls.register_history(bot, "Review your rolls and campaign rolls here.", "Open this roll and its remaining choices.")
 
     @bot.tree.command(name="sheet", description="List or open sheets. Give a name to create a sheet or copy one.")
     @app_commands.autocomplete(sheet=sheets)
@@ -77,8 +89,10 @@ def register(bot):
     @bot.tree.command(name="panic", description="Make a separate Panic Check. For a critical use its button.")
     @app_commands.autocomplete(sheet=sheets)
     @options
-    async def panic(interaction, sheet: Sheet = None, advantage: bool = False, disadvantage: bool = False):
-        return await roll(interaction, sheet, "panic", advantage, disadvantage)
+    @app_commands.describe(session_edge="Spend your class’s once-per-session advantage on this Panic Check.")
+    async def panic(interaction, sheet: Sheet = None, advantage: bool = False, disadvantage: bool = False,
+                    session_edge: bool = False):
+        return await roll(interaction, sheet, "panic", advantage, disadvantage, session_edge=session_edge)
 
     @bot.tree.command(name="rest", description="Make a Rest Save using your lowest Save.")
     @app_commands.autocomplete(sheet=sheets, skill=skills)

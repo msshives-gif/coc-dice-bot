@@ -2,14 +2,14 @@
 import hashlib
 import json
 
-from engine.table import contracts as c, results
+from engine.table import audience, contracts as c, results
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
 from engine.table.records import Display, Footer, Menu, Offer, Option, Outcome, Result, Rules, Subject, Version, option_values
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import changes, rules, sheet
+from moshbot import changes, crew, rules, sheet
 from moshbot.content import content
 
 
@@ -60,15 +60,24 @@ def resolve_subject(call, text, character, number, purpose):
 
 
 def start_test(call, subject, options, contest, replaces):
-    if contest is not None or replaces is not None or not call.character or call.authority != "owner":
+    options = dict(options)
+    secret = options.pop("concealed", False)
+    question = options.pop("question", None)
+    spend = options.pop("session_edge", False)
+    if (contest is not None or replaces is not None or not call.character
+            or (call.authority not in audience.gm_roles() if secret else call.authority != "owner")):
         return refuse("roll_sheet")
     subject = resolve_subject(call, subject.key, call.character, call.action.number, "check")
     if isinstance(subject, Outcome):
         return subject
+    if secret and (subject.kind not in ("save", "stat") or question or spend):
+        return refuse("roll_unknown")
+    if not secret:
+        crew.require_answer(call, question, subject.key)
     # A follow-up belongs to its original channel. Do not strand a sheet if a room disappears.
-    last = call.tx.execute("SELECT test_id FROM tests WHERE character_id=? AND channel=? "
+    last = call.tx.execute("SELECT test_id FROM tests WHERE character_id=? AND channel=? AND visibility='public' "
                            "ORDER BY test_id DESC LIMIT 1", (call.character, call.channel)).fetchone()
-    if last and any(required(results.recorded_test(call.tx, last[0]))):
+    if not secret and last and any(required(results.recorded_test(call.tx, last[0]))):
         return refuse("roll_unfinished", number=last[0])
     specs = {item.key: item for item in check_options()}
     options = option_values(specs, options)
@@ -96,8 +105,10 @@ def start_test(call, subject, options, contest, replaces):
                       and selected.casefold() in (k, s["name"].casefold())), None)
         if not skill or subject.kind == "panic":
             return refuse("roll_skill")
-    test = call.journal.reserve(subject.key, subject.label)
-    return throw(call, test, subject, options, skill)
+    if spend and (subject.kind != "panic" or spend is not True):
+        return refuse("crew_spent")
+    test = call.journal.reserve(subject.key, subject.label, visibility="concealed" if secret else "public")
+    return throw(call, test, subject, options, skill, secret=secret, spend=spend)
 
 
 def response(row, subject, failed, critical):
@@ -110,6 +121,14 @@ def response(row, subject, failed, critical):
     if failed:
         triggers.add("panic" if subject.kind == "panic" else "failed:" + subject.key)
     notes = [career["response"]] if career.get("trigger") in triggers else []
+    if "panic" in triggers:
+        # PSG 25. A learned skill alone does not record how it was acquired.
+        for other in data.classes.values():
+            if other != career and other.get("trigger") == "panic":
+                if save := other.get("crew_save"):
+                    notes.append(render("crew_acquired_save", name=other["name"], save=data.saves[save]))
+                else:
+                    notes.append(render("crew_acquired", name=other["name"], note=other["response"]))
     notes.extend(c["response"] for c in data.classes.values() if c.get("trigger") == "nearby:" + subject.key)
     if subject.kind == "rest":
         save = subject.parts["save"]
@@ -131,7 +150,8 @@ def consequence(row, roll):
         if item.get("deferred"):
             continue
         if "condition" in item:
-            notes.append((item.get("code"), item["name"] + " · " + item["condition"]))
+            code = "echo:" + str(item["face"]) if "echo" in item else item.get("code")
+            notes.append((code, item["name"] + " · " + item["condition"]))
         if item.get("timed") or "duration" in item:
             note = item["name"] + " · " + item["manual"]
             if "duration" in item:
@@ -154,12 +174,16 @@ def consequence(row, roll):
     return pending, notes
 
 
-def throw(call, test, subject, options, skill=None):
+def throw(call, test, subject, options, skill=None, *, secret=False, spend=False):
     row = sheet.sheet(call.tx, call.character)
     panic = subject.kind == "panic"
     plus, minus = options.get("advantage", False), options.get("disadvantage", False)
     bonus = options.get("bonus") or 0
     applied, manual = [], []
+    if spend:
+        crew.spend(call, row)
+        plus = True
+        applied.append(render("crew_used"))
     reverse, muted = [], False
     effects = list(sheet.active(call.tx, call.character))
     if any(code == "mute" for code, _ in effects):
@@ -175,7 +199,9 @@ def throw(call, test, subject, options, skill=None):
             muted = True
             applied.append(render("effect_mute", name=name))
         elif code in (None, "timer"):
-            manual.append(note)
+            manual.append(escape_markdown(note))
+        elif code.startswith("echo:"):
+            applied.append(render("crew_echo", note=escape_markdown(note)))
     edge = int(plus) - int(minus)
     target = subject.value + bonus + (skill["bonus"] if skill and not muted else 0)
     faces = call.dice(1 + abs(edge), len(content().panic) if panic else 100)
@@ -193,6 +219,13 @@ def throw(call, test, subject, options, skill=None):
                 applied=list(dict.fromkeys(applied)),
                 manual=list(dict.fromkeys(manual)), automatic=call.rules.values["automatic_stress"],
                 responses=response(row, subject, not roll["passed"], roll["critical"]))
+    if secret:
+        roll.update(overflow=0, changes=[], automatic=False)
+        call.journal.reading(test, roll, (), (), source="thrown")
+        call.journal.event("secret_test", call.character)
+        return Outcome("done")
+    if subject.kind == "save" and (call.campaign or "crew_stress" in content().classes[row["career"]]):
+        roll["code"] = subject.key
     if subject.kind == "rest":
         recovery = content().rules["recovery"]
         roll["recovery"] = render("rest_health", hours=recovery["hours"], save=content().saves[recovery["save"]])
@@ -232,6 +265,7 @@ def apply_roll(call, test, row, roll, *, chosen=None):
         lines.append(Line("condition", None, note, row=n))
     if lines or overflow:
         changes.save(call.tx, call.character, row, {})
+    crew.offer(call, test, row, roll)
     if not call.journal.throws:
         version = call.journal.adjust(test, roll, (), ())
     else:
@@ -266,6 +300,8 @@ def verdict(roll):
 
 
 def required(test):
+    if test.visibility == "concealed":
+        return False, 0, (), ()
     first = test.history[0].record
     panic = first["critical"] and not first["passed"]
     last = test.history[-1].record
@@ -301,7 +337,7 @@ RELIEF = {"ordinary": 0, "better": 1, "worse": -1}
 
 def offers_for(tx, position, viewer, place, now):
     test = position.test
-    if not test or not test.character or not tx.execute(
+    if not test or test.visibility == "concealed" or not test.character or not tx.execute(
             "SELECT 1 FROM characters WHERE character_id=?", (test.character,)).fetchone():
         return ()
     panic, loss, choices, waiting = required(test)
@@ -316,6 +352,10 @@ def offers_for(tx, position, viewer, place, now):
         for key, mark in (("plus", "[+]"), ("minus", "[−]")):
             button(key, render("roll_panic") + " " + mark, unavailable="unavailable" if loss else None,
                    show_unavailable=True)
+        if test.campaign and content().classes[sheet.sheet(tx, test.character)["career"]].get("session_edge"):
+            ready = not loss and crew.can_spend(tx, test.campaign, test.channel, test.character, test.roller)
+            for key in ("class", "class_minus"):
+                button(key, render("crew_" + key), unavailable=None if ready else "unavailable", show_unavailable=True)
     if loss:
         keys = tuple(map(loss_key, content().scores))
         button("overflow", render("roll_choose", n=loss), style="danger", opens=Menu(keys))
@@ -339,11 +379,12 @@ def answer(call, about, key, typed):
     row, numbers = sheet.sheet(call.tx, call.character), sheet.scores(call.tx, call.character)
     if (note := sheet.repair(row, numbers)) and key != "undo":
         return refuse("roll_missing", note=note)
-    if panic and not loss and key in ("panic", "plus", "minus"):
+    if panic and not loss and key in ("panic", "plus", "minus", "class", "class_minus"):
         subject = resolve_subject(call, "panic", call.character, None, "check")
         if isinstance(subject, Outcome):
             return subject
-        return throw(call, test.id, subject, dict(advantage=key == "plus", disadvantage=key == "minus"))
+        return throw(call, test.id, subject, dict(advantage=key == "plus", disadvantage=key in ("minus", "class_minus")),
+                     spend=key in ("class", "class_minus"))
     if waiting and key in RELIEF:
         rows = [item.copy() for item in waiting]
         rules.relief(rows, call.dice, RELIEF[key])
@@ -399,13 +440,13 @@ def describe(roll):
         lines = [render("roll_selected")]
     else:
         lines = dice_lines(roll)
-    lines.extend(row_lines(roll.get("rows", ())))
+    lines.extend(row_lines(roll.get("rows", ()), offered=bool(roll.get("crew"))))
     for k, old, new in roll["changes"]:
         lines.append(render("roll_change", field=render("field_" + k), old=old, new=new))
     return lines
 
 
-def row_lines(rows, preview=False):
+def row_lines(rows, preview=False, offered=False):
     """Show only the current preview. Earlier versions would repeat each instruction."""
     lines = []
     for item in rows:
@@ -434,10 +475,14 @@ def row_lines(rows, preview=False):
             lines.append(render("roll_excess", n=item["excess"]))
         if "condition" in item:
             key = "roll_condition" if item.get("code") else "roll_uncoded"
+            if "echo" in item:
+                key = "crew_echo"
             lines.append(item["condition"] if preview else render(key, note=item["condition"]))
             if item.get("code") == "mute":
                 lines.append(render("sheet_bind"))
-        if "once" in item:
+        if "all_stress" in item:
+            lines.append(render("crew_order", n=item["all_stress"]))
+        if "once" in item and not ((offered or preview) and ("all_stress" in item or "close_stress" in item)):
             lines.append(render("roll_once", note=item["once"]))
         if "manual" in item:
             lines.append(render("roll_manual", note=item["manual"]))
@@ -532,7 +577,8 @@ def show_result(tx, position, viewer, place, size):
         return Display(render("jr_unknown"), 0, (), (), "")
     first = test.history[0].record
     if size == "line":
-        lines = [f'{test.label} · {verdict(first)}']
+        prefix = escape_markdown(first["name"]) + " · " if test.campaign else ""
+        lines = [f'{prefix}{test.label} · {verdict(first)}']
     else:
         lines = [line for entry in test.history for line in describe(entry.record)]
         notes = {}
@@ -543,6 +589,13 @@ def show_result(tx, position, viewer, place, size):
                 notes[note] = None
         lines.extend(chain_lines(test.history))
         lines.extend(notes)
+        if test.visibility == "concealed":
+            lines.append(render("secret_final"))
+        if offers := crew.effects(test):
+            lines.extend(f"{i} · {crew.description(effect)}" for i, effect in enumerate(offers, 1))
+            lines.append(render("crew_offer" if results.active(tx, test.campaign) else "crew_closed"))
+        elif test.visibility == "public" and any(v.record.get("manual_crew") for v in test.history):
+            lines.append(render("crew_manual"))
     panic, loss, choices, waiting = required(test)
     if waiting:
         relief = [x for x in waiting if "relief" in x and not x.get("deferred")]

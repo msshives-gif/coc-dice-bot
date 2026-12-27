@@ -3,7 +3,7 @@
 For anyone, person or coding agent, about to add a new game system to this repository: what a
 game build covers and leaves out, what to ask the owner first, how readings are settled, how a
 game plugs into the shared code, and how the work is done. See `tools/packages.py` for
-the installations on `engine/`. For a typed sheet without campaigns or guided creation
+the installations on `engine/`. For a typed sheet with campaigns and no guided creation
 see [Mothership](mothership-setup.md). Read first:
 
 - [AGENTS.md](../AGENTS.md): the modular vision, the rules that are easy to break, the pace of work.
@@ -161,6 +161,13 @@ whoever holds the books compares the branch's added text with them for long word
 - **Shared screens first.** A sheet page, a pick list, a confirmation, a decision post, a roll post,
   History and help exist in `engine/discord/` (`picker.py`, `confirm.py`, `decisions.py` and more).
   A game supplies only what is its own; a second copy of a shared basic inside a game is a defect.
+- **Campaigns.** Follow `moshbot/game.py` for `campaign_roster`, `Commands.campaign_screen`
+  and `campaign_answering`. Use `engine/table/campaign_actions.py::membership_scope`
+  from the game’s event scope, `review` when opening a request and `answering` to settle it.
+  Map campaign_question_closed and campaign_request_replaced in `Texts.refusals` for
+  game-specific wording. Attach the menu with `engine/discord/campaign_requests.py::add_menu`
+  and route expired panel and review controls to that module’s `reopen`.
+  Enable `Commands.recent_cast_rolls` with cast actions to list other members’ public rolls.
 - **Writes.** Sheet changes go through the journal's runner (`engine/table/actions.py::run`) and
   the game's writers; who may press is checked with `engine/table/audience.py`; a refusal's words
   come from `engine/text/refusals.py` unless the game's `texts` give their own key for that reason

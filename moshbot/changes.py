@@ -6,7 +6,7 @@ from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
 
-from moshbot import sheet
+from moshbot import campaigns, sheet, warden
 from moshbot.content import content
 
 
@@ -54,6 +54,8 @@ def copy_sheet(call, source, target):
 
 
 def forget_sheet(call, character):
+    if why := campaigns.delete_refusal(call.tx, character):
+        return Outcome("refused", why)
     name = sheet.sheet(call.tx, character)["name"]
     call.journal.event("delete", character, lines=(Line("name", name, None),))
     return sheet_deleted(name, "sheet_deleted")
@@ -130,6 +132,8 @@ def edit(call, change):
 
 
 def make_change(call, change):
+    if change.kind in ("gm", "crew"):
+        return warden.change(call, change)
     tx, character = call.tx, call.character
     if not character or call.authority != "owner":
         return Outcome("refused", "not_yours")
@@ -169,4 +173,9 @@ def make_change(call, change):
 
 
 def tell(tx, result, viewer, place):
-    return direct_message(result, place) or ((Msg("sheet_saved"),) if place == "private" else ())
+    if (lines := direct_message(result, place)) is not None:
+        return lines
+    events = result.events if isinstance(result, Outcome) else result
+    if signed := tuple(warden.receipts(tx, events)):
+        return signed
+    return (Msg("sheet_saved"),) if place == "private" else ()

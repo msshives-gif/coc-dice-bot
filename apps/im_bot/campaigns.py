@@ -1,8 +1,5 @@
 """Campaign commands, private GM review and recovery of an unanswered review."""
-from functools import partial
 import logging
-import re
-from secrets import token_hex
 
 import discord
 from discord import app_commands
@@ -27,7 +24,7 @@ from engine.text.post_text import escape_markdown
 from apps.im_bot import corruption, extended, influence, patrons, standing
 from imbot.catalogue_standing import STANDING
 from imbot import cast, combatants, superiority, talent_requests, xp_sheet
-from imbot.campaigns import review
+from engine.table.campaign_actions import review
 from imbot.catalogue_campaigns import CAMPAIGNS
 from imbot.content import content
 from imbot.rolls import COUNT_LIMIT, MODIFIER_LIMIT, SL_LIMIT
@@ -527,22 +524,8 @@ def _panel(ctx, cid):
         view.add_item(requests)
     if not options:
         return card, view
-    menu = discord.ui.Select(placeholder=render("camp_select", ctx.lang), options=options,
-                             custom_id=f"panel:{cid}:{ctx.owner_id}:{ctx.channel_id}:{token_hex(6)}")
-    menu.callback = partial(_pick, ctx=ctx, cid=cid, menu=menu)
-    view.add_item(menu)
+    campaign_requests.add_menu(view, ctx, cid, options)
     return card, view
-
-
-async def _pick(it, *, ctx, cid, menu):
-    about = audience.About(ctx.channel_id, cid, ctx.owner_id, private=True)
-    if not await replies.admit(it, audience.ACTOR_IF_GM, about, channel=True):
-        return
-    try:
-        card, view = campaign_requests.render_request(ctx, cid, menu.values[0])
-    except CharacterError as exc:
-        return await replies.reply_error(it, exc, ctx.db_path)
-    await replies.edit_private(it, None, view, embed=card, fallback=True)
 
 
 def dead_press(bot, it):
@@ -556,44 +539,4 @@ async def _reopen(it, custom):
         return await influence.reopen(it, custom)
     if custom.startswith("patron:"):
         return await patrons.reopen(it, custom)
-    ctx = CampaignScreen().context(it.client.db_path, it)
-    panel = re.fullmatch(r"panel:([0-9]{1,19}):([0-9]+):([0-9]+)(?::[0-9a-f]{12})?", custom)  # new on every draw
-    if panel and it.data.get("component_type") == 3 and int(panel[1]) < 2**63:
-        about = audience.About(panel[3], int(panel[1]), panel[2], private=True)
-        if await replies.admit(it, audience.ACTOR_IF_GM, about, channel=True):
-            card, view = _panel(ctx, int(panel[1]))
-            await replies.private(it, "", view, embed=card)
-        return
-    match = re.fullmatch(r"(question|resume):([0-9]{1,19}):[0-9a-f]+", custom)
-    if not match or int(match[2]) >= 2**63 or it.data.get("component_type") != 2:
-        return await replies.private(it, render("action_gone", ctx.lang))
-    await _open_review(it, number=int(match[2]), resume=match[1] == "resume")
-
-
-async def _open_review(it, *, number, resume):
-    ctx = CampaignScreen().context(it.client.db_path, it)
-    try:
-        with get_conn(ctx.db_path) as tx:
-            row, data = review(tx, number, it.user.id, ctx.channel_id)
-            if data.get("guild") != ctx.guild_id:
-                raise InvalidState(Msg("screen_channel"))
-            cid, sheet = row["campaign_id"], row["character_id"]
-            svc = roster(tx)
-            character = svc._character(sheet) if sheet else None
-            context = CampaignScreen().request_context(svc, cid, character, ctx.lang)
-            view = campaign_requests.restore_request(ctx, cid, sheet, number, data, context=context)
-            if row["kind"] == "join":
-                card = campaign_requests.request_card(ctx, data["user"], character, context=context)
-        if row["kind"] == "join":
-            return await replies.private(it, "", view, embed=card)
-    except CharacterError as exc:
-        return await replies.reply_error(it, exc, ctx.db_path)
-    if resume:
-        return await view.present(it)
-    prompt = announcer.View(timeout=900)
-    button = discord.ui.Button(label=render("camp_resume", ctx.lang))
-    button.custom_id = f"resume:{number}:{button.custom_id}"
-    button.callback = partial(_open_review, number=number, resume=True)
-    prompt.add_item(button)
-    line = render("camp_resume_prompt", ctx.lang, user=mention(data["deny"]))
-    await replies.private(it, context + "\n" + line, prompt)
+    return await campaign_requests.reopen(it, custom)

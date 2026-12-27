@@ -1,7 +1,10 @@
 """GM review of a pending character. A rebuilt panel keeps the original request and revision."""
 from __future__ import annotations
 
+from functools import partial
 import json
+import re
+from secrets import token_hex
 from inspect import signature
 
 import discord
@@ -16,11 +19,11 @@ from engine.storage.channel_links import thread_parent
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
 from engine.storage.requests import current
-from engine.table import audience, contracts
+from engine.table import audience, campaign_actions, contracts
 from engine.table.console_text import mention
 from engine.table.roster import roster
 from engine.text import limits, refusals
-from engine.text.i18n import Msg, label
+from engine.text.i18n import Msg, label, render
 from engine.text.post_text import split_message
 
 
@@ -218,3 +221,67 @@ class Denial(_Review):
             post = text("post_denied", ctx.lang, user=mention(self.user_id),
                         name=character.name if character else "?", campaign=camp.name)
             await announce(interaction, ctx.db_path, cid, post, ctx.lang)
+
+
+
+def add_menu(view, ctx, cid, options):
+    menu = discord.ui.Select(placeholder=text("select", ctx.lang), options=options,
+                             custom_id=f"panel:{cid}:{ctx.owner_id}:{ctx.channel_id}:{token_hex(6)}")
+    menu.callback = partial(_pick, ctx=ctx, cid=cid, menu=menu)
+    view.add_item(menu)
+
+
+async def _pick(it, *, ctx, cid, menu):
+    about = audience.About(ctx.channel_id, cid, ctx.owner_id, private=True)
+    if not await replies.admit(it, audience.ACTOR_IF_GM, about, channel=True):
+        return
+    try:
+        card, view = render_request(ctx, cid, menu.values[0])
+    except CharacterError as exc:
+        return await replies.reply_error(it, exc, ctx.db_path)
+    await replies.edit_private(it, None, view, embed=card, fallback=True)
+
+
+async def reopen(it, custom):
+    """Recheck the reviewing GM, channel and application before rebuilding a private review."""
+    ctx = screen().context(it.client.db_path, it)
+    panel = re.fullmatch(r"panel:([0-9]{1,19}):([0-9]+):([0-9]+)(?::[0-9a-f]{12})?", custom)  # new on every draw
+    if panel and it.data.get("component_type") == 3 and int(panel[1]) < 2**63:
+        about = audience.About(panel[3], int(panel[1]), panel[2], private=True)
+        if await replies.admit(it, audience.ACTOR_IF_GM, about, channel=True):
+            card, view = screen().roster(ctx, int(panel[1]))
+            await replies.private(it, "", view, embed=card)
+        return
+    match = re.fullmatch(r"(question|resume):([0-9]{1,19}):[0-9a-f]+", custom)
+    if not match or int(match[2]) >= 2**63 or it.data.get("component_type") != 2:
+        return await replies.private(it, render("action_gone", ctx.lang))
+    await _open_review(it, number=int(match[2]), resume=match[1] == "resume")
+
+
+async def _open_review(it, *, number, resume):
+    ctx = screen().context(it.client.db_path, it)
+    try:
+        with get_conn(ctx.db_path) as tx:
+            row, data = campaign_actions.review(tx, number, it.user.id, ctx.channel_id)
+            if data.get("guild") != ctx.guild_id:
+                raise InvalidState(Msg("screen_channel"))
+            cid, sheet = row["campaign_id"], row["character_id"]
+            svc = roster(tx)
+            character = svc._character(sheet) if sheet else None
+            context = screen().request_context(svc, cid, character, ctx.lang)
+            view = restore_request(ctx, cid, sheet, number, data, context=context)
+            if row["kind"] == "join":
+                card = request_card(ctx, data["user"], character, context=context)
+        if row["kind"] == "join":
+            return await replies.private(it, "", view, embed=card)
+    except CharacterError as exc:
+        return await replies.reply_error(it, exc, ctx.db_path)
+    if resume:
+        return await view.present(it)
+    prompt = announcer.View(timeout=900)
+    button = discord.ui.Button(label=text("resume", ctx.lang))
+    button.custom_id = f"resume:{number}:{button.custom_id}"
+    button.callback = partial(_open_review, number=number, resume=True)
+    prompt.add_item(button)
+    line = text("resume_prompt", ctx.lang, user=mention(data["deny"]))
+    await replies.private(it, context + "\n" + line, prompt)

@@ -39,8 +39,9 @@ import discord
 from engine.discord.bot import GameBot
 from engine.rolling import dice
 from engine.storage.connection import get_conn
-from fakes import fake_interaction, fake_thread
-from roll_screen_game import Message, body, click, interaction as message, key, reply, submit
+from fakes import fake_interaction, fake_thread, source_message
+from engine.table.roster import roster
+from roll_screen_game import A, B, C, HERE, Message, body, click, interaction as message, key, reply, submit
 
 requests = count(10001 if phase == "make" else 20001)
 missed = []
@@ -63,31 +64,37 @@ def button(view, label):
     return item
 
 
-async def command(bot, path, **options):
-    it = message(bot)
-    await bot.tree.get_command(path).callback(it, **options)
+async def command(bot, path, user=A, **options):
+    it = message(bot, user=user)
+    target = bot.tree
+    for word in path.split():
+        target = target.get_command(word)
+    args = (target.binding, it) if target.binding else (it,)
+    await target.callback(*args, **options)
     return it
 
 
-async def press(bot, page, label):
-    it = message(bot)
+async def press(bot, page, label, user=A):
+    it = message(bot, user=user)
     it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    if label == "Confirm":
+        source_message(it, page["view"])
     await button(page["view"], label).callback(it)
     return it
 
 
-async def finished(bot, name):
-    page = reply(await command(bot, "sheet", name=name))
+async def finished(bot, name, user=A, stress=6):
+    page = reply(await command(bot, "sheet", user, name=name))
     n = query("SELECT max(character_id) FROM characters")[0][0]
     for label, values in (("Details", (name, "Pond Singer", "")), ("Stats", ("42", "38")),
                           ("Saves", ("36", "29")), ("Health and Wounds", ("11", "14", "0", "3")),
-                          ("Stress", ("6", "2"))):
-        editor = reply(await press(bot, page, "Edit"))
-        form = reply(await press(bot, editor, label))
-        await submit(bot, form, *values)
-        page = reply(await command(bot, "sheet", sheet=n))
-    await press(bot, page, "Finish")
-    assert query(f"SELECT finished,stress FROM mosh_sheets WHERE character_id={n}") == [(1, 6)]
+                          ("Stress", (str(stress), "2"))):
+        editor = reply(await press(bot, page, "Edit", user))
+        form = reply(await press(bot, editor, label, user))
+        await submit(bot, form, *values, user=user)
+        page = reply(await command(bot, "sheet", user, sheet=n))
+    await press(bot, page, "Finish", user)
+    assert query(f"SELECT finished,stress FROM mosh_sheets WHERE character_id={n}") == [(1, stress)]
     return n
 
 
@@ -97,6 +104,20 @@ async def make(bot):
     failed, = (await command(bot, "test", subject="Glee", sheet=first)).sent
     assert button(failed.data["view"], "Panic required").disabled
     pick, = (await command(bot, "panic", sheet=second, advantage=True)).sent
+    if GAME.commands.campaign_screen:
+        caller = await finished(bot, "Mint", stress=4)
+        mate = await finished(bot, "Fern", B, stress=2)
+        with get_conn(DB) as tx:
+            svc = roster(tx)
+            cid = svc.create(C, "Harbor", HERE, 900).id
+            for owner, character in ((A, caller), (B, mate)):
+                svc.invite(C, cid, owner)
+                svc.join(owner, cid, character)
+        offer, = (await command(bot, "panic", sheet=caller)).sent
+        preview = reply(await command(bot, "warden panic", C, sheet=caller))
+        call, = (await press(bot, preview, "Confirm", C)).sent
+        (folder / "crew.json").write_text(json.dumps([offer.id, key(offer.data, "2 · I am Close"),
+                                                     call.id, key(call.data, "Panic Check required")]), encoding="utf-8")
     transfer.write_text(json.dumps([failed.id, key(failed.data, "Choose loss · 1"),
                                     pick.id, key(pick.data, "3 · Bell fog")]), encoding="utf-8")
 
@@ -111,12 +132,22 @@ async def resume(bot):
     await click(bot, key(failed.data, "Panic required"), message=mid)
     await click(bot, row, message=other)
     assert "Bell fog" in body(failed.data) and "Bell fog" in body(pick.data)
-    assert query("SELECT score FROM mosh_scores WHERE code='hush' ORDER BY character_id") == [(28,), (29,)]
+    assert query("SELECT score FROM mosh_scores WHERE code='hush' ORDER BY character_id LIMIT 2") == [(28,), (29,)]
     assert query("SELECT count(DISTINCT character_id) FROM mosh_conditions WHERE code='reverse'") == [(2,)]
+    if (folder / "crew.json").exists():
+        mid, effect, other, required = json.loads((folder / "crew.json").read_text(encoding="utf-8"))
+        await click(bot, effect, user=B, message=mid)
+        await click(bot, required, message=other)
+        current = bool(GAME.commands.campaign_screen)
+        assert query("SELECT stress FROM mosh_sheets ORDER BY character_id DESC LIMIT 1") == [(3 if current else 2,)]
+        assert query("SELECT status FROM question_records WHERE kind='crew_check'") == [("answered" if current else "open",)]
+        assert query("SELECT count(*) FROM campaign_cast WHERE status='active'") == [(2,)]
+        assert not query("PRAGMA foreign_key_check")
 
 
 async def check():
-    faces = iter([55, 1, 3] if phase == "make" else [3])
+    extra = GAME.commands.campaign_screen and (phase == "make" or (folder / "crew.json").exists())
+    faces = iter(([55, 1, 3] + ([2] if extra else [])) if phase == "make" else ([3, 6] if extra else [3]))
     dice.set_rng(SimpleNamespace(randint=lambda low, high: next(faces)))
     bot = GameBot(DB)
     bot._connection.user = SimpleNamespace(id=432)

@@ -419,12 +419,18 @@ leave, remove and end. Join review uses `engine/discord/campaign_requests.py::re
 Route its stored question back through `engine/discord/campaign_requests.py::restore_request` after
 checking audience, channel and subject. See [restart](code/restart.md#rebuilding-a-stored-question).
 
-Imperium Maledictum binds `apps/im_bot/campaigns.py::CampaignScreen` and uses
-`apps/im_bot/campaigns.py::dead_press` for its private panel, review and Resume.
-`imbot/campaigns.py::event_scope` binds the affected sheets and original question to
-the campaign action. `imbot/campaigns.py::answering` checks the GM, place and request
-revision under the lock. A replaced request can retire its old question without
-admitting the replacement.
+Imperium Maledictum and Mothership bind their own campaign screens and roster hooks in
+`imbot/game.py` and `moshbot/game.py`. Both use `engine/table/campaign_actions.py::membership_scope`
+to bind the affected sheets and original question. The same module’s `review` checks an
+application and `answering` rechecks the GM, place and request revision under the lock.
+A replaced request can retire its old question without admitting the replacement.
+The games map closed and replaced applications through `Texts.refusals`.
+
+Both panels use `engine/discord/campaign_requests.py::add_menu`. The same module’s `reopen`
+restores the private panel, review or Resume through `apps/im_bot/campaigns.py::dead_press`
+or `apps/mosh_bot/crew.py::dead_press`. Mothership also enables `Commands.recent_cast_rolls`
+to include public rolls of active campaigns in a member’s list. Concealed results still
+follow the separate visibility checks.
 
 The private sheet list (`engine/discord/sheet_list.py`) reads only the viewer's sheets. The picker
 pages them as direct buttons by default. A game's `sheet_entries` can return a `Picks` of

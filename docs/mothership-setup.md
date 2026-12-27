@@ -33,8 +33,14 @@ and thread posting, message history and embeds enabled. Work from the checkout r
   with a new output directory to check the offline cases.
 - The offline cross-version check uses [mosh_screens.py](../tests/mosh_screens.py)
   when both trees provide it. It carries finished sheets, pending loss and required Panic
-  controls, and a pending row choice across a restart. Against a release without this
-  script it skips this game. Use two copies of the current tree for the first rehearsal.
+  controls, and a pending row choice across a restart. A campaign writer also leaves a called Panic
+  Check and a crew offer. A reader without campaigns leaves both pending.
+- Back up the database and private file together before upgrade. The additive game
+  migration `100_mosh_campaigns.sql` reserves one primary Warden, protects seated
+  sheets from deletion and records crew offers. Keep the matching earlier file for a
+  downgrade. **Restore the pre-upgrade pair before playing on older code.** The older
+  reader can start offline with the new tables, but ignores campaign authority and
+  lacks the concealed-result guard. Preserve the newer database separately for recovery.
 
 ## Private data
 
@@ -51,6 +57,10 @@ unknown field stops startup. Back up database and data file together.
   Use panic for a failed Panic Check, panic_check for a check or the requirement to make one,
   failed:<code> for failure on a specific Save or nearby:<code> for a conditional reminder
   to someone making that Save near a member of the class. Use the Save code in both cases.
+  To enable buttons, add at most one optional field to the matching class. Use
+  `crew_save` with a Save code for panic, `crew_stress` with a positive integer for
+  failed, or `session_edge` set to true for panic_check. Retain the short response for
+  manual use. The nearby penalty is a reminder before choosing signs, never inferred.
 - `skills` lists objects with code, name, tier and integer bonus.
   The operator enters finished scores, including any class adjustments. See PSG pp. 4–5, 22–23.
 - `rules` contains failure (start of the automatic failure band), minimum (starting
@@ -66,7 +76,12 @@ unknown field stops startup. Back up database and data file together.
   to the ongoing effect when a timer is present. For rolled durations supply duration
   with dice (count), sides and unit, plus manual.
   For fixed durations use timed set to true and include the length in manual.
-  Supply your own short wording.
+  With once, set either `close_stress` or `all_stress` for an offer to other players.
+  For a condition without code that reacts to a nearby failed Save use `echo`.
+  These amounts and crew_stress are integers from 1 to 100. Keep face assignments stable.
+  The older format still loads. Without these fields use the reminders and track the
+  effects manually. Existing uncoded conditions stay manual even after installing the
+  optional data. Supply your own short wording.
   See PSG p. 21. Agree on suitable effects with the group before use.
 
 ## At the table
@@ -74,7 +89,7 @@ unknown field stops startup. Back up database and data file together.
 Use `/sheet name` to create a draft. Edit opens Details, Stats, Saves, Health and Wounds,
 and Stress. Select Skills, Choose skill, an entry and Take. Review the scores and press
 Finish. With no arguments `/sheet` lists your sheets. A number opens one, and adding
-a name makes a copy. Only the owner can edit or roll. Notes are private. Record
+a name makes a copy. Owners edit and roll. Wardens have separate signed controls. Notes are private. Record
 class adjustments and check skill prerequisites by hand. In Conditions use Add reminder
 for a private note and Remove to end an effect. When a condition suspends a skill bonus,
 select that skill under Skills and press Suspend bonus. Until the first choice is made,
@@ -90,7 +105,7 @@ Give a number to reopen the post privately, including outstanding buttons.
 Choose loss opens the score choices. Resolve this before Panic. Press Panic required
 or its marked variant on the same post. For each relief roll choose Relief, Relief [+]
 or Relief [−] before the dice are thrown. The row changes wait for these choices.
-Use `/panic` for a separate check, including one the Warden requests. `/rest` uses the lowest Save. Choose the circumstances for
+Use `/panic` for a separate check. Use the required button for a recorded call. `/rest` uses the lowest Save. Choose the circumstances for
 each roll at the table. Finish required actions before rolling again. A pending choice
 blocks the next roll by that sheet in the same channel. Other channels remain usable
 if the original room disappears. Resolve any inaccessible result by hand.
@@ -117,7 +132,9 @@ PSG refers to the Player’s Survival Guide and WOM to the Warden’s Operations
 - PSG pp. 5, 18, 20, 37 and WOM pp. 34, 52. Examples allow discretionary Stress.
   Use automatic failure Stress. Optional settings are out. Undo Stress reverses the
   failure charge and any chosen loss before later sheet events or rolls. It leaves the
-  verdict and the Panic requirement intact.
+  verdict, any Panic requirement and crew effects intact. If a ruling changes the
+  verdict, finish any required Panic to unblock rolls. Ignore outstanding offers,
+  withdraw mistaken calls and correct Panic and crew effects with the Warden.
 - PSG pp. 20–21. Charge failure once, including failed Rest. Respect Minimum Stress on
   reductions. Raising the floor lifts current Stress when necessary. If the proposed
   floor exceeds the cap the post asks the Warden to settle that increase manually.
@@ -151,8 +168,99 @@ PSG refers to the Player’s Survival Guide and WOM to the Warden’s Operations
   including the fixed success. Apply panic_minus and rest_minus on the matching rolls
   before cancelling signs. A skill selected for mute contributes zero until removal.
   Other conditions and timers prompt action by name. Remove entries as they expire.
-  Check proximity, class responses, limited uses, crew effects and extra rolls by hand.
-  A ship incident requiring Panic needs individual checks.
-  Resolve injuries, retirement and death at the table. The bot keeps the entered wound
-  count even if a consequence lowers its maximum. No campaign membership, signed
-  Warden changes, guided creation, fights, medical care or session tracking here.
+  Check positions and roll extra dice by hand. A ship incident may call for individual
+  Panic Checks. Resolve injuries, retirement and death at the table. The bot keeps
+  the entered wound count even if a consequence lowers its maximum.
+
+## Campaigns and Warden controls
+
+Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
+
+- `/campaign create` normally links this place. The creator is the primary Warden.
+  Use `/campaign info` here for the roster and session number. The primary manages
+  `/warden assistant`, `/warden channel`, `/warden rename` and `/warden end`.
+  An assistant can run play and admit or remove players. Neither Warden plays a
+  character in this campaign. Links can cover a channel, thread or forum.
+- Finish a sheet and use `/campaign join` with its number. An invitation counts as
+  approval. Otherwise a Warden opens `/warden panel`, selects a request and approves
+  or denies it. `/warden invite` also approves a waiting application. Each player
+  brings one character and a character plays in one campaign at a time.
+  `/campaign leave` and `/warden remove` release the sheet unchanged. Ending archives
+  the campaign, releases the cast, closes requests and unlinks its places.
+- Inspect the cast with `/warden sheet`. It omits personal notes and private reminders.
+  Use `/warden adjust` for a signed amount on a score, Stress or its floor, Health,
+  Wounds or their maxima. For excess Stress select the relevant score in loss.
+  `/warden condition` adds a public reminder or removes a non-private entry by number.
+  Confirm the preview. In a linked place the notice names the signer and shows the
+  change. Elsewhere only the Warden sees the receipt. The owner can always open
+  Warden changes on their sheet. A member’s own acceptances appear under Your crew
+  actions. Use the number after # in the Warden’s Conditions list for removal.
+  Treat reminder text as public.
+- In a linked place confirm `/warden panic`. The owner presses Panic Check required
+  or its marked alternative. `/campaign required` reopens the first unanswered call
+  here. `/warden waiting` lists each call number, owner, check and channel. Correct a
+  mistaken call before it is rolled with `/warden withdraw` and that number. Confirm
+  the signed preview. Only that unanswered Panic Check or Save closes. A taken offer
+  stays taken. Other calls still need answers before another ordinary roll here. Resolve earlier roll choices first. Relink the original
+  place to recover a call after unlinking. Leaving closes that character’s calls.
+- Use `/rolls` for recent results in this place. You see your rolls and public rolls
+  of your active campaign. Wardens also see its concealed checks. Supply a number
+  to reopen a post privately. Anyone who can read this channel can read public results.
+  `/warden test` rolls a cast member’s Stat or Save here. The notice and owner log
+  identify the signer and sheet. Only current Wardens see the result until one presses
+  Reveal here. Reveal is permanent even if the public post fails. Use Post again
+  if needed. Reveal before ending or the concealed result stays inaccessible.
+- For each numbered crew effect press **I am Close** or **Take crew effect** once for
+  your own character. A Warden presses the same button, selects a member and confirms.
+  Select a score first if the effect would exceed the cap. Acceptance signs the change
+  or creates a required Save for its owner. On a Save choose the signs and enter
+  a relevant learned skill by name or code, or leave it blank. Use `/campaign required`
+  to see learned skills. For a fixed bonus enter its value and public source together.
+  Submit to roll. Closing the form leaves the call pending. Ignored offers do nothing and
+  send no reminders. They remain available across restarts and sessions on the
+  original linked post. Only other characters present when offered qualify. A departure
+  closes that character’s offers as source and recipient, including on rejoining.
+  Ending closes all offers. A condition must still be present to take its offer.
+- Start each session once with `/warden session` and Confirm. An eligible player uses
+  session_edge on `/panic` or **Class [+]** on a required Panic Check. Reopen the
+  question or roll for fresh controls after a reset. Check availability on the sheet.
+
+### How we read campaign play
+
+- PSG pp. 18–21 and WOM pp. 23, 32–34, 38. The Warden judges risk, calls Saves for
+  threats and decides extra Stress or relief. Use ordinary public rolls and signed
+  adjustments. There is no assumed rate of discretionary relief. Failed critical
+  checks already require Panic. A separate call adds a check, including for a witness
+  or ship incident. A player may initiate a separate check too.
+- WOM pp. 25, 31 and PSG p. 29. Prefer open rolls and keep the result. A concealed
+  check is a table option. No sheet change or follow-up can disclose its outcome.
+  Settle Stress, loss, class and crew effects and critical Panic manually even after
+  reveal. The separate covered death procedure is outside this tool.
+- PSG pp. 4–5, 19–21, 30–31. The table judges friendship and range at the event.
+  Close is roughly a short dash or throw. Adjacent has its own band. Agree how to
+  count it. The bot has no map. A failed Panic Check can offer a Save to each Close
+  friendly player once, even with multiple draws. A specific failed Save can instead
+  offer Stress to those allies. For a nearby class penalty mark disadvantage on the
+  affected Save before rolling. It has no separate cost to accept. Rest counts as a
+  Save for a general response. Decide class effects tied to its underlying score by hand.
+- PSG pp. 18–19, 22. A required Save uses the same learned skill, suspension,
+  fixed benefit and verdict checks as a self-started one. Agree relevance before rolling.
+- PSG pp. 4, 21, 25. Training can add another class response. A learned skill alone
+  does not establish the character’s training history. On failed Panic the post names
+  the possible additional response. If acquired, have each affected friendly player
+  who was Close make the named Save with `/test`. Record training by hand.
+- PSG p. 21. Keep the roller’s stated cost separate from offers to Close crew.
+  A whole-crew cost reaches the other players regardless of distance. Decide the
+  roller’s share manually at that draw, before later relief. Account for the Stress
+  cap and any score loss at that point. Apply each draw once, independent of its timer.
+  On a failed Save offer the reactive cost to Close holders of the matching condition.
+  For duplicate conditions use one offer per holder and settle stacking by hand.
+  Any original instance keeps the offer valid. A new instance cannot revive it.
+  If an older offer tied to one instance lapses, handle any remaining cost manually.
+  For a new or returning arrival check active timers, Saves and Stress manually.
+  A roster change cannot establish a fictional arrival. Track time away yourself.
+- PSG pp. 4–5, 18 and WOM p. 52. Count only explicit session uses on linked cast
+  checks. A general advantage might have another source. Track unlinked and off-bot
+  uses manually. A new session refreshes eligibility without assuming survival,
+  advancing High Score, clearing conditions or resting anyone. Track survival by hand.
+  Optional difficulty rules, guided creation, combat and medical care remain outside play.

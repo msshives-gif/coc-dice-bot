@@ -238,6 +238,9 @@ def recent(tx: Reader, user: object, channel: object, *, per_channel: bool) -> l
     if contracts.current().commands.cast_actions:
         roles = audience.gm_roles()
         rows = tx.execute(f"""SELECT test_id FROM tests WHERE (? OR channel=?) AND (
+            (? AND {PUBLIC_TEST} AND campaign_id IN (
+                SELECT campaign_id FROM campaign_people p JOIN campaign_records c USING(campaign_id)
+                WHERE p.user_id=? AND p.status='active' AND c.status='active')) OR
             (roller=? AND (visibility='private' OR {PUBLIC_TEST})) OR
             (visibility='concealed' AND {PUBLIC_TEST} AND character_id IN (
                 SELECT character_id FROM characters WHERE owner=?)) OR
@@ -245,7 +248,9 @@ def recent(tx: Reader, user: object, channel: object, *, per_channel: bool) -> l
                 SELECT campaign_id FROM campaign_people p JOIN campaign_records c USING(campaign_id)
                 WHERE p.user_id=? AND p.status='active' AND c.status='active'
                   AND role IN ({','.join('?' for _ in roles)}))))
-            ORDER BY test_id DESC LIMIT 10""", (not per_channel, str(channel), str(user), str(user), str(user), *roles))
+            ORDER BY test_id DESC LIMIT 10""", (not per_channel, str(channel),
+                                               contracts.current().commands.recent_cast_rolls, str(user),
+                                               str(user), str(user), str(user), *roles))
         return [number for number, in rows]
     rows = tx.execute("""SELECT test_id FROM tests WHERE roller=? AND (? OR channel=?)
                          ORDER BY test_id DESC LIMIT 10""", (str(user), not per_channel, str(channel)))

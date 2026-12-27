@@ -8,7 +8,7 @@ GAME = Game(
     variants={"im": "im_title", "combatant": "variant_combatant"}, default_variant="im", made_variants=("combatant",),
     roles={"keeper": "role_gm", "assistant": "role_assistant", "player": "role_player"},
     campaign_gm_role="keeper", gm_roles=("keeper", "assistant"), campaign_assistant_role="assistant",
-    campaign_roster="imbot.campaigns:Roster", campaign_answering="imbot.campaigns:answering",
+    campaign_roster="imbot.campaigns:Roster", campaign_answering="engine.table.campaign_actions:answering",
     unanswered_by="imbot.campaigns:unanswered_by",
     named_campaign="imbot.campaigns:named_campaign",
     event_scope="imbot.campaigns:event_scope",
@@ -33,6 +33,7 @@ GAME = Game(
     texts=Texts({"en": "English"}, "imbot.catalogue:ENTRIES", refusals={
         "campaign_elsewhere": "camp_elsewhere", "join_needs_ready": "camp_ready",
         "campaign_unavailable": "camp_unavailable",
+        "campaign_question_closed": "camp_closed", "campaign_request_replaced": "camp_replaced",
         "invitation_unlinked": "camp_invitation_unlinked",
     }), adjust_digits=9, help="apps.im_bot.commands:guide",
     value_list="imbot.sheet:value_list", sheet_storage="imbot.sheet:sheet_storage",

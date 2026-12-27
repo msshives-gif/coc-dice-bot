@@ -23,17 +23,25 @@
     {
       "name": "Lantern Tender",
       "trigger": "failed:glee",
-      "response": "Give the other tenders a lantern by hand."
+      "response": "Close friends take two Stress.",
+      "crew_stress": 2
     },
     {
       "name": "Pond Singer",
       "trigger": "panic",
-      "response": "Ask nearby singers to check Glee."
+      "response": "Ask nearby singers to check Glee.",
+      "crew_save": "glee"
     },
     {
       "name": "Rain Caller",
       "trigger": "nearby:hush",
       "response": "If a Rain Caller is nearby, mark Hush [−]."
+    },
+    {
+      "name": "Wind Dancer",
+      "trigger": "panic_check",
+      "response": "Use one Panic bonus each session.",
+      "session_edge": true
     }
   ],
   "skills": [
@@ -53,7 +61,7 @@
       "code": "tea_dowsing",
       "name": "Tea Dowsing",
       "tier": "Ruby",
-      "bonus": 13
+      "bonus": 10
     }
   ],
   "panic": [
@@ -66,14 +74,18 @@
         "dice": 2,
         "sides": 3,
         "unit": "bells"
-      }
+      },
+      "condition": "Take two Stress on a nearby failed Save.",
+      "echo": 2
     },
     {
       "face": 2,
       "name": "Ripple",
       "stress": 1,
       "code": "rest_minus",
-      "condition": "Rest has [−]."
+      "condition": "Rest has [−].",
+      "close_stress": 1,
+      "once": "Close singers take one Stress."
     },
     {
       "face": 3,
@@ -99,7 +111,8 @@
         "dice": 1,
         "sides": 8,
         "unit": "beats"
-      }
+      },
+      "all_stress": 1
     },
     {
       "face": 6,

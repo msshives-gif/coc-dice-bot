@@ -1,0 +1,108 @@
+"""Authority at the table, checked again under the same lock as the write."""
+from engine.errors import InvalidState, NotFound
+from engine.storage import questions
+from engine.storage.channel_links import linked_channel
+from engine.table import audience, authority, campaign_actions, contracts, results
+from engine.table.outcomes import refuse
+from engine.table.roster import CampaignRoster
+from engine.text import refusals
+from engine.text.i18n import Msg
+from engine.text.post_text import escape_markdown
+
+
+class Roster(CampaignRoster):
+    membership_changes_sheet = False
+
+    def _available(self, character, *, owner=False):
+        if self.conn.execute("SELECT 1 FROM mosh_sheets WHERE character_id=? AND finished=1",
+                             (character.id,)).fetchone():
+            return character
+
+    def find(self, user, ref):
+        number = str(ref).strip().removeprefix("#")
+        if number.isascii() and number.isdecimal() and len(number) <= 19 and int(number) < 2**63:
+            sheet = self._character(int(number))
+            if sheet and sheet.owner_user_id == str(user):
+                if not self._available(sheet):
+                    raise InvalidState(refusals.message("join_needs_ready"))
+                return sheet
+        raise NotFound(Msg("camp_sheet_denied"))
+
+    def choices(self, user, campaign):
+        if campaign and self.role_of(campaign, user):
+            return []
+        return [self._character(n) for n, in self.conn.execute(
+            "SELECT character_id FROM characters JOIN mosh_sheets USING(character_id) WHERE owner=? AND finished=1 "
+            "AND character_id NOT IN (SELECT character_id FROM campaign_cast WHERE status='active') "
+            "ORDER BY name, character_id", (str(user),))]
+
+    def _before_leave(self, campaign_id, character_id, actor_id):
+        self.conn.execute("UPDATE mosh_offers SET status='left' WHERE status='open' AND "
+                          "(character_id=? OR test_id IN (SELECT test_id FROM tests WHERE character_id=?)) "
+                          "AND test_id IN (SELECT test_id FROM tests WHERE campaign_id=?)",
+                          (character_id, character_id, campaign_id))
+        for key, in pending(self.conn, campaign_id, character_id):
+            questions.finish(self.conn, key, "stale", str(actor_id), "left")
+
+
+def pending(tx, campaign, character=None):
+    return tx.execute("SELECT question_id FROM question_records WHERE campaign_id=? AND kind='crew_check' "
+                      "AND status='open' AND (? IS NULL OR character_id=?) ORDER BY question_id",
+                      (campaign, character, character)).fetchall()
+
+
+def delete_refusal(tx, character):
+    if camp := Roster(tx).playing_elsewhere(character, 0):
+        return Msg("camp_delete", campaign=escape_markdown(camp.name), id=camp.id)
+
+
+def here(tx, channel, campaign):
+    link = linked_channel(tx, channel)
+    return bool(link and link[0] == campaign)
+
+
+def player(tx, cid, character):
+    seat = tx.execute("SELECT user_id FROM campaign_cast JOIN characters USING(character_id) "
+                      "JOIN mosh_sheets USING(character_id) WHERE campaign_id=? AND character_id=? "
+                      "AND status='active' AND user_id=owner AND finished=1", (cid, character)).fetchone()
+    return seat[0] if seat else None
+
+
+def deny(key):
+    raise authority.Cancel(refuse(key))
+
+
+def event_scope(tx, request):
+    action, cid = request.action, request.campaign
+    if action.kind.startswith("campaign."):
+        return campaign_actions.membership_scope(tx, request)
+    secret = action.kind == "start_test" and "concealed" in action.data.get("options", {})
+    if not secret and action.kind not in ("gm", "crew"):
+        return None
+    if not cid or request.in_place or not results.active(tx, cid):
+        deny("camp_inactive")
+    data = action.data.get("data", {})
+    gm = audience.is_gm(tx, cid, request.actor)
+    if not gm and action.kind != "crew":
+        deny("refuse_gm")
+    linked = here(tx, request.channel, cid)
+    if secret:
+        if not linked or action.data["options"]["concealed"] is not True or action.contest or action.test:
+            deny("secret_place")
+        event = "secret_test"
+    else:
+        event = data.get("operation")
+        if event not in ("adjust", "condition", "session", "call", "withdraw", "crew") or (event == "crew") != (action.kind == "crew"):
+            deny("cast_target")
+        if linked != data.get("linked") or (not linked and event in ("call", "crew")):
+            deny("cast_place")
+    if event == "session":
+        if action.character is not None:
+            deny("cast_target")
+    else:
+        owner = player(tx, cid, action.character)
+        if not owner or not gm and owner != request.actor:
+            deny("cast_target" if gm else "crew_only")
+    permit = contracts.EventPermit(event, action.character)
+    return contracts.EventScope("anyone", (permit,), may=audience.GM if gm else audience.OWNER,
+                                versions=(contracts.TestPermit(),) if secret else (), record_campaign=True)
