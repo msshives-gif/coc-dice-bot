@@ -22,6 +22,8 @@ fix rounds): `docs/audit/`.
 - **Do not drift from this silently.** If you see a better way forward than what is written here,
   raise it explicitly with whoever dispatched you or with the owner, and wait for the answer. Do
   not build the deviation first.
+- **Adding a game system:** follow `docs/adding-a-game.md` (what a build covers and leaves out, what
+  to ask the owner first, how it plugs into `engine/`, how the work is done).
 
 ## Rules that are easy to break
 
@@ -37,12 +39,14 @@ fix rounds): `docs/audit/`.
 - **Migrations.** Keep `data/sql/001_coc.sql` and every released migration unchanged. The first
   filename identifies the game. Reserve 002 through 099 for `engine/schema/` and use 100 and up
   for new game migrations. Never reuse `001_core_schema.sql`, which identifies the old database.
-- **`pulp_events` is append-only** and every Pulp action is idempotent by request id. Keep both.
+- **`pulp_events` is append-only** (Call of Cthulhu) and every Pulp action is idempotent by request
+  id. Keep both.
 - **Secrets.** `.env` holds the bot token. Do not read, print, copy or commit it.
 - **One running copy.** The live bot runs as a service on the owner's server, not from a working
   clone. Never start a second copy with the same token: both would answer every command, each
   against its own database. Test with the suite, or with a separate test application and token.
-  Start the test instance only through `scripts/run_test_bot.py`.
+  Start the test instance only through `scripts/run_test_bot.py` (Call of Cthulhu; other games:
+  `docs/adding-a-game.md`).
 - **Pushing.** The fork is public. Commit to `main`; push only when the owner approves that push;
   never rewrite pushed commits. Deploying is a push followed by `git pull --ff-only` and a service
   restart on the server.
@@ -80,7 +84,8 @@ This is a hobby game bot built quickly, not critical infrastructure, so process 
   `tests/conftest.py`) and the slowest test files. Over budget means tests to cut or set-up to
   share. Tests get their database from `tests.helpers.fresh_db`, which copies one bootstrapped
   database.
-- Put new user-facing text in `cocbot/catalogue.py` in English and Chinese. For existing command text,
+- Put new user-facing text in `cocbot/catalogue.py` in English and Chinese (Call of Cthulhu; other
+  games: `docs/adding-a-game.md`). For existing command text,
   list and editor controls, English check labels, game data and error fallbacks, see `docs/code/text-keys.md`.
 - Do not keep an old look or behaviour only because it is familiar: when a change makes a command
   clearer or more useful, apply it everywhere it fits.
@@ -88,6 +93,7 @@ This is a hobby game bot built quickly, not critical infrastructure, so process 
   for it (`CONTRIBUTING.md`), not where it keeps upstream's files small. The remote for upstream
   is named `upstream`; a fix from there is taken by hand, one change at a time.
 - A rule question is settled from the owner's copy of the book, then recorded in `docs/PULP.md`
-  with its page number. Readings the book does not settle are marked there as ours.
-- Accepted limits are listed in `docs/PULP.md` section 7. A newly imagined edge case goes on that
-  list unless it would stop play at the table.
+  with its page number (Call of Cthulhu; other games: their setup guide). Readings the book does
+  not settle are marked there as ours.
+- Accepted limits are listed in `docs/PULP.md` section 7 (other games: their setup guide). A newly
+  imagined edge case goes on that list unless it would stop play at the table.

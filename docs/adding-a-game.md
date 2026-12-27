@@ -1,0 +1,250 @@
+# Adding a game
+
+For anyone, person or coding agent, about to add a new game system to this repository: what a
+game build covers and leaves out, what to ask the owner first, how readings are settled, how a
+game plugs into the shared code, and how the work is done. The two games so far: Call of Cthulhu
+with Pulp Cthulhu (`cocbot/`, `apps/discord_bot/`) and Imperium Maledictum (`imbot/`,
+`apps/im_bot/`), on the shared `engine/`. Read first:
+
+- [AGENTS.md](../AGENTS.md): the modular vision, the rules that are easy to break, the pace of work.
+  Its bullets marked "Call of Cthulhu" are the first game's: a new game puts new text in its own
+  catalogue, in English (section 5), records readings and accepted limits in its own setup guide
+  (section 4), and is started for testing as section 6 says. The rest applies as written.
+- [CONTRIBUTING.md](../CONTRIBUTING.md): where each moment of play lives, conventions, tests, the
+  replay. Its opening paragraph (rules listed in `docs/PULP.md` and `docs/ROLLS.md`) and its
+  bullet on text keys (`cocbot/catalogue.py`, English beside Chinese) are the first game's.
+- [docs/ARCHITECTURE.md](ARCHITECTURE.md) ("Which game runs", "Optional action journal",
+  "Imperium Maledictum") and [docs/im-setup.md](im-setup.md), the shape of a game's setup guide.
+
+## 1. What a game build covers by default
+
+This list is the standard the first two games reached, proposed as the default for a new game's
+survey (section 6), where the owner confirms it. Tick each item as covered, manual step, or out.
+
+- [ ] **Sheets.** A character sheet kept in Discord: typed entry of a finished character, and
+  guided creation following the book's steps, with Review before Finish.
+- [ ] **The core roll.** The game's roll against a sheet value, its modifiers, its result levels,
+  and its opposed form, where another person answers with their own roll.
+- [ ] **Fights.** Attacks from the sheet's weapons, damage, armour, wounds or the game's
+  equivalent, what happens at zero or at the maximum, ammunition where the game counts it.
+- [ ] **Conditions.** Conditions and injuries stored on the character and acting on the rolls the
+  book says they change; healing and recovery worked out where the book gives the numbers.
+- [ ] **Spendable resources.** Luck, Fate or whatever the game spends, with prices, limits and
+  the window in which a roll can still be changed. **Advancement** with prices and limits.
+- [ ] **The GM's tools.** Campaigns with linked channels, a cast, assistants, join requests; GM
+  changes to a sheet signed in the channel; secret tests; NPC cards the GM rolls from; party-wide
+  numbers kept with the campaign; a new-session command where one is needed.
+- [ ] **Visibility.** What the table, the GM and the player each see. A player who may not see a
+  number does not see that it changed.
+- [ ] **Help.** `/help` with a starting card chosen from the asker's situation and topics for
+  players and for GMs (`engine/discord/help.py`; the second game's `imbot/help_situation.py`).
+- [ ] **History and undo.** Every change an event through the journal (`engine/table/journal.py`),
+  shown again and reversed where it can be; rolls reviewed with `/rolls` (`engine/discord/rolls.py`).
+  The campaign History page with undo (`engine/discord/history.py`, the `history` operation in
+  `engine/game.py`) is optional: the first game has it, the second does not; ask the owner.
+- [ ] **Restart safety.** Every button, menu and form still answers truthfully after a restart:
+  it works, or it says privately why not ([docs/code/restart.md](code/restart.md)).
+
+## 2. What it leaves out by default, and how it says so
+
+Two points here are the owner's standing decisions (no turn tracker; nothing skipped silently);
+the other exclusions are proposed defaults for the survey.
+
+- **No turn or initiative tracker** and no round clock (the owner's decision). Initiative can be a
+  number on the sheet; durations in rounds stay with the table.
+- **No bestiary or compendium** beyond what play needs; **no maps**, grids or positions.
+- **No subsystem the owner has not asked for:** downtime or between-mission economies, buying and
+  selling in play, vehicles, magic, crafting and the like, each a separate decision. The owner left
+  psychic powers out of the second game; the first game has its own (`cocbot/pulp/psychic.py`).
+
+The owner's rule: **named, not computed.** Where the bot does not work out something a player or
+GM would expect it to, the post or page names the manual step in plain words ("settled by hand:
+..."), never skipping it silently. The game's setup guide lists each such step and the accepted
+limits (the second game's: "Attacks at the table" in [docs/im-setup.md](im-setup.md)).
+
+## 3. Decisions to get from the owner before building
+
+Rows marked **standing** are the owner's decisions for every game; rows marked **default** are what
+the first two games did, proposed for the new game. Ask, wait for an explicit answer, and record it
+in the game's setup guide. A question from the owner is a question, not a go-ahead.
+
+| Decision | Kind | What |
+|---|---|---|
+| Its own bot and database | standing | Every further game is its own Discord application, launcher and database. |
+| Licence and legal statements | standing | Where content may live depends on them: read the publisher's third-party licence and the book's legal page, report what they allow; the owner decides. |
+| Where rules content lives | standing | The second game: public code, private tables (a private content file on the owner's machines, an invented fixture for the public tests). A new game: as its licence allows. Never rulebook prose. |
+| Terms | standing | Generic tabletop words in `engine/` (`gm`, `character`, `test`); the game's own words in its package and on its screens. |
+| Language | standing | English only to start. |
+| Readings | standing | From the book's text each time, never from earlier work (section 4). |
+| Controls | standing | Hidden or greyed the same way in every game (the one-feel bullet in AGENTS.md). |
+| Pushes and deploys | standing | A push to the public repository needs the owner's approval; a deploy needs a separate approval. |
+| What players see | default | Each secret number gets one switch, starting as the book has it. NPC cards' exact numbers stay with the GM. |
+| Automatic, offered or by hand | default | The bot applies what the book states exactly (the arithmetic of a roll, a hit, a price); a choice the player or GM makes is a control; what needs judgment is a reminder or a named manual step. |
+| What belongs to whom | default | A character's states (conditions, wounds) stay with the character, also outside a campaign; party numbers stay with the campaign. |
+| Rule switches | default | A reading accepted only for now is a switch with its original value kept (section 4). |
+| Subsystems in scope | default | Section 1 in, section 2 out, each exception named by the owner. |
+
+## 4. How readings are settled
+
+1. **The book's text, where it is clear,** confirmed from the text itself each time, with the
+   page. An earlier summary, survey, note or another agent's reading only says where to look.
+2. **Where the book is silent or contradicts itself:** the publisher's errata and FAQ first. The
+   second game then follows its licensed Foundry system, the book's text still winning where it is
+   clear ("Where play differs from Foundry" in [docs/im-setup.md](im-setup.md)). A new game uses an
+   official or licensed implementation only if the owner names one for that game: ask.
+3. **Where nothing settles it:** not computed, and the manual step named (section 2).
+
+Every reading the book does not settle is recorded in the game's setup guide as ours, with pages
+(the second game's "How we read ..." sections). As a proposed default, a reading accepted only for
+now is a switch with its original value kept (`imbot/rules.py`, its `ORIGINAL` table).
+
+**No rulebook text in the repository** (the rulebook-text bullet in [AGENTS.md](../AGENTS.md)):
+names, numbers, page references and summaries in our own words only. Where the licence calls for
+private tables, codes come from the game's data, never from a typed list of the book's names;
+otherwise tables and names may be public data, still without rulebook prose. Before review,
+whoever holds the books compares the branch's added text with them for long word-for-word runs.
+
+## 5. How a game plugs into the existing setup
+
+- **Two packages.** One for the rules and storage (like `imbot/`), which never imports Discord, and
+  one for the Discord side (like `apps/im_bot/`). Neither imports another game's packages; what two
+  games share moves into `engine/` in generic words. `engine/` never imports a game.
+- **Registration.** The game describes itself in one `engine/game.py::Game` value (the second
+  game's is `imbot/game.py`); a launcher of a few lines calls `engine/launch.py::choose` and starts
+  the bot (`apps/im_bot/main.py`). Start-up refuses a game that misses a prerequisite: each entry
+  of `Game.operations` needs the callbacks `OPERATIONS` names for it, a family's screens in
+  `FAMILIES`, and the screens its controls open in `LEADS` (all in `engine/game.py`); any operation
+  needs `engine/schema` in the schema folders. Editable sheets need `sheet_screens`, roll posts
+  `roll_screens`.
+- **Migrations.** The game's own folder, listed first, with `001_<game>.sql` as the identifying
+  file, then 100 and up; 002 through 099 belong to `engine/schema/` (the migrations bullet in
+  [AGENTS.md](../AGENTS.md); [docs/code/stored-names.md](code/stored-names.md)). Add only: a
+  released migration is never changed. Each runs once and is safe on old rows.
+- **Rehearse migrations offline**, never by starting a connected bot on copied data: start-up
+  registers commands and runs recovery, which can deliver pending messages. In a fresh interpreter
+  that has not loaded the first game, call `engine/launch.py::choose` with the game pointed at a
+  scratch settings file, data folder and database path inside it (`dataclasses.replace`, as
+  `tests/im_table.py` does), then
+  `engine/bootstrap.py::bootstrap` on `engine/storage/connection.py::get_conn` (it also loads the
+  content file the settings name): on a fresh database for the first migration, on a copy of a
+  backup ([docs/code/release.md](code/release.md), step 6) for later ones; inspect with `sqlite3`.
+  `scripts/apply_sql.py` and `scripts/db_shell.py` serve only the first game.
+- **The ignore file first.** Before the game's settings file or data folder exists, add both to
+  `.gitignore` (the second game's: `/im.settings`, `/im-data/`). The settings file holds the token
+  (treat it as AGENTS.md treats `.env`), the data folder private tables and players' data.
+- **The content file**, where the licence calls for private tables: a private JSON file read at
+  start-up by the game's loader and checked by its validator (`imbot/content.py` and the
+  `*_content.py` modules beside it). Unknown or duplicate fields stop start-up with a message naming
+  them (the patron validator, `imbot/patron_content.py`, gives an unknown field's position instead).
+  A member added after the first release is optional where it can be; where not, file and code ship
+  together and the setup guide says so. The invented fixture (`tests/im_fixture.json`) has the same
+  shape with made-up names and numbers; the public tests and recordings use it.
+- **Texts.** Player-facing words come from the game's own catalogue (`imbot/catalogue.py` and its
+  `catalogue_*.py` parts, English only, named in the `texts` of `imbot/game.py`); shared wording
+  from `engine/text/neutral.py`. Some command option descriptions are plain strings in the code
+  (`apps/im_bot/commands.py`; [docs/code/text-keys.md](code/text-keys.md) for the first game's).
+- **Shared screens first.** A sheet page, a pick list, a confirmation, a decision post, a roll post,
+  History and help exist in `engine/discord/` (`picker.py`, `confirm.py`, `decisions.py` and more).
+  A game supplies only what is its own; a second copy of a shared basic inside a game is a defect.
+- **Writes.** Sheet changes go through the journal's runner (`engine/table/actions.py::run`) and
+  the game's writers; who may press is checked with `engine/table/audience.py`; a refusal's words
+  come from `engine/text/refusals.py` unless the game's `texts` give their own key for that reason
+  (as `imbot/game.py` does; [docs/code/writes.md](code/writes.md)).
+- **The checks that keep the layers.** `tools/selfcheck.py` runs `tools/layers.py` (import
+  order), `tools/owners.py` (designated writers for selected tables, some with several),
+  `tools/transaction_writers.py`, `tools/patch_targets.py`. These and others name the game folders
+  they know; add the new game's by hand to:
+  - `tools/layers.py`: `package_for` (it stops with "unknown app" on any other `apps/` folder) and
+    `rank`; `tools/packages.py` maps only the first game's own layers;
+  - `tools/imports.py`: `PROJECT`, `DISCORD_MODULES`, `boundary`; `tools/unanswered.py` (presses
+    left without an answer): `FOLDERS`;
+  - `tools/cold_start.py`: `worker` gives the second game synthetic settings and chooses it before
+    importing its modules; a new game's modules fail there without the same;
+  - `tools/docs_check.py`: `PREFIXES` (else the docs' paths into the rules package go unchecked);
+  - `tests/test_layers.py` (its game folders) and the table of moments in CONTRIBUTING.md;
+  - `tools/owners.py` and `tools/transaction_writers.py`, which scan only the first game's folders.
+- **Tests.** `tests/__init__.py` offers the first game to the pytest process, which can choose one
+  game only (`engine/launch.py::choose`). So a new game's in-process tests cover pure rules and
+  content; its database, contract and screen tests run in isolated subprocesses, as
+  `tests/test_im.py::test_installations` runs `tests/im_table.py` and `tests/im_screens.py`. Only
+  the first game's commands are checked against Discord's upload limits
+  (`tests/test_command_limits.py`): a new game checks its own.
+- **The recordings.** The proof tools play a game offline through an adapter
+  (`tools/proof/games.py`; the second game's `tools/proof/game_im.py`, with its harness, facts,
+  inventory and balances). A new game adds its adapter, its cases under `tools/proof/cases/`, and
+  its key in both places `tests/test_proof.py` names the games (see "Game adapters" in
+  [tools/proof/README.md](../tools/proof/README.md)).
+- **Reuse.** Copy patterns from the second game freely; import nothing from it.
+
+## 6. How the work is done
+
+**The survey first.** Before any code, go through the book against section 1: what exists (with
+pages), what the build will apply, what it leaves to a person, what it names as a manual step,
+what is out; add the questions of section 3. The owner agrees the survey before the first slice.
+
+**Slices small enough to review.** The first slice is the sheet (typed entry), the core roll and
+one screen, end to end, on a test bot. Each later slice takes one area of section 1.
+
+**Each batch** (three or four pieces, [AGENTS.md](../AGENTS.md), "Pace and tests"):
+
+1. Build, running the test files the change touched; on new files, questions or controls also
+   `tests/test_layers.py`, `tests/test_docs.py`, `tests/test_proof.py`, `tests/test_unanswered.py`.
+2. Review by two reviewers from two model families, asked what would go wrong at the table, and
+   about what the recordings cannot show: threads and forums, two people pressing at once, a
+   restart between a post and a press, a rule changed between a roll and its answer.
+3. One fix run. A second review only when the first found something that stops the release.
+4. Checks:
+   - the whole suite once, within its time budget (`BUDGET_SECONDS` in `tests/conftest.py`);
+   - `python tools/selfcheck.py` and `tests/test_docs.py`;
+   - the first game's replay unchanged when `engine/` changed (CONTRIBUTING.md, "The replay");
+   - every game's recording played on the new code (`tools/proof/play.py --game <key>`), with
+     differences only where an owner-approved ledger declares them (`--intended`, "Reviewing
+     differences" in [tools/proof/README.md](../tools/proof/README.md));
+   - `tools/proof/renumber.py --game <key>` when the batch stores new facts (it and
+     `tools/proof/record_all.py` play the first game unless given `--game`);
+   - `tools/cross_version.py` both ways (the previous release then the new code, and back, as
+     after a rollback) for changes to posted controls or `engine/`; it plays the first game's
+     sequences and one check of the second (`tests/im_screens.py`), so a new game adds its own;
+   - each new migration rehearsed offline (section 5), and the word-for-word check (section 4).
+5. Land on `main`, update the game's setup guide and record a fresh reference
+   (`tools/proof/record_all.py --game <key>`, [record_all.md](../tools/proof/record_all.md)). Push
+   only with the owner's approval of that push, and deploy only with a separate approval
+   ([docs/code/release.md](code/release.md)).
+
+**The first recording.** Playback and renumbering need an existing tape. Before the first slice
+lands, record a candidate with `tools/proof/record_all.py . <new folder> --game <key>`, which plays
+each part back on the same code and replays it with shifted numbers; it becomes the first
+reference. Later, a change to registration (commands, catalogue keys, the fixture) changes the
+tape's header (`tools/proof/tape.py::header`), which a ledger cannot declare: playback reports it
+and fails, reviewers check each header difference against the change, and a fresh reference is
+recorded after landing.
+
+**Real-client checks** for what only Discord shows (layout, long pages, forms, threads, two
+accounts, presses after a restart; [docs/MANUAL_TESTING.md](MANUAL_TESTING.md)), on a test
+application. `scripts/run_test_bot.py` and [docs/TEST_BOT.md](TEST_BOT.md) serve the first game
+only. Another game reads its settings file and data folder from the root of its checkout
+(`engine/config.py`), so test it from a separate checkout or worktree holding the test
+application's token and ID and the content file: `python -m apps.<game>_bot.main` there (the
+second game: `python -m apps.im_bot.main`). One process per token at a time, never the live token
+(the one-running-copy bullet). The owner may let a game under construction share the existing test
+application, one game at a time, or give it its own: ask.
+
+**When it keeps cycling.** If a mechanism fails review twice, go around it: remove it, or land
+without it as a known limit.
+
+## 7. The first week of a new game
+
+1. Read the pages listed at the top, then the second game's package from `imbot/game.py` outward.
+2. Read the game's licence and legal statements and report them; put the questions of section 3
+   to the owner and record the answers.
+3. Write the survey of the book against sections 1 and 2, with pages; agree it with the owner.
+4. Add the game's settings file and data folder to `.gitignore` before either exists (section 5).
+5. Ask the owner for a Discord application, and whether testing shares the existing test
+   application or uses one of its own (section 6); the owner puts the tokens in the settings files.
+6. Build the first slice: game description with the operations and screens start-up asks for,
+   launcher, `001` migration, content loader and validator with an invented fixture (where tables
+   are private), catalogue, typed sheet entry, core roll, one screen, subprocess tests, the proof
+   adapter with its first cases. Run it on the test application.
+7. Record the first candidate (section 6); review, fix, check and land the slice; start the game's
+   setup guide (`docs/<game>-setup.md`) with its "How we read ..." sections and manual steps.
+8. Go on slice by slice in the survey's order.
