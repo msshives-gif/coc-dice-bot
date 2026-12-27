@@ -4,7 +4,7 @@ from functools import partial
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, interactions, replies, roll_posts, rolls, sheets
+from engine.discord import announcer, contests, delivery, interactions, replies, roll_posts, rolls, sheets
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table import actions, audience, contracts
@@ -154,12 +154,13 @@ class Choices(announcer.View):
             return await start(it, self.sheet, self.revision, key, campaign, {})
         return await post(it, self.sheet, campaign=campaign, choice=None if key == "view" else key,
                           revision=self.revision, test=self.test, version=self.version,
-                          details=key == "view", standalone=self.detail)
+                          details=key == "view", standalone=self.detail,
+                          source=self if not self.private and not self.detail else None)
 
 
 async def post(it, sheet, amount=None, modifier=0, *, campaign=None, choice=None, revision=None, explicit=False,
                correction=False, kind=None, name=None, summary=None, row=None, remove=False,
-               test=None, version=None, details=False, standalone=False):
+               test=None, version=None, details=False, standalone=False, source=None):
     path, channel, actor = it.client.db_path, str(it.channel_id), str(it.user.id)
     fields = any(v is not None for v in (kind, name, summary))
     manual = fields or row is not None or remove
@@ -225,6 +226,8 @@ async def post(it, sheet, amount=None, modifier=0, *, campaign=None, choice=None
             with get_conn(path) as tx:
                 announcer.guard_link(tx, channel)
         sent = await announcer.post(it, public, view, check=check, standalone=standalone or bool(result))
+        if sent is delivery.Status.DELIVERED and source and choice in ("take", "apply"):
+            await contests.retire(it, path, it.message, view=source)
         if test and choice in ("apply", "discard"):
             await roll_posts.Posts(it, rolls.press).redraw(test, saved=True)
         return sent

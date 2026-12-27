@@ -100,6 +100,12 @@ def active(tx, campaign, character=None):
         "AND (? IS NULL OR character_id=?) ORDER BY task_id", (campaign, character, character))]
 
 
+def campaign_waiting(tx, campaign):
+    return [n for n, in tx.execute("""
+        SELECT test_id FROM im_attempts JOIN im_tasks USING(task_id)
+        WHERE campaign_id=? AND state='open' AND event_id IS NULL ORDER BY test_id""", (campaign,))]
+
+
 def attempt(call, options, contest):
     number, turn = options.pop("task")
     if contest is not None:
@@ -131,9 +137,13 @@ def attach(call, task, test):
     call.tx.execute("INSERT INTO im_attempts(test_id,task_id) VALUES (?,?)", (test, task.id))
 
 
-def contribution(tx, test, version, final):
+def task_level(tx, test, version, final):
     if answer := influence.shared(tx, test, version):
-        final = rules.Level(answer["sl"], answer["passed"])
+        return rules.Level(answer["sl"], answer["passed"])
+    return final
+
+
+def contribution(final):
     # Preserve the pass/fail distinction for both signed zeroes (p. 190).
     return max(1, final.score) if final.passed else min(-1, final.score)
 
@@ -154,11 +164,19 @@ def roll_line(tx, test, version, final):
     number, event, delta, total, goal, outcome = row
     task = read(tx, number)
     name = escape_markdown(task.name)
+    if event is not None and delta is None:
+        return render("ext_void", id=number, name=name, total=total, needed=goal, state=render("ext_state_" + outcome))
+    level = task_level(tx, test, version, final)
     if event is None:
-        return render("ext_preview", id=number, name=name, delta=contribution(tx, test, version, final), total=task.total,
+        delta = contribution(level)
+        line = render("ext_preview", id=number, name=name, delta=delta, total=task.total,
                       needed=task.needed, who=render("ext_gm" if task.campaign else "ext_owner"))
-    return render("ext_counted" if delta is not None else "ext_void", id=number, name=name, delta=delta,
-                  total=total, needed=goal, state=render("ext_state_" + outcome))
+    else:
+        line = render("ext_counted", id=number, name=name, delta=delta,
+                      total=total, needed=goal, state=render("ext_state_" + outcome))
+    if level.score == 0:
+        line += " " + render("ext_marginal", zero=str(level), delta=delta)
+    return line
 
 
 def waiting(tx, task, now):
@@ -166,7 +184,7 @@ def waiting(tx, task, now):
             SELECT test_id,label FROM im_attempts JOIN tests USING(test_id)
             WHERE task_id=? AND event_id IS NULL ORDER BY test_id""", (task.id,)):
         result = results.read_result(tx, About("test", test), now)
-        delta = (contribution(tx, test, result.version, result.detail.final)
+        delta = (contribution(task_level(tx, test, result.version, result.detail.final))
                  if result.detail and not result.closed else None)
         yield test, label, result.version, delta
 
@@ -197,7 +215,7 @@ def card(tx, task, action=""):
         lines.append(render("ext_departed"))
     elif task.state == "open":
         lines.extend((render("ext_next" if task.campaign else "ext_solo", id=task.id, who=render("ext_gm")),
-                      render("ext_manual")))
+                      render("ext_failure"), render("ext_manual")))
     return "\n".join(lines)
 
 
@@ -306,11 +324,12 @@ def change(call, data):
             task = task._replace(state=_outcome(task))
         if task.state != "open" and op != "count":
             pending = _discard(call, task)
-            if not closing and not call.confirmed:
+            if not call.confirmed:
                 warning = (render("ext_will_discard", rolls=", ".join(f"#{n}" for n, *_ in pending))
                            if pending else render("ext_no_discard"))
-                question = render("ext_confirm", id=task.id, name=escape_markdown(task.name), state=state(task),
-                                  action=action, warning=warning)
+                question = render("ext_confirm_end" if closing else "ext_confirm",
+                                  id=task.id, name=escape_markdown(task.name),
+                                  state=action.lower() if closing else state(task), action=action, warning=warning)
                 shown = {str(n): v for n, _, v, _ in pending}
                 shown.update(total=task.total, goal=task.needed, attempts=task.attempts, limit=task.maximum)
                 return Outcome("needs", need=Need(("extended",), question, shown))

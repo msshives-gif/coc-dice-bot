@@ -35,8 +35,10 @@ def _read(tx, cid, kind, actor, target):
             svc.check_remove(actor, cid, target)
         camp = svc._campaign(cid)
     reading = campaign_terms(tx, camp, target, screen().character_key, screen().terms)
-    if kind == "end" and screen().warn_secrets and (count := results.unrevealed(tx, cid)):
-        reading["terms"]["unrevealed"] = count
+    if kind == "end":
+        reading["terms"].update(screen().end_terms(tx, cid))
+        if screen().warn_secrets and (count := results.unrevealed(tx, cid)):
+            reading["terms"]["unrevealed"] = count
     return reading
 
 

@@ -27,11 +27,11 @@ async def campaign(g):
     await g.press(first, ADD)
     assert g.has("im_tasks", total=3) and g.has("im_sheets", character_id=amber, fate_now=9)
     await g.cmd("test", sheet=amber, subject="Spark", task=task, feed=(4, 7))
-    assert g.shows("-1 SL pending")
+    assert g.shows("-1 SL pending") and g.shows("-0 SL counts as -1 SL")
     await g.cmd("extended count", task=task)
     assert g.shows("Only a current GM")
     await g.cmd("extended count", task=task, who=GM)
-    assert g.has("im_tasks", total=2, attempts=2)
+    assert g.has("im_tasks", total=2, attempts=2) and g.shows("-0 SL counts as -1 SL")
     await g.restart()
     await g.cmd("extended list", sheet=amber, who=GM)
     assert g.shows("2 of 8")
@@ -73,14 +73,16 @@ async def solo(g):
     await g.restart(roll, REROLL, who="hero")
     assert g.has("im_sheets", character_id=sheet, fate_now=9)
     await g.cmd("extended open", sheet=sheet, name="Fresh start", subject="Spark", needed=5, maximum=1)
+    assert g.shows("below zero") and g.shows("first attempt")
     task = g.last("im_tasks", "task_id")
     await g.cmd("test", sheet=sheet, subject="Spark", task=task, feed=(4, 4))
+    assert g.shows("+0 SL counts as +1 SL")
     await g.cmd("extended count", task=task)
     assert g.has("im_tasks", total=1, state="exhausted")
     await g.cmd("extended open", sheet=sheet, name="Last try", subject="Spark", needed=5)
     task = g.last("im_tasks", "task_id")
     await g.cmd("test", sheet=sheet, subject="Spark", task=task, feed=(1, 4))
-    await g.cmd("extended edit", task=task, action="cancel")
+    await confirm_end(g, task, "cancel", "hero")
     assert g.shows("Cancelled") and g.shows("roll discarded")
     await g.cmd("extended count", task=task)
     assert g.shows("No more attempts")
@@ -107,7 +109,7 @@ async def manage(g):
     assert not g.shows("Breezy")
     await g.cmd("rolls", number=g.last("tests", "test_id"))
     assert g.shows("Breezy")
-    await g.cmd("extended edit", task=task, action="close")
+    await confirm_end(g, task, "close", "hero")
     assert g.shows("Closed")
     await g.cmd("extended open", sheet=sheet, name="New boats", subject="Spark", needed=7)
     view = await g.cmd("sheet", sheet=sheet)
@@ -144,6 +146,38 @@ async def bell(g, who=GM):
 
 async def strike(g, task):
     return await g.cmd("test", sheet=g.number("Amber"), subject="Spark", task=task, feed=(2, 3))
+
+
+async def confirm_end(g, task, action, who):
+    roll = g.last("tests", "test_id")
+    prompt = await g.cmd("extended edit", task=task, action=action, who=who)
+    assert g.shows(f"#{roll}") and g.shows("Fate stays spent") and channel(g) == "[]"
+    assert g.has("im_tasks", task_id=task, state="open")
+    assert g.last("im_attempts", "event_id", test_id=roll) is None
+    await g.press(prompt, "Confirm", who=who)
+    assert g.shows("roll discarded")
+
+
+async def empty_edit(g, who):
+    task = await theatre(g) if who == GM else await bell(g, who)
+    prompt = await g.cmd("extended edit", task=task, action="cancel", who=who)
+    assert g.shows("No waiting rolls") and g.has("im_tasks", state="open")
+    await g.press(prompt, "Cancel", who=who)
+    assert g.has("im_tasks", state="open")
+    prompt = await g.cmd("extended edit", task=task, action="close", who=who)
+    assert g.shows("No waiting rolls") and g.has("im_tasks", state="open")
+    await g.restart(prompt, "Confirm", who=who)
+    assert g.has("im_tasks", state="closed") and not g.shows("discarded")
+
+    task = await bell(g, who)
+    prompt = await g.cmd("extended edit", task=task, action="cancel", who=who)
+    await g.press(await strike(g, task), ADD)
+    roll = g.last("tests", "test_id")
+    fresh = await g.press(prompt, "Confirm", who=who)
+    assert g.shows(f"#{roll}") and g.shows("Fate stays spent") and g.has("im_tasks", task_id=task, state="open")
+    await g.press(fresh, "Confirm", who=who)
+    assert g.has("im_tasks", task_id=task, state="cancelled") and g.shows("roll discarded")
+    assert g.has("im_sheets", character_id=g.number("Amber"), fate_now=8)
 
 
 async def patron(g):
@@ -195,7 +229,7 @@ async def discarded(g):
     await g.press(pick, APPLY, who=GM)
     assert not g.has("im_influence_requests", status="private") and g.shows("roll is settled")
     post = await strike(g, task)
-    await g.cmd("extended edit", task=task, action="cancel", who=GM)
+    await confirm_end(g, task, "cancel", GM)
     assert ASK not in channel(g)
     await g.restart(post, ASK)
     assert g.shows("roll is settled")
@@ -233,7 +267,7 @@ async def departure(g, leave):
     assert g.shows("Former lead") and g.shows("Repair the bell")
     await g.cmd("extended count", task=task, who=GM)
     assert g.has("im_tasks", total=0, state="open")
-    await g.cmd("extended edit", task=task, action="close" if leave else "cancel", who=GM)
+    await confirm_end(g, task, "close" if leave else "cancel", GM)
     assert g.has("im_tasks", state="closed" if leave else "cancelled") and g.shows("roll discarded")
 
 
@@ -245,9 +279,22 @@ async def ending(g):
     await g.cmd("gm channel", link=True, who=GM)
     await bell(g)
     await g.press(await g.cmd("campaign leave"), "Confirm")
-    await g.restart(await g.cmd("gm end", who=GM), "Confirm", who=GM)
+    prompt = await g.cmd("gm end", who=GM)
+    assert g.shows("Repair the bell") and g.shows("Fate stays spent")
+    await g.restart(prompt, "Confirm", who=GM)
     assert not g.has("im_tasks", state="open") and g.shows("roll discarded")
-    assert "Closed tasks" in channel(g) and "GM <@" in channel(g)
+    assert "Closed tasks" in channel(g) and "GM <@" in channel(g) and "Waiting rolls discarded" in channel(g)
+
+
+async def empty_end(g):
+    task = await theatre(g)
+    prompt = await g.cmd("gm end", who=GM)
+    assert g.shows("Repair the bell") and not g.shows("discard")
+    other = await bell(g)
+    fresh = await g.press(prompt, "Confirm", who=GM)
+    assert g.shows(f"#{task} · Repair") and g.shows(f"#{other} · Repair") and g.has("im_tasks", state="open")
+    await g.press(fresh, "Confirm", who=GM)
+    assert "Closed tasks" in channel(g) and not g.shows("Waiting rolls discarded")
 
 
 async def remote_end(g):
@@ -267,7 +314,7 @@ async def queue(g):
     await grid(g)
     task = await bell(g)
     await g.press(await strike(g, task), ASK)
-    await g.cmd("extended edit", task=task, action="cancel", who=GM)
+    await confirm_end(g, task, "cancel", GM)
     await request(g)
     await g.press(await preview(g, await request(g)), APPLY, who=GM)
     menu = await g.press(await g.cmd("gm panel", who=GM), LIST, who=GM)
@@ -337,10 +384,11 @@ def register(add):
     add("solo", solo)
     add("manage", manage)
     add("together", together)
-    for case in (patron, discarded, settled, ending, remote_end, queue, netting, limits):
+    for case in (patron, discarded, settled, ending, empty_end, remote_end, queue, netting, limits):
         add(case.__name__, case)
     add("leave", departure, True)
     add("remove", departure, False)
     for who in (GM, "hero"):
+        add(f"edit.{who}.empty", empty_edit, who)
         for button in ("Confirm", "Cancel"):
             add(f"edit.{who}.{button}", confirm_edit, who, button)

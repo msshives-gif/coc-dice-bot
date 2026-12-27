@@ -95,6 +95,10 @@ class Screen:
     def terms(self, tx, target, participants):
         return {}
 
+    def end_terms(self, tx, campaign):
+        """Campaign-wide consequences to show and recheck even when the cast is empty."""
+        return {}
+
     def end_warning(self, terms, lang):
         return ""
 

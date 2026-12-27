@@ -133,7 +133,7 @@ CAMPAIGNS = {
     "request_released": "Request cancelled · {talent}. This sheet left the campaign. No XP spent.",
     "request_cancel_by": "Request update · {actor} · Campaign #{campaign} · **{name}** (#{sheet})",
     "cast_waiting_card": "Waiting for {name}’s maker or a campaign GM to answer by <t:{until}:T>. "
-                         "After that the attacker can press No answer in /rolls number:{id}.",
+                         "To decline, choose No defence. After the deadline the attacker can settle the attack in /rolls number:{id}.",
     "cast_pending": "Pending · {name}’s player or a campaign GM can apply or decline this part.",
     "cast_pending_wear": "Pending · {name}’s player or a campaign GM picks the armour worn down and applies it, or declines.",
     "cast_tie": "A tie at equal skill. The GM decides who wins.",

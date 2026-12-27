@@ -449,10 +449,17 @@ class CampaignScreen(Screen):
     def leave_line(self, tx, character, campaign, lang):
         return "\n".join(talent_requests.cancellations(tx, campaign, character))
 
+    end_terms = staticmethod(extended.end_terms)
+
     def end_warning(self, terms, lang):
+        lines = []
         if count := terms.get("unrevealed"):
-            return render("camp_end_secrets", n=count)
-        return ""
+            lines.append(render("camp_end_secrets", n=count))
+        if tasks := terms.get("tasks"):
+            lines.append(render("ext_end_tasks", tasks=tasks))
+            if waiting := terms["waiting"]:
+                lines.append(render("ext_will_discard", rolls=waiting))
+        return "\n".join(lines)
 
     def end_lines(self, tx, campaign, lang):
         return talent_requests.cancellations(tx, campaign)

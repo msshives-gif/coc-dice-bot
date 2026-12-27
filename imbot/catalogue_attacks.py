@@ -34,7 +34,8 @@ ATTACKS = {
     "npc_or": " or ",
     "npc_no_closer": "Neither record has a holder. There is nothing to settle.",
     "npc_target_gone": "The target is gone. No defence is possible. After <t:{until}:T>, use /rolls number:{id}. {rule}",
-    "npc_wait": "Waiting for {who} to answer by <t:{until}:T>. After that, use /rolls number:{id}. {rule}",
+    "npc_wait": "Waiting for {who} to answer by <t:{until}:T>. To decline, choose No defence. "
+                "After the deadline, open /rolls number:{id}. {rule}",
     "npc_wait_over": "No answer in time. Use /rolls number:{id}. {rule}",
     "npc_player": "{name}’s player",
     "npc_maker": "{name}’s maker",
@@ -109,7 +110,8 @@ ATTACKS = {
     "attack_location_choice": "Burned Fate allows a Critical location choice on your roll before closing. Otherwise keep the shown location.",
     "attack_manual": "{name}: settled by hand by the GM’s decision.",
     "attack_manual_back": "Close blow back: settled by hand",
-    "attack_waiting_card": "Waiting for {name}’s maker to answer by <t:{until}:T>. After that the attacker can press No answer in /rolls number:{id}.",
+    "attack_waiting_card": "Waiting for {name}’s maker to answer by <t:{until}:T>. To decline, choose No defence. "
+                           "After the deadline the attacker can settle the attack in /rolls number:{id}.",
     "attack_pending_card": "Pending: {name}’s maker applies or declines it.",
     "attack_card_copy": "The numbers are on the maker’s private copy. Use /rolls number:{id}.",
     "attack_card_wear": "Pending: {name}’s maker picks a piece on the private copy to apply the wear, or declines.",
@@ -172,7 +174,8 @@ ATTACKS = {
     "attack_line_short": "Attack on {target} (roll #{id})",
     "attack_rounds_used": "{rounds} round(s) used.",
     "attack_result_title": "Result",
-    "attack_waiting": "Waiting for {name}’s player to answer, by <t:{until}:T>. After that the attacker can press No answer in /rolls number:{id}.",
+    "attack_waiting": "Waiting for {name}’s player to answer by <t:{until}:T>. To decline, choose No defence. "
+                      "After the deadline the attacker can settle the attack in /rolls number:{id}.",
     "attack_unanswered_waiting": "No answer in time. The attacker can press No answer in /rolls number:{id}.",
     "attack_unreadable": "An attack this version can’t read.",
     "attack_won": "The attack wins by {margin} SL.",

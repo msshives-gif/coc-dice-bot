@@ -158,6 +158,13 @@ def names(tasks):
     return ", ".join(f"#{t.id} · {escape_markdown(t.name)}" for t in tasks)
 
 
+def end_terms(tx, campaign):
+    tasks = extended.active(tx, campaign)
+    if not tasks:
+        return {}
+    return dict(tasks=names(tasks), waiting=", ".join(f"#{n}" for n in extended.campaign_waiting(tx, campaign)))
+
+
 async def channel(cog, it, link, campaign, target):
     place = target.id if target else it.channel_id
     with get_conn(cog.db_path) as tx:
@@ -201,7 +208,8 @@ def archive(call, *, answer):
     done = answer(call)
     if not events:
         return done
-    note = render("ext_archived", tasks=names(tasks), by=cast.stamp(call.presser, call.action_call.now))
+    key = "ext_archived_rolls" if call.ask.snapshot["terms"]["waiting"] else "ext_archived"
+    note = render(key, tasks=names(tasks), by=cast.stamp(call.presser, call.action_call.now))
     return replace(done, result=events, lines=limits.fit(done.lines + "\n" + note, limits.MESSAGE),
                    follow_ups=tuple(replace(p, text=p.text + "\n" + note) for p in done.follow_ups))
 

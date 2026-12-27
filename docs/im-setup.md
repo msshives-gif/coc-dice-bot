@@ -65,7 +65,8 @@ Use an extended test for work that takes several attempts (core pp. 190–191).
    and optional target modifier. The GM sets the pace and can set a public
    attempt limit with **maximum**. Leave a secret deadline off the post.
    Outside campaigns, a player can record agreed terms on their own finished
-   sheet in an unlinked channel. This creates a solo task.
+   sheet in an unlinked channel. This creates a solo task. The opening post
+   warns that a total below zero fails the task even on the first attempt.
 2. In that same place, use `/test` with **task**, your sheet and the agreed
    subject. Leave difficulty blank to use the task default, or enter the
    difficulty agreed for this roll. Its post shows the choice. The task
@@ -80,7 +81,8 @@ Use an extended test for work that takes several attempts (core pp. 190–191).
    Before counting, use **Exclude roll** in `/extended edit` with the
    roll number to discard a mistaken contribution. Fate stays spent.
    Count accepts all waiting results together. A pass adds at least one SL.
-   A miss costs at least one. A Critical or Fumble has no extra effect
+   A miss costs at least one. The task line explains why +0 counts as +1
+   and −0 as −1. A Critical or Fumble has no extra effect
    on this arithmetic (pp. 187–191, 196, 213, 220). We read simultaneous
    work on p. 191 as one attempt. Add everyone's contributions before
    checking for a negative total, regardless of roll order.
@@ -88,8 +90,9 @@ Use an extended test for work that takes several attempts (core pp. 190–191).
    as does using the final attempt below the goal. Open a fresh task
    for a retry. Before the task ends, the GM or solo owner can use
    `/extended edit` to replace the running total, goal or attempt limit
-   (zero removes the limit), close or cancel. A change to a number that
-   would end the task asks for **Confirm** and lists any rolls at risk.
+   (zero removes the limit), close or cancel. Every edit that ends the task
+   asks for **Confirm**, even with no rolls waiting. Check the roll numbers
+   it lists. If the waiting rolls change, review the new question.
    Changes are signed. Ending a task discards any uncounted rolls and
    keeps payments. The journal keeps counted readings fixed.
 
@@ -105,8 +108,9 @@ deadlines, approves subjects and settles opposition and special consequences.
 Secret GM rolls stay separate because the tally could reveal a result.
 If a lead leaves or is removed, a current GM can still list, close or
 cancel the task in its original channel. Unlinking lists open tasks
-privately for the GM. Relink the same campaign to resume. Ending the
-campaign closes its tasks and discards waiting rolls. Copying a sheet
+privately for the GM. Relink the same campaign to resume. The confirmation
+for `/gm end` names the tasks it will close and any waiting rolls it will
+discard. The summary reports discarded rolls only when there were some. Copying a sheet
 leaves that play history behind. Deleting the lead removes the tracker.
 Recorded tests remain.
 
@@ -1059,7 +1063,9 @@ or an extra-gain row (core pp. 50, 103, 221–224 and guide pp. 64–67).
   it and retains any costs. The original decision remains open. A separate test
   can be settled by entering the net exposure or using a manual threshold result.
 - An owner or current campaign GM can finish a decision. Omit the amount to resume
-  after a restart or sheet edit. The owner can also press **Post Corruption choices**
+  after a restart or sheet edit. **Take full** and **Apply Corruption** retire
+  the choices on the public post used. Other copies can still show old buttons.
+  The owner can also press **Post Corruption choices**
   on Wounds or Talents. Reviewing a decision adds no entry to **GM changes**
   on the first page of the owner’s sheet. Finish any open
   decision before copying. A copy carries its own Corruption balance, rows,
@@ -1157,8 +1163,9 @@ and reconcile any changes before resuming.
 - The post shows the target's answers as buttons on a row of their own: dodge, no defence, oppose with each melee
   weapon (or unarmed), each with or without a held shield, and against fire from outside the target's Zone brace a
   shield. The target's player answers for a sheet. A card's maker or a GM of its linked campaign answers for it. Anyone else is
-  told privately who can. The answer writes only the answering test. When nobody answers in time, the attacker
-  records no answer from their private copy (`/rolls number:N`), where it shows greyed until then.
+  told privately who can. The target can choose **No defence** to decline. The answer writes only the answering test.
+  When nobody answers in time, the attacker records the timeout with **No answer**
+  from their private copy (`/rolls number:N`), where it shows greyed until then.
   For a card attack its maker, a current GM of its linked campaign or the target's player can
   record the timeout. A former GM gains no rights from having started the roll. An unaware
   target makes no answer.

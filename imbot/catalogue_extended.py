@@ -16,13 +16,16 @@ EXTENDED = {
     "ext_limit": "Change attempt limit",
     "ext_none": "Unlimited",
     "ext_confirm": "End task #{id} · {name}? Result · {state}\n{action}\n{warning}",
+    "ext_confirm_end": "End task #{id} · {name} as {state}?\n{warning}\nConfirm ends the task. Cancel keeps it open.",
     "ext_will_discard": "This will discard waiting rolls · {rolls}. Fate stays spent.",
     "ext_no_discard": "No waiting rolls to discard.",
     "ext_former": "Former lead",
     "ext_departed": "The lead left. A current GM can close or cancel with /extended edit.",
     "ext_left": "Open tasks for this character · {tasks}. A GM can close or cancel in the original channel.",
     "ext_archive": "Closed at campaign end",
-    "ext_archived": "Closed tasks · {tasks}. Waiting rolls discarded. Fate stays spent. · {by}",
+    "ext_end_tasks": "This will close these tasks · {tasks}.",
+    "ext_archived": "Closed tasks · {tasks} · {by}",
+    "ext_archived_rolls": "Closed tasks · {tasks}. Waiting rolls discarded. Fate stays spent. · {by}",
     "ext_unlink": "Still open in this campaign · {tasks}. Relink each original channel to manage its tasks.",
     "ext_close": "Close",
     "ext_cancel": "Cancel",
@@ -46,6 +49,8 @@ EXTENDED = {
     "ext_unreadable": "A waiting result is unavailable. Check /rolls before closing the task.",
     "ext_pending": "Waiting for /extended count · roll #{test} · {subject} · {delta:+} SL",
     "ext_preview": "Task #{id} · {name} · {delta:+} SL pending · {total} of {needed} banked. {who} uses /extended count.",
+    "ext_marginal": "On a task, {zero} SL counts as {delta:+} SL.",
+    "ext_failure": "A total below zero fails the task immediately, even on the first attempt.",
     "ext_counted": "Task #{id} · {name} · {delta:+} SL counted · {total} of {needed} · {state}",
     "ext_void": "Task #{id} · {name} · roll discarded · {total} of {needed} · {state}",
     "ext_ended": "Task #{id} · {state}. No more attempts.",
@@ -85,7 +90,7 @@ EXTENDED = {
         "Reach the goal to finish. Drop below zero or run out of attempts short of the goal and you fail.\n"
         "Answer or withdraw patron requests first. Only shared adjustments count. Check private ones by hand.\n"
         "Use `/extended edit` to exclude a roll, replace the total, goal or attempt limit (0 clears it), close or cancel. "
-        "Confirm any number change that ends the task. "
+        "Confirm any edit that ends the task. Waiting rolls are discarded and Fate stays spent. "
         "Open a new one to retry. Handle time, secret deadlines, opposition, special consequences and "
         "patron decisions by hand. Secret tests cannot join a public task."
     ),
