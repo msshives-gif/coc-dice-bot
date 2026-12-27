@@ -5,6 +5,7 @@ from engine.table import contracts as c
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 from imbot import gear_sheet, talent_requests, talents, xp_sheet
+from imbot import corruption
 from imbot.content import content
 from imbot.wounds import bonus
 
@@ -67,7 +68,8 @@ def page(tx, character, title, footer, pages, legacy):
     rows = tuple(_row(sheet, row, xp_sheet.returnable(tx, character, row)) for row in sheet.held)
     fields = [(render("talent_" + key), "—" if value is None else str(value))
               for key, value in sheet.derived().items()]
-    lines = []
+    track = corruption.read(tx, character, held=sheet.held)
+    lines = [track.line(), *track.status()]
     if names := talents.legacy_parts(legacy):
         lines.append(render("talent_convert"))
         lines += [f"#{i} {escape_markdown(name)}" for i, name in enumerate(names, 1)]

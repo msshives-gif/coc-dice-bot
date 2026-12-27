@@ -2,6 +2,7 @@
 from imbot.catalogue_attacks import ATTACKS
 from imbot.catalogue_campaigns import CAMPAIGNS, TALENT_PURCHASE
 from imbot.catalogue_creation import CREATION
+from imbot.catalogue_corruption import CORRUPTION
 from imbot.catalogue_effects import EFFECTS
 from imbot.catalogue_experience import COMBINED_PRICE, EXPERIENCE
 from imbot.catalogue_patrons import PATRONS
@@ -693,6 +694,7 @@ if ENGLISH.keys() & ATTACKS.keys():
     raise RuntimeError("Text keys in both catalogues: " + ", ".join(sorted(ENGLISH.keys() & ATTACKS.keys())))
 ENGLISH.update(ATTACKS)
 ENGLISH.update(TALENTS)
+ENGLISH.update(CORRUPTION)
 ENGLISH.update(EFFECTS)
 
 ENTRIES = {key: (text,) for key, text in ENGLISH.items()}

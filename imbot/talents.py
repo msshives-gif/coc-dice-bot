@@ -239,7 +239,7 @@ def taking_notes(sheet, row, effect, *, receipt=False):
     if effect.get("conditional"):
         name = row["option"] if receipt else escape_markdown(row["option"])
         yield render("talent_conditional", name=name, n=effect["influence"])
-    if "corruption" in effect:
+    if "corruption" in effect and not receipt:
         charge = effect["corruption"] if sheet.derived()["corruption"] else 0
         yield render("talent_charge", amount=charge)
     if any(data.hooks(row)):
@@ -485,9 +485,11 @@ def automatic(notes):
     return sum(n["sl"] for n in notes if n["auto"] and n["sl"])
 
 
-def reminders(test):
+def reminders(test, notes=None):
     used = {e.record.get("talent") for e in test.history[1:]}
-    for i, note in enumerate(test.history[0].record.get("talents", ())):
+    if notes is None:
+        notes = test.history[0].record.get("talents", ())
+    for i, note in enumerate(notes):
         name = escape_markdown(note["name"])
         if note["sl"]:
             name = render("talent_offer", name=name, value=note["sl"])

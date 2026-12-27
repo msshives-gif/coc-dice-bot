@@ -19,7 +19,7 @@ from imbot import influence
 # Command operation -> the one event its existing writer records per sheet.
 EVENTS = {"xp_award": "xp_award", "refund": "xp_refund", "session": "session",
           "damage": "damage", "critical": "critical", "treat": "treated", "heal": "heal",
-          "condition": "condition", "uncondition": "condition", "fumble": "fumble"}
+          "condition": "condition", "uncondition": "condition", "fumble": "fumble", "corruption": "corruption"}
 
 
 def sheets(tx, campaign):
@@ -156,6 +156,8 @@ def notice(tx, event, *, public=False):
         body = [render("secret_notice", name=escape_markdown(name or "—"))]
         if public:
             return body[0]
+    elif kind == "corruption":
+        body = [lines[0].get("asked") or render("corr_updated")] if public else [lines[0]["new"]]
     elif kind == "card_answer":
         body = [render("cast_answer", attack=lines[0]["new"], answer=escape_markdown(lines[0]["asked"]))]
     elif kind == "card":

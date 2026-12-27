@@ -12,7 +12,7 @@ from engine.table.journal import closed
 from engine.text.i18n import render
 from engine.text.limits import fit
 
-from apps.im_bot import patron_link
+from apps.im_bot import corruption, patron_link
 from imbot import attack_records, care, cast, combatants, effects, sheet
 from imbot.content import content
 
@@ -151,9 +151,17 @@ def sheet_links(tx, it, viewer, key, view):
                 break
     if content().effects:
         _page(tx, character, view, 0)
+    # Keep the recovery and condition actions in their existing positions on the Wounds page.
+    for item in view.children:
+        if getattr(item, "label", None) == render("corr_rows"):
+            view.remove_item(item)
+            view.add_item(item)
+            break
 
 
 def roll_controls(tx, state, viewer, place, buttons):
+    if state.test:
+        corruption.roll_controls(tx, state.test, buttons)
     if not content().care and not content().effects:
         return
     public = place == "channel"

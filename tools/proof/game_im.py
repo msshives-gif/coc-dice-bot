@@ -22,7 +22,7 @@ UI = ("apps.im_bot.", "engine.discord.")                 # where controls are bu
 PACKAGES = ("engine.", "imbot.", "apps.im_bot.")          # whose exceptions count as refusals
 # Command options that carry a stored number, by handle group.
 HANDLES = {"sheet": "sheet", "campaign": "campaign", "number": "roll", "contest": "contest", "critical": "critical", "weapon": "weapon",
-           "target": "sheet", "patient": "sheet", "card": "sheet", "request": "question"}
+           "target": "sheet", "patient": "sheet", "row": "affliction", "card": "sheet", "request": "question"}
 ACTIONS = True       # each press names its callback, so coverage can tell controls with one caption apart
 FOUR_WAYS = True     # coverage enforces that every control the tape shows is attempted every way (FOUR_WAYS_KINDS)
 # Every kind of question the game asks (tools/proof/driver.py::question): coverage fails on one not attempted every
@@ -43,10 +43,12 @@ QUESTIONS = (
     "sheet/fate_other//burn/False/change:", "sheet/heal//heal/False/change:", "sheet/session//session/False/change:",
     "sheet/power//repaired/False/change:armour",   # a collapsed force field switched on as repaired (W18)
     *(f"sheet/remove//remove/False/change:{section}"
-      for section in ("armour", "conditions", "critical", "gear", "special", "weapons", "talents")),
+      for section in ("armour", "conditions", "critical", "gear", "special", "weapons", "talents", "afflictions")),
+    "sheet/corr_burn//burn/False/change:",
 )
 TABLES = {"sheet": ("characters", "character_id"), "roll": ("tests", "test_id"), "contest": ("contests", "contest_id"),
           "campaign": ("campaign_records", "campaign_id"), "question": ("question_records", "question_id"),
+          "affliction": ("im_afflictions", "affliction_id"),
           "critical": ("im_critical_wounds", "critical_id"), "weapon": ("im_weapons", "weapon_id")}
 facts = facts_im
 Balances = balances_im.Balances
@@ -369,7 +371,14 @@ def _influence_rate(g, value):
         content().patrons["test_sl_per_point"] = value
 
 
-FIXTURES = {"influence_rate": _influence_rate, "training": _training,
+def _charts(g, installed):
+    from dataclasses import replace
+    from imbot import content
+    cfg = content.read_file(g.r.CONTENT).corruption if installed else None
+    content._loaded = replace(content.content(), corruption=cfg)
+
+
+FIXTURES = {"charts": _charts, "influence_rate": _influence_rate, "training": _training,
             "old_patron": _old_patron, "remove_assistant": _remove_assistant,
             "sheet": _sheet, "rename": _rename, "score": _score, "finished": _finished, "fate": _fate,
             "wounds": _wounds, "specialisation": _specialisation, "later": _later, "rules": _rules,
@@ -512,7 +521,7 @@ class Mixin:
 
 
 SECTION_TABLES = ("im_armour", "im_conditions", "im_critical_wounds", "im_gear", "im_specialisations", "im_weapons",
-                  "im_talents")
+                  "im_talents", "im_afflictions")
 
 
 def shift(seed, uniform_width, cross_digits=False):

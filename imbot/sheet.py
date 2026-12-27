@@ -10,6 +10,7 @@ from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
 from imbot import cast, combatants, creation, gear_sheet, patrons, talent_sheet, talents, xp_sheet
+from imbot import corruption
 from imbot.content import content
 from imbot.rules import Fate, advanced
 from imbot.wounds import allowance, bonus, dying, initiative, maximum, untreated
@@ -37,6 +38,8 @@ def sheet_storage():
         c.Storage("im_critical_wounds", "character_id", ("location", "severity", "entry", "treated", "note"),
                   True, True),
         c.Storage("im_conditions", "character_id", ("name", "grade", "source", "until", "load"), True, True),
+        c.Storage("im_corruption", "character_id", ("total", "due", "pending", "takings", "test_id"), True, False),
+        c.Storage("im_afflictions", "character_id", ("kind", "name", "summary", "extra"), True, True),
         c.Storage("im_weapons", "character_id", ("entry", "name", "damage", "magazine", "loaded", "spares",
                                                  "ammunition", "traits", "qualities", "modifications", "powered"),
                   True, True),
@@ -198,6 +201,7 @@ def value_list():
         c.Definition("wounds", "counter"),
         *(c.Definition(k, "counter" if k == "cw_severity" else "text", True) for k in CRITICAL),
         *(c.Definition(k, "text", True) for k in CONDITION),
+        *(c.Definition(k, "text", True) for k in corruption.FIELDS),
         *gear_sheet.definitions(),
         *(c.Definition(k, "text") for k in talent_sheet.FORM),
         c.Definition(xp_sheet.TALENT_FIELDS[0], "text"),
@@ -220,6 +224,7 @@ def sheet_forms():
     add_form("wounds", ("wounds",))
     add_form("critical", CRITICAL, when="section")
     add_form("condition", CONDITION, when="section")
+    add_form("affliction", corruption.FIELDS, when="section")
     gear_sheet.forms(add_form)
     add_form("take_talent", talent_sheet.FORM, when="section")
     add_form(xp_sheet.TALENT_FORM, xp_sheet.TALENT_FIELDS, when="section")  # a talent's choice before its price
@@ -244,7 +249,7 @@ def name_of(tx, kind, key, owner, viewer, place):
         if key.startswith("skill:") and key[6:] in content().skills:
             return key[6:]
         if key in (*DETAILS, *POINTS, *SPECIAL, "rating", "finished", "wounds", *CRITICAL, *CONDITION,
-                   *gear_sheet.ROW_KEYS, *gear_sheet.MONEY, *talent_sheet.FORM, xp_sheet.TALENT_FIELDS[0],
+                   *corruption.FIELDS, *gear_sheet.ROW_KEYS, *gear_sheet.MONEY, *talent_sheet.FORM, xp_sheet.TALENT_FIELDS[0],
                    *xp_sheet.FIELDS, "xp_earned", "xp_spent"):
             return render("field_"+key)
     return None
@@ -289,6 +294,11 @@ def read_values(tx, character, keys, viewer, place, purpose):
     for k in ("xp_earned", "xp_spent"):
         put(k, row[k], derived=True)
     if purpose == "edit":
+        for key in corruption.FIELDS:
+            put(key, None)
+        for rid, kind, name, summary, _ in corruption.rows(tx, character):
+            for key, value in zip(corruption.FIELDS, (render("corr_"+kind), name, summary)):
+                put(key, value, number=rid)
         for k in xp_sheet.FIELDS:
             put(k, None)
     for k in POINTS:
@@ -522,6 +532,11 @@ def wounds_page(tx, character, title, footer, pages, *, reading=False):
         c.Section("conditions", render("condition_title"), tuple(map(condition_row, conditions(tx, character))),
                   "condition", render("condition_none"), render("condition_add"), render("row_remove")),
     )
+    if not combatants.card(tx, character):
+        track = corruption.read(tx, character)
+        fields += ((render("corr_title"), track.line()),)
+        lines += (*track.counts(), *track.status(), render("corr_manual"))
+        sections += (corruption.section(track),)
     return c.Page(title, fields, lines, footer, pages, sections)
 
 

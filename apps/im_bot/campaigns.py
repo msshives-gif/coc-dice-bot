@@ -24,7 +24,7 @@ from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from apps.im_bot import influence, patrons
+from apps.im_bot import corruption, influence, patrons
 from imbot import cast, talent_requests, xp_sheet
 from imbot.campaigns import review
 from imbot.catalogue_campaigns import CAMPAIGNS
@@ -152,6 +152,8 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
             return await replies.reply_error(it, exc, self.db_path)
         if operation == "view":
             return await sheet_open.open_page(it, sheet, campaign=cid)
+        if operation == "corruption":
+            return await corruption.post(it, sheet, campaign=cid, explicit=campaign is not None, **data)
         change = Change("gm", sheet, (), reason, dict(data, operation=operation, linked=linked,
                                                      explicit=campaign is not None))
         await sheets.change(it, change, command=True, campaign=cid)
@@ -306,7 +308,16 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
         except CharacterError as exc:
             await replies.reply_error(interaction, exc, self.db_path)
 
-    targeted = (view_sheet, award, take_back, damage, critical, heal, treat, condition, remove_condition, fumble)
+    @announcer.command(name="corruption", description=corruption.description)
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, **corruption.describe, **corruption.row_help)
+    async def exposure(self, interaction, sheet: SheetID, amount: corruption.Amount = None,
+                       modifier: app_commands.Range[int, -MODIFIER_LIMIT, MODIFIER_LIMIT] = 0, campaign: str = None,
+                       correction: bool = False, kind: str = None, name: str = None, summary: str = None,
+                       row: SheetID = None, remove: bool = False):
+        await self._act(interaction, campaign, "corruption", sheet, amount=amount, modifier=modifier,
+                        correction=correction, kind=kind, name=name, summary=summary, row=row, remove=remove)
+
+    targeted = (view_sheet, award, take_back, damage, critical, heal, treat, condition, remove_condition, fumble, exposure)
     for cmd in targeted:
         cmd.autocomplete("sheet")(cast_choices)
     for cmd in (panel, talents, invite, remove, award_all, session, *targeted):

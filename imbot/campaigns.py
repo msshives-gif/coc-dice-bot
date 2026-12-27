@@ -137,6 +137,13 @@ def _delegate(tx, request):
 def event_scope(tx, request):
     """Bind the affected sheets and the very question being answered. The roster checks rights."""
     kind, data, cid = request.action.kind, request.action.data, request.campaign
+    if kind == "start_test" and "corruption" in data.get("options", {}) and cid and not request.in_place:
+        character = request.action.character
+        if (not audience.is_gm(tx, cid, request.actor) or not cast.here(tx, request.channel, cid)
+                or not cast.eligible(tx, cid, character) or set(data["options"]) != {"corruption"}):
+            cast._refuse("corr_denied")
+        return EventScope("anyone", (EventPermit("corruption", character),), may=audience.GM,
+                          versions=(TestPermit(),), record_campaign=True)
     due = kind == "start_test" and "due" in data.get("options", {})
     if (due or kind in ("recover", "ongoing")) and cid and not request.in_place:
         character = request.action.character

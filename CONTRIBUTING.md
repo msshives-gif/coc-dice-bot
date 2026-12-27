@@ -38,6 +38,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 
 | Moment | Rules and storage | Discord |
 |---|---|---|
+| Imperium Maledictum Corruption | `imbot/corruption.py` (track and rows), `imbot/corruption_changes.py` (decisions), `imbot/corruption_content.py`, `imbot/catalogue_corruption.py`, `imbot/schema/113_im_corruption.sql` | `apps/im_bot/corruption.py` (exposure and follow-up buttons) |
 | Sharing a draft in one channel | `engine/storage/builds.py` (binding, presser, and a sharing ended away from its card) | `engine/discord/open_build.py` (public card and live controls) |
 | Returning to a campaign | `cocbot/campaigns/rejoin.py` | `apps/discord_bot/campaigns/rejoin.py` |
 | Writing for a game that uses the shared journal | Use `engine/table/actions.py::run` for the transaction (its checks of who may write in `engine/table/authority.py`), `engine/table/records.py` for inputs and outcomes, `engine/table/confirmation.py` for confirmation IDs, `engine/table/prompts.py` for a pending confirmation's stored terms and its Cancel, `engine/table/receipts.py` for a request's saved answer, `engine/table/contracts.py` and `engine/table/editor.py` for game callbacks, `engine/table/ticks.py` for a list ticked several at a time (its bounds and what a press does) and `engine/table/journal.py` for test and event writes. | — |

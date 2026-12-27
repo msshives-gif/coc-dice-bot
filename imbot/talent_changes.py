@@ -8,6 +8,7 @@ from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 from imbot import (advancement, combatants, experience, gear_changes, payments, talent_purchases, talent_sheet,
                    talent_requests, talents, xp_sheet)
+from imbot import corruption, corruption_changes
 from imbot.content import content
 from imbot.sheet import balance
 
@@ -42,6 +43,7 @@ def _pool(call, delta):
 def _changed(call, before, after, lines, *, conversion=False):
     def total(held, key):
         return sum(talents.effects(row).get(key, 0) for row in held)
+    corruption_changes.grants(call, before, after, lines, conversion=conversion)
     delta = total(after, "fate") - total(before, "fate")
     if delta and not conversion:
         lines.extend(_pool(call, delta))
@@ -105,10 +107,26 @@ def _gain(call, sheet, row, lines, record_draws=None):
     if "draw" in effect:
         drawn.extend(_random(call, sheet, number, effect["draw"], lines, row["source"] in talents.CREATION))
     if effect.get("mutate"):  # guide p. 66
-        for sign in ("positive", "negative"):
-            die, result = _draw(call, content().talents.mutations)
-            note = result.get(sign + "_note", "")
-            drawn.append(f"{die} → {result[sign]}" + (" · " + note if note else ""))
+        held = corruption.read(call.tx, call.character)
+        saved = held.takings.get("pair:"+corruption.taking(row))
+        if saved:
+            drawn.extend(saved["rolled"].splitlines())
+        known = {corruption.canonical(r[2]) for r in held.all_entries()}
+        for sign in (() if saved else ("positive", "negative")):
+            for _ in range(50):
+                die, result = _draw(call, content().talents.mutations)
+                name = corruption.canonical(result[sign])
+                if name not in known:
+                    known.add(name)
+                    note = result.get(sign + "_note", "")
+                    drawn.append(f"{die} → {result[sign]}" + (" · " + note if note else ""))
+                    break
+                drawn.append(render("corr_reroll", roll=die, name=result[sign]))
+                if all(corruption.canonical(r[sign]) in known for r in content().talents.mutations):
+                    drawn.append(render("corr_exhausted"))
+                    break
+            else:
+                drawn.append(render("corr_exhausted"))
     if drawn:
         row["rolled"] = "\n".join(drawn)
         call.tx.execute("UPDATE im_talents SET rolled=? WHERE talent_id=?", (row["rolled"], number))
@@ -116,7 +134,8 @@ def _gain(call, sheet, row, lines, record_draws=None):
             record_draws(drawn)
         else:
             for text in drawn:
-                lines.append(Line("talent_draw", None, text, talents.label(row), number))
+                key = "talent_pair" if effect.get("mutate") else "talent_draw"
+                lines.append(Line(key, None, text, talents.label(row), number))
     for note in talents.taking_notes(sheet, row, effect, receipt=True):
         lines.append(Line("talent_warning", None, note, row=number))
     for warning in sheet.warnings(row):
@@ -143,6 +162,8 @@ def take(call, entry, *, option="", subject="", source="play", count=1, legacy=N
             return refuse(row)
         proposed.append(row)
         sheet.held.append(row)
+    if why := corruption.talent_busy(call.tx, call.character, proposed, drawing=legacy is None):
+        return Outcome("refused", why)
     grant = sum(talents.effects(r).get("fate", 0) for r in proposed)
     if legacy is None and grant and balance(call.tx, call.character).total + grant >= 2**63:
         return refuse("talent_fate_limit")
@@ -254,6 +275,8 @@ def purchase(call, key, option, subject, *, approval=None):
     row, needs = talents.purchase(sheet, key, option, subject)
     if isinstance(row, str):
         return Outcome("refused", talent_sheet.refusal(row, needs, data.entries[key], sheet))
+    if why := corruption.talent_busy(call.tx, call.character, [row], drawing=True):
+        return Outcome("refused", why)
     item = data.entries[key]
 
     notes = talent_purchases.reminders(call.tx, call.character, row, back=False)
@@ -320,6 +343,8 @@ def make(call, change):
     if xp_sheet.returnable(call.tx, call.character, row):
         return refuse("xp_talent_paid")  # its XP comes back only through the log's Take back
     removed = [r for r in held if r == row or r["parent_id"] == number]
+    if why := corruption.talent_busy(call.tx, call.character, removed):
+        return Outcome("refused", why)
     if not call.confirmed:
         names = ", ".join(escape_markdown(talents.label(r)) for r in removed)
         prompt = render("talent_remove", choices=names)
@@ -336,7 +361,12 @@ def tell(changes, public):
     output = []
     for change in changes:
         key = change["key"]
-        if key == "talent_draw" or not public and key.startswith("talent_"):
+        if key == "talent_pair":
+            if not public:
+                output.append(escape_markdown(change["new"]))
+            elif render("corr_row_change") not in output:
+                output.append(render("corr_row_change"))
+        elif key == "talent_draw" or not public and key.startswith("talent_"):
             output.append(render(key + "_line", row=change["row"], old=escape_markdown(str(change["old"])),
                                  new=escape_markdown(str(change["new"])), asked=escape_markdown(str(change["asked"]))))
     return output

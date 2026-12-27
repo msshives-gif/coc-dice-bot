@@ -190,6 +190,8 @@ def decide(call, ask, choice, reason):
         if getattr(why, "code", "") == "xp_short":
             public = render("request_short", talent=label, price=data["price"])
             why = render("request_balance", **why.params)
+        if getattr(why, "code", "") == "corr_busy":
+            raise InvalidState(why)  # keep the request open and the decision private
         text = render("request_failed", talent=label, why=why)
     else:
         reason = " ".join(reason.split())

@@ -5,7 +5,7 @@ import json
 
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from imbot import talents
+from imbot import corruption, talents
 
 
 # A purchase in play journals its taking in its own event; a guided-creation purchase does not (imbot/starting_xp.py).
@@ -94,6 +94,8 @@ def blocked(tx, character, entry):
         return Msg("xp_talent_missing", taking=escape_markdown(f"#{added['row']} {added['new']}"))
     sheet = talents.Sheet.read(tx, character)
     taken = group(sheet.held, row)
+    if why := corruption.talent_busy(tx, character, taken):
+        return why
     bought = paid(tx, character)
     later = [r for part in taken for r in sheet.held if r["entry"] == part["entry"] and r["taking"] > part["taking"]]
     if later:  # the newest by row among each talent's last taking (the one of its talent that can go first)

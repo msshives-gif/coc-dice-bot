@@ -8,7 +8,7 @@ from engine.table.results import position, reveal_address, secret_visible
 from engine.text.i18n import Msg, render
 
 from imbot import attack_apply, attack_changes, attack_records, combatants, creation, talent_changes, talents
-from imbot import care, cast, effects
+from imbot import care, cast, corruption, corruption_changes, effects
 from imbot.content import content
 from imbot.gear_sheet import weapons
 from imbot.history import reconstruct
@@ -95,6 +95,14 @@ def start_test(call, subject, options, contest, replaces):
     concealed = options.get("concealed", False)
     if concealed:
         options = {k: v for k, v in options.items() if k != "concealed"}
+    track = None
+    if "corruption" in options:
+        if concealed:
+            return Outcome("refused", Msg("corr_denied"))
+        prepared = corruption_changes.prepare(call, options)
+        if isinstance(prepared, Outcome):
+            return prepared
+        track, options = prepared
     plan_data = None
     if "care" in options or "due" in options:
         prepared = care.prepare(call, subject, options)
@@ -171,10 +179,16 @@ def start_test(call, subject, options, contest, replaces):
     if call.character:
         talents.snapshot(talents.Sheet.read(call.tx, call.character), subject, data,
                          answering=isinstance(contest, int))
+        if track:
+            corruption_changes.bonus_notes(track, data)
+        if not concealed:
+            corruption.snapshot(call.tx, call.character, test, data.get("talents") if track else ())
         data["session_event"] = _session_event(call.tx, call.character)
         data["character"], = call.tx.execute("SELECT name FROM characters WHERE character_id=?",
                                               (call.character,)).fetchone()
     _record(call, test, data, payments, ids, choice)
+    if track:
+        return corruption_changes.started(call, track, test)
     if "due" in data:
         return care.settle(call, test, data["due"])
     if concealed:
@@ -212,6 +226,7 @@ def write_side(call, subject, favour, lacking, sl, more, incoming):
     data = {"inputs": asdict(inputs), "typed": sl, "profile": profile, **more}
     if call.character:
         talents.snapshot(talents.Sheet.read(call.tx, call.character), subject, data, incoming)
+        corruption.snapshot(call.tx, call.character, test)
         data["session_event"] = _session_event(call.tx, call.character)
         data["character"], = call.tx.execute("SELECT name FROM characters WHERE character_id=?",
                                               (call.character,)).fetchone()
@@ -243,13 +258,24 @@ def offers_for(tx, position, viewer, place, now):
     if attack_records.of_test(tx, position.test.id):
         return attack_changes.test_offers(tx, position, viewer, place, visible,
                                           lambda used=None: _fate_offers(tx, position, used))
-    return _fate_offers(tx, position) if visible else ()
+    test = position.test
+    if not visible:
+        return ()
+    if corruption.is_test(tx, test.id):
+        track = corruption.read(tx, test.character)
+        if track.test == test.id and not track.can_apply:
+            return ()
+        if not effects.readable(tx, test.character, test.campaign, viewer, place):
+            return tuple(o for o in _fate_offers(tx, position) if not o.key.startswith("talent_"))
+    return _fate_offers(tx, position)
 
 
 def _talent_offers(tx, test, reads, until, new_session):
     notes = test.history[0].record.get("talents", ())
     if not notes:
         return
+    if corruption.is_test(tx, test.id):
+        notes = corruption.named(notes, corruption.reminders(tx, test.id))
     held = {r["talent_id"]: r for r in talents.rows(tx, test.character)}
     used = {e.record.get("talent") for e in test.history[1:]}
     for i, note in enumerate(notes):

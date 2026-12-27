@@ -7,10 +7,10 @@ import re
 
 from engine.table.journal import Line
 from engine.table.records import Outcome
-from engine.text.i18n import Msg
+from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 from imbot import creation as flow, creation_content, gear_changes, gear_forms, payments
-from imbot import details, outfitting, starting_xp, talent_changes, talents
+from imbot import corruption, corruption_changes, details, outfitting, starting_xp, talent_changes, talents
 from imbot.content import content
 from imbot.talent_content import valid_topic
 
@@ -337,6 +337,10 @@ def _handoff(call, finish):
             return outcome
     call.tx.execute("UPDATE im_creation SET handed=1,reminders=? WHERE character_id=?",
                     ("\n".join(reminders), call.character))
+    track = corruption.read(tx, n)
+    if track.paired or track.total:
+        corruption_changes.save_pairs(call, track)
+        track.save(tx, n)
     starting_xp.credit(call)
     if finish:
         _fate(call)
@@ -454,7 +458,10 @@ def make(call, change, apply_move):
     if key in ("redo", "clear", "apply", "save") and creation_content.stored_problem(tx, content(), n):
         return _refuse("build_conflict")
     lines = [Line("creation", step, key, choice)]
-    lines.extend(Line("creation_roll", None, flow.show_roll(r)) for r in flow.dice(tx, n)[first:])
+    for r in flow.dice(tx, n)[first:]:
+        entry = content().talents.entries.get(r["step"].removeprefix("talent_"))
+        private = entry and entry["effects"].get("mutate")
+        lines.append(Line("creation_pair" if private else "creation_roll", None, flow.show_roll(r)))
     payments.revise(tx, n)
     stamp(tx, n)
     call.journal.event("creation", n, lines=tuple(lines))
@@ -463,6 +470,10 @@ def make(call, change, apply_move):
 
 def tell(tx, n, changes, public):
     rolls = [escape_markdown(line["new"]) for line in changes if line["key"] == "creation_roll"]
+    if public and any(line["key"] == "creation_pair" for line in changes):
+        rolls.append(render("corr_row_change"))
+    if not public:
+        rolls.extend(escape_markdown(line["new"]) for line in changes if line["key"] == "creation_pair")
     if rolls:
         row = tx.execute("SELECT name FROM characters WHERE character_id=?", (n,)).fetchone()
         name = escape_markdown(row[0]) if row else "Character"

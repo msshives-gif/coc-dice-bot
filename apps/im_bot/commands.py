@@ -4,6 +4,7 @@ import time
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
+from apps.im_bot import corruption
 from apps.im_bot.campaigns import show_request
 from engine.errors import CharacterError
 from engine.discord import announcer, attacks, interactions, picker, replies, rolls, sheets
@@ -425,6 +426,15 @@ def wound_commands(bot, db_path):
             await _public(interaction, sheet if sheet is not None else _wound_sheet(interaction, critical) or None,
                           "treat", row=critical)
 
+        @announcer.command(name="corruption", description=corruption.description)
+        @app_commands.describe(sheet=SHEET_HINT, **corruption.describe)
+        @app_commands.autocomplete(sheet=_sheets)
+        async def exposure(self, interaction, amount: corruption.Amount = None, sheet: PositiveID = None,
+                           modifier: Modifier = 0, correction: bool = False):
+            target = await _target(interaction, sheet)
+            if target is not None:
+                await corruption.post(interaction, target, amount, modifier, correction=correction)
+
     return Wound()
 
 
@@ -652,6 +662,7 @@ TOPICS = (
     _topic("players", "camp_players", "camp_players_text"),
     Topic("gm", "camp_help", (Page("camp_help_text"), Page("camp_help_more_text")), "gm"),
     Topic("reminders", "help_reminders", (Page("help_reminders_text", params=_reminders, lines="reminders"),)),
+    _topic("corruption", "help_corr", "help_corr_text"),
 )
 
 

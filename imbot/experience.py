@@ -15,7 +15,7 @@ from imbot.content import content, find_name
 from imbot.payments import revise
 from imbot.sheet import special_label
 from imbot.subjects import specialisation
-from imbot import talent_purchases
+from imbot import corruption, talent_purchases
 from imbot.talent_purchases import IN_PLAY, NAMED
 from imbot.xp_sheet import AWARD_LIMIT, FIELDS, balance, special_key, summary, totals
 
@@ -38,6 +38,8 @@ def _refuse(code, **params):
 
 
 def _quote(call, move, check="", options="", *, approval=False, request=None):
+    if corruption.threshold_field(move.target) and (why := corruption.busy(call.tx, call.character)):
+        return Outcome("refused", why)
     earned, spent = totals(call.tx, call.character)
     left = earned - spent
     if left + move.amount < 0:

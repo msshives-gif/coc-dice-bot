@@ -1,13 +1,16 @@
-"""Navigate from an active cast sheet to that same campaign's party view."""
+"""Links from a sheet to its campaign and to outstanding Corruption decisions."""
 from functools import partial
 
 from engine.storage.connection import get_conn
 from imbot import patrons
+from apps.im_bot import corruption
 from imbot.patrons import label, require
 from apps.im_bot.patrons import Address, guarded, show
 
 
 def sheet_links(tx, it, viewer, key, view):
+    if key in ("wounds", "talents"):
+        corruption.sheet_link(tx, viewer, view)
     if key:
         return
     link = patrons.sheet_link(tx, viewer.character, viewer.channel, public=viewer.place != "private")

@@ -1,4 +1,26 @@
 {
+  "corruption": {
+    "skills": ["Kiting", "Whistling"],
+    "special": "Lilt",
+    "limit": "GM takes the helm. Make a fresh sailor.",
+    "exposures": "Dew 3 · Rain 7 · Flood 9",
+    "burn": "Anthem",
+    "protected": "pollen",
+    "bonus": "blue_string",
+    "sl": 3,
+    "advantage": "pebble",
+    "aliases": {"Haze": "Fog"},
+    "mutations": [
+      {"max": 37, "name": "Grass", "summary": "Leave a trail of green."},
+      {"max": 81, "name": "Wave", "summary": "Sound like the sea."},
+      {"max": 100, "name": "Glass", "summary": "Catch sunlight."}
+    ],
+    "malignancies": [
+      {"max": 41, "name": "Fog", "summary": "Remember the mist."},
+      {"max": 77, "name": "Dust", "summary": "Avoid dry paths."},
+      {"max": 100, "name": "Rain", "summary": "Add three to each gain.", "extra": 3}
+    ]
+  },
   "characteristics": [
     {
       "name": "Spark",
@@ -1730,7 +1752,9 @@
     {
       "name": "Blue String",
       "summary": "Choose a guild.",
-      "hooks": [],
+      "hooks": [
+        {"on": ["any"], "text": "A tailwind.", "sl": 3, "auto": false}
+      ],
       "effects": {
         "influence": 4,
         "corruption": 5

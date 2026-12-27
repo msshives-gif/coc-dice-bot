@@ -10,7 +10,7 @@ from engine.text.i18n import render
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
-from imbot import attack_records, attack_text, care, combatants, effects, influence, talents
+from imbot import attack_records, attack_text, care, combatants, corruption, effects, influence, talents
 from imbot.changes import payment_text
 from imbot.content import content
 from imbot.rules import ORIGINAL, VERSION, Inputs, adjustments, compare, evaluate, may_replace_choice, percentile
@@ -345,7 +345,15 @@ def show_result(tx, position, viewer, place, size):
             full = size == "full" and place == "private" and viewer.user == test.roller
             lines.extend(_side(tx, test, side, full, viewer, place))
             if test.visibility != "concealed" and combatants.may_see_numbers(tx, test.character, viewer, place):
-                notes.extend(talents.reminders(test))
+                private = effects.readable(tx, test.character, test.campaign, viewer, place)
+                if private:
+                    saved = corruption.reminders(tx, test.id)
+                    hooks = test.history[0].record.get("talents", ())
+                    notes.extend(talents.reminders(test, corruption.named(hooks, saved)))
+                    if saved["rows"]:
+                        notes.append(corruption.reminder(saved["rows"]))
+                elif not corruption.is_test(tx, test.id):
+                    notes.extend(talents.reminders(test))
             if test.visibility != "concealed" or place == "private":
                 notes.extend(effects.reminders(tx, test, viewer, place))
         attack = attack_records.of_test(tx, histories[0].id)

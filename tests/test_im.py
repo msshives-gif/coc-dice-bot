@@ -101,6 +101,8 @@ def test_content():
             ("talents.0.summary", "{bonus:Missing}", "unknown calculation"),
             ("talents.0.hooks.0.on.0", "Gone", "unknown trigger"),
             ("random_talents.2.max", 99, "every percentile"),
+            ("corruption.sl", 0, "corruption.sl"),
+            ("corruption.mutations.0.name", "Gras", "talent_mutations[0].positive"),
             ("characteristic_costs.1.min", 33, "gap or overlap"),
             ("skill_costs.2.advance", 2, "consecutive"),
             ("skill_costs.0.through", 7, "limit"),

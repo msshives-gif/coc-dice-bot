@@ -759,12 +759,102 @@ at the start of a session to reset session uses along with Fate (core pp. 48, 10
   duration are kept; if the durations differ, both stay and the GM decides. `/condition remove`
   takes it off, and says so when the sheet does not have it. `/fumble` rolls the Fumble table and records nothing
   on a sheet; name a sheet and the post says whose it is, or "no sheet".
-- The last sheet page, Wounds, shows the totals and lists Critical Wounds and conditions.
+- The Wounds page shows the totals and lists Critical Wounds and conditions.
   Its buttons open each list to add, edit or remove a row by hand, mark a wound treated or
   gain a condition again; removing a condition asks first. Those changes are posted for the table. A Critical Wound typed by hand lists the conditions its row gives
   without adding them, since they may already be on the sheet.
 - The bot does the arithmetic and the bookkeeping. What a result means at the table, and
   when a Dying character dies, stays with the GM.
+
+## Corruption at the table
+
+Open **Wounds** for the balance, threshold, limits and row summaries. **Talents**
+shows the same balance. It starts with recorded grants on upgrade. Reconcile
+earlier off-sheet changes with a signed amount and `correction:True`. Converting
+an old name records it without another grant. Each new grant includes any extra
+for that taking. Removing it takes back at most the available balance. Replacing
+the same taking restores only what removal took, even after a change of option
+or an extra-gain row (core pp. 50, 103, 221–224 and guide pp. 64–67).
+
+- Use `/wound corruption` for your own sheet or `/gm corruption` for a cast member.
+  Enter a positive exposure. The GM chooses the subject and modifier. **Take full**
+  skips resistance. **Resist** rolls an ordinary test. For pre-roll options including
+  Fate, the owner opens **Private details** and chooses **Test options** for the skill.
+  A successful resistance reduces the amount by the positive SL, down to zero.
+- Above threshold, wait for the GM to call for **Test** next adventure. On either
+  test use the roll or `/rolls` for adjustments, conditions and reminders. Have the
+  owner roll to use their Fate. A GM rolling on their behalf cannot spend it.
+  **Apply Corruption** takes the latest displayed result once and closes the roll.
+  Late adjustments are refused. **Cancel this test** closes it without applying
+  it and retains any costs. The original decision remains open. A separate test
+  can be settled by entering the net exposure or using a manual threshold result.
+- An owner or current campaign GM can finish a decision. Omit the amount to resume
+  after a restart or sheet edit. The owner can also press **Post Corruption choices**
+  on Wounds or Talents. A review leaves the GM log alone. A copy has independent
+  rows and choices. An unsettled test stays on the original. Roll anew on the copy.
+- While an exposure, roll, draw or loss decision is open, finish it before changing
+  the balance, related talents, threshold scores or rows, including through XP.
+  A GM entering a correction can confirm cancellation as part of that change.
+  Spent Fate and losses already paid stand. An unkept result or held loss is discarded.
+  A check waiting for the GM to call it still allows edits. If a change clears it,
+  only a new gain above threshold can start another.
+- In **Mutations & Malignancies**, add by kind and name. A listed name supplies
+  its summary. Select a row to edit or remove it. A GM uses `kind`, `name` and
+  optional `summary` on the command. Supply `row` to edit or just `row` and
+  `remove:True` to delete. Newly granted pairs appear on the sheet together.
+  Removing the taking or refunding its XP removes its unchanged rows. Edited
+  rows stay. Replacing that taking restores the same pair without another roll.
+  Existing talent rolls count too, including recognised alternate spellings.
+  The installed chart sets the extra gain for names it recognises. Otherwise
+  the saved extra applies.
+  The GM handles manifestation, exceptions, takeover and row effects apart from
+  the configured extra gain (core pp. 222–224). Combatant cards have no track.
+- For a GM-agreed loss enter a negative amount (core p. 225). The GM decides
+  qualification, amount and timing. A correction up or down skips extras and
+  creates no check. A reduction stops at zero.
+- The channel sees amounts and change notices. Read names, summaries and limits
+  privately. **Private details** also shows any paired alternative. A GM outside
+  a linked channel receives a private receipt and can resolve by hand. Use a linked
+  channel for rolls. The owner can read signed GM changes in the sheet log.
+  Private roll reminders use the rows held at the throw. Concealed tests omit them.
+
+### How we read Corruption
+
+- For the protective talent (guide p. 67), hold the loss and draw on failure.
+  Agree the outcome at the table. Press **Resolved by hand**, then **Loss stands**
+  or **No loss**. Otherwise failure deducts the loss before the draw.
+- **Keep result** is required for each threshold draw, including a Malignancy
+  or **Roll alternative** pair (guide p. 66). Only an ordinary rolled Mutation
+  offers the owner **Burn Fate instead** under **Private details** to reject it and restore the loss
+  (core p. 220). Agree before keeping it on someone else's behalf.
+- Successive gains before the test leave one check outstanding. After success or
+  completing a failed check, test again on the next gain above threshold.
+  We apply resistance benefits to both tests (core pp. 112, 221, 224 and guide p. 65).
+  The configured SL bonus applies once automatically. Open the test in `/rolls`
+  privately for other named talent options.
+- The channel can infer an extra gain when the gain exceeds the announced
+  exposure, or possible immunity from **Gained 0**.
+- **Cancel this test** followed by a new test gives a free re-roll under the
+  same trust as **Cancel exposure**, and the channel sees that the test closed.
+
+### Optional Corruption data
+
+Install the private `corruption` object at the content root. See the invented
+example in `tests/im_fixture.json`. Give `skills` in physical then spiritual order,
+an optional `special` under the latter, `exposures` for the amount guide, `burn`
+for a listed Fate use and `limit` for the GM reminder. Optional `advantage`,
+`bonus` (with a positive whole number for `sl`) and `protected` name talent IDs.
+Both sides of every talent pair must match a chart name or alias. Each of `mutations` and
+`malignancies` has increasing inclusive percentile bounds in `max`, a unique
+`name`, a `summary` and optionally `extra` for automatic additional gain. The
+optional `aliases` map relates spellings in the talent chart to these names.
+Keep names stable. Without this object, the track, manual entries and saved
+summaries still work. Use the book for missing tests and draws.
+
+Migration 113 only adds tables. Restore the earlier content before reverting
+the code. The older writer ignores this track, including when it copies a
+sheet or changes talents. Pause changes on affected sheets during rollback
+and reconcile any changes before resuming.
 
 ## Attacks at the table
 

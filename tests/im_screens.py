@@ -223,6 +223,48 @@ async def campaign_posts(bot):
     assert not posted and len(calls) == 1 and calls[0][1]["ephemeral"]
 
 
+def corruption_balances():
+    """An independent purse of counters. Undo puts counters aside, redo returns just those counters."""
+    from imbot import corruption, corruption_changes
+
+    talent = dict(entry="blue_string", option="Harbour", taking=1)
+    extra = (1, "malignancy", "Rain", "", 3)
+
+    def sweep(track, purse, aside, actions, *, due=False, held=False, wet=False):
+        assert (track.total, bool(track.due)) == (len(purse), due), actions
+        if len(actions) == 6:
+            return
+        # Visit every legal sequence, sharing prefixes. Losses can spend some or all counters.
+        for amount in (-9, -2, 1, 6):
+            changed = replace(track)
+            changed.gain(amount)
+            coins = purse[:amount] if amount < 0 else purse + "x" * amount + ("xxx" if wet else "")
+            sweep(changed, coins, aside, actions + [amount], held=held, wet=wet,
+                  due=len(coins) > 4 and (amount > 0 or due))
+        sweep(replace(track, entries=[] if wet else [extra]), purse, aside, actions + ["toggle row"],
+              due=due, held=held, wet=not wet)
+        if due:
+            changed = replace(track)
+            corruption_changes._resolve(None, changed, "hand_pass", [], None)
+            sweep(changed, purse, aside, actions + ["pass"], held=held, wet=wet)
+        changed = replace(track, takings=track.takings.copy())
+        corruption_changes.adjust_grants(changed, track.held, [] if held else [talent], [])
+        if held:
+            keep = max(0, len(purse) - len(aside))
+            sweep(changed, purse[:keep], purse[keep:], actions + ["remove"], due=due and keep > 4, wet=wet)
+        else:
+            coins = aside if aside is not None else ("xxxxxxxx" if wet else "xxxxx")
+            sweep(changed, purse + coins, coins, actions + ["take"], due=due or aside is None, held=True, wet=wet)
+
+    track = corruption.Track(0, False, {}, {"mutation": 2, "malignancy": 2}, 0, [], [])
+    sweep(track, "", None, [])
+    # A repeatable grant in a single form submission is two gains, each with its own extra.
+    track.entries = [extra]
+    with patch.dict(corruption.content().talents.entries["blue_string"], repeat="choose"):
+        corruption_changes.adjust_grants(track, [], [talent, dict(talent, taking=2, option="Garden")], [])
+    assert track.total == 16
+
+
 async def check():
     global now
     bot = await boot()
@@ -233,6 +275,7 @@ async def check():
         bot = await (im_gear.check(bot) if mode == "gear" else im_attacks.check(bot) if mode == "attacks"
                      else im_wounds.check(bot, mode == "treatment"))
         return await bot.close()
+    corruption_balances()
     await campaign_posts(bot)
     from apps.im_bot import influence
     gone = interaction(bot, A, HERE, None)
@@ -269,7 +312,7 @@ async def check():
     start = reply(await command(bot, "help"))
     assert "/sheet name:" in start["embed"].description
     help_check_guide(unittest.TestCase(), bot.tree, (k for k in CATALOG if k.startswith(("im_start_", "im_also_"))))
-    help_check_guide(unittest.TestCase(), bot.tree, ("camp_players_text", "camp_help_more_text",
+    help_check_guide(unittest.TestCase(), bot.tree, ("camp_players_text", "camp_help_more_text", "help_corr_text",
                                                     "infl_player_help", "infl_gm_help", "infl_failed", "infl_place", "infl_relink"))
     # Unknown membership must not offer standalone advice, even from a saved page address.
     busy = sqlite3.OperationalError("database is locked")

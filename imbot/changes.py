@@ -14,7 +14,7 @@ from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
 from imbot.content import content
-from imbot import cast, creation, creation_changes
+from imbot import cast, creation, creation_changes, corruption, corruption_changes
 from imbot.payments import balances, lines, other_use, revise, save
 from imbot.sheet import (
     COLUMNS, DETAILS, FACTS, POINTS, SPECIAL, balance, creation_state, derived, fact_text, missing_scores, name_of,
@@ -90,6 +90,7 @@ def copy_sheet(call, source, target):
     rows = {}
     for table, key, fields in (("im_specialisations", "specialisation_id", "skill,name,subject,advances"),
                                ("im_talents", "talent_id", ",".join(talents.FIELDS)),
+                               ("im_afflictions", "affliction_id", "kind,name,summary,extra"),
                                ("im_critical_wounds", "critical_id", "location,severity,entry,treated,event_id,note"),
                                ("im_conditions", "condition_id", "name,grade,source,until,load"),
                                ("im_weapons", "weapon_id", "entry,name,type,skill,specialisation,damage,bonus,range,"
@@ -110,6 +111,15 @@ def copy_sheet(call, source, target):
                 values[2] = wound_changes.renumber(values[2], rows["im_critical_wounds"])
             mapping[old] = call.tx.execute(f"INSERT INTO {table}(character_id,{fields}) VALUES ({marks})",
                                            (target, *values)).lastrowid
+    if not card and creation.draft_problem(call.tx, source) is None:
+        track = corruption.read(call.tx, source)
+        if track.total or track.takings or track.test or track.pending or track.entries:
+            track.test = None
+            for key, pair in track.takings.items():
+                if key.startswith("pair:"):
+                    for entry in pair.get("rows", ()):
+                        entry["row"] = rows["im_afflictions"].get(entry["row"])
+            track.save(call.tx, target)
     return Outcome("done", made=Made(rows=rows), redraw=(f"sheet:{target}",))
 
 
@@ -223,6 +233,7 @@ def _correct(call, fields, *, paid=False):
     changes = []
     points = balance(tx, character)
     requested = dict(zip(POINTS, points))
+    track = None
     for key, edit in fields.items():
         if edit.row is not None:
             raise InvalidEdit(key)
@@ -249,6 +260,12 @@ def _correct(call, fields, *, paid=False):
         elif key in stat_keys() or key in skill_keys():
             stat = key.startswith("stat:")
             new = _number(edit, old[key], 1, 100, None) if stat else _number(edit, old[key], 0, 4)
+            if old[key] != new and corruption.threshold_field(key):
+                if why := corruption.busy(tx, character):
+                    raise InvalidEdit(why)
+                if track is None and not tx.execute("SELECT 1 FROM im_creation WHERE character_id=? AND handed=0",
+                                                    (character,)).fetchone():
+                    track = corruption.read(tx, character)
             if not paid and old[key] != new and xp_sheet.protected(tx, character, key):
                 raise InvalidEdit("xp_protected")
             table = "im_characteristics" if stat else "im_skills"
@@ -264,6 +281,9 @@ def _correct(call, fields, *, paid=False):
             raise InvalidEdit(key)
         if old[key] != new:
             changes.append(Line(key, old[key], new, edit.value))
+    if track and track.total:
+        track.limits = corruption.limits(tx, character)
+        track.save(tx, character)
     corrected = points.correct(*(requested[k] for k in POINTS))
     if corrected != points:
         save(tx, character, corrected)
@@ -386,6 +406,8 @@ def _gm_change(call, change):
             if cid != call.campaign:
                 return Outcome("refused", Msg("cast_blocked", sheet=sheet, why=Msg("cast_other_award", id=cid)))
             result = experience.refund(one, entry)
+        elif operation == "corruption":
+            result = corruption_changes.make(one, change.data)
         elif operation == "fumble":
             return wound_changes.fumble(one)
         else:
@@ -434,6 +456,12 @@ def make_change(call, change):
         if why := cast.ask_gm(call.tx, call.character, "session"):
             return Outcome("refused", why)
         return _session(call)
+    if change.kind == "corruption":
+        return corruption_changes.make(call, change.data)
+    if change.kind == "corr_burn":
+        return corruption_changes.burn(call, change.data)
+    if change.data.get("form") == "affliction" or change.data.get("section") == "afflictions":
+        return corruption_changes.manual(call, change)
     if change.kind == "card" and not change.fields:
         return combatants.change(call, change.data)
     if change.kind == "fate_other" and not change.fields:
@@ -582,6 +610,10 @@ def tell(tx, result, viewer, place):
             continue
         if kind == "gear":
             output.extend(gear_changes.tell_event(tx, owner, json.loads(raw), public=public))
+            continue
+        if kind == "corruption":
+            line = json.loads(raw)[0]
+            output.append((line.get("asked") or render("corr_updated")) if public else line["new"])
             continue
         if kind in wound_changes.EVENTS:
             output.extend(wound_text.tell_event(tx, kind, owner, json.loads(raw), viewer, place))
