@@ -68,6 +68,7 @@ def prepare(g, instructions):
             elif op == "old_content":
                 data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
                 data.pop("creation")
+                data.pop("downtime", None)
                 catalogue.install(validate(data))
             else:
                 catalogue.install(read_file(g.r.CONTENT))
@@ -91,6 +92,10 @@ def check_invalid(r):
 
 
 SCHEMA = journal.SCHEMA | {
+    "mosh_accounts": ("account", "character_id credits debtors survived response"),
+    "mosh_debt_relief": ("relief", "character_id absorbed"),
+    "mosh_projects": ("project", "character_id track event_id test_id stage terms"),
+    "mosh_survivors": ("survivor", "event_id character_id claimed"),
     "mosh_deaths": ("vitals", "event_id character_id campaign_id channel test_id seal_event duration_event loss_event"),
     "mosh_horrors": ("horror", "character_id campaign_id combat instinct ap wounds max_wounds health max_health notes"),
     "mosh_attacks": ("armament", "attack_id character_id name damage special"),
@@ -134,12 +139,14 @@ class Handles(journal.Handles):
         if key == "roster" and isinstance(obj, list):
             return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:dock|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
             return "⟨confirmation⟩"
         if isinstance(obj, dict) and obj.get("row") and (obj.get("key") == "shots" or obj.get("section") == "weapons"):
             obj = dict(obj, row=self.get("weapon", obj["row"]))
         if isinstance(obj, dict) and obj.get("row") and obj.get("key") in ("condition", "skill"):
             obj = dict(obj, row=self.get(obj["key"], obj["row"]))
+        if isinstance(obj, dict) and obj.get("row") and obj.get("key") == "opening":
+            obj = dict(obj, row=self.get("sheet", obj["row"]))
         return super().nested(obj, key, table)
 
 
@@ -162,7 +169,7 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
-    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat", "catalogue_care", "catalogue_creation")
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat", "catalogue_care", "catalogue_creation", "catalogue_downtime")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI
@@ -176,8 +183,13 @@ class Inventory(scan.Inventory):
 
     def game_call(self, n, fn, target, aliases, path, stem, owner, loc, scopes, ancestry):
         if fn == "event" and target.endswith(".journal.event"):
-            kinds = (("adjust", "condition", "crew", "call", "withdraw") if path == "moshbot/warden.py"
-                     and getattr(n.args[0], "id", None) == "op" else scan.literals(n.args[0]))
+            dynamic = {
+                ("moshbot/warden.py", "op"): ("adjust", "condition", "crew", "call", "withdraw"),
+                ("moshbot/accounts.py", "data.get('operation', op)"): ("funds", "debtors", "pay", "debt", "score"),
+                ("moshbot/downtime.py", "data.get('operation', 'course')"): ("course", "graduate"),
+                ("moshbot/downtime.py", "kind"): ("grants", "conversion", "allocation", "basis", "ruling"),
+            }
+            kinds = dynamic.get((path, ast.unparse(n.args[0]))) or scan.literals(n.args[0])
             for kind in kinds:
                 self.add("event", "history." + kind, loc)
 

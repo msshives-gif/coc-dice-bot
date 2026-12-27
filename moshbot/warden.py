@@ -9,7 +9,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import campaigns, care, combat, crew, oxygen, rules, sheet
+from moshbot import accounts, campaigns, care, combat, crew, downtime, oxygen, rules, sheet
 from moshbot.content import content
 
 
@@ -61,7 +61,13 @@ def adjustment(row, numbers, field, amount, loss):
 def summary(lines):
     body = []
     for line in lines:
-        if line.key == "condition":
+        if line.key == "dock":
+            body.append(line.new)
+        elif line.key == "skill":
+            body.append(render("dock_added", skills=content().skills[line.new]["name"]))
+        elif line.key == "credits":
+            body.append(accounts.credit_text(line))
+        elif line.key == "condition":
             body.append(render("warden_remove" if line.old else "warden_add", note=escape_markdown(line.old or line.new)))
         elif line.key in ("call", "session", "crew", "combat", "impact", "care"):
             body.append(line.new)
@@ -74,6 +80,14 @@ def summary(lines):
 def change(call, change):
     data, tx, cid, n = change.data, call.tx, call.campaign, call.character
     op = data["operation"]
+    if op in ("pay", "debt", "score"):
+        return accounts.change(call, data)
+    if op == "close":
+        return downtime.close(call, data)
+    if op == "ruling":
+        return downtime.choose_basis(call, data)
+    if op == "graduate":
+        return downtime.complete(call, data)
     if op == "oxygen":
         return oxygen.change(call, data)
     if op == "care" or "care_event" in data:
@@ -85,7 +99,8 @@ def change(call, change):
         body = render("warden_start", campaign=cid, number=old+1)
         if not call.confirmed:
             return Outcome("needs", need=Need(("session",), body, {"number": old+1}))
-        call.journal.event("session", None, lines=(Line("session", None, body),))
+        event = call.journal.event("session", None, lines=(Line("session", None, body),))
+        accounts.session_offer(call, event)
         return Outcome("done")
 
     row, numbers = sheet.sheet(tx, n), sheet.scores(tx, n)
@@ -136,6 +151,13 @@ def change(call, change):
     elif op == "call":
         save = "panic"
         lines.append(Line("call", None, render("warden_due")))
+    points = accounts.contribution(tx, n)
+    if row["minimum"] < points:
+        if op != "adjust" or not data.get("whole"):
+            return refuse("dock_floor")
+        lines.append(Line("dock", None, render("dock_override", old=points, new=row["minimum"])))
+        if call.confirmed:
+            accounts.protect(tx, n, accounts.account(tx, n)["debtors"], row["minimum"])
     if save:
         prompt = "crew_due" if save == "panic" else "crew_save_due"
         lines.append(Line("call", None, render(prompt, owner=campaigns.player(tx, cid, n))))
@@ -172,7 +194,7 @@ def change(call, change):
     return Outcome("done")
 
 
-SIGNED = ("oxygen", "care", "fight", "adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")
+SIGNED = ("close", "ruling", "pay", "debt", "score", "graduate", "oxygen", "care", "fight", "adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")
 
 
 def notice(tx, event):

@@ -12,7 +12,7 @@ from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.contracts import Change
 from engine.text.i18n import Msg, render
-from apps.mosh_bot import care, death
+from apps.mosh_bot import care, death, downtime
 from moshbot import campaigns, crew, gear, sheet
 from moshbot.content import content
 
@@ -77,6 +77,8 @@ def called(it, outcome):
     path = it.client.db_path
     with get_conn(path) as tx:
         for event in outcome.events:
+            if view := downtime.on_event(tx, event):
+                return view
             if view := care.on_event(tx, event):
                 return view
             row = tx.execute("SELECT question_id FROM question_records WHERE kind='crew_check' AND event_id=?",
@@ -149,6 +151,7 @@ def button(label, code, *, disabled=False):
 
 
 def controls(tx, test, viewer=None):
+    yield from downtime.on_roll(tx, test)
     if offer := tx.execute("SELECT * FROM mosh_care WHERE test_id=?", (test.id,)).fetchone():
         yield from care.controls(tx, offer, viewer)
     for i, effect in enumerate(crew.effects(test), 1):
@@ -169,6 +172,8 @@ def private_controls(tx, state, viewer, place, buttons):
 
 def dead_press(bot, it):
     custom = it.data.get("custom_id", "")
+    if custom.startswith("dock:"):
+        return recovery.recover(it, downtime.press, custom)
     if custom.startswith(("care:", "air:")):
         return recovery.recover(it, care.take, custom)
     if custom.startswith("vitals:"):

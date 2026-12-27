@@ -6,7 +6,7 @@ import re
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, load_error, read_json, reference, require
 
-from moshbot import care_content, combat_content, creation_content
+from moshbot import care_content, combat_content, creation_content, downtime_content
 
 
 @dataclass(frozen=True)
@@ -21,6 +21,7 @@ class Content:
     care: dict | None = None
     creation: dict | None = None
     death: tuple[str, ...] = ()
+    downtime: dict | None = None
 
     @property
     def scores(self):
@@ -54,7 +55,7 @@ def unique(names, name, path):
 
 def validate(data):
     lists = ("stats", "saves", "classes", "skills", "panic")
-    fields(data, "root", (*lists, "rules"), ("combat", "care", "creation", "death"))
+    fields(data, "root", (*lists, "rules"), ("combat", "care", "creation", "death", "downtime"))
     for key in lists:
         checks.entries(data[key], "root." + key, problem="expected a nonempty list")
     rules = data["rules"]
@@ -166,15 +167,17 @@ def validate(data):
             require(effect in ("wake", "dying", "coma", "dead"), f"root.death[{i}]", "unknown outcome")
         book = replace(book, death=tuple(table))
     if "creation" in data:
-        return replace(book, creation=creation_content.validate(data["creation"], book))
+        book = replace(book, creation=creation_content.validate(data["creation"], book))
+    if "downtime" in data:
+        book = replace(book, downtime=downtime_content.validate(data["downtime"], book))
     return book
 
 
 def read_file(path):
     # Stop the decoder before it can print an arbitrary member in a duplicate path.
     keys = {
-        **combat_content.KEYS, **care_content.KEYS, **creation_content.KEYS,
-        "root": "stats saves classes skills panic rules combat care creation death",
+        **combat_content.KEYS, **care_content.KEYS, **creation_content.KEYS, **downtime_content.KEYS,
+        "root": "stats saves classes skills panic rules combat care creation death downtime",
         "root.rules": "failure minimum cap stress_gain recovery",
         "root.rules.recovery": "save hours",
         "root.classes[]": "name trigger response crew_save crew_stress session_edge training",
@@ -201,6 +204,19 @@ def load_content(conn, settings, log):
         ("SELECT DISTINCT code FROM mosh_skills", "skills", data.skills),
     ):
         check_saved(conn, path, query, choices, f"root.{group} lacks a saved entry")
+    check_saved(conn, path, "SELECT DISTINCT response FROM mosh_accounts WHERE response IS NOT NULL",
+                {k for k, v in data.classes.items() if v.get("trigger") == "panic"},
+                "root.classes lacks a saved response")
+    for stage, raw in conn.execute("SELECT stage,terms FROM mosh_projects"):
+        if stage == "dead":
+            continue
+        terms = json.loads(raw)
+        service = terms.get("service")
+        if (not data.downtime or "skill" in terms and terms["skill"] not in data.skills
+                or "port" in terms and terms["subject"] not in data.saves
+                or service and (service["stat"] not in data.stats or service["career"] not in data.classes
+                                or not set(service["fixed"]) <= data.skills.keys())):
+            raise load_error(path, "restore matching downtime data for pending work")
     if conn.execute("SELECT 1 FROM mosh_sheets WHERE stress > ?", (data.rules["cap"],)).fetchone():
         raise load_error(path, "root.rules.cap is below a saved Stress value")
     for wid, raw, shots in conn.execute("SELECT weapon_id, profile, shots FROM mosh_weapons ORDER BY weapon_id"):

@@ -75,7 +75,11 @@ def finish(call, a, save):
     save(tx, n, row, numbers)
     tx.execute("INSERT INTO mosh_origins(character_id,method) VALUES(?,'guided') "
                "ON CONFLICT(character_id) DO UPDATE SET method='guided'", (n,))
-    lines = [Line("name", a["draft_name"], row["name"]), Line("finished", 0, 1)]
+    from moshbot import accounts
+    values = accounts.account(tx, n)
+    opening = accounts.cash(values, a["credits"]["value"], render("dock_open"))
+    accounts.store(tx, n, values)
+    lines = [Line("name", a["draft_name"], row["name"]), Line("finished", 0, 1), opening]
     tx.executemany("INSERT INTO mosh_skills(character_id,code) VALUES(?,?)", [(n, k) for k in flow.skills(a)])
     if item := flow.kit(a):
         suit, weapons = flow.gear_items(item)

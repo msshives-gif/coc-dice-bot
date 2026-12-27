@@ -37,6 +37,8 @@ class Roster(CampaignRoster):
             "ORDER BY name, character_id", (str(user),))]
 
     def _before_leave(self, campaign_id, character_id, actor_id):
+        self.conn.execute("DELETE FROM mosh_survivors WHERE character_id=? AND event_id IN "
+                          "(SELECT event_id FROM events WHERE campaign_id=?)", (character_id, campaign_id))
         self.conn.execute("UPDATE mosh_offers SET status='left' WHERE status='open' AND "
                           "(character_id=? OR test_id IN (SELECT test_id FROM tests WHERE character_id=?)) "
                           "AND test_id IN (SELECT test_id FROM tests WHERE campaign_id=?)",
@@ -103,10 +105,18 @@ def event_scope(tx, request):
         event = "secret_test"
     else:
         event = data.get("operation")
-        if event not in ("adjust", "condition", "session", "call", "withdraw", "crew", "fight", "care", "oxygen") or (event == "crew") != (action.kind == "crew"):
+        if event not in ("adjust", "condition", "session", "call", "withdraw", "crew", "fight", "care", "oxygen",
+                          "pay", "debt", "score", "graduate", "close", "ruling") or (event == "crew") != (action.kind == "crew"):
             deny("cast_target")
-        if linked != data.get("linked") or (not linked and event in ("call", "crew")):
+        if linked != data.get("linked") or (not linked and event in ("call", "crew", "ruling")):
             deny("cast_place")
+    if event == "pay" and action.character is None:
+        from moshbot import accounts
+        targets = accounts.cast(tx, cid)
+        if not targets or not all(player(tx, cid, target) for target in targets):
+            deny("cast_target")
+        return contracts.EventScope("anyone", tuple(contracts.EventPermit(event, n) for n in targets),
+                                    may=audience.GM, record_campaign=True)
     if event in ("session", "oxygen"):
         if action.character is not None:
             deny("cast_target")

@@ -154,6 +154,13 @@ async def make(bot):
         assert "sealed even" in held.data["content"]
         saved = [held.id, key(held.data, "Check vitals · one turn")]
         (folder / "vitals.json").write_text(json.dumps(saved), encoding="utf-8")
+    if bot.tree.get_command("downtime"):
+        money = reply(await command(bot, "credits change", sheet=second, amount=12, reason="Delivery"))
+        await press(bot, money, "Confirm")
+        course = reply(await command(bot, "downtime train", sheet=second, skill="cloud_pleating"))
+        await press(bot, course, "Confirm")
+        finish = reply(await command(bot, "downtime complete", sheet=second, skill="cloud_pleating"))
+        (folder / "course.json").write_text(json.dumps([second, key(finish, "Confirm")]), encoding="utf-8")
     transfer.write_text(json.dumps([failed.id, key(failed.data, "Choose loss · 1"),
                                     pick.id, key(pick.data, "3 · Bell fog")]), encoding="utf-8")
 
@@ -181,6 +188,14 @@ async def resume(bot):
     mid, loss, other, row = json.loads(transfer.read_text(encoding="utf-8"))
     failed, pick = Message({}, "channel"), Message({}, "channel")
     assert (failed.id, pick.id) == (mid, other)
+    # Settle the quoted course before the Panic choice revises its sheet.
+    if (folder / "course.json").exists():
+        n, button_id = json.loads((folder / "course.json").read_text(encoding="utf-8"))
+        await click(bot, button_id)
+        await click(bot, button_id)
+        expected = [("cloud_pleating",)] if bot.tree.get_command("downtime") else []
+        assert query(f"SELECT code FROM mosh_skills WHERE character_id={n}") == expected
+        assert query(f"SELECT credits FROM mosh_accounts WHERE character_id={n}") == [(0,)]
     menu = reply(await click(bot, loss, message=mid))
     await click(bot, key(menu, "Hush −1"), message=mid)
     assert failed.edits and "29 → 28" in body(failed.data)

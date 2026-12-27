@@ -226,7 +226,9 @@ def prepare(call, row, suit, scores, data):
         if row["health"] == original:
             lines.append(render("hit_same", n=original))
         if beyond:
-            lines.append(render("hit_more", amount=carry-maximum))
+            lines.append(render("hit_more"))
+            if carry > maximum:
+                lines.append(render("hit_remainder", amount=carry-maximum))
     if row["wounds"] + gained > 99_999_999:
         return refuse("roll_limit")
     row["wounds"] += gained
@@ -235,7 +237,7 @@ def prepare(call, row, suit, scores, data):
     lines.append(render("hit_draw" if gained == 1 else "hit_draws", kind=escape(kind), n=gained))
 
     if not call.confirmed:
-        lines.append(render("hit_pending"))
+        lines.append(render("hit_pending" if gained == 1 else "hit_multiple"))
         columns = [book["wounds"][code.rstrip("+-")]["rows"] for code in codes]
         if any("minimum" in a and "stress" in b for col in columns for other in columns
                for a in col for b in other if col is not other or a is b):

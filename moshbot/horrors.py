@@ -42,7 +42,8 @@ def scope(tx, request):
 
 
 def profile(row):
-    return render("horror_profile", combat=row["combat"] if row["combat"] is not None else render("horror_instinct"),
+    key = "horror_final" if row["wounds"] >= row["max_wounds"] else "horror_profile"
+    return render(key, combat=row["combat"] if row["combat"] is not None else render("horror_instinct"),
                   instinct=row["instinct"], ap=row["ap"], wounds=row["wounds"], maximum=row["max_wounds"],
                   health=(f'{row["health"]}/{row["max_health"]}' if row["health"] else render("horror_fragile")))
 
@@ -176,6 +177,8 @@ def roll(call, options):
     if combat and row["combat"] is not None:
         target = row["combat"]
     label = render("horror_attack" if attack else "horror_combat" if combat else "horror_check")
+    if combat and row["combat"] is None:
+        label = render("horror_substitute") if not attack else label + " · " + render("horror_substitute")
     test = call.journal.reserve("horror", label, visibility="concealed" if options["secret"] else "public")
     edge = int(options["advantage"]) - int(options["disadvantage"])
     faces = [x % 100 for x in call.dice(1 + abs(edge), 100)]

@@ -88,6 +88,15 @@ and thread posting, message history and embeds enabled. Work from the checkout r
   Older code cannot check a covered roll and admits the roller to its private
   reader. Do not use it with these saves, even those already opened.
 
+- Credits and downtime use `105_mosh_downtime.sql` and `106_mosh_debt_relief.sql`. Back up the database and
+  private file together. Install the extended content, then bootstrap once.
+  Older files still support the ledger, debt and session counts. Install the
+  matching tables before starting a course or booking. Keep them while work
+  is open. Never resume older play on the upgraded database. The earlier
+  reader can open it offline but cannot preserve pending work on copies or
+  protect the part of the Stress floor due to debt. Save the newer pair
+  separately and restore the pre-upgrade pair before rolling back.
+
 ## Private data
 
 Use a UTF-8 JSON object. Follow the fixture for required members. Keep codes stable and
@@ -254,7 +263,7 @@ PSG refers to the Player’s Survival Guide and WOM to the Warden’s Operations
 - PSG pp. 4–6, 18, 42. The final name becomes the sheet name. We use private
   Notes for pronouns, personal text, loose equipment, trinket, patch, starting
   credits and initial High Score. The form reserves space for all of them.
-  Track subsequent spending and survival by hand.
+  Finish also opens the ledger. Later changes appear on the sheet.
 
 - PSG pp. 17–19, 22–23. Compare strictly, after a relevant skill bonus.
   Fixed outcomes override the comparison. Matching digits make the result critical.
@@ -393,8 +402,9 @@ Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
 - PSG pp. 4, 21, 25. Training can add another class response. A learned skill alone
   does not establish the character’s training history. On failed Panic the post names
   the possible additional response only for another class with its training skill.
-  With older content track acquired responses manually. If acquired, have each affected friendly player
-  who was Close make the named Save with `/test`. Record training by hand.
+  After a recorded service result the sheet keeps the acquired response,
+  and failed Panic can offer the linked Save to the crew. For training entered
+  by hand, have each affected friendly player who was Close use `/test`.
 - PSG p. 21. Keep the roller’s stated cost separate from offers to Close crew.
   A whole-crew cost reaches the other players regardless of distance. Decide the
   roller’s share manually at that draw, before later relief. Account for the Stress
@@ -408,7 +418,7 @@ Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
 - PSG pp. 4–5, 18 and WOM p. 52. Count only explicit session uses on linked cast
   checks. A general advantage might have another source. Track unlinked and off-bot
   uses manually. A new session refreshes eligibility without assuming survival,
-  advancing High Score, clearing conditions or resting anyone. Track survival by hand.
+  advancing High Score, clearing conditions or resting anyone. The player reports survival.
   Apply optional difficulty rules by hand. Finish a guided draft before play.
 
 ## Combat data
@@ -697,7 +707,7 @@ protection, or edit the character's Health and Wounds with the Warden.
   Campaign roll posts show a low supply warning. Mark the sign yourself.
 - Use Conditions to remove ended effects. A Warden uses `/warden condition`
   for public reminders and `/warden adjust` or `/warden gear` for corrections.
-  There is no automatic clock, inventory check or charge to a wallet.
+  No automatic clock or inventory check. Enter care costs with `/credits change`.
 
 ### How we read recovery and survival
 
@@ -717,6 +727,16 @@ protection, or edit the character's Health and Wounds with the Warden.
   Bleeding or unrelated Conditions. Long-term restrictions remain reminders.
   Enter former score maxima yourself. Reducing the floor leaves current Stress.
   We stop reductions at zero and never raise a lower floor by treating it.
+- PSG p. 35 and WOM p. 50 do not specify which change takes precedence.
+  Treat the whole displayed minimum or protect its debtor contribution.
+  If results differ, the patient or Warden chooses on the offer. Both totals
+  show how much can still reverse on payoff. The whole reading absorbs the
+  difference between the totals. The count stays unchanged. Later payments
+  remove reversible points first, up to one per party. New parties still add
+  a point each. If the floor changes, request fresh terms before applying care.
+  Editing or adjusting the total normally protects the remaining debt part.
+  For an agreed lower total use `/warden adjust` with field Minimum Stress,
+  the signed change and whole enabled. Only the remaining points reverse.
 - PSG pp. 11, 17, 19–21, 32–35. Compare whole pools for a benefit or loss.
   Use ordinary positive dice for quantities and overdose, with a strict
   comparison against the supplied count. Follow the repeat-dose trigger on
@@ -765,3 +785,111 @@ in your own words. Lists use unique codes and names and a note per row.
   Put triggers, durations and table rulings in note.
 - oxygen supplies die, hours, effort per person, descending warning and check
   multipliers and a note for exclusions and manual follow-up.
+
+## Credits, shore leave and training
+
+On a finished sheet, use **Credit history** for entries and reasons. Guided
+creation puts the rolled credits there at Finish. A typed sheet or a sheet
+finished before this feature starts at zero. Agree on the current balance
+before entering it once. Old Notes may describe starting money. A copy takes
+the current balance, debtor count and contribution, High Score and recorded response.
+The first entry identifies the source sheet and the amount carried. Earlier history,
+unfinished work, death in service and unclaimed session points stay on the
+original. Copying creates a distinct character.
+
+- Use `/credits change` with a signed amount and a reason, check the balance and
+  confirm privately. Use another entry for a correction. A Warden uses
+  `/warden pay` with a sheet or omits it to change every active balance by
+  the same amount. Check each total before confirming. A shortfall stops
+  the entire payment. Use a public reason. As with other Warden changes,
+  the linked channel gets the signed receipt and the sheet keeps the change.
+- Use `/credits debtors` or `/warden adjust` with field Debtors. Count a dangerous
+  party once, however many loans you have with them. Add one on the first
+  consequential debt and remove one when clear. Record names, loan terms,
+  interest and payments by hand. The bot stores only the count and its effect.
+  If you included a debt by hand, remove that increase from Minimum Stress
+  before entering the count. Check the inclusive total in Edit. A higher
+  floor can raise current Stress. Payoff lowers only the remaining contribution.
+  The linked channel sees the receipt even for an owner change.
+- The Warden starts a session with `/warden session` and Confirm. If you
+  survived, press **+1 High Score** on the post, or use `/downtime survived` in a
+  linked channel. Claim once before leaving or the next session start.
+  Only participants seated at that start qualify. The Warden can sign
+  corrections with `/warden adjust` and field High Score. If the campaign
+  has no linked channel, ask the Warden to record the claim that way.
+- Agree the port and time with the Warden. `/downtime shore` rolls the price there.
+  Press **Cancel quote** or confirm the displayed cost. Then the owner
+  chooses the Save button with the appropriate sign. On success, choose a
+  conversion sign if offered. When two amounts appear, the owner or a
+  Warden in the linked campaign presses the agreed reading. Use `/downtime allocate` with a Save and amount, then
+  Confirm. Repeat for other Saves or omit the amount to put all remaining
+  points in one. Resolve this stay before booking another.
+- Choose a skill with `/downtime train`. Use full_time for dedicated study. Check the
+  fee and duration before confirming. The sheet keeps a reminder. When the
+  table agrees the term has passed, use `/downtime complete` or `/warden complete`
+  with that skill, then Confirm. No timer runs. A manually added skill
+  closes without a duplicate when its course is completed.
+- For the special service skill, completion opens a separate owner check.
+  Choose its sign on the receipt. Survivors use `/downtime service` to choose the
+  remaining skills and, on success, a different Stat to reduce. Confirm
+  the choices together. A fatal result stays on this sheet. Retire it by hand.
+- Booking, training, gains and rolls are public. Use `/downtime status` to recover
+  the current steps privately after a restart or a lost post. An older roll
+  shows the original offer. Check remaining points on the sheet. Resolve
+  disputed costs, elapsed time and eligibility with the Warden.
+- Before a shore Save or service check, the owner may use `/downtime status`
+  with one learned skill the table agrees applies. Press the desired sign
+  there. The original roll buttons still work without a skill.
+- To abandon a paid course use `/warden close` with its skill and confirm.
+  Omit the skill for a paid stay before its Save. No refund or charge occurs.
+  For an agreed refund use `/warden pay` separately.
+
+### How we read downtime
+
+- PSG pp. 5–6, 18 and WOM pp. 48–50. Use whole credits. The pay guidance
+  depends on skills, travel, danger, expenses and negotiation. Agree the
+  amount at the table. Debt raises the Stress floor once per significant
+  party, independently of the balance. A loan does not authorize an
+  overdraft.
+  High Score counts survival only. All optional difficulty settings stay out.
+- PSG pp. 17, 19–21, 38–39 and WOM p. 53. Use zero-based percentiles for
+  a percentile price and positive dice for other quantities. Compare whole
+  pools, favouring lower prices and higher conversions. Each roll takes
+  its own sign. An inherent advantage cancels a selected disadvantage.
+  Agree safety, duration and any penalty for a short stay by hand.
+- PSG pp. 20, 39 and WOM p. 53. Success resets Stress to the minimum.
+  The text leaves two possible conversion bases. Count only Stress above
+  the minimum or count all current Stress, both measured at the Save.
+  Cap both by the same port roll, the maximum on critical success or no
+  limit at an unlimited port. Equal totals need no ruling. If they differ,
+  even at zero, the receipt records the choice. Spend one point per Save
+  increase in any combination. A normal failure resets to the floor before
+  the usual failure cost. A critical failure keeps the original Stress,
+  takes the normal cost once and requires Panic. Resolve any overflow first.
+  No Undo Stress on a downtime check. It would leave the related changes
+  in place. Correct disputed results with the Warden.
+- PSG pp. 24–25. At enrolment require one incoming link from the previous
+  tier. Dedicated study halves the ordinary term. Additional help is a
+  table decision. Service replaces ordinary training and has a fixed term.
+  PSG pp. 19, 22 allow a relevant skill on either linked roll. Keep the original
+  class and gain its counterpart’s response on survival. Apply fixed skills
+  once. Settle an existing benefit by hand without an automatic extra pick.
+  PSG pp. 5, 24–25, 43. The higher-tier choice needs a link from a skill
+  currently held, including a fixed grant. If no eligible set remains,
+  omit the skill choices and settle substitutes by hand. A critical success
+  offers the higher-tier alternative. A fatal check ends service without
+  grants or a further Panic roll for the dead character. PSG pp. 18–20, 25
+  leave the order open on death. Keep applied Stress and any excess on the
+  roll. Scores stay unchanged while the Warden rules on the outstanding loss.
+
+### Optional downtime data
+
+Supply `downtime` with the creation graph. Follow the invented fixture.
+Use `save` for the shore Save code. Each entry in `ports` has name, dice,
+sides and rate for the price, convert and die for the conversion pool,
+and plus for inherent advantage. Two zeroes mean unlimited conversion.
+List `courses` in creation tier order with tier, years and cost.
+In `service` supply career, years, zero cost, fixed skill codes starting
+with the class’s training code, stat, shift, and the success, failure
+and expert pick counts. Keep skill codes, tiers and class links stable.
+The saved course retains its price and duration across content updates.

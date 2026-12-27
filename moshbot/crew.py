@@ -63,6 +63,38 @@ def require_answer(call, key, subject):
         campaigns.deny("crew_closed")
 
 
+def response(row, subject, failed, critical, learned, acquired=None):
+    """Match the acting class or warn the roller about a nearby class, without assuming a crew."""
+    data = content()
+    career = data.classes[row["career"]]
+    triggers = set()
+    if subject.kind == "panic" or (critical and failed):
+        triggers.add("panic_check")
+    if failed:
+        triggers.add("panic" if subject.kind == "panic" else "failed:" + subject.key)
+    notes = [career["response"]] if career.get("trigger") in triggers else []
+    if "panic" in triggers:
+        # PSG 25. A learned skill alone does not record how it was acquired.
+        for other in data.classes.values():
+            if other != career and other["name"] == acquired:
+                notes.append(other["response"])
+            elif other != career and other.get("trigger") == "panic" and other.get("training") in learned:
+                if save := other.get("crew_save"):
+                    notes.append(render("crew_acquired_save", name=other["name"], save=data.saves[save]))
+                else:
+                    notes.append(render("crew_acquired", name=other["name"], note=other["response"]))
+    notes.extend(c["response"] for c in data.classes.values() if c.get("trigger") == "nearby:" + subject.key)
+    if subject.kind == "rest":
+        save = subject.parts["save"]
+        code = subject.parts["code"]
+        if career.get("trigger") == "failed:" + code:
+            notes.append(render("rest_response_failed", save=save, note=career["response"]))
+        for other in data.classes.values():
+            if other.get("trigger") == "nearby:" + code:
+                notes.append(render("rest_response_nearby", save=save, note=other["response"]))
+    return notes
+
+
 def effects(test):
     return [effect for v in test.history for effect in v.record.get("crew", ())]
 
@@ -72,6 +104,11 @@ def offer(call, test, row, roll):
     cid, tx = call.campaign, call.tx
     career = content().classes[row["career"]]
     failed_save = roll["kind"] == "save" and not roll["passed"]
+    if roll["kind"] == "panic" and not roll["passed"] and "crew_save" not in career:
+        from moshbot import accounts
+        acquired = accounts.account(tx, call.character)["response"]
+        if acquired:
+            career = content().classes[acquired]
     class_save = roll["kind"] == "panic" and not roll["passed"] and "crew_save" in career
     class_stress = failed_save and career.get("trigger") == "failed:" + roll.get("code", "") and "crew_stress" in career
     if (not cid or not results.active(tx, cid) or not campaigns.here(tx, call.channel, cid)

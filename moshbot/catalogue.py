@@ -4,6 +4,7 @@ from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.catalogue_combat import COMBAT
 from moshbot.catalogue_care import CARE
 from moshbot.catalogue_creation import CREATION
+from moshbot.catalogue_downtime import DOWNTIME
 
 NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
@@ -12,6 +13,7 @@ ENGLISH = {
     **COMBAT,
     **CARE,
     **CREATION,
+    **DOWNTIME,
     "mosh_title": "Mothership",
     "help_command": "Start a sheet, roll or review what stays with the table.",
     "help_start": "Use /sheet name for typed entry. Use /test, /panic or /rest. "
@@ -21,10 +23,10 @@ ENGLISH = {
                  "Check skill warnings with the Warden. Choose a relevant learned skill on /test or /rest. "
                  "Mark advantage or disadvantage once each. Both cancel. "
                  "Press the required buttons on a failed roll before continuing. "
-                 "Undo Stress is available before later changes or rolls. "
+                 "Undo Stress applies before later changes or rolls, except on downtime checks. "
                  "Use bonus and reason for a fixed item or effect. Choose signs for extra draws and relief separately. "
                  "Before Rest, agree whether the underlying Save’s class response applies. "
-                 "Remove expired conditions. Handle timers, injuries and High Score by hand.",
+                 "Remove expired conditions. Handle timers and injuries by hand.",
     "help_campaign": "Campaigns",
     "help_join": "Create with /campaign create. Bring a finished sheet with /campaign join. Without an invitation "
                  "the Warden reviews your request. /campaign info lists the crew. /campaign leave keeps your sheet. "
@@ -37,7 +39,7 @@ ENGLISH = {
     "help_warden_start": "Use /warden panel for requests, /warden waiting for required checks. See Running a campaign.",
     "help_tools": "/warden invite approves an application or sends an invitation. /warden panel reviews requests. "
                   "Use /warden remove to release a player. The primary Warden manages assistant, channel, rename and end. "
-                  "Start with /warden session. Record survivors’ High Scores by hand. /warden sheet omits private notes. "
+                  "Start with /warden session. Survivors can press +1 High Score. /warden sheet omits private notes. "
                   "Confirm /warden adjust and /warden condition. Changes are signed here when linked. "
                   "/warden panic requires an owner roll. Use /warden withdraw for a mistaken call before it is rolled. "
                   "On a crew offer pick a sheet and confirm. "
@@ -49,7 +51,7 @@ ENGLISH = {
     "warden_condition": "Give one reminder to add or one non-private condition number to remove. See /warden sheet.",
     "warden_remove": "Condition removed · {note}",
     "warden_add": "Condition added · {note} · Handle by hand.",
-    "warden_start": "Campaign #{campaign} · Start session {number}. Refresh class uses. Count survivors’ High Scores by hand.",
+    "warden_start": "Campaign #{campaign} · Start session {number}. Refresh class uses. Press +1 High Score only if your character survived.",
     "warden_due": "Panic Check required.",
     "warden_preview": "Campaign #{campaign} · #{sheet} {name}\n{body}\n{delivery}",
     "warden_public": "Confirm to sign and announce this here.",

@@ -19,7 +19,7 @@ from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from apps.mosh_bot import combat
+from apps.mosh_bot import combat, downtime
 from apps.mosh_bot.commands import skill_choices
 from apps.mosh_bot.crew import reopen_call
 from moshbot import campaigns, combat as hits, crew, death, gear, oxygen, sheet as records
@@ -167,6 +167,23 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
         change = Change("gm", sheet, (), "", dict(values, operation=operation, linked=linked))
         return await sheets.change(it, change, command=True, campaign=cid)
 
+    @announcer.command(name="pay", description="Sign a credit change for one character or the entire cast.")
+    @app_commands.describe(sheet="Omit to pay or charge every active character.", reason="Public reason.")
+    async def pay(self, interaction, amount: downtime.Amount, reason: downtime.Reason,
+                  sheet: SheetID = None, campaign: str = None):
+        await self._act(interaction, campaign, "pay", sheet, move="funds", amount=amount, reason=reason)
+
+    @announcer.command(name="close", description="Close an unused paid stay or an unfinished course without a refund.")
+    @app_commands.describe(skill="Give the course skill. Omit for a paid stay awaiting its Save.")
+    @app_commands.autocomplete(skill=downtime.skills)
+    async def close(self, interaction, sheet: SheetID, skill: str = None, campaign: str = None):
+        await self._act(interaction, campaign, "close", sheet, skill=skill)
+
+    @announcer.command(name="complete", description="Sign the completion of a member’s course or service term.")
+    @app_commands.autocomplete(skill=downtime.skills)
+    async def complete(self, interaction, sheet: SheetID, skill: str, campaign: str = None):
+        await self._act(interaction, campaign, "graduate", sheet, skill=skill)
+
     @announcer.command(name="oxygen", description="Set, roll or adjust oxygen, charge a day or extra exertion.")
     @app_commands.describe(people="Breathing people. Omit to reuse. Exclude sleepers and non-breathers.",
                            amount="Set total, signed adjustment, capacity for roll, or number exerting. Omit for use.")
@@ -183,14 +200,19 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
 
     @announcer.command(name="adjust", description="Preview a signed change to a counter or score.")
     @app_commands.describe(amount="Signed change, e.g. −2 to take away two points.",
-                           loss="Stat or Save to reduce if Stress exceeds the cap.", campaign=CAMPAIGN)
+                           loss="Stat or Save to reduce if Stress exceeds the cap.", campaign=CAMPAIGN,
+                           whole="Allow Minimum Stress below its debtor contribution. Only the remainder reverses.")
     async def adjust(self, interaction, sheet: SheetID, field: str, amount: app_commands.Range[int, -99999999, 99999999],
-                     loss: str = None, campaign: str = None):
-        await self._act(interaction, campaign, "adjust", sheet, field=field, amount=amount, loss=loss)
+                     loss: str = None, campaign: str = None, whole: bool = False):
+        for key, op in (("debtors", "debt"), ("survived", "score")):
+            if field.casefold() in (key, render("field_" + key).casefold()):
+                return await self._act(interaction, campaign, op, sheet, move=key, amount=amount)
+        await self._act(interaction, campaign, "adjust", sheet, field=field, amount=amount, loss=loss,
+                        **({"whole": True} if whole else {}))
 
     @adjust.autocomplete("field")
     async def fields(self, interaction, current: str):
-        choices = [(render("field_" + key), key) for key in records.COUNTERS]
+        choices = [(render("field_" + key), key) for key in (*records.COUNTERS, "debtors", "survived")]
         choices.extend((name, "score:" + code) for code, name in content().scores.items())
         return [app_commands.Choice(name=name, value=value) for name, value in choices
                 if current.casefold() in name.casefold()]
@@ -330,9 +352,9 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
         return [app_commands.Choice(name=f"#{n} {name}"[:100], value=n) for n, name in items
                 if current.casefold() in f"#{n} {name}".casefold()][:25]
 
-    for cmd in (view_sheet, adjust, condition, damage, gear_change):
+    for cmd in (view_sheet, adjust, condition, damage, gear_change, pay, close, complete):
         cmd.autocomplete("sheet")(cast)
-    for cmd in (panel, invite, remove, session, waiting, withdraw, view_sheet, adjust, condition, damage, gear_change):
+    for cmd in (panel, invite, remove, session, waiting, withdraw, view_sheet, adjust, condition, damage, gear_change, pay, close, complete):
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for cmd in (assistant, channel, rename, end):
         cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)

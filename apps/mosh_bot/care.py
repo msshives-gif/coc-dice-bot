@@ -114,6 +114,11 @@ def controls(tx, offer, viewer=None):
         owner, = tx.execute("SELECT owner FROM characters WHERE character_id=?", (n,)).fetchone()
         enabled = enabled and (viewer.user == owner or cid and audience.is_gm(tx, cid, viewer.user))
     label = care.label(item, stage)
+    if stage == "apply" and care.disputed(item):
+        for key in ("whole", "keep"):
+            yield button(render("dock_" + key, n=item["floors"][key]),
+                         f'care:{offer["event_id"]}:apply:0:0:{key}', not enabled)
+        return
     if stage == "hit" and "round_up" in item:
         for amount in care.hit_amounts(item):
             yield button(f"{label} · {amount}", f'care:{offer["event_id"]}:hit:0:{amount}', not enabled)
@@ -178,6 +183,8 @@ async def take(it, custom):
                 return await replies.private(it, render("care_only"))
             data = dict(care_event=offer["event_id"], stage=match[2], edge=int(match[3]), linked=True, operation="care")
             item = json.loads(offer["snapshot"])
+            if match[2] == "apply" and match[5] in ("whole", "keep"):
+                data["basis"] = match[5]
             if match[2] == "hit":
                 data.update(amount=int(match[4]) if match[4] else item.get("amount"), kind=item.get("wound") or match[5])
             if refusal := care.prior_step(offer, data):

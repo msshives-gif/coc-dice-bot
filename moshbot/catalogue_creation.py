@@ -62,7 +62,7 @@ CREATION = {
     "build_pronouns": "Pronouns",
     "build_notes": "High Score 0 · {credits} cr",
     "build_final": "Finish saves these values and puts personal details, credits, trinket, patch and loose items in Notes. "
-                   "Keep High Score and spending by hand.",
+                   "See /sheet for current credits and High Score.",
     "build_public": "{name} · Creation rolls · /sheet #{sheet}",
     "build_history": "Creation rolls",
     "build_keep": "Rolls stay fixed. Use Review to revisit choices. Agree any reroll with the Warden and correct by hand.",

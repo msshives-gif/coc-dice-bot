@@ -80,6 +80,7 @@ async def guided(g, index):
     assert dict(saved(g, "SELECT code,score FROM mosh_scores")) == dict(zip(
         ("lilt", "glint", "glee", "hush"), ((17, 31, 30, 17), (23, 21, 22, 30),
                                             (13, 33, 13, 52), (20, 24, 21, 25))[index]))
+    assert saved(g, "SELECT credits,survived FROM mosh_accounts") == [(360 if index == 2 else 36, 0)]
     note = saved(g, "SELECT notes FROM mosh_sheets")[0][0]
     assert all(x in note for x in ("River stone 0", "Comet 99", "they", "Blue skies", "360 cr" if index == 2 else "36 cr"))
     if index in (0, 3):

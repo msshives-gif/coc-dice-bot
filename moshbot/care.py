@@ -7,7 +7,7 @@ from engine.table.records import Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown as escape
 
-from moshbot import campaigns, gear, rules, sheet, wounds
+from moshbot import accounts, campaigns, gear, rules, sheet, wounds
 from moshbot.content import content
 
 
@@ -25,6 +25,21 @@ def eligible(tx, source, patient, cid, channel, actor):
 
 def aid():
     return render("care_aid", name=(content().care or {}).get("aid") or render("care_aid_generic"))
+
+
+def floor_terms(minimum, points, item):
+    """PSG 35 and WOM 50. Keep both readings and the reversible part of each."""
+    amount = item["amount"]
+    if item["target"] == "floor":
+        whole, keep = min(minimum, amount), min(minimum, amount + points)
+    else:
+        whole, keep = max(0, minimum - amount), max(points, minimum - amount)
+    return dict(minimum=minimum, points=points, whole=whole, keep=keep, remaining=points - (keep - whole))
+
+
+def disputed(item):
+    terms = item.get("floors")
+    return terms and terms["whole"] != terms["keep"]
 
 
 def prepare(call, data, subject=None):
@@ -72,6 +87,10 @@ def prepare(call, data, subject=None):
                                 amount=expression(item) if item.get("dice") or item.get("amount") else render("care_full")))
         elif data.get("maximum") is not None:
             return refuse("care_ceiling")
+        elif target in ("minimum", "floor") and (points := accounts.contribution(tx, n)):
+            item["floors"] = floor_terms(row["minimum"], points, item)
+            if not subject:
+                lines.insert(0, render("dock_floors" if disputed(item) else "dock_same_floor", **item["floors"]))
         else:
             lines.append(render("care_" + target, amount=item.get("amount") or render("care_full")))
         if target == "condition":
@@ -188,6 +207,8 @@ def begin(call, item, test=None, roll=None):
     route = render("care_recover_route" if effect == "health" else "care_route")
     text += "\n" + route + "\n" + instruction(item, stage)
     if roll is not None:
+        if "floors" in item:
+            roll["floors"] = item["floors"]
         roll["care"] = text
     event = call.journal.event("care_offer", call.character, lines=(Line("care", None, text),))
     call.tx.execute("INSERT INTO mosh_care VALUES(?,?,?,?,?,?,?,?,?)",
@@ -221,6 +242,8 @@ def label(item, stage):
 
 
 def instruction(item, stage):
+    if stage == "apply" and disputed(item):
+        return render("dock_apply")
     if stage == "hit":
         if "round_up" in item:
             return render("care_half", amount=item["rolled_damage"], low=item["amount"], high=item["round_up"])
@@ -296,7 +319,7 @@ def prior_step(offer, data):
     if stage == "hit" and paid:
         if data.get("amount") != paid["amount"] or (data.get("kind") and data["kind"] != paid["kind"]):
             return refuse("care_stale")
-    elif paid is None or paid != data.get("edge", 0):
+    elif paid is None or paid != data.get("basis", data.get("edge", 0)):
         return refuse("care_stale")
     return refuse("care_paid", where=render("care_via_" + item.get("via", "post")))
 
@@ -411,10 +434,21 @@ def settle(call, change):
         elif target == "wounds":
             row[target] = max(0, row[target] - amount) if amount else 0
             notes.append(render("care_lasting"))
-        elif target == "floor":
-            row["minimum"] = min(row["minimum"], amount)
-        elif target == "minimum":
-            row[target] = max(0, row[target] - amount)
+        elif target in ("floor", "minimum"):
+            points = accounts.contribution(tx, n)
+            terms = floor_terms(row["minimum"], points, item)
+            if item.get("floors") != (terms if points else None):
+                return refuse("dock_reoffer")
+            choice = data.get("basis")
+            if disputed(item):
+                if choice not in ("whole", "keep"):
+                    return refuse("care_stale")
+                notes.append(render("dock_applied_" + choice, **terms))
+                if choice == "whole":
+                    accounts.protect(tx, n, accounts.account(tx, n)["debtors"], terms["remaining"])
+            elif choice:
+                return refuse("care_stale")
+            row["minimum"] = terms[choice or "keep"]
         elif target != "injury":
             if scores[target] >= item["maximum"]:
                 return refuse("care_changed")
@@ -459,7 +493,7 @@ def settle(call, change):
         return refuse("roll_limit")
     if stage == "apply" and effect in ("health", "treat"):
         supersede_copies(tx, n, item, offer["event_id"])
-    item.setdefault("paid", {})[stage] = data.get("edge", 0)
+    item.setdefault("paid", {})[stage] = data.get("basis", data.get("edge", 0))
     lines.extend(Line(k, old[k], row[k]) for k in sheet.COUNTERS if old[k] != row[k])
     lines.extend(Line("score:" + k, before[k], v) for k, v in scores.items() if before[k] != v)
     if next_stage != "done":

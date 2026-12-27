@@ -6,7 +6,7 @@ from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
 
-from moshbot import campaigns, care, combat, creation, creation_changes, death, gear, horrors, sheet, warden
+from moshbot import accounts, campaigns, care, combat, creation, creation_changes, death, downtime, gear, horrors, sheet, warden
 from moshbot.content import content
 
 
@@ -60,6 +60,10 @@ def copy_sheet(call, source, target):
                "FROM mosh_sheets LEFT JOIN mosh_origins USING(character_id) WHERE character_id=?",
                (target, source))
     tx.execute("INSERT INTO mosh_scores SELECT ?,code,score FROM mosh_scores WHERE character_id=?", (target, source))
+    tx.execute("INSERT INTO mosh_accounts SELECT ?,credits,debtors,survived,response FROM mosh_accounts "
+               "WHERE character_id=?", (target, source))
+    tx.execute("INSERT INTO mosh_debt_relief SELECT ?,absorbed FROM mosh_debt_relief WHERE character_id=?",
+               (target, source))
     rows = {"mosh_skills": {}, "mosh_conditions": {}}
     for n, code in sheet.learned(tx, source).items():
         rows["mosh_skills"][n] = tx.execute("INSERT INTO mosh_skills(character_id,code) VALUES(?,?)",
@@ -69,7 +73,8 @@ def copy_sheet(call, source, target):
         rows["mosh_conditions"][n] = add_condition(tx, target, note, code)
     if copied := gear.copy(tx, source, target):
         rows["mosh_weapons"] = copied
-    call.journal.event("copy", source, lines=(Line("copy_name", None, name),))
+    balance = accounts.account(tx, source)["credits"]
+    call.journal.event("copy", source, lines=(Line("copy_name", None, name), Line("opening", None, balance, row=target)))
     return sheet_done(target, rows=rows)
 
 
@@ -140,6 +145,8 @@ def edit(call, change):
         if value != dest.get(name):
             lines.append(Line(key, dest.get(name), value))
             dest[name] = value
+    if row["minimum"] < accounts.contribution(tx, character):
+        return refuse("dock_floor")
     if not 0 <= row["minimum"] <= row["stress"] <= content().rules["cap"]:
         return refuse("sheet_floor", cap=content().rules["cap"])
     if (row["health"] or 0) < 0 or (row["wounds"] or 0) < 0 or (
@@ -169,6 +176,10 @@ def make_change(call, change):
         return creation_changes.make(call, change, draft, save)
     if draft is not None:
         return refuse("build_busy")
+    if change.kind == "dock":
+        if "operation" in change.data:
+            return refuse("sheet_invalid")
+        return downtime.change(call, change.data)
     if change.kind == "procedure":
         return care.begin(call, care.prepare(call, change.data))
     if change.kind == "care":
@@ -222,6 +233,8 @@ def tell(tx, result, viewer, place):
         return lines
     if signed := tuple(warden.receipts(tx, events)):
         return signed
+    if lines := tuple(downtime.receipts(tx, events, place)):
+        return lines
     if lines := tuple(combat.receipts(tx, events)):
         return lines
     return (Msg("sheet_saved"),) if place == "private" else ()

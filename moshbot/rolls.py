@@ -9,7 +9,7 @@ from engine.table.records import Display, Footer, Menu, Offer, Option, Outcome, 
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import attacks, care, changes, crew, death, horrors, oxygen, rules, sheet
+from moshbot import accounts, attacks, care, changes, crew, death, downtime, horrors, oxygen, rules, sheet
 from moshbot.content import content
 
 
@@ -81,6 +81,13 @@ def start_test(call, subject, options, contest, replaces):
                            "ORDER BY test_id DESC LIMIT 1", (call.character, call.channel)).fetchone()
     if not secret and last and any(required(results.recorded_test(call.tx, last[0]))):
         return refuse("roll_unfinished", number=last[0])
+    project = None
+    if "event" in options:
+        if secret or question or spend or set(options) - {"event", "skill", "advantage", "disadvantage"}:
+            return refuse("roll_unknown")
+        project = downtime.prepare(call, options.pop("event"), subject)
+        if isinstance(project, Outcome):
+            return project
     procedure = None
     if "procedure" in options:
         if secret or question or spend or "weapon" in options:
@@ -125,37 +132,8 @@ def start_test(call, subject, options, contest, replaces):
         return refuse("crew_spent")
     label = render("hit_label", name=escape_markdown(attack["profile"]["name"])) if attack else subject.label
     test = call.journal.reserve(subject.key, label, visibility="concealed" if secret else "public")
-    return throw(call, test, subject, options, skill, secret=secret, spend=spend, attack=attack, procedure=procedure)
-
-
-def response(row, subject, failed, critical, learned):
-    """Match the acting class or warn the roller about a nearby class, without assuming a crew."""
-    data = content()
-    career = data.classes[row["career"]]
-    triggers = set()
-    if subject.kind == "panic" or (critical and failed):
-        triggers.add("panic_check")
-    if failed:
-        triggers.add("panic" if subject.kind == "panic" else "failed:" + subject.key)
-    notes = [career["response"]] if career.get("trigger") in triggers else []
-    if "panic" in triggers:
-        # PSG 25. A learned skill alone does not record how it was acquired.
-        for other in data.classes.values():
-            if other != career and other.get("trigger") == "panic" and other.get("training") in learned:
-                if save := other.get("crew_save"):
-                    notes.append(render("crew_acquired_save", name=other["name"], save=data.saves[save]))
-                else:
-                    notes.append(render("crew_acquired", name=other["name"], note=other["response"]))
-    notes.extend(c["response"] for c in data.classes.values() if c.get("trigger") == "nearby:" + subject.key)
-    if subject.kind == "rest":
-        save = subject.parts["save"]
-        code = subject.parts["code"]
-        if career.get("trigger") == "failed:" + code:
-            notes.append(render("rest_response_failed", save=save, note=career["response"]))
-        for other in data.classes.values():
-            if other.get("trigger") == "nearby:" + code:
-                notes.append(render("rest_response_nearby", save=save, note=other["response"]))
-    return notes
+    return throw(call, test, subject, options, skill, secret=secret, spend=spend,
+                 attack=attack, procedure=procedure, project=project)
 
 
 def consequence(row, roll):
@@ -191,7 +169,7 @@ def consequence(row, roll):
     return pending, notes
 
 
-def throw(call, test, subject, options, skill=None, *, secret=False, spend=False, attack=None, procedure=None):
+def throw(call, test, subject, options, skill=None, *, secret=False, spend=False, attack=None, procedure=None, project=None):
     row = sheet.sheet(call.tx, call.character)
     panic = subject.kind == "panic"
     plus, minus = options.get("advantage", False), options.get("disadvantage", False)
@@ -238,8 +216,9 @@ def throw(call, test, subject, options, skill=None, *, secret=False, spend=False
                 bonus=bonus, reason=options.get("reason"), cancelled=plus and minus,
                 applied=list(dict.fromkeys(applied)),
                 manual=list(dict.fromkeys(manual)), automatic=call.rules.values["automatic_stress"],
-                responses=response(row, subject, not roll["passed"], roll["critical"],
-                                   sheet.learned(call.tx, call.character).values()))
+                responses=crew.response(row, subject, not roll["passed"], roll["critical"],
+                                   sheet.learned(call.tx, call.character).values(),
+                                   accounts.account(call.tx, call.character)["response"]))
     if attack:
         attacks.fire(call, attack, roll["passed"], sheet.scores(call.tx, call.character))
         roll["attack"] = attack
@@ -258,7 +237,7 @@ def throw(call, test, subject, options, skill=None, *, secret=False, spend=False
         roll["choices"] = [content().panic[n - 1] for n in faces]
     if procedure:
         care.begin(call, procedure, test, roll)
-    return apply_roll(call, test, row, roll)
+    return apply_roll(call, test, row, roll, project)
 
 
 def duration_text(item):
@@ -266,8 +245,12 @@ def duration_text(item):
     return render("duration", dice=", ".join(map(str, item["time"])), amount=sum(item["time"]), unit=d["unit"])
 
 
-def apply_roll(call, test, row, roll):
+def apply_roll(call, test, row, roll, project=None):
     before = row.copy()
+    if project:
+        stage, facts = downtime.resolve(call, row, roll, project)
+        roll["downtime"] = [line.new for line in facts if line.key == "dock"]
+        roll["activity"] = project["name"]
     panic = roll["kind"] in ("panic", "row", "relief", "draw")
     conditions = []
     overflow = 0
@@ -289,13 +272,17 @@ def apply_roll(call, test, row, roll):
     elif not panic:
         amount = -roll["relief"] if roll["passed"] else content().rules["stress_gain"] if roll["automatic"] else 0
         overflow = rules.stress(row, amount)
+    if roll.get("killed") and overflow:
+        project["loss"] = overflow
+        facts[0] = downtime.note(downtime.instruction("dead", project))
+        roll["downtime"] = [facts[0].new]
     roll["overflow"] = overflow
     lines = [Line(k, before[k], row[k]) for k in ("minimum", "stress", "max_wounds") if before[k] != row[k]]
     roll["changes"] = [[v.key, v.old, v.new] for v in lines]
     for code, note in conditions:
         n = changes.add_condition(call.tx, call.character, note, code)
         lines.append(Line("condition", None, note, row=n))
-    if lines or overflow:
+    if lines or overflow or project:
         changes.save(call.tx, call.character, row, {})
     crew.offer(call, test, row, roll)
     if not call.journal.throws:
@@ -304,6 +291,8 @@ def apply_roll(call, test, row, roll):
         version = call.journal.reading(test, roll, (), (), source="thrown")
     # A cause locks all offers. These consequences read the test and keep its follow-ups open.
     cause = (Version("test", test, version),)
+    if project:
+        downtime.record(call, test, version, project, stage, facts)
     if overflow:
         lines.append(Line("overflow", 0, overflow))
     if lines:
@@ -337,6 +326,8 @@ def required(test):
     if test.visibility != "public":
         return False, 0, (), ()
     first = test.history[0].record
+    if first.get("killed"):
+        return False, 0, (), ()
     panic = first["critical"] and not first["passed"]
     last = test.history[-1].record
     return (panic and not any(v.record["kind"] == "panic" for v in test.history),
@@ -345,7 +336,8 @@ def required(test):
 
 def reversible(tx, test):
     """Only undo the latest sheet event, never a consequence a later roll has used."""
-    if test.history[0].record["passed"] or any(v.record["kind"] == "panic" for v in test.history):
+    first = test.history[0].record
+    if first.get("downtime") or first["passed"] or any(v.record["kind"] == "panic" for v in test.history):
         return None
     events = tx.execute("""
         SELECT e.event_id,e.lines,e.kind FROM events e JOIN test_versions c USING(request)
@@ -639,7 +631,7 @@ def dice_lines(roll):
     lines.extend(roll.get("applied", ()))
     if roll.get("fixed"):
         lines.append(render("roll_fixed"))
-    if roll["critical"]:
+    if roll["critical"] and "downtime" not in roll:
         lines.append(render("roll_critical_note"))
     if roll.get("attack"):
         lines.extend(attacks.lines(roll))
@@ -695,6 +687,12 @@ def show_result(tx, position, viewer, place, size):
         lines.append(render("roll_due", n=loss))
     if panic:
         lines.append(render("roll_panic_due"))
+    fields = ()
+    if first.get("floors") and size != "line":
+        fields = ((render("field_minimum"), render("dock_floors" if care.disputed(first) else "dock_same_floor",
+                                                   **first["floors"])),)
+    if first.get("downtime") and size != "line":
+        fields = ((first["activity"], "\n".join(first["downtime"])),)
     return Display(escape_markdown(first["name"]) + " · " + verdict(first),
-                   0x287A59 if first["passed"] else 0xB54841, tuple(lines), (),
+                   0x287A59 if first["passed"] else 0xB54841, tuple(lines), fields,
                    Footer(actor=f"<@{test.roller}>", number=test.id))

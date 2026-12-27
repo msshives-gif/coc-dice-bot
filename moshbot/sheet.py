@@ -3,7 +3,7 @@ from engine.table import contracts as c
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import campaigns, creation, crew, gear, horrors
+from moshbot import accounts, campaigns, creation, crew, gear, horrors
 from moshbot.content import content
 
 
@@ -22,6 +22,10 @@ def sheet_storage():
                                                    "duration_event", "loss_event"), False, False),
         c.Storage("mosh_drafts", "character_id", ("revision", "version", "answers", "manual"), False, False),
         c.Storage("mosh_origins", "character_id", ("method", "class_changed"), True, False),
+        c.Storage("mosh_accounts", "character_id", accounts.COLUMNS, True, False),
+        c.Storage("mosh_debt_relief", "character_id", ("absorbed",), True, False),
+        c.Storage("mosh_projects", "character_id", ("track", "event_id", "test_id", "stage", "terms"), False, False),
+        c.Storage("mosh_survivors", "character_id", ("event_id", "claimed"), False, False),
         c.Storage("mosh_sheets", "character_id", COLUMNS, True, False),
         c.Storage("mosh_scores", "character_id", ("code", "score"), True, False),
         c.Storage("mosh_skills", "character_id", ("code",), True, True),
@@ -216,6 +220,11 @@ def sheet_view(tx, character, page, viewer, place):
         lines.append(render("sheet_classes", choices=", ".join(content().classes)))
     if row["health"] == 0 or row["max_wounds"] is not None and (row["wounds"] or 0) >= row["max_wounds"]:
         lines.append(render("sheet_danger"))
+    if row["finished"]:
+        from moshbot import downtime
+        fields.extend(downtime.fields(tx, character))
+        if owner:
+            sections += (accounts.ledger(tx, character),)
     if owner:
         if history := tuple(creation.history(tx, character)):
             archive = render("build_history")

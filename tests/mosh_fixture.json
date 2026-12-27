@@ -1308,5 +1308,68 @@
       {"face": 98, "name": "Comet 98"},
       {"face": 99, "name": "Comet 99"}
     ]
+  },
+  "downtime": {
+    "save": "glee",
+    "ports": [
+      {
+        "name": "Docks",
+        "dice": 1,
+        "sides": 6,
+        "rate": 3,
+        "convert": 1,
+        "die": 4,
+        "plus": false
+      },
+      {
+        "name": "Ferry",
+        "dice": 2,
+        "sides": 4,
+        "rate": 2,
+        "convert": 2,
+        "die": 6,
+        "plus": true
+      },
+      {
+        "name": "Reef",
+        "dice": 1,
+        "sides": 8,
+        "rate": 4,
+        "convert": 0,
+        "die": 0,
+        "plus": false
+      }
+    ],
+    "courses": [
+      {
+        "tier": "Silver",
+        "years": 4,
+        "cost": 12
+      },
+      {
+        "tier": "Ruby",
+        "years": 6,
+        "cost": 27
+      },
+      {
+        "tier": "Opal",
+        "years": 8,
+        "cost": 53
+      }
+    ],
+    "service": {
+      "career": "Pond Singer",
+      "years": 3,
+      "cost": 0,
+      "fixed": [
+        "kite_bells",
+        "puddle_sketching"
+      ],
+      "stat": "lilt",
+      "shift": 4,
+      "success": 2,
+      "failure": 1,
+      "expert": 1
+    }
   }
 }
