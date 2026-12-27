@@ -945,9 +945,10 @@ Existing cards can keep their original defence values and leave the profile and 
   **Resume counting** restores the saved count. Copies keep the setting and start full.
   A replacement keeps the counting setting and as many loaded rounds as will fit.
   With no new capacity, count by hand. Adding a first capacity starts the weapon full.
-  Old attacks keep their original weapon details. Profile, weapon and magazine saves
-  are announced only in a channel linked to the card’s campaign. Elsewhere the maker
-  gets a private reply.
+  Old attacks keep their original weapon details. **Reload**, **Mark recharged**,
+  **Count by hand** and **Resume counting** reply privately to the person acting.
+  Profile and weapon edits are announced only in a channel linked to the card’s
+  campaign. Elsewhere the maker gets a private reply.
 - Choose the card as **sheet** in `/test`. For opposition, turn on **opposed** and
   have the other side use `/answer`. One GM can play two different cards. For a secret
   test in a linked place use `/gm test`. Reveal shows the public reading. Conditions and
@@ -1059,7 +1060,8 @@ or an extra-gain row (core pp. 50, 103, 221–224 and guide pp. 64–67).
   can be settled by entering the net exposure or using a manual threshold result.
 - An owner or current campaign GM can finish a decision. Omit the amount to resume
   after a restart or sheet edit. The owner can also press **Post Corruption choices**
-  on Wounds or Talents. A review leaves the GM log alone. Finish any open
+  on Wounds or Talents. Reviewing a decision adds no entry to **GM changes**
+  on the first page of the owner’s sheet. Finish any open
   decision before copying. A copy carries its own Corruption balance, rows,
   any check still owed, and personal Influence.
 - While an exposure, roll, draw or loss decision is open, finish it before changing

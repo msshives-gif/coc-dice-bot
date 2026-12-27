@@ -75,6 +75,9 @@ CORRUPTION = {
     "corr_keep": "rolled result",
     "corr_denied": "Only the sheet owner or a current GM for this cast member can act.",
     "corr_late": "That choice has changed. Resume with /wound corruption or /gm corruption.",
+    "corr_expired": "These controls expired. The sheet owner can reopen with /wound corruption without an amount. A GM can use /gm corruption.",
+    "corr_applied": "This Corruption test has already been applied.",
+    "corr_done": "This Corruption decision is finished. Nothing is waiting.",
     "corr_invalid": "Use Mutation or Malignancy, a unique name (up to 60 characters) and a summary (up to 300).",
     "corr_dup": "Already on this sheet. Choose a different row.",
     "corr_remove": "Remove {name} from this sheet?",
@@ -124,7 +127,7 @@ CORRUPTION = {
     "corr_hand_pass": "Passed by hand",
     "corr_hand_fail": "Failed by hand",
     "corr_hand_ask": "Use a manual result only after a separate test.",
-    "corr_unlinked": "Private here. The sheet owner can read GM changes in the log.",
+    "corr_unlinked": "Private here. The owner can open **GM changes** on the first page of their sheet.",
     "help_corr": "Corruption",
     "help_corr_text": (
         "Use `/wound corruption` with a positive exposure or a negative GM-agreed loss. "

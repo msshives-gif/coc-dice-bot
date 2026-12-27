@@ -575,7 +575,7 @@ class Posts:
             if moved:
                 return await self.redraw(number, saved=True)
 
-    async def redraw(self, number, *, saved=False, controls_only=False):
+    async def redraw(self, number, *, saved=False, controls_only=False, resolve_channel=None):
         with get_conn(self.path) as tx:
             row = tx.execute("SELECT contest_id FROM tests WHERE test_id=? AND channel=?",
                              (number, self.channel)).fetchone()
@@ -596,7 +596,7 @@ class Posts:
                     failed = True
                     continue
                 try:
-                    channel = getattr(self.it, "channel", None)
+                    channel = resolve_channel() if resolve_channel else getattr(self.it, "channel", None)
                     if data and hasattr(channel, "get_partial_message") and str(channel.id) == self.channel:
                         if controls_only:
                             data = {"view": data["view"]}

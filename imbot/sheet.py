@@ -523,8 +523,8 @@ def wounds_page(tx, character, title, footer, pages, *, reading=False):
         if content().care:
             lines += (render("care_repeat"),)
             lines += tuple(care.limit_text(tx, character))
-            if not wounds or not values["toughness"]:
-                lines += (render("care_blank" if not values["toughness"] else "care_zero"),)
+            if not values["toughness"]:
+                lines += (render("care_blank"),)
         for source, row, label, until, rules in effects.sources(tx, character):
             for i, rule in enumerate(rules):
                 if rule["op"] in effects.DUE:

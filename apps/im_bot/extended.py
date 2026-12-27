@@ -10,6 +10,7 @@ from discord.ext.commands import GroupCog
 from engine.discord import announcer, confirm, delivery, interactions, replies, roll_posts, rolls
 from engine.discord import campaign_commands, campaign_confirmations, decisions, post_views
 from engine.discord.channels import at_channel
+from engine.discord.roll_redraw import redraw_original
 from engine.storage.connection import get_conn
 from engine.storage.channel_links import linked_channel
 from engine.table import actions, audience, contracts
@@ -75,6 +76,11 @@ async def refresh(it, result, *, opening):
     await redraw(it, result.events[0], opening=opening)
 
 
+def _check_archived(tx, channel):
+    if extended.here(tx, channel) is not None:
+        raise LookupError("Channel relinked")
+
+
 async def redraw(it, event, *, opening=False, archived=False):
     path = it.client.db_path
     with get_conn(path) as tx:
@@ -95,8 +101,7 @@ async def redraw(it, event, *, opening=False, archived=False):
             async with delivery.edit_lock(path, task.channel, task.post):
                 with get_conn(path) as tx:
                     if archived:
-                        if extended.here(tx, task.channel) is not None:
-                            raise LookupError("Channel relinked")
+                        _check_archived(tx, task.channel)
                     else:
                         announcer.guard_link(tx, it.channel_id)
                     text = extended.latest(tx, task)
@@ -108,7 +113,10 @@ async def redraw(it, event, *, opening=False, archived=False):
     except (discord.HTTPException, LookupError, OSError):
         await replies.private(it, render("ext_stale"))
     for number in numbers:
-        await roll_posts.Posts(it, rolls.press).redraw(number, saved=True)
+        if archived:
+            await redraw_original(it, rolls.press, number, check=_check_archived)
+        else:
+            await roll_posts.Posts(it, rolls.press).redraw(number, saved=True)
 
 
 async def manage(it, op, *, sheet=None, **data):

@@ -143,7 +143,8 @@ def tables():
 
 
 def _roll_menu():
-    choices = tuple(c.Entry(str(i), r["title"], LABELS[r["group"]]) for i, r in enumerate(tables())
+    choices = tuple(c.Entry(str(i), r["title"], render("build_roll_name") if r["group"] == "name" else LABELS[r["group"]])
+                    for i, r in enumerate(tables())
                     if r["group"] != "omen")
     return Control("roll", "Roll a detail", choices=choices)
 

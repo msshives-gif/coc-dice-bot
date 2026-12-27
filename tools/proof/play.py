@@ -68,7 +68,13 @@ async def replay(g, steps, check):
         check.check(result(row), actual[0])
         # An edit instead of a new public post can move the same controls and shift later handles.
         # Compare every output first. Only the next input's address follows the unchanged controls.
-        for old, new in zip(row["messages"], actual[0]["messages"]):
+        prior, current = row["messages"], actual[0]["messages"]
+        if len(prior) > 1 and len(current) == 1 and current[0].get("private"):
+            # Without a public notice, the sole private screen can move to the first slot.
+            private = [m for m in prior if m.get("private")]
+            if len(private) == 1:
+                prior = private
+        for old, new in zip(prior, current):
             if ("edition" in old and "edition" in new and old.get("controls")
                     and all(old.get(k) == new.get(k) for k in ("controls", "channel", "to", "private"))
                     and (g.input_addresses or old["post"] != new["post"] or (old["kind"] == "followup" and new["kind"] == "edit"

@@ -248,7 +248,7 @@ def _grant(call, row, key, choice, fields):
     elif key != "apply":
         if key in ("kit", "talent", "stat"):
             slots = list(flow.grants(tx, n, row, selected))
-            if any(s.values == slots[len(selected)].values and p["value"] == choice for s, p in zip(slots, selected)):
+            if choice in flow.picked(slots, selected):
                 return _refuse("build_repeat")
         selected.append(dict(kind=key, value=choice,
                              option="", subject=""))

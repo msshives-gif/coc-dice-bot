@@ -398,6 +398,11 @@ def needs_permission(tx, character, selected):
     return any(p["kind"] == "skill" and p["value"] == rules()["restricted"] for p in selected)
 
 
+def picked(slots, selected):
+    """Earlier choices from the same list of alternatives."""
+    return {p["value"] for s, p in zip(slots, selected) if s.values == slots[len(selected)].values}
+
+
 def progress(tx, character, row):
     """Next input and any fixed grants preceding it. Used for display and checked again by the writer."""
     key = row["step"]
@@ -412,6 +417,11 @@ def progress(tx, character, row):
         kind, values = grant.kind, grant.values
         if slot == len(selected):
             if len(values) > 1:
+                if kind == "kit":
+                    taken = picked(list(grants(tx, character, row, selected)), selected)
+                    choices = tuple(c.Entry(v, label(kind, v), render("build_picked") if v in taken else "")
+                                    for v in values)
+                    return selected, Control(kind, grant.title, choices=choices), list(step_notes(tx, character, row, selected))
                 options = [(v, label(kind, v)) for v in values]
                 return selected, menu(kind, grant.title, options), list(step_notes(tx, character, row, selected))
             selected.append(dict(kind=kind, value=values[0], option="", subject=""))

@@ -129,12 +129,11 @@ async def show_magazine(it, card, weapon):
 async def manage_magazine(it, card, weapon, action):
     with get_conn(it.client.db_path) as tx:
         campaign = _access(tx, it, card)
-        announce = _announce(tx, it, card)
     if campaign is False:
         return await replies.private(it, render("npc_access"))
     change = Change("card", card, (), "", dict(armament=True, manage=action, weapon=weapon))
     await interactions.perform(it, change.action(), partial(make_change, change=change),
-                               campaign=campaign, announce=announce,
+                               campaign=campaign,
                                redraw=lambda interaction, result: _read_magazine(interaction, card, weapon))
 
 
@@ -202,6 +201,8 @@ def combatant_commands(bot, db_path):
 
         @announcer.command(name="weapon", description=render("npc_weapon_command"))
         @app_commands.describe(card=render("npc_card_hint"), score=render("npc_score_hint"),
+                               name=render("npc_name_hint"), skill=render("npc_skill_hint"),
+                               traits=render("npc_traits_hint"),
                                entry=render("npc_entry_hint"), distance=render("npc_distance_hint"),
                                damage=render("npc_damage_hint"), payload=render("npc_payload_hint"),
                                weapon=render("npc_replace_hint"), capacity=render("npc_capacity_hint"))

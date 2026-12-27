@@ -99,9 +99,9 @@ def owner_lines(tx, character):
 
 
 def queue(tx, campaign):
-    return [request(tx, row) for row in tx.execute(
-        f"SELECT {COLUMNS} FROM im_influence_requests WHERE campaign_id=? "
-        "ORDER BY status='waiting' DESC,rowid DESC", (campaign,))]
+    rows = tx.execute(f"SELECT {COLUMNS} FROM im_influence_requests WHERE campaign_id=? ORDER BY rowid DESC",
+                      (campaign,))
+    return sorted((request(tx, row) for row in rows), key=lambda ask: ask.status != "waiting")
 
 
 def _character(test):

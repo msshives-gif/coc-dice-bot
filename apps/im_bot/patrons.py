@@ -318,7 +318,7 @@ async def show_saved(it, at, *, text=""):
         pick_controls.arrows(view, at._replace(page=page), count, _move, (label("previous"), label("forward")), row=0)
         view.add(label("back"), partial(show, at=at._replace(key="", page=0)), row=1)
         title = render("patron_for_gm" if at.gm else "patron_title", campaign=at.campaign)
-        card = _card(title + " · " + label("history"), shown)
+        card = _card(title + " · " + label("history"), shown, footer=label("history_back") if at.gm else "")
     elif at.key == "move" and at.gm and doc.finished:
         source = at.row.slot
         back = at._replace(key="influence")

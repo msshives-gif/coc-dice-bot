@@ -3,7 +3,7 @@ from cases.im_campaign import GM, player
 from cases.im_conditions import join
 from cases.im_controls import five
 from cases.im_disclosure import channel, edit, grid
-from cases.im_influence import APPLY, ASK, REVEAL, WITHDRAW, preview
+from cases.im_influence import APPLY, ASK, LIST, REVEAL, SELECT, WITHDRAW, preview, request
 from cases.im_superiority import USE, gm
 from cases.im_tests import ADD, REROLL
 
@@ -250,6 +250,32 @@ async def ending(g):
     assert "Closed tasks" in channel(g) and "GM <@" in channel(g)
 
 
+async def remote_end(g):
+    await g.cmd("campaign create", name="Courtyard", who=GM)
+    await join(g, g.number("Amber"))
+    original = g.ch
+    await g.cmd("gm channel", target=g.channel(923), who=GM)
+    await strike(g, await bell(g))
+    roll = next(m["post"] for m in g.line["messages"] if "SL pending" in str(m))
+    g.at(923)
+    await g.press(await g.cmd("gm end", who=GM), "Confirm", who=GM)
+    edited = next(m for m in g.line["messages"] if m.get("post") == roll and m["kind"] == "edit")
+    assert edited["channel"] == original and "roll discarded" in str(edited) and "SL pending" not in str(edited)
+
+
+async def queue(g):
+    await grid(g)
+    task = await bell(g)
+    await g.press(await strike(g, task), ASK)
+    await g.cmd("extended edit", task=task, action="cancel", who=GM)
+    await request(g)
+    await g.press(await preview(g, await request(g)), APPLY, who=GM)
+    menu = await g.press(await g.cmd("gm panel", who=GM), LIST, who=GM)
+    waiting, answered, closed = menu.get(SELECT)[2].options
+    assert waiting.description == "Waiting for a GM" and "answered privately" in answered.description
+    assert "roll is settled" in closed.description
+
+
 async def netting(g):
     task = await theatre(g)
     await g.cmd("extended edit", task=task, action="correct", amount=1, who=GM)
@@ -311,7 +337,7 @@ def register(add):
     add("solo", solo)
     add("manage", manage)
     add("together", together)
-    for case in (patron, discarded, settled, ending, netting, limits):
+    for case in (patron, discarded, settled, ending, remote_end, queue, netting, limits):
         add(case.__name__, case)
     add("leave", departure, True)
     add("remove", departure, False)

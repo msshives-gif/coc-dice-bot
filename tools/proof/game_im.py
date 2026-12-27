@@ -495,6 +495,7 @@ class Mixin:
     def furnish(self, channel):
         """A located channel can still post and edit, as Discord's channel object can."""
         self.bot.get_channel = self.channels.get
+        self.bot.get_partial_messageable = self.room
         room = self.room(channel.id)
         channel.send, channel.get_partial_message = room.send, room.get_partial_message
         return channel

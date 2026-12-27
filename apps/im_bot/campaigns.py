@@ -550,6 +550,8 @@ def dead_press(bot, it):
 
 
 async def _reopen(it, custom):
+    if custom.startswith("corruption:"):
+        return await replies.private(it, render("corr_expired"))
     if custom.startswith("inf:"):
         return await influence.reopen(it, custom)
     if custom.startswith("patron:"):

@@ -39,6 +39,8 @@ CREATION = {
     "build_pool": "Split exactly {pool} points. Add {low} to {high} to each characteristic.",
     "build_cap": "{name} exceeds the creation limit of {limit}. Reset picks or redo an earlier step.",
     "build_repeat": "Already picked. Choose a different entry.",
+    "build_picked": "Already picked · choose another item",
+    "build_roll_name": "Replaces your character’s name immediately",
     "build_topic": "Enter a short topic without a colon. A dash alone is blank.",
     "build_excluded": "A talent rules out {name}. Choose another role or revise the earlier step.",
     "build_access": "Choose an authorized topic for this field or reset picks. Ask the GM about exceptions and enter them in the editor.",

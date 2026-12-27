@@ -10,11 +10,14 @@ from imbot.wound_changes import AMOUNT_LIMIT
 from imbot.wound_text import sheet_name
 
 
+APPLY_REASON = "corruption_apply"
+
+
 def refused(code):
     return Outcome("refused", Msg(code))
 
 
-def _write(call, track, text, row=None, *, public=None, causes=()):
+def _write(call, track, text, row=None, *, public=None, causes=(), reason=""):
     track.save(call.tx, call.character)
     payments.revise(call.tx, call.character)
     body = "\n".join(text)
@@ -23,7 +26,7 @@ def _write(call, track, text, row=None, *, public=None, causes=()):
         name = sheet_name(call.tx, call.character)
         body = render("corr_owner", name=name, change=body)
         public = render("corr_owner", name=name, change=public)
-    call.journal.event("corruption", call.character, causes=causes,
+    call.journal.event("corruption", call.character, causes=causes, reason=reason,
                        lines=(Line("corruption", None, body, public, row),))
     return Outcome("done", redraw=(f"sheet:{call.character}",) + ((f"row:{row}",) if row else ()))
 
@@ -455,6 +458,34 @@ def details(track):
     yield from track.status()
 
 
+def settled(tx, sheet, choice, test):
+    if choice == "accept":
+        track = corruption.read(tx, sheet)
+        if not (track.pending or track.due or track.test):
+            return "corr_done"
+    elif choice == "apply" and test:
+        for cause in closed(tx, test):
+            if cause.reason == APPLY_REASON:
+                if tx.execute("SELECT 1 FROM events WHERE event_id=? AND character_id=? AND kind='corruption'",
+                              (cause.event, sheet)).fetchone():
+                    return "corr_applied"
+                continue
+            # For an old Apply with no reason, closed() returns the event kind.
+            # Discard and correction also close tests but never wrote the final reading.
+            if cause.reason != "corruption":
+                continue
+            row = tx.execute("SELECT json_extract(lines, '$[0].new') FROM events "
+                             "WHERE event_id=? AND character_id=? AND kind='corruption' AND reason=''",
+                             (cause.event, sheet)).fetchone()
+            if not row or not row[0]:
+                continue
+            prefix, _, suffix = render("corr_final", id=test, sl="{sl}").partition("{sl}")
+            # The owner's sheet name can contain the prefix. Require the ending too.
+            first = row[0].partition("\n")[0]
+            if prefix in first and first.endswith(suffix):
+                return "corr_applied"
+
+
 def make(call, data):
     if combatants.card(call.tx, call.character):
         return refused("corr_denied")
@@ -528,4 +559,5 @@ def make(call, data):
     else:
         return refused("corr_late")
     text.extend(details(track))
-    return _write(call, track, text, public=public, causes=causes)
+    return _write(call, track, text, public=public, causes=causes,
+                  reason=APPLY_REASON if key == "apply" else "")

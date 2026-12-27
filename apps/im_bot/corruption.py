@@ -40,6 +40,7 @@ def sheet_link(tx, viewer, view):
 class TestOptions(announcer.Modal):
     def __init__(self, sheet, revision, key):
         super().__init__(title=render("corr_dice"), timeout=900)
+        self.custom_id = "corruption:" + self.custom_id
         self.sheet, self.revision, self.key = sheet, revision, key
         self.fields = {k: self.add_text(render(label), required=False, max_length=4)
                        for k, label in (("buy", "corr_buy"), ("buy_extra", "corr_extra_buy"),
@@ -59,13 +60,19 @@ async def start(it, sheet, revision, key, campaign, params):
                              character=sheet, campaign=campaign, expect=Expect.sheet(sheet, revision))
 
 
+def _button(label, *, disabled=False):
+    item = discord.ui.Button(label=label[:80], disabled=disabled)
+    item.custom_id = "corruption:" + item.custom_id
+    return item
+
+
 def roll_controls(tx, test, buttons):
     if not test.character or not tx.execute("SELECT 1 FROM im_corruption WHERE character_id=? AND test_id=?",
                                             (test.character, test.id)).fetchone():
         return
     revision, = tx.execute("SELECT revision FROM characters WHERE character_id=?", (test.character,)).fetchone()
     for key, label in corruption_changes.options(corruption.read(tx, test.character)):
-        button = discord.ui.Button(label=label)
+        button = _button(label)
         button.callback = partial(settle, sheet=test.character, choice=key, revision=revision,
                                   test=test.id, version=test.version, channel=test.channel)
         buttons.append(button)
@@ -114,7 +121,7 @@ class Choices(announcer.View):
             self.button("view", render("corr_view"))
 
     def button(self, key, label, disabled=False):
-        button = discord.ui.Button(label=label[:80], disabled=disabled)
+        button = _button(label, disabled=disabled)
         button.callback = partial(self.choose, key=key)
         self.add_item(button)
 
@@ -129,6 +136,11 @@ class Choices(announcer.View):
         if not (owner and not self.private or gm and key != "burn"):
             return await replies.private(it, render("corr_owner_burn" if key == "burn" else "corr_denied"))
         if not same or not current or current[0] != self.revision:
+            if same and current and key in ("accept", "apply"):
+                with get_conn(it.client.db_path) as tx:
+                    why = corruption_changes.settled(tx, self.sheet, key, self.test)
+                if why:
+                    return await replies.private(it, render(why))
             return await replies.private(it, render("corr_late"))
         if key == "burn":
             change = contracts.Change("corr_burn", self.sheet, (), "", dict(pending=self.pending))
@@ -179,6 +191,11 @@ async def post(it, sheet, amount=None, modifier=0, *, campaign=None, choice=None
         if result.status == "replayed":
             return await replies.private(it, render("action_saved"))
         if result.status != "done":
+            if choice == "apply" and result.why == "out_of_date":
+                with get_conn(path) as tx:
+                    why = corruption_changes.settled(tx, sheet, choice, test)
+                if why:
+                    return await replies.private(it, render(why))
             return await interactions.present(it, result, sheet)
 
     async def deliver(it):

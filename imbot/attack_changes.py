@@ -175,6 +175,11 @@ def target_kinds(tx, target, group, aware, distance=""):
     return tuple(out)
 
 
+def _missing_score(key, card):
+    return _refuse("attack_card_blank" if card else "attack_weapon_blank",
+                   which=escape_markdown(content().characteristics.get(key, key)))
+
+
 def prepare(call, options):
     """Split the attack's options from the test's and check them (pp. 123–125, 202–212, W9–W11). Returns
     (the test's options, what the attack adds to it, the record to save, the subject) or a refusal."""
@@ -214,8 +219,7 @@ def prepare(call, options):
     benefits = gear_sheet.benefits(tx, character)
     profile = gear.profile(row, stats, data, benefits)
     if profile.blank:  # its Damage needs a score the sheet lacks: not a weapon that deals none
-        return _refuse("attack_weapon_blank", which=escape_markdown(content().characteristics.get(
-            profile.blank, profile.blank)))
+        return _missing_score(profile.blank, card)
     weapon = snapshot(row, profile)
     if card:
         mag = card_profiles.magazines(tx, character).get(row["weapon_id"])
@@ -410,9 +414,7 @@ def _answer_inputs(call, attack, kind):
         return None, 0, 0, None, None
     profile = gear.profile(found_row, stats, gear_sheet.armoury(), gear_sheet.benefits(tx, target))
     if profile.blank:
-        why = _refuse("attack_weapon_blank", which=escape_markdown(content().characteristics.get(
-            profile.blank, profile.blank)))
-        return why, 0, 0, None, None
+        return _missing_score(profile.blank, found), 0, 0, None, None
     weapon = snapshot(found_row, profile)
     parry = _has(weapon["traits"], "parry") or shield is not None  # p. 142: a shield gives the weapon Defensive
     heavy = _rating(weapon["traits"], "heavy")

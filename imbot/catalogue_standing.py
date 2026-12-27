@@ -53,7 +53,7 @@ STANDING = {
     "standing_signed": "<@{actor}> · <t:{when}:f> · Influence · Sheet #{sheet}",
     "standing_label": "Use a unique mission name up to 80 characters.",
     "standing_review": "Mission end · {mission}",
-    "standing_repeat": "Already reviewed for {mission}. Check the GM log before correcting by hand.",
+    "standing_repeat": "Already reviewed for {mission}.",
     "standing_confirm": "Check the proposed contacts. Confirm one loss per listed faction. If different contacts should count, cancel and settle by hand.",
     "standing_none_due": "No contact loss due. Check other changes by hand.",
     "standing_floor": "{faction} would fall below the scale. Skipped. Resolve this group by hand.",

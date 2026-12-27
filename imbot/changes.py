@@ -480,7 +480,8 @@ def make_change(call, change):
                 return line
             revise(call.tx, call.character)
             call.journal.event("card", call.character, lines=(line,))
-            return cast.announced(call, _done(call.character))
+            done = _done(call.character)
+            return done if "manage" in change.data else cast.announced(call, done)
         return combatants.change(call, change.data)
     if change.kind == "reload" and combatants.card(call.tx, call.character):
         return Outcome("refused", Msg("npc_ammo"))
