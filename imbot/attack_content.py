@@ -62,10 +62,10 @@ def validate(data, check, armoury, skills, conditions, locations):
     check.require(isinstance(defence, dict) and set(defence) == set(DEFENCE), "defence",
                   "expected an object with " + ", ".join(DEFENCE))
     for key in ("melee", "dodge"):
-        check.require(defence[key] in skills, "defence."+key, "not in skills")
-    check.require(defence["dodge_specialisation"] in {s["name"] for s in skills[defence["dodge"]]["specialisations"]},
-                  "defence.dodge_specialisation", "not a specialisation of that skill")
-    check.require(defence["unarmed"] in armoury["weapons"], "defence.unarmed", "not in weapons")
+        check.reference(defence[key], skills, "defence."+key, "not in skills")
+    check.reference(defence["dodge_specialisation"], {s["name"] for s in skills[defence["dodge"]]["specialisations"]},
+                    "defence.dodge_specialisation", "not a specialisation of that skill")
+    check.reference(defence["unarmed"], armoury["weapons"], "defence.unarmed", "not in weapons")
     check.names(defence["critical_exception"], "defence.critical_exception", list(armoury["armour_types"]))
     for key in ("split_protection", "payload_only", "placed"):
         check.names(defence[key], "defence."+key, list(armoury["weapons"]))
@@ -79,13 +79,13 @@ def validate(data, check, armoury, skills, conditions, locations):
         check.require(isinstance(rule, dict) and set(rule) <= INFLICT and {"weapons", "condition"} <= set(rule),
                       f"inflict_rules[{i}]", "expected weapons, condition and one of major_from_sl, major_at, manual")
         check.names(rule["weapons"], field+"weapons", list(armoury["weapons"]), empty=False)
-        check.require(rule["condition"] in conditions, field+"condition", "not in conditions")
+        check.reference(rule["condition"], conditions, field+"condition", "not in conditions")
         given = [key for key in ("major_from_sl", "major_at", "manual") if key in rule]
         check.require(len(given) == 1, f"inflict_rules[{i}]", "expected one of major_from_sl, major_at, manual")
         if "major_from_sl" in rule:
             check.number(rule["major_from_sl"], field+"major_from_sl", 1)
         if "major_at" in rule:
-            check.require(rule["major_at"] in locations, field+"major_at", "not a hit location")
+            check.reference(rule["major_at"], locations, field+"major_at", "not a hit location")
         if "manual" in rule:
             check.require(rule["manual"] is True, field+"manual", "expected true")
         rules.append(dict(rule))

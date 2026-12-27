@@ -28,7 +28,7 @@ def validate(data, check, stats, skills, talents):
               and max(rules["skill_cap"], rules["spec_cap"]) <= 4 and rules["roll"] <= 100
               and rules["base"] + max(rules["maximum"], rules["dice"] * rules["sides"]) +
               2 * rules["increase"] <= 100, path, "impossible pool, dice or limits")
-    specs = {s+":"+v["name"] for s, skill in skills.items() for v in skill["specialisations"]}
+    specs = dict.fromkeys(s+":"+v["name"] for s, skill in skills.items() for v in skill["specialisations"])
     tables = {"creation_constants": rules}
     for table, allowed in FIELDS.items():
         rows = tables[table] = {}

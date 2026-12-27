@@ -151,6 +151,43 @@ def test_content():
             assert field in str(stop.value) and "colon" in str(stop.value)
 
 
+def test_content_shapes():
+    """A list or an object where a name is expected, or a missing member, is refused by name, never a traceback.
+    These shapes once crashed startup (unhashable type, KeyError); the refusal never repeats what the file holds."""
+    original = FIXTURE.read_text(encoding="utf8")
+    odd = ["Zq-odd"]
+    folder = tempfile.TemporaryDirectory()
+    path = Path(folder.name) / "content.json"
+    for key, value, field in (
+        ("wound_scores.strength", odd, "wound_scores.strength"),
+        ("hit_locations.0.table", {"a": odd}, "hit_locations[0] (Banner).table"),
+        ("critical_wounds.1.conditions.0.name", odd, "conditions[0].name"),
+        ("defence.melee", odd, "defence.melee"),
+        ("defence.dodge_specialisation", {"a": odd}, "defence.dodge_specialisation"),
+        ("defence.unarmed", odd, "defence.unarmed"),
+        ("inflict_rules.0.condition", odd, "inflict_rules[0].condition"),
+        ("inflict_rules.1.major_at", {"a": odd}, "inflict_rules[1].major_at"),
+        ("manual_loads.0", odd, "manual_loads[0]"),
+        ("armour.0.armour", None, "armour[0] (Woolly Hat).armour — missing field"),
+    ):
+        raw = json.loads(original)
+        *parts, last = key.split(".")
+        node = raw
+        for part in parts:
+            node = node[int(part) if part.isdecimal() else part]
+        last = int(last) if last.isdecimal() else last
+        if value is None:
+            del node[last]
+        else:
+            node[last] = value
+        path.write_text(json.dumps(raw), encoding="utf8")
+        with pytest.raises(SystemExit) as stop:
+            read_file(path)
+        message = str(stop.value)
+        assert message.startswith("Cannot load") and field in message and "Zq-odd" not in message, key
+    folder.cleanup()
+
+
 def _table_installation(env):
     with tempfile.TemporaryDirectory() as folder:
         outcome = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "tests/im_table.py", folder],

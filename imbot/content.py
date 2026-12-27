@@ -6,7 +6,7 @@ from pathlib import Path
 
 from engine.storage.content import (
     InstalledContent, boolean as _boolean, check_saved, entries as _list, fields as _known,
-    integer as _integer, load_error as _load_error, read_json, reference, require as _require,
+    integer as _integer, load_error as _load_error, member, read_json, reference, require as _require,
     text as _text, unique,
 )
 from engine.table.contracts import sheet_storage
@@ -153,8 +153,7 @@ def _span(row, field, open_end):
 
 def _wounds(data, stats):
     """Wounds, Critical Wounds, conditions and the Fumble table (pp. 211, 214–219, 355–361)."""
-    roles = _object(data, "wound_scores", WOUND_SCORES, lambda v, f: (
-        _require(v in stats, f, "unknown short name"), v)[1])
+    roles = _object(data, "wound_scores", WOUND_SCORES, lambda v, f: reference(v, stats, f, "unknown short name"))
     notes = _object(data, "wound_notes", WOUND_NOTES, _text)
 
     conditions = {}
@@ -194,8 +193,7 @@ def _wounds(data, stats):
         for j, gives in enumerate(_list(row.get("conditions"), field+"conditions", empty=True)):
             path = f"{field}conditions[{j}]."
             _known(gives, _FIELDS["gives"], path[:-1])
-            name = gives.get("name")
-            _require(name in conditions, path+"name", "not in conditions")
+            name = reference(gives.get("name"), conditions, path+"name", "not in conditions")
             _require(type(gives.get("grade")) is int and 1 <= gives["grade"] <= len(conditions[name]["steps"]),
                      path+"grade", "expected a step of that condition")
             _optional(gives.get("until"), path+"until", 200)
@@ -206,7 +204,7 @@ def _wounds(data, stats):
     locations, faces = {}, []
     for row, field in _named(data, "hit_locations", cap=25, width=32):
         _require(":" not in row["name"], field+"name", "colon is reserved")
-        _require(row.get("table") in tables, field+"table", "no critical_wounds rows for this table")
+        reference(row.get("table"), tables, field+"table", "no critical_wounds rows for this table")
         units = _list(row.get("units"), field+"units")
         _require(all(type(u) is int and 0 <= u <= 9 for u in units), field+"units", "expected digits 0–9")
         faces += units
@@ -387,7 +385,7 @@ def validate(data):
                    battle, standing_data.validate(data, CHECK))
 
 
-CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named)
+CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named, member, reference)
 
 
 def read_file(path: Path) -> Content:

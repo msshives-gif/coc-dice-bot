@@ -205,6 +205,8 @@ async def post(it, sheet, amount=None, modifier=0, *, campaign=None, choice=None
             track = corruption.read(tx, sheet)
             cid = campaign or (link[0] if link and cast.eligible(tx, link[0], sheet) else None)
             view = Choices(tx, sheet, track, cid, channel, link, private, detail=details)
+            # A review without an amount writes no event: point to GM changes only once the owner's sheet has them.
+            unlinked = [render("corr_unlinked")] if private and cast.logged(tx, sheet) else []
             if result:
                 personal = "\n".join(contracts.tell(tx, result, viewer, "private"))
                 public = "\n".join(contracts.tell(tx, result, viewer, "channel"))
@@ -212,7 +214,7 @@ async def post(it, sheet, amount=None, modifier=0, *, campaign=None, choice=None
                 personal = "\n".join([render("corr_resume"), *corruption_changes.details(track), *track.counts()])
                 public = render("corr_owner", name=sheet_name(tx, sheet), change=render("corr_open"))
         if private:
-            personal += "\n"+render("corr_unlinked")+" "+render("corr_link")
+            personal += "\n"+" ".join([*unlinked, render("corr_link")])
         if private or details or not result and not (track.pending or track.due or track.test):
             return await replies.private(it, personal, view if view.children and (private or details) else None,
                                          allowed_mentions=discord.AllowedMentions.none())

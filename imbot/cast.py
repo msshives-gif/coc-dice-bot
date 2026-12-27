@@ -239,6 +239,11 @@ def _parts(text):
     return rows
 
 
+def logged(tx, character):
+    """Whether the owner's private first page shows the GM changes section."""
+    return any(section.key == "gm_log" for section in log(tx, character, "")[1])
+
+
 def log(tx, character, title):
     rows = []
     for event in tx.execute("""

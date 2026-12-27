@@ -49,8 +49,8 @@ def fields(row, allowed, path, *, required=(), indexed=False):
         for i, key in enumerate(row):
             require(key in allowed, f"{path}[{i}]", "unknown field")
     else:
-        for key in row.keys() - allowed:
-            raise ValueError(f"{path}.{key} — unknown field")
+        for key in row:
+            require(key in allowed, f"{path}.{key}", "unknown field")
 
 
 def text(value, field, limit=200, *, forbidden="", problem=None):
@@ -89,6 +89,11 @@ def unique(names, name, field, problem=None):
     folded = name.casefold()
     require(folded not in names, field, problem or f"duplicate {name}")
     names.add(folded)
+
+
+def member(value, choices):
+    """Whether a value read from JSON is one of the choices. A list or an object never is (it cannot be hashed)."""
+    return not isinstance(value, (list, dict)) and value in choices
 
 
 def reference(value, choices, field, problem):

@@ -48,9 +48,10 @@ NUMBER_LIMIT = 10**9
 class Checker:
     """The shared checks of content.py, handed in so that both modules report faults the same way."""
 
-    def __init__(self, require, text, optional, integer, boolean, listed, known, named):
+    def __init__(self, require, text, optional, integer, boolean, listed, known, named, member, reference):
         self.require, self.text, self.optional = require, text, optional
         self.integer, self.boolean, self.list, self.known, self.named = integer, boolean, listed, known, named
+        self.member, self.reference = member, reference
 
     def number(self, value, field, low=0, empty=False):
         if empty and value is None:
@@ -64,7 +65,7 @@ class Checker:
         return value
 
     def choice(self, value, field, choices, empty=False):
-        self.require(value in choices or (empty and value == ""), field,
+        self.require(self.member(value, choices) or (empty and value == ""), field,
                      "expected one of " + ", ".join(map(str, choices)) + (", or empty text" if empty else ""))
         return value
 
@@ -206,7 +207,7 @@ def validate(data, check, stats, skills, conditions, locations):
         key = entry_id(row, field)
         check.choice(row.get("type"), field+"type", tuple(types))
         check.choice(row.get("skill"), field+"skill", tuple(skills))
-        specs = {s["name"] for s in skills[row["skill"]]["specialisations"]}
+        specs = dict.fromkeys(s["name"] for s in skills[row["skill"]]["specialisations"])
         check.choice(row.get("specialisation"), field+"specialisation", tuple(specs), empty=True)
         check.names(row.get("also"), field+"also", tuple(specs))  # other specialisations it is used with (p. 136)
         check.number(row.get("damage"), field+"damage", empty=True)
@@ -222,7 +223,8 @@ def validate(data, check, stats, skills, conditions, locations):
             check.choice(name, f"{field}qualities[{i}]", tuple(qualities))
         check.choice(row.get("reload"), field+"reload", ("magazine", "recharge"))
         check.choice(row.get("fires"), field+"fires",
-                     tuple({s["name"] for skill in skills.values() for s in skill["specialisations"]}), empty=True)
+                     tuple(dict.fromkeys(s["name"] for skill in skills.values() for s in skill["specialisations"])),
+                     empty=True)
         common(row, field)
         weapons[key] = row
     out["weapons"] = weapons
@@ -301,7 +303,8 @@ def validate(data, check, stats, skills, conditions, locations):
         key = entry_id(row, field)
         check.choice(row.get("type"), field+"type", tuple(kinds))
         check.names(row.get("areas"), field+"areas", tuple(areas))
-        check.number(row.get("armour"), field+"armour", empty=True)
+        check.require("armour" in row, field+"armour", "missing field")
+        check.number(row["armour"], field+"armour", empty=True)
         check.require((row["armour"] is None) == (not row["areas"]), field+"armour",
                       "expected a number with areas, or null with none (a shield)")
         worn = check.number(row.get("worn"), field+"worn")
