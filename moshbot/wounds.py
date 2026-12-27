@@ -35,6 +35,11 @@ def protection(suit, amount, cover, aa, breaks, lines):
     return max(0, after - ap)
 
 
+def needs_column(row, suit, amount):
+    """Care hits use worn protection only. Preview on a copy because armour can break."""
+    return row["health"] > 0 and protection(suit.copy(), amount, {}, False, None, []) >= row["health"]
+
+
 def apply_effect(row, suit, item, lines, pending):
     """PSG 19, 29. Fixed consequences now. Each rolled cost gets its own choice."""
     suit["bleeding"] += item.get("bleeding", 0)
@@ -100,6 +105,12 @@ def settle(row, suit, pending, lines):
     elif pending.get("excess"):
         lines.append(render("hit_excess", amount=pending["excess"]))
     suit["pending"] = json.dumps(pending) if pending.get("effects") or pending.get("excess") else ""
+
+
+def valid_kind(kind, book):
+    codes = kind.split("&")
+    return (len(codes) <= 2 and len({c.rstrip("+-") for c in codes}) == len(codes)
+            and all((c[:-1] if c.endswith(("+", "-")) else c) in book["wounds"] for c in codes))
 
 
 def prepare(call, row, suit, scores, data):
@@ -176,12 +187,12 @@ def prepare(call, row, suit, scores, data):
             return amount
     codes = kind.split("&")
     if kind:
-        if (len(codes) > 2 or len({c.rstrip("+-") for c in codes}) != len(codes)
-                or any(code not in book["wounds"] and not (code.endswith(("+", "-"))
-                       and code[:-1] in book["wounds"]) for code in codes)):
+        if not valid_kind(kind, book):
             return refuse("hit_type", choices=", ".join(book["wounds"]))
         lines.insert(0, render("hit_kind", kind=escape(kind)))
-    elif move == "damage" or amount >= row["health"]:
+    elif "care_event" in data and amount >= row["health"]:
+        return refuse("care_column", amount=data["amount"])
+    elif move == "damage" and "care_event" not in data or amount >= row["health"]:
         return refuse("hit_type", choices=", ".join(book["wounds"]))
     if not direct and amount < row["health"]:
         row["health"] -= amount
@@ -205,6 +216,10 @@ def prepare(call, row, suit, scores, data):
 
     if not call.confirmed:
         lines.append(render("hit_pending"))
+        columns = [book["wounds"][code.rstrip("+-")]["rows"] for code in codes]
+        if any("minimum" in a and "stress" in b for col in columns for other in columns
+               for a in col for b in other if col is not other or a is b):
+            lines.append(render("hit_order"))
 
     def finish(notes):
         results = [draw(call, code, notes) for code in codes]

@@ -7,7 +7,8 @@ from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.roster import roster
 from engine.text.i18n import render
-from apps.mosh_bot import combat
+from apps.mosh_bot import care, combat
+from moshbot import care as procedures
 from moshbot.content import content
 from moshbot.sheet import learned, skill_line
 
@@ -30,7 +31,9 @@ def guide():
                 (Topic("table", "help_table", (Page("help_body"),)),
                  Topic("campaign", "help_campaign", (Page("help_join"),)),
                  Topic("warden", "help_warden", (Page("help_tools"),), when="warden"),
-                 Topic("fight", "help_fight", (Page("help_combat"), Page("help_injuries")), when="fight")))
+                 Topic("fight", "help_fight", (Page("help_combat"), Page("help_injuries")), when="fight"),
+                 Topic("care", "help_care", (Page("help_medical", params=lambda: dict(aid=procedures.aid())),
+                                                      Page("help_survival")))))
 
 
 async def sheets(it, current: str):
@@ -67,6 +70,7 @@ async def roll(it, sheet, subject, advantage, disadvantage, skill=None, bonus=No
 
 def register(bot):
     combat.register(bot, skills, sheets)
+    care.register(bot, skills, sheets, subjects)
     rolls.register_history(bot, "Review your rolls and campaign rolls here.", "Open this roll and its remaining choices.")
 
     @bot.tree.command(name="sheet", description="List or open sheets. Give a name to create a sheet or copy one.")

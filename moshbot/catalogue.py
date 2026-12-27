@@ -2,12 +2,14 @@
 
 from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.catalogue_combat import COMBAT
+from moshbot.catalogue_care import CARE
 
 NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
 ENGLISH = {
     **CAMPAIGNS,
     **COMBAT,
+    **CARE,
     "mosh_title": "Mothership",
     "help_command": "Start a sheet, roll or review what stays with the table.",
     "help_start": "Start with /sheet name, then Edit and Finish. Use /test, /panic or /rest. "
@@ -122,15 +124,17 @@ ENGLISH = {
     "rest_response_failed": "Table decision · Does the {save} class response apply to Rest? On failure only · {note}",
     "rest_response_nearby": "Table decision · Does the nearby {save} response apply to Rest? "
                             "Agree on signs before rolling. {note}",
-    "rest_health": "First qualifying rest today ({hours}+ hours) · separately roll a {save} Save with /test. "
-                   "On success edit Health to its maximum. Leave Wounds unchanged.",
+    "rest_health": "First qualifying rest today ({hours}+ hours) · use /recover for a separate {save} Save. "
+                   "Confirm full Health on success. Wounds stay.",
     "roll_excess": "This draw exceeded the Stress cap by {n}. Later relief does not cancel that loss.",
     "roll_limit": "That loss exceeds the editor range. Check the score with the Warden before continuing.",
     "panic_draw": "Extra draw",
     "panic_draw_plus": "Extra draw [+]",
     "panic_draw_minus": "Extra draw [−]",
     "panic_faces": "Extra draw{mark} · rolled {faces}",
-    "draw_required": "Required · extra draw {n}. Check standing and earlier effects. Choose its own sign. "
+    "draw_select": "Extra draws awaiting resolution, including this choice · {n}.",
+    "draw_parent": "{name} · calls for {count} extra draws. Minimum Stress +{floor} waits.",
+    "draw_required": "Required · extra draws remaining: {n}. Check standing and earlier effects. Choose its own sign. "
                      "Changes wait until the draws and relief are settled.",
     "timer_sign": "Duration dice are rolled once. Decide separately if a sign applies to each timer. "
                   "If needed roll again by hand, agree which result to keep and correct the reminder.",

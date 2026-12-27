@@ -1,5 +1,6 @@
 """A required owner decision and optional controls on a public roll."""
 from functools import partial
+import json
 import re
 
 import discord
@@ -11,7 +12,8 @@ from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.contracts import Change
 from engine.text.i18n import Msg, render
-from moshbot import campaigns, crew, sheet
+from apps.mosh_bot import care
+from moshbot import campaigns, crew, gear, sheet
 from moshbot.content import content
 
 
@@ -75,10 +77,45 @@ def called(it, outcome):
     path = it.client.db_path
     with get_conn(path) as tx:
         for event in outcome.events:
+            if view := care.on_event(tx, event):
+                return view
             row = tx.execute("SELECT question_id FROM question_records WHERE kind='crew_check' AND event_id=?",
                              (event,)).fetchone()
             if row:
                 return question_view(path, tx, decisions.read_in(tx, row[0]))
+            hit = tx.execute("SELECT character_id FROM events WHERE event_id=? AND kind IN ('damage','fight')",
+                             (event,)).fetchone()
+            if hit:
+                n = hit[0]
+                pending = json.loads(gear.defence(tx, n)["pending"] or "{}")
+                if not pending.get("items") and (pending.get("effects") or pending.get("excess")):
+                    revision = sheet.sheet(tx, n)["revision"]
+                    view = announcer.View(timeout=900)
+                    for move, label in gear.payments(pending):
+                        code = f"cost:{n}:{revision}:{move}"
+                        item = discord.ui.Button(label=label, custom_id=code)
+                        item.callback = partial(pay, custom=code)
+                        view.add_item(item)
+                    return view
+
+
+async def pay(it, custom):
+    match = re.fullmatch(r"cost:(\d{1,19}):(\d{1,19}):(effect(?:_plus|_minus)?|reduce_[a-f0-9]{16})", custom)
+    if not match or int(match[1]) >= 2**63 or it.type != discord.InteractionType.component:
+        return await replies.private(it, render("hit_gone"))
+    n, revision, move = int(match[1]), int(match[2]), match[3]
+    data = dict(move=move, cost_revision=revision, quick=True)
+    with get_conn(it.client.db_path) as tx:
+        owner = tx.execute("SELECT owner FROM characters WHERE character_id=?", (n,)).fetchone()
+        if owner and owner[0] == str(it.user.id):
+            kind, cid = "damage", None
+        else:
+            link = linked_channel(tx, it.channel_id)
+            if not link or not audience.is_gm(tx, link[0], it.user.id) or not campaigns.player(tx, link[0], n):
+                return await replies.private(it, render("hit_only"))
+            kind, cid = "gm", link[0]
+            data.update(operation="fight", linked=True)
+    return await sheets.change(it, Change(kind, n, (), "", data), campaign=cid, command=True)
 
 
 async def reopen_call(it):
@@ -110,6 +147,8 @@ def button(label, code, *, disabled=False):
 
 
 def controls(tx, test, viewer=None):
+    if offer := tx.execute("SELECT * FROM mosh_care WHERE test_id=?", (test.id,)).fetchone():
+        yield from care.controls(tx, offer, viewer)
     for i, effect in enumerate(crew.effects(test), 1):
         slot = effect["slot"]
         eligible = crew.open_for(tx, test.id, effect)
@@ -128,6 +167,10 @@ def private_controls(tx, state, viewer, place, buttons):
 
 def dead_press(bot, it):
     custom = it.data.get("custom_id", "")
+    if custom.startswith(("care:", "air:")):
+        return recovery.recover(it, care.take, custom)
+    if custom.startswith("cost:"):
+        return recovery.recover(it, pay, custom)
     recovery.recover(it, take if custom.startswith("crew:") else campaign_requests.reopen, custom)
 
 

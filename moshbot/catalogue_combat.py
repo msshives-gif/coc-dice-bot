@@ -7,12 +7,12 @@ COMBAT = {
                    "Resume keeps the saved count. Use /attack with a weapon number, actual range and applicable cover. "
                    "Agree range, skill, armour penalties and extra signs first. Damage signs are separate. "
                    "Track positions, turns, ammunition reserves, specials and optional difficulty rules by hand.",
-    "help_injuries": "Use /damage with the raw amount and Wound code from the post, including any sign. "
+    "help_injuries": "For attacks use /damage with the raw amount and signed Wound code. For care use only Review damage. "
                      "Repeat applicable cover and anti-armour. Choose each column sign separately. Confirm on the receiving sheet. "
                      "Wardens use /warden damage or /warden gear for signed changes. "
-                     "In Armour & Bleeding choose rows and each effect sign separately, then confirm. "
+                     "Pick rows in Armour & Bleeding. Press each Effect sign on the hit post. "
                      "Press once per bleeding round. "
-                     "Set the rate to zero after treatment. Resolve timers, other injuries and Death Saves by hand.",
+                     "Set the rate to zero manually only if care did not stop it. Resolve timers, other injuries and Death Saves by hand.",
     "gear_help": "Use /attack to roll. Take hits with /damage. Copies start without Bleeding or pending injuries. Enter class adjustments and armour signs by hand.",
     "gear_weapons": "Weapons",
     "gear_armour": "Armour & Bleeding",
@@ -113,13 +113,16 @@ COMBAT = {
                 "Health on the sheet. A direct Wound is still available.",
     "hit_roll": "{name} ({score}) · Wound d10 {dice}",
     "form_bleed_as": "Bleed with sign",
-    "hit_effect_due": "Pending {cost}. In Armour & Bleeding choose Effect, Effect [+] or Effect [−] separately. "
+    "hit_effect_due": "Pending {cost}. Press Effect, Effect [+] or Effect [−] on the hit post. Armour & Bleeding offers a preview instead. "
                       "Warden can use /warden gear with effect, effect_plus or effect_minus.",
     "hit_effect": "Effect",
     "hit_effect_plus": "Effect [+]",
     "hit_effect_minus": "Effect [−]",
     "hit_cost_preview": "{label} · {cost}. Choose the sign for this cost alone. [+] keeps less, [−] keeps more.",
     "hit_cost": "{label} · {cost} · {dice} → {amount}",
+    "hit_order": "Minimum Stress rises before rolled Stress. If you use another order, correct Stress and score loss by hand.",
+    "hit_check_round": "Previous hits or Bleeding rounds: {n}. Check this round has not already been taken.",
+    "hit_only": "Only the owner or a current Warden here can roll the pending cost.",
     "hit_repeat": "Sheet #{sheet} already took a hit or Bleeding round since this preview opened. "
                   "Cancel if it was this one. Confirm only for a different hit or round.",
     "hit_beyond": "Beyond maximum Wounds. Ask the Warden to resolve this injury.",
@@ -128,13 +131,16 @@ COMBAT = {
     "hit_damage_sign": "Check damage signs separately. If missed, reroll the pool by hand and use the agreed amount on /damage.",
     "hit_spent": "Undo Stress leaves the shot spent.",
     "hit_score_manual": "Check the score or editor limit. Apply this loss to {score} manually.",
-    "hit_excess": "Excess Stress {amount}. Pick a score under Armour & Bleeding before another hit. Warden can use /warden gear with reduce and score.",
+    "hit_excess": "Excess Stress {amount}. Pick a score on the receipt or under Armour & Bleeding before another hit. Warden can use /warden gear with reduce and score.",
     "hit_manual": "Handle timers and treatment by hand. For recurring damage such as burns, roll manually "
                   "each round and use /damage. Resolve other effects by hand.",
     "hit_fatal": "Fatal result overrides the usual Death Save. Follow the row.",
     "hit_death": "Maximum Wounds reached. Warden makes the Death Save manually, unless a fatal row rules it out.",
     "hit_waiting": "{kind} · Agree whose sign applies. Choose the better [+] or worse [−] row in Armour & Bleeding "
                    "before another hit. Warden can use /warden gear with keep and the face.",
+    "hit_separate": "A care hit is pending. Use Review damage there for that hit. Confirm here only for a different hit.",
+    "hit_paid": "Already applied on the owner’s Wound receipt. Check Armour & Bleeding for any next step.",
+    "hit_paid_gm": "Already applied on the signed Warden receipt. Check Armour & Bleeding for any next step.",
     "hit_gone": "That result or Bleeding step is no longer available. Reopen the sheet.",
     "hit_keep": "Keep row {face}",
     "hit_add_bleed": "Bleeding +{amount}",

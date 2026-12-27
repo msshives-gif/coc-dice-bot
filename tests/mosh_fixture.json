@@ -310,5 +310,174 @@
         ]
       }
     ]
+  },
+  "care": {
+    "treatments": [
+      {
+        "code": "stitch",
+        "name": "Silk knots",
+        "note": "A length of silk.",
+        "recovery": "Check knots next bell.",
+        "effects": [
+          {
+            "target": "bleeding",
+            "amount": 0
+          }
+        ],
+        "roll": null
+      },
+      {
+        "code": "pond",
+        "name": "Ripple bath",
+        "note": "Book a pool.",
+        "recovery": "Float for three bells.",
+        "effects": [
+          {
+            "target": "condition",
+            "amount": 0
+          }
+        ],
+        "roll": null,
+        "risk": 15,
+        "accident": "Forget a song."
+      },
+      {
+        "code": "sap",
+        "name": "Juniper sap",
+        "note": "Agree the old score.",
+        "recovery": null,
+        "effects": [
+          {
+            "target": "glee",
+            "dice": 1,
+            "sides": 10
+          },
+          {
+            "target": "wounds",
+            "amount": 1
+          }
+        ],
+        "roll": null,
+        "risk": 5,
+        "accident": "Lose the trail.",
+        "loss": "glint",
+        "sides": 5,
+        "delay": 8
+      },
+      {
+        "code": "reed",
+        "name": "Reed brace",
+        "note": "Pick a lingering injury.",
+        "recovery": "Wear until dawn.",
+        "effects": [
+          {
+            "target": "injury",
+            "amount": 0
+          }
+        ],
+        "roll": null
+      },
+      {
+        "code": "dew",
+        "name": "Fresh dew",
+        "note": "Only after rain.",
+        "recovery": "Avoid steep hills.",
+        "effects": [
+          {
+            "target": "minimum",
+            "amount": 2
+          },
+          {
+            "target": "glint",
+            "amount": 0
+          }
+        ],
+        "roll": null
+      }
+    ],
+    "drugs": [
+      {
+        "code": "plum",
+        "name": "Plum drop",
+        "note": "Bright bells give [+].",
+        "duration": 2,
+        "sides": 4,
+        "health": 6,
+        "stress": 2,
+        "overdose": 8,
+        "after": 1
+      },
+      {
+        "code": "lime",
+        "name": "Lime wafer",
+        "note": "Dim the glow.",
+        "duration": 1,
+        "sides": 6,
+        "damage": 3,
+        "reduction": 2
+      }
+    ],
+    "hazards": [
+      {
+        "code": "fog",
+        "name": "Green fog",
+        "note": "Save for half.",
+        "effect": "toxic",
+        "sides": 6,
+        "save": "glee"
+      },
+      {
+        "code": "thorn",
+        "name": "Sharp air",
+        "note": "Each bell.",
+        "effect": "damage",
+        "amount": 3
+      },
+      {
+        "code": "drain",
+        "name": "Dim light",
+        "note": "Shield with leaves.",
+        "effect": "decay",
+        "amount": 2
+      },
+      {
+        "code": "tired",
+        "name": "Drowsy",
+        "note": "After dark, mark [−].",
+        "effect": "damage",
+        "amount": 2,
+        "save": "glee"
+      },
+      {
+        "code": "ice",
+        "name": "Glass sleep",
+        "note": "Mark [−] until noon.",
+        "effect": "cryo"
+      },
+      {
+        "code": "flare",
+        "name": "Falling petals",
+        "note": "On failure, count down.",
+        "effect": "deadline",
+        "save": "glee",
+        "sides": 6
+      },
+      {
+        "code": "heat",
+        "name": "Dry wind",
+        "note": "Check thirst. On failure seek cover.",
+        "effect": "remind",
+        "save": "glee"
+      }
+    ],
+    "oxygen": {
+      "die": 6,
+      "hours": 8,
+      "effort": 3,
+      "warning": 3,
+      "check": 1,
+      "note": "Count only awake singers. At zero, check the bell."
+    },
+    "aid": "Rose mist"
   }
 }

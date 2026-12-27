@@ -6,7 +6,7 @@ from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
 
-from moshbot import campaigns, combat, gear, sheet, warden
+from moshbot import campaigns, care, combat, gear, sheet, warden
 from moshbot.content import content
 
 
@@ -129,6 +129,7 @@ def edit(call, change):
         return refuse("sheet_bounds")
     if lines:
         save(tx, character, row, numbers)
+        care.note_fill(tx, character, row, lines, "sheet")
         call.journal.event("edit", character, lines=tuple(lines))
     return sheet_done(character)
 
@@ -139,6 +140,10 @@ def make_change(call, change):
     tx, character = call.tx, call.character
     if not character or call.authority != "owner":
         return Outcome("refused", "not_yours")
+    if change.kind == "procedure":
+        return care.begin(call, care.prepare(call, change.data))
+    if change.kind == "care":
+        return care.settle(call, change)
     if (change.kind == "damage" or change.data.get("form") in gear.FORMS
             or change.data.get("section") in ("weapons", "armour")):
         return combat.change(call, change)
@@ -170,6 +175,7 @@ def make_change(call, change):
     elif change.kind == "remove" and section == "conditions" and n in dict(sheet.conditions(tx, character)):
         note = dict(sheet.conditions(tx, character))[n]
         tx.execute("DELETE FROM mosh_conditions WHERE character_id=? AND condition_id=?", (character, n))
+        care.target_cleared(tx, character, "sheet", condition=n)
         call.journal.event("clear", character, lines=(Line("condition", note, None, row=n),))
     else:
         return Outcome("refused", "out_of_date")

@@ -52,6 +52,13 @@ and thread posting, message history and embeds enabled. Work from the checkout r
   settle combat choices, show weapon use or copy the new sheet parts. Preserve the
   newer pair and restore the pre-upgrade backup before resuming older play.
 
+- Care uses the additive game migration `102_mosh_care.sql`. Install the extended
+  file with this release. Earlier files still load and support daily recovery. The
+  mixed-version check carries an open patient offer and campaign oxygen. Older code
+  with its own content can open the migrated database but ignores both and treats
+  new reminder codes as manual. Restore the pre-upgrade database and content
+  together before playing on older code. Retain the newer pair for recovery.
+
 ## Private data
 
 Use a UTF-8 JSON object. Follow the fixture for required members. Keep codes stable and
@@ -141,9 +148,8 @@ PSG refers to the Player’s Survival Guide and WOM to the Warden’s Operations
   dice, use greater relief for advantage and less for disadvantage. Otherwise keep
   the first tied die. For tied lowest Saves show the first listed. Both dice stay on file.
   We allow a relevant learned skill on Rest under the general Save rule on pp. 19 and 22.
-  Apply it after selecting the lowest Save. On the first qualifying rest each day use
-  /test separately for the Health Save named on the post. On success edit Health up
-  to its maximum. Leave Wounds alone. Track elapsed time and eligibility by hand.
+  Apply it after selecting the lowest Save. The separate daily Health Save uses
+  /recover. Track elapsed time and eligibility by hand.
 - PSG pp. 5, 18, 20, 37 and WOM pp. 34, 52. Examples allow discretionary Stress.
   Use automatic failure Stress. Optional settings are out. Undo Stress reverses the
   failure charge and any chosen loss before later sheet events or rolls. It leaves the
@@ -280,7 +286,7 @@ Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
   checks. A general advantage might have another source. Track unlinked and off-bot
   uses manually. A new session refreshes eligibility without assuming survival,
   advancing High Score, clearing conditions or resting anyone. Track survival by hand.
-  Apply optional difficulty rules by hand. Guided creation and medical care remain outside play.
+  Apply optional difficulty rules by hand. Guided creation remains outside play.
 
 ## Combat data
 
@@ -332,8 +338,12 @@ sheet weapon number. Restore the missing reference before changing the weapon.
    preview warns when the sheet already took a hit or Bleeding round. Cancel a
    duplicate. A new command is a new hit, even with identical inputs.
 4. Under Armour & Bleeding keep the agreed result when offered two. For each
-   rolled cost choose Effect, Effect [+] or Effect [−] and Confirm. For excess
-   Stress choose the relevant score. Resolve these choices before the next hit.
+   rolled cost press Effect, Effect [+] or Effect [−] directly on the hit or
+   preceding choice receipt. The press rolls immediately. If the post is lost or
+   the sheet changed, use Armour & Bleeding for a new preview and Confirm. An
+   earlier preview cannot transfer its sign to a later payment. For excess
+   Stress press the score on the receipt or choose it in Armour & Bleeding.
+   Resolve these choices before the next hit.
    Press Bleed one round and Confirm each round until treatment. When this will cause
    a Wound, agree on a column and use its labelled button or Bleed with sign
    to enter a signed code. At zero Health, settle additional Wounds and edit
@@ -405,5 +415,130 @@ sheet weapon number. Restore the missing reference before changing the weapon.
   comparing whole pools. Only the selected amount affects the sheet. The bot
   applies floor increases and cumulative Bleeding. For recurring damage such as
   burns, roll by hand each round and use /damage.
-  Handle nearby effects, treatment, ongoing penalties and timers manually. Bleeding
-  bypasses AP and DR. Its own Wound column is a table decision.
+  Apply nearby effects, penalties and timers manually. Bleeding bypasses AP and DR.
+  Choose its Wound column at the table. For mixed effects, our order is to raise
+  Minimum Stress before rolling Stress. The preview flags that order when possible.
+  Correct Stress and score loss by hand for another ruling.
+
+## Care and survival at the table
+
+- Use `/recover` once on a qualifying day. Agree eligibility and signs before
+  rolling. On success the character owner or a Warden in the linked campaign
+  presses **Restore Health**. This fills the current maximum even if Health
+  changed since the roll. Never reroll for an intervening hit. If a manual
+  edit or signed adjustment filled Health, choose **Count earlier heal** if
+  it used this Save, or **Restore now** if unrelated. Both settle this success
+  once. Rest for Stress is separate. Settle a success before another day.
+- Use `/treat` with a listed procedure and a patient sheet number. Omit the
+  patient for self-care. Another patient must be in your crew here. Use target
+  to pick one benefit and maximum for the agreed ceiling of a damaged score.
+  Fill in patient first to choose a public Condition by number. A treater
+  cannot see private notes. Give a public injury description to keep it with
+  the recovery reminder. For Bleeding, agree that every source has stopped or
+  adjust the remaining rate in Armour & Bleeding.
+- Add subject and optionally a learned skill and signs only for a check the
+  Warden calls. The owner rolls as usual. The patient or Warden accepts the
+  result separately. For a fixed benefit press **Apply care**. For a roll,
+  the plain button rolls once. Each marked button rolls twice and keeps the
+  indicated better or worse result. A new risk or score cost has its own buttons.
+  The Warden’s press signs the change. Use the receipt or reopen a test with
+  `/rolls`. Offers without a test stay on their original posts. Ignore to decline.
+  The first acceptance retires matching open copies. A different offer with
+  the same terms is out of date. Offer a new course after acceptance. Clearing
+  a Condition or stopping Bleeding elsewhere handles just that part. Press
+  **Apply care** to record recovery and resolve any remaining risk. A later
+  injury keeps its own Bleeding. Only the offer and its follow-ups settle
+  care. Leaving as source or patient closes open campaign
+  offers. If a post is lost, check roll history and receipts with the Warden
+  before correcting by hand. Never pay again if the post reappears.
+- Use `/dose` with the recent dose count including this use for stimulants.
+  Name a patient here to offer it to another crew member. The patient or a
+  Warden presses **Take dose** to roll the benefit or cost. Resolve **Overdose** separately when
+  offered. For exposure medication supply the current level for the temporary
+  calculation or track the reduction by hand. Choose the adjusted hazard yourself.
+- Use `/hazard` once per agreed interval or exposure. Select the hazard or
+  severity, add a Warden-set amount if requested and mark any Save signs.
+  A hit uses normal protection. Add wound with any agreed sign in advance if
+  Health might run out. Press **Review damage**, choose any missing Wound
+  column with its own sign if needed, then Confirm. For an odd half choose
+  the agreed rounded amount on the post. The two previews share one payment.
+  Use only this route for care damage, including drug costs. Both damage
+  commands create separate hits. Agree unusual protection by hand.
+- Use `/warden oxygen` with set and a total or roll and a capacity. Enter people
+  for the breathing count. The count stays until changed. Check `/campaign info`.
+  A Warden presses **Subtract interval** and Confirm once per interval or uses
+  use. For exertion use effort with the number involved. Adjust takes a signed
+  correction. Competing previews go out of date after a change. Check the
+  current supply and reopen the command for a charge still due. Recount by
+  hand after roster, activity or sleep changes.
+  Campaign roll posts show a low supply warning. Mark the sign yourself.
+- Use Conditions to remove ended effects. A Warden uses `/warden condition`
+  for public reminders and `/warden adjust` or `/warden gear` for corrections.
+  There is no automatic clock, inventory check or charge to a wallet.
+
+### How we read recovery and survival
+
+- PSG pp. 10, 19, 34. With the recovery aid named in /help, mark advantage
+  yourself before /recover and before rolling the same Save against disease
+  or poison. It gives no automatic benefit on the separate Stress roll.
+- PSG pp. 18–23, 34. Daily recovery checks the specified Save after sufficient
+  rest. Success refills Health and leaves Wounds. Failure uses normal Stress,
+  overflow and critical Panic. A Rest Save answers a different question, so
+  neither command assumes the other happened. No repeat gate or day counter.
+- PSG pp. 10, 21–23, 26–29, 32, 34–35. Professional care has no universal provider
+  check, failure table or skill gate. Verify supplies, qualifications, facilities,
+  cost, time and weekly limits before accepting. We let a discretionary check
+  gate the offer. Failure leaves the patient alone. Judge other consequences
+  manually. Agree bandaging success and any surgical requirements. Healing a
+  Wound counter does not automatically clear injuries, penalties, missing parts,
+  Bleeding or unrelated Conditions. Long-term restrictions remain reminders.
+  Enter former score maxima yourself. Reducing the floor leaves current Stress.
+  We stop reductions at zero and never raise a lower floor by treating it.
+- PSG pp. 11, 17, 19–21, 32–35. Compare whole pools for a benefit or loss.
+  Use ordinary positive dice for quantities and overdose, with a strict
+  comparison against the supplied count. Follow the repeat-dose trigger on
+  p. 33. Roll percentage risks on a positive hundred-sided die against an
+  inclusive percentage, separately from checks. Each course has one risk
+  roll. Keep the actual duration and any injury, then clear them by hand. Advantage keeps the higher
+  die for overdose and side effects to avoid a low trigger. Apply a random Condition,
+  memory loss, pain relief without a stated procedure and any Death Save by
+  hand. Explicitly recorded sleep sickness clears with the stimulant. Clear
+  other copies manually. Timers roll once for information. Decide signs and
+  correct timers by hand. Remove reminders when they end.
+- PSG pp. 18–19, 28–29, 32–33. The Warden decides exposure, shielding, equipment
+  and timing. Roll the indicated Save for toxic air, exhaustion, thirst on
+  exertion, severe radiation, critical oxygen or extreme temperatures. Charge
+  failure Stress once even where restated. Offer the listed hit, halving on
+  successful resistance to toxic air. Round only by table ruling. Use the
+  chosen corrosion rate or apply the stated loss to every score for an acute
+  dose. Track hunger, thirst, exhaustion, sleep sickness, heat and cold, delayed
+  effects, blackout and fatal deadlines manually from the reminders. Mark
+  ongoing signs on each roll. No inference from gear, class, a room or the roster.
+- PSG p. 33. Initial oxygen uses the supplied capacity and an independent
+  throw. Subtract breathing people once and charge exertion separately. We
+  floor supply at zero. Both thresholds are strict and cumulative. At zero
+  resolve the immediate survival deadline and the applicable warnings at the
+  table. Personal air and tank exceptions remain manual.
+
+### Private care data
+
+The optional care object uses the invented fixture’s layout. Keep short reminders
+in your own words. Lists use unique codes and names and a note per row.
+
+- Optional aid names the recovery aid for pre-roll guidance (up to 24 characters).
+- treatments supplies roll (null for table-called checks), recovery and alternative
+  effects. Target a score code, wounds, minimum (decrease), floor (reduce to),
+  condition, bleeding or injury. Use amount or a score pool with dice and sides.
+  Zero means full recovery for scores or Wounds and marks a nonnumeric procedure
+  for a condition, injury or Bleeding. Optional risk and accident give a percentage
+  and consequence. A rolled loss adds loss (score code), sides and delay (days die).
+  Those sides govern the loss alone. Each alternative has its own benefit pool.
+  Use null recovery for a rolled complication with no other lasting reminder.
+- drugs supplies duration and sides for the minutes pool. Add health (die),
+  stress (relief), overdose (die) and after (repeat threshold), or damage (die)
+  and reduction (temporary exposure steps).
+- hazards supplies effect and optionally save. Use damage or decay with amount,
+  manual with a maximum amount, toxic or deadline with sides, or cryo or remind.
+  Put triggers, durations and table rulings in note.
+- oxygen supplies die, hours, effort per person, descending warning and check
+  multipliers and a note for exclusions and manual follow-up.

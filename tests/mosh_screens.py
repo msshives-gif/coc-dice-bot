@@ -123,6 +123,11 @@ async def make(bot):
     if bot.tree.get_command("damage"):
         preview = reply(await command(bot, "damage", sheet=patient, kind="mist", amount=13))
         (folder / "damage.json").write_text(json.dumps([patient, key(preview, "Confirm")]), encoding="utf-8")
+    if bot.tree.get_command("treat"):
+        setting = reply(await command(bot, "warden oxygen", C, move="set", people=2, amount=7))
+        await press(bot, setting, "Confirm", C)
+        plan, = (await command(bot, "treat", sheet=caller, treatment="dew", target="minimum", patient=mate)).sent
+        (folder / "care.json").write_text(json.dumps([mate, plan.id, key(plan.data, "Apply care")]), encoding="utf-8")
     transfer.write_text(json.dumps([failed.id, key(failed.data, "Choose loss · 1"),
                                     pick.id, key(pick.data, "3 · Bell fog")]), encoding="utf-8")
 
@@ -161,6 +166,19 @@ async def resume(bot):
         await click(bot, confirm)
         assert query(f"SELECT health,wounds,bleeding FROM mosh_sheets JOIN mosh_defence USING(character_id) "
                      f"WHERE character_id={n}") == [(12, 1, 2)]
+    if (folder / "care.json").exists():
+        n, mid, apply = json.loads((folder / "care.json").read_text(encoding="utf-8"))
+        settings, = query("SELECT settings FROM campaign_settings")
+        assert json.loads(settings[0])["oxygen"] == {"total": 7, "people": 2}
+        if bot.tree.get_command("treat"):
+            await click(bot, apply, user=B, message=mid)
+            await click(bot, apply, user=B, message=mid)
+            assert query("SELECT stage FROM mosh_care") == [("done",)]
+            assert query(f"SELECT minimum FROM mosh_sheets WHERE character_id={n}") == [(0,)]
+            assert query(f"SELECT count(*) FROM mosh_conditions WHERE character_id={n}") == [(1,)]
+        else:
+            assert query("SELECT stage FROM mosh_care") == [("apply",)]
+            assert query(f"SELECT minimum FROM mosh_sheets WHERE character_id={n}") == [(2,)]
 
 
 async def check():

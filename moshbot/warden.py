@@ -9,7 +9,7 @@ from engine.table.records import Need, Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import campaigns, combat, crew, rules, sheet
+from moshbot import campaigns, care, combat, crew, oxygen, rules, sheet
 from moshbot.content import content
 
 
@@ -63,7 +63,7 @@ def summary(lines):
     for line in lines:
         if line.key == "condition":
             body.append(render("warden_remove" if line.old else "warden_add", note=escape_markdown(line.old or line.new)))
-        elif line.key in ("call", "session", "crew", "combat", "impact"):
+        elif line.key in ("call", "session", "crew", "combat", "impact", "care"):
             body.append(line.new)
         else:
             label = sheet.name_of(None, "value", line.key, None, None, None)
@@ -74,6 +74,10 @@ def summary(lines):
 def change(call, change):
     data, tx, cid, n = change.data, call.tx, call.campaign, call.character
     op = data["operation"]
+    if op == "oxygen":
+        return oxygen.change(call, data)
+    if op == "care" or "care_event" in data:
+        return care.settle(call, change)
     if op == "fight":
         return combat.change(call, change)
     if op == "session":
@@ -148,6 +152,7 @@ def change(call, change):
     elif op == "condition":
         if remove:
             tx.execute("DELETE FROM mosh_conditions WHERE character_id=? AND condition_id=?", (n, remove))
+            care.target_cleared(tx, n, "warden", condition=remove)
         else:
             from moshbot import changes  # changes dispatches here
             key = changes.add_condition(tx, n, note.strip())
@@ -156,6 +161,8 @@ def change(call, change):
     elif op == "adjust" or op == "crew" and not save:
         from moshbot import changes  # changes dispatches here
         changes.save(tx, n, row, numbers)
+        if op == "adjust":
+            care.note_fill(tx, n, row, lines, "warden")
     if op == "crew":
         tx.execute("UPDATE mosh_offers SET status='taken' WHERE test_id=? AND slot=? AND character_id=?",
                    (test, slot, n))
@@ -165,7 +172,7 @@ def change(call, change):
     return Outcome("done")
 
 
-SIGNED = ("fight", "adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")
+SIGNED = ("oxygen", "care", "fight", "adjust", "condition", "crew", "call", "withdraw", "secret_test", "session")
 
 
 def notice(tx, event):
@@ -198,7 +205,7 @@ def log(tx, n, owner):
     groups = {}
     for event in tx.execute(EVENTS + "AND e.character_id=? ORDER BY e.event_id DESC", (n,)):
         if event[5] in SIGNED:
-            key = "crew" if event[5] == "crew" and event[2] == owner else "warden"
+            key = "crew" if event[5] in ("crew", "care") and event[2] == owner else "warden"
             rows = groups.setdefault(key, [])
             text = notice(tx, event)
             rows.append(contracts.Row(len(rows)+1, text.split("\n")[1][:75], text))

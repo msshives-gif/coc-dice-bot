@@ -106,6 +106,22 @@ def reduction_key(code):
     return "reduce_" + pick_key(code)
 
 
+def payment(move):
+    return move in EFFECTS or move.startswith(("keep_", "reduce_"))
+
+
+def payments(pending):
+    if pending.get("items"):
+        for item in pending["items"]:
+            yield f'keep_{item["face"]}', render("hit_keep", face=item["face"])
+    elif pending.get("effects"):
+        for move in EFFECTS:
+            yield move, render("hit_" + move)
+    elif pending.get("excess"):
+        for code, name in content().scores.items():
+            yield reduction_key(code), f'{name} −{pending["excess"]}'
+
+
 def cost(effect):
     if "loss" in effect:
         return f'−{effect["dice"]}d10 {content().scores[effect["loss"]]}'
@@ -140,24 +156,26 @@ def sections(tx, n, sheet, lines):
         if pending.get("items"):
             notes.extend(choice_text(item) for item in pending["items"])
             notice = render("hit_waiting", kind=escape(pending["kind"]))
-            for item in pending["items"]:
-                buttons.append((f'keep_{item["face"]}', render("hit_keep", face=item["face"])))
         elif pending.get("effects"):
             notice = render("hit_effect_due", cost=cost(pending["effects"][0]))
-            buttons.extend((move, render("hit_" + move)) for move in EFFECTS)
         else:
             notice = render("hit_excess", amount=pending["excess"])
-            buttons.extend((reduction_key(code), f'{name} −{pending["excess"]}') for code, name in content().scores.items())
+        for move, label in payments(pending):
+            # The shared confirmation also encodes the action in its button address.
+            short = "r" + move[7:17] if move.startswith("reduce_") else move
+            buttons.append((f'review{sheet["revision"]}_{short}', label))
         lines.append(notice)
         notes.append(notice)
-    elif suit["bleeding"] and sheet["finished"]:
+    if suit["bleeding"] and sheet["finished"]:
+        from moshbot.combat import hit_count
+        prior = hit_count(tx, n)
         if sheet["health"] and sheet["health"] <= suit["bleeding"]:
             lines.append(render("hit_choose_type"))
             notes.extend((render("hit_choose_type"), ", ".join(data["wounds"])))
             buttons.append(("form:bleed_as", render("form_bleed_as")))
-            buttons.extend(("bleed_" + code, render("hit_as", name=w["name"])) for code, w in data["wounds"].items())
+            buttons.extend((f"round{prior}_" + pick_key(code), render("hit_as", name=w["name"])) for code, w in data["wounds"].items())
         else:
-            buttons.append(("bleed", render("hit_round")))
+            buttons.append((f"round{prior}_", render("hit_round")))
     names = ", ".join(f'{code} = {w["name"]}' for code, w in data["wounds"].items())
     return (
         c.Section("weapons", render("gear_weapons"), tuple(rows), form="counts", edits=edits,
@@ -167,7 +185,8 @@ def sections(tx, n, sheet, lines):
                   buttons=(("form:weapon", render("form_weapon")),), empty=render("sheet_empty"),
                   intro=render("gear_intro", bands=", ".join(data["ranges"]), choices=names)),
         c.Section("armour", render("gear_armour"), (), heading=render("gear_armour"), pick="armour", pick_label=render("gear_wear"),
-                  buttons=tuple(buttons), greyed=tuple(k for k, _ in buttons if k.startswith("bleed") and not sheet["health"]),
+                  buttons=tuple(buttons), greyed=tuple(k for k, _ in buttons if k.startswith(("round", "form:bleed_as"))
+                                                         and (pending or not sheet["health"])),
                   intro="\n".join(notes), empty=render("gear_replace")),
     )
 
@@ -216,6 +235,17 @@ def inputs(change):
         if key == data.get("list") and (row := entry(key, data["entry"])):
             return dict(move="take", group=key, item=row["name"])
         raise InvalidEdit("entry")
+    if change.kind.startswith(("round", "review")):
+        tag, _, move = change.kind.partition("_")
+        if tag.startswith("round"):
+            # Keep the confirmation address short even for a long column code.
+            code = next((k for k in content().combat["wounds"] if pick_key(k) == move), None)
+            if move and not code:
+                raise InvalidEdit("wound")
+            return dict(move="bleed", kind=code, prior=int(tag[5:]))
+        if move.startswith("r"):
+            move, = (reduction_key(k) for k in content().scores if pick_key(k)[:10] == move[1:])
+        return dict(move=move, cost_revision=int(tag[6:]))
     return dict(move=change.kind, weapon=data.get("row"))
 
 

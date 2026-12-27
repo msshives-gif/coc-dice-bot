@@ -1,4 +1,6 @@
 """Slash signatures and the crew information on the shared campaign screens."""
+from typing import Literal
+
 import discord
 from discord import app_commands
 
@@ -20,7 +22,7 @@ from engine.text.post_text import escape_markdown
 from apps.mosh_bot import combat
 from apps.mosh_bot.commands import skill_choices
 from apps.mosh_bot.crew import reopen_call
-from moshbot import campaigns, combat as hits, crew, gear, sheet as records
+from moshbot import campaigns, combat as hits, crew, gear, oxygen, sheet as records
 from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.content import content
 
@@ -143,8 +145,14 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
                     cid = self._resolve(it, campaign).id
                 roster(tx).require_gm(it.user.id, cid)
                 linked = campaigns.here(tx, it.channel_id, cid)
+                if operation == "oxygen" and values["move"] in ("use", "effort"):
+                    values["version"] = oxygen.current(tx, cid)[0]
                 if operation == "fight" and values.get("move") in ("damage", "bleed"):
                     values["prior"] = hits.hit_count(tx, sheet)
+                if operation == "fight" and gear.payment(values["move"]):
+                    if not campaigns.player(tx, cid, sheet):
+                        raise InvalidState(Msg("cast_target"))
+                    values["cost_revision"] = records.sheet(tx, sheet)["revision"]
                 if operation == "withdraw":
                     pending = crew.outstanding(tx, cid, values["question"])
                     if not pending:
@@ -158,6 +166,16 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
             return await sheet_open.open_page(it, sheet, campaign=cid)
         change = Change("gm", sheet, (), "", dict(values, operation=operation, linked=linked))
         return await sheets.change(it, change, command=True, campaign=cid)
+
+    @announcer.command(name="oxygen", description="Set, roll or adjust oxygen, charge a day or extra exertion.")
+    @app_commands.describe(people="Breathing people. Omit to reuse. Exclude sleepers and non-breathers.",
+                           amount="Set total, signed adjustment, capacity for roll, or number exerting. Omit for use.")
+    async def air(self, interaction, move: Literal["set", "roll", "adjust", "use", "effort"],
+                  people: app_commands.Range[int, 0, 999999] = None,
+                  amount: app_commands.Range[int, -999999999, 999999999] = None,
+                  advantage: bool = False, disadvantage: bool = False, campaign: str = None):
+        return await self._act(interaction, campaign, "oxygen", move=move, people=people, amount=amount,
+                               advantage=advantage, disadvantage=disadvantage)
 
     @announcer.command(name="sheet", description="Read a crew sheet without private notes.")
     async def view_sheet(self, interaction, sheet: SheetID, campaign: str = None):
@@ -351,6 +369,8 @@ class CampaignScreen(Screen):
         number, _ = crew.session(svc.conn, campaign)
         body = render("camp_info_body", lang, gm=gm, id=campaign, number=number,
                       players=limits.fit("\n".join(players) or "—", 3000))
+        if role and content().care and (air := oxygen.current(svc.conn, campaign)[1].get("oxygen")):
+            body += "\n" + oxygen.summary(air)
         return body if role else body + "\n" + render("camp_info_join", lang)
 
     def find(self, svc, user, ref):

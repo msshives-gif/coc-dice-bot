@@ -1,4 +1,5 @@
 """One locked path for a player's changes and signed Warden previews."""
+from dataclasses import replace
 import json
 
 from engine.table import contracts
@@ -13,14 +14,15 @@ from moshbot import campaigns, gear, sheet, wounds
 from moshbot.content import content
 
 
-def hit_count(tx, character):
+def hit_count(tx, character, *, before=None):
     """Count confirmed hits only. Signed gear changes and effect payments are separate."""
     return tx.execute("SELECT count(*) FROM events WHERE character_id=? AND kind IN ('damage','fight') "
-                      "AND json_extract(lines, '$[0].key')='impact'", (character,)).fetchone()[0]
+                      "AND json_extract(lines, '$[0].key')='impact' AND (? IS NULL OR event_id<?)",
+                      (character, before, before)).fetchone()[0]
 
 
 def change(call, change):
-    from moshbot import changes, warden  # both dispatch combat changes here
+    from moshbot import care, changes, warden  # both dispatch combat changes here
     if not content().combat:
         return refuse("gear_missing")
     tx, n = call.tx, call.character
@@ -31,10 +33,19 @@ def change(call, change):
     previous, numbers, before = row.copy(), scores.copy(), suit.copy()
     write = finish = None
     try:
-        data = change.data if gm or change.kind == "damage" else gear.inputs(change)
+        data = change.data if gm or change.kind in ("damage", "care") else gear.inputs(change)
         move = data["move"]
         hit = move in ("damage", "bleed") or move.startswith("bleed_")
-        injury = hit or move in gear.EFFECTS or move.startswith(("keep_", "reduce_"))
+        payment = gear.payment(move)
+        if payment:
+            payment_key = f'{data.get("cost_revision")}:{move}'
+        if payment and row["revision"] != data.get("cost_revision"):
+            paid = tx.execute("SELECT kind FROM events WHERE character_id=? AND kind IN ('damage','fight') "
+                              "AND json_extract(lines, '$[0].asked')=?", (n, payment_key)).fetchone()
+            if paid:
+                return refuse("hit_paid_gm" if paid[0] == "fight" else "hit_paid")
+            return refuse("hit_gone")
+        injury = hit or payment
         if injury:
             plan = wounds.prepare(call, row, suit, scores, data)
             if isinstance(plan, Outcome):
@@ -57,15 +68,24 @@ def change(call, change):
             lines.append(Line("bleeding", before["bleeding"], suit["bleeding"]))
         if suit["bleeding"] and injury:
             lines.append(Line("combat", None, render("hit_rate", n=suit["bleeding"])))
+        if payment:
+            lines[0] = replace(lines[0], asked=payment_key)
         return tuple(lines)
 
-    if not call.confirmed and (gm or injury or move == "doff" or before["armour"] and
+    quick = payment and data.get("quick") and not move.startswith("keep_")
+    if not call.confirmed and not quick and (gm or injury or move == "doff" or before["armour"] and
                                (move == "armour" or data.get("group") == "armour")):
         name = escape_markdown(row["name"])
         params = dict(name=name, sheet=n, body=warden.summary(details()))
         shown = dict(revision=row["revision"])
         if hit and "prior" in data and hit_count(tx, n) > data["prior"]:
             params["body"] = render("hit_repeat", sheet=n) + "\n" + params["body"]
+        elif hit and "prior" not in data and (count := hit_count(tx, n)):
+            params["body"] = render("hit_check_round", n=count) + "\n" + params["body"]
+        if move == "damage" and "care_event" not in data and tx.execute(
+                "SELECT 1 FROM mosh_care WHERE character_id=? AND stage='hit'", (n,)).fetchone():
+            shown["care_pending"] = True
+            params["body"] = render("hit_separate") + "\n" + params["body"]
         if gm:
             cid = call.campaign
             shown["seat"] = campaigns.Roster(tx).membership_revision(cid, campaigns.player(tx, cid, n))
@@ -80,6 +100,8 @@ def change(call, change):
         write()
     if suit != before:
         gear.store(tx, n, suit)
+        if before["bleeding"] and not suit["bleeding"]:
+            care.target_cleared(tx, n, "warden" if gm else "sheet")
     if row != previous or scores != numbers:
         changes.save(tx, n, row, scores)
     else:
@@ -97,7 +119,7 @@ def receipts(tx, events):
     from moshbot import warden  # same line vocabulary for signed and player changes
     for key in events:
         row = tx.execute("SELECT e.character_id, c.name, e.lines FROM events e JOIN characters c USING(character_id) "
-                         "WHERE e.event_id=? AND e.kind IN ('damage','reload')", (key,)).fetchone()
+                         "WHERE e.event_id=? AND e.kind IN ('damage','reload','care_offer','care')", (key,)).fetchone()
         if row:
             yield render("hit_receipt", sheet=row[0], name=escape_markdown(row[1]),
                          body=warden.summary([Line(**item) for item in json.loads(row[2])]))

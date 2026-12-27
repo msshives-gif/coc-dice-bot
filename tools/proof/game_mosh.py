@@ -18,7 +18,7 @@ NAME, LABEL, CASE_PREFIX = "mosh", "Mothership", "mosh_"
 PACK = games.GAMES[NAME]
 UI = (PACK.discord + ".", "engine.discord.")
 PACKAGES = ("engine.", PACK.rules + ".", PACK.discord + ".")
-HANDLES = {"weapon": "weapon", "call": "question", "campaign": "campaign", "remove": "condition", "sheet": "sheet", "roll": "roll", "number": "roll"}
+HANDLES = {"patient": "sheet", "condition": "condition", "weapon": "weapon", "call": "question", "campaign": "campaign", "remove": "condition", "sheet": "sheet", "roll": "roll", "number": "roll"}
 ACTIONS = True
 FOUR_WAYS = False
 QUESTIONS = ("sheet/delete//delete/False/delete:",)
@@ -50,7 +50,7 @@ absent = partial(adapter.absent, adapter.TABLES | {"campaign": ("campaign_record
 
 
 def suggestion(ids, option, choice):
-    value = ids.get(option, choice.value) if option in ("sheet", "campaign", "weapon") else choice.value
+    value = ids.get(option, choice.value) if option in ("sheet", "campaign", "weapon", "condition") else choice.value
     return dict(label=ids.text(choice.name), value=value)
 
 
@@ -77,6 +77,7 @@ def check_invalid(r):
 
 
 SCHEMA = journal.SCHEMA | {
+    "mosh_care": ("care", "event_id test_id campaign_id channel source_id character_id snapshot stage last_event"),
     "mosh_defence": ("defence", "character_id armour ap dr special bleeding pending"),
     "mosh_weapons": ("weapon", "weapon_id character_id profile shots manual"),
     "mosh_offers": ("offer", "test_id slot character_id condition_id status"),
@@ -85,7 +86,7 @@ SCHEMA = journal.SCHEMA | {
     "mosh_skills": ("skill", "skill_id character_id code"),
     "mosh_conditions": ("condition", "condition_id character_id code note"),
 }
-LINKS = journal.LINKS | {"weapon_id": "weapon", "condition_id": "condition", "skill_id": "skill"}
+LINKS = journal.LINKS | {"source_id": "sheet", "last_event": "event", "weapon_id": "weapon", "condition_id": "condition", "skill_id": "skill"}
 KNOWN = (("campaign_records", "campaign_id", "campaign"), ("question_records", "question_id", "question"),
          ("characters", "character_id", "sheet"), ("tests", "test_id", "roll"),
          ("mosh_skills", "skill_id", "skill"), ("mosh_conditions", "condition_id", "condition"),
@@ -97,7 +98,7 @@ class Handles(journal.Handles):
     JSON_LINKS = journal.Handles.JSON_LINKS | {"weapon_id": "weapon", "weapon": "weapon", "confirm_question": "question", "close_question": "question",
                                              "question": "question", "campaign": "campaign", "characters": "sheet",
                                              "cid": "campaign", "request_event": "event", "seat": "event",
-                                             "remove": "condition"}
+                                             "remove": "condition", "patient": "sheet", "care_event": "event", "condition": "condition"}
 
     def text(self, value):
         if isinstance(value, str):
@@ -113,7 +114,7 @@ class Handles(journal.Handles):
         if key == "roster" and isinstance(obj, list):
             return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|gm|crew|damage|effect(?:_plus|_minus)?|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:delete|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
             return "⟨confirmation⟩"
         if isinstance(obj, dict) and obj.get("row") and (obj.get("key") == "shots" or obj.get("section") == "weapons"):
             obj = dict(obj, row=self.get("weapon", obj["row"]))
@@ -141,7 +142,7 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
-    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat")
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat", "catalogue_care")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI

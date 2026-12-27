@@ -6,7 +6,7 @@ import re
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, load_error, read_json, reference, require
 
-from moshbot import combat_content
+from moshbot import care_content, combat_content
 
 
 @dataclass(frozen=True)
@@ -18,6 +18,7 @@ class Content:
     panic: tuple
     rules: dict
     combat: dict | None = None
+    care: dict | None = None
 
     @property
     def scores(self):
@@ -51,7 +52,7 @@ def unique(names, name, path):
 
 def validate(data):
     lists = ("stats", "saves", "classes", "skills", "panic")
-    fields(data, "root", (*lists, "rules"), ("combat",))
+    fields(data, "root", (*lists, "rules"), ("combat", "care"))
     for key in lists:
         checks.entries(data[key], "root." + key, problem="expected a nonempty list")
     rules = data["rules"]
@@ -154,14 +155,15 @@ def validate(data):
     return Content(groups["stats"], groups["saves"], classes, groups["skills"],
                    tuple(data["panic"]), rules,
                    combat_content.validate(data["combat"], groups["stats"], groups["stats"] | saves)
-                   if "combat" in data else None)
+                   if "combat" in data else None,
+                   care_content.validate(data["care"], groups["stats"] | saves, saves) if "care" in data else None)
 
 
 def read_file(path):
     # Stop the decoder before it can print an arbitrary member in a duplicate path.
     keys = {
-        **combat_content.KEYS,
-        "root": "stats saves classes skills panic rules combat",
+        **combat_content.KEYS, **care_content.KEYS,
+        "root": "stats saves classes skills panic rules combat care",
         "root.rules": "failure minimum cap stress_gain recovery",
         "root.rules.recovery": "save hours",
         "root.classes[]": "name trigger response crew_save crew_stress session_edge training",

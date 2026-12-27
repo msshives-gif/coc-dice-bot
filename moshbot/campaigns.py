@@ -41,6 +41,8 @@ class Roster(CampaignRoster):
                           "(character_id=? OR test_id IN (SELECT test_id FROM tests WHERE character_id=?)) "
                           "AND test_id IN (SELECT test_id FROM tests WHERE campaign_id=?)",
                           (character_id, character_id, campaign_id))
+        self.conn.execute("UPDATE mosh_care SET stage='left' WHERE campaign_id=? AND stage!='done' "
+                          "AND (source_id=? OR character_id=?)", (campaign_id, character_id, character_id))
         for key, in pending(self.conn, campaign_id, character_id):
             questions.finish(self.conn, key, "stale", str(actor_id), "left")
 
@@ -92,11 +94,11 @@ def event_scope(tx, request):
         event = "secret_test"
     else:
         event = data.get("operation")
-        if event not in ("adjust", "condition", "session", "call", "withdraw", "crew", "fight") or (event == "crew") != (action.kind == "crew"):
+        if event not in ("adjust", "condition", "session", "call", "withdraw", "crew", "fight", "care", "oxygen") or (event == "crew") != (action.kind == "crew"):
             deny("cast_target")
         if linked != data.get("linked") or (not linked and event in ("call", "crew")):
             deny("cast_place")
-    if event == "session":
+    if event in ("session", "oxygen"):
         if action.character is not None:
             deny("cast_target")
     else:

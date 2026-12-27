@@ -158,7 +158,7 @@ def sheet_view(tx, character, page, viewer, place):
                          actions=actions)
                    for n, k in learned(tx, character).items())
     # The standard list shows stable IDs for /warden condition. Owner cards use display order.
-    notes = tuple(c.Row(n, note[:70], escape_markdown(note)) if owner else c.Row(n, escape_markdown(note))
+    notes = tuple(c.Row(n, note[:70], (f"#{n} " if code != "private" else "") + escape_markdown(note)) if owner else c.Row(n, escape_markdown(note))
                   for (n, note), (code, _) in zip(conditions(tx, character), active(tx, character))
                   if owner or code != "private")
     sections = (
