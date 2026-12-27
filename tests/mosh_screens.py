@@ -79,6 +79,8 @@ async def press(bot, page, label, user=A):
     it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
     if label == "Confirm":
         source_message(it, page["view"])
+    if getattr(page["view"], "place", None) and hasattr(page["view"], "check_build"):
+        assert await page["view"].interaction_check(it)
     await button(page["view"], label).callback(it)
     return it
 
@@ -128,8 +130,33 @@ async def make(bot):
         await press(bot, setting, "Confirm", C)
         plan, = (await command(bot, "treat", sheet=caller, treatment="dew", target="minimum", patient=mate)).sent
         (folder / "care.json").write_text(json.dumps([mate, plan.id, key(plan.data, "Apply care")]), encoding="utf-8")
+    if GAME.uses("steps"):
+        page = reply(await command(bot, "sheet", name="Cedar", guided=True))
+        await press(bot, page, "Roll Stats")
+        n, = query("SELECT character_id FROM mosh_drafts")[0]
+        draft = reply(await command(bot, "sheet", sheet=n))
+        (folder / "draft.json").write_text(json.dumps([n, key(draft, "Roll Saves")]), encoding="utf-8")
     transfer.write_text(json.dumps([failed.id, key(failed.data, "Choose loss · 1"),
                                     pick.id, key(pick.data, "3 · Bell fog")]), encoding="utf-8")
+
+
+async def resume_draft(bot):
+    if (folder / "draft.json").exists():
+        n, old = json.loads((folder / "draft.json").read_text(encoding="utf-8"))
+        before = query("SELECT answers FROM mosh_drafts")
+        assert json.loads(before[0][0])["stats"]["glint"]["value"] == 21
+        await click(bot, old, user=B)
+        assert before == query("SELECT answers FROM mosh_drafts")
+        page = reply(await command(bot, "sheet", sheet=n))
+        if GAME.uses("steps"):
+            await click(bot, old)
+            assert before == query("SELECT answers FROM mosh_drafts")
+            await press(bot, page, "Roll Saves")
+            after = json.loads(query("SELECT answers FROM mosh_drafts")[0][0])
+            assert after["saves"]["glee"]["value"] == 13 and after["stats"] == json.loads(before[0][0])["stats"]
+        else:
+            assert button(page["view"], "Edit") and before == query("SELECT answers FROM mosh_drafts")
+            assert query(f"SELECT finished,career FROM mosh_sheets WHERE character_id={n}") == [(0, None)]
 
 
 async def resume(bot):
@@ -149,7 +176,7 @@ async def resume(bot):
         await click(bot, effect, user=B, message=mid)
         await click(bot, required, message=other)
         current = bool(GAME.commands.campaign_screen)
-        assert query("SELECT stress FROM mosh_sheets ORDER BY character_id DESC LIMIT 1") == [(3 if current else 2,)]
+        assert query("SELECT stress FROM mosh_sheets WHERE finished=1 ORDER BY character_id DESC LIMIT 1") == [(3 if current else 2,)]
         assert query("SELECT status FROM question_records WHERE kind='crew_check'") == [("answered" if current else "open",)]
         assert query("SELECT count(*) FROM campaign_cast WHERE status='active'") == [(2,)]
         assert not query("PRAGMA foreign_key_check")
@@ -184,6 +211,8 @@ async def resume(bot):
 async def check():
     extra = GAME.commands.campaign_screen and (phase == "make" or (folder / "crew.json").exists())
     faces = iter(([55, 1, 3] + ([2] if extra else [])) if phase == "make" else ([3, 6] if extra else [3]))
+    if GAME.uses("steps") and phase == "make":
+        faces = iter([*faces, 1, 2, 3, 4])
     dice.set_rng(SimpleNamespace(randint=lambda low, high: next(faces)))
     bot = GameBot(DB)
     bot._connection.user = SimpleNamespace(id=432)
@@ -195,6 +224,10 @@ async def check():
             faces = iter([*faces, 1])
         await (make(bot) if phase == "make" else resume(bot))
         assert next(faces, None) is None
+        if phase == "press" and (folder / "draft.json").exists():
+            faces = iter([2, 3, 4, 5] if GAME.uses("steps") else [])
+            await resume_draft(bot)
+            assert next(faces, None) is None
         bot.http.request.assert_not_awaited()
         print("Mothership mixed", phase, "OK")
     finally:

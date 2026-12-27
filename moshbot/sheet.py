@@ -3,7 +3,7 @@ from engine.table import contracts as c
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import campaigns, crew, gear
+from moshbot import campaigns, creation, crew, gear
 from moshbot.content import content
 
 
@@ -15,6 +15,8 @@ COLUMNS = ("finished", "career", *COUNTERS, "notes")
 def sheet_storage():
     return (
         c.Storage("characters", "owner", ("name", "variant", "revision"), True, True),
+        c.Storage("mosh_drafts", "character_id", ("revision", "version", "answers", "manual"), False, False),
+        c.Storage("mosh_origins", "character_id", ("method", "class_changed"), True, False),
         c.Storage("mosh_sheets", "character_id", COLUMNS, True, False),
         c.Storage("mosh_scores", "character_id", ("code", "score"), True, False),
         c.Storage("mosh_skills", "character_id", ("code",), True, True),
@@ -25,7 +27,8 @@ def sheet_storage():
 
 
 def sheet(tx, character):
-    return dict(tx.execute("SELECT name, revision, s.* FROM characters JOIN mosh_sheets s USING(character_id) "
+    return dict(tx.execute("SELECT name, revision, s.*, method, class_changed FROM characters "
+                           "JOIN mosh_sheets s USING(character_id) LEFT JOIN mosh_origins USING(character_id) "
                            "WHERE character_id=?", (character,)).fetchone())
 
 
@@ -132,6 +135,9 @@ def missing(row, numbers):
 
 
 def creation_state(tx, character):
+    if order := creation.creation_steps(tx, character):
+        return c.Creation(tuple(s.key for s in order if not s.missing),
+                          next((s.key for s in order if s.missing), "review"), forms=())
     row = sheet(tx, character)
     if row["finished"]:
         return c.Creation(("entry",), None)
@@ -144,6 +150,12 @@ def skill_line(skill):
     return f'{skill["name"]} · {skill["tier"]} +{skill["bonus"]}'
 
 
+def skill_hint(code=None, known=None):
+    if code and (why := creation.prerequisite(code, known)):
+        return render("build_warning", why=why)
+    return "" if code else render("build_free" if content().creation else "sheet_prereq")
+
+
 def sheet_view(tx, character, page, viewer, place):
     row = sheet(tx, character)
     owner = getattr(viewer, "campaign", None) is None and place != "channel"
@@ -154,9 +166,11 @@ def sheet_view(tx, character, page, viewer, place):
                            escape_markdown(str(item.now)) if item.now not in ("", None) else "—"))
     effects = {code for code, _ in active(tx, character)}
     actions = (("suspend", render("sheet_suspend")),) if "mute" in effects else ()
-    skills = tuple(c.Row(n, content().skills[k]["name"], skill_line(content().skills[k]),
-                         actions=actions)
-                   for n, k in learned(tx, character).items())
+    taken = learned(tx, character)
+    known = set(taken.values())
+    skills = tuple(c.Row(n, content().skills[k]["name"],
+                         " · ".join(filter(None, (skill_line(content().skills[k]), skill_hint(k, known)))), actions=actions)
+                   for n, k in taken.items())
     # The standard list shows stable IDs for /warden condition. Owner cards use display order.
     notes = tuple(c.Row(n, note[:70], (f"#{n} " if code != "private" else "") + escape_markdown(note)) if owner else c.Row(n, escape_markdown(note))
                   for (n, note), (code, _) in zip(conditions(tx, character), active(tx, character))
@@ -164,7 +178,7 @@ def sheet_view(tx, character, page, viewer, place):
     sections = (
         c.Section("skills", render("sheet_skills"), skills, pick="skills", pick_label=render("sheet_learn"),
                   heading=render("sheet_skills"), remove=render("sheet_remove"), empty=render("sheet_empty"),
-                  intro=render("sheet_prereq")),
+                  intro=skill_hint()),
         c.Section("conditions", render("sheet_conditions"), notes, heading=render("sheet_conditions") if owner else "",
                   remove=render("sheet_remove"), empty=render("sheet_empty"), intro=render("sheet_remind"),
                   buttons=(("form:reminder", render("sheet_add")),)),
@@ -174,7 +188,10 @@ def sheet_view(tx, character, page, viewer, place):
     if repair_note:
         status = render("sheet_incomplete")
     title = f'#{character} · {escape_markdown(row["name"])} · {status}'
-    lines = [render("sheet_counts", skills=len(skills), conditions=len(notes)),
+    origin = render("sheet_guided" if row["method"] == "guided" else "sheet_typed")
+    if row["class_changed"]:
+        origin += " " + render("sheet_reconcile")
+    lines = [render("sheet_counts", skills=len(skills), conditions=len(notes)), origin,
              render("gear_help" if content().combat else "sheet_manual")]
     if content().combat:
         sections += gear.sections(tx, character, row, lines)
@@ -182,13 +199,17 @@ def sheet_view(tx, character, page, viewer, place):
         lines.append(repair_note)
     if "mute" in effects:
         lines.append(render("sheet_bind"))
-    if response := content().classes.get(row["career"], {}).get("response"):
+    if response := creation.response(row["career"]):
         lines.append(response)
     if not row["career"]:
         lines.append(render("sheet_classes", choices=", ".join(content().classes)))
     if row["health"] == 0 or row["max_wounds"] is not None and (row["wounds"] or 0) >= row["max_wounds"]:
         lines.append(render("sheet_danger"))
     if owner:
+        if history := tuple(creation.history(tx, character)):
+            archive = render("build_history")
+            sections += (c.Section("creation", archive, tuple(c.Row(i, line[:70], line)
+                                                           for i, line in enumerate(history, 1)), heading=archive),)
         from moshbot import warden  # the writer uses this sheet
         if logs := tuple(warden.log(tx, character, str(viewer.user))):
             sections += logs
@@ -207,7 +228,7 @@ def pick_list(tx, key, character, viewer):
     return c.Picks(tuple(c.Entry(code, skill["name"], f'{skill["tier"]} +{skill["bonus"]}',
                                  disabled=render("sheet_known") if code in known else "")
                          for code, skill in content().skills.items()),
-                   title=render("sheet_skills"), note=render("sheet_prereq"))
+                   title=render("sheet_skills"), note=skill_hint())
 
 
 def pick_card(tx, key, entry, character, viewer):
@@ -215,4 +236,4 @@ def pick_card(tx, key, entry, character, viewer):
         if item := gear.entry(key, entry):
             return (gear.describe(item), render("gear_replace" if key == "armour" else "gear_supply"))
     if key == "skills" and entry in content().skills:
-        return (skill_line(content().skills[entry]), render("sheet_prereq"))
+        return (skill_line(content().skills[entry]), skill_hint(entry, set(learned(tx, character).values())) or skill_hint())

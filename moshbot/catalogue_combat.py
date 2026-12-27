@@ -10,20 +10,21 @@ COMBAT = {
     "help_injuries": "For attacks use /damage with the raw amount and signed Wound code. For care use only Review damage. "
                      "Repeat applicable cover and anti-armour. Choose each column sign separately. Confirm on the receiving sheet. "
                      "Wardens use /warden damage or /warden gear for signed changes. "
-                     "Pick rows in Armour & Bleeding. Press each Effect sign on the hit post. "
+                     "Open /sheet → Armour & Bleeding for rows, each Effect sign and excess Stress. "
+                     "Only use shortcuts on the latest injury receipt with matching buttons before the sheet changes. "
                      "Press once per bleeding round. "
                      "Set the rate to zero manually only if care did not stop it. Resolve timers, other injuries and Death Saves by hand.",
-    "gear_help": "Use /attack to roll. Take hits with /damage. Copies start without Bleeding or pending injuries. Enter class adjustments and armour signs by hand.",
+    "gear_help": "The owner uses /attack and /damage. Check armour signs by hand. Copies start without Bleeding or pending injuries.",
     "gear_weapons": "Weapons",
     "gear_armour": "Armour & Bleeding",
     "gear_summary": "{count} weapons · {armour} · Bleeding {bleeding}/round",
     "gear_none": "No armour worn",
     "gear_pick": "Choose weapon",
     "gear_wear": "Choose armour",
-    "gear_intro": "Select a weapon to Edit shots or Reload. Track reserves and recharge by hand. "
+    "gear_intro": "For counted ammunition the owner can edit shots or reload. Track reserves and recharge by hand. "
                   "Ranges · {bands}. Wound codes · {choices}.",
     "gear_supply": "Starts full if counted. Set partial loads with Edit. Check supplies by hand.",
-    "gear_replace": "One suit worn. Wearing another replaces it. Track other gear and apply special effects by hand.",
+    "gear_replace": "Wearing armour replaces any current suit. Track other gear and apply special effects by hand.",
     "gear_protection": "AP {ap} · DR {dr}",
     "gear_aa": "Anti-armour",
     "gear_hand": "Count by hand · saved {n}/{capacity}. Resume keeps that count.",
@@ -104,7 +105,7 @@ COMBAT = {
     "hit_pending": "Confirm to roll for the Wound. Resolve any choice before applying its effects.",
     "hit_same": "After carryover Health returns to {n}.",
     "hit_held": "Choose a result before resolving a possible Death Save.",
-    "hit_reset": "Set Bleeding here if it starts.",
+    "hit_reset": "The owner can set Bleeding here if it starts.",
     "hit_agree": "Apply optional difficulty rules and armour signs by hand.",
     "hit_carry": "Reset Health to {maximum}, then carry over {amount}.",
     "hit_more": "Carryover reached zero again. Resolve further Wounds and {amount} excess by hand. "
@@ -113,7 +114,7 @@ COMBAT = {
                 "Health on the sheet. A direct Wound is still available.",
     "hit_roll": "{name} ({score}) · Wound d10 {dice}",
     "form_bleed_as": "Bleed with sign",
-    "hit_effect_due": "Pending {cost}. Press Effect, Effect [+] or Effect [−] on the hit post. Armour & Bleeding offers a preview instead. "
+    "hit_effect_due": "Pending {cost}. The owner can open /sheet → Armour & Bleeding, choose Effect, Effect [+] or Effect [−] and confirm. "
                       "Warden can use /warden gear with effect, effect_plus or effect_minus.",
     "hit_effect": "Effect",
     "hit_effect_plus": "Effect [+]",
@@ -131,12 +132,13 @@ COMBAT = {
     "hit_damage_sign": "Check damage signs separately. If missed, reroll the pool by hand and use the agreed amount on /damage.",
     "hit_spent": "Undo Stress leaves the shot spent.",
     "hit_score_manual": "Check the score or editor limit. Apply this loss to {score} manually.",
-    "hit_excess": "Excess Stress {amount}. Pick a score on the receipt or under Armour & Bleeding before another hit. Warden can use /warden gear with reduce and score.",
+    "hit_excess": "Excess Stress {amount}. Before another hit the owner can open /sheet → Armour & Bleeding, choose a score and confirm. "
+                  "Warden can use /warden gear with reduce and score.",
     "hit_manual": "Handle timers and treatment by hand. For recurring damage such as burns, roll manually "
                   "each round and use /damage. Resolve other effects by hand.",
     "hit_fatal": "Fatal result overrides the usual Death Save. Follow the row.",
     "hit_death": "Maximum Wounds reached. Warden makes the Death Save manually, unless a fatal row rules it out.",
-    "hit_waiting": "{kind} · Agree whose sign applies. Choose the better [+] or worse [−] row in Armour & Bleeding "
+    "hit_waiting": "{kind} · Agree whose sign applies. The owner chooses the better [+] or worse [−] row in Armour & Bleeding "
                    "before another hit. Warden can use /warden gear with keep and the face.",
     "hit_separate": "A care hit is pending. Use Review damage there for that hit. Confirm here only for a different hit.",
     "hit_paid": "Already applied on the owner’s Wound receipt. Check Armour & Bleeding for any next step.",
@@ -146,7 +148,7 @@ COMBAT = {
     "hit_add_bleed": "Bleeding +{amount}",
     "hit_rate": "Bleeding {n} per round. Use Armour & Bleeding once each round. Track time and treatment by hand.",
     "hit_bleed": "One round of Bleeding · lose {n} Health, bypassing all protection.",
-    "hit_choose_type": "Bleeding will cause a Wound. Choose a column or use Bleed with sign and enter a signed code.",
+    "hit_choose_type": "Bleeding will cause a Wound. The owner chooses a column or uses Bleed with sign and enters a signed code.",
     "hit_as": "Bleed · {name}",
     "hit_round": "Bleed one round",
 }

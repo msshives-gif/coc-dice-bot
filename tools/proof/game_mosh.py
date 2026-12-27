@@ -56,9 +56,18 @@ def suggestion(ids, option, choice):
 
 def prepare(g, instructions):
     for (op,) in instructions:
-        if op != "invalid_content":
+        if op == "invalid_content":
+            check_invalid(g.r)
+        elif op in ("old_content", "restore_content"):
+            from moshbot.content import catalogue, read_file, validate
+            if op == "old_content":
+                data = json.loads(g.r.CONTENT.read_text(encoding="utf-8"))
+                data.pop("creation")
+                catalogue.install(validate(data))
+            else:
+                catalogue.install(read_file(g.r.CONTENT))
+        else:
             raise ValueError(op)
-        check_invalid(g.r)
 
 
 def check_invalid(r):
@@ -77,6 +86,8 @@ def check_invalid(r):
 
 
 SCHEMA = journal.SCHEMA | {
+    "mosh_drafts": ("draft", "character_id revision version answers manual"),
+    "mosh_origins": ("origin", "character_id method class_changed"),
     "mosh_care": ("care", "event_id test_id campaign_id channel source_id character_id snapshot stage last_event"),
     "mosh_defence": ("defence", "character_id armour ap dr special bleeding pending"),
     "mosh_weapons": ("weapon", "weapon_id character_id profile shots manual"),
@@ -142,7 +153,7 @@ def check_reference(row, counts):
 
 
 class Inventory(scan.Inventory):
-    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat", "catalogue_care")
+    TEXT_STEMS = (*scan.Inventory.TEXT_STEMS, "catalogue_campaigns", "catalogue_combat", "catalogue_care", "catalogue_creation")
     FOLDERS = (PACK.app, PACK.rules, "engine")
     UI_PATHS = (PACK.app + "/", "engine/discord/")
     FORM_MODULES = UI

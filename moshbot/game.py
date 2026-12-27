@@ -2,7 +2,16 @@
 from engine.game import Commands, Game, Schema, Texts
 
 
-GAME = Game(
+class Mothership(Game):
+    def uses(self, screen):
+        if screen == "step_start":
+            # The shared list offers its pair of starts only with the optional tables.
+            from moshbot.content import content
+            return super().uses(screen) and bool(content().creation)
+        return super().uses(screen)
+
+
+GAME = Mothership(
     key="mosh", title="Mothership", env_prefix="MOSH_", env_file="mosh.settings",
     data_dir="mosh-data", db_default="mosh-data/mosh.sqlite3", first_migration="001_mosh_sheet.sql",
     variants={"mosh": "mosh_title"}, default_variant="mosh", roles={"warden": "role_warden", "assistant": "role_assistant", "player": "role_player"},
@@ -10,7 +19,10 @@ GAME = Game(
     campaign_roster="moshbot.campaigns:Roster", campaign_answering="engine.table.campaign_actions:answering",
     event_scope="moshbot.campaigns:event_scope", delete_refusal="moshbot.campaigns:delete_refusal",
     schema=Schema(("moshbot/schema", "engine/schema")),
-    operations=("sheet_screens", "sheet_storage", "pick_screens", "roll_screens", "decisions", "help"),
+    sheet_starts=("mosh", 100, "build_name", "build_start", "build_entry"),
+    creation_steps="moshbot.creation:creation_steps", step_view="moshbot.creation:step_view",
+    operations=("steps", "step_entry", "step_start", "step_delete", "step_finish",
+                "sheet_screens", "sheet_storage", "pick_screens", "roll_screens", "decisions", "help"),
     load_content="moshbot.content:load_content",
     commands=Commands(("apps.mosh_bot.campaigns:Campaign", "apps.mosh_bot.campaigns:Warden"),
                       ("apps.mosh_bot.commands:register",), cast_actions=True, recent_cast_rolls=True,

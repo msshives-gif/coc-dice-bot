@@ -63,6 +63,36 @@
       "name": "Tea Dowsing",
       "tier": "Ruby",
       "bonus": 10
+    },
+    {
+      "name": "Puddle Sketching",
+      "code": "puddle_sketching",
+      "tier": "Silver",
+      "bonus": 7
+    },
+    {
+      "name": "Moth Song",
+      "code": "moth_song",
+      "tier": "Silver",
+      "bonus": 7
+    },
+    {
+      "name": "Kelp Ropes",
+      "code": "kelp_ropes",
+      "tier": "Silver",
+      "bonus": 7
+    },
+    {
+      "name": "Frost Painting",
+      "code": "frost_painting",
+      "tier": "Ruby",
+      "bonus": 10
+    },
+    {
+      "name": "Sky Tending",
+      "code": "sky_tending",
+      "tier": "Opal",
+      "bonus": 13
     }
   ],
   "panic": [
@@ -479,5 +509,804 @@
       "note": "Count only awake singers. At zero, check the bell."
     },
     "aid": "Rose mist"
+  },
+  "creation": {
+    "tiers": [
+      "Silver",
+      "Ruby",
+      "Opal"
+    ],
+    "prerequisites": {
+      "tea_dowsing": [
+        "cloud_pleating",
+        "moth_song"
+      ],
+      "frost_painting": [
+        "puddle_sketching"
+      ],
+      "sky_tending": [
+        "tea_dowsing"
+      ]
+    },
+    "classes": [
+      {
+        "name": "Lantern Tender",
+        "adjust": {
+          "glint": 7,
+          "glee": 17
+        },
+        "choice": 3,
+        "wounds": 4,
+        "fixed": [],
+        "routes": [
+          [
+            0,
+            1,
+            2,
+            0
+          ]
+        ],
+        "loadouts": [
+          {
+            "face": 0,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 1 · spool 0"
+          },
+          {
+            "face": 1,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 1 · spool 1"
+          },
+          {
+            "face": 2,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 1 · spool 2"
+          },
+          {
+            "face": 3,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 1 · spool 3"
+          },
+          {
+            "face": 4,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 1 · spool 4"
+          },
+          {
+            "face": 5,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 1 · spool 5"
+          },
+          {
+            "face": 6,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 1 · spool 6"
+          },
+          {
+            "face": 7,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 1 · spool 7"
+          },
+          {
+            "face": 8,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 1 · spool 8"
+          },
+          {
+            "face": 9,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 1 · spool 9"
+          }
+        ]
+      },
+      {
+        "name": "Pond Singer",
+        "adjust": {
+          "lilt": 6,
+          "glee": 9,
+          "hush": 13
+        },
+        "choice": 0,
+        "wounds": 5,
+        "fixed": [
+          "kite_bells",
+          "cloud_pleating"
+        ],
+        "routes": [
+          [
+            1
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "loadouts": [
+          {
+            "face": 0,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 2 · spool 0"
+          },
+          {
+            "face": 1,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 2 · spool 1"
+          },
+          {
+            "face": 2,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 2 · spool 2"
+          },
+          {
+            "face": 3,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 2 · spool 3"
+          },
+          {
+            "face": 4,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 2 · spool 4"
+          },
+          {
+            "face": 5,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 2 · spool 5"
+          },
+          {
+            "face": 6,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 2 · spool 6"
+          },
+          {
+            "face": 7,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 2 · spool 7"
+          },
+          {
+            "face": 8,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 2 · spool 8"
+          },
+          {
+            "face": 9,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 2 · spool 9"
+          }
+        ]
+      },
+      {
+        "name": "Rain Caller",
+        "adjust": {
+          "glint": 12,
+          "hush": 35
+        },
+        "choice": -4,
+        "wounds": 5,
+        "fixed": [
+          "puddle_sketching",
+          "moth_song",
+          "kelp_ropes"
+        ],
+        "routes": [
+          [
+            1
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "loadouts": [
+          {
+            "face": 0,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 3 · spool 0"
+          },
+          {
+            "face": 1,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 3 · spool 1"
+          },
+          {
+            "face": 2,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 3 · spool 2"
+          },
+          {
+            "face": 3,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 3 · spool 3"
+          },
+          {
+            "face": 4,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 3 · spool 4"
+          },
+          {
+            "face": 5,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 3 · spool 5"
+          },
+          {
+            "face": 6,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 3 · spool 6"
+          },
+          {
+            "face": 7,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 3 · spool 7"
+          },
+          {
+            "face": 8,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 3 · spool 8"
+          },
+          {
+            "face": 9,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 3 · spool 9"
+          }
+        ]
+      },
+      {
+        "name": "Wind Dancer",
+        "adjust": {
+          "lilt": 3,
+          "glint": 3,
+          "glee": 8,
+          "hush": 8
+        },
+        "choice": 0,
+        "wounds": 4,
+        "fixed": [
+          "moth_song",
+          "kelp_ropes"
+        ],
+        "routes": [
+          [
+            0,
+            1
+          ]
+        ],
+        "loadouts": [
+          {
+            "face": 0,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 4 · spool 0"
+          },
+          {
+            "face": 1,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 4 · spool 1"
+          },
+          {
+            "face": 2,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 4 · spool 2"
+          },
+          {
+            "face": 3,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 4 · spool 3"
+          },
+          {
+            "face": 4,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 4 · spool 4"
+          },
+          {
+            "face": 5,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 4 · spool 5"
+          },
+          {
+            "face": 6,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 4 · spool 6"
+          },
+          {
+            "face": 7,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 4 · spool 7"
+          },
+          {
+            "face": 8,
+            "armour": "Willow hoop",
+            "weapons": [
+              {
+                "name": "Mint sprayer",
+                "loaded": 1
+              },
+              {
+                "name": "Petal wand"
+              }
+            ],
+            "note": "Ribbon 4 · spool 8"
+          },
+          {
+            "face": 9,
+            "armour": {
+              "name": "Moss wrap",
+              "ap": 2
+            },
+            "weapons": [],
+            "note": "Ribbon 4 · spool 9"
+          }
+        ]
+      }
+    ],
+    "stats": {
+      "dice": 2,
+      "sides": 6,
+      "add": 14
+    },
+    "saves": {
+      "dice": 2,
+      "sides": 6,
+      "add": 8
+    },
+    "health": {
+      "dice": 1,
+      "sides": 8,
+      "add": 7
+    },
+    "credits": {
+      "dice": 2,
+      "sides": 8,
+      "kit": 4,
+      "cash": 40
+    },
+    "trinkets": [
+      {"face": 0, "name": "River stone 0"},
+      {"face": 1, "name": "River stone 1"},
+      {"face": 2, "name": "River stone 2"},
+      {"face": 3, "name": "River stone 3"},
+      {"face": 4, "name": "River stone 4"},
+      {"face": 5, "name": "River stone 5"},
+      {"face": 6, "name": "River stone 6"},
+      {"face": 7, "name": "River stone 7"},
+      {"face": 8, "name": "River stone 8"},
+      {"face": 9, "name": "River stone 9"},
+      {"face": 10, "name": "River stone 10"},
+      {"face": 11, "name": "River stone 11"},
+      {"face": 12, "name": "River stone 12"},
+      {"face": 13, "name": "River stone 13"},
+      {"face": 14, "name": "River stone 14"},
+      {"face": 15, "name": "River stone 15"},
+      {"face": 16, "name": "River stone 16"},
+      {"face": 17, "name": "River stone 17"},
+      {"face": 18, "name": "River stone 18"},
+      {"face": 19, "name": "River stone 19"},
+      {"face": 20, "name": "River stone 20"},
+      {"face": 21, "name": "River stone 21"},
+      {"face": 22, "name": "River stone 22"},
+      {"face": 23, "name": "River stone 23"},
+      {"face": 24, "name": "River stone 24"},
+      {"face": 25, "name": "River stone 25"},
+      {"face": 26, "name": "River stone 26"},
+      {"face": 27, "name": "River stone 27"},
+      {"face": 28, "name": "River stone 28"},
+      {"face": 29, "name": "River stone 29"},
+      {"face": 30, "name": "River stone 30"},
+      {"face": 31, "name": "River stone 31"},
+      {"face": 32, "name": "River stone 32"},
+      {"face": 33, "name": "River stone 33"},
+      {"face": 34, "name": "River stone 34"},
+      {"face": 35, "name": "River stone 35"},
+      {"face": 36, "name": "River stone 36"},
+      {"face": 37, "name": "River stone 37"},
+      {"face": 38, "name": "River stone 38"},
+      {"face": 39, "name": "River stone 39"},
+      {"face": 40, "name": "River stone 40"},
+      {"face": 41, "name": "River stone 41"},
+      {"face": 42, "name": "River stone 42"},
+      {"face": 43, "name": "River stone 43"},
+      {"face": 44, "name": "River stone 44"},
+      {"face": 45, "name": "River stone 45"},
+      {"face": 46, "name": "River stone 46"},
+      {"face": 47, "name": "River stone 47"},
+      {"face": 48, "name": "River stone 48"},
+      {"face": 49, "name": "River stone 49"},
+      {"face": 50, "name": "River stone 50"},
+      {"face": 51, "name": "River stone 51"},
+      {"face": 52, "name": "River stone 52"},
+      {"face": 53, "name": "River stone 53"},
+      {"face": 54, "name": "River stone 54"},
+      {"face": 55, "name": "River stone 55"},
+      {"face": 56, "name": "River stone 56"},
+      {"face": 57, "name": "River stone 57"},
+      {"face": 58, "name": "River stone 58"},
+      {"face": 59, "name": "River stone 59"},
+      {"face": 60, "name": "River stone 60"},
+      {"face": 61, "name": "River stone 61"},
+      {"face": 62, "name": "River stone 62"},
+      {"face": 63, "name": "River stone 63"},
+      {"face": 64, "name": "River stone 64"},
+      {"face": 65, "name": "River stone 65"},
+      {"face": 66, "name": "River stone 66"},
+      {"face": 67, "name": "River stone 67"},
+      {"face": 68, "name": "River stone 68"},
+      {"face": 69, "name": "River stone 69"},
+      {"face": 70, "name": "River stone 70"},
+      {"face": 71, "name": "River stone 71"},
+      {"face": 72, "name": "River stone 72"},
+      {"face": 73, "name": "River stone 73"},
+      {"face": 74, "name": "River stone 74"},
+      {"face": 75, "name": "River stone 75"},
+      {"face": 76, "name": "River stone 76"},
+      {"face": 77, "name": "River stone 77"},
+      {"face": 78, "name": "River stone 78"},
+      {"face": 79, "name": "River stone 79"},
+      {"face": 80, "name": "River stone 80"},
+      {"face": 81, "name": "River stone 81"},
+      {"face": 82, "name": "River stone 82"},
+      {"face": 83, "name": "River stone 83"},
+      {"face": 84, "name": "River stone 84"},
+      {"face": 85, "name": "River stone 85"},
+      {"face": 86, "name": "River stone 86"},
+      {"face": 87, "name": "River stone 87"},
+      {"face": 88, "name": "River stone 88"},
+      {"face": 89, "name": "River stone 89"},
+      {"face": 90, "name": "River stone 90"},
+      {"face": 91, "name": "River stone 91"},
+      {"face": 92, "name": "River stone 92"},
+      {"face": 93, "name": "River stone 93"},
+      {"face": 94, "name": "River stone 94"},
+      {"face": 95, "name": "River stone 95"},
+      {"face": 96, "name": "River stone 96"},
+      {"face": 97, "name": "River stone 97"},
+      {"face": 98, "name": "River stone 98"},
+      {"face": 99, "name": "River stone 99"}
+    ],
+    "patches": [
+      {"face": 0, "name": "Comet 0"},
+      {"face": 1, "name": "Comet 1"},
+      {"face": 2, "name": "Comet 2"},
+      {"face": 3, "name": "Comet 3"},
+      {"face": 4, "name": "Comet 4"},
+      {"face": 5, "name": "Comet 5"},
+      {"face": 6, "name": "Comet 6"},
+      {"face": 7, "name": "Comet 7"},
+      {"face": 8, "name": "Comet 8"},
+      {"face": 9, "name": "Comet 9"},
+      {"face": 10, "name": "Comet 10"},
+      {"face": 11, "name": "Comet 11"},
+      {"face": 12, "name": "Comet 12"},
+      {"face": 13, "name": "Comet 13"},
+      {"face": 14, "name": "Comet 14"},
+      {"face": 15, "name": "Comet 15"},
+      {"face": 16, "name": "Comet 16"},
+      {"face": 17, "name": "Comet 17"},
+      {"face": 18, "name": "Comet 18"},
+      {"face": 19, "name": "Comet 19"},
+      {"face": 20, "name": "Comet 20"},
+      {"face": 21, "name": "Comet 21"},
+      {"face": 22, "name": "Comet 22"},
+      {"face": 23, "name": "Comet 23"},
+      {"face": 24, "name": "Comet 24"},
+      {"face": 25, "name": "Comet 25"},
+      {"face": 26, "name": "Comet 26"},
+      {"face": 27, "name": "Comet 27"},
+      {"face": 28, "name": "Comet 28"},
+      {"face": 29, "name": "Comet 29"},
+      {"face": 30, "name": "Comet 30"},
+      {"face": 31, "name": "Comet 31"},
+      {"face": 32, "name": "Comet 32"},
+      {"face": 33, "name": "Comet 33"},
+      {"face": 34, "name": "Comet 34"},
+      {"face": 35, "name": "Comet 35"},
+      {"face": 36, "name": "Comet 36"},
+      {"face": 37, "name": "Comet 37"},
+      {"face": 38, "name": "Comet 38"},
+      {"face": 39, "name": "Comet 39"},
+      {"face": 40, "name": "Comet 40"},
+      {"face": 41, "name": "Comet 41"},
+      {"face": 42, "name": "Comet 42"},
+      {"face": 43, "name": "Comet 43"},
+      {"face": 44, "name": "Comet 44"},
+      {"face": 45, "name": "Comet 45"},
+      {"face": 46, "name": "Comet 46"},
+      {"face": 47, "name": "Comet 47"},
+      {"face": 48, "name": "Comet 48"},
+      {"face": 49, "name": "Comet 49"},
+      {"face": 50, "name": "Comet 50"},
+      {"face": 51, "name": "Comet 51"},
+      {"face": 52, "name": "Comet 52"},
+      {"face": 53, "name": "Comet 53"},
+      {"face": 54, "name": "Comet 54"},
+      {"face": 55, "name": "Comet 55"},
+      {"face": 56, "name": "Comet 56"},
+      {"face": 57, "name": "Comet 57"},
+      {"face": 58, "name": "Comet 58"},
+      {"face": 59, "name": "Comet 59"},
+      {"face": 60, "name": "Comet 60"},
+      {"face": 61, "name": "Comet 61"},
+      {"face": 62, "name": "Comet 62"},
+      {"face": 63, "name": "Comet 63"},
+      {"face": 64, "name": "Comet 64"},
+      {"face": 65, "name": "Comet 65"},
+      {"face": 66, "name": "Comet 66"},
+      {"face": 67, "name": "Comet 67"},
+      {"face": 68, "name": "Comet 68"},
+      {"face": 69, "name": "Comet 69"},
+      {"face": 70, "name": "Comet 70"},
+      {"face": 71, "name": "Comet 71"},
+      {"face": 72, "name": "Comet 72"},
+      {"face": 73, "name": "Comet 73"},
+      {"face": 74, "name": "Comet 74"},
+      {"face": 75, "name": "Comet 75"},
+      {"face": 76, "name": "Comet 76"},
+      {"face": 77, "name": "Comet 77"},
+      {"face": 78, "name": "Comet 78"},
+      {"face": 79, "name": "Comet 79"},
+      {"face": 80, "name": "Comet 80"},
+      {"face": 81, "name": "Comet 81"},
+      {"face": 82, "name": "Comet 82"},
+      {"face": 83, "name": "Comet 83"},
+      {"face": 84, "name": "Comet 84"},
+      {"face": 85, "name": "Comet 85"},
+      {"face": 86, "name": "Comet 86"},
+      {"face": 87, "name": "Comet 87"},
+      {"face": 88, "name": "Comet 88"},
+      {"face": 89, "name": "Comet 89"},
+      {"face": 90, "name": "Comet 90"},
+      {"face": 91, "name": "Comet 91"},
+      {"face": 92, "name": "Comet 92"},
+      {"face": 93, "name": "Comet 93"},
+      {"face": 94, "name": "Comet 94"},
+      {"face": 95, "name": "Comet 95"},
+      {"face": 96, "name": "Comet 96"},
+      {"face": 97, "name": "Comet 97"},
+      {"face": 98, "name": "Comet 98"},
+      {"face": 99, "name": "Comet 99"}
+    ]
   }
 }

@@ -6,22 +6,31 @@ from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
 
-from moshbot import campaigns, care, combat, gear, sheet, warden
+from moshbot import campaigns, care, combat, creation, creation_changes, gear, sheet, warden
 from moshbot.content import content
 
 
 def start_sheet(call, name, variant):
     if not valid_name(name) or variant != "mosh":
         return refuse("sheet_bad_name")
+    guided = (call.action.data.get("values") or {}).get("guided")
+    if guided and not content().creation:
+        return refuse("build_off")
     floor = content().rules["minimum"]
     call.tx.execute("INSERT INTO mosh_sheets(character_id,stress,minimum) VALUES(?,?,?)",
                     (call.character, floor, floor))
+    if guided:
+        creation_changes.begin(call)
+    else:
+        call.tx.execute("INSERT INTO mosh_origins(character_id,method) VALUES(?,'typed')", (call.character,))
     call.journal.event("create", call.character, lines=(Line("name", None, name), Line("stress", None, floor),
                                                       Line("minimum", None, floor)))
     return sheet_done(call.character)
 
 
 def finish_sheet(call):
+    if creation.draft(call.tx, call.character) is not None:
+        return refuse("build_busy")
     row = sheet.sheet(call.tx, call.character)
     if refusal := finish_refusal(row["finished"], "sheet_ready"):
         return refusal
@@ -35,12 +44,17 @@ def finish_sheet(call):
 
 
 def copy_sheet(call, source, target):
+    if creation.draft(call.tx, source) is not None:
+        return refuse("build_busy")
     tx = call.tx
     name = copy_name(call.tx, target)
     if name is None:
         return refuse("sheet_bad_name")
     tx.execute("INSERT INTO mosh_sheets SELECT ?,finished,career,health,max_health,wounds,max_wounds,"
                "stress,minimum,notes FROM mosh_sheets WHERE character_id=?", (target, source))
+    tx.execute("INSERT INTO mosh_origins SELECT ?,coalesce(method,'typed'),coalesce(class_changed,0) "
+               "FROM mosh_sheets LEFT JOIN mosh_origins USING(character_id) WHERE character_id=?",
+               (target, source))
     tx.execute("INSERT INTO mosh_scores SELECT ?,code,score FROM mosh_scores WHERE character_id=?", (target, source))
     rows = {"mosh_skills": {}, "mosh_conditions": {}}
     for n, code in sheet.learned(tx, source).items():
@@ -140,6 +154,11 @@ def make_change(call, change):
     tx, character = call.tx, call.character
     if not character or call.authority != "owner":
         return Outcome("refused", "not_yours")
+    draft = creation.draft(tx, character)
+    if change.kind == "step":
+        return creation_changes.make(call, change, draft, save)
+    if draft is not None:
+        return refuse("build_busy")
     if change.kind == "procedure":
         return care.begin(call, care.prepare(call, change.data))
     if change.kind == "care":
@@ -187,6 +206,8 @@ def tell(tx, result, viewer, place):
     if (lines := direct_message(result, place)) is not None:
         return lines
     events = result.events if isinstance(result, Outcome) else result
+    if rolls := tuple(creation_changes.receipts(tx, events)):
+        return rolls
     if signed := tuple(warden.receipts(tx, events)):
         return signed
     if lines := tuple(combat.receipts(tx, events)):

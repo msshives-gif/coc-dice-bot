@@ -1,12 +1,12 @@
 """Installed vocabulary, thresholds and effects. Paths in errors use zero-based JSON indices."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import re
 
 from engine.storage import content as checks
 from engine.storage.content import InstalledContent, check_saved, load_error, read_json, reference, require
 
-from moshbot import care_content, combat_content
+from moshbot import care_content, combat_content, creation_content
 
 
 @dataclass(frozen=True)
@@ -19,6 +19,7 @@ class Content:
     rules: dict
     combat: dict | None = None
     care: dict | None = None
+    creation: dict | None = None
 
     @property
     def scores(self):
@@ -52,7 +53,7 @@ def unique(names, name, path):
 
 def validate(data):
     lists = ("stats", "saves", "classes", "skills", "panic")
-    fields(data, "root", (*lists, "rules"), ("combat", "care"))
+    fields(data, "root", (*lists, "rules"), ("combat", "care", "creation"))
     for key in lists:
         checks.entries(data[key], "root." + key, problem="expected a nonempty list")
     rules = data["rules"]
@@ -152,18 +153,21 @@ def validate(data):
             if key in row:
                 text(row[key], path + "." + key, 160)
     require(len(data["panic"]) == rules["cap"], "root.panic", "one ordered entry per die face up to rules.cap")
-    return Content(groups["stats"], groups["saves"], classes, groups["skills"],
+    book = Content(groups["stats"], groups["saves"], classes, groups["skills"],
                    tuple(data["panic"]), rules,
                    combat_content.validate(data["combat"], groups["stats"], groups["stats"] | saves)
                    if "combat" in data else None,
                    care_content.validate(data["care"], groups["stats"] | saves, saves) if "care" in data else None)
+    if "creation" in data:
+        return replace(book, creation=creation_content.validate(data["creation"], book))
+    return book
 
 
 def read_file(path):
     # Stop the decoder before it can print an arbitrary member in a duplicate path.
     keys = {
-        **combat_content.KEYS, **care_content.KEYS,
-        "root": "stats saves classes skills panic rules combat care",
+        **combat_content.KEYS, **care_content.KEYS, **creation_content.KEYS,
+        "root": "stats saves classes skills panic rules combat care creation",
         "root.rules": "failure minimum cap stress_gain recovery",
         "root.rules.recovery": "save hours",
         "root.classes[]": "name trigger response crew_save crew_stress session_edge training",
@@ -174,9 +178,11 @@ def read_file(path):
     }
 
     def known(parent, key):
+        if parent == "root.creation.prerequisites" or re.fullmatch(r"root\.creation\.classes\[\d+\]\.adjust", parent):
+            return bool(re.fullmatch("[a-z][a-z0-9_]{0,29}", key))
         return key in keys.get(re.sub(r"\[\d+\]", "[]", parent), "").split()
 
-    return read_json(path, validate, known=known)
+    return read_json(path, validate, known=known, hidden=("root.creation.prerequisites",))
 
 
 def load_content(conn, settings, log):

@@ -1,6 +1,7 @@
 """An offline migration rehearsal and boundaries that can change a verdict."""
 from contextlib import closing
 from dataclasses import replace
+import json
 from pathlib import Path
 import shutil
 import sys
@@ -40,6 +41,17 @@ def run(folder):
         assert "root.panic[0].duration[0]" in str(error) and "private label" not in str(error)
     else:
         raise AssertionError("Accepted an unknown field")
+
+    data = json.loads(raw)
+    code, links = next(iter(data["creation"]["prerequisites"].items()))
+    links.append(links[0])
+    path.write_text(json.dumps(data), encoding="utf-8")
+    try:
+        read_file(path)
+    except SystemExit as error:
+        assert "duplicate prerequisite" in str(error) and code not in str(error) and links[0] not in str(error)
+    else:
+        raise AssertionError("Accepted a repeated prerequisite")
 
     assert rules.check([0], 0, 0)["passed"]
     assert rules.check([0, 17], 40, 1, reverse=True)["kept"] == 17

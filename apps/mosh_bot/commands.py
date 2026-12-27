@@ -1,7 +1,7 @@
 """Slash signatures for the shared sheet, roll, history and help screens."""
 from discord import app_commands
 
-from engine.discord import replies, rolls, sheet_command as entry
+from engine.discord import replies, rolls, sheet_command as entry, sheets as sheet_screens
 from engine.discord.help import Help, Page, Start, Topic
 from engine.storage.connection import get_conn
 from engine.table import audience
@@ -23,6 +23,8 @@ def guide():
         flags = {"warden"} if gm else set()
         if content().combat:
             flags.add("fight")
+        if content().creation:
+            flags.add("creation")
         return Start("help_warden_start" if gm else "help_start", also="rest_health",
                      also_params=dict(hours=recovery["hours"], save=content().saves[recovery["save"]]),
                      flags=frozenset(flags))
@@ -33,7 +35,8 @@ def guide():
                  Topic("warden", "help_warden", (Page("help_tools"),), when="warden"),
                  Topic("fight", "help_fight", (Page("help_combat"), Page("help_injuries")), when="fight"),
                  Topic("care", "help_care", (Page("help_medical", params=lambda: dict(aid=procedures.aid())),
-                                                      Page("help_survival")))))
+                                                      Page("help_survival"))),
+                 Topic("creation", "build_help", (Page("build_intro"),), when="creation")))
 
 
 async def sheets(it, current: str):
@@ -73,10 +76,22 @@ def register(bot):
     care.register(bot, skills, sheets, subjects)
     rolls.register_history(bot, "Review your rolls and campaign rolls here.", "Open this roll and its remaining choices.")
 
-    @bot.tree.command(name="sheet", description="List or open sheets. Give a name to create a sheet or copy one.")
     @app_commands.autocomplete(sheet=sheets)
-    async def sheet_command(interaction, sheet: Sheet = None, name: str = None):
+    async def typed(interaction, sheet: Sheet = None, name: str = None):
         return await entry.typed_sheet(interaction, sheet, name, "mosh", limit=100)
+
+    @app_commands.describe(guided="Start a guided draft. Its working name and rolls are public.")
+    @app_commands.autocomplete(sheet=sheets)
+    async def sheet_command(interaction, sheet: Sheet = None, name: str = None, guided: bool = False):
+        if guided:
+            if sheet is not None or not name:
+                return await replies.private(interaction, render("build_usage"))
+            await replies.defer_private(interaction)
+            return await sheet_screens.start(interaction, name, "mosh", limit=100, data={"guided": True})
+        return await typed(interaction, sheet, name)
+
+    bot.tree.command(name="sheet", description="List or open sheets. Give a name to create a sheet or copy one.")(
+        sheet_command if content().creation else typed)
 
     def options(fn):
         return app_commands.describe(sheet="Your sheet number. Optional with just one sheet.",

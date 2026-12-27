@@ -3,6 +3,7 @@
 from moshbot.catalogue_campaigns import CAMPAIGNS
 from moshbot.catalogue_combat import COMBAT
 from moshbot.catalogue_care import CARE
+from moshbot.catalogue_creation import CREATION
 
 NOTICE = "Unofficial fan tool. Not affiliated with Tuesday Knight Games."
 
@@ -10,13 +11,14 @@ ENGLISH = {
     **CAMPAIGNS,
     **COMBAT,
     **CARE,
+    **CREATION,
     "mosh_title": "Mothership",
     "help_command": "Start a sheet, roll or review what stays with the table.",
-    "help_start": "Start with /sheet name, then Edit and Finish. Use /test, /panic or /rest. "
+    "help_start": "Use /sheet name for typed entry. Use /test, /panic or /rest. "
                   "Open /rolls here to revisit a result or finish a required choice.\n" + NOTICE,
     "help_table": "At the table",
-    "help_body": "Edit your own sheet. Enter final scores including class adjustments. "
-                 "Check prerequisites by hand. Choose a relevant learned skill on /test or /rest. "
+    "help_body": "Edit your own sheet. Typed entry takes final scores including class adjustments. "
+                 "Check skill warnings with the Warden. Choose a relevant learned skill on /test or /rest. "
                  "Mark advantage or disadvantage once each. Both cancel. "
                  "Press the required buttons on a failed roll before continuing. "
                  "Undo Stress is available before later changes or rolls. "
@@ -27,9 +29,9 @@ ENGLISH = {
     "help_join": "Create with /campaign create. Bring a finished sheet with /campaign join. Without an invitation "
                  "the Warden reviews your request. /campaign info lists the crew. /campaign leave keeps your sheet. "
                  "Only cast rolls here count. /rolls reopens public crew effects. Agree who is Close and friendly. "
-                 "Pressing accepts immediately for yourself. Ignoring an offer does nothing. For a called check press its "
-                 "required button or use /campaign required. Check nearby penalties before rolling. "
-                 "Spend class advantage with session_edge on /panic or Class [+] on a required check. "
+                 "Pressing accepts immediately for yourself. Ignoring an offer does nothing. Use /campaign required for calls. "
+                 "Check nearby penalties before rolling. With no pending check use /panic with session_edge. On a call use Class [+] when offered. "
+                 "Calls keep the class options set at issue. If one is missing, the Warden can withdraw and reissue the call. "
                  "Track other uses by hand. A Warden can adjust your sheet or roll in secret. See Warden changes and Your crew actions.",
     "help_warden": "Running a campaign",
     "help_warden_start": "Use /warden panel for requests, /warden waiting for required checks. See Running a campaign.",
@@ -70,8 +72,10 @@ ENGLISH = {
     "crew_order": "If the roller shares this cost, count +{n} Stress here before later relief. "
                   "Correct Stress and any excess score loss by hand.",
     "crew_used": "Spent this session’s class advantage.",
-    "crew_spent": "Class use unavailable. Start a session with /warden session. Track unlinked uses by hand.",
-    "crew_ready": "Class use ready. Choose session_edge on /panic or Class [+] on a required check.",
+    "crew_spent": "Class use unavailable. Linked uses refresh when the Warden starts a session with /warden session. Track unlinked uses by hand.",
+    "crew_ready": "Class use ready in the campaign. With no pending check, the owner can use /panic with session_edge. "
+                  "For a call, open /campaign required in its channel. Class options were set when called. "
+                  "If Class [+] is missing on a Panic Check, the Warden can use /warden withdraw then reissue with /warden panic.",
     "crew_class": "Class [+]",
     "crew_class_minus": "Class [+] and [−]",
     "crew_due": "<@{owner}> must roll here. Choose signs first. Reopen with /campaign required.",
@@ -108,9 +112,9 @@ ENGLISH = {
     "sheet_add": "Add reminder",
     "sheet_suspend": "Suspend bonus",
     "sheet_suspended": "{name} · No bonus from {skill}.",
-    "sheet_bind": "Skills → select a skill → Suspend bonus. For a repeat, ask the Warden whether it affects "
-                  "the same skill or another. Select either to record the ruling. Existing suspensions still apply.",
-    "sheet_repair": "Missing {fields}. Open /sheet, then Edit → {page} to enter the score.",
+    "sheet_bind": "The owner can select a skill under Skills → Suspend bonus. For a repeat, ask the Warden whether it affects "
+                  "the same skill or another. Existing suspensions still apply.",
+    "sheet_repair": "Missing {fields}. The owner can enter them in /sheet → Edit → {page}.",
     "sheet_incomplete": "Missing scores",
     "roll_missing": "{note}",
     "effect_minus": "[−] applied because of {name}.",
@@ -170,7 +174,7 @@ ENGLISH = {
     "field_minimum": "Minimum Stress",
     "field_notes": "Notes",
     "hint_notes": "Leave blank to clear.",
-    "hint_class": "Use a class from the sheet list. Include adjustments in your scores.",
+    "hint_class": "Use a listed class. Editing it leaves scores and skills unchanged.",
     "hint_entry": "Enter your current value.",
     "sheet_bad_name": "Use a printable name of 1–70 characters.",
     "sheet_classes": "Choose a class · {choices}",
@@ -190,9 +194,12 @@ ENGLISH = {
     "sheet_empty": "None yet.",
     "sheet_remove": "Remove",
     "sheet_known": "Choose a skill you have yet to add.",
-    "sheet_manual": "Enter final values. Apply class adjustments and handle injuries by hand.",
+    "sheet_typed": "Typed entry takes final scores including class adjustments.",
+    "sheet_guided": "Guided Finish applied the original class adjustments once.",
+    "sheet_reconcile": "Class changed. Check Stats, Saves, Maximum Wounds and skills with the Warden. Correct any differences by hand.",
+    "sheet_manual": "Handle injuries by hand.",
     "sheet_prereq": "Check prerequisites by hand before taking a skill.",
-    "sheet_remind": "Remove resolved conditions and expired timers. Private reminders stay on this sheet.",
+    "sheet_remind": "The owner can remove resolved conditions and expired timers. Private reminders stay on this sheet.",
     "sheet_danger": "Review unresolved injuries. A Death Save is due when a Wound fills the track unless the result "
                     "rules it out. Check whether it was already resolved.",
     "roll_sheet": "Choose a sheet you own with the sheet option.",

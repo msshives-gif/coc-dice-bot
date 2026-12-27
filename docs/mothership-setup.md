@@ -59,6 +59,23 @@ and thread posting, message history and embeds enabled. Work from the checkout r
   new reminder codes as manual. Restore the pre-upgrade database and content
   together before playing on older code. Retain the newer pair for recovery.
 
+- Guided entry uses the additive migration `103_mosh_creation.sql`. Back up the
+  database and matching content before upgrading. Install the extended private
+  file to enable the wizard. With older files use `/sheet name` for typed entry.
+  Changes to the starting tables, classes, scores, skills, starting Stress or
+  gear profiles can pause an open draft. The operator can restore matching
+  content. If the sheet itself changed, check the matching backup first.
+  The owner can choose **Switch to typed entry** and then **Confirm switch**.
+  **Back** keeps the guide. Confirming permanently ends it for this sheet.
+  Use the saved rolls with the Warden and enter choices and final values by hand.
+  The guide leaves existing sheet values alone.
+
+  On rollback the previous release with its own file sees a plain unfinished
+  sheet and ignores the guided answers. Deleting it loses the draft. An edit
+  pauses the guide on return. A sheet finished by hand stays playable and
+  editable even if an unused draft remains. Preserve the newer pair and restore
+  the pre-upgrade pair before playing on older code.
+
 ## Private data
 
 Use a UTF-8 JSON object. Follow the fixture for required members. Keep codes stable and
@@ -102,6 +119,54 @@ unknown field stops startup. Back up database and data file together.
   optional data. Supply your own short wording.
   See PSG p. 21. Agree on suitable effects with the group before use.
 
+### Optional creation data
+
+Use the fixture's `creation` object as a shape example. Install combat profiles too.
+The three pools `stats`, `saves` and `health` each supply dice, sides and add.
+For `credits` supply dice, sides and the two multipliers kit and cash.
+List the three `tiers` in ascending order. In `prerequisites` give every skill
+above the first tier a list of alternative codes from the preceding tier.
+Enter the arrows from the character sheet, including every incoming alternative.
+
+Give each class one row in `creation.classes` using its existing name and response.
+Use `adjust` for fixed changes by score code, `choice` for a signed change to
+one Stat (zero for none), `wounds` for the final maximum and `fixed` for granted
+skill codes. Each alternative in `routes` is an ordered list of zero-based tier
+indices. Put prerequisites before dependent picks. Each path needs a legal finish.
+
+Each class's `loadouts` has one row per face in order from 0 through 9. Include
+face, armour, weapons and note. Use a profile name for armour, or name and ap
+for clothing without a profile. Each weapon has a profile name and optionally
+loaded for a smaller initial magazine. Put quantities, loose items and special
+instructions in note (up to 100 characters). Supply `trinkets` and `patches`
+as separate ordered lists of face and name from 0 through 99. Limit each label
+to 65 characters. Use short descriptions of your own.
+
+## Guided creation
+
+1. Use `/sheet name:Bud guided:True` or open `/sheet` and choose **Guided creation**.
+   Only the owner can press. Each roll post includes the public working name
+   and sheet number. Keep personal details for the final private form.
+2. **Roll Stats**, then **Roll Saves**. Choose a class and any requested Stat.
+   **Roll Health**. Check starting Health, Stress and what triggers the response.
+3. Choose a skill path when offered. Pick one skill at a time. The lines above
+   grey buttons explain which prerequisite would unlock a skill or which
+   choice would leave the path impossible to finish.
+   **Undo last pick** backs up one slot. With all picks undone, choose another
+   path if the class offers one. Changing class clears its grants and choices.
+4. **Roll loadout** or **Skip loadout**. Both draw a trinket and a patch.
+   Drawing a loadout locks the class. The Stat choice and skill picks can
+   still change until Finish. **Roll Credits** uses the equipment decision.
+   Enter purchases manually after Finish.
+5. **Name and details** lets you change the name and enter pronouns and a note.
+   **Review** shows the resulting sheet. Open a step to check a throw or revise
+   a choice. **Finish** saves it for play. Use **Creation rolls** on your sheet
+   for the original rolls. Use **Edit** for later corrections.
+6. Leave at any time and reopen the draft by number in `/sheet`. After a restart
+   a recovered button reopens the screen. Press again to act. Resubmit any
+   unsaved form. **Delete** then **Confirm** abandons a draft permanently.
+   Public rolls remain in the channel.
+
 ## At the table
 
 Use `/sheet name` to create a draft. Edit opens Details, Stats, Saves, Health and Wounds,
@@ -110,7 +175,16 @@ Finish. With no arguments `/sheet` lists your sheets. A number opens one, and ad
 a name makes a copy. A copy keeps current Health, Wounds and equipment. The
 original keeps its Bleeding and open injury decisions. The copy starts with no
 Bleeding or pending payments or choices. Owners edit and roll. Wardens have separate signed controls. Notes are private. Record
-class adjustments and check skill prerequisites by hand. In Conditions use Add reminder
+final scores including class adjustments on typed sheets. Guided Finish applies
+the starting adjustments once. A copy keeps those scores and their origin.
+Only the original has its roll archive. Changing class in Details leaves existing
+values in place. Only replacing a class after Finish sets the reminder to check
+Stats, Saves, Maximum Wounds and skills with the Warden. Draft choices do not
+set it. The reminder records a past change. Corrections and changing back leave
+it in place. Copies inherit it. Deleting the sheet removes its own record.
+With creation data, the skill card and Skills
+list flag missing prerequisites by name. Typed entry allows the skill either way.
+Without those tables check links manually. In Conditions use Add reminder
 for a private note and Remove to end an effect. When a condition suspends a skill bonus,
 select that skill under Skills and press Suspend bonus. Until the first choice is made,
 roll without a skill. For a repeat, ask the Warden whether to select the same skill or
@@ -135,6 +209,32 @@ if the original room disappears. Resolve any inaccessible result by hand.
 ## How we read the rules
 
 PSG refers to the Player’s Survival Guide and WOM to the Warden’s Operations Manual.
+
+- PSG pp. 4–5, 17, 42–43. Roll each score separately in its printed position.
+  Sum ordinary positive dice for quantities. Apply fixed changes once and
+  offer any Stat for the personal adjustment. Check stacking with the Warden.
+  Start at full Health with no injuries, equal current and minimum Stress and
+  the class maximum for Wounds. The response describes a trigger for play.
+  Displaying it during setup has no effect on the crew. No sign carries
+  into creation. No general reroll is given. Agree exceptions with the Warden.
+- PSG pp. 5, 22–24, 43. One incoming arrow from the tier immediately below is
+  enough. For a class with a linked chain, build it from the bottom up, then
+  choose the extra skill. We allow each skill once, as on a typed sheet.
+  Undo and revising choices belong to our draft editor. All rolls stay fixed.
+- PSG pp. 5–9, 12–17 and WOM p. 22. Use the printed zero-based table faces.
+  Choose equipment or extra cash before seeing either. A rolled kit locks
+  the class to preserve its table. Apply named profiles as in the gear editor.
+  For stated rounds or charges below capacity, use that initial count. Keep
+  listed supply in Notes. Agree loose ammunition, unusual tools, shopping and
+  substitutions with the Warden. Check special damage signs on the actual attack.
+- PSG pp. 2, 6, 15, 28. Basic clothing can affect protection. The guide lists
+  a price and assumes ordinary clothing, but leaves payment on the cash route
+  unclear. If skipping a loadout, settle starting clothing and its cost with the
+  Warden. Equip it before play. The bot grants no clothing and deducts nothing.
+- PSG pp. 4–6, 18, 42. The final name becomes the sheet name. We use private
+  Notes for pronouns, personal text, loose equipment, trinket, patch, starting
+  credits and initial High Score. The form reserves space for all of them.
+  Track subsequent spending and survival by hand.
 
 - PSG pp. 17–19, 22–23. Compare strictly, after a relevant skill bonus.
   Fixed outcomes override the comparison. Matching digits make the result critical.
@@ -243,9 +343,12 @@ Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
   original linked post. Only other characters present when offered qualify. A departure
   closes that character’s offers as source and recipient, including on rejoining.
   Ending closes all offers. A condition must still be present to take its offer.
-- Start each session once with `/warden session` and Confirm. An eligible player uses
-  session_edge on `/panic` or **Class [+]** on a required Panic Check. Reopen the
-  question or roll for fresh controls after a reset. Check availability on the sheet.
+- Start each session once with `/warden session` and Confirm to refresh class uses.
+  With no pending check an eligible player can use session_edge on `/panic`.
+  Reopen a call with `/campaign required` in its channel. Class options are fixed
+  when called. If a class change leaves **Class [+]** missing on a pending Panic
+  Check, the Warden can find its number in `/warden waiting`, withdraw it with
+  `/warden withdraw` and call again with `/warden panic`.
 
 ### How we read campaign play
 
@@ -286,7 +389,7 @@ Use `/help` and choose Campaigns. Current Wardens also see Running a campaign.
   checks. A general advantage might have another source. Track unlinked and off-bot
   uses manually. A new session refreshes eligibility without assuming survival,
   advancing High Score, clearing conditions or resting anyone. Track survival by hand.
-  Apply optional difficulty rules by hand. Guided creation remains outside play.
+  Apply optional difficulty rules by hand. Finish a guided draft before play.
 
 ## Combat data
 
@@ -337,12 +440,12 @@ sheet weapon number. Restore the missing reference before changing the weapon.
    Check the preview. Confirm once for each actual hit. A refreshed damage
    preview warns when the sheet already took a hit or Bleeding round. Cancel a
    duplicate. A new command is a new hit, even with identical inputs.
-4. Under Armour & Bleeding keep the agreed result when offered two. For each
-   rolled cost press Effect, Effect [+] or Effect [−] directly on the hit or
-   preceding choice receipt. The press rolls immediately. If the post is lost or
-   the sheet changed, use Armour & Bleeding for a new preview and Confirm. An
-   earlier preview cannot transfer its sign to a later payment. For excess
-   Stress press the score on the receipt or choose it in Armour & Bleeding.
+4. Open `/sheet` → **Armour & Bleeding**. Keep the agreed result when offered
+   two. For each cost choose Effect, Effect [+] or Effect [−]. For excess
+   Stress choose a score. Check each preview and Confirm. A previous choice
+   of sign does not carry over. The latest injury receipt also offers immediate
+   payment if it has the matching buttons and the sheet has not changed since.
+   After a sheet change reopen Armour & Bleeding for current controls.
    Resolve these choices before the next hit.
    Press Bleed one round and Confirm each round until treatment. When this will cause
    a Wound, agree on a column and use its labelled button or Bleed with sign

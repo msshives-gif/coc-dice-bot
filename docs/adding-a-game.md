@@ -3,7 +3,7 @@
 For anyone, person or coding agent, about to add a new game system to this repository: what a
 game build covers and leaves out, what to ask the owner first, how readings are settled, how a
 game plugs into the shared code, and how the work is done. See `tools/packages.py` for
-the installations on `engine/`. For a typed sheet with campaigns and no guided creation
+the installations on `engine/`. For a typed sheet with campaigns and optional guided creation
 see [Mothership](mothership-setup.md). Read first:
 
 - [AGENTS.md](../AGENTS.md): the modular vision, the rules that are easy to break, the pace of work.
@@ -116,7 +116,9 @@ whoever holds the books compares the branch's added text with them for long word
   `FAMILIES`, and the screens its controls open in `LEADS` (all in `engine/game.py`); any operation
   needs `engine/schema` in the schema folders. Editable sheets need `sheet_screens`, roll posts
   `roll_screens`. The typed editor also requires copy, delete and Finish callbacks.
-  A draft needs no guided steps. Use `engine/discord/sheet_command.py` for a typed
+  A draft needs no guided steps. For optional guidance see `moshbot/game.py` and
+  `moshbot/creation.py`. Supply ordered steps, panels and an owner-checked step writer.
+  Use `engine/discord/sheet_command.py` for a typed
   command and owner choices. Its `selected_sheet` handles the one-sheet default and
   `owned_sheet` also checks ownership, silently for suggestions. Use
   `engine/table/contracts.py::indexed_screen` for standard

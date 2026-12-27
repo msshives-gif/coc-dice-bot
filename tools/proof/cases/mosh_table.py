@@ -4,9 +4,10 @@
 from types import SimpleNamespace
 
 
-async def enter(g, stress="5", minimum="2", career="Pond Singer", saves=("36", "29"), who="hero", name="Elm"):
+async def enter(g, stress="5", minimum="2", career="Pond Singer", saves=("36", "29"), who="hero", name="Elm", page=None):
     """Enter the required values and finish the sheet."""
-    page = await g.cmd("sheet", name=name, who=who)
+    if page is None:
+        page = await g.cmd("sheet", name=name, who=who)
     for label, values in (("Details", (name, career, "Night watch")),
                           ("Stats", ("42", "38")), ("Saves", saves),
                           ("Health and Wounds", ("11", "14", "0", "3")), ("Stress", (stress, minimum))):
@@ -331,7 +332,7 @@ def register(add):
                  places, repeated_holder, session_links, firing, equipment, impact, trauma, signed_hits,
                  protection, readiness, interruptions, costs, overlapping, limits, paired, instant, rounds, daily, patients,
                  courses, stimulant, exposure, supply, separate_dice, one_hit, alternatives, one_course, direct_loss,
-                 air_previews, partial_treatment, recovery_routes):
+                 air_previews, partial_treatment, recovery_routes, reissued, revised_injury):
         add(case.__name__, case)
 
 
@@ -433,6 +434,45 @@ async def concealed(g):
     assert "/rolls roll:" in str(g.line["messages"])
     await g.cmd("test", subject="Hush", feed=[13])
     await g.cmd("rolls", who=WARDEN)
+
+
+async def details(g, page, career, note="Night watch"):
+    form = await g.press(await g.press(page, "Edit"), "Details")
+    return await g.fill(form, "Elm", career, note)
+
+
+async def reissued(g):
+    """Only a change after Finish needs reconciliation. Open calls keep their original options."""
+    page = await details(g, await g.cmd("sheet", name="Elm"), "Lantern Tender")
+    await enter(g, page=page, career="Pond Singer")
+    n = number(g)
+    assert "Class changed." not in str(g.line["messages"])
+    await g.cmd("sheet", sheet=n, name="Hazel")
+    assert not scalar(g, "SELECT sum(class_changed) FROM mosh_origins")
+    await g.cmd("campaign create", name="Tin Harbor", who=WARDEN)
+    await g.cmd("warden invite", player=person(g), who=WARDEN)
+    await g.cmd("campaign join", sheet=str(n))
+    await g.press(await g.cmd("warden session", who=WARDEN), "Confirm", who=WARDEN)
+    await g.press(await g.cmd("warden panic", sheet=n, who=WARDEN), "Confirm", who=WARDEN)
+    await details(g, await g.cmd("sheet", sheet=n), "Wind Dancer")
+    assert "Class changed." in str(g.line["messages"]) and "/warden withdraw" in str(g.line["messages"])
+    await g.cmd("warden sheet", sheet=n, who=WARDEN)
+    assert "/warden panic" in str(g.line["messages"])
+    old = await g.cmd("campaign required")
+    assert old.has("Panic Check required") and not old.has("Class [+]")
+    await g.cmd("panic", sheet=n, session_edge=True)
+    assert not g.line["dice"] and "/campaign required" in str(g.line["messages"])
+    call = scalar(g, "SELECT question_id FROM question_records WHERE kind='crew_check'")
+    await g.press(await g.cmd("warden withdraw", who=WARDEN, call=call), "Confirm", who=WARDEN)
+    await g.press(await g.cmd("warden panic", sheet=n, who=WARDEN), "Confirm", who=WARDEN)
+    fresh = await g.cmd("campaign required")
+    assert fresh.has("Class [+] and [−]")
+    await g.press(fresh, "Class [+]", feed=[1, 6])
+    await g.cmd("sheet", sheet=n)
+    assert "/warden session" in str(g.line["messages"])
+    await g.press(await g.cmd("warden session", who=WARDEN), "Confirm", who=WARDEN)
+    await g.cmd("sheet", sheet=n)
+    assert "Class use ready" in str(g.line["messages"])
 
 
 async def summons(g):
@@ -986,6 +1026,32 @@ async def paired(g):
     await g.press(ask, "Confirm", feed=[2, 2])
     await pay(g, "Effect [−]", 3, 5)
     assert scalar(g, "SELECT score FROM mosh_scores WHERE code='glint' ORDER BY character_id") == 33
+
+
+async def revised_injury(g):
+    """Both payment receipts expire on edit. The current sheet still pays each cost once."""
+    n = await cast(g, stress="6")
+    ask = await g.cmd("warden damage", who=WARDEN, sheet=n, kind="mist+", direct=True)
+    hit = await g.press(ask, "Confirm", who=WARDEN, feed=[10, 4])
+    assert not hit.has("Effect")
+    keep = await g.press(await panel(g, "Armour & Bleeding"), "Keep row 4")
+    effect = await g.press(keep, "Confirm")
+    assert effect.has("Effect")
+    await details(g, await g.cmd("sheet", sheet=n), "Rain Caller")
+    assert "/sheet → Armour & Bleeding" in str(g.line["messages"])
+    await g.press(effect, "Effect")
+    assert not g.line["dice"] and "Reopen the sheet" in str(g.line["messages"])
+    ask = await g.press(await panel(g, "Armour & Bleeding"), "Effect")
+    excess = await g.press(ask, "Confirm", feed=[4])
+    assert excess.has("Lilt −4")
+    await details(g, await g.cmd("sheet", sheet=n), "Rain Caller", "Morning watch")
+    assert "/sheet → Armour & Bleeding" in str(g.line["messages"])
+    await g.press(excess, "Lilt −4")
+    assert "Reopen the sheet" in str(g.line["messages"])
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='lilt'") == 42
+    await pay(g, "Lilt −4")
+    assert scalar(g, "SELECT score FROM mosh_scores WHERE code='lilt'") == 38
+    assert not scalar(g, "SELECT pending FROM mosh_defence")
 
 
 async def instant(g):
