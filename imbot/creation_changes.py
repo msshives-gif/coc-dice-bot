@@ -10,7 +10,7 @@ from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 from imbot import creation as flow, creation_content, gear_changes, gear_forms, payments
-from imbot import corruption, corruption_changes, details, outfitting, starting_xp, talent_changes, talents
+from imbot import corruption, corruption_changes, details, outfitting, standing_data, starting_xp, talent_changes, talents
 from imbot.content import content
 from imbot.talent_content import valid_topic
 
@@ -232,6 +232,8 @@ def _grant(call, row, key, choice, fields):
     if key == "details":
         p = selected[-1]
         p.update(fields)
+        if p["kind"] == "contact" and not standing_data.split_contact(p["subject"]):
+            return _refuse("standing_format")
         if p["kind"] == "spec" and not valid_topic(p["subject"]):
             return _refuse("build_topic")
         if p["kind"] == "spec" and not flow.authorized(tx, n, row, selected):
@@ -337,6 +339,7 @@ def _handoff(call, finish):
             return outcome
     call.tx.execute("UPDATE im_creation SET handed=1,reminders=? WHERE character_id=?",
                     ("\n".join(reminders), call.character))
+    standing_data.seed(tx, n, content())
     track = corruption.read(tx, n)
     if track.paired or track.total:
         corruption_changes.save_pairs(call, track)

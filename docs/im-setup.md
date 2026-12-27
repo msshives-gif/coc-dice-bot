@@ -124,6 +124,95 @@ working alone uses the same command to resume privately.
 Ending a campaign closes its patron and history to everyone. Previously
 delivered messages remain readable wherever Discord retains them.
 
+### Personal Influence
+
+Use **Next** on `/sheet` to reach Details and **Influence** beside **XP log**.
+The owner and anyone who can read that sheet see the character's rows.
+There is no link from these choices to the patron's private grid.
+
+- **Add Influence** takes a faction and a signed rating. Leave the contact blank
+  for the faction itself. For a contact enter their name, the same faction spelling
+  and their individual rating. Use distinct names for different people. Record
+  a temporary bonus in SL on that contact. Select a row to **Edit** or **Remove**.
+  Enter the new value, excluding talents. Corrections are private. To reverse
+  an edit, enter the old value again. Before renaming a faction with contacts,
+  edit each contact to move it to the new spelling. A duplicate row is refused.
+  Check the faction on any talent separately.
+- Guided creation transfers the saved faction at handoff, including a redirected
+  choice. A suppressed grant gives no standing. Type a contact as `Fife, Hill`.
+  Agree their starting rating with the GM and edit the unrated row before rolling.
+  On upgrade, a legacy contact transfers only if its faction matches a known
+  name in the installation or on that sheet, ignoring case and extra spaces.
+  Otherwise the old text stays visible for manual entry. Older hand-made sheets
+  and sheets seeded at upgrade remind you to check Notes and the old text.
+  Press **Dismiss Notes reminder** in Influence or ask a GM to use
+  `/gm influence sheet:1 checked:True` without row fields. Editing standing
+  also clears the reminder. Copies keep the rows and reminder state.
+  New hand-made sheets start empty. New guided sheets skip the reminder
+  (core pp. 56–73, Guide pp. 44, 50–55).
+- The sheet names talent sources. Unconditional grants count automatically.
+  The bounds apply to a contact by itself and to a faction including those
+  grants (core p. 192). Both editors take the base without talents. A base
+  outside the scale is allowed if the total fits. When a talent change pushes
+  a total past the scale the bot caps it and marks it on Influence, Talents
+  and the test choices. A mission loss starts from the capped value.
+  Check conditional grants with the GM and include them by hand only when
+  applicable (core pp. 113, 115). Agree experienced starts and rivalries,
+  then record the standing, money and XP separately (core p. 90).
+- A GM can read the rows through `/gm sheet`. Use `/gm influence` with a sheet,
+  faction and new rating. Include a contact name to change that contact.
+  Omit temporary to preserve it, set it to zero to clear it, or use
+  `remove:True` to delete a row. Confirm the preview. The signed change goes
+  to **GM changes** and to the channel only when linked to that campaign.
+  For any GM sheet change, if that link status changes after preview, Confirm
+  refuses the change. Run the command again even if you chose the campaign.
+- At mission end discuss who was identified, the effect of the party's actions
+  and any patron involvement. The GM judges gains, losses, exceptional increases
+  and patron changes. Enter the agreed ratings before using `/gm mission` once
+  with a unique mission name. The name is used once across the campaign,
+  even if the cast changes. Case and extra spaces do not distinguish missions.
+  Check the proposed negative contact groups and faction drops across the cast.
+  If a talent caps a faction’s total, the preview can show the stored base
+  dropping by more than one step for a single loss.
+  Press **Confirm** or cancel and handle disputed
+  groups by hand. We propose one group in entry order per faction. If the
+  loss would cross the lower bound, both preview and receipt name the skipped
+  faction. Settle that group by hand. The other groups proceed as shown.
+  Positive contacts prompt a reminder. Resolve any downtime
+  attempt, including a fumble, by hand and edit the affected ratings. The bot
+  tracks neither downtime nor elapsed time (core pp. 193–195, 232).
+- On a social test the person leading the interaction chooses **influence**
+  on `/test` or `/answer`. Select a faction or a contact from that sheet's
+  suggestions. Search for the exact name to put it ahead of partial matches
+  in the first 25 choices. Shortened labels end with a distinguishing number.
+  A contact includes their faction. Select the temporary version
+  only when it applies. The GM can do the same on a secret `/gm test`.
+  The post names the row and includes its SL in the calculation. **Set added SL**
+  changes only the typed amount. Fate and condition effects work on the saved
+  reading. Both opposed sides use their own selections. Agree applicability,
+  attitude and access by hand. After a final failed social test with the
+  contact, clear temporary SL by hand (core pp. 187–195, 220).
+- To invoke the patron, omit personal faction standing. For a contact choose
+  **contact only** and then ask on the post. After a decline, or if you
+  cannot ask, press **Restore personal faction** on the open roll. This
+  records the faction saved at the throw, keeps the contact and closes Ask
+  for the test, including after later edits. Keep faction SL out of the typed
+  adjustment. A roll using your faction explains why Ask is disabled. The GM still chooses the applicable
+  patron row privately (core pp. 42, 193).
+
+**Installation.** Back up the database and content together. Add the optional
+top-level `personal` object to the private file. Its integer fields are `low`
+and `high` for rating bounds, `usual` for the ordinary faction ceiling,
+`contacts` for the group size, `step` for a transfer and `test_sl_per_point`
+for signed test SL. Without it, recorded rows remain visible and the page says
+to handle the rules by hand. Migration 114 adds storage. Startup seeds handed
+sheets once. An older preview seed is upgraded in place. A guessed, unrated
+contact whose faction cannot be verified reverts to its original text. Rated
+contacts and removed rows stay as the player left them. Before rollback restore
+the earlier content file and settle new
+personal rolls and confirmations. Earlier code ignores the new tables and
+cannot interpret rolls with personal snapshots. Keep the tables in place.
+
 ### Influence on a test
 
 Merge `patrons.test_sl_per_point` from the private release fragment into the
@@ -133,9 +222,10 @@ sets the signed SL adjustment per point. Omit it to handle requests by hand.
 - For a social interaction, have the player press **Ask for patron’s Influence** on the test. Check recognition and the applicable standing (core pp. 42, 192–194).
 - Open **Influence requests** wherever you can use `/gm panel`. Use **GM review** and retry in the original linked test channel. If it was unlinked, link it again. The player can still withdraw there. Choose a row, then apply privately or confirm a reveal of the result and standing. **Post again** retries the test card update.
 - A newly revealed standing updates the board and posts the signed line in the board’s channel, even for a test in a thread or another linked channel. If delivery fails there, the GM gets the channel name privately. Check its campaign link and use `/patron` there to repost the board.
+- The GM preview, private decision and reveal apply the patron adjustment to the current result, including any personal contact and Fate, then enforce the condition's SL ceiling or forced failure (core pp. 187–188, 192–193, 356–357).
 - **Decline** needs no row. Its optional reason is public. Without the rate, a GM can still decline a waiting request or handle the result by hand.
 - In an opposed test, check the opponent’s final SL and both comparisons in GM review (core p. 190). The public comparison stays as rolled. The GM settles the contest.
-- Narrate a private result. The journal and `/rolls` keep the original reading. A new reading closes a waiting request. The test card says the player can ask again. The owner’s sheet shows the latest decision and **Influence requests** keeps each one, marked **Earlier reading** when the test has changed. A decline keeps its public reason. A private answer stays private. A reveal is marked as shared.
+- Narrate a private result. The journal and `/rolls` keep the original reading. A new reading closes a waiting request. The player can ask again while their personal faction is omitted. The owner’s sheet shows the latest decision and **Influence requests** keeps each one, marked **Earlier reading** when the test has changed. A decline keeps its public reason. A private answer stays private. A reveal is marked as shared.
 
 After a GM reveals a secret test, the character’s owner can also find it in
 the channel’s recent `/rolls`. Reveal still allows no Fate spending.
@@ -544,7 +634,7 @@ to resume. Only the owner can press. Rolls go to the channel. If delivery fails,
    correction affects later training, review the flagged picks. Ask the GM about keeping
    a faction rolled on a different origin's chart. Agree when to draw an optional talent
    with the GM (core p. 74). Check **Review** and later **Details** for decisions to
-   record in Notes and unresolved results to enter in **Talents**.
+   record in Notes, standing to check in Influence and unresolved results to enter in **Talents**.
 5. Check **Equipment** (core pp. 81, 119, 132–133). New grants use catalogue
    statistics for linked items. On sheets handed over earlier, replace placeholder
    weapons and armour from the catalogue and set weights by hand. A selection buys one item at its displayed price from your starting
@@ -790,14 +880,20 @@ or an extra-gain row (core pp. 50, 103, 221–224 and guide pp. 64–67).
   can be settled by entering the net exposure or using a manual threshold result.
 - An owner or current campaign GM can finish a decision. Omit the amount to resume
   after a restart or sheet edit. The owner can also press **Post Corruption choices**
-  on Wounds or Talents. A review leaves the GM log alone. A copy has independent
-  rows and choices. An unsettled test stays on the original. Roll anew on the copy.
+  on Wounds or Talents. A review leaves the GM log alone. Finish any open
+  decision before copying. A copy carries its own Corruption balance, rows,
+  any check still owed, and personal Influence.
 - While an exposure, roll, draw or loss decision is open, finish it before changing
   the balance, related talents, threshold scores or rows, including through XP.
   A GM entering a correction can confirm cancellation as part of that change.
   Spent Fate and losses already paid stand. An unkept result or held loss is discarded.
-  A check waiting for the GM to call it still allows edits. If a change clears it,
-  only a new gain above threshold can start another.
+  A correction closes an open threshold roll but keeps the check owed.
+  Influence edits remain available. They affect neither balance nor threshold.
+  A check waiting for the GM to call it still allows edits. It disappears from
+  the controls while the balance is within the threshold. Undoing the change
+  brings back an unpaid check, including after Take back and repurchase,
+  a talent removal and return, or a score advance and refund. A new gain
+  rechecks the threshold. Once settled, a check stays settled until a new gain.
 - In **Mutations & Malignancies**, add by kind and name. A listed name supplies
   its summary. Select a row to edit or remove it. A GM uses `kind`, `name` and
   optional `summary` on the command. Supply `row` to edit or just `row` and
@@ -833,9 +929,11 @@ or an extra-gain row (core pp. 50, 103, 221–224 and guide pp. 64–67).
   The configured SL bonus applies once automatically. Open the test in `/rolls`
   privately for other named talent options.
 - The channel can infer an extra gain when the gain exceeds the announced
-  exposure, or possible immunity from **Gained 0**.
+  exposure, or possible immunity from **Gained 0**. The public post does
+  not identify the source. Agree at the table how to handle those clues.
 - **Cancel this test** followed by a new test gives a free re-roll under the
   same trust as **Cancel exposure**, and the channel sees that the test closed.
+  Agree with the GM before cancelling or rolling again.
 
 ### Optional Corruption data
 

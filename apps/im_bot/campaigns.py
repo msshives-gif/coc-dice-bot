@@ -24,7 +24,8 @@ from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from apps.im_bot import corruption, influence, patrons
+from apps.im_bot import corruption, influence, patrons, standing
+from imbot.catalogue_standing import STANDING
 from imbot import cast, talent_requests, xp_sheet
 from imbot.campaigns import review
 from imbot.catalogue_campaigns import CAMPAIGNS
@@ -229,17 +230,19 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
                            difficulty="Difficulty. Leave blank for the usual difficulty.",
                            modifier="Other change to the target, positive or negative.",
                            advantage="Number of Advantage sources.", disadvantage="Number of Disadvantage sources.",
-                           added="Total SL adjustment.")
+                           added="Total SL adjustment.", influence=STANDING["standing_secret_option"])
+    @app_commands.autocomplete(influence=standing.secret)
     async def test(self, interaction, sheet: SheetID, subject: str, difficulty: str = None,
                    modifier: app_commands.Range[int, -MODIFIER_LIMIT, MODIFIER_LIMIT] = 0,
                    advantage: app_commands.Range[int, 0, COUNT_LIMIT] = 0,
                    disadvantage: app_commands.Range[int, 0, COUNT_LIMIT] = 0,
-                   added: app_commands.Range[int, -SL_LIMIT, SL_LIMIT] = 0):
+                   added: app_commands.Range[int, -SL_LIMIT, SL_LIMIT] = 0, influence: str = None):
         with get_conn(self.db_path) as tx:
             link = linked_channel(tx, interaction.channel_id)
         if not link:
             return await replies.private(interaction, render("secret_place"))
         await rolls.start(interaction, subject, dict(concealed=True, difficulty=difficulty or content().default,
+                          **({"influence": influence} if influence is not None else {}),
                           modifier=modifier, advantage=advantage, disadvantage=disadvantage, added=added),
                           character=sheet, campaign=link[0])
 
@@ -308,6 +311,22 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
         except CharacterError as exc:
             await replies.reply_error(interaction, exc, self.db_path)
 
+    @announcer.command(name="influence", description=STANDING["standing_gm_command"])
+    @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, checked=STANDING["standing_checked_hint"],
+                           faction=STANDING["standing_faction_hint"],
+                           contact=STANDING["standing_contact_hint"], rating=STANDING["standing_rating_hint"],
+                           temporary=STANDING["standing_temp_hint"], remove=STANDING["standing_remove_hint"])
+    async def change_influence(self, interaction, sheet: SheetID, faction: str = None, rating: int = None,
+                               contact: str = None, temporary: int = None, remove: bool = False,
+                               campaign: str = None, checked: bool = False):
+        await self._act(interaction, campaign, "standing", sheet, faction=faction, rating=rating, contact=contact,
+                        temporary=temporary, remove=remove, checked=checked)
+
+    @announcer.command(name="mission", description=STANDING["standing_mission_command"])
+    @app_commands.describe(campaign=CAMPAIGN, mission=STANDING["standing_mission_hint"])
+    async def mission(self, interaction, mission: str, campaign: str = None):
+        await self._act(interaction, campaign, "standing_mission", mission=mission)
+
     @announcer.command(name="corruption", description=corruption.description)
     @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN, **corruption.describe, **corruption.row_help)
     async def exposure(self, interaction, sheet: SheetID, amount: corruption.Amount = None,
@@ -317,10 +336,10 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
         await self._act(interaction, campaign, "corruption", sheet, amount=amount, modifier=modifier,
                         correction=correction, kind=kind, name=name, summary=summary, row=row, remove=remove)
 
-    targeted = (view_sheet, award, take_back, damage, critical, heal, treat, condition, remove_condition, fumble, exposure)
+    targeted = (change_influence, view_sheet, award, take_back, damage, critical, heal, treat, condition, remove_condition, fumble, exposure)
     for cmd in targeted:
         cmd.autocomplete("sheet")(cast_choices)
-    for cmd in (panel, talents, invite, remove, award_all, session, *targeted):
+    for cmd in (panel, talents, invite, remove, award_all, session, mission, *targeted):
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for cmd in (assistant, channel, rename, end):
         cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)

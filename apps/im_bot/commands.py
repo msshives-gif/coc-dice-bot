@@ -4,7 +4,7 @@ import time
 from discord import app_commands
 from discord.ext.commands import GroupCog
 
-from apps.im_bot import corruption
+from apps.im_bot import corruption, standing
 from apps.im_bot.campaigns import show_request
 from engine.errors import CharacterError
 from engine.discord import announcer, attacks, interactions, picker, replies, rolls, sheets
@@ -103,6 +103,8 @@ async def _test(it, subject, sheet, value, contest, **options):
         sheet = selected or _only_sheet(it)
         if sheet is None:
             return await replies.private(it, render("select_test"))
+    if options.get("influence") is None:
+        options.pop("influence", None)
     return await rolls.start(it, subject, options, character=sheet, number=value, contest=contest)
 
 
@@ -115,6 +117,7 @@ def register(bot):
     data = content()
 
     options = {
+        "influence": render("standing_option"),
         "subject": "Characteristic, skill, specialisation or a name for a roll without a sheet.",
         "sheet": SHEET_HINT,
         "value": "Supply a score instead of using a sheet.",
@@ -134,7 +137,7 @@ def register(bot):
         kinds = [app_commands.Choice(name=render("kind_"+k), value=k) for k in KINDS]
         app_commands.describe(**options)(callback)
         app_commands.choices(difficulty=_choices(data.difficulties), kind=kinds)(callback)
-        return app_commands.autocomplete(subject=_subjects, sheet=_roll_sheets)(callback)
+        return app_commands.autocomplete(subject=_subjects, sheet=_roll_sheets, influence=standing.choices)(callback)
 
     @bot.tree.command(name="sheet", description="List or view sheets. Add a name to create or copy one.")
     @app_commands.describe(sheet="View this sheet, or copy it if you also supply a name.",
@@ -163,10 +166,10 @@ def register(bot):
     async def test(interaction, subject: str, sheet: PositiveID = None, value: RollValue = None, kind: str = None,
                    difficulty: str = data.default, modifier: Modifier = 0, advantage: SourceCount = 0, disadvantage: SourceCount = 0,
                    added: Levels = 0, buy: SourceCount = 0, buy_extra: SourceCount = 0, choose: app_commands.Range[int, 1, 100] = None,
-                   no_spend: bool = False, opposed: bool = False):
+                   no_spend: bool = False, opposed: bool = False, influence: str = None):
         await _test(interaction, subject, sheet, value, "open" if opposed else None, kind=kind,
                     difficulty=difficulty, modifier=modifier, advantage=advantage, disadvantage=disadvantage,
-                    added=added, buy=buy, buy_extra=buy_extra, choose=choose, no_spend=no_spend)
+                    added=added, buy=buy, buy_extra=buy_extra, choose=choose, no_spend=no_spend, influence=influence)
 
     @bot.tree.command(name="answer", description="Answer an open contest here with your own test settings.")
     @app_commands.describe(contest="Open contest number shown on the invitation.")
@@ -175,7 +178,7 @@ def register(bot):
     async def answer(interaction, contest: PositiveID, subject: str, sheet: PositiveID = None, value: RollValue = None, kind: str = None,
                      difficulty: str = data.default, modifier: Modifier = 0, advantage: SourceCount = 0, disadvantage: SourceCount = 0,
                      added: Levels = 0, buy: SourceCount = 0, buy_extra: SourceCount = 0, choose: app_commands.Range[int, 1, 100] = None,
-                     no_spend: bool = False):
+                     no_spend: bool = False, influence: str = None):
         with get_conn(interaction.client.db_path) as tx:
             here = tx.execute("SELECT 1 FROM contests WHERE contest_id=? AND channel=?",
                               (contest, str(interaction.channel_id))).fetchone()
@@ -183,7 +186,7 @@ def register(bot):
             return await replies.private(interaction, render("jr_invitation_missing"))
         await _test(interaction, subject, sheet, value, contest, kind=kind, difficulty=difficulty,
                     modifier=modifier, advantage=advantage, disadvantage=disadvantage, added=added,
-                    buy=buy, buy_extra=buy_extra, choose=choose, no_spend=no_spend)
+                    buy=buy, buy_extra=buy_extra, choose=choose, no_spend=no_spend, influence=influence)
 
     rolls.register_history(bot, "Privately review a roll or your recent rolls in this channel.",
                            "Roll number. Either side opens the comparison.")
@@ -628,15 +631,6 @@ def xp_commands(bot, db_path):
     return Experience()
 
 
-def _rewards():
-    return {"rewards": " · ".join(f"{escape_markdown(name)} {low}" + (f"–{high}" if low != high else "")
-                                  for name, low, high in content().xp_rewards)}
-
-
-def _reminders():
-    return {"reminders": "\n".join("• " + line for line in content().reminders)}
-
-
 def _topic(key, heading, body, when=""):
     return Topic(key, heading, (Page(body),), when)
 
@@ -657,11 +651,13 @@ TOPICS = (
     Topic("byhandc", "help_byhand", (Page("help_byhand_text"), Page("camp_byhand_text")), "campaign"),
     _topic("talents", "help_talents", "help_talents_text", "!campaign"),
     _topic("talentsc", "help_talents", "camp_talents_text", "campaign"),
-    Topic("xp", "help_xp", (Page("help_xp_text", params=_rewards), Page("help_xp_more_text")), "!campaign"),
-    Topic("xpc", "help_xp", (Page("camp_xp_text", params=_rewards), Page("camp_xp_more_text")), "campaign"),
+    Topic("xp", "help_xp", (Page("help_xp_text", params=help_situation.rewards), Page("help_xp_more_text")), "!campaign"),
+    Topic("xpc", "help_xp", (Page("camp_xp_text", params=help_situation.rewards), Page("camp_xp_more_text")), "campaign"),
     _topic("players", "camp_players", "camp_players_text"),
     Topic("gm", "camp_help", (Page("camp_help_text"), Page("camp_help_more_text")), "gm"),
-    Topic("reminders", "help_reminders", (Page("help_reminders_text", params=_reminders, lines="reminders"),)),
+    _topic("standing", "help_standing", "help_standing_text"),
+    _topic("standinggm", "help_standing_gm", "help_standing_gm_text", "gm"),
+    Topic("reminders", "help_reminders", (Page("help_reminders_text", params=help_situation.reminders, lines="reminders"),)),
     _topic("corruption", "help_corr", "help_corr_text"),
 )
 

@@ -730,7 +730,7 @@ async def blocked(g):
     ask = await g.cmd("gm award-all", amount=34, reason="Trip", who=GM)
     await g.cmd("gm channel", link=False, who=GM)
     await g.restart(ask, "Confirm", who=GM)
-    assert g.shows("link here changed") and not g.has("im_xp_log", character_id=n)
+    assert g.shows("The channel link changed") and not g.has("im_xp_log", character_id=n)
     ask = await g.cmd("gm session", who=GM)
     await g.press(await g.cmd("gm end", who=GM), "Confirm", who=GM)
     assert g.shows("No place is linked")

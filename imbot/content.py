@@ -8,7 +8,7 @@ from pathlib import Path
 from engine.config import checked_input_path, setting
 from engine.table.contracts import sheet_storage
 
-from imbot import attack_content, corruption_content, creation_content, detail_content, effect_content, gear_content, patron_content, talent_content
+from imbot import attack_content, corruption_content, creation_content, detail_content, effect_content, gear_content, patron_content, standing_data, talent_content
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,7 @@ class Content:
     corruption: dict = None
     care: dict = None
     effects: bool = False
+    personal: dict = None
 
     def band_name(self, level):
         return next(b["name"] for b in self.bands if b["passed"] == level.passed
@@ -359,7 +360,7 @@ def validate(data):
     _require(isinstance(data, dict), "root", "expected an object")
     _known(data, (_FIELDS.keys() - _PARTS) | set(gear_content.KEYS) | set(attack_content.KEYS)
            | set(talent_content.KEYS) | set(creation_content.KEYS) | set(detail_content.KEYS)
-           | {"care", "patrons", "corruption", "starting_fate", "reminders", "wound_scores", "wound_notes", "talent_cost", "training_discount"}, "root")
+           | {"personal", "care", "patrons", "corruption", "starting_fate", "reminders", "wound_scores", "wound_notes", "talent_cost", "training_discount"}, "root")
     stats, skills, difficulties, uses = {}, {}, {}, {}
     aliases = set()
     for row, field in _named(data, "characteristics"):
@@ -424,7 +425,8 @@ def validate(data):
                    creation_content.validate(data, CHECK, stats, skills, talents) |
                    detail_content.validate(data, CHECK, armoury), patron_content.validate(data, CHECK),
                    corruption_content.validate(data, CHECK, skills, talents, uses),
-                   data.get("care"), effect_content.validate(data, stats, skills, difficulties, wounds[3], wounds[2], CHECK))
+                   data.get("care"), effect_content.validate(data, stats, skills, difficulties, wounds[3], wounds[2], CHECK),
+                   standing_data.validate(data, CHECK))
 
 
 CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named)
@@ -504,5 +506,6 @@ def load_content(conn, settings, log):
             raise _load_error(path, f"talents lacks saved step for {saved}")
         if not data.talents.valid_choice(key, taking, option, subject):
             raise _load_error(path, f"talent_options incompatible with {saved}, option {option!r}")
+    standing_data.backfill(conn, data)
     _loaded = data
     return _loaded

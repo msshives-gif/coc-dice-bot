@@ -14,11 +14,11 @@ from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
 from imbot.content import content
-from imbot import cast, creation, creation_changes, corruption, corruption_changes
+from imbot import cast, creation, creation_changes, corruption, corruption_changes, standing_changes, standing_data
 from imbot.payments import balances, lines, other_use, revise, save
 from imbot.sheet import (
     COLUMNS, DETAILS, FACTS, POINTS, SPECIAL, balance, creation_state, derived, fact_text, missing_scores, name_of,
-    read_values, skill_keys, special_label, stat_keys, wound_facts,
+    read_values, skill_keys, special_label, special_receipt, stat_keys, wound_facts,
 )
 from imbot.subjects import find_name, specialisation
 from imbot.talent_content import valid_topic
@@ -58,6 +58,7 @@ def finish_sheet(call):
     if state.need and not call.confirmed:
         return Outcome("needs", need=state.need)
     call.tx.execute("UPDATE im_sheets SET finished=1 WHERE character_id=?", (call.character,))
+    standing_data.seed(call.tx, call.character, content())
     revise(call.tx, call.character)
     call.journal.event("finish", call.character, lines=(Line("finished", 0, 1),))
     return _done(call.character)
@@ -67,9 +68,12 @@ def copy_sheet(call, source, target):
     name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (target,)).fetchone()
     if not _name(name):
         return Outcome("refused", Msg("sheet_invalid_name"))
+    if why := corruption.busy(call.tx, source):
+        return Outcome("refused", why)
     card = combatants.card(call.tx, source) is not None
     for table, fields in (("im_sheets", "finished,"+",".join(COLUMNS)),
                           ("im_xp_log", ",".join(xp_sheet.LOG)),
+                          ("im_standing_seed", "unresolved"),
                           *((k, v.replace(" ", ",")) for k, v in creation.TABLES.items()),
                           ("im_characteristics", "short_name,score"), ("im_skills", "name,advances"),
                           ("im_combatants", ",".join(combatants.FIELDS))):
@@ -90,6 +94,7 @@ def copy_sheet(call, source, target):
     rows = {}
     for table, key, fields in (("im_specialisations", "specialisation_id", "skill,name,subject,advances"),
                                ("im_talents", "talent_id", ",".join(talents.FIELDS)),
+                               ("im_standing", "standing_id", ",".join(standing_data.COLUMNS)),
                                ("im_afflictions", "affliction_id", "kind,name,summary,extra"),
                                ("im_critical_wounds", "critical_id", "location,severity,entry,treated,event_id,note"),
                                ("im_conditions", "condition_id", "name,grade,source,until,load"),
@@ -113,8 +118,7 @@ def copy_sheet(call, source, target):
                                            (target, *values)).lastrowid
     if not card and creation.draft_problem(call.tx, source) is None:
         track = corruption.read(call.tx, source)
-        if track.total or track.takings or track.test or track.pending or track.entries:
-            track.test = None
+        if track.total or track.owed or track.takings or track.entries:
             for key, pair in track.takings.items():
                 if key.startswith("pair:"):
                     for entry in pair.get("rows", ()):
@@ -381,6 +385,9 @@ def _gm_change(call, change):
     if call.authority not in audience.gm_roles() or change.fields:
         return Outcome("refused", Msg("cast_gm"))
     operation = change.data["operation"]
+    if operation == "standing_mission":
+        if problem := standing_changes.check_mission(call, change.data["mission"]):
+            return problem
     name = campaigns.record(call.tx, call.campaign)[1]
     heading = render("cast_question", name=escape_markdown(name), id=call.campaign)
     terms, shown = [heading], {}
@@ -393,6 +400,10 @@ def _gm_change(call, change):
         sheet = render("cast_sheet", name=escape_markdown(label), sheet=number)
         if why := creation.busy(call.tx, number):
             result = Outcome("refused", why)
+        elif operation == "standing":
+            result = standing_changes.edit(one, change, gm=True)
+        elif operation == "standing_mission":
+            result = standing_changes.mission(one, change.data["mission"])
         elif operation == "session":
             result = _session(one)
         elif operation == "xp_award":
@@ -422,7 +433,7 @@ def _gm_change(call, change):
                 why = render("cast_scores", **why.params)
             return Outcome("refused", Msg("cast_blocked", sheet=sheet, why=why))
         if result.status == "needs":
-            terms.append((sheet + " · " if operation in ("session", "heal") else "") + result.need.text)
+            terms.append((sheet + " · " if operation in ("session", "heal", "standing", "standing_mission") else "") + result.need.text)
             shown[str(number)] = revision
             shown[f"seat:{number}"] = Membership(call.tx).membership_revision(call.campaign, owner)
             if operation == "refund":
@@ -488,6 +499,9 @@ def make_change(call, change):
         revise(call.tx, call.character)
         call.journal.event("correct", call.character, reason=change.reason, lines=tuple(changes))
         return _done(call.character)
+    if (change.kind == "standing_checked" or change.kind == "edit" and change.data.get("form") == "standing"
+            or change.kind == "remove" and change.data.get("section") == "standing"):
+        return standing_changes.edit(call, change)
     if change.kind == "edit" or not change.fields:
         handled = talent_changes.make(call, change)
         if handled is not None:
@@ -585,6 +599,11 @@ def tell(tx, result, viewer, place):
             output.append(cast.notice(tx, (owner, name[0] if name else None, viewer.user, when, kind, raw, cid),
                                       public=public or kind == "treated"))
             continue
+        if kind == "standing":
+            if not public:
+                output.append(render("standing_signed", actor=viewer.user, when=when, sheet=owner))
+                output.extend(standing_changes.tell(json.loads(raw)))
+            continue
         if kind == "creation":
             output.extend(creation_changes.tell(tx, owner, json.loads(raw), public))
             continue
@@ -638,27 +657,7 @@ def tell(tx, result, viewer, place):
         if loaded:
             output.extend(gear_changes.tell_event(tx, owner, loaded))
             changes = [line for line in changes if line not in loaded]
-        removed = {item["row"] for item in changes if item["key"] == "skill" and item["new"] is None}
-        for row_id in removed:
-            output.append(render("sheet_removed", row=row_id))
-        added = {item["row"]: item for item in changes if item["key"] == "skill" and item["old"] is None and item["new"]}
-        for row_id in added:
-            new = {item["key"]: item["new"] for item in changes if item["row"] == row_id}
-            output.append(render("sheet_added", row=row_id, advances=new.get("advances") or 0, name=escape_markdown(
-                special_label(new["skill"], new.get("specialisation") or "", new.get("subject") or ""))))
-        changes = [item for item in changes if item["row"] not in removed]
-        edited = {item["row"] for item in changes if item["key"] in SPECIAL and item["row"] and item["row"] not in added}
-        for row_id in edited:  # an edit of a specialisation reads as one sentence, as an addition does
-            saved = tx.execute("SELECT skill,name,subject FROM im_specialisations WHERE character_id=? AND "
-                               "specialisation_id=?", (owner, row_id)).fetchone()
-            parts = [render("sheet_special_change", field=render("field_" + item["key"]),
-                            old=escape_markdown(str(item["old"] if item["old"] not in (None, "") else "—")),
-                            new=escape_markdown(str(item["new"] if item["new"] not in (None, "") else "—")))
-                     for item in changes if item["row"] == row_id and item["key"] in SPECIAL]
-            if saved:
-                output.append(render("sheet_special_changed", row=row_id, name=escape_markdown(special_label(*saved)),
-                                     changes=", ".join(parts)))
-        changes = [item for item in changes if item["row"] not in edited or item["key"] not in SPECIAL]
+        changes, added = special_receipt(tx, owner, changes, output)
         if kind == "session":
             output.append(render("fate_refilled"))
         if kind in ("session", "correct") and any(

@@ -275,6 +275,37 @@ def test_order_and_adjustments():
             assert r.can_buy(d) == (number < 96 or base.n != 0)
 
 
+def test_patron_on_current_reading(monkeypatch):
+    """904ad7f2 adds patron SL after typed SL and purchases, preserving signed zero."""
+    from types import SimpleNamespace
+    from imbot import influence
+
+    monkeypatch.setattr(influence, "rate", lambda: 2)
+    monkeypatch.setattr(influence, "result_line", lambda d, level: "")
+    rows = [SimpleNamespace(id=i, cells=("Hill", i), contact=False) for i in (-1, 0, 1)]
+    for number, target, typed, bought in product(range(1, 101), (3, 44, 98), (-2, 0, 2), (0, 1)):
+        for limits in (None, {"cap": 3}, {"fail": True}):
+            d = r.evaluate(r.Inputs(target), number, typed=typed, bought=bought, limits=limits)
+            for row in rows:
+                answer = influence.adjusted(d, row)
+                if limits:
+                    if "cap" in limits:
+                        assert answer["sl"] <= 3
+                    else:
+                        assert not answer["passed"]
+                    continue
+                # Independent live arithmetic from the displayed score. Automatic
+                # results can move only on their own side of zero.
+                delta = 2 * row.cells[1]
+                total = d.final.score + delta
+                expected = {
+                    "low": (max(0, total), True),
+                    "high": (min(0, total), False),
+                    None: (total, total >= 0),
+                }[d.band] if delta else d.final
+                assert (answer["sl"], answer["passed"]) == expected, (number, target, typed, bought, delta)
+
+
 def test_wounds():
     from imbot import wounds as w
     # p. 88: StrB 5 + 2 × TghB 4 + WilB 6; p. 50: a bonus is the tens digit.

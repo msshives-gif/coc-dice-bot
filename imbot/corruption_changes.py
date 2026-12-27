@@ -57,7 +57,6 @@ def adjust_grants(track, before, after, text, conversion=False):
             track.takings[key] = 0
         elif key in track.takings:
             track.total += track.takings[key]
-            track.reconcile()
             text.append(render("corr_corrected", old=old, new=track.total))
         else:
             _gain(track, amount, text)
@@ -380,7 +379,7 @@ def _resolve(call, track, key, text, level):
         track.pending = {}
         text.append(render("corr_cancelled"))
     elif key == "dismiss":
-        track.reconcile(settled=True)
+        track.owed = False
         text.append(render("corr_dismissed"))
     elif key == "discard":
         text.append(render("corr_discarded"))
@@ -409,7 +408,7 @@ def _resolve(call, track, key, text, level):
         _gain(track, max(0, pending["amount"] - reduction), text)
         track.pending = {}
     else:
-        track.reconcile(settled=True)
+        track.owed = False
         if key == "hand_pass" or level and level.passed:
             text.append(render("corr_safe"))
         else:
@@ -491,13 +490,11 @@ def make(call, data):
                 ask = render("corr_cancel_ask", decision=corruption.decision(track.pending, track.test),
                              sheet=sheet_name(call.tx, call.character), old=track.total, new=max(0, track.total + amount))
                 return Outcome("needs", need=Need(("cast",), ask, {}))
-            track.reconcile(settled=not track.pending)
             track.test, track.pending = None, {}
             text.append(render("corr_cancel_change"))
         if data.get("correction"):
             old = track.total
             track.total = max(0, old + amount)
-            track.reconcile()
             text.append(render("corr_corrected", old=old, new=track.total))
         elif amount < 0 or track.immune:
             _gain(track, amount, text)

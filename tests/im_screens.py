@@ -231,7 +231,7 @@ def corruption_balances():
     extra = (1, "malignancy", "Rain", "", 3)
 
     def sweep(track, purse, aside, actions, *, due=False, held=False, wet=False):
-        assert (track.total, bool(track.due)) == (len(purse), due), actions
+        assert (track.total, bool(track.due)) == (len(purse), due and len(purse) > 4), actions
         if len(actions) == 6:
             return
         # Visit every legal sequence, sharing prefixes. Losses can spend some or all counters.
@@ -240,10 +240,10 @@ def corruption_balances():
             changed.gain(amount)
             coins = purse[:amount] if amount < 0 else purse + "x" * amount + ("xxx" if wet else "")
             sweep(changed, coins, aside, actions + [amount], held=held, wet=wet,
-                  due=len(coins) > 4 and (amount > 0 or due))
+                  due=len(coins) > 4 if amount > 0 else due)
         sweep(replace(track, entries=[] if wet else [extra]), purse, aside, actions + ["toggle row"],
               due=due, held=held, wet=not wet)
-        if due:
+        if due and len(purse) > 4:
             changed = replace(track)
             corruption_changes._resolve(None, changed, "hand_pass", [], None)
             sweep(changed, purse, aside, actions + ["pass"], held=held, wet=wet)
@@ -251,13 +251,20 @@ def corruption_balances():
         corruption_changes.adjust_grants(changed, track.held, [] if held else [talent], [])
         if held:
             keep = max(0, len(purse) - len(aside))
-            sweep(changed, purse[:keep], purse[keep:], actions + ["remove"], due=due and keep > 4, wet=wet)
+            sweep(changed, purse[:keep], purse[keep:], actions + ["remove"], due=due, wet=wet)
         else:
             coins = aside if aside is not None else ("xxxxxxxx" if wet else "xxxxx")
             sweep(changed, purse + coins, coins, actions + ["take"], due=due or aside is None, held=True, wet=wet)
 
     track = corruption.Track(0, False, {}, {"mutation": 2, "malignancy": 2}, 0, [], [])
     sweep(track, "", None, [])
+    # A temporary score advance can hide an unpaid check but cannot settle it.
+    track.gain(5)
+    higher = replace(track, limits={"mutation": 3, "malignancy": 2})
+    assert not higher.due and replace(higher, limits=track.limits).due
+    corruption_changes._resolve(None, track, "hand_pass", [], None)
+    assert not replace(track, limits={"mutation": 1, "malignancy": 2}).due
+    track.total = 0
     # A repeatable grant in a single form submission is two gains, each with its own extra.
     track.entries = [extra]
     with patch.dict(corruption.content().talents.entries["blue_string"], repeat="choose"):
@@ -313,6 +320,7 @@ async def check():
     assert "/sheet name:" in start["embed"].description
     help_check_guide(unittest.TestCase(), bot.tree, (k for k in CATALOG if k.startswith(("im_start_", "im_also_"))))
     help_check_guide(unittest.TestCase(), bot.tree, ("camp_players_text", "camp_help_more_text", "help_corr_text",
+                                                    "help_standing_text", "help_standing_gm_text",
                                                     "infl_player_help", "infl_gm_help", "infl_failed", "infl_place", "infl_relink"))
     # Unknown membership must not offer standalone advice, even from a saved page address.
     busy = sqlite3.OperationalError("database is locked")

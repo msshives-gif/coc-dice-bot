@@ -107,7 +107,7 @@ async def talents(g):
     assert g.has("im_corruption", character_id=n, total=5, due=1)
     await g.cmd("wound corruption", sheet=n, amount=-5)
     await take(g, "Pebble", feed=(22, 37))
-    assert g.has("im_corruption", character_id=n, total=0, due=0)
+    assert g.has("im_corruption", character_id=n, total=0, due=1)
     assert g.has("im_afflictions", character_id=n, name="Grass")
     assert g.has("im_afflictions", character_id=n, name="Fog")
     due = await gain(g, n, 7)
@@ -151,7 +151,7 @@ async def grants(g):
     row = await g.section(n, "Talents", g.last("im_talents", "talent_id"))
     await g.press(await g.press(row, "Remove"), "Confirm")
     await take(g, "Blue String", "Harbour")
-    assert g.has("im_corruption", character_id=n, total=0, due=0)
+    assert g.has("im_corruption", character_id=n, total=0, due=1)
 
 
 async def legacy(g):
@@ -342,7 +342,7 @@ async def cleared(g):
     resumed = await g.cmd("wound corruption", sheet=n)
     assert not resumed.has(APPLY)
     await g.press(resumed, "Cancel this test")
-    assert g.has("im_corruption", total=5, due=0)
+    assert g.has("im_corruption", total=5, due=1)
 
 
 async def later_approval(g):
@@ -409,16 +409,61 @@ async def changes(g):
     await gain(g, n, 2)
     assert g.has("im_corruption", total=5, due=1)
     await g.press(await quote(g, "Bl"), "Confirm")
-    assert g.has("im_corruption", total=5, due=0)
+    assert g.has("im_corruption", total=5, due=1)
     offer = await g.cmd("wound corruption", sheet=n, amount=1)
     await g.press(await g.section(n, "XP log", 2), "Take back")
     assert g.shows("Finish the Corruption exposure")
     await g.press(offer, "Cancel exposure")
     await g.press(await g.press(await g.section(n, "XP log", 2), "Take back"), "Confirm")
-    assert g.has("im_corruption", total=5, due=0)
+    assert g.has("im_corruption", total=5, due=1)
+
+
+async def owed(g, route):
+    n = g.number("Amber")
+    g.fixture("score", "Amber", "Bl", 29)
+    g.fixture("score", "Amber", "Fl", 25)
+    await award(g, 100)
+    if route == "score":
+        await gain(g, n, 5)
+        await g.press(await quote(g, "Bl"), "Confirm")
+        await g.press(await g.press(await g.section(n, "XP log", 2), "Take back"), "Confirm")
+    elif route == "refund":
+        await buy(g, "blue_string", "Blue String", "Harbour")
+        await g.press(await g.press(await g.section(n, "XP log", 2), "Take back"), "Confirm")
+        await buy(g, "blue_string", "Blue String", "Harbour")
+    else:
+        row = await take(g, "Blue String", "Harbour")
+        await g.press(await g.press(row, "Remove"), "Confirm")
+        await take(g, "Blue String", "Harbour")
+    post = await g.cmd("wound corruption", sheet=n)
+    assert g.has("im_corruption", total=5, due=1) and post.has("Test · Kiting")
+
+
+async def correction(g):
+    n = g.number("Amber")
+    g.fixture("score", "Amber", "Bl", 22)
+    g.fixture("score", "Amber", "Fl", 25)
+    await seated(g)
+    await g.press(await gain(g, n, 5), "Test · Kiting", feed=(9, 9))
+    prompt = await g.cmd("gm corruption", sheet=n, correction=True, amount=1, who=GM)
+    assert g.shows("Cancel the Corruption threshold test")
+    await g.press(prompt, "Confirm", who=GM)
+    assert g.has("im_corruption", total=6, due=1)
+
+
+async def busy_copy(g):
+    n = g.sheet(Sp=44)
+    draw = await g.press(await gain(g, n, 12), "Failed by hand")
+    await g.press(draw, "Roll for a result", feed=(6, 74))
+    await g.cmd("sheet", sheet=n, name="Twin")
+    assert not g.has("characters", name="Twin") and g.shows("Finish the Corruption rolled result")
 
 
 def register(add):
+    for route in ("take", "refund", "score"):
+        add("fix." + route, owed, route)
+    add("fix.correction", correction)
+    add("fix.copy", busy_copy)
     for fn in (player_track, gm_track, edit, absent, burn, talents, grants, legacy, recovery, protected,
                settle, effects, exhausted, earlier, modifiers, guarded, gm_cancel, taking_pair, changes,
                cleared, later_approval):

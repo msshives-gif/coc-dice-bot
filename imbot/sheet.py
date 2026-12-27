@@ -1,6 +1,7 @@
 """Editable inputs, calculated scores and pages for an IM character."""
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 
 from engine.table import audience, contracts as c
@@ -9,7 +10,7 @@ from engine.table.records import Need
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from imbot import cast, combatants, creation, gear_sheet, patrons, talent_sheet, talents, xp_sheet
+from imbot import cast, combatants, creation, gear_sheet, patrons, standing, standing_data, talent_sheet, talents, xp_sheet
 from imbot import corruption
 from imbot.content import content
 from imbot.rules import Fate, advanced
@@ -46,6 +47,8 @@ def sheet_storage():
         c.Storage("im_armour", "character_id", ("entry", "name", "armour", "traits", "qualities", "rend", "worn",
                                                 "outer", "powered", "collapsed"), True, True),
         c.Storage("im_gear", "character_id", ("entry", "name", "quantity", "encumbrance", "worn"), True, True),
+        c.Storage("im_standing_seed", "character_id", ("unresolved",), True, False),
+        c.Storage("im_standing", "character_id", standing_data.COLUMNS, True, True),
         c.Storage("im_combatants", "character_id", combatants.FIELDS, True, False),
         c.Storage("im_talents", "character_id", talents.FIELDS, True, True),
     )
@@ -201,6 +204,7 @@ def value_list():
         c.Definition("wounds", "counter"),
         *(c.Definition(k, "counter" if k == "cw_severity" else "text", True) for k in CRITICAL),
         *(c.Definition(k, "text", True) for k in CONDITION),
+        *(c.Definition(k, "text", True) for k in standing.FIELDS),
         *(c.Definition(k, "text", True) for k in corruption.FIELDS),
         *gear_sheet.definitions(),
         *(c.Definition(k, "text") for k in talent_sheet.FORM),
@@ -224,6 +228,7 @@ def sheet_forms():
     add_form("wounds", ("wounds",))
     add_form("critical", CRITICAL, when="section")
     add_form("condition", CONDITION, when="section")
+    add_form("standing", standing.FIELDS, when="section")
     add_form("affliction", corruption.FIELDS, when="section")
     gear_sheet.forms(add_form)
     add_form("take_talent", talent_sheet.FORM, when="section")
@@ -249,7 +254,7 @@ def name_of(tx, kind, key, owner, viewer, place):
         if key.startswith("skill:") and key[6:] in content().skills:
             return key[6:]
         if key in (*DETAILS, *POINTS, *SPECIAL, "rating", "finished", "wounds", *CRITICAL, *CONDITION,
-                   *corruption.FIELDS, *gear_sheet.ROW_KEYS, *gear_sheet.MONEY, *talent_sheet.FORM, xp_sheet.TALENT_FIELDS[0],
+                   *standing.FIELDS, *corruption.FIELDS, *gear_sheet.ROW_KEYS, *gear_sheet.MONEY, *talent_sheet.FORM, xp_sheet.TALENT_FIELDS[0],
                    *xp_sheet.FIELDS, "xp_earned", "xp_spent"):
             return render("field_"+key)
     return None
@@ -339,6 +344,8 @@ def read_values(tx, character, keys, viewer, place, purpose):
             put(key, value, number=rid)
     gear_sheet.value_items(tx, character, rev, put)
     if purpose == "edit":
+        if keys is None or set(keys).intersection(standing.FIELDS):
+            standing.values(tx, character, put)
         for key in (*talent_sheet.FORM, xp_sheet.TALENT_FIELDS[0]):
             put(key, None)
     return c.Values(rev, tuple(items))
@@ -413,7 +420,9 @@ def sheet_view(tx, character, page, viewer, place):
     if page == WOUNDS_PAGE:
         return wounds_page(tx, character, title, footer, pages, reading=reading)
     if page == xp_sheet.PAGE:
-        return xp_sheet.page(tx, character, title, tuple(sections[page]), footer, pages, reading=reading)
+        details = xp_sheet.page(tx, character, title, tuple(sections[page]), footer, pages, reading=reading)
+        lines, groups = standing.section(tx, character)
+        return replace(details, lines=details.lines + lines, sections=details.sections + groups)
     if page == "talents":
         return talent_sheet.page(tx, character, title, footer, pages, "" if reading else fields["talents"])
     if page in gear_sheet.PAGES:
@@ -544,3 +553,28 @@ def restore_screen(tx, key, hint, viewer, place):
     if key in ("page", "edit", "form", "list", "rows", "pick") and hint.isdecimal() and len(hint) <= 8:
         return c.Screen(key, {"index": int(hint)})
     return None
+
+
+def special_receipt(tx, owner, changes, output):
+    removed = {item["row"] for item in changes if item["key"] == "skill" and item["new"] is None}
+    for row_id in removed:
+        output.append(render("sheet_removed", row=row_id))
+    added = {item["row"]: item for item in changes if item["key"] == "skill" and item["old"] is None and item["new"]}
+    for row_id in added:
+        new = {item["key"]: item["new"] for item in changes if item["row"] == row_id}
+        output.append(render("sheet_added", row=row_id, advances=new.get("advances") or 0, name=escape_markdown(
+            special_label(new["skill"], new.get("specialisation") or "", new.get("subject") or ""))))
+    changes = [item for item in changes if item["row"] not in removed]
+    edited = {item["row"] for item in changes if item["key"] in SPECIAL and item["row"] and item["row"] not in added}
+    for row_id in edited:  # an edit of a specialisation reads as one sentence, as an addition does
+        saved = tx.execute("SELECT skill,name,subject FROM im_specialisations WHERE character_id=? AND "
+                           "specialisation_id=?", (owner, row_id)).fetchone()
+        parts = [render("sheet_special_change", field=render("field_" + item["key"]),
+                        old=escape_markdown(str(item["old"] if item["old"] not in (None, "") else "—")),
+                        new=escape_markdown(str(item["new"] if item["new"] not in (None, "") else "—")))
+                 for item in changes if item["row"] == row_id and item["key"] in SPECIAL]
+        if saved:
+            output.append(render("sheet_special_changed", row=row_id, name=escape_markdown(special_label(*saved)),
+                                 changes=", ".join(parts)))
+    changes = [item for item in changes if item["row"] not in edited or item["key"] not in SPECIAL]
+    return changes, added

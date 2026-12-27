@@ -33,7 +33,11 @@ def _details(sheet, row):
     effect = talents.effects(row)
     yield from talents.taking_notes(sheet, row, effect)
     if effect.get("influence") and not effect.get("conditional"):
-        yield render("talent_influence", name=escape_markdown(row["option"]), n=sheet.influence(row["option"]))
+        total = sheet.influence(row["option"])
+        line = render("talent_influence", name=escape_markdown(row["option"]), n=total)
+        if total != sheet.raw_influence(row["option"]):
+            line += " · " + render("standing_mark")
+        yield line
     if row["rolled"]:
         yield escape_markdown(row["rolled"])
 
@@ -70,6 +74,12 @@ def page(tx, character, title, footer, pages, legacy):
               for key, value in sheet.derived().items()]
     track = corruption.read(tx, character, held=sheet.held)
     lines = [track.line(), *track.status()]
+    factions = dict.fromkeys(r["option"] for r in sheet.held if talents.effects(r).get("influence"))
+    for faction in factions:
+        total = sheet.influence(faction)
+        if total != sheet.raw_influence(faction):
+            lines.append(render("standing_mark") + " · " +
+                         render("talent_influence", name=escape_markdown(faction), n=total))
     if names := talents.legacy_parts(legacy):
         lines.append(render("talent_convert"))
         lines += [f"#{i} {escape_markdown(name)}" for i, name in enumerate(names, 1)]

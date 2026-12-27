@@ -4,23 +4,13 @@ from imbot.catalogue_campaigns import CAMPAIGNS, TALENT_PURCHASE
 from imbot.catalogue_creation import CREATION
 from imbot.catalogue_corruption import CORRUPTION
 from imbot.catalogue_effects import EFFECTS
-from imbot.catalogue_experience import COMBINED_PRICE, EXPERIENCE
+from imbot.catalogue_experience import EXPERIENCE, XP_GUIDE, XP_MORE
 from imbot.catalogue_patrons import PATRONS
 from imbot.catalogue_influence import INFLUENCE
+from imbot.catalogue_standing import STANDING
 from imbot.catalogue_talents import TALENTS
 
 RECENT = "Use /rolls to spend newly available Fate on a roll made within 30 minutes."
-XP_GUIDE = (
-    "Suggested XP • {rewards}.\n"
-    "Use /xp spend for one characteristic or skill. For a specialisation, enter its skill first. "
-    "Check the price, any agreed adjustment and the balance before confirming."
-)
-XP_MORE = (
-    "For a talent press Talent in XP log or use /xp spend talent:True: the list shows the price, the requirements "
-    "and what needs the GM. Handle powers by hand. Use /xp manual for their cost or a price the GM settles. "
-    "It changes only XP. Add the details yourself. The GM decides transfers and combined discounts. "
-    + COMBINED_PRICE + " "
-)
 
 
 def _byhand(owner, cards):
@@ -49,6 +39,7 @@ ENGLISH = {
     **CAMPAIGNS,
     **PATRONS,
     **INFLUENCE,
+    **STANDING,
     "control_expired": ("This button predates an update and no longer works. "
                         "Use `/rolls` to review a roll, `/answer` to join a contest or `/sheet` to open your sheets."),
     "fate_recent": RECENT,

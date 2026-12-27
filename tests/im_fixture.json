@@ -3246,6 +3246,7 @@
   "kit_bundles": [
     "Gloves + Reed flute"
   ],
+  "personal": {"low": -7, "high": 7, "usual": 5, "contacts": 4, "step": 1, "test_sl_per_point": 2},
   "patrons": {
     "factions": {
       "Lantern Guild": {"Lamplighter": "Spare Wick", "Glassblower": "Blue Lens"},

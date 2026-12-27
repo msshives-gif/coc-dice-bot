@@ -17,7 +17,8 @@ from imbot import influence
 
 
 # Command operation -> the one event its existing writer records per sheet.
-EVENTS = {"xp_award": "xp_award", "refund": "xp_refund", "session": "session",
+EVENTS = {"standing": "standing", "standing_mission": "standing_mission",
+          "xp_award": "xp_award", "refund": "xp_refund", "session": "session",
           "damage": "damage", "critical": "critical", "treat": "treated", "heal": "heal",
           "condition": "condition", "uncondition": "condition", "fumble": "fumble", "corruption": "corruption"}
 
@@ -53,7 +54,7 @@ def test_scope(tx, request):
     options = action.data["options"]
     if (options["concealed"] is not True or action.contest is not None or action.test is not None
             or action.offer or action.typed_name is not None or action.number is not None
-            or options.keys() - {"concealed", "difficulty", "modifier", "added", "advantage", "disadvantage"}):
+            or options.keys() - {"concealed", "difficulty", "modifier", "added", "advantage", "disadvantage", "influence"}):
         _refuse("roll_options")
     permit = contracts.EventPermit("secret_test", action.character)
     return contracts.EventScope("anyone", (permit,), may=audience.GM, record_campaign=True,
@@ -73,13 +74,15 @@ def scope(tx, request):
     if campaigns.record(tx, cid)[2] != "active":
         _refuse("camp_inactive")
     data = action.data["data"]
+    if data.get("linked") != here(tx, request.channel, cid):
+        _refuse("standing_link")
     if not data.get("explicit"):
         link = linked_channel(tx, request.channel)
         if (link and link[0] != cid) or (not link and data.get("linked")):
             _refuse("cast_place")
     operation = data.get("operation")
-    all_sheets = operation in ("xp_award", "session") and action.character is None
-    if operation not in EVENTS or operation == "session" and not all_sheets:
+    all_sheets = operation in ("xp_award", "session", "standing_mission") and action.character is None
+    if operation not in EVENTS or operation in ("session", "standing_mission") and not all_sheets:
         _refuse("cast_target")
     permits = []
     for number, name, owner, player, finished, variant in sheets(tx, cid):
@@ -156,6 +159,9 @@ def notice(tx, event, *, public=False):
         body = [render("secret_notice", name=escape_markdown(name or "—"))]
         if public:
             return body[0]
+    elif kind in ("standing", "standing_mission"):
+        from imbot import standing_changes  # the writer uses the sheet's revision
+        body = standing_changes.tell(lines)
     elif kind == "corruption":
         body = [lines[0].get("asked") or render("corr_updated")] if public else [lines[0]["new"]]
     elif kind == "card_answer":

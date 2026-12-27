@@ -10,7 +10,7 @@ from engine.table import audience, results
 from engine.table.records import About
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from imbot import patrons, rules
+from imbot import patrons, rules, standing
 from imbot.content import content
 
 
@@ -97,6 +97,8 @@ def post(tx, test):
     """No query for an answer on this route unless a GM has made that answer public."""
     if not test.campaign or test.visibility != "public":
         return ""
+    if standing.restored(test):
+        return render("standing_restored")
     ask = latest(tx, test.id)
     if ask and ask.earlier(test.version):
         return render("infl_earlier")
@@ -134,6 +136,8 @@ def player(conn, actor, channel, number, version, attempt, *, withdraw=False):
             if withdraw or ask.attempt != attempt or ask.status != "withdrawn":
                 return False, ask.line()
         require(not withdraw and (ask.attempt if ask else 0) == attempt, "expired")
+        if (personal := standing.current(test)) and not personal["proxy"]:
+            raise InvalidState(Msg("standing_exclusive"))
         require(rate(), "off")
         require(eligible(tx, test), "unavailable")
         tx.execute("INSERT INTO im_influence_requests(test_id,attempt,version,campaign_id,character_id,asker,status) "
@@ -157,7 +161,9 @@ def result_line(d, level):
 def adjusted(d, row):
     # Core pp. 187–188, 192–193. Apply to the reading as it stands, including Fate.
     delta = row.cells[1] * rate()
-    level = rules.adjust(d.final, delta, d.number, d.profile)
+    # A cap or automatic failure constrains the outcome, including the patron (pp. 356–357).
+    combined = rules.adjust(d.final, delta, d.number, d.profile)
+    level = rules.restricted(combined, d.number, d.limits)
     return dict(id=row.id, name=row.cells[0], contact=row.contact, score=row.cells[1],
                 delta=delta, target=d.target, number=d.number, sl=level.score, passed=level.passed,
                 line=result_line(d, level))

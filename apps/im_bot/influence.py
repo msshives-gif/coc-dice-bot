@@ -12,7 +12,7 @@ from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.table import results
 from engine.text.i18n import render
-from imbot import influence as requests
+from imbot import influence as requests, standing
 from imbot.influence import require
 from imbot.patrons import access, label
 
@@ -32,7 +32,8 @@ def controls(tx, test):
     if not requests.rate() or not requests.eligible(tx, test):
         return ()
     item = button("ask", f"inf:ask:{test.id}:{test.version}:{ask.attempt if ask else 0}")
-    item.disabled = bool(ask and ask.version == test.version and ask.status != "withdrawn")
+    personal = standing.current(test)
+    item.disabled = bool(personal and not personal["proxy"] or ask and ask.version == test.version and ask.status != "withdrawn")
     return (item,)
 
 

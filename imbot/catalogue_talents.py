@@ -68,7 +68,7 @@ TALENTS = {
     "talent_starting": "Starting Fate including grants",
     "talent_fate_limit": "The sheet owner must reduce the Fate total before adding this grant.",
     "talent_powers": "Discipline powers granted",
-    "talent_influence": "{name} · Influence from talents +{n}",
+    "talent_influence": "{name} · Influence including talents {n:+}",
     "talent_check": "GM to check · {rule}",
     "talent_missing": "Requirement unmet · {rule}. Ask the GM about keeping this talent.",
     "talent_attention": "Check requirements",

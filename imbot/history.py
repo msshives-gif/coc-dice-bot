@@ -10,7 +10,7 @@ from engine.text.i18n import render
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
-from imbot import attack_records, attack_text, care, combatants, corruption, effects, influence, talents
+from imbot import attack_records, attack_text, care, combatants, corruption, effects, influence, standing, talents
 from imbot.changes import payment_text
 from imbot.content import content
 from imbot.rules import ORIGINAL, VERSION, Inputs, adjustments, compare, evaluate, may_replace_choice, percentile
@@ -26,7 +26,8 @@ class State:
     choice: int | None = None
     latest_throw: int | None = None
     kept: bool = False
-    automatic: int = 0  # SL an attack or answer gets by itself; a reroll keeps it (imbot/rolls.py::_automatic)
+    personal: dict | None = None
+    automatic: int = 0  # SL an attack or answer gets by itself; a reroll keeps it
 
     location: str = ""
     notes: tuple = ()
@@ -44,6 +45,12 @@ class State:
         if entry.kind == "adjust":
             if set(entry.record) == {"location"} and self.choice is not None:
                 self.location = entry.record["location"]
+            elif entry.record == {"restore": True}:
+                if not self.personal or not self.personal.get("proxy") or "contribution" not in self.personal:
+                    raise Unreadable(entry.version)
+                self.automatic += self.personal["contribution"]
+                self.typed += self.personal["contribution"]
+                self.personal = None
             elif entry.record == {"buy": 1}:
                 self.bought += 1
             elif set(entry.record) == {"talent"} and type(entry.record["talent"]) is int:
@@ -96,7 +103,7 @@ def reconstruct(test, history=None):
         inputs = Inputs(**first["inputs"])
         if (test.rules_version != VERSION or type(first["typed"]) is not int
                 or set(first) - {"inputs", "typed", "profile", "character", "session_event", "attack", "answer", "talents",
-                                 "effects", "care", "due"}
+                                 "effects", "care", "due", "standing"}
                 or set(first["inputs"]) != {f.name for f in fields(Inputs)}
                 or not isinstance(inputs.difficulty_name, str)
                 or any(type(v) is not int for v in (inputs.value, inputs.difficulty, inputs.modifier,
@@ -116,8 +123,10 @@ def reconstruct(test, history=None):
         automatic = side.get("auto_sl", 0) if isinstance(side, dict) else 0
         if type(automatic) is not int:
             raise Unreadable(test.id)
+        automatic += standing.delta(first)
         notes = tuple(first.get("talents", ()))
         state = State(inputs, first["typed"], profile, automatic=automatic + talents.automatic(notes), notes=notes)
+        state.personal = first.get("standing")
         state.effects = tuple(first.get("effects", ()))
         for version, entry in enumerate(test.history, 1):
             if (entry.version != version or (version == 1 and entry.source not in ("thrown", "chosen"))
@@ -213,6 +222,12 @@ def _side(tx, test, result, full, viewer, place):
         state = reconstruct(test)
         total = render("talent_result", base=str(d.base), typed=state.typed - state.automatic,
                        auto=state.automatic, applied=state.added, bought=d.bought, final=str(d.final), word=result.word)
+    personal = standing.current(test)
+    if personal:
+        state = reconstruct(test)
+        total = render("standing_result", base=str(d.base), typed=state.typed - state.automatic,
+                       auto=state.automatic - personal["delta"], talent=state.added, delta=personal["delta"],
+                       bought=d.bought, final=str(d.final), word=result.word)
     forced_failure = d.limits and d.limits.get("fail")
     if forced_failure:
         total = f"**{d.final} SL · {result.word}**"
@@ -221,6 +236,8 @@ def _side(tx, test, result, full, viewer, place):
              render("roll_target", target=d.target, value=i.value, difficulty=i.difficulty_name,
                     mod=i.difficulty, other=i.modifier, a=i.advantage, b=i.disadvantage, spare=d.spare*10),
              _reading(d), total]
+    if personal:
+        lines.insert(3, standing.line(personal, can_ask=test.campaign and test.visibility == "public"))
     if d.band and not forced_failure and (d.base.passed != (d.number <= d.target) or
                    d.final != adjustments(d.base, d.number, d.typed, d.bought, d.profile | {"R1": False})):
         prefix = "automatic_" if d.profile["R1"] else "initial_"

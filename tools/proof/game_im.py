@@ -39,7 +39,7 @@ QUESTIONS = (
     "sheet/delete//delete/False/delete:", "sheet/finish//blanks/False/finish:",
     "sheet/edit//xp/False/change:", "sheet/refund//xp/False/change:xp", "sheet/take//xp/False/change:xp",
     "sheet/xp_award//xp/False/change:", "sheet/xp_manual//xp/False/change:",
-    "sheet/gm//cast/False/change:",
+    "sheet/gm//cast/False/change:", "sheet/edit//standing/False/change:", "sheet/remove//standing/False/change:standing",
     "sheet/fate_other//burn/False/change:", "sheet/heal//heal/False/change:", "sheet/session//session/False/change:",
     "sheet/power//repaired/False/change:armour",   # a collapsed force field switched on as repaired (W18)
     *(f"sheet/remove//remove/False/change:{section}"
@@ -371,6 +371,20 @@ def _influence_rate(g, value):
         content().patrons["test_sl_per_point"] = value
 
 
+def _older_standing(g, *answers):
+    """An earlier handoff and the same boot-time backfill as a migrated installation."""
+    from imbot import standing_data
+    from imbot.content import content
+    for name, contact in zip(answers[::2], answers[1::2], strict=True):
+        n = _number(g, name)
+        g.db.execute("INSERT INTO im_creation(character_id,handed) VALUES (?,1)", (n,))
+        g.db.execute("INSERT INTO im_steps(character_id,step,choice,complete,influence,level,contact) "
+                     "VALUES (?,'faction','pipers',1,'Pipers',2,?)", (n, contact))
+    g.db.commit()
+    standing_data.backfill(g.db, content())
+    standing_data.backfill(g.db, content())
+
+
 def _charts(g, installed):
     from dataclasses import replace
     from imbot import content
@@ -378,7 +392,7 @@ def _charts(g, installed):
     content._loaded = replace(content.content(), corruption=cfg)
 
 
-FIXTURES = {"charts": _charts, "influence_rate": _influence_rate, "training": _training,
+FIXTURES = {"older_standing": _older_standing, "charts": _charts, "influence_rate": _influence_rate, "training": _training,
             "old_patron": _old_patron, "remove_assistant": _remove_assistant,
             "sheet": _sheet, "rename": _rename, "score": _score, "finished": _finished, "fate": _fate,
             "wounds": _wounds, "specialisation": _specialisation, "later": _later, "rules": _rules,
@@ -521,7 +535,7 @@ class Mixin:
 
 
 SECTION_TABLES = ("im_armour", "im_conditions", "im_critical_wounds", "im_gear", "im_specialisations", "im_weapons",
-                  "im_talents", "im_afflictions")
+                  "im_talents", "im_afflictions", "im_standing")
 
 
 def shift(seed, uniform_width, cross_digits=False):

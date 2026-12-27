@@ -9,7 +9,18 @@ from typing import Optional
 from engine.launch import current
 from engine.storage import campaigns
 from engine.storage.channel_links import linked_channel
+from engine.text.post_text import escape_markdown
+from imbot.content import content
 from imbot.campaigns import Roster
+
+
+def rewards():
+    return {"rewards": " · ".join(f"{escape_markdown(name)} {low}" + (f"–{high}" if low != high else "")
+                                  for name, low, high in content().xp_rewards)}
+
+
+def reminders():
+    return {"reminders": "\n".join("• " + line for line in content().reminders)}
 
 
 @dataclass(frozen=True)

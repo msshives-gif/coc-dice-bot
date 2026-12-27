@@ -8,7 +8,7 @@ from engine.table.results import position, reveal_address, secret_visible
 from engine.text.i18n import Msg, render
 
 from imbot import attack_apply, attack_changes, attack_records, combatants, creation, talent_changes, talents
-from imbot import care, cast, corruption, corruption_changes, effects
+from imbot import care, cast, corruption, corruption_changes, effects, influence, standing
 from imbot.content import content
 from imbot.gear_sheet import weapons
 from imbot.history import reconstruct
@@ -95,6 +95,16 @@ def start_test(call, subject, options, contest, replaces):
     concealed = options.get("concealed", False)
     if concealed:
         options = {k: v for k, v in options.items() if k != "concealed"}
+    personal = None
+    if "influence" in options:
+        options = dict(options)
+        token = options.pop("influence")
+        if (not call.character or subject.parts.get("kind", "ordinary") != "ordinary"
+                or options.keys() & {"corruption", "care", "due", "target", "weapon"} or combatants.card(call.tx, call.character)):
+            return Outcome("refused", Msg("standing_character"))
+        personal = standing.selected(call.tx, call.character, token, proxy=bool(call.campaign and not concealed))
+        if isinstance(personal, Outcome):
+            return personal
     track = None
     if "corruption" in options:
         if concealed:
@@ -168,6 +178,9 @@ def start_test(call, subject, options, contest, replaces):
     test = call.journal.reserve(subject.key, subject.label, visibility="concealed" if concealed else "public")
     ids = pay(call, payments, "choose" if choice else "advantage", test, 1)
     data = {"inputs": asdict(inputs), "typed": values["added"] + more["sl"], "profile": profile}
+    if personal:
+        data["standing"] = personal
+        data["typed"] += personal["delta"]
     if notes:
         data["effects"] = notes
     if plan_data:
@@ -203,12 +216,12 @@ def start_test(call, subject, options, contest, replaces):
     return Outcome("done")
 
 
-def _automatic(test):
-    """SL an attack or its answer gets by itself (a weapon's quality, a burst): kept when SL is typed by hand."""
-    first = test.history[0].record
-    side = first.get("attack") or first.get("answer") or {}
-    return side.get("auto_sl", 0) + talents.automatic(first.get("talents", ()))
-
+def _can_restore(tx, test):
+    data = standing.current(test)
+    if not data or not data["proxy"] or "omitted" not in data:
+        return False
+    ask = influence.latest(tx, test.id)
+    return not ask or ask.version < test.version or ask.status in ("declined", "withdrawn", "released")
 
 def write_side(call, subject, favour, lacking, sl, more, incoming):
     """An answering test written as the attack's target makes it (Challenging, p. 186): its record also says how it
@@ -298,6 +311,8 @@ def _fate_offers(tx, position, used=None):
     result = position.result
     detail = result.detail
     offers = [Offer((), until, reads, "correct", render("offer_correct"), "roller", choice=NUMBER)]
+    if _can_restore(tx, test):
+        offers.append(Offer((), until, reads, "restore", render("standing_restore"), "roller"))
     if detail.read == "kept":
         offers.append(Offer((), until, reads, "reverse", render("offer_reverse"), "roller"))
     elif detail.read == "reversed" and detail.thrown is not None and detail.number < detail.thrown:
@@ -359,8 +374,11 @@ def answer(call, about, key, typed):
         location = tuple(content().hit_locations)[int(key.split("_")[1])]
         call.journal.adjust(test.id, {"location": location}, (), ())
         return Outcome("done")
-    automatic = _automatic(test)
-    if key.startswith("effect_"):
+    if key == "restore":
+        if test.roller != call.actor or not _can_restore(call.tx, test):
+            return Outcome("refused", Msg("standing_restore_late"))
+        call.journal.adjust(test.id, {"restore": True}, (), ())
+    elif key.startswith("effect_"):
         index = int(key[7:])
         if index in effects.selected(test):
             return Outcome("refused", Msg("state_already"))
@@ -380,7 +398,7 @@ def answer(call, about, key, typed):
     elif key == "correct":
         if type(number) is not int or abs(number) > SL_LIMIT:
             return Outcome("refused", Msg("option_range", name="added", low=-SL_LIMIT, high=SL_LIMIT))
-        call.journal.adjust(test.id, {"typed": number + automatic}, (), ())  # the automatic SL stays
+        call.journal.adjust(test.id, {"typed": number + reconstruct(test).automatic}, (), ())  # the automatic SL stays
     elif key in ("keep", "reverse"):
         version = reconstruct(test).latest_throw
         call.journal.reading(test.id, {"keep": key == "keep"}, (), (), source="same", rereads=version)

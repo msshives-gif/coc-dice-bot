@@ -91,7 +91,7 @@ def talent_busy(tx, character, rows, *, drawing=False):
 @dataclass
 class Track:
     total: int
-    due: bool
+    owed: bool
     pending: dict
     limits: dict
     grants: int
@@ -141,22 +141,24 @@ class Track:
             lookup = chart() if self.entries else {}
             self.total += amount + sum(match[3] if (match := lookup.get(canonical(row[2]))) else row[4]
                                        for row in self.all_entries())
-            self.reconcile(gained=True)
+            self.owed = self.above
         elif amount < 0:
             self.total = max(0, self.total + amount)
-            self.reconcile()
 
-    def reconcile(self, *, gained=False, settled=False):
-        """Only a new gain can start a check. Corrections can clear one, never recreate one."""
-        self.due = bool(not settled and (gained or self.due) and self.total
-                        and (self.threshold is None or self.total > self.threshold))
+    @property
+    def above(self):
+        return bool(self.total and (self.threshold is None or self.total > self.threshold))
+
+    @property
+    def due(self):
+        """Hide the check while within threshold. Only a gain or settlement changes the saved debt."""
+        return self.owed and self.above
 
     def save(self, tx, character):
-        self.reconcile()
         tx.execute("INSERT INTO im_corruption VALUES (?,?,?,?,?,?) ON CONFLICT(character_id) DO UPDATE SET "
                    "total=excluded.total,due=excluded.due,pending=excluded.pending,"
                    "takings=excluded.takings,test_id=excluded.test_id",
-                   (character, self.total, int(self.due), json.dumps(self.pending, ensure_ascii=False),
+                   (character, self.total, int(self.owed), json.dumps(self.pending, ensure_ascii=False),
                     json.dumps(self.takings), self.test))
 
     def counts(self):
@@ -218,13 +220,13 @@ def read(tx, character, *, held=None):
     saved = tx.execute("SELECT total,due,pending,takings,test_id FROM im_corruption WHERE character_id=?", (character,)).fetchone()
     track = Track(0, False, {}, limits(tx, character), grants, held, rows(tx, character))
     if saved:
-        track.total, track.due, pending, takings, track.test = saved
+        track.total, track.owed, pending, takings, track.test = saved
         track.takings = json.loads(takings)
         track.pending = json.loads(pending)
     else:
         track.total = grants
         track.takings = awards(held)
-    track.reconcile(gained=not saved)
+        track.owed = track.above
     return track
 
 

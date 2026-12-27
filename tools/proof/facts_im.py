@@ -10,6 +10,8 @@ else:
 readonly = journal_facts.readonly
 
 SCHEMA = journal_facts.SCHEMA | {
+    "im_standing_seed": ("standing_seed", "character_id unresolved"),
+    "im_standing": ("standing", "standing_id character_id faction contact rating temporary"),
     "im_test_afflictions": ("test_afflictions", "test_id names"),
     "im_corruption": ("corruption", "character_id total due pending takings test_id"),
     "im_afflictions": ("affliction", "affliction_id character_id kind name summary extra"),
@@ -41,7 +43,7 @@ SCHEMA = journal_facts.SCHEMA | {
     "im_weapons": ("weapon", "weapon_id character_id entry name type skill specialisation damage bonus range magazine "
                              "loaded spares quantity ammunition traits qualities modifications encumbrance powered rolled note"),
 }
-LINKS = journal_facts.LINKS | {"critical_id": "critical", "condition_id": "condition", "specialisation_id": "spec",
+LINKS = journal_facts.LINKS | {"standing_id": "standing", "critical_id": "critical", "condition_id": "condition", "specialisation_id": "spec",
                                "weapon_id": "weapon", "armour_id": "armour", "gear_id": "gear", "talent_id": "talent",
                                "parent_id": "talent", "affliction_id": "affliction"}
 SCHEMA_FOLDERS = ("imbot/schema", "engine/schema")
@@ -52,9 +54,9 @@ def schema(db):
     return journal_facts.schema(db, SCHEMA)
 
 
-SHOWN = ("sheet", "roll", "contest", "critical", "condition", "spec", "weapon", "armour", "gear", "talent",
+SHOWN = ("sheet", "roll", "contest", "critical", "condition", "spec", "weapon", "armour", "gear", "talent", "standing",
          "campaign", "question", "affliction")
-SECTION = ("critical", "condition", "spec", "weapon", "armour", "gear", "talent", "affliction")
+SECTION = ("critical", "condition", "spec", "weapon", "armour", "gear", "talent", "standing", "affliction")
 NUMBER = re.compile(r"(#|number:|contest:|critical:|sheet:|campaign:|request:|card:|row:|@)(\d{4,})")
 CODE = re.compile(r"c:[A-Za-z0-9_-]+:[A-Za-z0-9_-]*:\S+|(?:test|contest):\d+:\d+:[A-Za-z0-9_-]{1,20}:[A-Za-z0-9_-]{16}")
 # Keys inside an attack's records and lines whose numbers name rows (imbot/attack_changes.py): the target, the tests
@@ -67,17 +69,18 @@ KNOWN = (("characters", "character_id", "sheet"), ("tests", "test_id", "roll"), 
          ("im_critical_wounds", "critical_id", "critical"), ("im_conditions", "condition_id", "condition"),
          ("im_specialisations", "specialisation_id", "spec"), ("im_weapons", "weapon_id", "weapon"),
          ("im_armour", "armour_id", "armour"), ("im_gear", "gear_id", "gear"),
-         ("im_talents", "talent_id", "talent"), ("im_afflictions", "affliction_id", "affliction"))
+         ("im_talents", "talent_id", "talent"), ("im_standing", "standing_id", "standing"),
+         ("im_afflictions", "affliction_id", "affliction"))
 
 
 class Handles(journal_facts.Handles):
     """Each table numbers its rows in its own range (offline_im.number_ranges), so a number shown anywhere names one
     row and is found by lookup, whatever words surround it. A number in two groups stops the reader."""
     PREFIX = journal_facts.Handles.PREFIX | {"critical": "w", "condition": "k", "spec": "p", "weapon": "g",
-                                                "armour": "a", "gear": "t", "talent": "l", "affliction": "af"}
+                                                "armour": "a", "gear": "t", "talent": "l", "standing": "iS", "affliction": "af"}
     ROW_GROUPS = {"im_specialisations": "spec", "im_critical_wounds": "critical", "im_conditions": "condition",
                   "im_weapons": "weapon", "im_armour": "armour", "im_gear": "gear", "im_talents": "talent",
-                  "im_afflictions": "affliction"}
+                  "im_standing": "standing", "im_afflictions": "affliction"}
 
     def find(self, number, groups=SHOWN):
         found = [self.numbers[g][number] for g in groups if number in self.numbers.get(g, {})]

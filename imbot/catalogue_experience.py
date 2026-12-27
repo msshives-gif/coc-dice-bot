@@ -4,6 +4,19 @@ them to the game's catalogue)."""
 COMBINED_PRICE = ("For a combined price, first take back any paid advances on that value in XP log. "
                   "Enter the agreed total steps by hand, then record each cost with /xp manual.")
 
+XP_GUIDE = (
+    "Suggested XP • {rewards}.\n"
+    "Use /xp spend for one characteristic or skill. For a specialisation, enter its skill first. "
+    "Check the price, any agreed adjustment and the balance before confirming."
+)
+XP_MORE = (
+    "For a talent press Talent in XP log or use /xp spend talent:True: the list shows the price, the requirements "
+    "and what needs the GM. Handle powers by hand. Use /xp manual for their cost or a price the GM settles. "
+    "It changes only XP. Add the details yourself. The GM decides transfers and combined discounts. "
+    + COMBINED_PRICE + " "
+)
+
+
 EXPERIENCE = {
     "xp_heading": "**XP log**",
     "xp_log": "XP log",

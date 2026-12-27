@@ -11,6 +11,7 @@ from engine.text.post_text import escape_markdown
 from imbot import attacks
 from imbot.content import content, find_name
 from imbot.gear_content import parse_trait
+from imbot.standing_data import bounded, clean
 from imbot.talent_content import choice_kind
 from imbot.wounds import bonus
 
@@ -111,6 +112,7 @@ class Sheet:
     scores: dict
     skills: dict
     special: dict
+    standing: dict | None = None
 
     @classmethod
     def read(cls, tx, character):
@@ -118,7 +120,9 @@ class Sheet:
             return tx.execute(query + " WHERE character_id=?", (character,))
         return cls(rows(tx, character), dict(read("SELECT short_name,score FROM im_characteristics")),
                    dict(read("SELECT name,advances FROM im_skills")),
-                   {(p, n, s): a for p, n, s, a in read("SELECT skill,name,subject,advances FROM im_specialisations")})
+                   {(p, n, s): a for p, n, s, a in read("SELECT skill,name,subject,advances FROM im_specialisations")},
+                   {clean(f).casefold(): value for f, who, value in read("SELECT faction,contact,rating FROM im_standing")
+                    if not who})
 
     def advances(self, name, *, include_children=False):
         # p. 102 counts the named training only. The p. 92 sum is for a test.
@@ -181,8 +185,13 @@ class Sheet:
         return None  # faction, remaining Influence, another player or permission
 
     def influence(self, name):
-        return sum(effects(r).get("influence", 0) for r in self.held if r["option"].casefold() == name.casefold()
-                   and not effects(r).get("conditional"))
+        return bounded(self.raw_influence(name), content().personal)
+
+    def raw_influence(self, name):
+        key = clean(name).casefold()
+        return (self.standing or {}).get(key, 0) + sum(
+            effects(r).get("influence", 0) for r in self.held if " ".join(r["option"].split()).casefold() == key
+            and not effects(r).get("conditional"))
 
     def warnings(self, row):
         data = content().talents

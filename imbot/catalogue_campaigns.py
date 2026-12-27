@@ -45,7 +45,7 @@ CAMPAIGNS = {
     "request_post": "{sheet} · {talent} · waiting for a GM. Review with /gm talents request:{number} campaign:{campaign}.",
     "request_heading": "Request #{number} · Campaign #{campaign} · {sheet} · {talent}\n**As requested**",
     "request_now": "**Now** · costs {price} XP · {left} XP available",
-    "request_recorded": "{name} · from recorded talents",
+    "request_recorded": "{name} · recorded Influence including talents",
     "request_none": "No matching talent request is waiting.",
     "request_other": "Other requests · {numbers}. Choose one with the request option.",
     "request_elsewhere": "Open this request in a place linked to campaign #{campaign} or in an unlinked place.",

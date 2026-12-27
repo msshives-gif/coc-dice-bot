@@ -851,7 +851,7 @@ class Table(unittest.TestCase):
         for player in (self.a, other):
             table.invite(C, cid, player.user)
             table.join(player.user, cid, player.character)
-        change = c.Change("gm", None, (), "Rescue", dict(operation="xp_award", amount=19))
+        change = c.Change("gm", None, (), "Rescue", dict(operation="xp_award", amount=19, linked=True))
         write = partial(c.make_change, change=change)
 
         def award(button=None):

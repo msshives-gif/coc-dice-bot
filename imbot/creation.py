@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 from engine.table import contracts as c
 from engine.table.steps import Control, Panel, Step
-from engine.text.i18n import Msg
+from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
 from imbot import creation_content, details as personal, outfitting, talents
@@ -28,15 +28,11 @@ TITLES = dict(scores="Characteristics", origin="Origin", faction="Faction or dut
 ORDER = tuple(TITLES)
 PATRON = "Enter the patron’s decision (ask the GM)."
 VARIANT = "For variable increases, agree the dice with the GM and adjust by hand in the editor (p. 52)."
-CONTACT = "Name the contact and faction. The GM sets the rating."
-EXPERIENCED = ("Experienced start only (p. 90) · GM sets extra XP. Add the matching solars by hand. "
-               "Agree bonus Influence and any optional rivalry for XP with the GM. Record in Notes.")
 KIT = ("Check kit weights. Agree fitting augmetics and assigning loose modifications with the GM. "
        "Check tool flaws in Gear and apply their test effects by hand.")
 SUPPRESS = "This origin grants no starting Influence. Agree contacts with the GM. The GM may privately note secret positive and negative Influence."
 POWERS = "Choose a discipline. Record a minor power and one power from that discipline in Notes (p. 114)."
 TRAINED = "Already trained · record another minor power and a power from a known discipline in Notes (p. 76)."
-COVER = "Get GM permission for the cover faction and a matching duty. Record cover Influence in Notes (p. 115)."
 ACCESS = "Extra restricted training needs matching field and topic. Agree exceptions with the GM for manual entry."
 REPLACE = "Redo clears only this step and its XP. Reset picks keeps the award. Rolls stay on record."
 RANDOM = "Optional random talent · use Roll random talent on Review after Role, or ask the GM."
@@ -222,7 +218,7 @@ def step_notes(tx, n, row, selected):
         if origin and package(origin).get("suppress"):
             yield SUPPRESS
         elif data.get("contact"):
-            yield CONTACT+" Record it in Notes."
+            yield render("standing_start")
         roll = prior(tx, n, step)
         if origin and row["method"].startswith("rolled") and roll and roll["chart"] not in ("guide", origin["choice"]):
             yield "Origin changed. Ask the GM whether to keep the faction roll or redo Faction by choice."
@@ -237,13 +233,13 @@ def step_notes(tx, n, row, selected):
                 if item["effects"].get("powers") and not row["complete"]:
                     yield POWERS
                 if item["option"] == "pair":
-                    yield COVER
+                    yield render("standing_cover")
                 if not row["complete"]:
                     test = talents.prepare(talents.Sheet.read(tx, n), key, option, subject, step)
                     if test == "talent_repeat_gm":
                         yield repeat_note(key)
     if data.get("redirect"):
-        yield "Agree a change of Influence with the GM and record it in Notes."
+        yield render("standing_redirect")
     if any(g["kind"] in ("kit", "item") for g in data["groups"]):
         yield KIT
     yield from row["reminders"].splitlines()
@@ -260,7 +256,7 @@ def reminders(tx, n, rows):
         yield from personal.warnings(tx, n)
     yield from personal.payments(tx, n)
     yield VARIANT
-    yield EXPERIENCED
+    yield render("standing_experienced")
     yield personal.BONDS
     if personal.values(tx, n, "final").get("omen"):
         yield personal.OMEN
@@ -281,7 +277,7 @@ def reminders(tx, n, rows):
                    "one power from this discipline in Notes (p. 114).")
         if t["source"] == "xp":
             if content().talents.entries[t["entry"]]["option"] == "pair":
-                yield COVER
+                yield render("standing_cover")
         if t["rolled"] and t["source"] in (*ORDER, "xp"):
             yield label("talent", t["entry"])+" · check these results in Talents and record GM decisions in Notes."
             yield from t["rolled"].splitlines()
@@ -343,7 +339,7 @@ def grants(tx, character, row, selected):
         for i in range(group["count"]):
             yield Grant(kind, values, f"{kind.title()} · {i+1}/{group['count']}")
     if data.get("contact"):
-        yield Grant("contact", ["Contact"], CONTACT)
+        yield Grant("contact", ["Contact"], render("standing_start"))
     if data.get("redirect"):
         yield Grant("influence", list(dict.fromkeys(r["influence"] for r in content().creation["factions"].values())),
                     "Influence · GM approval to change faction")
@@ -363,7 +359,7 @@ def talent_fields(tx, character, value):
         if powers:
             lines.append(POWERS)
         if mode == "pair":
-            lines.append(COVER)
+            lines.append(render("standing_cover"))
         if mode.startswith("choice") and not fixed:
             lines.append("Options · "+", ".join(data.options[key]))
         if mode != "subject" and not fixed:
@@ -384,8 +380,10 @@ def more(tx, character, p):
         return talent_fields(tx, character, value)
     if kind == "spec" and _spec(value)["subject"]:
         return (field("subject", "Specialisation topic", 32),), []
-    if kind in ("item", "contact"):
-        return (field("subject", "Name and faction" if kind == "contact" else "Your choice", 40),), []
+    if kind == "contact":
+        return (field("subject", render("standing_contact_label"), 130, render("standing_example")),), []
+    if kind == "item":
+        return (field("subject", "Your choice", 40),), []
     return (), []
 
 
