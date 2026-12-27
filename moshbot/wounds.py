@@ -72,7 +72,7 @@ def roll_effect(call, row, scores, pending, move, lines):
     pools = [call.dice(count, sides) for _ in range(1 if move == "effect" else 2)]
     amount = (max if move == "effect_minus" else min)(map(sum, pools))
     lines.append(render("hit_cost", label=render("hit_" + move), cost=gear.cost(effect),
-                        dice=" / ".join(map(str, pools)), amount=amount))
+                        dice=rules.dice_text(*pools, kept=amount), amount=amount))
     if "loss" in effect:
         code = effect["loss"]
         if code in scores and scores[code] - amount >= -99_999_999:
@@ -88,7 +88,7 @@ def draw(call, code, lines):
     column = content().combat["wounds"][code.rstrip("+-")]
     faces = [n % 10 for n in call.dice(2 if signed else 1, 10)]
     items = [column["rows"][face] for face in dict.fromkeys(faces)]
-    lines.append(render("hit_roll", name=column["name"], score=escape(code), dice=str(faces)))
+    lines.append(render("hit_roll", name=column["name"], score=escape(code), dice=rules.dice_text(faces)))
     lines.extend(gear.choice_text(item) for item in items)
     return dict(kind=code, items=items)
 
@@ -105,12 +105,14 @@ def settle(row, suit, pending, lines):
             suit["pending"] = json.dumps(pending)
             return
         apply_effect(row, suit, result["items"][0], lines, pending)
+    if pending.get("maximum") is False and content().death and not pending.get("fatal"):
+        lines.append(render("hit_later", sheet=row["character_id"]))
     if pending.pop("maximum", False) and not pending.get("fatal"):
         if content().death:
             suit["death_due"] = True
-            lines.append(render("hit_death"))
+            lines.append(render("hit_death", sheet=row["character_id"]))
         else:
-            lines.append(render("death_missing"))
+            lines.append(render("hit_death_manual"))
     if pending.get("effects"):
         lines.append(render("hit_effect_due", cost=gear.cost(pending["effects"][0])))
     elif pending.get("excess"):

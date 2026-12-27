@@ -3,7 +3,7 @@ from cases.mosh_table import WARDEN, cast, enter, number, scalar
 
 
 def register(add):
-    for case in (accounts, study, shore, setbacks, contract, casualties, treatment, close, skilled):
+    for case in (accounts, study, shore, setbacks, contract, casualties, treatment, close, skilled, debt_limits):
         add(case.__name__, case)
 
 
@@ -169,6 +169,30 @@ async def casualties(g):
     await g.press(post, "Roll Lilt", feed=[12])
     await confirmed(g, "downtime service", sheet=n+2, skill="moth_song", extra="kelp_ropes", lower="Glint")
     assert scalar(g, f"SELECT count(*) FROM mosh_skills WHERE character_id={n+2}") == 4
+
+
+async def debt_limits(g):
+    await enter(g)
+    n = number(g)
+    await confirmed(g, "credits debtors", amount=2)
+    await g.cmd("credits debtors", amount=4)
+    assert "Stress cap" in str(g.line["messages"])
+    edit = await g.press(await g.cmd("sheet", sheet=n), "Edit")
+    await g.fill(await g.press(edit, "Stress"), "5", "1")
+    assert "/credits debtors" in str(g.line["messages"]) and "/warden" not in str(g.line["messages"])
+    await confirmed(g, "credits debtors", amount=-1)
+    assert scalar(g, "SELECT minimum FROM mosh_sheets") == 3
+    offer = await g.cmd("treat", treatment="dew", target="minimum")
+    await confirmed(g, "credits debtors", amount=1)
+    await g.press(offer, "Apply care")
+    assert "offer /treat again" in str(g.line["messages"])
+    await confirmed(g, "credits debtors", amount=1)
+    await g.press(await g.cmd("treat", treatment="dew", target="minimum"), "Apply care")
+    await g.press(await g.cmd("treat", treatment="dew", target="minimum"), "Treat whole minimum · 1")
+    await g.cmd("sheet", sheet=n, name="Acorn")
+    assert scalar(g, f"SELECT absorbed FROM mosh_debt_relief WHERE character_id={n+1}") == 2
+    await confirmed(g, "credits debtors", sheet=n+1, amount=-3)
+    assert list(map(tuple, g.db.execute("SELECT minimum FROM mosh_sheets ORDER BY character_id"))) == [(1,), (0,)]
 
 
 async def treatment(g):

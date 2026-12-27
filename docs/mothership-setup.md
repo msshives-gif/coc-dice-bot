@@ -542,7 +542,7 @@ sheet weapon number. Restore the missing reference before changing the weapon.
   even at zero Health. A Wound filling the track offers a Death Save
   unless the row rules it out. Later Health losses alone do not call for another.
   Above the maximum, the post flags the extra Wound for the Warden. Resolve earlier
-  deadlines and any row-specific saves by hand. Retire the character by hand.
+  deadlines by hand. For a separate save use **Delayed Death Save**. Retire the character by hand.
 - PSG pp. 2, 19, 29, 32. Treat signs beside a Wound column as applying to that
   draw. The book gives no total ordering of injuries or universal perspective.
   Agree which result helps whom. The sheet saves two distinct choices until one is
@@ -565,6 +565,11 @@ The bot rolls once. Even the person pressing sees only a numbered receipt. No
 sheet effect depends on the hidden result. Keep the character down and decide
 possible actions at the table. The bot leaves controls available for corrections,
 care, pending obligations and anything the Warden permits.
+
+For a separate save due later, track time by hand. When due, open the character
+with `/sheet sheet:N` or, as Warden, `/warden sheet sheet:N` in the play channel.
+Choose **Delayed Death Save** and confirm once. Use `/vitals sheet:N` to recover
+an existing save. Wardens can find sealed saves with `/warden waiting`.
 
 After someone spends a turn, any current campaign member, including a Warden, can
 press **Check vitals** in the original channel. On a solo sheet the owner performs
@@ -589,7 +594,7 @@ the save is sealed. Only that channel can open it.
   that same procedure. No skill roll or profession is specified for the person
   checking. A scanner is an example. Decide equipment, access and turns at the
   table. Specific injuries can bypass a save or call for one independently.
-  Handle those extra calls, overdose and lack of air by hand (pp. 11, 29, 33).
+  Decide when those extra calls fall due. Handle overdose and lack of air by hand (pp. 11, 29, 33).
 - PSG pp. 19, 29, 32. For the waking result, roll the interval in minutes and
   take the loss from Maximum Health. A dying character has a window in rounds
   for intervention. **Roll duration** gives one interval. If the table agrees a

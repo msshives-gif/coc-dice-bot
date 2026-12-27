@@ -13,10 +13,11 @@ COMBAT = {
                      "Open /sheet → Armour & Bleeding for rows, each Effect sign and excess Stress. "
                      "Only use shortcuts on the latest injury receipt with matching buttons before the sheet changes. "
                      "Press once per bleeding round. "
-                     "Set the rate to zero manually only if care did not stop it. Use /vitals for a covered save after filling Wounds. Track time and other causes of death by hand.",
+                     "Set the rate to zero manually only if care did not stop it. Use /vitals for a covered save after filling Wounds. For a later save, track time and choose Delayed Death Save on the sheet when due.",
     "gear_help": "The owner uses /attack and /damage. Check armour signs by hand. Copies start without Bleeding or pending injuries.",
     "gear_weapons": "Weapons",
     "gear_armour": "Armour & Bleeding",
+    "gear_one": "1 weapon · {armour} · Bleeding {bleeding}/round",
     "gear_summary": "{count} weapons · {armour} · Bleeding {bleeding}/round",
     "gear_none": "No armour worn",
     "gear_pick": "Choose weapon",
@@ -80,7 +81,7 @@ COMBAT = {
     "hit_miss": "Warden resolves the setback and any damage allowed on a miss by hand.",
     "hit_basis": "{name} {score} ÷ 10",
     "hit_rounding": "Settle rounding or negative damage by hand.",
-    "hit_total": "Damage · {expr} {dice} → **{amount}**",
+    "hit_total": "Damage · {expr}{dice} → **{amount}**",
     "hit_apply": "{aa}Wound code {kind}. No sheet hit yet. Recipient uses /damage or Warden uses "
                  "/warden damage. Copy raw damage and the code. Repeat cover and AA only if applicable.",
     "hit_either": "Choose one of the codes separated by | before applying.",
@@ -116,7 +117,7 @@ COMBAT = {
     "hit_remainder": "Resolve {amount} excess damage.",
     "hit_zero": "Health is zero. Damage and Bleeding pause. Resolve outstanding Wounds, check the maximum and edit "
                 "Health on the sheet. A direct Wound is still available.",
-    "hit_roll": "{name} ({score}) · Wound d10 {dice}",
+    "hit_roll": "{name} ({score}) · Wound d10 · {dice}",
     "form_bleed_as": "Bleed with sign",
     "hit_effect_due": "Pending {cost}. The owner can open /sheet → Armour & Bleeding, choose Effect, Effect [+] or Effect [−] and confirm. "
                       "Warden can use /warden gear with effect, effect_plus or effect_minus.",
@@ -142,6 +143,7 @@ COMBAT = {
                   "each round and use /damage. Resolve other effects by hand.",
     "hit_fatal": "Fatal result overrides the usual Death Save. Follow the row.",
     "horror_title": "Horror",
+    "horror_archived": "Campaign archived. This card can no longer be used. Delete still works.",
     "horror_only": "Only a current Warden can use this card in a channel linked to its campaign.",
     "horror_invalid": "Check names, notes and attack details. Use a number or dice like 2d10+3 for damage.",
     "horror_profile": "Combat {combat} · Instinct {instinct} · AP {ap} · Wounds {wounds}/{maximum} · Health {health}",
@@ -157,8 +159,8 @@ COMBAT = {
     "horror_copy": "Make another campaign card with /horror new.",
     "horror_limit": "Four attacks on this card. Select one to replace.",
     "horror_attack_missing": "Choose an attack from this card with /horror list.",
-    "horror_armed": "Attack #{attack} · {name} · {damage} · {special}",
-    "horror_saved": "{body}",
+    "horror_armed": "Attack #{attack} · {name} · {damage}{special}",
+    "horror_saved": "Saved.\n{body}",
     "horror_hint": "Use /horror weapon to add attacks. Resolve notes and special effects by hand.",
     "horror_none": "No cards here. Make one with /horror new.",
     "horror_attack": "Horror attack",
@@ -167,7 +169,14 @@ COMBAT = {
     "horror_target": "{name} · target {target}",
     "horror_damage": "Damage{sign} · {dice} · total {amount}",
     "horror_apply": "Agree on Wound type, cover and special effects. Use /damage or /warden damage and confirm the hit.",
-    "death_missing": "Maximum Wounds reached. Warden makes the Death Save manually, unless a fatal row rules it out.",
+    "death_missing": "No Death Save table installed. Resolve the save manually.",
+    "death_place": "Delayed Death Save requires the play channel. Owner: /sheet sheet:{sheet}. Warden: /warden sheet sheet:{sheet}.",
+    "hit_death_manual": "This Wound reached Maximum Wounds. No Death Save table installed. The Warden makes the Death Save by hand.",
+    "death_later": "Delayed Death Save",
+    "death_confirm": "Make a new covered Death Save now for #{sheet} {name}? Confirm only when a separate save is due.",
+    "death_existing": "A save is already pending. Use /vitals sheet:{sheet} in <#{channel}>.",
+    "hit_later": "If a separate Death Save is due later, track time by hand. When due, open /sheet sheet:{sheet} "
+                 "(Warden: /warden sheet sheet:{sheet}) in the play channel and choose Delayed Death Save.",
     "death_title": "Death Save",
     "death_seal": "Death Save",
     "death_check": "Check vitals · one turn",
@@ -176,7 +185,7 @@ COMBAT = {
     "death_plus": "Lose Max Health [+]",
     "death_minus": "Lose Max Health [−]",
     "death_wait": "Death Save #{number} is sealed even from Wardens. Treat the character as down. "
-                  "Spend a turn checking vitals before opening it. Use /vitals here to recover the button. Agree on equipment and last actions at the table.",
+                  "Spend a turn checking vitals before opening it. Use /vitals sheet:{sheet} here to recover the button. Agree on equipment and last actions at the table.",
     "death_lookup": "This roll is sealed for everyone. A current member or Warden (solo: the owner) can use "
                     "/vitals sheet:{sheet} here and press Check vitals after spending a turn.",
     "death_pending": "{name} · Death Save #{number} · use /vitals sheet:{sheet} in <#{channel}>.",
@@ -187,8 +196,8 @@ COMBAT = {
     "death_only": "Only the owner or a current Warden can do that here. Use /vitals in the play channel.",
     "death_member": "Only current members or Wardens here can check vitals. For solo play only the owner can.",
     "death_stale": "That step is no longer open. Use /vitals for the current controls.",
-    "death_done": "Already revealed. Open roll #{number} with /rolls here.",
-    "death_retry": "Reveal saved. Use /rolls here for #{number} and /vitals for any remaining steps.",
+    "death_done": "Already revealed. Use /rolls number:{number} here.",
+    "death_retry": "Reveal saved. Use /rolls number:{number} here and /vitals sheet:{sheet} for any remaining steps.",
     "death_receipt": "#{sheet} {name} · <@{actor}>\n{body}",
     "death_result": "d10 · {face} · {result}",
     "death_wake": "Unconscious. Roll 2d10 minutes to waking and lose 1d5 Maximum Health.",
@@ -203,7 +212,7 @@ COMBAT = {
     "death_more": "Owner or Warden can finish the rolls with /vitals sheet:{sheet}. Choose a separate sign for any loss.",
     "death_recover": "Death Save for #{sheet} {name} · {step}",
     "death_none": "No available save here. Check the original channel and membership. Use /rolls for public results.",
-    "hit_death": "Maximum Wounds reached. Owner or Warden presses Death Save once. Recover with /vitals in the play channel.",
+    "hit_death": "Maximum Wounds reached. Owner or Warden presses Death Save once. Recover with /vitals sheet:{sheet} in the play channel.",
     "hit_waiting": "{kind} · Agree whose sign applies. The owner chooses the better [+] or worse [−] row in Armour & Bleeding "
                    "before another hit. Warden can use /warden gear with keep and the face.",
     "hit_separate": "A care hit is pending. Use Review damage there for that hit. Confirm here only for a different hit.",

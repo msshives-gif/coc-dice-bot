@@ -5,7 +5,7 @@ import re
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, replies, roll_posts, rolls, sheets
+from engine.discord import announcer, replies, roll_posts, rolls, sheet_command, sheets
 from engine.storage.channel_links import thread_parent
 from engine.storage.connection import get_conn
 from engine.table import results
@@ -14,6 +14,18 @@ from engine.text.i18n import render
 from engine.text.post_text import escape_markdown as escape
 
 from moshbot import death
+from moshbot.content import content
+
+
+def sheet_button(tx, viewer, view):
+    if content().death and not view.public and (row := death.character(tx, viewer.character)):
+        view.add(render("death_later"), partial(later, sheet=viewer.character, campaign=row["campaign_id"]),
+                 disabled=death.outside_play(tx, row, viewer.channel))
+
+
+async def later(it, sheet, campaign):
+    change = Change("vitals", sheet, (), "", dict(move="later"))
+    return await sheets.change(it, change, command=True, campaign=campaign)
 
 
 def controls(tx, row, view=None):
@@ -63,18 +75,39 @@ async def press(it, custom):
             data["view"] = controls(tx, row)
         await announcer.announce(it, channel, check=check, fallback_on_forbidden=True, **data)
     except (discord.HTTPException, OSError, announcer.DestinationChanged):
-        await replies.private(it, render("death_retry", number=number))
+        await replies.private(it, render("death_retry", number=number, sheet=row["character_id"]))
+
+
+def available(tx, it, sheet=None):
+    rows = tx.execute(death.READ + """
+        WHERE (? IS NULL OR d.character_id=?) AND (d.test_id IS NULL OR d.channel=?)
+        ORDER BY d.event_id""", (sheet, sheet, str(it.channel_id)))
+    remaining = []
+    for row in rows:
+        if not death.eligible(tx, row, it.channel_id, it.user.id, check=True):
+            continue
+        moves = death.pending(tx, row)
+        if moves == ("check",):
+            yield row, moves
+        elif moves and death.eligible(tx, row, it.channel_id, it.user.id):
+            remaining.append((row, moves))
+    yield from remaining
+
+
+async def suggestions(it, current: int):
+    with get_conn(it.client.db_path) as tx:
+        names = {row["character_id"]: row["name"] for row, _ in available(tx, it)}
+        return sheet_command.sheet_choices(names.items(), str(current or "").lstrip("#"))
 
 
 def register(bot):
     @bot.tree.command(name="vitals", description="Recover a Death Save or its remaining steps here.")
+    @app_commands.autocomplete(sheet=suggestions)
     async def vitals(interaction, sheet: app_commands.Range[int, 1]):
         it = interaction
         with get_conn(it.client.db_path) as tx:
-            for row in tx.execute(death.READ + "WHERE character_id=? ORDER BY event_id", (sheet,)):
-                moves = death.pending(tx, row)
-                if moves and death.eligible(tx, row, it.channel_id, it.user.id, check="check" in moves):
-                    text = render("death_recover", sheet=sheet, name=escape(row["name"]),
-                                  step=render("death_" + moves[0]))
-                    return await replies.private(it, text, controls(tx, row))
+            for row, moves in available(tx, it, sheet):
+                text = render("death_recover", sheet=sheet, name=escape(row["name"]),
+                              step=render("death_" + moves[0]))
+                return await replies.private(it, text, controls(tx, row))
         await replies.private(it, render("death_none"))

@@ -145,10 +145,10 @@ def edit(call, change):
         if value != dest.get(name):
             lines.append(Line(key, dest.get(name), value))
             dest[name] = value
-    if row["minimum"] < accounts.contribution(tx, character):
-        return refuse("dock_floor")
     if not 0 <= row["minimum"] <= row["stress"] <= content().rules["cap"]:
         return refuse("sheet_floor", cap=content().rules["cap"])
+    if row["minimum"] < accounts.contribution(tx, character):
+        return accounts.floor_refusal(tx, character, row["minimum"])
     if (row["health"] or 0) < 0 or (row["wounds"] or 0) < 0 or (
             row["max_health"] is not None and row["max_health"] < max(1, row["health"] or 0)):
         return refuse("sheet_bounds")

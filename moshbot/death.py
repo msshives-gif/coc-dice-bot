@@ -4,11 +4,11 @@ import json
 from engine.table import audience, contracts, results
 from engine.table.journal import Line
 from engine.table.outcomes import refuse
-from engine.table.records import Display, Footer, Outcome
+from engine.table.records import Display, Footer, Need, Outcome
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown as escape
 
-from moshbot import campaigns
+from moshbot import campaigns, rules
 from moshbot.content import content
 
 READ = """SELECT d.*, c.owner,c.name FROM mosh_deaths d JOIN characters c USING(character_id) """
@@ -33,7 +33,7 @@ def eligible(tx, row, channel, user, *, check=False):
     return audience.may(tx, rule, audience.About(campaign=cid, people=(row["owner"],)), user)
 
 
-def warning(tx, campaign, leaving):
+def waiting(tx, campaign, leaving=None):
     rows = tx.execute(READ + """
         WHERE d.campaign_id=? AND d.test_id IS NOT NULL
           AND (? IS NULL OR EXISTS (SELECT 1 FROM campaign_cast a WHERE a.campaign_id=d.campaign_id
@@ -41,8 +41,12 @@ def warning(tx, campaign, leaving):
           AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.about_kind='reveal' AND p.about_id=d.test_id
               AND p.side=0 AND p.part=0 AND p.private=0)
         ORDER BY d.test_id""", (campaign, leaving, leaving))
-    lines = [render("death_pending", name=escape(row["name"]), number=row["test_id"],
+    return [render("death_pending", name=escape(row["name"]), number=row["test_id"],
                     sheet=row["character_id"], channel=row["channel"]) for row in rows]
+
+
+def warning(tx, campaign, leaving):
+    lines = waiting(tx, campaign, leaving)
     if not lines:
         return ""
     return "\n".join([render("death_leave" if leaving is not None else "death_end"), *lines])
@@ -53,16 +57,35 @@ def may_unseal(tx, test, user):
     return bool(row and eligible(tx, row, row["channel"], user, check=True))
 
 
+def character(tx, n):
+    return tx.execute("""
+        SELECT c.name,c.owner,c.character_id,a.campaign_id FROM characters c
+        JOIN mosh_sheets s USING(character_id)
+        LEFT JOIN campaign_cast a ON a.character_id=c.character_id AND a.status='active'
+        WHERE c.character_id=? AND s.finished=1""", (n,)).fetchone()
+
+
+def outside_play(tx, sheet, channel):
+    cid = sheet["campaign_id"]
+    return cid is not None and not campaigns.here(tx, channel, cid)
+
+
 def scope(tx, request):
     action = request.action
     data = action.data["data"]
-    row = tx.execute(READ + "WHERE event_id=? AND character_id=?", (data["event"], action.character)).fetchone()
+    if data["move"] == "later":
+        sheet = character(tx, action.character)
+        row = dict(sheet, channel=request.channel, test_id=None) if sheet else None
+    else:
+        row = tx.execute(READ + "WHERE event_id=? AND character_id=?", (data["event"], action.character)).fetchone()
     if (not row or row["campaign_id"] != request.campaign
             or not eligible(tx, row, request.channel, request.actor)):
+        if data["move"] == "later":
+            campaigns.deny("death_place", sheet=action.character)
         campaigns.deny("death_only")
     permit = contracts.EventPermit("vitals", action.character)
     return contracts.EventScope("owner", (permit,), record_campaign=True,
-                                versions=(contracts.TestPermit(),) if data["move"] == "seal" else ())
+                                versions=(contracts.TestPermit(),) if data["move"] in ("seal", "later") else ())
 
 
 def revealed_effect(tx, row):
@@ -86,25 +109,45 @@ def pending(tx, row):
 
 
 def change(call, data):
-    tx, key, move = call.tx, data["event"], data["move"]
-    row = tx.execute(READ + "WHERE event_id=?", (key,)).fetchone()
-    if move not in pending(tx, row) or move == "check":
-        return refuse("death_stale")
-    n = call.character
-    if move == "seal":
+    tx, n, move = call.tx, call.character, data["move"]
+    if move == "later":
+        row = character(tx, n)
+    else:
+        key = data["event"]
+        row = tx.execute(READ + "WHERE event_id=?", (key,)).fetchone()
+        if move not in pending(tx, row) or move == "check":
+            return refuse("death_stale")
+    if move in ("seal", "later"):
         if not content().death:
             return refuse("death_missing")
+        # An ordinary offer can wait behind a covered save. Never seal two, even on competing presses.
+        existing = tx.execute("""
+            SELECT test_id,channel FROM mosh_deaths d WHERE character_id=? AND campaign_id IS ?
+            AND (test_id IS NOT NULL OR ?)
+            AND NOT EXISTS (SELECT 1 FROM posts WHERE about_kind='reveal' AND about_id=d.test_id
+                            AND side=0 AND part=0 AND private=0)
+            ORDER BY test_id IS NULL, event_id LIMIT 1""", (n, call.campaign, move == "later")).fetchone()
+        if existing:
+            # Only an unrolled campaign offer can move to another linked channel.
+            channel = call.channel if call.campaign and not existing["test_id"] else existing["channel"]
+            return refuse("death_existing", sheet=n, channel=channel)
+        if move == "later" and not call.confirmed:
+            prompt = render("death_confirm", name=escape(row["name"]), sheet=n)
+            return Outcome("needs", need=Need(("combat",), prompt, {"sheet": n}))
         test = call.journal.reserve("death", render("death_title"), visibility="sealed")
         face = call.dice(1, 10)[0] % 10
         record = dict(kind="death", name=row["name"], face=face, effect=content().death[face])
         call.journal.reading(test, record, (), (), source="thrown")
-        event = call.journal.event("vitals", n, lines=(Line("combat", None, render("death_wait", number=test)),))
+        event = call.journal.event("vitals", n, lines=(Line("combat", None, render("death_wait", number=test, sheet=n)),))
+        if move == "later":
+            key = event
+            offer(call, event)
         tx.execute("UPDATE mosh_deaths SET test_id=?,seal_event=?,channel=? WHERE event_id=?",
                    (test, event, call.channel, key))
     elif move == "duration":
         waking = revealed_effect(tx, row) == "wake"
         dice = call.dice(2, 10) if waking else call.dice(1, 5)
-        text = render("death_minutes" if waking else "death_rounds", dice=str(dice), total=sum(dice))
+        text = render("death_minutes" if waking else "death_rounds", dice=rules.dice_text(dice), total=sum(dice))
         text += "\n" + render("death_duration_sign")
         event = call.journal.event("vitals", n, lines=(Line("combat", None, text),))
         tx.execute("UPDATE mosh_deaths SET duration_event=? WHERE event_id=?", (event, key))
@@ -114,7 +157,7 @@ def change(call, data):
         loss = (max if move == "minus" else min)(dice)
         new = old - loss
         lines = [Line("combat", None, render("death_cost", label=render("death_" + move),
-                                             dice=str(dice), amount=loss))]
+                                             dice=rules.single_dice(dice, loss), amount=loss))]
         if new < 1:
             lines.append(Line("combat", None, render("death_manual", maximum=old, new=new)))
         else:
@@ -141,12 +184,12 @@ def receipts(tx, events):
 
 def display(tx, test, size):
     if not results.reveal_address(tx, test.id):
-        return Display(render("death_title"), 0, (render("death_wait", number=test.id),), (), "")
+        return Display(render("death_title"), 0, (render("death_wait", number=test.id, sheet=test.character),), (), "")
     saved = test.history[0].record
     face = saved["face"]
     lines = [render("death_result", face=face, result=render("death_" + saved["effect"]))]
     if size == "line":
-        return Display(render("death_title"), 0, tuple(lines), (), "")
+        return Display(render("death_title"), 0, (escape(saved["name"]) + " · " + lines[0],), (), "")
     row = tx.execute(READ + "WHERE test_id=?", (test.id,)).fetchone()
     if row:
         for event in (row["duration_event"], row["loss_event"]):
@@ -154,5 +197,6 @@ def display(tx, test, size):
                 lines.extend(receipts(tx, (event,)))
         if pending(tx, row):
             lines.append(render("death_more", sheet=test.character))
+    lines.append(f"<@{test.roller}>")
     return Display(render("death_title") + " · " + escape(saved["name"]), 0x875530, tuple(lines), (),
-                   Footer(actor=f"<@{test.roller}>", number=test.id))
+                   Footer(number=test.id))

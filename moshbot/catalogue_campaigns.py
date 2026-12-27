@@ -24,7 +24,7 @@ CAMPAIGNS = {
     "secret_notice": "The Warden rolled a test for **{name}**.",
     "secret_heading": "Campaign #{campaign} · Sheet #{sheet}",
     "secret_question": "Secret test · Campaign #{campaign} · Sheet #{sheet}",
-    "secret_shared": "Revealed · Use /rolls roll:{number} in <#{channel}>.",
+    "secret_shared": "Revealed · Use /rolls number:{number} in <#{channel}>.",
     "secret_blank": "Ask the sheet’s owner to fill in the missing score before you roll.",
     "secret_private": "Secret test · Only campaign Wardens can see this result. Apply any consequences by hand. "
                       "Reveal makes the result public here permanently and tries to post it.",
@@ -35,7 +35,7 @@ CAMPAIGNS = {
     "secret_blocked": "Revealed. I didn’t post the result.",
     "secret_ended": "This campaign has ended. Its secret tests stay hidden.",
     "secret_unlinked": "This place is no longer linked to the campaign that rolled the test. It stays hidden.",
-    "secret_failed": "Revealed. I couldn’t confirm the post. Anyone here can read it with /rolls roll:{number}. "
+    "secret_failed": "Revealed. I couldn’t confirm the post. Anyone here can read it with /rolls number:{number}. "
                      "Check the channel before posting again.",
     "secret_repost": "Post again",
     "secret_post_gm": "Only a current Warden of this campaign can post the result again.",

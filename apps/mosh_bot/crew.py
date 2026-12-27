@@ -1,19 +1,23 @@
 """A required owner decision and optional controls on a public roll."""
 from functools import partial
 import json
+import logging
+import sqlite3
 import re
 
 import discord
 
-from engine.discord import announcer, campaign_requests, decisions, recovery, replies, rolls, sheets
+from engine.discord import announcer, campaign_requests, decisions, recovery, replies, roll_posts, rolls, sheets
 from engine.errors import InvalidState
+from engine.storage import questions
+from engine.storage.one_tx import one_tx
 from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
-from engine.table import audience
+from engine.table import audience, results
 from engine.table.contracts import Change
 from engine.text.i18n import Msg, render
 from apps.mosh_bot import care, death, downtime
-from moshbot import campaigns, crew, gear, sheet
+from moshbot import care as procedures, campaigns, crew, gear, sheet
 from moshbot.content import content
 
 
@@ -73,18 +77,71 @@ def question_view(path, tx, ask):
     return view
 
 
+def remember(view, path, event, question=None):
+    """The shared sender calls on_held only for the public message with the controls."""
+    def posted():
+        try:
+            with get_conn(path) as conn, one_tx(conn) as tx:
+                if question is not None:
+                    questions.posted(tx, question, str(view.message.id), None)
+                else:
+                    procedures.remember_post(tx, event, view.message.id)
+        except sqlite3.Error:
+            logging.getLogger(__name__).warning("Could not save control address for event %s", event)
+    view.on_held = posted
+    return view
+
+
+async def refresh_post(it, channel, message, *, roll=None):
+    """Best-effort cleanup after the receipt. A missing old post is not a delivery failure."""
+    try:
+        if str(it.channel_id) == channel:
+            target = roll_posts.public_message(it, channel, message)
+        else:
+            target = it.client.get_partial_messageable(int(channel)).get_partial_message(int(message))
+        if roll is None:
+            await target.edit(view=None)
+        else:
+            # Keep the current page and other live actions. redraw() also sends a private delivery alert.
+            posts = roll_posts.Posts(it, rolls.press)
+            async with posts._lock(message):
+                page = posts._pages().get((channel, int(message)), 0)
+                if not (data := posts.draw(roll, public=True, page=page)):
+                    raise LookupError("Roll no longer visible")
+                await target.edit(**data)
+    except (discord.HTTPException, OSError, LookupError, AttributeError):
+        logging.getLogger(__name__).warning("Could not refresh completed controls on %s in %s", message, channel)
+
+
+def retire(tx, it, event):
+    # The receipt hook is synchronous. Queue edits only once the change has committed.
+    withdrawn = tx.execute("SELECT q.channel_id,q.message_id FROM question_records q JOIN events e "
+                           "ON q.event_id=e.follows WHERE e.event_id=? AND e.kind='withdraw' "
+                           "AND q.kind='crew_check' AND q.status='withdrawn'", (event,)).fetchone()
+    if withdrawn and withdrawn[1]:
+        recovery._schedule(refresh_post(it, *withdrawn))
+    offer = tx.execute("SELECT * FROM mosh_care WHERE last_event=? AND event_id!=?", (event, event)).fetchone()
+    if offer:
+        if message := json.loads(offer["snapshot"]).get("care_post"):
+            recovery._schedule(refresh_post(it, offer["channel"], message))
+        if number := offer["test_id"]:
+            if post := results.post_id(tx, number, offer["channel"]):
+                recovery._schedule(refresh_post(it, offer["channel"], post, roll=number))
+
+
 def called(it, outcome):
     path = it.client.db_path
     with get_conn(path) as tx:
         for event in outcome.events:
+            retire(tx, it, event)
             if view := downtime.on_event(tx, event):
                 return view
             if view := care.on_event(tx, event):
-                return view
+                return remember(view, path, event)
             row = tx.execute("SELECT question_id FROM question_records WHERE kind='crew_check' AND event_id=?",
                              (event,)).fetchone()
             if row:
-                return question_view(path, tx, decisions.read_in(tx, row[0]))
+                return remember(question_view(path, tx, decisions.read_in(tx, row[0])), path, event, row[0])
             hit = tx.execute("SELECT character_id FROM events WHERE event_id=? AND kind IN ('damage','fight')",
                              (event,)).fetchone()
             if hit:
@@ -156,11 +213,7 @@ def controls(tx, test, viewer=None):
         yield from care.controls(tx, offer, viewer)
     for i, effect in enumerate(crew.effects(test), 1):
         slot = effect["slot"]
-        eligible = crew.open_for(tx, test.id, effect)
-        active = campaigns.here(tx, test.channel, test.campaign) and bool(eligible)
-        if active and viewer and not audience.is_gm(tx, test.campaign, viewer.user):
-            seat = campaigns.Roster(tx)._active_participant_of_user(test.campaign, viewer.user)
-            active = seat is not None and seat.character_id in eligible
+        active = crew.offer_available(tx, test, effect, viewer)
         label = render("crew_take_all" if effect["scope"] == "all" else "crew_take", i=i)
         yield button(label, f"crew:{test.id}:{slot}", disabled=not active)
 

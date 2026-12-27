@@ -11,6 +11,7 @@ from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.contracts import Change
+from apps.mosh_bot import death
 from apps.mosh_bot.commands import sheets as choices, skills as learned
 from engine.text.i18n import render
 from moshbot import campaigns, crew, downtime, sheet as records
@@ -32,6 +33,7 @@ def sheet_links(tx, it, viewer, key, view):
             if item is not ledger:
                 view.add_item(item)
         view.add_item(ledger)
+    death.sheet_button(tx, viewer, view)
 
 
 def button(event, move, label):
@@ -57,7 +59,7 @@ def controls(item, skill=None):
             bonus = " · " + content().skills[skill]["name"] if skill else ""
             text = label + sign + bonus
             if len(text) > 80:
-                text = render("dock_roll", name=item["subject"]) + sign + bonus
+                text = text[:79] + "…"
             yield button(event, stage + suffix + option, text)
 
 

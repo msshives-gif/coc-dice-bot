@@ -3,7 +3,7 @@ from engine.table import contracts as c
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
-from moshbot import accounts, campaigns, creation, crew, gear, horrors
+from moshbot import accounts, campaigns, creation, crew, death, gear, horrors
 from moshbot.content import content
 
 
@@ -222,6 +222,8 @@ def sheet_view(tx, character, page, viewer, place):
         lines.append(render("sheet_danger"))
     if row["finished"]:
         from moshbot import downtime
+        if content().death and place == "private" and death.outside_play(tx, death.character(tx, character), viewer.channel):
+            lines.append(render("death_place", sheet=character))
         fields.extend(downtime.fields(tx, character))
         if owner:
             sections += (accounts.ledger(tx, character),)

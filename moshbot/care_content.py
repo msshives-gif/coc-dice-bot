@@ -34,7 +34,7 @@ def validate(data, scores, saves):
         else:
             number(v, path, 999)
     require(air["warning"] > air["check"], root + ".oxygen", "expected descending thresholds")
-    result = {"oxygen": air}
+    result = {"oxygen": air.copy()}
     if "aid" in data:
         result["aid"] = data["aid"]
     for group in lists:
@@ -72,7 +72,15 @@ def validate(data, scores, saves):
                     checks.reference(item["save"], saves, pos + ".save", "unknown Save")
                 for key in params[effect]:
                     number(item[key], pos + "." + key, 100)
-            result[group][code] = item
+            result[group][code] = item.copy()
+
+    # Installation notes may refer to other exposures by their stable keys.
+    def hazard(match):
+        item = result["hazards"].get(match[1])
+        return "/hazard hazard:" + item["name"] if item else match[0]
+
+    for item in [result["oxygen"], *(row for group in lists for row in result[group].values())]:
+        item["note"] = re.sub(r"/hazard (?:hazard:)?([a-z][a-z0-9_]*)\b", hazard, item["note"])
     return result
 
 

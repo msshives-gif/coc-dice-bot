@@ -29,7 +29,7 @@ async def bands(it, current: str):
 
 
 async def covers(it, current: str):
-    return choices(((gear.describe(row), k) for k, row in (content().combat or {}).get("cover", {}).items()), current)
+    return choices(((gear.describe(row, plain=True), k) for k, row in (content().combat or {}).get("cover", {}).items()), current)
 
 
 async def types(it, current: str):
@@ -42,7 +42,7 @@ async def weapons(it, current: str):
     if not n:
         return []
     with get_conn(it.client.db_path) as tx:
-        return choices(((f"#{wid} {gear.describe(item)}", wid) for wid, item in gear.weapons(tx, n).items()), current)
+        return choices(((f"#{wid} {gear.describe(item, plain=True)}", wid) for wid, item in gear.weapons(tx, n).items()), current)
 
 
 def damage_options(fn):

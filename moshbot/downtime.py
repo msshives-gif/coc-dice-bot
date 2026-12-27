@@ -8,7 +8,7 @@ from engine.table.records import Outcome, Version
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown as escape
 
-from moshbot import accounts, creation, sheet
+from moshbot import accounts, creation, rules, sheet
 from moshbot.content import content
 
 
@@ -38,8 +38,7 @@ def names(codes):
 
 
 def dice_text(throws, total):
-    pools = [" + ".join(map(str, pool)) for pool in throws]
-    return render("dock_dice", dice=" / ".join(pools), kept=pools[list(map(sum, throws)).index(total)], total=total)
+    return render("dock_dice", dice=rules.dice_text(*throws, kept=total), total=total)
 
 
 def instruction(stage, terms):

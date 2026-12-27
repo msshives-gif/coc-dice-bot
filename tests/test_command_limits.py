@@ -4,6 +4,7 @@ choice the bot registers is checked here against the limits Discord enforces at 
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -37,6 +38,75 @@ def _problems(cmd, path, out):
         _problems(sub, name, out)
 
 
+GUIDES = {"coc": ("README.md", "docs/GUIDE.md", "docs/PLAYER_GUIDE.md", "docs/KEEPER_GUIDE.md"),
+          "im": ("docs/im-setup.md",), "mosh": ("docs/mothership-setup.md",)}
+ROUTE = re.compile(r"(?<![a-zA-Z0-9_./}])/(?P<name>[a-zA-Z][a-zA-Z0-9_-]*)")
+OPTION = re.compile(r"(?<![\w{<])([a-z][a-z0-9_-]*)[:：]")
+
+
+def instructions(game):
+    # Help cards and pages are catalogue entries too. Read the installed rows,
+    # including composed strings, overrides and each enabled language's fallbacks.
+    from engine.text import i18n, neutral
+    for i, lang in enumerate(game.texts.languages):
+        for key in sorted(i18n.CATALOG.keys() | neutral.ENGLISH.keys()):
+            if key == "lang_current" and len(game.texts.languages) == 1:
+                continue  # /language is only installed for multilingual games
+            if key == "steps_open" and not game.uses("steps"):
+                continue  # only the shared guided editor uses this recovery text
+            row = i18n.CATALOG.get(key)
+            body = row[i] if row and row[i] is not None else neutral.template(key, lang)
+            yield f"{key}.{lang}", re.sub(r"\{option\}(?=[:：])", game.commands.roll_number, body)
+    for path in GUIDES[game.key]:
+        yield path, (ROOT / path).read_text(encoding="utf8")
+
+
+# One inline route at a time. Separate markup spans, bold subcommands, line breaks, periods and slashes
+# can split an instruction. Prose colons, options touching CJK text, omitted subcommands that look like
+# options, other templates, runtime-built strings and installation notes are outside this check.
+def check_routes(tree, out):
+    from engine.config import GAME
+    roots = {cmd.name: cmd for cmd in tree.get_commands()}
+    count = 0
+    for source, body in instructions(GAME):
+        for match in ROUTE.finditer(body):
+            where = f"{source}:{body.count(chr(10), 0, match.start()) + 1}"
+            root = roots.get(match["name"])
+            rest = re.split(r"[/\n\x60。；;!?]|\.(?:\s|$)|\s{3,}|\*\*", body[match.end():], 1)[0]
+            # Quick-reference lists also spell /group first | second option:value.
+            parts = re.split(r"\|(?= +[a-z])", rest) if hasattr(root, "commands") else [rest]
+            for tail in parts:
+                count += 1
+                route, cmd = "/" + match["name"], root
+                while hasattr(cmd, "commands"):
+                    part = re.match(r"\s+([a-z0-9_-]+)", tail)
+                    if not part:
+                        break  # a reference to the group as a whole
+                    route += " " + part[1]
+                    tail = tail[part.end():]
+                    cmd = cmd.get_command(part[1])
+                if not cmd:
+                    out.append((where, route))
+                    continue
+                options = {p.display_name for p in getattr(cmd, "parameters", ())}
+                # A lone word on a leaf looks like a subcommand. Allow shorthand for a real option.
+                word = re.match(r"\s+([a-z][a-z0-9_-]*)(?=\s*$|\s+[a-z][\w-]*[:：])", tail)
+                prose = {"and", "or", "here", "first"}
+                examples = {("/check", "embed"), ("/check", "dodge"), ("/roll", "d20")}
+                if (cmd is root and word and word[1] not in options | prose
+                        and not (source == "README.md" and (route, word[1]) in examples)):
+                    out.append((where, f"{route} {word[1]}"))
+                for option in OPTION.finditer(tail):
+                    # A colon in running prose ("take it off: the ...") ends a clause.
+                    prefix = tail[:option.start()]
+                    if (tail[option.end():].startswith(" ") and ":" not in prefix
+                            and re.search(r"\b[a-z]+ [a-z]+ $", prefix)):
+                        continue
+                    if option[1] not in options:
+                        out.append((where, f"{route} {option[1]}:"))
+    print(f"{GAME.key}: {count} routes")
+
+
 if __name__ == "__main__":
     # Use the same registration as the reference inventory. Each process
     # chooses one game with its own offline harness and invented content.
@@ -47,6 +117,7 @@ if __name__ == "__main__":
     problems = []
     for command in tree.get_commands():
         _problems(command, "", problems)
+    check_routes(tree, problems)
     print(json.dumps(problems))
     sys.exit(0)
 
@@ -72,6 +143,6 @@ def inventories():
 
 
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
-def test_every_command_fits_discords_upload_limits():
-    for key, problems in inventories().items():
-        assert not problems, (key, problems)
+def test_command_limits_and_printed_routes():
+    failures = {key: problems for key, problems in inventories().items() if problems}
+    assert not failures, failures

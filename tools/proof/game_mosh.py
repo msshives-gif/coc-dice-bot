@@ -1,5 +1,6 @@
 """Offline Mothership adapter. Only the invented fixture is installed here."""
 import ast
+import asyncio
 import json
 import re
 import shutil
@@ -39,6 +40,15 @@ class Hooks:
     @staticmethod
     def load(r):
         r.seed = lambda db: {}
+        original = r.as_discord
+
+        async def with_edits(*args):
+            # Direct presses, like gateway presses, include edits queued by the receipt.
+            await original(*args)
+            if pending := [job for job in r.recovery._TASKS if not job.done()]:
+                await asyncio.gather(*pending)
+
+        r.as_discord = with_edits
 
 
 def open_tree(root, install):
@@ -132,14 +142,20 @@ class Handles(journal.Handles):
                     if handle := self.numbers.get(group, {}).get(int(match[2])):
                         return f"{match[1]}⟨{handle}⟩"
                 return match[0]
-            return re.sub(r"(#|roll:|sheet:|campaign:)(\d{4,})", label, value)
+            return re.sub(r"(#|roll:|number:|sheet:|campaign:)(\d{4,})", label, value)
         return super().text(value)
+
+    def field(self, table, column, value, raw, messages, links, interactions=None):
+        fact = super().field(table, column, value, raw, messages, links, interactions)
+        if table == "mosh_care" and column == "snapshot" and "care_post" in fact:
+            fact["care_post"] = messages[fact["care_post"]]
+        return fact
 
     def nested(self, obj, key="", table=""):
         if key == "roster" and isinstance(obj, list):
             return [[self.get("sheet", n), *rest] for n, *rest in obj]
         # A confirmation address binds raw IDs. Replay verifies it by pressing the actual control.
-        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:dock|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
+        if key == "button" and isinstance(obj, str) and re.fullmatch(r"c:(?:vitals|dock|delete|horror|gm|crew|care|damage|effect(?:_plus|_minus)?|review\w*|round\w*|bleed\w*|keep_\d+|reduce_\w+|take|edit|doff)::\S+", obj):
             return "⟨confirmation⟩"
         if isinstance(obj, dict) and obj.get("row") and (obj.get("key") == "shots" or obj.get("section") == "weapons"):
             obj = dict(obj, row=self.get("weapon", obj["row"]))

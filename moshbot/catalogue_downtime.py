@@ -23,8 +23,12 @@ DOWNTIME = {
     "dock_delta": "{delta} cr · {old} → {new} · {reason}",
     "dock_short": "Need {price} cr. Only {have} cr available. Nothing charged. Settle borrowing by hand.",
     "dock_reason": "Use a nonzero signed amount. For credits give a short reason without @.",
-    "dock_floor": "Check the count and Stress limit. Keep the debtor contribution. For an agreed lower total "
-                  "the Warden can use /warden adjust field:minimum whole:True with a signed amount.",
+    "dock_one_debtor": "Only 1 debtor recorded. The count cannot go below zero.",
+    "dock_negative": "Only {count} debtors recorded. The count cannot go below zero.",
+    "dock_cap": "This increase would push Minimum Stress above the Stress cap of {cap}. Check the debtor count.",
+    "dock_solo_floor": "Minimum Stress includes debt. Lower the count by one with /credits debtors sheet:{sheet} amount:-1 if a debt has ended.",
+    "dock_floor": "Minimum Stress includes debt. For an agreed lower total the Warden can use "
+                  "/warden adjust sheet:{sheet} field:minimum amount:{amount} whole:True.",
     "dock_override": "Whole minimum ruling. Debtor contribution {old} → {new}. Only the remainder reverses on payoff.",
     "dock_debt": "Count each dangerous party once for a serious obligation. Add on first qualifying debt, remove "
                  "when clear. Only the count is stored. Track names, loans, interest and collection by hand.",
@@ -82,7 +86,7 @@ DOWNTIME = {
     "dock_choices": "Check the choices. {terms}",
     "dock_ports": "Choose an agreed safe port from {names}.",
     "dock_pending": "Finish the existing stay or cancel an unpaid quote. Use /downtime status.",
-    "dock_dice": "Dice {dice} · kept {kept} (total {total})",
+    "dock_dice": "Dice {dice} (total {total})",
     "dock_replaces": "This replaces a cancelled quote.",
     "dock_quote": "{name} · {dice} × {rate} = {cost} cr. Agree availability, time and short-stay penalties by hand.",
     "dock_confirm": "Confirm · pay {cost} cr",
@@ -90,7 +94,7 @@ DOWNTIME = {
     "dock_cancel": "Cancelled {name} at {cost} cr. Nothing charged.",
     "dock_fail": "No conversion. Stress reset to {floor}.",
     "dock_fail_critical": "No relief or conversion.",
-    "dock_panic": " Panic required after any overflow.",
+    "dock_panic": " Panic required. Resolve any overflow first.",
     "dock_charged": "Failure cost applied once · {n} Stress, subject to overflow.",
     "dock_manual_cost": "Automatic Stress is off. Settle the {n} Stress failure cost by hand.",
     "dock_none": "No points to allocate.",

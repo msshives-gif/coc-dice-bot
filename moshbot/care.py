@@ -64,7 +64,7 @@ def prepare(call, data, subject=None):
         if not selected:
             if group == "drugs" and base.care.get("aid") and data["item"].strip().casefold() == base.care["aid"].casefold():
                 return refuse("care_aid", name=base.care["aid"])
-            return refuse("care_choices", choices=", ".join(base.care[group]))
+            return refuse("care_choices", choices=", ".join(v["name"] for v in base.care[group].values()))
         item = selected.copy()
     label = item["name"]
     lines = [item["note"]]
@@ -275,6 +275,12 @@ def reading(tx, test, roll):
     return dict(roll, care=item["description"] + "\n" + step)
 
 
+def remember_post(tx, event, message):
+    # Only the current stage owns this message. A late delivery must not replace the next stage.
+    tx.execute("UPDATE mosh_care SET snapshot=json_set(snapshot,'$.care_post',?) WHERE last_event=?",
+               (str(message), event))
+
+
 def record(tx, event):
     return tx.execute("SELECT * FROM mosh_care WHERE event_id=?", (event,)).fetchone()
 
@@ -301,7 +307,7 @@ def note_fill(tx, n, row, lines, via):
 def supersede_copies(tx, n, item, event):
     """Retire overlapping copies without recording a payment against a different offer ID."""
     def terms(entry):
-        return {k: v for k, v in entry.items() if k not in ("title", "description", "fill", "via")}
+        return {k: v for k, v in entry.items() if k not in ("title", "description", "fill", "via", "care_post")}
 
     for key, raw in tx.execute("SELECT event_id,snapshot FROM mosh_care WHERE character_id=? AND stage='apply' "
                                "AND event_id!=?", (n, event)).fetchall():
@@ -387,7 +393,8 @@ def settle(call, change):
         throws = [call.dice(count, sides) for _ in range(1 + abs(edge))]
         amount = (max if high == (edge > 0) else min)(map(sum, throws))
         mark = {0: "", 1: " [+]", -1: " [−]"}[edge]
-        notes.append(render("care_dice", label=label(item, stage) + mark, dice=str(throws), amount=amount))
+        notes.append(render("care_dice", label=label(item, stage) + mark,
+                            dice=rules.dice_text(*throws, kept=amount), amount=amount))
     else:
         amount = item.get("amount", 0)
 
@@ -459,7 +466,7 @@ def settle(call, change):
             next_stage = "risk"
     elif effect == "drug":
         timer = call.dice(item["duration"], item["sides"])
-        note = render("care_time", dice=str(timer), amount=sum(timer))
+        note = render("care_time", dice=rules.dice_text(timer), amount=sum(timer))
         notes.append(render("care_timer"))
         if "health" in item:
             row["health"] = min(row["health"] + amount, row["max_health"])

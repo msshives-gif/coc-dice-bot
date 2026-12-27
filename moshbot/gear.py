@@ -78,10 +78,12 @@ def find(choices, value):
     return next((k for k in choices if k.casefold() == str(value).strip().casefold()), None)
 
 
-def describe(item):
-    parts = [escape(item["name"])]
+def describe(item, *, plain=False, details=False):
+    # Discord select descriptions and autocomplete labels are plain text.
+    show = str if plain else escape
+    parts = [] if details else [show(item["name"])]
     if "damage" in item:
-        parts += [escape(item["range"]), item["damage"], escape(item["wound"])]
+        parts += [show(item["range"]), item["damage"], show(item["wound"])]
         if item.get("aa"):
             parts.append(render("gear_aa"))
         if item["shots"] is not None:
@@ -93,7 +95,7 @@ def describe(item):
         if not item["ap"] and item["name"]:
             parts.append(render("gear_broken"))
     if item.get("special"):
-        parts.append(escape(item["special"]))
+        parts.append(show(item["special"]))
     return " · ".join(parts)
 
 
@@ -132,7 +134,8 @@ def sections(tx, n, sheet, lines):
     data = content().combat
     suit = defence(tx, n)
     items = weapons(tx, n)
-    lines.append(render("gear_summary", count=len(items), armour=protection(suit), bleeding=suit["bleeding"]))
+    lines.append(render("gear_one" if len(items) == 1 else "gear_summary", count=len(items),
+                        armour=protection(suit), bleeding=suit["bleeding"]))
     rows = []
     for wid, item in items.items():
         actions = []
@@ -142,7 +145,8 @@ def sections(tx, n, sheet, lines):
             actions = [("reload", render("gear_reload")), (toggle, render("gear_" + toggle))]
             if item["hand"] or item["loaded"] == item["shots"]:
                 grey.append("reload")
-        rows.append(c.Row(wid, item["name"], f"#{wid} {describe(item)}", actions=tuple(actions), greyed=tuple(grey)))
+        rows.append(c.Row(wid, item["name"], f"#{wid} {describe(item)}", brief=describe(item, plain=True, details=True),
+                          actions=tuple(actions), greyed=tuple(grey)))
     edits = (("property", render("gear_special")),)
     # Editing the count belongs only to weapons that take ammunition.
     buttons = [("form:armour", render("form_armour")), ("form:bleeding", render("form_bleeding"))]
@@ -209,7 +213,7 @@ def pick_key(item):
 
 
 def picks(key):
-    return c.Picks(tuple(c.Entry(pick_key(row), row["name"], describe(row)[:95])
+    return c.Picks(tuple(c.Entry(pick_key(row), row["name"], describe(row, plain=True, details=True)[:95])
                          for row in content().combat[key].values()),
                    title=render("gear_" + key))
 

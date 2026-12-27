@@ -312,14 +312,7 @@ def read_result(tx, record, now, sides):
     if record.visibility == "sealed":
         return Result(record.id, record.version, "waiting", render("death_title"), False, (), None)
     passed = first["passed"]
-    return Result(record.id, record.version, passed, verdict(first), not passed, (), first)
-
-
-def verdict(roll):
-    if roll["kind"] == "panic":
-        return render("roll_calm" if roll["passed"] else "roll_panicked")
-    outcome = "success" if roll["passed"] else "failure"
-    return render("roll_" + ("critical_" if roll["critical"] else "") + outcome)
+    return Result(record.id, record.version, passed, rules.verdict(first), not passed, (), first)
 
 
 def required(test):
@@ -625,7 +618,7 @@ def dice_lines(roll):
     else:
         kept = str(roll["kept"]) if panic else f'{roll["kept"]:02}'
         lines = [render("roll_line", label=label + edge, op=">" if panic else "<", target=roll["target"],
-                        dice=", ".join(dice), kept=kept, result=verdict(roll))]
+                        dice=", ".join(dice), kept=kept, result=rules.verdict(roll))]
     if roll.get("cancelled"):
         lines.append(render("roll_cancelled"))
     lines.extend(roll.get("applied", ()))
@@ -652,27 +645,28 @@ def show_result(tx, position, viewer, place, size):
         return death.display(tx, test, size)
     first = test.history[0].record
     if first["kind"] == "horror":
-        return horrors.display(tx, test, viewer, place, size, verdict(first))
+        return horrors.display(tx, test, viewer, place, size, rules.verdict(first))
     if size == "line":
         prefix = escape_markdown(first["name"]) + " · " if test.campaign else ""
-        lines = [f'{prefix}{test.label} · {verdict(first)}']
+        lines = [f'{prefix}{test.label} · {rules.verdict(first)}']
     else:
         lines, notes = [], {}
         for v in test.history:
             lines.extend(describe(care.reading(tx, test.id, v.record), test.campaign))
             notes.update(dict.fromkeys(render("roll_manual", note=n) for n in v.record.get("manual", ())))
             notes.update(dict.fromkeys(v.record.get("responses", ())))
+        if (place == "private" and viewer.user == test.roller and not first["passed"]
+                and first["kind"] != "panic" and not first.get("downtime") and test.visibility == "public"
+                and (first.get("overflow") or first["changes"]) and not reversible(tx, test)
+                and not any(v.record["kind"] == "undo" for v in test.history)):
+            lines.append(render("roll_undo_closed"))
         if warning := oxygen.reminder(tx, test.campaign):
             lines.append(warning)
         lines.extend(chain_lines(test.history))
         lines.extend(notes)
         if test.visibility == "concealed":
             lines.append(render("secret_final"))
-        if offers := crew.effects(test):
-            lines.extend(f"{i} · {crew.description(effect)}" for i, effect in enumerate(offers, 1))
-            lines.append(render("crew_offer" if results.active(tx, test.campaign) else "crew_closed"))
-        elif test.visibility == "public" and any(v.record.get("manual_crew") for v in test.history):
-            lines.append(render("crew_manual"))
+        lines.extend(crew.offer_lines(tx, test, viewer if place == "private" else None))
     panic, loss, choices, waiting = required(test)
     if test.history[-1].record.get("drawing"):
         lines.append(render("draw_required", n=test.history[-1].record["pending"]))
@@ -693,6 +687,8 @@ def show_result(tx, position, viewer, place, size):
                                                    **first["floors"])),)
     if first.get("downtime") and size != "line":
         fields = ((first["activity"], "\n".join(first["downtime"])),)
-    return Display(escape_markdown(first["name"]) + " · " + verdict(first),
+    if size != "line":
+        lines.append(f"<@{test.roller}>")
+    return Display(escape_markdown(first["name"]) + " · " + rules.verdict(first),
                    0x287A59 if first["passed"] else 0xB54841, tuple(lines), fields,
-                   Footer(actor=f"<@{test.roller}>", number=test.id))
+                   Footer(number=test.id))

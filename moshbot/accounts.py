@@ -15,6 +15,13 @@ from moshbot.content import content
 COLUMNS = ("credits", "debtors", "survived", "response")
 
 
+def floor_refusal(tx, n, proposed):
+    if tx.execute("SELECT 1 FROM campaign_cast WHERE character_id=? AND status='active'", (n,)).fetchone():
+        old, = tx.execute("SELECT minimum FROM mosh_sheets WHERE character_id=?", (n,)).fetchone()
+        return refuse("dock_floor", sheet=n, amount=proposed - old)
+    return refuse("dock_solo_floor", sheet=n)
+
+
 def account(tx, n):
     row = tx.execute("SELECT * FROM mosh_accounts WHERE character_id=?", (n,)).fetchone()
     return dict(row) if row else dict(credits=0, debtors=0, survived=0, response=None)
@@ -130,16 +137,21 @@ def change(call, data):
             old = values[op]
             points = contribution(tx, n)
             floor = row["minimum"] + max(-points, amount)
-            if old + amount < 0 or floor > content().rules["cap"]:
-                return refuse("dock_floor")
+            if old + amount < 0:
+                return refuse("dock_one_debtor" if old == 1 else "dock_negative", count=old)
+            if floor > content().rules["cap"]:
+                return refuse("dock_cap", cap=content().rules["cap"])
             values[op] += amount
-            lines = [Line(op, old, values[op]), Line("minimum", row["minimum"], floor)]
+            lines = [Line(op, old, values[op])]
+            if floor != row["minimum"]:
+                lines.append(Line("minimum", row["minimum"], floor))
             row["minimum"] = floor
             if floor > row["stress"]:
                 lines.append(Line("stress", row["stress"], floor))
                 row["stress"] = floor
             values["points"] = max(0, points + amount)
-            lines.append(Line("dock", None, render("dock_included", points=values["points"])))
+            if values["points"]:
+                lines.append(Line("dock", None, render("dock_included", points=values["points"])))
             lines.append(Line("dock", None, render("dock_debt")))
         elif op == "survived" and "operation" in data:
             if not 0 <= values[op] + amount <= sheet.SCORE_LIMIT:

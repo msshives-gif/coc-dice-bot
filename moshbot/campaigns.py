@@ -75,8 +75,8 @@ def player(tx, cid, character):
     return seat[0] if seat else None
 
 
-def deny(key):
-    raise authority.Cancel(refuse(key))
+def deny(key, **params):
+    raise authority.Cancel(refuse(key, **params))
 
 
 def event_scope(tx, request):

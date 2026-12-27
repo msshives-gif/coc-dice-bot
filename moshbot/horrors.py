@@ -56,13 +56,19 @@ def weapons(tx, n):
     return tx.execute("SELECT * FROM mosh_attacks WHERE character_id=? ORDER BY attack_id", (n,)).fetchall()
 
 
+def special_note(text):
+    return " · " + escape(text) if text else ""
+
+
 def weapon_line(item):
-    return f'#{item["attack_id"]} {escape(item["name"])} · {item["damage"]} · {escape(item["special"])}'
+    return f'#{item["attack_id"]} {escape(item["name"])} · {item["damage"]}{special_note(item["special"])}'
 
 
 def page(tx, row, user, place):
     cid = row["campaign_id"]
-    if place != "private" or not results.active(tx, cid) or not audience.is_gm(tx, cid, user):
+    if place == "private" and not results.active(tx, cid):
+        return contracts.Page(render("horror_archived"), (), (), "", ())
+    if place != "private" or not audience.is_gm(tx, cid, user):
         return contracts.Page(render("horror_only"), (), (), "", ())
     lines = [escape(row["notes"]), *(weapon_line(item) for item in weapons(tx, row["character_id"]))]
     if row["wounds"] >= row["max_wounds"]:
@@ -104,7 +110,7 @@ def arm(call, data):
     elif not tx.execute("UPDATE mosh_attacks SET name=?,damage=?,special=? WHERE character_id=? AND attack_id=?",
                         (name, expr, special, n, key)).rowcount:
         return refuse("horror_attack_missing")
-    return render("horror_armed", attack=key, name=escape(name), damage=expr, special=escape(special))
+    return render("horror_armed", attack=key, name=escape(name), damage=expr, special=special_note(special))
 
 
 def hit(call, row, data):
@@ -199,7 +205,7 @@ def display(tx, test, viewer, place, size, word):
     if size == "line":
         return Display(test.label, 0, (f"{test.label} · {word}",), (), "")
     sign = {-1: " [−]", 0: "", 1: " [+]"}
-    lines = [render("horror_roll", sign=sign[saved["edge"]], dice=str(saved["faces"]), kept=saved["kept"], result=word)]
+    lines = [render("horror_roll", sign=sign[saved["edge"]], dice=rules.dice_text(saved["faces"]), kept=saved["kept"], result=word)]
     private = place == "private" and audience.is_gm(tx, test.campaign, viewer.user) and results.active(tx, test.campaign)
     if private:
         lines.append(render("horror_target", name=escape(saved["name"]), target=saved["target"]))
@@ -208,9 +214,10 @@ def display(tx, test, viewer, place, size, word):
             lines.append(weapon_line(attack))
         if "amount" in attack:
             lines.append(render("horror_damage", sign=sign[attack["edge"]],
-                                dice=str(attack.get("sets", [])) if attack.get("sets") else "—",
+                                dice=attacks.damage_dice(attack) or "—",
                                 amount=attack["amount"]))
             lines.append(render("horror_apply"))
         else:
             lines.append(render("hit_miss"))
-    return Display(test.label, 0x753E61, tuple(lines), (), Footer(actor=f"<@{test.roller}>", number=test.id))
+    lines.append(f"<@{test.roller}>")
+    return Display(test.label, 0x753E61, tuple(lines), (), Footer(number=test.id))

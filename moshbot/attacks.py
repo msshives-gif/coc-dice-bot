@@ -6,7 +6,7 @@ from engine.table.records import Option, option_values
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown as escape
 
-from moshbot import combat_content, gear
+from moshbot import combat_content, gear, rules
 from moshbot.content import content
 
 
@@ -79,6 +79,14 @@ def damage(call, attack, scores):
         attack["amount"] = int(expr)
 
 
+def damage_dice(attack):
+    pools = attack.get("sets", ())
+    if not pools:
+        return ""
+    kept = (min if attack["edge"] < 0 else max)(map(sum, pools))
+    return rules.dice_text(*pools, kept=kept)
+
+
 def lines(roll):
     a = roll["attack"]
     item = a["profile"]
@@ -109,8 +117,8 @@ def lines(roll):
         sign = {1: " [+]", -1: " [−]", 0: ""}[a["edge"]] if a.get("sets") else ""
         if a["cancel"]:
             sign = " [+] [−]"
-        dice = " / ".join(str(x) for x in a.get("sets", []))
-        yield render("hit_total", expr=a["damage"] + sign, dice=dice, amount=a["amount"])
+        dice = damage_dice(a)
+        yield render("hit_total", expr=a["damage"] + sign, dice=" · " + dice if dice else "", amount=a["amount"])
         if a.get("sets") and not a["edge"] and not a["cancel"]:
             yield render("hit_damage_sign")
     yield render("hit_apply", kind=escape(item["wound"]), aa=render("gear_aa") + " · " if item.get("aa") else "")

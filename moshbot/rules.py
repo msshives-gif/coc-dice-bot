@@ -1,5 +1,26 @@
 """Roll outcomes (PSG 17–23). The installation supplies the thresholds and the table."""
+from engine.text.i18n import render
 from moshbot.content import content
+
+
+def verdict(roll):
+    if roll["kind"] == "panic":
+        return render("roll_calm" if roll["passed"] else "roll_panicked")
+    outcome = "success" if roll["passed"] else "failure"
+    return render("roll_" + ("critical_" if roll["critical"] else "") + outcome)
+
+
+def dice_text(*pools, kept=None):
+    """A pool is one set of faces. For a choice, identify the pool by its pre-modifier sum."""
+    faces = [", ".join(map(str, pool)) for pool in pools]
+    text = " / ".join(faces)
+    if kept is not None and len(pools) > 1:
+        return render("dice_kept", dice=text, kept=faces[list(map(sum, pools)).index(kept)])
+    return text
+
+
+def single_dice(dice, kept):
+    return dice_text(*([face] for face in dice), kept=kept)
 
 
 def check(faces, target, edge, rest=False, reverse=False):

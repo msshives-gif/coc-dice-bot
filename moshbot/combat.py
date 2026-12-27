@@ -113,6 +113,8 @@ def change(call, change):
         event = call.journal.event("damage" if injury else "reload", n, lines=details())
     else:
         call.journal.event("gear", n, lines=details())
+    if "care_event" in data:
+        tx.execute("UPDATE mosh_care SET last_event=? WHERE event_id=?", (event, data["care_event"]))
     if death_due:
         death.offer(call, event)
     return sheet_done(n)

@@ -168,6 +168,43 @@ def open_for(tx, test, effect):
         (test, effect["slot"], effect.get("echo")))]
 
 
+def offer_available(tx, test, effect, viewer=None):
+    if not results.active(tx, test.campaign) or not campaigns.here(tx, test.channel, test.campaign):
+        return False
+    eligible = open_for(tx, test.id, effect)
+    if viewer and not audience.is_gm(tx, test.campaign, viewer.user):
+        seat = campaigns.Roster(tx)._active_participant_of_user(test.campaign, viewer.user)
+        return seat is not None and seat.character_id in eligible
+    return bool(eligible)
+
+
+def offer_lines(tx, test, viewer):
+    offers = effects(test)
+    if not offers:
+        if test.visibility == "public" and any(v.record.get("manual_crew") for v in test.history):
+            yield render("crew_manual")
+        return
+    slots = {slot for slot, in tx.execute("SELECT DISTINCT slot FROM mosh_offers WHERE test_id=?", (test.id,))}
+    enabled = False
+    for i, effect in enumerate(offers, 1):
+        yield f"{i} · {description(effect)}"
+        if not slots:
+            continue
+        if effect["slot"] not in slots:
+            yield render("crew_empty")
+        elif offer_available(tx, test, effect, viewer):
+            enabled = True
+        elif open_for(tx, test.id, effect):
+            other = viewer and offer_available(tx, test, effect)
+            yield render("crew_other" if other else "crew_closed")
+        else:
+            yield render("crew_taken")
+    if not slots:
+        yield render("crew_empty")
+    elif enabled:
+        yield render("crew_offer")
+
+
 def lookup(tx, cid, channel, number, slot):
     try:
         test = results.recorded_test(tx, number)

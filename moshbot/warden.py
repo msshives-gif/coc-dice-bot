@@ -99,6 +99,7 @@ def change(call, change):
         body = render("warden_start", campaign=cid, number=old+1)
         if not call.confirmed:
             return Outcome("needs", need=Need(("session",), body, {"number": old+1}))
+        body = render("warden_started", campaign=cid, number=old+1)
         event = call.journal.event("session", None, lines=(Line("session", None, body),))
         accounts.session_offer(call, event)
         return Outcome("done")
@@ -154,7 +155,7 @@ def change(call, change):
     points = accounts.contribution(tx, n)
     if row["minimum"] < points:
         if op != "adjust" or not data.get("whole"):
-            return refuse("dock_floor")
+            return accounts.floor_refusal(tx, n, row["minimum"])
         lines.append(Line("dock", None, render("dock_override", old=points, new=row["minimum"])))
         if call.confirmed:
             accounts.protect(tx, n, accounts.account(tx, n)["debtors"], row["minimum"])
@@ -171,6 +172,8 @@ def change(call, change):
     if op == "withdraw":
         if not questions.finish(tx, data["question"], "withdrawn", call.actor, "withdraw"):
             return refuse("crew_gone")
+        if not data["linked"]:
+            lines.append(Line("call", None, render("crew_withdraw_unlinked")))
     elif op == "condition":
         if remove:
             tx.execute("DELETE FROM mosh_conditions WHERE character_id=? AND condition_id=?", (n, remove))
@@ -188,7 +191,11 @@ def change(call, change):
     if op == "crew":
         tx.execute("UPDATE mosh_offers SET status='taken' WHERE test_id=? AND slot=? AND character_id=?",
                    (test, slot, n))
-    event = call.journal.event(op, n, lines=tuple(lines))
+    if op == "withdraw":
+        source, = tx.execute("SELECT event_id FROM question_records WHERE question_id=?", (data["question"],)).fetchone()
+    else:
+        source = None
+    event = call.journal.event(op, n, lines=tuple(lines), follows=source)
     if save:
         crew.ask(call, event, save)
     return Outcome("done")

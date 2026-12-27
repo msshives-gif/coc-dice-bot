@@ -277,7 +277,7 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
     async def panic(self, interaction, sheet: SheetID):
         await self._act(interaction, None, "call", sheet)
 
-    @announcer.command(name="waiting", description="See who still owes a called check and where.")
+    @announcer.command(name="waiting", description="See called checks and sealed Death Saves, with their channels.")
     async def waiting(self, interaction, campaign: str = None):
         try:
             cid = self._resolve(interaction, campaign).id
@@ -288,6 +288,7 @@ class Warden(CampaignCogBase, group_name="warden", group_description="Manage a c
                     ask = decisions.read_in(tx, key)
                     lines.append(render("crew_waiting", key=key, user=ask.user, name=escape_markdown(ask.name or "—"),
                                         label=ask.snapshot["label"], channel=ask.channel))
+                lines.extend(death.waiting(tx, cid))
         except CharacterError as exc:
             return await replies.reply_error(interaction, exc, self.db_path)
         return await replies.private(interaction, "\n".join(lines) or render("crew_none"))

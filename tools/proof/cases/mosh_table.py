@@ -335,7 +335,7 @@ def register(add):
                  protection, readiness, interruptions, costs, overlapping, limits, paired, instant, rounds, daily, patients,
                  courses, stimulant, exposure, supply, separate_dice, one_hit, alternatives, one_course, direct_loss,
                  air_previews, partial_treatment, recovery_routes, reissued, revised_injury, sealed, solo_death,
-                 last_choice, fatal, terminal, horrors, fragile, ceiling, carry):
+                 last_choice, fatal, terminal, horrors, fragile, ceiling, carry, empty_crew, waiting, later, save_routes):
         add(case.__name__, case)
 
 
@@ -434,7 +434,7 @@ async def concealed(g):
     await g.cmd("rolls", roll=test)
     assert "55" in shown(g)
     await g.cmd("sheet", sheet=n)
-    assert "/rolls roll:" in str(g.line["messages"])
+    assert "/rolls number:" in str(g.line["messages"])
     await g.cmd("test", subject="Hush", feed=[13])
     await g.cmd("rolls", who=WARDEN)
 
@@ -495,6 +495,15 @@ async def summons(g):
     await g.press(await g.cmd("warden session", who=WARDEN), "Confirm", who=WARDEN)
     await g.cmd("panic", session_edge=True, feed=[2,6])
     assert scalar(g, "SELECT count(*) FROM events WHERE kind='session_edge'") == 2
+
+
+async def empty_crew(g):
+    await cast(g)
+    post = await g.cmd("panic", feed=[2])
+    assert post.get("1 · I am Close")[2].disabled
+    assert "No other crew member" in shown(g) and "pick a member" not in shown(g)
+    await history(g)
+    assert "No other crew member" in str(g.line["messages"])
 
 
 async def crew(g):
@@ -1456,10 +1465,81 @@ async def recovery_routes(g):
     assert "Already applied" in str(g.line["messages"]) and health() == 12
 
 
-async def final_wound(g, n, kind="mist", feed=(10,), *, damage=None):
+def install_death(g):
     table = json.loads((Path(__file__).resolve().parents[3] / "tests/mosh_death_fixture.json").read_text("utf-8"))
     g.setup.append(["death_table", table])
     g.game.prepare(g, g.setup)
+
+
+async def waiting(g):
+    n = await cast(g)
+    held = await g.press(await final_wound(g, n), "Death Save", feed=[4])
+    assert "/vitals sheet:" in str(g.line["messages"])
+    await g.cmd("warden waiting", who=WARDEN)
+    text = str(g.line["messages"])
+    assert "Elm" in text and "/vitals sheet:" in text and "Coma" not in text and "d10" not in text
+    assert not await g.autocomplete("vitals", "sheet", who="peer")
+    assert await g.autocomplete("vitals", "sheet", "Elm", who=WARDEN)
+    await g.restart(held, "Check vitals · one turn", who=WARDEN)
+    assert "Coma" in shown(g)
+    await g.cmd("warden waiting", who=WARDEN)
+    assert "/vitals" not in str(g.line["messages"])
+    assert not await g.autocomplete("vitals", "sheet")
+
+
+async def later(g):
+    n = await cast(g)
+    install_death(g)
+    await g.press(await g.cmd("damage", sheet=n, kind="mist", direct=True), "Confirm", feed=[10])
+    assert "Delayed Death Save" in str(g.line["messages"])
+    assert not scalar(g, "SELECT count(*) FROM mosh_deaths")
+    page = await g.cmd("warden sheet", sheet=n, who=WARDEN)
+    preview = await g.press(page, "Delayed Death Save", who=WARDEN)
+    held = await g.press(preview, "Confirm", who=WARDEN, feed=[4])
+    assert "/vitals sheet:" in str(g.line["messages"]) and "Coma" not in shown(g)
+    await g.press(await g.cmd("sheet", sheet=n), "Delayed Death Save")
+    assert scalar(g, "SELECT count(*) FROM tests") == 1
+    await g.press(held, "Check vitals · one turn")
+    assert "Coma" in shown(g)
+    await g.cmd("rolls")
+    assert "Elm" in str(g.line["messages"])
+
+
+async def save_routes(g):
+    n = await cast(g)
+    install_death(g)
+    home = g.ch
+    g.at(939)
+    for command, who in (("sheet", "hero"), ("warden sheet", WARDEN)):
+        page = await g.cmd(command, sheet=n, who=who)
+        assert page.get("Delayed Death Save")[2].disabled
+        assert "play channel" in str(g.line["messages"])
+    g.at(home)
+    page = await g.cmd("sheet", sheet=n)
+    await g.press(await g.press(page, "Delayed Death Save"), "Confirm", feed=[4])
+    wound = await final_wound(g, n)
+    assert "Delayed Death Save" not in str(g.line["messages"])
+    await g.press(wound, "Death Save")
+    assert f"/vitals sheet:{n}" in str(g.line["messages"])
+    await g.cmd("warden waiting", who=WARDEN)
+    assert str(g.line["messages"]).count("/vitals") == 1
+    held = await g.cmd("vitals", sheet=n)
+    await g.press(held, "Check vitals · one turn")
+    assert "Coma" in shown(g)
+    assert (await g.cmd("vitals", sheet=n)).has("Death Save")
+
+    await enter(g, name="Ash")
+    solo = scalar(g, "SELECT character_id FROM characters WHERE name='Ash'")
+    await final_wound(g, solo)
+    g.at(939)
+    await g.press(await g.cmd("sheet", sheet=solo), "Delayed Death Save")
+    assert f"/vitals sheet:{solo} in <#{home}>" in str(g.line["messages"])
+    g.at(home)
+    assert (await g.cmd("vitals", sheet=solo)).has("Death Save")
+
+
+async def final_wound(g, n, kind="mist", feed=(10,), *, damage=None):
+    install_death(g)
     page = await g.cmd("sheet", sheet=n)
     form = await g.press(await g.press(page, "Edit"), "Health and Wounds")
     await g.fill(form, "7", "14", "2", "3")

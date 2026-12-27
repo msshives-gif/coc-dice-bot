@@ -7,6 +7,7 @@ from engine.table.outcomes import refuse
 from engine.table.records import Need, Outcome
 from engine.text.i18n import render
 
+from moshbot import rules
 from moshbot.content import content
 
 
@@ -64,8 +65,9 @@ def change(call, data):
         extra = render("air_formula", die=rule["die"], amount=amount, mark={0: "", 1: "[+]", -1: "[−]"}[edge])
         if call.confirmed:
             dice = call.dice(1 + abs(edge), rule["die"])
-            total = amount * (min if edge < 0 else max)(dice)
-            extra += " " + str(dice)
+            kept = (min if edge < 0 else max)(dice)
+            total = amount * kept
+            extra += " · " + rules.single_dice(dice, kept)
         else:
             total = None
     elif move == "use" and amount is None:
@@ -83,7 +85,7 @@ def change(call, data):
         return refuse("air_start")
     air = dict(total=total, people=people)
     text = render("air_change", id=cid, move=render("air_" + move), old=before,
-                  next=summary(air) if total is not None else rule["note"], extra=extra, people=people)
+                  next=summary(air) if total is not None else rule["note"], extra=" · " + extra if extra else "", people=people)
     if not call.confirmed:
         delivery = render("warden_public" if data["linked"] else "camp_change_unlinked")
         return Outcome("needs", need=Need(("cast",), text + "\n" + delivery, {"version": version}))
