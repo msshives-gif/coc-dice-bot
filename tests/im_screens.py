@@ -228,33 +228,49 @@ def corruption_balances():
     from imbot import corruption, corruption_changes
 
     talent = dict(entry="blue_string", option="Harbour", taking=1)
+    protection = dict(entry="pollen", option="", taking=1)
     extra = (1, "malignancy", "Rain", "", 3)
+    visited = set()
 
-    def sweep(track, purse, aside, actions, *, due=False, held=False, wet=False):
-        assert (track.total, bool(track.due)) == (len(purse), due and len(purse) > 4), actions
+    def sweep(track, purse, aside, actions, *, due=False, held=False, wet=False, protected=False):
+        visible = due and len(purse) > 4 and not protected
+        assert (track.total, bool(track.due)) == (len(purse), visible), actions
         if len(actions) == 6:
             return
-        # Visit every legal sequence, sharing prefixes. Losses can spend some or all counters.
+        # Equal model and sheet states at this depth have identical remaining sequences.
+        state = (len(actions), purse, aside, due, held, wet, protected, repr(track))
+        if state in visited:
+            return
+        visited.add(state)
         for amount in (-9, -2, 1, 6):
             changed = replace(track)
             changed.gain(amount)
             coins = purse[:amount] if amount < 0 else purse + "x" * amount + ("xxx" if wet else "")
-            sweep(changed, coins, aside, actions + [amount], held=held, wet=wet,
-                  due=len(coins) > 4 if amount > 0 else due)
+            sweep(changed, coins, aside, actions + [amount], held=held, wet=wet, protected=protected,
+                  due=len(coins) > 4 if amount > 0 and not protected else due)
         sweep(replace(track, entries=[] if wet else [extra]), purse, aside, actions + ["toggle row"],
-              due=due, held=held, wet=not wet)
-        if due and len(purse) > 4:
+              due=due, held=held, wet=not wet, protected=protected)
+        if visible:
             changed = replace(track)
             corruption_changes._resolve(None, changed, "hand_pass", [], None)
             sweep(changed, purse, aside, actions + ["pass"], held=held, wet=wet)
         changed = replace(track, takings=track.takings.copy())
-        corruption_changes.adjust_grants(changed, track.held, [] if held else [talent], [])
+        lines = []
+        after = ([talent] if held else []) + ([] if protected else [protection])
+        corruption_changes.adjust_grants(changed, track.held, after, lines)
+        assert ("Threshold check cancelled." in lines) == visible, actions
+        sweep(changed, purse, aside, actions + ["toggle protection"], due=due, held=held,
+              wet=wet, protected=not protected)
+        changed = replace(track, takings=track.takings.copy())
+        after = ([] if held else [talent]) + ([protection] if protected else [])
+        corruption_changes.adjust_grants(changed, track.held, after, [])
         if held:
             keep = max(0, len(purse) - len(aside))
-            sweep(changed, purse[:keep], purse[keep:], actions + ["remove"], due=due, wet=wet)
+            sweep(changed, purse[:keep], purse[keep:], actions + ["remove"], due=due, wet=wet, protected=protected)
         else:
             coins = aside if aside is not None else ("xxxxxxxx" if wet else "xxxxx")
-            sweep(changed, purse + coins, coins, actions + ["take"], due=due or aside is None, held=True, wet=wet)
+            sweep(changed, purse + coins, coins, actions + ["take"], due=due or (aside is None and not protected),
+                  held=True, wet=wet, protected=protected)
 
     track = corruption.Track(0, False, {}, {"mutation": 2, "malignancy": 2}, 0, [], [])
     sweep(track, "", None, [])

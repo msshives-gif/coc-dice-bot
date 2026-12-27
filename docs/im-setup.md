@@ -973,7 +973,7 @@ or an extra-gain row (core pp. 50, 103, 221–224 and guide pp. 64–67).
   skips resistance. **Resist** rolls an ordinary test. For pre-roll options including
   Fate, the owner opens **Private details** and chooses **Test options** for the skill.
   A successful resistance reduces the amount by the positive SL, down to zero.
-- Above threshold, wait for the GM to call for **Test** next adventure. On either
+- If the sheet says a threshold test is due, wait for the GM to call for **Test** next adventure. On either
   test use the roll or `/rolls` for adjustments, conditions and reminders. Have the
   owner roll to use their Fate. A GM rolling on their behalf cannot spend it.
   Only a test rolled during this fight can use the party’s Superiority.
@@ -1025,18 +1025,26 @@ or an extra-gain row (core pp. 50, 103, 221–224 and guide pp. 64–67).
 
 ### How we read Corruption
 
-- For the protective talent (guide p. 67), hold the loss and draw on failure.
-  Agree the outcome at the table. Press **Resolved by hand**, then **Loss stands**
-  or **No loss**. Otherwise failure deducts the loss before the draw.
+- With the protective talent (guide p. 67), the bot skips the threshold test
+  as the licensed Foundry system does. There is no loss or draw. The book
+  describes the protection without settling the loss. Exposure and gains
+  work as usual. Wounds and Talents name the protection.
+  A check already saved under the earlier reading can still be finished.
+  To close it without loss, cancel any open test, then choose **Cancel threshold check**.
+  For an old held loss, use **Resolved by hand**, then **No loss**.
+  Adding protection suspends an unpaid check. Removing protection restores
+  that check if still above threshold. Settled checks stay closed.
 - **Keep result** is required for each threshold draw, including a Malignancy
   or **Roll alternative** pair (guide p. 66). Only an ordinary rolled Mutation
   offers the owner **Burn Fate instead** under **Private details** to reject it and restore the loss
   (core p. 220). Agree before keeping it on someone else's behalf.
 - Successive gains before the test leave one check outstanding. After success or
   completing a failed check, test again on the next gain above threshold.
-  We apply resistance benefits to both tests (core pp. 112, 221, 224 and guide p. 65).
-  The configured SL bonus applies once automatically. Open the test in `/rolls`
-  privately for other named talent options.
+- The bot applies resistance talents only to exposure tests, as the licensed
+  Foundry system does. The book uses similar terms for resisting a gain and
+  testing above threshold (core pp. 112, 221, 224 and guide p. 65). On exposure,
+  the configured SL bonus and Advantage each apply once. On a threshold test,
+  check `/rolls` privately for the reminder. Earlier rolls keep their original benefits.
 - The channel can infer an extra gain when the gain exceeds the announced
   exposure, or possible immunity from **Gained 0**. The public post does
   not identify the source. Agree at the table how to handle those clues.
@@ -1107,11 +1115,31 @@ and reconcile any changes before resuming.
 - Against a target that cannot act, the automatic melee Critical upgrades a hit.
   A miss gives no Critical Wound. This leaves the separate rule for a successful
   double that loses an opposed roll unchanged (pp. 213, 215, 357).
-- A characteristic test means a roll directly against that characteristic. A skill
-  based on it has its own triggers (pp. 185–186, 216, 357).
+- The bot applies a condition's Disadvantage to skills and specialisations
+  that use the affected characteristic, as the licensed Foundry system does
+  (core pp. 185–186, 356–357). A condition that lists both a skill
+  and its characteristic counts once. A second condition it includes counts
+  separately. Situational penalties still need a press.
+  Open `/rolls` privately to see the source.
+- A Critical Wound's characteristic penalty applies automatically on a
+  direct test when configured. For a skill using that characteristic, the
+  GM decides whether the injury applies (core pp. 185–186, 216, 360).
+  The book leaves the scope open and the Foundry scripts could not be
+  linked to that injury. If it applies, add one to **Disadvantage** before
+  rolling unless the wound already lists that skill.
 - The bot reminds you of injury penalties that last until recovery. Treating a
   Critical Wound does not tell the bot when the injury heals (pp. 216–218, 358–361).
 - At maximum Wounds, the public outcome says only whether a condition was gained.
   Check the sheet privately for its name (pp. 214–215).
+
+### Where play differs from Foundry
+
+- Choose Superiority after seeing the dice, following the worked example on
+  core p. 187. Foundry asks before the throw.
+- On character sheets the bot counts magazine use by firing mode (core
+  pp. 123–125, 209). Weapons with a burst or volley option spend ammunition
+  when using that option. Foundry decrements the magazine on every ranged attack.
+- For an NPC card, the GM tracks ammunition and reloads by hand. The card
+  has no magazine balance to check before firing (core pp. 123–125, 209).
 
 Back up the database and content together. Existing sheets refer to codes and names.

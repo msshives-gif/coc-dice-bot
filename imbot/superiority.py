@@ -211,11 +211,13 @@ def notes(tx, histories, sides, attack, viewer, place):
     explained = set()
     first = histories[0]
     for test, side in zip(histories, sides):
+        if not test.campaign:
+            continue
         card = test.character and (test.subject.startswith("card:") or combatants.card(tx, test.character))
         if card:
             cards.add(test.character)
         if "due" in test.history[0].record:
-            if test.campaign and not encounter_issue(test, current(tx, test.campaign)):
+            if not encounter_issue(test, current(tx, test.campaign)):
                 explained.add(render("sup_instant"))
             continue
         if not card and test.character and "inputs" in test.history[0].record and used(test) is None:
@@ -223,7 +225,7 @@ def notes(tx, histories, sides, attack, viewer, place):
                                            or attack_records.fumbles(tx, test.id, test.character))):
                 continue
             pool = current(tx, test.campaign)
-            if test.campaign and not pool.revision:
+            if not pool.revision:
                 continue
             detail = side.detail
             if attack and attack.decided and test.id == attack.first:
@@ -232,10 +234,12 @@ def notes(tx, histories, sides, attack, viewer, place):
             explained.add(why or render("sup_reminder", total=pool.total))
     if attack:
         cards.update(n for n in (attack.target, attack.attacker) if combatants.card(tx, n))
-    if cards and first.campaign:
+    if cards:
         pool = current(tx, first.campaign)
         if pool.revision:
             explained.add(render(encounter_issue(first, pool) or "sup_compare"))
+        else:
+            cards.clear()
     if render("sup_opened_before") in explained:
         explained.discard(render("sup_before"))
     yield from sorted(explained)
@@ -246,14 +250,14 @@ def notes(tx, histories, sides, attack, viewer, place):
         if score is None:
             continue
         cid = combatants.campaign(tx, card)
+        if not cid:
+            continue
         name, = tx.execute("SELECT name FROM characters WHERE character_id=?", (card,)).fetchone()
-        check = render("sup_outside")
-        if cid and cid == first.campaign:
-            pool = current(tx, cid)
+        if cid == first.campaign:
             issue = encounter_issue(first, pool)
             check = render("sup_uncompared") if issue else summary(pool) + " · " + render(
                 "sup_over" if pool.total > score else "sup_under")
-        elif cid:
+        else:
             check = render("sup_unknown")
         yield render("sup_private", name=escape_markdown(name), score=score, check=check)
         if not score:

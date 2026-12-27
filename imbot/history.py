@@ -227,7 +227,9 @@ def _side(tx, test, result, full, viewer, place):
     bonus = superiority.used(test) or 0
     total = render("roll_result", base=str(d.base), typed=d.typed - bonus, bought=d.bought,
                    final=str(d.final), word=result.word)
-    if test.history[0].record.get("talents"):
+    notes = test.history[0].record.get("talents", ())
+    # A private resistance reminder alone must not change the channel's result line.
+    if notes and (any(n["sl"] or n["auto"] for n in notes) or not corruption.is_test(tx, test.id)):
         state = reconstruct(test)
         total = render("talent_result", base=str(d.base), typed=state.typed - state.automatic,
                        auto=state.automatic, applied=state.added, bought=d.bought, final=str(d.final), word=result.word)

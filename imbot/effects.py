@@ -23,7 +23,7 @@ def sources(tx, character):
     def expand(name, grade):
         for rule in content().conditions[name]["steps"][grade-1].get("play", ()):
             if rule["op"] != "include":
-                yield rule
+                yield dict(rule, origin=name) if rule["op"] == "disadvantage" else rule
             elif rule["name"] not in seen:
                 seen.add(rule["name"])
                 yield from expand(rule["name"], 1)
@@ -69,16 +69,29 @@ def subject_label(key):
 
 
 def matching(tx, character, keys, *, target=False):
+    # Core pp. 186, 356–357. Only condition Disadvantage follows a skill's
+    # characteristic. Keep the exact test keys for care checks and other rules.
+    stats = {"stat:" + content().skills[key.split(":")[1]]["characteristic"]
+             for key in keys if key.startswith(("skill:", "spec:"))}
     for source, row, label, until, rules in sources(tx, character):
+        applied = set()
         for index, rule in enumerate(rules):
             on = set(rule.get("on", ()))
-            if bool(on & AGAINST) != target or keys.intersection(rule.get("exclude", ())):
+            inherit = stats and source == "condition" and rule["op"] == "disadvantage"
+            triggers = keys | stats if inherit else keys
+            if bool(on & AGAINST) != target or triggers.intersection(rule.get("exclude", ())):
                 continue
-            if on and not keys.intersection(on):
+            if on and not triggers.intersection(on):
                 if not (target and "unknown" in keys and on & {"near", "far"}):
                     continue
                 rule = dict(rule, when=render("state_near" if "near" in on else "state_far"))
             op = rule["op"]
+            if inherit and any(k.startswith(("skill:", "spec:", "stat:")) for k in on & triggers):
+                # A condition can list the skill and its characteristic separately.
+                key = rule.get("origin"), rule.get("when")
+                if key in applied:
+                    continue
+                applied.add(key)
             if op in DUE and (rule.get("once") or rule.get("stop")):
                 from imbot.care import marker
                 if marker(tx, character, "checked_"+source if rule.get("once") else "stopped", row):
@@ -93,7 +106,9 @@ def matching(tx, character, keys, *, target=False):
                     values = card_profiles.scores(tx, character)
                     value = bonus(values.get("stat:" + content().wound_scores["toughness"]))
                 rule = dict(rule, value=value) if value is not None else dict(op="manual", when=render("state_blank"))
-            yield dict(rule, label=label, target=target, ref=[source, row, index])
+            note = dict(rule, label=label, target=target, ref=[source, row, index])
+            note.pop("origin", None)
+            yield note
         if until and not target:
             yield dict(op="duration", label=label, target=False, when=until)
 

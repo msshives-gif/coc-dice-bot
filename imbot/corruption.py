@@ -136,12 +136,17 @@ class Track:
         entry = (content().corruption or {}).get(key)
         return any(r["entry"] == entry for r in self.held)
 
+    def check_gain(self):
+        # Guide p. 67. Suppress new checks only. A saved check or held loss
+        # from the earlier reading keeps its existing settlement controls.
+        self.owed = self.above and not self.has("protected")
+
     def gain(self, amount):
         if amount > 0 and not self.immune:
             lookup = chart() if self.entries else {}
             self.total += amount + sum(match[3] if (match := lookup.get(canonical(row[2]))) else row[4]
                                        for row in self.all_entries())
-            self.owed = self.above
+            self.check_gain()
         elif amount < 0:
             self.total = max(0, self.total + amount)
 
@@ -190,7 +195,12 @@ class Track:
                              summary=escape_markdown(summary))
         if self.pending:
             yield render("corr_pending", stage=render("corr_"+self.pending["stage"]))
-        if self.due and not self.test:
+        if self.has("protected") and "held" not in self.pending:
+            entry = content().corruption["protected"]
+            yield render("corr_protected", name=escape_markdown(content().talents.entries[entry]["name"]))
+            if self.due and not self.pending:
+                yield render("corr_old_check", cancel=render("corr_dismiss"), discard=render("corr_discard"))
+        elif self.due and not self.test:
             yield render("corr_missing" if self.threshold is None else "corr_due")
         elif not self.test and not self.pending and self.threshold is not None and self.total > self.threshold:
             yield render("corr_wait")
@@ -226,7 +236,7 @@ def read(tx, character, *, held=None):
     else:
         track.total = grants
         track.takings = awards(held)
-        track.owed = track.above
+        track.check_gain()
     return track
 
 

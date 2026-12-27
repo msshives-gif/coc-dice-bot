@@ -208,12 +208,15 @@ async def protected(g):
     g.fixture("score", "Amber", "Fl", 25)
     g.fixture("score", "Amber", "Bl", 22)
     await take(g, "Pollen")
-    for choice, before, after in (("No loss", 7, 7), ("Loss stands", 14, 12)):
-        draw = await g.press(await gain(g, n, 7), "Failed by hand")
-        assert g.has("im_corruption", character_id=n, total=before)
-        answer = await g.press(draw, "Resolved by hand")
-        await g.press(answer, choice)
-        assert g.has("im_corruption", character_id=n, total=after, due=0)
+    result = await gain(g, n, 7)
+    assert not result.has("Failed by hand") and not result.has("Test · Kiting")
+    assert g.has("im_corruption", character_id=n, total=7, due=0, pending="{}")
+    await g.restart()
+    await g.wounds_page(n)
+    assert g.shows("Pollen · Skip the threshold test") and not g.shows("Test again on the next gain")
+    await gain(g, n, 7, test="Resist · Whistling", feed=(1, 2))
+    assert g.has("im_corruption", character_id=n, total=11, due=0, pending="{}")
+    assert not g.has("im_afflictions", character_id=n)
 
 
 async def settle(g):
@@ -439,6 +442,24 @@ async def owed(g, route):
     assert g.has("im_corruption", total=5, due=1) and post.has("Test · Kiting")
 
 
+async def protection_removed(g):
+    n = g.number("Amber")
+    g.fixture("score", "Amber", "Bl", 22)
+    g.fixture("score", "Amber", "Fl", 25)
+    await gain(g, n, 6)
+    await take(g, "Pollen")
+    assert g.shows("Threshold check cancelled.") and g.has("im_corruption", total=6, due=0)
+    await g.restart()
+    row = await g.section(n, "Talents", g.last("im_talents", "talent_id", entry="pollen"))
+    await g.press(await g.press(row, "Remove"), "Confirm")
+    post = await g.cmd("wound corruption", sheet=n)
+    assert post.has("Test · Kiting") and post.has("Cancel threshold check")
+    await g.press(post, "Cancel threshold check")
+    row = await take(g, "Pollen")
+    await g.press(await g.press(row, "Remove"), "Confirm")
+    assert g.has("im_corruption", total=6, due=0)
+
+
 async def correction(g):
     n = g.number("Amber")
     g.fixture("score", "Amber", "Bl", 22)
@@ -463,6 +484,7 @@ def register(add):
     for route in ("take", "refund", "score"):
         add("fix." + route, owed, route)
     add("fix.correction", correction)
+    add("fix.protection", protection_removed)
     add("fix.copy", busy_copy)
     for fn in (player_track, gm_track, edit, absent, burn, talents, grants, legacy, recovery, protected,
                settle, effects, exhausted, earlier, modifiers, guarded, gm_cancel, taking_pair, changes,

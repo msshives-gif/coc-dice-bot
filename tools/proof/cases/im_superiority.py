@@ -1,4 +1,5 @@
 """Campaign decisions and the roller's choice. All values are invented."""
+from cases.im_attacks import armed, seated
 from cases.im_card_rolls import GM, attack, ready, remove, table
 from cases.im_conditions import MAX, join
 from cases.im_corruption import APPLY
@@ -68,7 +69,7 @@ async def race(g):
 async def refusals(g):
     hero = g.number("Amber")
     post = await g.cmd("test", sheet=hero, subject="Spark", feed=(3, 4))
-    assert not post.has(USE) and g.shows("linked campaign channel")
+    assert not post.has(USE) and not g.shows("Superiority")
     hero = await table(g)
     await gm(g, "set", 1)
     await gm(g, "fight")
@@ -83,7 +84,22 @@ async def refusals(g):
     assert not hidden.has(USE) and g.shows("secret GM test")
     await g.cmd("gm channel", link=False, who=GM)
     await g.press(post, USE)
-    assert g.shows("linked campaign channel")
+    assert g.shows("linked campaign channel") and all(m["private"] for m in g.line["messages"])
+
+
+async def standalone(g):
+    async def check(post, who="hero"):
+        assert not post.has(USE) and not g.shows("Superiority")
+        copy = await g.cmd("rolls", number=g.last("tests", "test_id"), who=who)
+        assert g.shows("Dice") and not copy.has(USE) and not g.shows("Superiority")
+
+    hero, blade = armed(g, "Iris", "hero", "brolly")
+    target, _ = await seated(g, "Elm", "peer")
+    await check(await g.cmd("test", sheet=hero, subject="Spark", feed=(3, 4)))
+    await check(await attack(g, hero, blade, target, 3, 2, 4, 5, 1, 1))
+    card, _, _ = await make_card(g)
+    await g.fill(await g.cmd("combatant profile", card=card, who=GM), "Sp 73\nResolve 2", who=GM)
+    await check(await g.cmd("test", sheet=card, subject="Spark", who=GM, feed=(4, 1)), GM)
 
 
 async def opposed(g):
@@ -557,7 +573,7 @@ async def unused(g):
 def register(add):
     for case in (pool, race, refusals, opposed, strike, copy, influence, contacts, condition, corruption, corruption_copy,
                  phases, encounter, instant, stale, capped, injuries, quiet, late_defence, outside_opener, before_start,
-                 elsewhere, closed, card_check, quiet_checks, patron_answer, boundary, unused):
+                 elsewhere, closed, card_check, quiet_checks, patron_answer, boundary, unused, standalone):
         add(case.__name__, case)
     add("standalone_attack", outside_opener, True)
     add("private_answer", patron_answer, False)

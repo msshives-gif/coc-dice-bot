@@ -41,7 +41,16 @@ def _gain(track, amount, text, *, loss=False):
 def adjust_grants(track, before, after, text, conversion=False):
     """Record each grant once, including its original extra. Undo only the part still available."""
     previous, current = corruption.awards(before), corruption.awards(after)
+    protected = track.has("protected")
     track.held, track.grants = after, corruption.grant(after)
+    if track.owed and not protected and track.has("protected"):
+        # Keep the unpaid check with the reversible grants, across restarts.
+        if track.due:
+            text.append(render("corr_dismissed"))
+        track.takings["suspended"] = True
+        track.owed = False
+    elif protected and not track.has("protected") and track.takings.pop("suspended", False):
+        track.owed = True
     for key, amount in previous.items():
         if key not in current:
             paid = track.takings.get(key, amount)
@@ -115,12 +124,13 @@ def grants(call, before, after, lines, *, conversion):
     added = [r for r in after if r not in before and talents.effects(r).get("mutate")]
     for row in removed:
         _pair(call, track, row, text, remove=True)
+    owed = track.owed
     adjust_grants(track, before, after, text, conversion)
     for row in added:
         _pair(call, track, row, text, remove=False)
     if removed or added:
         text.extend(track.counts())
-    if text or conversion and corruption.awards(before) != corruption.awards(after):
+    if text or owed != track.owed or conversion and corruption.awards(before) != corruption.awards(after):
         track.save(call.tx, call.character)
         for line in (*text, *track.status()):
             lines.append(Line("talent_warning", None, line))
@@ -278,23 +288,30 @@ def prepare(call, params):
 
 def bonus_notes(track, data):
     cfg = content().corruption
-    # Core p. 112. Replace all hooks from the configured talent, including automatic ones.
-    if track.has("bonus"):
-        rows = {r["talent_id"] for r in track.held if r["entry"] == cfg["bonus"]}
-        notes = data.get("talents", ())
-        data["typed"] -= talents.automatic(n for n in notes if n["row"] in rows)
-        data["talents"] = [n for n in notes if n["row"] not in rows]
-    for key in ("advantage", "bonus"):
-        if not track.has(key):
-            continue
-        row = next(r for r in track.held if r["entry"] == cfg[key])
+    # Core pp. 112, 221, 224 and guide p. 65. Replace generic hooks before
+    # applying resistance once per talent, only on exposure.
+    keys = [key for key in ("advantage", "bonus") if track.has(key)]
+    if not keys:
+        return
+    rows = [r for r in track.held if r["entry"] in {cfg[k] for k in keys}]
+    ids = {r["talent_id"] for r in rows}
+    notes = data.get("talents", ())
+    data["typed"] -= talents.automatic(n for n in notes if n["row"] in ids)
+    data["talents"] = [n for n in notes if n["row"] not in ids]
+    if track.pending.get("stage") != "exposure":
+        # Keep a single private, non-actionable note on the original roll.
+        data["talents"].append(dict(row=rows[0]["talent_id"], name=render("corr_threshold"),
+                                    sl=0, text=render("corr_exposure_only"), auto=False))
+        return
+    for key in keys:
+        row = next(r for r in rows if r["entry"] == cfg[key])
         sl = cfg["sl"] if key == "bonus" else 0
         if key == "advantage":
             data["inputs"]["advantage"] += 1
         data["typed"] += sl
-        data.setdefault("talents", []).append(dict(row=row["talent_id"], name=talents.label(row), sl=sl,
-                                                  text=render("corr_sl", sl=sl) if sl else render("corr_advantage"),
-                                                  auto=True))
+        data["talents"].append(dict(row=row["talent_id"], name=talents.label(row), sl=sl,
+                                    text=render("corr_sl", sl=sl) if sl else render("corr_advantage"),
+                                    auto=True))
 
 
 def started(call, track, test):

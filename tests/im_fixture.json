@@ -588,11 +588,31 @@
       "steps": [
         {
           "label": "Giddy",
-          "effect": "Every hat is funny."
+          "effect": "Every hat is funny.",
+          "play": [
+            {"op": "disadvantage", "on": ["stat:Sp"]},
+            {"op": "disadvantage", "on": ["skill:Kiting", "spec:Kiting:Tails"]}
+          ]
         }
       ],
       "until": "the hats are gone",
       "removal": "Look at your shoes.",
+      "at_maximum": ""
+    },
+    {
+      "name": "Dizzy",
+      "steps": [
+        {
+          "label": "Dizzy",
+          "effect": "The room spins.",
+          "play": [
+            {"op": "disadvantage", "on": ["stat:Sp"]},
+            {"op": "include", "name": "Giddy"}
+          ]
+        }
+      ],
+      "until": "the dance ends",
+      "removal": "Sit down.",
       "at_maximum": ""
     },
     {

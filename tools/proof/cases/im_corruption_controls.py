@@ -55,7 +55,14 @@ async def with_talent(g, talent, feed=()):
 
 async def held(g):
     n = await with_talent(g, "Pollen")
-    draw = await g.press(await gain(g, n, 7), "Failed by hand")
+    # A saved check from before the installation recognised the protection.
+    g.fixture("charts", False)
+    await gain(g, n, 7)
+    g.fixture("charts", True)
+    await g.wounds_page(n)
+    assert g.shows("Pollen · Skip the threshold test.") and g.shows("Cancel threshold check")
+    assert g.has("im_corruption", character_id=n, total=7, due=1)
+    draw = await g.press(await g.cmd("wound corruption", sheet=n), "Failed by hand")
     return await g.press(draw, "Resolved by hand")
 
 
