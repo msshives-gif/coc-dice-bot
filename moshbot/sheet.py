@@ -1,0 +1,179 @@
+"""A typed sheet. The engine owns the editor, sections, picker and restart addresses."""
+from engine.table import contracts as c
+from engine.text.i18n import render
+from engine.text.post_text import escape_markdown
+
+from moshbot.content import content
+
+
+SCORE_LIMIT = 99_999_999  # Eight digits plus a sign in the nine-character editor.
+COUNTERS = ("health", "max_health", "wounds", "max_wounds", "stress", "minimum")
+COLUMNS = ("finished", "career", *COUNTERS, "notes")
+
+
+def sheet_storage():
+    return (
+        c.Storage("characters", "owner", ("name", "variant", "revision"), True, True),
+        c.Storage("mosh_sheets", "character_id", COLUMNS, True, False),
+        c.Storage("mosh_scores", "character_id", ("code", "score"), True, False),
+        c.Storage("mosh_skills", "character_id", ("code",), True, True),
+        c.Storage("mosh_conditions", "character_id", ("code", "note"), True, True),
+    )
+
+
+def sheet(tx, character):
+    return dict(tx.execute("SELECT name, revision, s.* FROM characters JOIN mosh_sheets s USING(character_id) "
+                           "WHERE character_id=?", (character,)).fetchone())
+
+
+def scores(tx, character):
+    return dict(tx.execute("SELECT code, score FROM mosh_scores WHERE character_id=?", (character,)))
+
+
+def learned(tx, character):
+    return dict(tx.execute("SELECT skill_id, code FROM mosh_skills WHERE character_id=? ORDER BY skill_id",
+                           (character,)))
+
+
+def conditions(tx, character):
+    return tx.execute("SELECT condition_id, note FROM mosh_conditions WHERE character_id=? ORDER BY condition_id",
+                      (character,)).fetchall()
+
+
+def active(tx, character):
+    """Machine effects are independent of translated reminder text."""
+    for code, note in tx.execute("SELECT code,note FROM mosh_conditions WHERE character_id=? ORDER BY condition_id",
+                                 (character,)):
+        if code and code.isdecimal() and 1 <= int(code) <= len(content().panic):
+            # Slice-one drafts stored only the face.
+            code = content().panic[int(code) - 1].get("code")
+        if code not in ("private", "timer", "reverse", "panic_minus", "rest_minus", "mute"):
+            if not code or not code.startswith("mute:") or code[5:] not in content().skills:
+                code = None  # Unknown or obsolete effect. Keep its text as a manual reminder.
+        yield code, note
+
+
+def repair(row, numbers):
+    if row["finished"]:
+        for group, label in ((content().stats, "form_stats"), (content().saves, "form_saves")):
+            absent = [name for key, name in group.items() if key not in numbers]
+            if absent:
+                return render("sheet_repair", fields=", ".join(absent), page=render(label))
+
+
+def forms():
+    return {"details": ("name", "career", "notes"), "stats": tuple("score:" + k for k in content().stats),
+            "saves": tuple("score:" + k for k in content().saves), "vitals": COUNTERS[:4], "stress": COUNTERS[4:]}
+
+
+def value_list():
+    return tuple(c.Definition(k, "stat" if k.startswith("score:") else "counter" if k in COUNTERS else "text")
+                 for keys in forms().values() for k in keys) + (c.Definition("reminder", "text"),)
+
+
+def sheet_forms():
+    def field(k):
+        hint = "hint_notes" if k == "notes" else "hint_class" if k == "career" else "hint_entry"
+        return c.FormField(k, render(hint), required=k != "notes", paragraph=k == "notes",
+                           maximum={"notes": 400, "name": 70, "career": 40}.get(k, 9))
+    manual = c.Form("reminder", "section", (c.FormField("reminder", render("hint_reminder"),
+                                                       required=True, maximum=140),))
+    return tuple(c.Form(key, "always", tuple(map(field, keys))) for key, keys in forms().items()) + (manual,)
+
+
+def name_of(tx, kind, key, owner, viewer, place):
+    if kind == "form":
+        return render("form_" + key)
+    if kind == "value":
+        if key.startswith("score:"):
+            return content().scores[key[6:]]
+        return render("field_" + key)
+
+
+def read_values(tx, character, keys, viewer, place, purpose):
+    row = sheet(tx, character)
+    numbers = scores(tx, character)
+    values = []
+    for definition in value_list():
+        key = definition.key
+        if keys is not None and key not in keys:
+            continue
+        if key == "reminder":
+            if purpose == "edit":
+                values.append(c.Value(key, None, None, row["revision"]))
+            continue
+        value = numbers.get(key[6:]) if key.startswith("score:") else row[key]
+        ops = {"set": c.Bounds()} if purpose == "edit" else {}
+        values.append(c.Value(key, value, value, row["revision"], ops=ops))
+    return c.Values(row["revision"], tuple(values))
+
+
+def missing(row, numbers):
+    return [render("field_" + k) for k in ("career", *COUNTERS) if row[k] is None] + [
+        name for k, name in content().scores.items() if k not in numbers]
+
+
+def creation_state(tx, character):
+    row = sheet(tx, character)
+    if row["finished"]:
+        return c.Creation(("entry",), None)
+    absent = missing(row, scores(tx, character))
+    notes = (render("sheet_missing", fields=", ".join(absent)),) if absent else (render("sheet_review"),)
+    return c.Creation((), "entry", notes=notes)
+
+
+def skill_line(skill):
+    return f'{skill["name"]} · {skill["tier"]} +{skill["bonus"]}'
+
+
+def sheet_view(tx, character, page, viewer, place):
+    row = sheet(tx, character)
+    fields = []
+    for item in read_values(tx, character, None, viewer, place, "show").items:
+        if item.key != "name":
+            fields.append((name_of(tx, "value", item.key, character, viewer, place),
+                           escape_markdown(str(item.now)) if item.now not in ("", None) else "—"))
+    effects = {code for code, _ in active(tx, character)}
+    actions = (("suspend", render("sheet_suspend")),) if "mute" in effects else ()
+    skills = tuple(c.Row(n, content().skills[k]["name"], skill_line(content().skills[k]),
+                         actions=actions)
+                   for n, k in learned(tx, character).items())
+    notes = tuple(c.Row(n, note[:70], escape_markdown(note)) for n, note in conditions(tx, character))
+    sections = (
+        c.Section("skills", render("sheet_skills"), skills, pick="skills", pick_label=render("sheet_learn"),
+                  heading=render("sheet_skills"), remove=render("sheet_remove"), empty=render("sheet_empty"),
+                  intro=render("sheet_prereq")),
+        c.Section("conditions", render("sheet_conditions"), notes, heading=render("sheet_conditions"),
+                  remove=render("sheet_remove"), empty=render("sheet_empty"), intro=render("sheet_remind"),
+                  buttons=(("form:reminder", render("sheet_add")),)),
+    )
+    status = render("sheet_ready" if row["finished"] else "sheet_draft")
+    repair_note = repair(row, scores(tx, character))
+    if repair_note:
+        status = render("sheet_incomplete")
+    title = f'#{character} · {escape_markdown(row["name"])} · {status}'
+    lines = [render("sheet_counts", skills=len(skills), conditions=len(notes)), render("sheet_manual")]
+    if repair_note:
+        lines.append(repair_note)
+    if "mute" in effects:
+        lines.append(render("sheet_bind"))
+    if response := content().classes.get(row["career"], {}).get("response"):
+        lines.append(response)
+    if not row["career"]:
+        lines.append(render("sheet_classes", choices=", ".join(content().classes)))
+    if row["health"] == 0 or row["max_wounds"] is not None and (row["wounds"] or 0) >= row["max_wounds"]:
+        lines.append(render("sheet_danger"))
+    return c.Page(title, tuple(fields), tuple(lines), "", ("",), sections)
+
+
+def pick_list(tx, key, character, viewer):
+    known = set(learned(tx, character).values())
+    return c.Picks(tuple(c.Entry(code, skill["name"], f'{skill["tier"]} +{skill["bonus"]}',
+                                 disabled=render("sheet_known") if code in known else "")
+                         for code, skill in content().skills.items()),
+                   title=render("sheet_skills"), note=render("sheet_prereq"))
+
+
+def pick_card(tx, key, entry, character, viewer):
+    if key == "skills" and entry in content().skills:
+        return (skill_line(content().skills[entry]), render("sheet_prereq"))

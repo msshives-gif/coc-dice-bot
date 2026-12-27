@@ -1,5 +1,6 @@
 """Plan a price before confirmation, then journal each point against its version."""
 from dataclasses import dataclass
+from engine.table.contracts import revise
 
 from engine.table.journal import Line, Pays
 from engine.table.records import Need, Outcome, Version
@@ -7,10 +8,6 @@ from engine.text.i18n import Msg, render
 
 from imbot.rules import Fate
 from imbot.sheet import POINTS, balance
-
-
-def revise(tx, character):
-    tx.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (character,))
 
 
 def save(tx, character, fate):

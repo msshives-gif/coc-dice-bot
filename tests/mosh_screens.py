@@ -1,0 +1,139 @@
+"""Cross-version check for public offers. Run mixed TREE FOLDER make, then press."""
+import asyncio
+from dataclasses import replace
+from itertools import count
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+mode, source, directory, phase = sys.argv[1:]
+if mode != "mixed" or phase not in ("make", "press"):
+    raise SystemExit("mixed TREE FOLDER make|press")
+tree, folder = Path(source).resolve(), Path(directory).resolve()
+os.chdir(tree)
+sys.path[:0] = [str(tree / "tests"), str(tree)]
+from helpers import fixed_database_path
+from engine.launch import choose
+from moshbot.game import GAME
+from tools.offline import isolate
+
+# Windows needs the event loop's local wakeup socket before the offline guard.
+loop = asyncio.new_event_loop()
+isolate(read_settings=True)
+settings = folder / "settings"
+DB = str(folder / "table.db")
+transfer = folder / "offers.json"
+if phase == "make" and (Path(DB).exists() or transfer.exists()):
+    raise SystemExit("Use an empty test folder")
+if phase == "press" and not (Path(DB).exists() and transfer.exists()):
+    raise SystemExit("Run make first")
+settings.write_text("DISCORD_TOKEN=offline\nMOSH_APPLICATION_ID=432\n", encoding="utf-8")
+shutil.copyfile(tree / "tests/mosh_fixture.json", folder / "mosh-content.json")
+choose(replace(GAME, env_file=str(settings), data_dir=str(folder), db_default=DB))
+
+import discord
+from engine.discord.bot import GameBot
+from engine.rolling import dice
+from engine.storage.connection import get_conn
+from fakes import fake_interaction, fake_thread
+from roll_screen_game import Message, body, click, interaction as message, key, reply, submit
+
+requests = count(10001 if phase == "make" else 20001)
+missed = []
+
+
+def query(sql):
+    with get_conn(DB) as tx:
+        return [tuple(row) for row in tx.execute(sql)]
+
+
+def interaction(bot, user, channel, request):
+    it = fake_interaction(user)
+    it.id, it.client, it.channel_id = request or next(requests), bot, channel
+    it.channel = fake_thread(channel, None, discord.ChannelType.text)
+    return it
+
+
+def button(view, label):
+    item, = [b for b in view.children if getattr(b, "label", None) == label]
+    return item
+
+
+async def command(bot, path, **options):
+    it = message(bot)
+    await bot.tree.get_command(path).callback(it, **options)
+    return it
+
+
+async def press(bot, page, label):
+    it = message(bot)
+    it.message = SimpleNamespace(flags=SimpleNamespace(ephemeral=True))
+    await button(page["view"], label).callback(it)
+    return it
+
+
+async def finished(bot, name):
+    page = reply(await command(bot, "sheet", name=name))
+    n = query("SELECT max(character_id) FROM characters")[0][0]
+    for label, values in (("Details", (name, "Pond Singer", "")), ("Stats", ("42", "38")),
+                          ("Saves", ("36", "29")), ("Health and Wounds", ("11", "14", "0", "3")),
+                          ("Stress", ("6", "2"))):
+        editor = reply(await press(bot, page, "Edit"))
+        form = reply(await press(bot, editor, label))
+        await submit(bot, form, *values)
+        page = reply(await command(bot, "sheet", sheet=n))
+    await press(bot, page, "Finish")
+    assert query(f"SELECT finished,stress FROM mosh_sheets WHERE character_id={n}") == [(1, 6)]
+    return n
+
+
+async def make(bot):
+    first = await finished(bot, "Elm")
+    second = await finished(bot, "Birch")
+    failed, = (await command(bot, "test", subject="Glee", sheet=first)).sent
+    assert button(failed.data["view"], "Panic required").disabled
+    pick, = (await command(bot, "panic", sheet=second, advantage=True)).sent
+    transfer.write_text(json.dumps([failed.id, key(failed.data, "Choose loss · 1"),
+                                    pick.id, key(pick.data, "3 · Bell fog")]), encoding="utf-8")
+
+
+async def resume(bot):
+    mid, loss, other, row = json.loads(transfer.read_text(encoding="utf-8"))
+    failed, pick = Message({}, "channel"), Message({}, "channel")
+    assert (failed.id, pick.id) == (mid, other)
+    menu = reply(await click(bot, loss, message=mid))
+    await click(bot, key(menu, "Hush −1"), message=mid)
+    assert failed.edits and "29 → 28" in body(failed.data)
+    await click(bot, key(failed.data, "Panic required"), message=mid)
+    await click(bot, row, message=other)
+    assert "Bell fog" in body(failed.data) and "Bell fog" in body(pick.data)
+    assert query("SELECT score FROM mosh_scores WHERE code='hush' ORDER BY character_id") == [(28,), (29,)]
+    assert query("SELECT count(DISTINCT character_id) FROM mosh_conditions WHERE code='reverse'") == [(2,)]
+
+
+async def check():
+    faces = iter([55, 1, 3] if phase == "make" else [3])
+    dice.set_rng(SimpleNamespace(randint=lambda low, high: next(faces)))
+    bot = GameBot(DB)
+    bot._connection.user = SimpleNamespace(id=432)
+    bot.http.request = AsyncMock(side_effect=AssertionError("offline"))
+    bot.tree.sync = AsyncMock(return_value=[])
+    try:
+        await bot.setup_hook()
+        await (make(bot) if phase == "make" else resume(bot))
+        assert next(faces, None) is None
+        bot.http.request.assert_not_awaited()
+        print("Mothership mixed", phase, "OK")
+    finally:
+        await bot.close()
+
+
+try:
+    with fixed_database_path(DB):
+        loop.run_until_complete(check())
+finally:
+    loop.close()

@@ -38,6 +38,10 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 
 | Moment | Rules and storage | Discord |
 |---|---|---|
+| Journal write permissions | `engine/table/permits.py`, `engine/table/contracts.py` | |
+| Private JSON and typed sheet commands | `engine/storage/content.py` | `engine/discord/sheet_command.py` |
+| Mothership installation and typed entry | `moshbot/game.py`, `moshbot/content.py`, `moshbot/schema/001_mosh_sheet.sql`, `moshbot/sheet.py`, `moshbot/changes.py`, `moshbot/catalogue.py` | `apps/mosh_bot/__init__.py`, `apps/mosh_bot/main.py`, `apps/mosh_bot/commands.py` |
+| Mothership checks, Stress, Panic and Rest | `moshbot/rolls.py`, `moshbot/rules.py` | `apps/mosh_bot/commands.py` |
 | Extended tests | `imbot/extended.py`, `imbot/schema/117_im_extended.sql`, `imbot/catalogue_extended.py` | `apps/im_bot/extended.py` |
 | Combatant profiles and weapons | `imbot/card_profiles.py`, `imbot/schema/112_im_card_profiles.sql` | `apps/im_bot/combatants.py` |
 | Imperium Maledictum Corruption | `imbot/corruption.py` (track and rows), `imbot/corruption_changes.py` (decisions), `imbot/corruption_content.py`, `imbot/catalogue_corruption.py`, `imbot/schema/113_im_corruption.sql` | `apps/im_bot/corruption.py` (exposure and follow-up buttons) |

@@ -1,10 +1,8 @@
 """Typed entry points for the selected game's optional sheet and subject functions."""
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from sqlite3 import Connection
-from types import MappingProxyType
 from typing import Literal
 
 from engine.launch import current
@@ -12,6 +10,7 @@ from engine.storage import builds
 from engine.storage.one_tx import Shared
 from engine.table import audience
 from engine.table.editor import Editor, EditorButton, Form, FormField
+from engine.table.permits import EventPermit, EventScope, TestPermit  # noqa: F401 — public imports
 from engine.table.ticks import Many
 from engine.table.records import (
     About, Action, Answer, Call, Comparison, Contest, Display, Made, Need, Offer, Option,
@@ -82,7 +81,7 @@ class Creation:
     errors: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     need: Need | None = None
-    # The forms this record takes, when it is another kind of record than the game's sheet (a combatant card has
+    # The forms this record takes, when it is another kind of record than the game's sheet (a short record has
     # no characteristics to edit): only these are offered, and a page offers Edit only if one of them is not a
     # section's. None: every form its phase allows.
     forms: tuple[str, ...] | None = None
@@ -239,8 +238,7 @@ class Page:
     more: tuple[str, ...] = ()
 
 
-# What a viewer may do with a sheet (engine/table/audience.py::sheet_access): its owner edits it; a GM of the
-# campaign it plays in views it, read-only. Anyone else is refused before the game is asked for a page.
+# sheet_access admits the owner for editing and the campaign GM for viewing.
 EDIT, VIEW = audience.EDIT, audience.VIEW
 
 
@@ -289,58 +287,6 @@ class Change:
     def action(self) -> Action:
         """Bind every edit, including the row and blank input, to a confirmation."""
         return Action(self.kind, self.target, data=asdict(self))
-
-
-@dataclass(frozen=True)
-class EventPermit:
-    """One event. A price requires a payment by this character for these changes."""
-    kind: str
-    character: int | None
-    price: Mapping[str, int] | None = None
-    adjusts: tuple[str, ...] = ()  # balances this event may change independently of charges
-
-    def __post_init__(self):
-        if self.price is not None:
-            object.__setattr__(self, "price", MappingProxyType(dict(self.price)))
-
-
-@dataclass(frozen=True)
-class TestPermit:
-    """One new version. A fresh reservation has no number yet, and may name its predecessor."""
-    test: int | None = None
-    version: int = 1
-    replaces: int | None = None
-    parent: int | None = None
-
-
-@dataclass(frozen=True)
-class EventScope:
-    """The game checks the actor's rights. Each permit can be used once.
-
-    The caller supplies a globally unique request ID (the interaction ID on Discord).
-    The runner checks journal events for that request and the payers' balances.
-    Every listed price protects its keys even if an optional event is omitted.
-    An unpriced event needs an explicit adjustment grant to move a protected key.
-    This catches mistakes in games using the journal API. Games and their triggers
-    must never insert journal records directly.
-    """
-    authority: str
-    required: tuple[EventPermit, ...]
-    optional: tuple[EventPermit, ...] = ()
-    characters: tuple[int, ...] = ()  # additional sheets affected outside the journal
-    question: int | None = None
-    versions: tuple[TestPermit, ...] = ()
-    # Tests default to the acting owner. Event-only actions without an audience check their own rights.
-    may: str | None = None
-
-    # None leaves pricing to the offer. An empty tuple explicitly grants no payments.
-    price: tuple | None = None
-    check_set: Callable[[Reader, tuple[int, ...]], bool] | None = None
-    record_campaign: bool = False  # also attribute each event, not just the scoped receipt
-
-    def subjects(self, acting: int | None) -> tuple[int, ...]:
-        targets = (p.character for p in self.required + self.optional)
-        return tuple(dict.fromkeys(i for i in (acting, *self.characters, *targets) if i is not None))
 
 
 def offer_channel(tx: Reader, original, channel, campaign) -> bool:
@@ -537,6 +483,18 @@ def delete_sheet(call: Call) -> Outcome:
     if call.confirmed is None and result.status not in ("needs", "refused"):
         raise ValueError("Deletion requires confirmation")
     return result
+
+
+def revise(tx, character):
+    """Invalidate editors after a change to this sheet in the current transaction."""
+    tx.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (character,))
+
+
+def indexed_screen(tx, key, hint, viewer, place):
+    """Standard restore callback for games using the editor's page numbers."""
+    if key in ("page", "edit", "form", "list", "rows", "pick") and hint.isdecimal() and len(hint) <= 8:
+        return Screen(key, {"index": int(hint)})
+    return None
 
 
 def restore_screen(tx: Reader, key: str, hint: str, viewer: Viewer, place: Place) -> Screen | None:

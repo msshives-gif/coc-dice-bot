@@ -8,7 +8,7 @@ from apps.im_bot import corruption, extended, standing
 from apps.im_bot.campaigns import show_request
 from apps.im_bot.combatants import _access, _managed, combatant_commands, manage_magazine, show_magazine
 from engine.errors import CharacterError
-from engine.discord import announcer, attacks, interactions, picker, replies, rolls, sheets
+from engine.discord import announcer, attacks, interactions, picker, replies, rolls, sheet_command as entry, sheets
 from engine.discord.channels import at_channel
 from engine.discord.help import Help, Page, Start, Topic
 from engine.storage.channel_links import linked_channel
@@ -37,23 +37,12 @@ Levels = app_commands.Range[int, -SL_LIMIT, SL_LIMIT]
 SHEET_HINT = "Your sheet number. Omit when you have just one."
 
 
-def _owned(it, sheet):
-    with get_conn(it.client.db_path) as tx:
-        return tx.execute("SELECT 1 FROM characters WHERE character_id=? AND owner=?",
-                          (sheet, str(it.user.id))).fetchone() is not None
-
-
-def _only_sheet(it):
-    """The person's one sheet, when they have exactly one; a combatant card is never it."""
-    with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("SELECT character_id FROM characters WHERE owner=? AND variant<>? LIMIT 2",
-                          (str(it.user.id), VARIANT)).fetchall()
-        return rows[0][0] if len(rows) == 1 else None
+_owned = entry.owned
+_only_sheet = entry.only_sheet
 
 
 def _sheet_choices(rows, current):
-    return [app_commands.Choice(name=_listed(n, name, variant), value=n)
-            for n, name, *variant in rows if current.casefold() in f"{n} {name}".casefold()][:25]
+    return entry.sheet_choices(rows, current, _listed)
 
 
 def _listed(number, name, variant=()):
@@ -63,10 +52,7 @@ def _listed(number, name, variant=()):
 
 
 async def _sheets(it, current: str):
-    with get_conn(it.client.db_path) as tx:
-        rows = tx.execute("SELECT character_id, name, variant FROM characters WHERE owner=? ORDER BY character_id",
-                          (str(it.user.id),))
-        return _sheet_choices(rows, current)
+    return await entry.owned_choices(it, current, _listed)
 
 
 def _rollers(tx, it):
@@ -172,15 +158,7 @@ def register(bot):
                 return await replies.private(interaction, render("build_start"))
             await replies.defer_private(interaction)
             return await sheets.start(interaction, name, "im", limit=100, data={"guided": True})
-        if sheet is not None and not _owned(interaction, sheet):
-            return await replies.private(interaction, render("jr_sheet_denied"))
-        if name is not None:
-            if sheet is None:
-                return await sheets.start(interaction, name, "im", limit=100)
-            return await sheets.copy(interaction, sheet, name, limit=100)
-        if sheet is None:
-            return await sheets.collection(interaction)
-        return await sheets.show(interaction, sheet)
+        return await entry.typed_sheet(interaction, sheet, name, "im", limit=100)
 
     @bot.tree.command(name="test", description=render("npc_test_hint"))
     @app_commands.describe(opposed="Open a contest in this channel.", task=render("ext_task"))

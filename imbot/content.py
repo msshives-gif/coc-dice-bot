@@ -1,10 +1,10 @@
 """Installation data. Names double as persistent sheet keys."""
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from engine.storage.content import load_error as _load_error, read_json
 from engine.config import checked_input_path, setting
 from engine.table.contracts import sheet_storage
 
@@ -441,33 +441,8 @@ def validate(data):
 CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named)
 
 
-class _Object(list):
-    """Keep repeated keys until we know the full path of their object."""
-
-
-def _unpack(value, path="root"):
-    if isinstance(value, _Object):
-        result = {}
-        for index, (key, child) in enumerate(value):
-            field = f"{path}[{index}]" if path == "root.patrons" or path.startswith("root.patrons[") else f"{path}.{key}"
-            _require(key not in result, field, "duplicate JSON field")
-            result[key] = _unpack(child, field)
-        return result
-    if isinstance(value, list):
-        return [_unpack(child, f"{path}[{i}]") for i, child in enumerate(value)]
-    return value
-
-
-def _load_error(path, problem):
-    message = f"Cannot load {path} — {problem}"
-    return SystemExit("".join(c if c.isprintable() else repr(c)[1:-1] for c in message))
-
-
 def read_file(path: Path) -> Content:
-    try:
-        return validate(_unpack(json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_Object)))
-    except (OSError, ValueError, RecursionError) as exc:
-        raise _load_error(path, exc) from None
+    return read_json(path, validate, hidden=("root.patrons",))
 
 
 def content_path(settings):

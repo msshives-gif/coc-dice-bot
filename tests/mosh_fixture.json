@@ -1,0 +1,125 @@
+{
+  "stats": [
+    {
+      "code": "lilt",
+      "name": "Lilt"
+    },
+    {
+      "code": "glint",
+      "name": "Glint"
+    }
+  ],
+  "saves": [
+    {
+      "code": "glee",
+      "name": "Glee"
+    },
+    {
+      "code": "hush",
+      "name": "Hush"
+    }
+  ],
+  "classes": [
+    {
+      "name": "Lantern Tender",
+      "trigger": "failed:glee",
+      "response": "Give the other tenders a lantern by hand."
+    },
+    {
+      "name": "Pond Singer",
+      "trigger": "panic",
+      "response": "Ask nearby singers to check Glee."
+    },
+    {
+      "name": "Rain Caller",
+      "trigger": "nearby:hush",
+      "response": "If a Rain Caller is nearby, mark Hush [−]."
+    }
+  ],
+  "skills": [
+    {
+      "code": "cloud_pleating",
+      "name": "Cloud Pleating",
+      "tier": "Silver",
+      "bonus": 7
+    },
+    {
+      "code": "kite_bells",
+      "name": "Kite Bells",
+      "tier": "Silver",
+      "bonus": 7
+    },
+    {
+      "code": "tea_dowsing",
+      "name": "Tea Dowsing",
+      "tier": "Ruby",
+      "bonus": 13
+    }
+  ],
+  "panic": [
+    {
+      "face": 1,
+      "name": "Rainbows",
+      "relief": 4,
+      "manual": "Mark bright weather until the bell.",
+      "duration": {
+        "dice": 2,
+        "sides": 3,
+        "unit": "bells"
+      }
+    },
+    {
+      "face": 2,
+      "name": "Ripple",
+      "stress": 1,
+      "code": "rest_minus",
+      "condition": "Rest has [−]."
+    },
+    {
+      "face": 3,
+      "name": "Bell fog",
+      "condition": "Turn successful doubles into critical failures.",
+      "code": "reverse"
+    },
+    {
+      "face": 4,
+      "name": "Twin peaks",
+      "extra": 2,
+      "minimum": 1
+    },
+    {
+      "face": 5,
+      "name": "Petal rain",
+      "minimum": 1,
+      "manual": "Mark [−] on every roll while the rain lasts.",
+      "code": "panic_minus",
+      "condition": "Panic has [−].",
+      "once": "Give each other singer one Stress.",
+      "duration": {
+        "dice": 1,
+        "sides": 8,
+        "unit": "beats"
+      }
+    },
+    {
+      "face": 6,
+      "name": "Lost shoes",
+      "wounds": 1,
+      "minimum": 1,
+      "manual": "Keep track of the limp until sundown.",
+      "code": "mute",
+      "condition": "Suspend a skill bonus.",
+      "timed": true
+    }
+  ],
+  "rules": {
+    "failure": 87,
+    "minimum": 1,
+    "cap": 6,
+    "stress_gain": 1,
+    "recovery": {
+      "save": "glee",
+      "hours": 4
+    }
+  }
+}

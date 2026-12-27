@@ -301,7 +301,9 @@ python tools/proof/balances.py .replay/im.gz --game im
 python tools/proof/coverage.py INVENTORY .replay/im.gz --out OUT.gz --require-four-ways
 ```
 
-The harness is `offline_im.py`. It installs the invented content
+The shared harness is `offline_table.py`. The journal adapter in `journal_adapter.py`
+also serves Mothership, whose `game_mosh.py` installs `tests/mosh_fixture.json`
+and starts with empty sheets. For Imperium, `offline_im.py` installs the invented content
 (`tests/im_fixture.json`, widened as `tests/im_screens.py::populate` widens
 it, which it runs without running that script) in a private temporary folder,
 writes a settings file there holding no real token, chooses the game and gives

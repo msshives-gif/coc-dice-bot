@@ -185,7 +185,7 @@ Its identifying filename at version 001 belongs to the game. The engine owns
   integer in `chosen`. Adjustments leave all four source fields null.
 - `events` has `event_id`, `request`, `action`, `kind`, `character_id`, `actor`, `authority`
   (`owner`, `anyone` or the role supplied by the game's
-  `engine/table/contracts.py::EventScope`), `reason`, `lines`, `follows`, `reads`, `reverts`, `pays`,
+  `engine/table/permits.py::EventScope`), `reason`, `lines`, `follows`, `reads`, `reverts`, `pays`,
   `paid_test_id`, `paid_version`, `created_at`. Each line stores `key`, `old`, `new`,
   `asked`, `row`. Reads store `kind`, `id`, `version`. Only the indexed payment
   columns identify the test and version. Payment JSON holds `effect`, `payer`,

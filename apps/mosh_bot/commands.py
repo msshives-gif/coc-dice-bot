@@ -1,0 +1,90 @@
+"""Slash signatures for the shared sheet, roll, history and help screens."""
+from discord import app_commands
+
+from engine.discord import replies, rolls, sheet_command as entry
+from engine.discord.help import Help, Page, Start, Topic
+from engine.storage.connection import get_conn
+from engine.text.i18n import render
+from moshbot.content import content
+from moshbot.sheet import learned, skill_line
+
+
+Sheet = app_commands.Range[int, 1]
+
+
+def guide():
+    def start(tx, asker):
+        recovery = content().rules["recovery"]
+        return Start("help_start", also="rest_health",
+                     also_params=dict(hours=recovery["hours"], save=content().saves[recovery["save"]]))
+
+    return Help("help_command", "mosh_title", 0x296575, start,
+                (Topic("table", "help_table", (Page("help_body"),)),))
+
+
+async def sheets(it, current: str):
+    return await entry.owned_choices(it, current)
+
+
+async def subjects(it, current: str):
+    return await rolls.suggestions(it, current, getattr(it.namespace, "sheet", None) or entry.only_sheet(it))
+
+
+async def skills(it, current: str):
+    number = getattr(it.namespace, "sheet", None) or entry.only_sheet(it)
+    if not number or not entry.owned(it, number):
+        return []
+    with get_conn(it.client.db_path) as tx:
+        known = set(learned(tx, number).values())
+    return [app_commands.Choice(name=skill_line(row), value=code) for code, row in content().skills.items()
+            if code in known and current.casefold() in row["name"].casefold()][:25]
+
+
+async def roll(it, sheet, subject, advantage, disadvantage, skill=None, bonus=None, reason=None):
+    number = sheet if sheet is not None else entry.only_sheet(it)
+    if not number or not entry.owned(it, number):
+        return await replies.private(it, render("roll_sheet"))
+    options = dict(skill=skill, advantage=advantage, disadvantage=disadvantage, bonus=bonus, reason=reason)
+    return await rolls.start(it, subject, options, character=number)
+
+
+def register(bot):
+    rolls.register_history(bot, "Review your rolls in this channel.", "Open this roll and its remaining choices.")
+
+    @bot.tree.command(name="sheet", description="List or open sheets. Give a name to create a sheet or copy one.")
+    @app_commands.autocomplete(sheet=sheets)
+    async def sheet_command(interaction, sheet: Sheet = None, name: str = None):
+        return await entry.typed_sheet(interaction, sheet, name, "mosh", limit=100)
+
+    def options(fn):
+        return app_commands.describe(sheet="Your sheet number. Optional with just one sheet.",
+                                     advantage=render("roll_advantage"), disadvantage=render("roll_disadvantage"))(fn)
+
+    def fixed(fn):
+        return app_commands.describe(bonus=render("roll_bonus"), reason=render("roll_reason"))(fn)
+
+    @bot.tree.command(name="test", description="Roll a Stat Check or Save with an optional skill.")
+    @app_commands.autocomplete(sheet=sheets, subject=subjects, skill=skills)
+    @fixed
+    @options
+    async def test(interaction, subject: str, sheet: Sheet = None, skill: str = None,
+                   bonus: app_commands.Range[int, 1, 999] = None, reason: app_commands.Range[str, 1, 60] = None,
+                   advantage: bool = False, disadvantage: bool = False):
+        if subject.casefold() in ("panic", "rest"):
+            return await replies.private(interaction, render("roll_unknown"))
+        return await roll(interaction, sheet, subject, advantage, disadvantage, skill, bonus, reason)
+
+    @bot.tree.command(name="panic", description="Make a separate Panic Check. For a critical use its button.")
+    @app_commands.autocomplete(sheet=sheets)
+    @options
+    async def panic(interaction, sheet: Sheet = None, advantage: bool = False, disadvantage: bool = False):
+        return await roll(interaction, sheet, "panic", advantage, disadvantage)
+
+    @bot.tree.command(name="rest", description="Make a Rest Save using your lowest Save.")
+    @app_commands.autocomplete(sheet=sheets, skill=skills)
+    @fixed
+    @options
+    async def rest(interaction, sheet: Sheet = None, skill: str = None,
+                   bonus: app_commands.Range[int, 1, 999] = None, reason: app_commands.Range[str, 1, 60] = None,
+                   advantage: bool = False, disadvantage: bool = False):
+        return await roll(interaction, sheet, "rest", advantage, disadvantage, skill, bonus, reason)

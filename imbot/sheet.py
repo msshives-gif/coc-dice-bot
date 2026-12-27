@@ -555,10 +555,7 @@ def wounds_page(tx, character, title, footer, pages, *, reading=False):
     return c.Page(title, fields, lines, footer, pages, sections)
 
 
-def restore_screen(tx, key, hint, viewer, place):
-    if key in ("page", "edit", "form", "list", "rows", "pick") and hint.isdecimal() and len(hint) <= 8:
-        return c.Screen(key, {"index": int(hint)})
-    return None
+restore_screen = c.indexed_screen
 
 
 def special_receipt(tx, owner, changes, output):

@@ -199,7 +199,7 @@ question as replaced there (`engine/table/prompts.py::replace_in`): if either fa
 Besides its own receipt, a request can write two others for a pending confirmation, each under the lock and found
 by `engine/table/receipts.py::answered`: a Cancel's (`engine/table/prompts.py::cancel`, with the question's close),
 and a `replaced` one for a question asked again with new terms, inside the runner (`engine/table/prompts.py::replace_in`)
-or, for a roll's offer asked anew, in a transaction of its own (`engine/table/prompts.py::replace`). A game can return an `engine/table/contracts.py::EventScope`
+or, for a roll's offer asked anew, in a transaction of its own (`engine/table/prompts.py::replace`). A game can return an `engine/table/permits.py::EventScope`
 from its `event_scope` callback, including for tests and offers. Resolve the affected sheets
 and prices from the callback's reader. Campaign actions require a scope. Set its `may` to
 declare the audience for the acting record. The runner checks the specific offer or contest

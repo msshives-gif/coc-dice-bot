@@ -1,0 +1,48 @@
+"""Command entry points for journal sheets and their owner-only suggestions."""
+import discord
+
+from engine.discord import replies, sheets
+from engine.storage.connection import get_conn
+from engine.table import contracts
+from engine.text.i18n import render
+
+
+def owned(it, sheet):
+    with get_conn(it.client.db_path) as tx:
+        return tx.execute("SELECT 1 FROM characters WHERE character_id=? AND owner=?",
+                          (sheet, str(it.user.id))).fetchone() is not None
+
+
+def only_sheet(it):
+    """The person's one sheet, when they have exactly one; a maker-owned card is never it."""
+    with get_conn(it.client.db_path) as tx:
+        rows = tx.execute("SELECT character_id,variant FROM characters WHERE owner=?",
+                          (str(it.user.id),))
+        rows = [row for row in rows if not contracts.made(row[1])]
+        return rows[0][0] if len(rows) == 1 else None
+
+
+def sheet_choices(rows, current, label=None):
+    label = label or (lambda number, name, variant: f"#{number} · {name}"[:100])
+    return [discord.app_commands.Choice(name=label(n, name, variant), value=n)
+            for n, name, *variant in rows if current.casefold() in f"{n} {name}".casefold()][:25]
+
+
+async def owned_choices(it, current: str, label=None):
+    with get_conn(it.client.db_path) as tx:
+        rows = tx.execute("SELECT character_id, name, variant FROM characters WHERE owner=? ORDER BY character_id",
+                          (str(it.user.id),))
+        return sheet_choices(rows, current, label)
+
+
+async def typed_sheet(interaction, sheet, name, variant, *, limit):
+    """List, view, start or copy an owned sheet from one command."""
+    if sheet is not None and not owned(interaction, sheet):
+        return await replies.private(interaction, render("jr_sheet_denied"))
+    if name is not None:
+        if sheet is None:
+            return await sheets.start(interaction, name, variant, limit=limit)
+        return await sheets.copy(interaction, sheet, name, limit=limit)
+    if sheet is None:
+        return await sheets.collection(interaction)
+    return await sheets.show(interaction, sheet)

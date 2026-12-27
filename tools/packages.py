@@ -36,6 +36,8 @@ GAMES = {
                     "data", ".env", "game_coc"),
     "im": Packages("imbot", "apps.im_bot", "apps.im_bot.main", "imbot.game",
                    "im-data", "im.settings", "game_im"),
+    "mosh": Packages("moshbot", "apps.mosh_bot", "apps.mosh_bot.main", "moshbot.game",
+                     "mosh-data", "mosh.settings", "game_mosh"),
 }
 DEFAULT = "coc"
 FIRST = GAMES[DEFAULT]

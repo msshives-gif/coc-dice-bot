@@ -2,9 +2,9 @@
 
 For anyone, person or coding agent, about to add a new game system to this repository: what a
 game build covers and leaves out, what to ask the owner first, how readings are settled, how a
-game plugs into the shared code, and how the work is done. The two games so far: Call of Cthulhu
-with Pulp Cthulhu (`cocbot/`, `apps/discord_bot/`) and Imperium Maledictum (`imbot/`,
-`apps/im_bot/`), on the shared `engine/`. Read first:
+game plugs into the shared code, and how the work is done. See `tools/packages.py` for
+the installations on `engine/`. For a typed sheet without campaigns or guided creation
+see [Mothership](mothership-setup.md). Read first:
 
 - [AGENTS.md](../AGENTS.md): the modular vision, the rules that are easy to break, the pace of work.
   Its bullets marked "Call of Cthulhu" are the first game's: a new game puts new text in its own
@@ -115,7 +115,12 @@ whoever holds the books compares the branch's added text with them for long word
   of `Game.operations` needs the callbacks `OPERATIONS` names for it, a family's screens in
   `FAMILIES`, and the screens its controls open in `LEADS` (all in `engine/game.py`); any operation
   needs `engine/schema` in the schema folders. Editable sheets need `sheet_screens`, roll posts
-  `roll_screens`.
+  `roll_screens`. The typed editor also requires copy, delete and Finish callbacks.
+  A draft needs no guided steps. Use `engine/discord/sheet_command.py` for a typed
+  command and owner choices, `engine/table/contracts.py::indexed_screen` for standard
+  page restoration and `engine/table/contracts.py::revise` after sheet writes.
+  Opt into `pick_screens` for a section picker. Give help both the operation and callback.
+  Register history with `engine/discord/rolls.py::register_history`.
 - **Migrations.** The game's own folder, listed first, with `001_<game>.sql` as the identifying
   file, then 100 and up; 002 through 099 belong to `engine/schema/` (the migrations bullet in
   [AGENTS.md](../AGENTS.md); [docs/code/stored-names.md](code/stored-names.md)). Add only: a
@@ -140,6 +145,8 @@ whoever holds the books compares the branch's added text with them for long word
   A member added after the first release is optional where it can be; where not, file and code ship
   together and the setup guide says so. The invented fixture (`tests/im_fixture.json`) has the same
   shape with made-up names and numbers; the public tests and recordings use it.
+  Use `engine/storage/content.py::read_json` for duplicate checks. Call the validator
+  before login as well as at bootstrap, which runs after Discord identity verification.
 - **Texts.** Player-facing words come from the game's own catalogue (`imbot/catalogue.py` and its
   `catalogue_*.py` parts, English only, named in the `texts` of `imbot/game.py`); shared wording
   from `engine/text/neutral.py`. Some command option descriptions are plain strings in the code
@@ -157,6 +164,9 @@ whoever holds the books compares the branch's added text with them for long word
   This list belongs to the tools. The engine still learns its game only from the launcher.
   The import, writer, patch, unanswered-control, documentation and cold-import checks follow
   the entry. Later games have one rules layer and one Discord layer each.
+  Keep the adapter's top level free of game imports.
+  Journal games can use `tools/proof/journal_adapter.py::open_table` and
+  `tools/proof/offline_table.py` with content and seed hooks as in `tools/proof/game_mosh.py`.
 - **What still takes a hand edit.**
   - Add the game's rows to the table of moments in [CONTRIBUTING.md](../CONTRIBUTING.md).
     `tests/test_layers.py` checks that it names every Discord Python file, including initializers.
@@ -164,13 +174,23 @@ whoever holds the books compares the branch's added text with them for long word
     game in `tests/__init__.py`. Run other games' database and screen tests in fresh processes
     as in `tests/test_im.py::test_installations`. For a cross-version press supply
     `tests/<key>_screens.py` with the `mixed TREE FOLDER make|press` interface of `tests/im_screens.py`.
-  - Write the adapter, offline harness, facts, inventory, balances and cases with a distinct case
-    prefix ([Game adapters](../tools/proof/README.md#game-adapters)). Inventory and Discord
+  - Write the adapter, offline harness, facts, inventory, balances and cases with a distinct
+    `CASE_PREFIX` ([Game adapters](../tools/proof/README.md#game-adapters)). Inventory and Discord
     upload limits use the adapter's offline registration. Add the entry and adapter together
     because recording cases for any game loads every adapter to match case prefixes to games.
   - Document setup and limits in the game's own guide. Only add to `tools/owners.py` if new
     tables need designated writers. The scanner cannot infer those decisions.
-- **Reuse.** Copy patterns from the second game freely; import nothing from it.
+- **Reuse.** Follow the second game's interfaces. Move shared mechanics into the
+  engine and keep game decisions in their own packages. Import nothing across games.
+  A follow-up through an ordinary offer can append a thrown reading on that same
+  test. Do not reserve a second independent test inside its answer. Use an adjustment
+  for a choice without dice. Keep the offer terms stable and recheck the owner.
+  In `engine/table/journal.py`, an unreversed consequence with a test in its causes
+  closes the test to further offers. Use reads for a dependency that leaves it open.
+  Supply nonempty private receipt text from tell even when the editor redraws the
+  entire page. The text renderer reserves names for localization.
+  In the proof adapter map the Python option name as well as any Discord rename
+  that carries a record ID. For shared history these are roll and number.
 
 ## 6. How the work is done
 
@@ -179,12 +199,17 @@ pages), what the build will apply, what it leaves to a person, what it names as 
 what is out; add the questions of section 3. The owner agrees the survey before the first slice.
 
 **Slices small enough to review.** The first slice is the sheet (typed entry), the core roll and
-one screen, end to end, on a test bot. Each later slice takes one area of section 1.
+one screen, end to end, offline before a connected test. Each later slice takes one area of section 1.
 
 **Each batch** (three or four pieces, [AGENTS.md](../AGENTS.md), "Pace and tests"):
 
 1. Build, running the test files the change touched; on new files, questions or controls also
    `tests/test_layers.py`, `tests/test_docs.py`, `tests/test_proof.py`, `tests/test_unanswered.py`.
+   For a registration also run `tests/test_game_startup.py`, `tests/test_command_limits.py`
+   and `tests/test_test_bot_kit.py`. From the root run
+   `python tools/layers.py . --check`, `python tools/unanswered.py .`,
+   `python tools/owners.py .`, `python tools/transaction_writers.py .`,
+   `python tools/cold_start.py .` and `python tools/docs_check.py`.
 2. Review by two reviewers from two model families, asked what would go wrong at the table, and
    about what the recordings cannot show: threads and forums, two people pressing at once, a
    restart between a post and a press, a rule changed between a roll and its answer.
@@ -242,7 +267,8 @@ without it as a known limit.
 6. Build the first slice: game description with the operations and screens start-up asks for,
    launcher, `001` migration, content loader and validator with an invented fixture (where tables
    are private), catalogue, typed sheet entry, core roll, one screen, subprocess tests, the proof
-   adapter with its first cases and the entry from step 4. Run it on the test application.
+   adapter with its first cases and the entry from step 4. Verify offline first. Run on a test
+   application only when the owner has authorized that connected check.
 7. Record the first candidate (section 6); review, fix, check and land the slice; start the game's
    setup guide (`docs/<game>-setup.md`) with its "How we read ..." sections and manual steps.
 8. Go on slice by slice in the survey's order.

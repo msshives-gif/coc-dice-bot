@@ -1,0 +1,140 @@
+"""Shared adapter helpers for single-language games using the action journal."""
+from contextlib import contextmanager
+import hashlib
+import importlib.util
+from pathlib import Path
+
+if __package__:
+    from . import games, offline_game
+else:
+    import games
+    import offline_game
+
+
+def content_digest(path):
+    """Keep byte-level changes visible except for the checkout's newline convention."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")).hexdigest()
+
+
+def open_table(key, hooks, install):
+    path = Path(__file__).with_name("offline_table.py")
+    spec = importlib.util.spec_from_file_location("offline_" + key, path)
+    r = importlib.util.module_from_spec(spec)
+    r.key, r.packages, r.hooks, r.harness = key, games.GAMES, hooks, r
+    install(r)
+    spec.loader.exec_module(r)
+    return r
+
+
+class links:
+    """Every link in this game's facts is a handle when it is read. Nothing waits for the step's end."""
+    def __init__(self, raw):
+        pass
+
+    def resolve(self, facts):
+        return facts
+
+
+async def registration():
+    r = offline_game.harness()
+    with r.prepared_db(r.seed) as (uri, _):
+        bot = await r.offline_bot(uri)
+        try:
+            return bot.tree
+        finally:
+            await bot.close()
+
+
+def spec(name, standard, zh):
+    if standard or zh:
+        raise ValueError(f"{name}: this game has one ruleset and one language")
+    return dict(scenario=name, standard=False, language="en", sheets=False, recovery=True, added=True, fixture="en")
+
+
+def classes(r):
+    return r.Game, r.Game
+
+
+def actor(r, label):
+    return label
+
+
+async def restart(g):
+    """The tape decides whether the ready event runs alone or with a press on an old post."""
+    uri = g.bot.db_path
+    await g.bot.close()
+    g.live.clear()
+    g.bot = await g.r.offline_bot(uri)
+
+
+def tolerate(r, name, g, exc, emit):
+    return False
+
+
+@contextmanager
+def randomness(r):
+    yield     # every die comes from the engine's dice, which each step feeds
+
+
+class Setup:
+    def __init__(self, game, db):
+        self.game, self.db = game, db
+
+    def __getattr__(self, key):
+        return getattr(self.db, key)
+
+
+class Mixin:
+    def typed(self, i, mode):
+        """A press is a component interaction and a form a modal submission, as Discord delivers them: the shared
+        screens answer a press on a private screen in place of that screen only then (replies.on_private_screen)."""
+        import discord
+        i.type = discord.InteractionType.modal_submit if mode == "submit" else discord.InteractionType.component
+
+    def furnish(self, channel):
+        """A located channel can still post and edit, as Discord's channel object can."""
+        self.bot.get_channel = self.channels.get
+        self.bot.get_partial_messageable = self.room
+        room = self.room(channel.id)
+        channel.send, channel.get_partial_message = room.send, room.get_partial_message
+        return channel
+
+    async def pick(self, posts, value, who="hero", feed=()):
+        """Choose an option by its value, in whichever menu of the post offers it (the picker has two)."""
+        for view, msg in reversed(posts.views):
+            for item in getattr(view, "children", ()):
+                if hasattr(item, "options") and any(o.value == value for o in item.options):
+                    return await self.click((view, msg, item), "menu", who, value, feed)
+        raise self.r.Missing(f"no menu offers {value}")
+
+    async def fill(self, posts, *values, who="hero", feed=()):
+        """Answer a form's fields in order, as a person types them."""
+        return await self.submit(posts, who=who, feed=feed, **{f"#{i}": v for i, v in enumerate(values)})
+
+
+def shift(seed, uniform_width, cross_digits=False, *, sections_with_ids):
+    """Each allocated table starts elsewhere in its four-digit range (offline_table.number_ranges), so every stored
+    number differs and keeps its width. Two probes, each reported, never a gate on its own:
+    --uniform-width moves every start to six digits, for displays whose layout depends on a number's length;
+    --cross-digits starts each section table five rows below a different power of ten (9995, 99995, …), so a
+    scenario with several rows crosses a digit boundary inside one table, for anything ordered by text."""
+    def shifted(db):
+        if db.execute("PRAGMA database_list").fetchone()[2]:
+            raise ValueError("expected an in-memory fixture")
+        rows = db.execute("SELECT name, seq FROM sqlite_sequence ORDER BY name").fetchall()
+        sections = 0
+        for i, (name, seq) in enumerate(rows, 1):
+            if db.execute(f'SELECT 1 FROM "{name}" LIMIT 1').fetchone():
+                raise ValueError(f"unexpected seed rows in {name}")
+            if cross_digits and name in sections_with_ids:
+                sections += 1
+                value = 10 ** (3 + sections) - 6
+            elif uniform_width:
+                value = seq + 100000
+            else:
+                value = seq + 401 + i
+            db.execute("UPDATE sqlite_sequence SET seq=? WHERE name=?", (value, name))
+        db.commit()
+        print(f"Shifted {len(rows)} tables", *(name for name, _ in rows), flush=True)
+        return seed(db)
+    return shifted
