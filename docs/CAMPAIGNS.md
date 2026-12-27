@@ -262,7 +262,7 @@ Keeper Rulebook p. 169 (Pulp Cthulhu's development phase points there too); `coc
     channel identify the roll. The bot cannot tell when you have chosen a consequence or involuntary
     action, so the reminder stays even after a loss is entered. Departed participants and damage
     forms you cannot submit can also appear with a plain roll number.
-  * The roster shows HP/MP/SAN/Luck and conditions per investigator, plus pending requests.
+  * The roster shows HP/MP/SAN/Luck and conditions per investigator, plus pending requests in their own section under the roster: their count, a numbered line mentioning each player, and the same numbers in **Review a join request…**. The menu holds the first 25 and a last line counts the rest. The section is never cut, even when **Waiting on you** and a long roster fill the panel (the roster's end is shortened instead and may continue below the section). If the request lines do not all fit in it, the first ones are shown and one line says how many are listed only in the menu. Opening any request shows the player before you approve or deny.
   * Each investigator’s page offers **Adjust** (form showing current values, accepts `7`, `+2` or `-3`, optional reason), **Add/Remove condition**, **Sheet** (the whole sheet with active conditions, privately), **Change sheet** (a skill, characteristic or talent, as `/keeper change`), **History** (with Revert), **Refresh** and **Back**.
 * All new text uses the existing `/language` preference (English / 简体中文 / bilingual), except the join note kept in the campaign history, which is stored in English.
 * **Pending answers** follow the original investigator, mark, event and bout. On a Sanity loss form,

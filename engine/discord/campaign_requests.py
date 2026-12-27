@@ -24,7 +24,7 @@ from engine.table.console_text import mention
 from engine.table.roster import roster
 from engine.text import limits, refusals
 from engine.text.i18n import Msg, label, render
-from engine.text.post_text import split_message
+from engine.text.post_text import escape_markdown, split_message
 
 
 def render_request(ctx, campaign_id, user_id):
@@ -222,6 +222,41 @@ class Denial(_Review):
                         name=character.name if character else "?", campaign=camp.name)
             await announce(interaction, ctx.db_path, cid, post, ctx.lang)
 
+
+
+def request_list(pending, lang):
+    """Numbered lines naming each applicant (a mention cannot show in a menu) and the menu's options, which carry
+    only the number and the character. The first ``OPTIONS`` are listed; the game's ``panel_more`` covers the rest
+    (``more`` of them). A game with an ``applicant_missing`` word uses it for a request whose sheet is gone."""
+    words = screen().words
+    lines, options = [], []
+    for index, (member, sheet) in enumerate(pending[:limits.OPTIONS], 1):
+        name = sheet.name if sheet else "—"
+        line = "applicant" if sheet or "applicant_missing" not in words else "applicant_missing"
+        lines.append(text(line, lang, index=index, player=mention(member.user_id), name=escape_markdown(name)))
+        title = text("application", lang, index=index, name=name)
+        options.append(discord.SelectOption(label=title[:limits.OPTION_TEXT], value=member.user_id))
+    if len(pending) > limits.OPTIONS:
+        lines.append(text("panel_more", lang, more=len(pending) - limits.OPTIONS))
+    return lines, options
+
+
+def request_panel(ctx, cid, name, pending, *, fields=(), items=()):
+    """The GM's private list of pending requests: the game's ``fields`` under it, its ``items`` before the menu."""
+    lines, options = request_list(pending, ctx.lang)
+    card = discord.Embed(title=text("panel", ctx.lang, name=name),
+                         description=limits.fit("\n".join(lines) or text("panel_none", ctx.lang), limits.DESCRIPTION),
+                         color=discord.Color.dark_purple())
+    for field, value in fields:
+        card.add_field(name=field, value=value, inline=False)
+    if not options and not items:
+        return card, None
+    view = announcer.View(timeout=900)
+    for item in items:
+        view.add_item(item)
+    if options:
+        add_menu(view, ctx, cid, options)
+    return card, view
 
 
 def add_menu(view, ctx, cid, options):

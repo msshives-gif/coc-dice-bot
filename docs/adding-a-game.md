@@ -193,8 +193,10 @@ whoever holds the books compares the branch's added text with them for long word
   and `campaign_answering`. Use `engine/table/campaign_actions.py::membership_scope`
   from the game’s event scope, `review` when opening a request and `answering` to settle it.
   Map campaign_question_closed and campaign_request_replaced in `Texts.refusals` for
-  game-specific wording. Attach the menu with `engine/discord/campaign_requests.py::add_menu`
-  and route expired panel and review controls to that module’s `reopen`.
+  game-specific wording. Draw the GM's request panel with
+  `engine/discord/campaign_requests.py::request_panel` (the screen's words `panel`, `panel_none`,
+  `applicant`, `application` and `panel_more`; its menu is `add_menu`) and route expired panel and
+  review controls to that module’s `reopen`.
   Enable `Commands.recent_cast_rolls` with cast actions to list other members’ public rolls.
 - **Writes.** Sheet changes go through the journal's runner (`engine/table/actions.py::run`) and
   the game's writers; who may press is checked with `engine/table/audience.py`; a refusal's words

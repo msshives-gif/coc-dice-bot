@@ -426,7 +426,10 @@ application and `answering` rechecks the GM, place and request revision under th
 A replaced request can retire its old question without admitting the replacement.
 The games map closed and replaced applications through `Texts.refusals`.
 
-Both panels use `engine/discord/campaign_requests.py::add_menu`. The same module’s `reopen`
+Both panels are drawn by `engine/discord/campaign_requests.py::request_panel`, which attaches
+`add_menu`. Every game lists pending requests with that module’s `request_list`: numbered lines
+that mention each applicant, over a menu of the same numbers (the Keeper Console keeps its own
+menu control). The same module’s `reopen`
 restores the private panel, review or Resume through `apps/im_bot/campaigns.py::dead_press`
 or `apps/mosh_bot/crew.py::dead_press`. Mothership also enables `Commands.recent_cast_rolls`
 to include public rolls of active campaigns in a member’s list. Concealed results still

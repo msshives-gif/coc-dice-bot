@@ -510,29 +510,8 @@ def _panel(ctx, cid):
         pending = svc.pending(ctx.owner_id, cid)
         requests = influence.panel_link(tx, cid)
         state = superiority.panel(tx, cid, log=True)
-    lines, options = [], []
-    for index, (member, sheet) in enumerate(pending[:25], 1):
-        name = sheet.name if sheet else "—"
-        lines.append(render("camp_applicant", ctx.lang, index=index, player=mention(member.user_id),
-                            name=escape_markdown(name)))
-        title = render("camp_application", ctx.lang, index=index, name=name)
-        options.append(discord.SelectOption(label=title[:100], value=member.user_id))
-    if len(pending) > 25:
-        lines.append(render("camp_panel_more", ctx.lang))
-    card = discord.Embed(title=render("camp_panel", ctx.lang, name=camp.name),
-                         description=limits.fit("\n".join(lines) or render("camp_panel_none", ctx.lang),
-                                                limits.DESCRIPTION),
-                         color=discord.Color.dark_purple())
-    card.add_field(name=render("sup_help"), value=state, inline=False)
-    if not options and not requests:
-        return card, None
-    view = announcer.View(timeout=900)
-    if requests:
-        view.add_item(requests)
-    if not options:
-        return card, view
-    campaign_requests.add_menu(view, ctx, cid, options)
-    return card, view
+    return campaign_requests.request_panel(ctx, cid, camp.name, pending, fields=[(render("sup_help"), state)],
+                                           items=[requests] if requests else [])
 
 
 def dead_press(bot, it):

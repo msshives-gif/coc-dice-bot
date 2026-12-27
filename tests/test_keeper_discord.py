@@ -827,7 +827,10 @@ class KeeperDiscordTests(unittest.TestCase):
         self.call(self.campaign_cog, "create", it(KEEPER), "Masks")
         _, args, _ = self.call(self.campaign_cog, "join", it(ALICE), str(self.ada_id))
         self.assertIn("Request sent", args[0])
-        _, roster, _ = self.panel()
+        embed, roster, _ = self.panel()
+        # A mention cannot render in a menu: the applicant is named above it, the menu carries number and sheet.
+        self.assertEqual(embed.fields[0].value, f"1. <@{ALICE}> wants to join with **Ada**.")
+        self.assertEqual([(o.label, o.description) for o in roster.requests.options], [("1. Ada", None)])
         roster.requests._values = [str(ALICE)]
         click = it(KEEPER)
         self.arun(roster.requests.callback(click))
@@ -835,6 +838,34 @@ class KeeperDiscordTests(unittest.TestCase):
         approve = it(KEEPER)
         self.arun(request_view._approve(approve))
         self.assertIn("Ada", approve.response.calls[0][2]["embed"].description)
+
+    def test_join_requests_survive_a_long_roster_and_a_full_waiting_list(self):
+        """The request block is the first embed field: the waiting list adds its overflow after it and shortens
+        from the end, so on the final Console the count and the applicant stay."""
+        from datetime import datetime, timezone
+        from types import SimpleNamespace as N
+        from apps.discord_bot.keeper import roster_views
+        from cocbot.campaigns.service import CampaignService
+        from cocbot.ui import keeper_text
+        from engine.discord.limits import preflight
+        from engine.table.console_text import Waiting
+
+        def reminders(tx, campaign, character, viewer, lang):
+            for i in range(16):
+                yield Waiting("check", "kp_roster_empty", {}, None, datetime(2026, 12, 1, tzinfo=timezone.utc),
+                              "N" * 40, "S" * 28, i % 2 == 1, str(GUILD), str(LOUNGE), str(10**18 + i), 100 + i)
+
+        self.call(self.campaign_cog, "create", it(KEEPER), "Masks")
+        self.call(self.campaign_cog, "join", it(ALICE), str(self.ada_id))
+        roster = [N(investigator=N(name=f"Investigator {i}", id=i)) for i in range(30)]
+        with patch.object(CampaignService, "roster", lambda *a: roster), \
+                patch.object(keeper_text, "roster_line", lambda e, lang: f"**{e.investigator.name}** " + "x" * 190), \
+                patch.object(roster_views, "_resources_short", lambda e: ""), \
+                patch.object(roster_views, "waiting_feed", reminders):
+            embed, view, _ = self.panel()
+        preflight({"embeds": [embed.to_dict()], "components": view.to_components()})
+        self.assertEqual(embed.fields[0].name, "⏳ Join requests: 1")
+        self.assertEqual(embed.fields[0].value, f"1. <@{ALICE}> wants to join with **Ada**.")
 
     def test_bare_character_commands_follow_play_then_selection(self):
         from unittest.mock import patch

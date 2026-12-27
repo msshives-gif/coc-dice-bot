@@ -400,21 +400,4 @@ def _panel(ctx, cid):
         svc = roster(tx)
         camp = svc.require_gm(ctx.owner_id, cid)
         pending = svc.pending(ctx.owner_id, cid)
-    lines, options = [], []
-    for index, (member, sheet) in enumerate(pending[:25], 1):
-        name = sheet.name if sheet else "—"
-        lines.append(render("camp_applicant", ctx.lang, index=index, player=mention(member.user_id),
-                            name=escape_markdown(name)))
-        title = render("camp_application", ctx.lang, index=index, name=name)
-        options.append(discord.SelectOption(label=title[:100], value=member.user_id))
-    if len(pending) > 25:
-        lines.append(render("camp_panel_more", ctx.lang))
-    card = discord.Embed(title=render("camp_panel", ctx.lang, name=camp.name),
-                         description=limits.fit("\n".join(lines) or render("camp_panel_none", ctx.lang),
-                                                limits.DESCRIPTION),
-                         color=discord.Color.dark_purple())
-    if not options:
-        return card, None
-    view = announcer.View(timeout=900)
-    campaign_requests.add_menu(view, ctx, cid, options)
-    return card, view
+    return campaign_requests.request_panel(ctx, cid, camp.name, pending)

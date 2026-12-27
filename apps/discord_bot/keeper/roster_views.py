@@ -10,12 +10,12 @@ from apps.discord_bot.keeper.keeper_views import render_detail
 from apps.discord_bot.keeper.console_panels import to_embed, campaigns, show
 from apps.discord_bot.posts.panels import Ctx, OwnedView, btn
 from apps.discord_bot.campaigns.campaign_context import campaign_command_context
-from engine.discord.campaign_requests import render_request
+from engine.discord.campaign_requests import render_request, request_list
 from engine.discord.screen_tags import tag
 from cocbot.campaigns.records import RESOURCES, resource_max, resource_value
 from cocbot.campaigns.roster import RosterEntry
 from cocbot.ui.keeper_text import roster_screen, waiting_feed
-from engine.text.i18n import label, render
+from engine.text.i18n import label
 
 
 def waiting_host(interaction, campaign, character, start):
@@ -35,9 +35,11 @@ def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.E
         entries = svc.roster(ctx.owner_id, campaign_id)          # Keeper roles only
         pending = svc.pending(ctx.owner_id, campaign_id)
         version, rules = svc.rules(ctx.owner_id, campaign_id)
+    lines, options = request_list(pending, ctx.lang)
     screen = roster_screen(camp.name, entries, len(pending), version, rules, member.role, ctx.lang,
-                           ended=camp.status != "active")
-    view = tag(RosterView(ctx, campaign_id, entries, pending), "console", 0, campaign_id)
+                           ended=camp.status != "active", requests=lines[:len(options)],
+                           requests_after=lines[len(options):])
+    view = tag(RosterView(ctx, campaign_id, entries, options), "console", 0, campaign_id)
     return waiting.panel(to_embed(screen), view, path=ctx.db_path, viewer=ctx.owner_id, channel=ctx.channel_id,
                          lang=ctx.lang, campaign=campaign_id, start=start,
                          feed=waiting_feed, row=2)
@@ -46,7 +48,7 @@ def render_roster(ctx: Ctx, campaign_id: int, start: int = 0) -> Tuple[discord.E
 # --- roster --------------------------------------------------------------------------------
 
 class RosterView(OwnedView):
-    def __init__(self, ctx: Ctx, campaign_id: int, entries: List[RosterEntry], pending):
+    def __init__(self, ctx: Ctx, campaign_id: int, entries: List[RosterEntry], requests):
         super().__init__(ctx)
         self.campaign_id = campaign_id
         if entries:
@@ -56,15 +58,9 @@ class RosterView(OwnedView):
                 for e in entries[:25]])
             self.pick.callback = self._pick  # type: ignore[assignment]
             self.add_item(self.pick)
-        if pending:
-            options = []
-            for m, inv in pending[:25]:
-                text = (render("kp_request_line", ctx.lang, user=m.user_id, name=inv.name) if inv
-                        else render("kp_request_gone", ctx.lang, user=m.user_id)).replace("**", "")
-                options.append(discord.SelectOption(label=(inv.name if inv else m.user_id)[:100], value=m.user_id,
-                                                    description=text[:100]))
+        if requests:      # the applicants are named in the lines above it (engine/discord/campaign_requests.py)
             self.requests = discord.ui.Select(placeholder=label("kp_pick_request", ctx.lang, 150), row=1,
-                                              options=options)
+                                              options=requests)
             self.requests.callback = self._request  # type: ignore[assignment]
             self.add_item(self.requests)
         refresh = btn(ctx, "kp_btn_refresh", emoji="🔄", row=2)

@@ -15,7 +15,7 @@ from cocbot.campaigns.records import RESOURCES, Event, ResourceChange, resource_
 from cocbot.campaigns.roster import RosterEntry
 from engine.errors import ValidationError
 from engine.table import console_text
-from engine.text.post_text import escape_markdown
+from engine.text.post_text import escape_markdown, split_message
 from engine.text import limits
 from engine.text.i18n import Msg, label, render, decode_msgs, localize, timestamp
 from cocbot.rulesets import PULP
@@ -154,18 +154,36 @@ def waiting_feed(conn, campaign, character, viewer, lang):
 
 
 def roster_screen(campaign_name: str, entries: Sequence[RosterEntry], pending_count: int, rules_version: int,
-                  rules: CampaignRules, role: str, lang: str, ended: bool = False) -> Screen:
-    """``ended``: the campaign has ended: said first, and no invitation is offered."""
+                  rules: CampaignRules, role: str, lang: str, ended: bool = False,
+                  requests: Sequence[str] = (), requests_after: Sequence[str] = ()) -> Screen:
+    """``ended``: the campaign has ended: said first, and no invitation is offered. ``requests``: the numbered
+    applicant lines over the request menu, under the count; ``requests_after``: lines for those past the menu.
+    The requests are fields, which the waiting list keeps whatever it adds (``_request_fields``)."""
     lines = [roster_line(e, lang) for e in entries] or ([] if ended else [render("kp_roster_empty", lang)])
     if ended:
         lines.insert(0, render("cs_k_roster_ended", lang, campaign=campaign_name))
+    title = label("kp_roster_title", lang, limits.TITLE, name=campaign_name)
+    footer = limits.fit(render("kp_footer", lang, cap=skill_cap_msg(rules.skill_cap),
+                               role={c: role_name(role, c) for c in ("en", "zh")}), limits.FOOTER, separators=())
+    fields = ()
     if pending_count and not ended:
-        lines.append("")
-        lines.append(render("kp_pending", lang, count=pending_count))
-    footer = render("kp_footer", lang, cap=skill_cap_msg(rules.skill_cap),
-                    role={c: role_name(role, c) for c in ("en", "zh")})
-    return Screen(label("kp_roster_title", lang, limits.TITLE, name=campaign_name), limits.fit("\n".join(lines), 4000), (),
-                  limits.fit(footer, limits.FOOTER, separators=()))
+        fields = _request_fields(render("kp_pending", lang, count=pending_count), requests, requests_after,
+                                 limits.EMBED_TOTAL - limits.DESCRIPTION - len(title) - len(footer), lang)
+    return Screen(title, limits.fit("\n".join(lines), 4000), fields, footer)
+
+
+def _request_fields(count, requests, after, room, lang):
+    """The count names the first field, then as many applicant lines as fit, in order from 1, and one line for those
+    only in the menu. The waiting list (engine/discord/waiting.py::_prepend) caps the description, adds its overflow
+    after these fields and shortens from the last field: ``room`` holds these fields with every later field at its
+    shortest (a one-character name and value), so nothing it does can reach them."""
+    for shown in range(len(requests), -1, -1):
+        unlisted = [render("kp_requests_unlisted", lang, count=len(requests) - shown)] if shown < len(requests) else []
+        parts = split_message("\n".join((*requests[:shown], *unlisted, *after)), limits.FIELD_VALUE)
+        fields = ((count, parts[0]), *(("\u200b", part) for part in parts[1:]))
+        later = limits.FIELDS - len(fields)
+        if sum(len(name) + len(value) for name, value in fields) + 2 * later <= room or not shown:
+            return fields
 
 
 def event_line(ev: Event, lang: str, names: Optional[Mapping[int, str]] = None,
