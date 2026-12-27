@@ -77,7 +77,7 @@ class _Reassigned(Exception):
     """The original link was claimed by a different campaign before this part was sent."""
 
 
-async def publish(interaction, path, campaign, targets, text: str, lang: str, prior_links=frozenset()) -> bool:
+async def publish(interaction, path, campaign, targets, text: str, lang: str, prior_links=frozenset(), *, receipt=None) -> bool:
     """Publish once to a captured destination, without pinging. After a definite refusal
     before the first part, try the next eligible link. Never retry an ambiguous send."""
     sent = False
@@ -121,13 +121,16 @@ async def publish(interaction, path, campaign, targets, text: str, lang: str, pr
 
         try:
             await replies.send_parts(send, send, text, None, allowed_mentions=discord.AllowedMentions.none())
-            if sent:
-                return True
         except Exception as exc:
             log.info("Public line not posted to %s", target, exc_info=True)
             if sent or not (isinstance(exc, _Reassigned)
                             or isinstance(exc, discord.HTTPException) and exc.status in (403, 404)):
                 break
+        else:
+            if sent:
+                if receipt:
+                    await replies.private(interaction, render(receipt, lang, channel=target))
+                return True
     try:
         await replies.private(interaction, render("un_not_notified", lang))
     except Exception:

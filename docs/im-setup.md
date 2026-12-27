@@ -199,6 +199,11 @@ There is no link from these choices to the patron's private grid.
   for the test, including after later edits. Keep faction SL out of the typed
   adjustment. A roll using your faction explains why Ask is disabled. The GM still chooses the applicable
   patron row privately (core pp. 42, 193).
+- If a social test also qualifies for Superiority in this fight, apply the
+  bonus on the roll. The contact and any selected temporary SL stay in place.
+  Changing the reading closes a waiting patron request. Ask again on the
+  updated roll or use **Restore personal faction**. The patron adjustment
+  uses the latest reading and stays separate from the recorded roll.
 
 **Installation.** Back up the database and content together. Add the optional
 top-level `personal` object to the private file. Its integer fields are `low`
@@ -833,7 +838,7 @@ at the start of a session to reset session uses along with Fate (core pp. 48, 10
   movement, expiry, equipment, recovery from injuries and exceptional circumstances by hand.
   A press means it is due now. Open a fresh page for the next occurrence. Press **Check at
   maximum Wounds** on the hit or the Wounds page. The result records any condition immediately.
-  A combatant card asks for a test value it does not store. A card defeated by its
+  A combatant card uses its profile for the check and asks for a missing value. A card defeated by its
   Critical Wound count has no further maximum check (p. 317).
 - For natural recovery use **Rest** or **Full day** on Wounds. For another active cast member
   use `/wound aid` in the linked channel. Choose the patient before rolling, specify combat
@@ -856,6 +861,103 @@ at the start of a session to reset session uses along with Fate (core pp. 48, 10
 - The bot does the arithmetic and the bookkeeping. What a result means at the table, and
   when a Dying character dies, stays with the GM.
 
+## Rolling from combatant cards
+
+The maker can roll and edit a card. In linked places the campaign's GMs, including assistants,
+can also do this for cards belonging to that campaign. A card needs no player or cast seat.
+Existing cards can keep their original defence values and leave the profile and weapons empty.
+
+- Use `/combatant profile` to replace the optional totals in one private form. Put one name and
+  total on each line, separated by a space. Use the short or full characteristic name, a
+  skill, or `Skill (Specialisation)`. Remove a line to clear it. An unlisted skill or
+  specialisation uses its characteristic if entered (core p. 316). The original explicit
+  melee and dodge values take priority for those defences.
+- Use `/combatant weapon` once per attack. Give the total score to roll with that weapon.
+  Pick a catalogue entry (and a compatible payload for a launcher) or give a name, skill,
+  Damage including any bonus, and optional traits. Give a range only for a ranged weapon.
+  Catalogue Damage can need a characteristic on the profile. Give a weapon number to
+  replace a row. Use `/combatant disarm` to remove one. Check numbers privately with
+  `/combatant list card:N`. The GM manages ammunition and reloads by hand (p. 125).
+- Choose the card as **sheet** in `/test`. For opposition, turn on **opposed** and
+  have the other side use `/answer`. One GM can play two different cards. For a secret
+  test in a linked place use `/gm test`. Reveal shows the public reading. Conditions and
+  reminders work as on a sheet (pp. 185–191, 356–357).
+- Choose the card as **sheet** in `/attack`, then a weapon row and a target. A campaign
+  GM can target an active cast member even before that player rolls here. Answers, hit
+  location, Armour, Critical Wounds and the check at maximum Wounds use the same process
+  as a sheet attack (pp. 211–215, 316–317). Players keep their Fate options. Cards have
+  no Fate pool (p. 220). The post gives names, dice, SL and observable results. The
+  profile, weapon arithmetic and card totals stay private. Use `/rolls number:N` to
+  check the full reading for a card you manage. A player can sometimes work out a card
+  weapon’s Damage from their own change in Wounds, their Armour and the public SL.
+  Public dice and SL also narrow down a card’s target number. The affected player sees
+  their Wounds before and after and any worn-down armour on their private copy.
+- The maker and current campaign GMs can finish a card’s rolls, including a defence
+  and Apply. A defeated card cannot start a test or attack (pp. 197, 317). An unarmed
+  melee defence without a shield has Disadvantage (p. 211).
+- Check special rules and any extra trait effects by hand. The GM adjudicates morale.
+  There is no bestiary lookup or turn tracker.
+
+## Superiority and Resolve
+
+Superiority belongs to the party against the current foe (core pp. 187, 196–199).
+Each campaign holds one total. Open `/campaign info` to see it. The GM can also
+see recent changes in `/gm panel`. Outside a linked campaign there is no bonus.
+
+- In `/gm superiority`, a current campaign GM chooses **New foe** and the party’s
+  preparation total. Count useful intelligence, scouting and plans by hand.
+  **Set**, **Raise** and **Lower** take an amount. **Gain** and **Loss** use the
+  configured increments. Each change has a signed campaign announcement and log entry.
+- Preparation has a ceiling. It gives no SL bonus or Resolve comparison.
+  Choose **Start combat** before the first round, including a surprise round.
+  At the end of a surprise round choose the applicable **Surprise round ends**
+  action once. It switches to combat and changes the total. Combat has no stated
+  ceiling. The bot accepts up to nine digits and stops losses at zero.
+- The GM calls gains for defeated leaders, elites, enough troops in one turn
+  and exceptional tactics. Record losses for each party member’s first Critical
+  Wound, defeat or an unexpected setback. Track those triggers, flight, disputed
+  retreats, special abilities and separate Fate effects by hand (pp. 197, 208–209, 220).
+  Apply reminds the GM about a card defeat or a possible first Critical
+  Wound on a cast member. The GM decides whether it counts.
+  Choose **End combat** after the fight, including any escape tests allowed
+  for a coordinated retreat (p. 209). The bot resets to preparation at zero.
+  This reset is a table control. The book gives no general end total.
+  Choose **New foe** for different opposition, even at the same total.
+  During a fight, confirming **End combat** or **New foe** permanently removes
+  the option to use Superiority on that fight’s open rolls. Starting combat
+  again cannot restore it.
+- In combat on a public cast test or attack, the roller can press **Use Superiority**
+  after the dice, during the normal adjustment window and before settlement.
+  Open `/rolls number:N` on your own side of an opposed roll to change it.
+  The displayed amount adds to SL and stays in the pool. If it changes,
+  the old button redraws the roll for a fresh choice. Each character
+  may use it once per turn: count that by hand. The bot prevents a second
+  use on the same test. Reopen the roll after a gain if the button was grey.
+  A saved bonus stays with that test through rerolls and later pool changes.
+  Rolls from preparation, earlier encounters or without a recorded encounter
+  cannot take the bonus. A restriction that leaves the reading unchanged
+  disables the button. Checks that settle a condition immediately, including
+  the maximum Wounds check, allow no later adjustment. A GM can correct the
+  consequence by hand. A patron request for a previous reading
+  needs a fresh request. If the GM already answered privately or publicly,
+  **Use Superiority** asks first. Cancel keeps the answer. Fate changes can
+  still move that answer to an earlier reading without this warning.
+  Secret GM tests and cards have no player bonus.
+- In `/combatant profile`, enter **Resolve** followed by a space and the effective
+  score on its own line. Remove the line to clear it. The maker and campaign GMs
+  can read it privately. Adjust for a leader, home ground or weak motivation by hand.
+  In combat at the start of the NPC’s turn check the current comparison on a private
+  `/rolls` copy. If the party total is higher, treat the NPC as Desperate unless
+  the GM decides otherwise. At zero consider whether the NPC would fight at all
+  beyond defending themselves or their honour. The GM decides whether the NPC
+  flees, surrenders or keeps fighting. Once per encounter, when an allied NPC
+  succeeds with an ability that normally costs the party Superiority, lower
+  the enemy’s Resolve by hand instead (pp. 197, 317–318).
+
+The private JSON object `superiority` supplies positive integers `preparation`
+(the ceiling), `gain` and `loss`. Without it, the campaign page flags the
+missing settings and the bonus is unavailable. The fixture values are invented.
+
 ## Corruption at the table
 
 Open **Wounds** for the balance, threshold, limits and row summaries. **Talents**
@@ -874,6 +976,13 @@ or an extra-gain row (core pp. 50, 103, 221–224 and guide pp. 64–67).
 - Above threshold, wait for the GM to call for **Test** next adventure. On either
   test use the roll or `/rolls` for adjustments, conditions and reminders. Have the
   owner roll to use their Fate. A GM rolling on their behalf cannot spend it.
+  Only a test rolled during this fight can use the party’s Superiority.
+  This includes resistance or a threshold test if called during combat.
+  A check outside combat gets no bonus. The player rolling
+  for their own active cast sheet chooses before Apply (core pp. 187, 196,
+  221, 224). A GM rolling for the player
+  cannot make that choice. The GM can change the campaign total while a
+  decision is open. An applied bonus keeps the value at the press.
   **Apply Corruption** takes the latest displayed result once and closes the roll.
   Late adjustments are refused. **Cancel this test** closes it without applying
   it and retains any costs. The original decision remains open. A separate test
@@ -962,17 +1071,20 @@ and reconcile any changes before resuming.
   chosen location and whether the GM rules it exposed (then the cover gives no Armour there), a charge, a burst, a
   volley (Advantage and Damage, or the spread), an overcharge, an unaware target, a pulled blow (with the GM's
   leave); with the usual difficulty, modifier, Advantage, Disadvantage and added SL. The attack's own write takes
-  the rounds, the charge or the grenade it uses; an empty weapon, or one short of a volley, is refused.
+  the rounds, the charge or the grenade it uses on a player sheet. An empty weapon or one short of a volley is refused.
+  SL bought on a melee attack before the target answers can be cancelled by the Advantage of no defence.
 - The post shows the target's answers as buttons on a row of their own: dodge, no defence, oppose with each melee
   weapon (or unarmed), each with or without a held shield, and against fire from outside the target's Zone brace a
-  shield. Only the target's player may press them, and the maker of a combatant card answers for it; anyone else is
+  shield. The target's player answers for a sheet. A card's maker or a GM of its linked campaign answers for it. Anyone else is
   told privately who can. The answer writes only the answering test. When nobody answers in time, the attacker
-  records no answer from their private copy (`/rolls number:N`), where it shows greyed until then. An unaware
+  records no answer from their private copy (`/rolls number:N`), where it shows greyed until then.
+  For a card attack its maker, a current GM of its linked campaign or the target's player can
+  record the timeout. A former GM gains no rights from having started the roll. An unaware
   target makes no answer.
 - The result is then pending on the newest post: who won, where it struck, the Damage with the SL or the margin, a
   force field, Armour with cover, a braced shield and the weapon's traits, the Wounds, a Critical Wound with its
   conditions, the conditions the weapon gives, the wear on the armour, a shield's loss, and a defender's Critical
-  struck back. Either side may still use Fate on its own test; the result is worked out again. The player of the
+  struck back. Players may still use Fate on their own tests. The result is worked out again. The player of the
   record it lands on presses Apply (with several pieces of armour that could be worn down, Apply names the piece)
   or No effect; a blow struck back is the attacker's to apply on their own record. An Apply on a result that has
   changed since is redrawn instead. After an Apply neither test takes Fate. A miss needs no press. A side that

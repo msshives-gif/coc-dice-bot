@@ -47,7 +47,7 @@ class OfferButton:
         else:
             del terms["label"]
         # Appearance is not a term. A form or menu is, including the choices it opens.
-        for key in ("style", "emoji", "row"):
+        for key in ("style", "emoji", "row", "show_unavailable"):
             del terms[key]
         if offer.opens is None:
             del terms["opens"]

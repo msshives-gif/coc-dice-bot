@@ -9,6 +9,7 @@ GAME = Game(
     roles={"keeper": "role_gm", "assistant": "role_assistant", "player": "role_player"},
     campaign_gm_role="keeper", gm_roles=("keeper", "assistant"), campaign_assistant_role="assistant",
     campaign_roster="imbot.campaigns:Roster", campaign_answering="imbot.campaigns:answering",
+    unanswered_by="imbot.campaigns:unanswered_by",
     named_campaign="imbot.campaigns:named_campaign",
     event_scope="imbot.campaigns:event_scope",
     schema=Schema(("imbot/schema", "engine/schema")), first_install=False,

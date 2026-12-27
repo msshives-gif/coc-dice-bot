@@ -319,6 +319,27 @@ def use(call, row, *, restore=False):
     return Line("talent_used", row["used"], new, talents.label(row), row["talent_id"])
 
 
+def start_session(call):
+    # Core p. 220, R26. Both entry points use the same quote and reset.
+    if combatants.card(call.tx, call.character):
+        return Outcome("refused", Msg("npc_no_fate"))
+    old = balance(call.tx, call.character)
+    new = old.session()
+    if not call.confirmed:
+        shown = payments.balances(old, new)
+        question = render("fate_session", **shown)
+        if call.authority == "owner":
+            name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (call.character,)).fetchone()
+            question = render("cast_sheet", name=escape_markdown(name), sheet=call.character) + "\n" + question
+        if any(talents.reset(r) == "session" for r in talents.rows(call.tx, call.character)):
+            question += " " + render("talent_session")
+        return Outcome("needs", need=Need(("session",), question, shown))
+    payments.save(call.tx, call.character, new)
+    payments.revise(call.tx, call.character)
+    call.journal.event("session", call.character, lines=payments.lines(old, new) + new_session(call))
+    return Outcome("done", redraw=(f"sheet:{call.character}",))
+
+
 def new_session(call):
     return tuple(use(call, row, restore=True) for row in talents.rows(call.tx, call.character)
                  if row["used"] and talents.reset(row) == "session")

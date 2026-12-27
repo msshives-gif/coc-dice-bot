@@ -140,6 +140,9 @@ def answer_weapon(tx, second, target):
         return None
     answer = _record(tx, second).get("answer", {})
     if answer.get("weapon"):
+        # Older typed parries have no marker. Their answer kind is unique to a card.
+        if answer.get("kind") == attacks.CARD_MELEE:
+            return dict(answer["weapon"], card=True)
         return answer["weapon"]
     found = combatants.card(tx, target)
     if found and answer.get("kind", "").startswith("m0"):

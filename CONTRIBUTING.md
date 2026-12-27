@@ -38,6 +38,7 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 
 | Moment | Rules and storage | Discord |
 |---|---|---|
+| Combatant profiles and weapons | `imbot/card_profiles.py`, `imbot/schema/112_im_card_profiles.sql` | `apps/im_bot/combatants.py` |
 | Imperium Maledictum Corruption | `imbot/corruption.py` (track and rows), `imbot/corruption_changes.py` (decisions), `imbot/corruption_content.py`, `imbot/catalogue_corruption.py`, `imbot/schema/113_im_corruption.sql` | `apps/im_bot/corruption.py` (exposure and follow-up buttons) |
 | Sharing a draft in one channel | `engine/storage/builds.py` (binding, presser, and a sharing ended away from its card) | `engine/discord/open_build.py` (public card and live controls) |
 | Returning to a campaign | `cocbot/campaigns/rejoin.py` | `apps/discord_bot/campaigns/rejoin.py` |

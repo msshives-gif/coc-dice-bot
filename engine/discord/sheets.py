@@ -550,7 +550,7 @@ def register_change(bot, kind):
 
 
 async def change(it, change, *, revision=None, token="", confirm=None, screen=None, command=False, asked=None,
-                 form_id=None, campaign=None):
+                 form_id=None, campaign=None, announce=True):
     """Submit typed fields together at the opening revision. A section returns to its own place."""
     if token and screen and asked is None:
         change = replace(change, data=dict(change.data, guild=getattr(it, "guild_id", None)))
@@ -590,7 +590,7 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
                                if k not in ("editor", "origin", "defer_private") or v} if screen else None,
                     "command": command}, danger=change.kind == "remove", asked=asked)
     return await perform(it, change.action(), write, expect=expect, preview=terms, confirm=confirm, redraw=again,
-                         campaign=campaign, announce=True, ask=ask, form_id=form_id, defer_private=bool(screen and screen.defer_private))
+                         campaign=campaign, announce=announce, ask=ask, form_id=form_id, defer_private=bool(screen and screen.defer_private))
 
 
 class _RowGone(LookupError):

@@ -6,7 +6,8 @@ from engine.table.records import Need, Offer, Outcome, Viewer
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
-from imbot import combatants, sheet
+from imbot import card_profiles, combatants, sheet
+from imbot.wounds import bonus
 from imbot.content import content
 
 AGAINST = {"against", "against_melee", "near", "far"}
@@ -89,7 +90,8 @@ def matching(tx, character, keys, *, target=False):
             if op == "cap":
                 value = sheet.derived(tx, character)["toughness"]
                 if value == 0 and combatants.card(tx, character):
-                    value = None  # A card stores a blank bonus as zero.
+                    values = card_profiles.scores(tx, character)
+                    value = bonus(values.get("stat:" + content().wound_scores["toughness"]))
                 rule = dict(rule, value=value) if value is not None else dict(op="manual", when=render("state_blank"))
             yield dict(rule, label=label, target=target, ref=[source, row, index])
         if until and not target:

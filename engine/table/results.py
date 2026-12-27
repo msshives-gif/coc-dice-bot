@@ -46,6 +46,18 @@ def answerer(tx: Reader, match: Contest) -> tuple[str, tuple[str, ...], int | No
     return rule, ((owner[0],) if owner else ()), sheet
 
 
+def settlement(tx, match):
+    """A game may assign a named invitation's timeout to current holders instead of its starter."""
+    if contracts.current().unanswered_by and match.may != audience.OTHERS:
+        return contracts._read("unanswered_by", tx, match)
+
+
+def may_settle(tx, match, user):
+    if assigned := settlement(tx, match):
+        return audience.may(tx, audience.NAMED_OR_GM, assigned[0], user)
+    return user == match.starter
+
+
 def holder(tx: Reader, sheet: int) -> tuple[tuple[str, ...], str | None]:
     """The person a record belongs to, read now (a transferred record's new owner, a deleted one's nobody), and its
     name: (people, name)."""
@@ -501,7 +513,7 @@ def unavailable_named(declined, key):
 def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int, channel: str,
                *, expired: set[str] | None = None, declined: list[Offer] | None = None,
                withheld: set[str] | None = None, owner_only: set[str] | None = None,
-               resolving: bool = False) -> tuple[Offer, ...]:
+               resolving: bool = False, display: bool = False) -> tuple[Offer, ...]:
     """Only the locked resolution of a press can skip the drawing gate. It still checks the audience."""
     with _snapshot(tx):
         state = position(tx, about, now)
@@ -560,7 +572,9 @@ def offers_for(tx: Reader, about: About, viewer: Viewer, place: Place, now: int,
                 if expired is not None:
                     expired.add(offer.key)
             elif offer.unavailable is not None:
-                if declined is not None:
+                if display and offer.show_unavailable:
+                    found.append(offer)
+                elif declined is not None:
                     declined.append(offer)
             else:
                 found.append(offer)

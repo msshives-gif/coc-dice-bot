@@ -29,6 +29,7 @@ FOUR_WAYS = True     # coverage enforces that every control the tape shows is at
 # way, or one shown and not listed here. tests/test_proof.py checks that every reason the game's code gives a question
 # is in one of them.
 QUESTIONS = (
+    "roll/answer/superiority/superiority/False/channel", "roll/answer_p/superiority/superiority/False/private",
     "roll/answer/effect_1/effects/False/channel", "roll/answer_p/effect_1/effects/False/private",
     "roll/start_test//effects/False/channel", "sheet/recover//heal/False/change:",
     "sheet/recover//treatment/False/change:",

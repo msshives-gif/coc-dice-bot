@@ -6,13 +6,13 @@ from typing import NamedTuple
 
 from engine.errors import InvalidState, NotFound
 from engine.storage import campaigns, questions
-from engine.table import audience
+from engine.table import audience, results
 from engine.table.contracts import EventPermit, EventScope, TestPermit
 from engine.table.records import Rules
 from engine.table.roster import CampaignRoster
 from engine.text import refusals
-from engine.text.i18n import Msg
-from imbot import attack_records, cast, combatants, talent_requests
+from engine.text.i18n import Msg, render
+from imbot import attack_records, cast, combatants, superiority, talent_requests
 from imbot.subjects import finished_sheets, rules_in_force
 
 
@@ -65,8 +65,38 @@ class Roster(CampaignRoster):
         return sheet
 
 
+def unanswered_by(tx, match):
+    """After expiry the target can also close an unanswered attack from a card."""
+    attack = attack_records.of_contest(tx, match.id)
+    if not attack or not attack.record.get("card"):
+        return None
+    maker, _ = results.holder(tx, attack.attacker)
+    target, _ = results.holder(tx, attack.target)
+    cid = named_campaign(tx, attack.attacker, attack.first, key="unanswered")
+    people = maker + tuple(user for user in target if user != match.starter)
+    roles = []
+    if maker:
+        roles.append(render("npc_attacking_maker"))
+    if cid:
+        roles.append(render("npc_current_gm"))
+    if any(user != match.starter for user in target):
+        roles.append(render("npc_target_maker" if combatants.card(tx, attack.target) else "npc_target_player"))
+    message = Msg("npc_close", who=render("npc_or").join(roles)) if roles else Msg("npc_no_closer")
+    if not target and roles:
+        message = Msg("npc_target_gone", until=match.until, id=attack.first, rule=message)
+    return audience.About(match.channel, cid, people=people), message
+
+
 def named_campaign(tx, sheet, test=None, contest=None, key=""):
     """Use the opening table, or the target's recorded table for a standalone opener."""
+    if key == "start_test":
+        return combatants.campaign(tx, sheet)
+    if test and (key.startswith("effect_") or key in ("correct", "reverse", "keep", "fumble", "unanswered")):
+        row = tx.execute("SELECT campaign_id, channel FROM tests WHERE test_id=? AND character_id=?",
+                         (test, sheet)).fetchone()
+        cid = combatants.campaign(tx, sheet)
+        if cid and row and row[0] in (None, cid) and cast.here(tx, row[1], cid):
+            return cid
     if test and key.startswith("effect_"):
         row = tx.execute("SELECT campaign_id, channel FROM tests WHERE test_id=? AND character_id=? "
                          "AND visibility='concealed'", (test, sheet)).fetchone()
@@ -82,11 +112,10 @@ def named_campaign(tx, sheet, test=None, contest=None, key=""):
     else:
         return None
     cid, channel = tx.execute("SELECT campaign_id,channel FROM tests WHERE test_id=?", (attack.first,)).fetchone()
-    if contest:
-        card = combatants.campaign(tx, sheet)
-        if card and cid in (None, card) and cast.here(tx, channel, card):
-            return card
-    else:
+    card = combatants.campaign(tx, sheet)
+    if card and cid in (None, card) and cast.here(tx, channel, card):
+        return card
+    if not contest:
         if cid is None and sheet == attack.target:
             cid = attack.record.get("target_campaign")
             if "target_campaign" not in attack.record and attack.second:
@@ -97,8 +126,6 @@ def named_campaign(tx, sheet, test=None, contest=None, key=""):
         if not cid:
             return None
         if cast.here(tx, channel, cid):
-            if key == "manual" and combatants.campaign(tx, sheet) == cid:
-                return cid
             if any(n == sheet and owner == player and finished and variant == "im"
                    for n, _, owner, player, finished, variant in cast.sheets(tx, cid)):
                 return cid
@@ -117,6 +144,10 @@ def _delegate(tx, request):
         if combatants.manager(tx, a.character, request.actor) != cid or not cast.here(tx, request.channel, cid):
             cast._refuse("cast_card")
         return EventScope("anyone", (EventPermit("card", a.character),), may=audience.GM, record_campaign=True)
+    if (a.kind == "start_test" and request.in_place and not a.offer and not a.test
+            and cast.here(tx, request.channel, cid) and combatants.manager(tx, a.character, request.actor) == cid
+            and not {"due", "care"}.intersection(a.data.get("options", {}))):
+        return EventScope("anyone", (), may=audience.GM, versions=(TestPermit(),))
     if (not request.in_place or not a.offer or not cast.here(tx, request.channel, cid)
             or named_campaign(tx, a.character, a.test, a.contest, a.offer) != cid):
         return None
@@ -126,7 +157,9 @@ def _delegate(tx, request):
     if isinstance(a.contest, int):
         return EventScope("anyone", (EventPermit("card_answer", a.character),), may=audience.GM,
                           versions=(TestPermit(),))
-    if a.test and a.offer.startswith("effect_"):
+    if a.test and a.offer == "fumble":
+        return EventScope("anyone", (EventPermit("attack_fumble", a.character),), may=audience.GM)
+    if a.test and (a.offer.startswith("effect_") or a.offer in ("correct", "reverse", "keep")):
         version, = tx.execute("SELECT MAX(version) FROM test_versions WHERE test_id=?", (a.test,)).fetchone()
         return EventScope("anyone", (), may=audience.GM, versions=(TestPermit(a.test, version+1),))
     kind = ("attack_declined" if a.offer.startswith("decline") else "attack_manual" if a.offer.startswith("manual")
@@ -153,6 +186,17 @@ def event_scope(tx, request):
         choices = ("condition",) if due else ("heal", "treated") if kind == "recover" else ("damage", "condition")
         return EventScope("anyone", (), optional=tuple(EventPermit(k, character) for k in choices),
                           versions=(TestPermit(),) if due else (), may=audience.GM, record_campaign=True)
+    if request.action.offer == "superiority":
+        source = tx.execute("SELECT roller,campaign_id FROM tests WHERE test_id=? AND visibility='public'",
+                            (request.action.test,)).fetchone()
+        if source:
+            if source[0] != request.actor:
+                cast._refuse("sup_roller")
+            if not source[1] or not cast.here(tx, request.channel, source[1]):
+                cast._refuse("sup_outside")
+            test = results.recorded_test(tx, request.action.test)
+            if why := superiority.encounter_issue(test, superiority.current(tx, source[1])):
+                cast._refuse(why)
     if kind == talent_requests.KIND:
         return talent_requests.scope(tx, request)
     if kind == "start_test" and "concealed" in data.get("options", {}):

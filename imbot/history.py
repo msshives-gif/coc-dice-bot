@@ -10,7 +10,7 @@ from engine.text.i18n import render
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
-from imbot import attack_records, attack_text, care, combatants, corruption, effects, influence, standing, talents
+from imbot import attack_records, attack_text, care, combatants, corruption, effects, influence, standing, superiority, talents
 from imbot.changes import payment_text
 from imbot.content import content
 from imbot.rules import ORIGINAL, VERSION, Inputs, adjustments, compare, evaluate, may_replace_choice, percentile
@@ -32,19 +32,25 @@ class State:
     location: str = ""
     notes: tuple = ()
     added: int = 0
+    bonus: int = 0
     effects: tuple = ()
     used: tuple = ()
 
     def reading(self):
         inputs, limits = effects.modified(self.inputs, self.effects, self.used) if self.effects else (self.inputs, None)
         value = evaluate(inputs, self.thrown, chosen=self.choice, kept=self.kept, limits=limits or None,
-                        typed=self.typed + self.added, bought=self.bought, profile=self.profile)
+                        typed=self.typed + self.added + self.bonus, bought=self.bought, profile=self.profile)
         return replace(value, location=self.location) if self.location else value
 
     def apply(self, entry):
         if entry.kind == "adjust":
             if set(entry.record) == {"location"} and self.choice is not None:
                 self.location = entry.record["location"]
+            elif set(entry.record) == {"superiority"}:
+                value = entry.record["superiority"]
+                if self.bonus or type(value) is not int or not 0 < value <= 999999999:
+                    raise Unreadable(entry.version)
+                self.bonus = value
             elif entry.record == {"restore": True}:
                 if not self.personal or not self.personal.get("proxy") or "contribution" not in self.personal:
                     raise Unreadable(entry.version)
@@ -103,7 +109,7 @@ def reconstruct(test, history=None):
         inputs = Inputs(**first["inputs"])
         if (test.rules_version != VERSION or type(first["typed"]) is not int
                 or set(first) - {"inputs", "typed", "profile", "character", "session_event", "attack", "answer", "talents",
-                                 "effects", "care", "due", "standing"}
+                                 "effects", "care", "due", "encounter", "standing"}
                 or set(first["inputs"]) != {f.name for f in fields(Inputs)}
                 or not isinstance(inputs.difficulty_name, str)
                 or any(type(v) is not int for v in (inputs.value, inputs.difficulty, inputs.modifier,
@@ -215,8 +221,11 @@ def _side(tx, test, result, full, viewer, place):
         elif "answer" in record:
             lines.append(attack_text.answer_line(test, visible=False))
         lines.extend((_reading(d), f"**{d.final} SL · {render('card_pass' if d.final.passed else 'card_fail')}**"))
+        if test.subject.startswith("card:") and "attack" not in record and "answer" not in record:
+            lines.append(render("npc_manual"))
         return lines + _resolution(tx, test, viewer, place)
-    total = render("roll_result", base=str(d.base), typed=d.typed, bought=d.bought,
+    bonus = superiority.used(test) or 0
+    total = render("roll_result", base=str(d.base), typed=d.typed - bonus, bought=d.bought,
                    final=str(d.final), word=result.word)
     if test.history[0].record.get("talents"):
         state = reconstruct(test)
@@ -236,6 +245,8 @@ def _side(tx, test, result, full, viewer, place):
              render("roll_target", target=d.target, value=i.value, difficulty=i.difficulty_name,
                     mod=i.difficulty, other=i.modifier, a=i.advantage, b=i.disadvantage, spare=d.spare*10),
              _reading(d), total]
+    if bonus:
+        lines.insert(-1, render("sup_bonus", amount=bonus))
     if personal:
         lines.insert(3, standing.line(personal, can_ask=test.campaign and test.visibility == "public"))
     if d.band and not forced_failure and (d.base.passed != (d.number <= d.target) or
@@ -374,6 +385,8 @@ def show_result(tx, position, viewer, place, size):
             if test.visibility != "concealed" or place == "private":
                 notes.extend(effects.reminders(tx, test, viewer, place))
         attack = attack_records.of_test(tx, histories[0].id)
+        if content().superiority:
+            lines.extend(superiority.notes(tx, histories, sides, attack, viewer, place))
         if attack is not None:
             reading, answer = attack_records.readings(position)
             return Display(render("im_title"), 0x936C32, tuple(lines), (), _footer(histories), attack_text.sections(

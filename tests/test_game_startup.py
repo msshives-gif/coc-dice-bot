@@ -295,9 +295,11 @@ def test_wrong_account_before_database_and_commands(game, tmp_path, monkeypatch)
         assert bot.close.await_count == 2
 
 
-def test_other_game_refuses_partial_or_foreign_database(game, tmp_path, monkeypatch):
+def test_other_game_refuses_partial_or_foreign_database(request, tmp_path, monkeypatch):
+    # Build the first game's database before the other game restricts its data paths.
     db = tmp_path / "book.db"
     fresh_db(str(db)).close()
+    game = request.getfixturevalue("game")
     monkeypatch.setattr(runner, "GAME", game)
     before = db.read_bytes()
     with closing(connect(db)) as conn, pytest.raises(SystemExit, match="Wrong database for Greetings"):

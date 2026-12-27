@@ -14,8 +14,8 @@ from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
 from imbot.content import content
-from imbot import cast, creation, creation_changes, corruption, corruption_changes, standing_changes, standing_data
-from imbot.payments import balances, lines, other_use, revise, save
+from imbot import card_profiles, cast, corruption, corruption_changes, creation, creation_changes, standing_changes, standing_data, superiority
+from imbot.payments import other_use, revise, save
 from imbot.sheet import (
     COLUMNS, DETAILS, FACTS, POINTS, SPECIAL, balance, creation_state, derived, fact_text, missing_scores, name_of,
     read_values, skill_keys, special_label, special_receipt, stat_keys, wound_facts,
@@ -87,6 +87,8 @@ def copy_sheet(call, source, target):
     else:
         creation_changes.stamp(call.tx, target)
     if card:
+        call.tx.execute("INSERT INTO im_card_scores SELECT ?,subject,score FROM im_card_scores WHERE character_id=?",
+                        (target, source))
         combatants.record_place(call.tx, target, call.actor, call.channel, copied=True)
         # A copied card is a fresh one of the same kind, offered as a target where the copy was made.
         call.tx.execute("UPDATE im_combatants SET channel=? WHERE character_id=?", (call.channel, target))
@@ -116,7 +118,11 @@ def copy_sheet(call, source, target):
                 values[2] = wound_changes.renumber(values[2], rows["im_critical_wounds"])
             mapping[old] = call.tx.execute(f"INSERT INTO {table}(character_id,{fields}) VALUES ({marks})",
                                            (target, *values)).lastrowid
-    if not card and creation.draft_problem(call.tx, source) is None:
+    if card:
+        for old, new in rows["im_weapons"].items():
+            call.tx.execute("INSERT INTO im_card_weapons SELECT ?,?,score FROM im_card_weapons WHERE weapon_id=?",
+                            (new, target, old))
+    elif creation.draft_problem(call.tx, source) is None:
         track = corruption.read(call.tx, source)
         if track.total or track.owed or track.takings or track.entries:
             for key, pair in track.takings.items():
@@ -297,25 +303,6 @@ def _correct(call, fields, *, paid=False):
     return changes
 
 
-def _session(call):
-    # Core p. 220, R26. Both entry points use the same quote and reset.
-    old = balance(call.tx, call.character)
-    new = old.session()
-    if not call.confirmed:
-        shown = balances(old, new)
-        question = render("fate_session", **shown)
-        if call.authority == "owner":
-            name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (call.character,)).fetchone()
-            question = render("cast_sheet", name=escape_markdown(name), sheet=call.character) + "\n" + question
-        if any(talents.reset(r) == "session" for r in talents.rows(call.tx, call.character)):
-            question += " " + render("talent_session")
-        return Outcome("needs", need=Need(("session",), question, shown))
-    save(call.tx, call.character, new)
-    revise(call.tx, call.character)
-    call.journal.event("session", call.character, lines=lines(old, new) + talent_changes.new_session(call))
-    return _done(call.character)
-
-
 def _effects(call, fields):
     """The same consequences for manual corrections, advances and refunds."""
     lines = []
@@ -385,6 +372,8 @@ def _gm_change(call, change):
     if call.authority not in audience.gm_roles() or change.fields:
         return Outcome("refused", Msg("cast_gm"))
     operation = change.data["operation"]
+    if operation == "superiority":
+        return superiority.change(call, change.data)
     if operation == "standing_mission":
         if problem := standing_changes.check_mission(call, change.data["mission"]):
             return problem
@@ -405,7 +394,7 @@ def _gm_change(call, change):
         elif operation == "standing_mission":
             result = standing_changes.mission(one, change.data["mission"])
         elif operation == "session":
-            result = _session(one)
+            result = talent_changes.start_session(one)
         elif operation == "xp_award":
             if not change.reason.strip():
                 return Outcome("refused", Msg("cast_reason"))
@@ -461,12 +450,14 @@ def make_change(call, change):
             or change.kind == "take" and change.data.get("section") == xp_sheet.SECTION
             or change.kind == "edit" and change.data.get("form") in (xp_sheet.FORM, xp_sheet.TALENT_FORM)):
         return _experience(call, change)
+    if change.kind == "fate_other" and combatants.card(call.tx, call.character):
+        return Outcome("refused", Msg("npc_no_fate"))
     if change.kind == "session" and not change.fields:
         if call.authority != "owner":
             return Outcome("refused", "unavailable")
         if why := cast.ask_gm(call.tx, call.character, "session"):
             return Outcome("refused", why)
-        return _session(call)
+        return talent_changes.start_session(call)
     if change.kind == "corruption":
         return corruption_changes.make(call, change.data)
     if change.kind == "corr_burn":
@@ -474,7 +465,18 @@ def make_change(call, change):
     if change.data.get("form") == "affliction" or change.data.get("section") == "afflictions":
         return corruption_changes.manual(call, change)
     if change.kind == "card" and not change.fields:
+        if "profile" in change.data or "armament" in change.data:
+            if not combatants.card(call.tx, call.character):
+                return Outcome("refused", Msg("card_not_card"))
+            line = card_profiles.edit(call, change.data)
+            if isinstance(line, Outcome):
+                return line
+            revise(call.tx, call.character)
+            call.journal.event("card", call.character, lines=(line,))
+            return cast.announced(call, _done(call.character))
         return combatants.change(call, change.data)
+    if change.kind == "reload" and combatants.card(call.tx, call.character):
+        return Outcome("refused", Msg("npc_ammo"))
     if change.kind == "fate_other" and not change.fields:
         key = find_name(content().uses, str(change.data.get("use", "")))
         if not key:
@@ -638,7 +640,7 @@ def tell(tx, result, viewer, place):
             output.extend(wound_text.tell_event(tx, kind, owner, json.loads(raw), viewer, place))
             continue
         if kind in ("attack", "attack_back", "attack_declined", "attack_manual", "attack_fired", "attack_fumble", "card"):
-            output.extend(attack_text.tell_event(tx, kind, owner, json.loads(raw)))
+            output.extend(attack_text.tell_event(tx, kind, owner, json.loads(raw), viewer, place))
             continue
         if kind in ("talent", "session"):
             output.extend(talent_changes.tell(json.loads(raw), public))

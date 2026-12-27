@@ -131,7 +131,7 @@ def invitation(match, viewer, own, public, tx):
     named = match.may != audience.OTHERS
     answerer = named and not public and viewer.user in results.answerer(tx, match)[1]
     return ((match.state == "open" and (public or not own or answerer))
-            or (match.state == "expired" and (public or match.starter == viewer.user)))
+            or (match.state == "expired" and (public or results.may_settle(tx, match, viewer.user))))
 
 
 def _windows(buttons, notes, room, lang):
@@ -174,7 +174,7 @@ class Posts:
         warning = ""
         try:
             declined = []
-            offers = results.offers_for(tx, about, viewer, place, now, self.channel, declined=declined)
+            offers = results.offers_for(tx, about, viewer, place, now, self.channel, declined=declined, display=True)
             offers += tuple(o for o in declined if (about.id, o.key) in links or results.unlinked(o.unavailable))
         except results.DuplicateOfferKey as exc:
             log.exception("Invalid buttons for request %s", self.it.id)
@@ -191,6 +191,8 @@ class Posts:
             # Another person's controls (a contest's answers, a named follow-up) keep rows apart from the roller's.
             item.group = "answer" if offer.may in results.NAMED_AUDIENCES else group
             item.record = offer.sheet if offer.may in results.NAMED_AUDIENCES else viewer.character
+            if offer.show_unavailable and offer.unavailable is not None:
+                item.disabled = True
             if results.unlinked(offer.unavailable):
                 item.disabled = True
                 warning = interactions.reason(offer.unavailable, self.lang, roll=True)
@@ -281,7 +283,7 @@ class Posts:
                 if public and side.visibility == "public" and GAME.commands.post_controls:
                     buttons.extend(resolve(GAME.commands.post_controls)(tx, side))
             # An open contest's answers for those who are not a side; once a contest that names its answerer has
-            # expired, its settling for the starter alone (and on the public post, where anyone sees what it offers).
+            # expired, its settling for those authorized (and on the public post, where anyone sees what it offers).
             named = match is not None and match.may != audience.OTHERS
             if invitation(match, viewer, own, public, tx):
                 answers = []
@@ -291,8 +293,8 @@ class Posts:
                     buttons[:0] = answers
                 else:
                     buttons.extend(answers)
-            if named and match.state == "open" and not public and match.starter == self.user:
-                # The starter's "no answer" exists but waits for time to run out: greyed on their private copy.
+            if named and match.state == "open" and not public and results.may_settle(tx, match, self.user):
+                # The closer's "no answer" exists but waits for time to run out: greyed on their private copy.
                 # On the public post it stays hidden, an exception to greying: beside the answerer's own buttons
                 # a greyed control of someone else's would read as theirs.
                 item = discord.ui.Button(label=render("jr_unanswered_wait", self.lang), disabled=True,

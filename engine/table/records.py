@@ -127,6 +127,7 @@ class Offer:
     # selections may still be honoured when the writer explains each excluded subject.
     subjects: tuple[str, ...] | None = None
     wider: tuple[tuple[str, ...], ...] = ()
+    show_unavailable: bool = False  # keep this control greyed in its usual position
 
     @property
     def immediate(self) -> bool:

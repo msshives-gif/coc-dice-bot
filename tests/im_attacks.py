@@ -812,7 +812,7 @@ async def audience(bot, result, number, hidden, shown):
 
 
 async def card_audience(bot):
-    """A double on each side. The counterblow belongs to the player and remains public."""
+    """A double on each side. Only the player sees their balance from the card's counterblow."""
     from engine.table import contracts
     from engine.table.records import Viewer
     a = sheet("Rowan", A)
@@ -825,8 +825,12 @@ async def card_audience(bot):
     it = await answer(bot, post, "Oppose: Fan", 2, 2)
     result, private = kit.post(it), maker_reply(it)
     hidden = ("734", "1468", "835", "Target 67", "(67)", "Severity rolled: 3", "more than its", "Hopper takes")
+    hidden += ("6 Damage at Lantern", "Rowan takes 6 Damage", "Wounds 0 → 6 / 19")
     shown = ("defence wins by 3 SL", "Hopper is hit hard", "Hopper is Defeated", "22", "+4 SL · Success",
-             "6 Damage at Lantern", "Rowan takes 6 Damage", "Wounds 0 → 6 / 19")
+             "Critical blow back at Lantern")
+    balance = "Rowan · Wounds 0 → 6"
+    assert balance in payload(await copy_of(bot, number, A))
+    assert balance not in payload(result.data) and balance not in payload(await copy_of(bot, number, C))
     maker = await audience(bot, result, number, hidden, (*shown, "Hopper’s maker"))
     for data in (private, maker):
         assert all(s in payload(data) for s in ("Armour 1468 (734 worn", "Target 67", "Severity rolled: 3", "more than its"))
@@ -928,25 +932,26 @@ async def card_pieces(bot):
 
 
 async def two_makers(bot):
-    """Seed a card with a weapon row and the scores it needs. Each private copy opens just its own side."""
+    """Each maker sees just their own numbers. Neither card can spend Fate."""
     await kit.command(bot, "combatant new", A, name="Weevil", wounds=826, armour="713", role="Pawn")
     a = one("SELECT max(character_id) FROM characters")
-    execute(f"INSERT INTO im_characteristics VALUES ({a},?,?)", list((SCORES | dict(Sp=53)).items()))
-    execute(f"UPDATE im_sheets SET fate_total=3,fate_now=3 WHERE character_id={a}")
+    await kit.command(bot, "combatant weapon", A, card=a, name="Brolly", skill="Kiting", damage=5, score=53)
+    blade = one(f"SELECT weapon_id FROM im_weapons WHERE character_id={a}")
     await kit.command(bot, "combatant new", B, name="Ant", wounds=816, armour="715", role="Pawn",
                       melee=69, weapon="Fan", damage=3)
     b = one("SELECT max(character_id) FROM characters")
-    opening = kit.post(await attack(bot, a, weapon(a, "brolly"), b, 3, 3, 5, 7, 3, 4))
+    opening = kit.post(await attack(bot, a, blade, b, 3, 3, 5, 7, 3, 4))
     it = await answer(bot, opening, "Oppose: Fan", 2, 2)
     result = kit.post(it)
     number = latest()
-    left = ("Target 53", "713", "ordinary Fate")
+    left = ("Target 53", "713")
     right = ("Target 69", "715")
     for data in (opening.data, result.data, await copy_of(bot, number, C)):
         assert not any(s in payload(data) for s in (*left, *right)), payload(data)
     for data in (maker_reply(it), await copy_of(bot, number - 1, B)):
         assert all(s in payload(data) for s in right) and not any(s in payload(data) for s in left), payload(data)
     mine = await copy_of(bot, number, A)
+    assert "ordinary Fate" not in payload(mine) and "ordinary Fate" not in payload(maker_reply(it))
     assert all(s in payload(mine) for s in left) and not any(s in payload(mine) for s in right), payload(mine)
     await click(bot, key(mine, "Apply the blow back"), user=A)
     assert "Applied to Weevil." in text(result) and "713" not in text(result)

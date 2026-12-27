@@ -26,7 +26,7 @@ from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 from apps.im_bot import corruption, influence, patrons, standing
 from imbot.catalogue_standing import STANDING
-from imbot import cast, talent_requests, xp_sheet
+from imbot import cast, combatants, superiority, talent_requests, xp_sheet
 from imbot.campaigns import review
 from imbot.catalogue_campaigns import CAMPAIGNS
 from imbot.content import content
@@ -159,6 +159,15 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
                                                      explicit=campaign is not None))
         await sheets.change(it, change, command=True, campaign=cid)
 
+    @announcer.command(name="superiority", description=CAMPAIGNS["sup_command"])
+    @app_commands.describe(amount=CAMPAIGNS["sup_input"], campaign=CAMPAIGN)
+    @app_commands.choices(action=[app_commands.Choice(name=CAMPAIGNS["sup_do_" + key], value=key)
+                                 for key in ("prepare", "fight", "end", "set", "raise", "lower", "gain", "loss",
+                                             "surprise", "surprised")])
+    async def set_superiority(self, interaction, action: str,
+                              amount: app_commands.Range[int, 0, 999999999] = None, campaign: str = None):
+        await self._act(interaction, campaign, "superiority", action=action, amount=amount)
+
     @announcer.command(name="sheet", description="Read a cast member’s sheet privately.")
     @app_commands.describe(sheet=SHEET, campaign=CAMPAIGN)
     async def view_sheet(self, interaction, sheet: SheetID, campaign: str = None):
@@ -225,8 +234,8 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
     async def fumble(self, interaction, sheet: SheetID, campaign: str = None):
         await self._act(interaction, campaign, "fumble", sheet)
 
-    @announcer.command(name="test", description="Roll a secret test for a cast character here. Only campaign GMs see the result.")
-    @app_commands.describe(sheet=SHEET, subject="Characteristic, skill or specialisation on this sheet.",
+    @announcer.command(name="test", description=render("npc_secret_hint"))
+    @app_commands.describe(sheet=render("npc_secret_card"), subject="Characteristic, skill or specialisation on this sheet.",
                            difficulty="Difficulty. Leave blank for the usual difficulty.",
                            modifier="Other change to the target, positive or negative.",
                            advantage="Number of Advantage sources.", disadvantage="Number of Disadvantage sources.",
@@ -257,7 +266,7 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
         viewer = Viewer(str(interaction.user.id), n)
         with get_conn(self.db_path) as tx, one_tx(tx, dry=True):
             link = linked_channel(tx, interaction.channel_id)
-            if not link or not audience.is_gm(tx, link[0], viewer.user) or not cast.eligible(tx, link[0], n):
+            if not link or not audience.is_gm(tx, link[0], viewer.user) or not cast.secret_target(tx, link[0], n):
                 return []
             choices = matching(tx, current.strip().casefold(), viewer, "private", n, "check")
         return [app_commands.Choice(name=o.label[:100], value=o.key) for o in choices]
@@ -269,7 +278,12 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
             link = linked_channel(tx, interaction.channel_id)
             if not link or not audience.is_gm(tx, link[0], interaction.user.id):
                 return []
-            return self._choices(cast.sheets(tx, link[0]), current)
+            choices = self._choices(cast.sheets(tx, link[0]), current)
+            for n, name in tx.execute("SELECT DISTINCT character_id,name FROM im_card_scores JOIN characters "
+                                      "USING(character_id) ORDER BY character_id"):
+                if current.casefold() in f"{n} {name}".casefold() and combatants.campaign(tx, n) == link[0]:
+                    choices.append(app_commands.Choice(name=f"#{n} · {name}"[:100], value=n))
+            return choices[:25]
 
     @at_channel(1)
     async def cast_choices(self, interaction, current: str):
@@ -339,7 +353,7 @@ class GM(CampaignCogBase, group_name="gm", group_description="Manage a campaign 
     targeted = (change_influence, view_sheet, award, take_back, damage, critical, heal, treat, condition, remove_condition, fumble, exposure)
     for cmd in targeted:
         cmd.autocomplete("sheet")(cast_choices)
-    for cmd in (panel, talents, invite, remove, award_all, session, mission, *targeted):
+    for cmd in (panel, talents, invite, remove, award_all, session, mission, set_superiority, *targeted):
         cmd.autocomplete("campaign")(CampaignCogBase.gm_campaigns)
     for cmd in (assistant, channel, rename, end):
         cmd.autocomplete("campaign")(CampaignCogBase.primary_campaigns)
@@ -463,6 +477,7 @@ class CampaignScreen(Screen):
         body = render("camp_info_body", lang, gm=gm, id=campaign,
                       version=rules_in_force(svc.conn, campaign, None).version,
                       players=limits.fit("\n".join(players) or "—", 3000))
+        body += "\n" + superiority.panel(svc.conn, campaign)
         return body if role else body + "\n" + render("camp_info_join", lang)
 
     def find(self, svc, user, ref):
@@ -490,6 +505,7 @@ def _panel(ctx, cid):
         camp = svc.require_gm(ctx.owner_id, cid)
         pending = svc.pending(ctx.owner_id, cid)
         requests = influence.panel_link(tx, cid)
+        state = superiority.panel(tx, cid, log=True)
     lines, options = [], []
     for index, (member, sheet) in enumerate(pending[:25], 1):
         name = sheet.name if sheet else "—"
@@ -503,6 +519,7 @@ def _panel(ctx, cid):
                          description=limits.fit("\n".join(lines) or render("camp_panel_none", ctx.lang),
                                                 limits.DESCRIPTION),
                          color=discord.Color.dark_purple())
+    card.add_field(name=render("sup_help"), value=state, inline=False)
     if not options and not requests:
         return card, None
     view = announcer.View(timeout=900)

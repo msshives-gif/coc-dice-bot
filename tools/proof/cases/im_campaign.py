@@ -980,9 +980,11 @@ async def late_correction(g, kept, form, reason):
 async def card_fumbles(g, hazel, weapon, grub, result, kept, number):
     correct, fumble = "Set added SL", "Roll the Fumble"
     gm = await g.cmd("rolls", number=number, who=GM)
-    assert not gm.has(correct) and not gm.has(fumble)
-    await g.press(result, fumble, who=GM)
-    assert g.shows("Only the person who made Grub")
+    assert gm.has(correct) and gm.has(fumble)
+    await g.press(result, fumble, who="hero")
+    assert g.line["messages"] and all(m["private"] and m["to"] == "hero" for m in g.line["messages"])
+    assert g.shows("Only the people named here, or a GM of this campaign, can use this.")
+    assert not g.has("events", kind="attack_fumble")
     await g.fill(await g.press(kept, correct, who="peer"), "1", who="peer")
     assert g.has("test_versions", test_id=number, version=2)
     fresh = await g.cmd("rolls", number=number, who="peer")
@@ -1063,8 +1065,10 @@ async def campaign_card(g, change=None):
 
     await five(g, another, "Oppose: its weapon", owner="peer", other="hero", feed=(3, 4))
     pending = await g.press(await another(g), "No defence", who=GM)
-    await g.press(pending, "Apply", who=GM)
-    assert g.shows("Only the person who made Moth")
+    await g.press(pending, "Apply")
+    assert g.line["messages"] and all(m["private"] and m["to"] == "hero" for m in g.line["messages"])
+    assert g.shows("Only the people named here, or a GM of this campaign, can use this.")
+    assert not g.has("events", kind="attack", character_id=g.number("Moth"))
     await g.press(pending, "Decline", who="peer")
     settled(g, "attack_declined", g.number("Moth"))
     await g.cmd("combatant edit", card=g.number("Early"), melee=52, who=GM)

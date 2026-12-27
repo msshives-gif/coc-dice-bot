@@ -50,6 +50,8 @@ def sheet_storage():
         c.Storage("im_standing_seed", "character_id", ("unresolved",), True, False),
         c.Storage("im_standing", "character_id", standing_data.COLUMNS, True, True),
         c.Storage("im_combatants", "character_id", combatants.FIELDS, True, False),
+        c.Storage("im_card_scores", "character_id", ("subject", "score"), True, False),
+        c.Storage("im_card_weapons", "character_id", ("weapon_id", "score"), True, False),
         c.Storage("im_talents", "character_id", talents.FIELDS, True, True),
     )
 
@@ -454,6 +456,9 @@ def card_view(tx, character, page, found):
     hints = (render("card_edit_hint", id=character),)
     if found["melee"] and found["damage"] is None:
         hints += (render("card_no_weapon"),)
+    if tx.execute("SELECT 1 FROM im_card_scores WHERE character_id=? UNION ALL "
+                  "SELECT 1 FROM im_card_weapons WHERE character_id=?", (character, character)).fetchone():
+        hints += (render("npc_list", id=character),)
     latest, log = cast.log(tx, character, title)
     return c.Page(title, combatants.fields(found, wounds), hints + latest, footer, pages, log)
 

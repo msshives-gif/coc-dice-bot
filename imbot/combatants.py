@@ -71,9 +71,11 @@ def may_see_numbers(tx, character, viewer, place, *, own_correction=False):
         return True
     row = tx.execute("SELECT variant, owner FROM characters WHERE character_id=?", (character,)).fetchone()
     if not row:
-        # Historical ids survive deletion. A sheet rolls its own stats and skills. Even a copied
-        # card (which may have no creation event) answers with a typed value, never those subjects.
-        if tx.execute("SELECT 1 FROM events WHERE character_id=? AND kind='card'", (character,)).fetchone():
+        # A copy may lack a creation event. A saved card test still identifies it, even if a
+        # manual maximum check also left a skill key that would otherwise suggest a sheet.
+        if tx.execute("SELECT 1 FROM events WHERE character_id=? AND kind IN ('card','card_place') "
+                      "UNION ALL SELECT 1 FROM tests WHERE character_id=? AND subject LIKE 'card:%'",
+                      (character, character)).fetchone():
             return False
         # A deleted sheet may never have rolled. Its editor can still replay their own saved form privately.
         if own_correction and place == "private":

@@ -12,7 +12,7 @@ from engine.text.i18n import Msg, render
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
-from imbot import creation, talents
+from imbot import card_profiles, combatants, creation, gear_sheet, talents
 from imbot.talent_content import valid_topic
 from imbot.content import content, find_name  # noqa: F401 (read from here too)
 from imbot.rules import PROFILE, VERSION
@@ -35,6 +35,9 @@ def specialisation(skill, name):
 
 def _subjects(tx, character, viewer, place, purpose):
     # pp. 91–92, 185–186. Include listed subjects even when there is no row.
+    if combatants.card(tx, character):
+        yield from card_profiles.subjects(card_profiles.scores(tx, character))
+        return
     values = read_values(tx, character, None, viewer, place, "rule").items
     items = {v.key: v for v in values if v.row is None}
     for short, name in content().characteristics.items():
@@ -229,6 +232,12 @@ def target_problem(call, character, target):
             owner, name, card, channel, seated = row
             if owner == call.actor and (why := creation.busy(call.tx, target)):
                 return why
+            if combatants.card(call.tx, character) and call.campaign:
+                from imbot import cast  # cast uses the roll history
+                if cast.here(call.tx, call.channel, call.campaign) and (
+                        combatants.campaign(call.tx, target) == call.campaign if card else
+                        cast.eligible(call.tx, call.campaign, target)):
+                    return None
             if (card and channel == call.channel) or (not card and seated):
                 if not creation.active(call.tx, target):
                     return None
@@ -243,7 +252,7 @@ def resolve_subject(call, text, character, number, purpose):
     if why := creation.busy(call.tx, character):
         return Outcome("refused", why)
     if action and "card_value" in action.data.get("options", {}):
-        from imbot import combatants, effects
+        from imbot import effects
         options = action.data["options"]
         value = options["card_value"]
         if ("due" not in options or type(value) is not int or not 1 <= value <= 999
@@ -253,6 +262,12 @@ def resolve_subject(call, text, character, number, purpose):
     if action and action.contest == "named":
         if why := target_problem(call, character, action.data["options"].get("target")):
             return Outcome("refused", why)
+        if combatants.card(call.tx, character):
+            row = next((w for w in gear_sheet.weapons(call.tx, character)
+                        if w["weapon_id"] == action.data["options"].get("weapon")), None)
+            if row and (item := card_profiles.weapon_subject(call.tx, character, row)):
+                return item
+            return Outcome("refused", Msg("attack_weapon"))
     text = text.strip()
     if not text:
         return Outcome("refused", Msg("roll_subject"))

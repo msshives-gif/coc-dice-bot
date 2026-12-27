@@ -42,6 +42,7 @@ class Content:
     corruption: dict = None
     care: dict = None
     effects: bool = False
+    superiority: dict = None
     personal: dict = None
 
     def band_name(self, level):
@@ -360,7 +361,8 @@ def validate(data):
     _require(isinstance(data, dict), "root", "expected an object")
     _known(data, (_FIELDS.keys() - _PARTS) | set(gear_content.KEYS) | set(attack_content.KEYS)
            | set(talent_content.KEYS) | set(creation_content.KEYS) | set(detail_content.KEYS)
-           | {"personal", "care", "patrons", "corruption", "starting_fate", "reminders", "wound_scores", "wound_notes", "talent_cost", "training_discount"}, "root")
+           | {"corruption", "superiority", "personal", "care", "patrons", "starting_fate", "reminders", "wound_scores",
+              "wound_notes", "talent_cost", "training_discount"}, "root")
     stats, skills, difficulties, uses = {}, {}, {}, {}
     aliases = set()
     for row, field in _named(data, "characteristics"):
@@ -415,6 +417,13 @@ def validate(data):
     _require(fate < 2**63, "starting_fate", "too large for storage")
     reminders = tuple(_text(v, f"reminders[{i}]") for i, v in enumerate(_list(data.get("reminders"), "reminders")))
     _require(sum(len(line)+3 for line in reminders) <= 2200, "reminders", "too long for the help page")
+    battle = data.get("superiority")
+    if "superiority" in data:
+        _require(isinstance(battle, dict), "superiority", "expected an object")
+        _known(battle, {"preparation", "gain", "loss"}, "superiority")
+        for field in ("preparation", "gain", "loss"):
+            size = _integer(battle.get(field), "superiority." + field, 1)
+            _require(size <= 999999999, "superiority." + field, "too large for input")
     wounds = _wounds(data, stats)
     armoury = gear_content.validate(data, CHECK, stats, skills, wounds[3], wounds[1])
     combat = attack_content.validate(data, CHECK, armoury, skills, wounds[3], wounds[1])
@@ -426,7 +435,7 @@ def validate(data):
                    detail_content.validate(data, CHECK, armoury), patron_content.validate(data, CHECK),
                    corruption_content.validate(data, CHECK, skills, talents, uses),
                    data.get("care"), effect_content.validate(data, stats, skills, difficulties, wounds[3], wounds[2], CHECK),
-                   standing_data.validate(data, CHECK))
+                   battle, standing_data.validate(data, CHECK))
 
 
 CHECK = gear_content.Checker(_require, _text, _optional, _integer, _boolean, _list, _known, _named)

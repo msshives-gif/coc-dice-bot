@@ -13,7 +13,7 @@ from engine.text.i18n import render
 from engine.text.limits import fit
 
 from apps.im_bot import corruption, patron_link
-from imbot import attack_records, care, cast, combatants, effects, sheet
+from imbot import attack_records, card_profiles, care, cast, combatants, effects, sheet
 from imbot.content import content
 
 
@@ -52,13 +52,16 @@ async def act(it, character, kind, data, revision=None):
     with get_conn(it.client.db_path) as tx:
         cid = _authority(tx, it, character)
         card = combatants.card(tx, character)
+        if card and kind == "check":
+            values = card_profiles.scores(tx, character)
+            supplied = any(item.key == data["test"] for item, _ in card_profiles.subjects(values))
         stale = kind == "check" and "event" in data and care.maximum(tx, character, data["event"]) != data
     if cid is False:
         return await replies.private(it, render("state_denied"))
     if stale:
         return await replies.private(it, render("state_changed"))
     if kind == "check":
-        if card:
+        if card and not supplied:
             return await it.response.send_modal(CardValue(character, data, cid))
         return await rolls.start(it, data["test"], {"due": data}, character=character, campaign=cid)
     result = await sheets.change(it, Change(kind, character, (), "", data), command=True, campaign=cid,

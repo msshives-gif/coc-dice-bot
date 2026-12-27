@@ -6,9 +6,10 @@ from engine.table.records import NUMBER, Need, Offer, Option, Outcome, Version, 
 from engine.table.results import position, reveal_address, secret_visible
 
 from engine.text.i18n import Msg, render
+from engine.text.post_text import escape_markdown
 
 from imbot import attack_apply, attack_changes, attack_records, combatants, creation, talent_changes, talents
-from imbot import care, cast, corruption, corruption_changes, effects, influence, standing
+from imbot import care, cast, corruption, corruption_changes, effects, influence, standing, superiority
 from imbot.content import content
 from imbot.gear_sheet import weapons
 from imbot.history import reconstruct
@@ -77,6 +78,8 @@ def _options(options, profile):
 
 
 def _record(call, test, data, payments, ids, choice):
+    if data and call.campaign and content().superiority:
+        data["encounter"] = superiority.snapshot(call)
     if choice is None:
         call.dice(2, 10)
     call.journal.reading(test, data, price(payments), ids,
@@ -91,6 +94,9 @@ def _session_event(tx, character):
 def start_test(call, subject, options, contest, replaces):
     if why := creation.busy(call.tx, call.character):
         return Outcome("refused", why)
+    if call.character and attack_records.defeated(call.tx, call.character):
+        name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (call.character,)).fetchone()
+        return Outcome("refused", Msg("attack_defeated", name=escape_markdown(name)))
     profile = call.rules.values
     concealed = options.get("concealed", False)
     if concealed:
@@ -146,6 +152,9 @@ def start_test(call, subject, options, contest, replaces):
     if kind is not None and (call.character or kind not in KINDS):
         return Outcome("refused", Msg("roll_kind"))
     choice, regular, extra_fate = values["choose"], values["buy"], values["buy_extra"]
+    card = combatants.card(call.tx, call.character)
+    if card and (regular or extra_fate or choice is not None):
+        return Outcome("refused", Msg("npc_no_fate"))
     fate = balance(call.tx, call.character)
     if regular or extra_fate or choice is not None:
         if not fate:
@@ -175,7 +184,9 @@ def start_test(call, subject, options, contest, replaces):
     inputs = Inputs(subject.value, content().difficulties[difficulty], values["modifier"],
                     values["advantage"]+regular+extra_fate+more["advantage"], values["disadvantage"]+more["disadvantage"],
                     kind or subject.parts.get("kind", "ordinary"), values["no_spend"], difficulty)
-    test = call.journal.reserve(subject.key, subject.label, visibility="concealed" if concealed else "public")
+    # Deleted copies have no creation event. Keep their test keys distinct from a sheet's forever.
+    key = "card:" + subject.key if card and subject.kind != "card" else subject.key
+    test = call.journal.reserve(key, subject.label, visibility="concealed" if concealed else "public")
     ids = pay(call, payments, "choose" if choice else "advantage", test, 1)
     data = {"inputs": asdict(inputs), "typed": values["added"] + more["sl"], "profile": profile}
     if personal:
@@ -235,7 +246,8 @@ def write_side(call, subject, favour, lacking, sl, more, incoming):
         return pending
     if notes:
         more["effects"] = notes
-    test = call.journal.reserve(subject.key, subject.label)
+    key = "card:" + subject.key if subject.kind != "typed" and combatants.card(call.tx, call.character) else subject.key
+    test = call.journal.reserve(key, subject.label)
     data = {"inputs": asdict(inputs), "typed": sl, "profile": profile, **more}
     if call.character:
         talents.snapshot(talents.Sheet.read(call.tx, call.character), subject, data, incoming)
@@ -259,7 +271,7 @@ def offers_for(tx, position, viewer, place, now):
         test = position.test
         if (place == "private" and viewer.user == test.roller and not reveal_address(tx, test.id)
                 and secret_visible(tx, test.id, test.campaign, viewer.user, place)
-                and cast.here(tx, test.channel, test.campaign) and cast.eligible(tx, test.campaign, test.character)):
+                and cast.here(tx, test.channel, test.campaign) and cast.secret_target(tx, test.campaign, test.character)):
             return tuple(replace(o, may=audience.NAMED_OR_GM, sheet=test.character)
                          for o in effects.offers(test, position.reads, position.last_roll_or_choice_at + PROFILE["R24"]))
         return ()
@@ -318,6 +330,10 @@ def _fate_offers(tx, position, used=None):
     elif detail.read == "reversed" and detail.thrown is not None and detail.number < detail.thrown:
         offers.append(Offer((), until, reads, "keep", render("offer_keep"), "roller"))
     offers.extend(effects.offers(test, reads, until))
+    if test.subject.startswith("card:") or combatants.card(tx, test.character):
+        return tuple(replace(o, may=audience.NAMED_OR_GM, sheet=test.character) for o in offers)
+    if test.character and content().superiority:
+        offers.append(superiority.offer(tx, position, until, used or detail))
     if not fate or (detail.limits and detail.limits.get("fail")):
         return tuple(offers)
     new_session = _session_event(tx, test.character) > test.history[0].record.get("session_event", 0)
@@ -336,8 +352,10 @@ def _fate_offers(tx, position, used=None):
             unavailable = None if source in sources else Msg("fate_short")
             cost = ({"fate_"+source: -1},)
             if replaceable and allowed(rerolls+1, "R13", profile):
+                passed = used is not None and used is not detail and used.final.passed
                 offers.append(Offer(cost, until, reads, "reroll_"+source, render("offer_reroll_"+source),
-                                    unavailable=unavailable))
+                                    unavailable=Msg("npc_reread") if passed else unavailable,
+                                    show_unavailable=passed and not unavailable))
             if can_buy(used or detail, profile):
                 offers.append(Offer(cost, until, reads, "add_"+source, render("offer_add_"+source),
                                     unavailable=unavailable))
@@ -370,6 +388,11 @@ def answer(call, about, key, typed):
         return cast.announced(call, outcome)
     if attack and (attack_records.closed(call.tx, attack) or attack_records.fumbles(call.tx, test.id, test.character)):
         return Outcome("refused", Msg("attack_fate_closed"))  # as applied: no Fate on either test now
+    if key == "superiority":
+        detail = current.result.detail
+        if attack and attack.decided and test.id == attack.first:
+            detail, _ = attack_apply.verdict(attack, *attack_records.readings(current))
+        return superiority.apply(call, current, detail)
     if attack and key.startswith("location_"):
         location = tuple(content().hit_locations)[int(key.split("_")[1])]
         call.journal.adjust(test.id, {"location": location}, (), ())
@@ -383,8 +406,9 @@ def answer(call, about, key, typed):
         if index in effects.selected(test):
             return Outcome("refused", Msg("state_already"))
         note = test.history[0].record["effects"][index]
-        if note["op"] == "fail" and current.result.detail.bought and not call.confirmed:
-            return Outcome("needs", need=Need(("effects",), render("state_fail_spent"), {}))
+        if note["op"] in ("fail", "limit") and current.result.detail.bought and not call.confirmed:
+            message = "state_limit_spent" if note["op"] == "limit" else "state_fail_spent"
+            return Outcome("needs", need=Need(("effects",), render(message), {}))
         call.journal.adjust(test.id, {"effect": index}, (), ())
     elif key.startswith("talent_"):
         index = int(key[7:])

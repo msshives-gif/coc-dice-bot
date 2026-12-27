@@ -181,10 +181,11 @@ def _saved(result, lang):
     return render("action_saved", lang)
 
 
-async def announcements(it, result):
+async def announcements(it, result, *, receipt=None):
     path = it.client.db_path
     for post in result.announcements:
-        await post_views.publish(it, path, post.campaign, post.targets, post.text, replies.language(path, it))
+        await post_views.publish(it, path, post.campaign, post.targets, post.text, replies.language(path, it),
+                                 receipt=receipt)
 
 
 async def present(it, result, character, *, public=False, confirm=None, redraw=None, announce=False, unlinked=False):
@@ -319,10 +320,12 @@ async def perform(it: discord.Interaction, action: Action, write: Writer, *, exp
                     link = linked_channel(tx, it.channel_id)
                     announce = bool(link and link[0] == campaign)
                     unlinked = not announce
+            receipt = (campaign_screen.screen().words.get("posted_in")
+                       if unlinked and result.announcements and GAME.commands.campaign_screen else None)
             await present(it, result, action.character, public=public, confirm=confirm, redraw=redraw,
-                          announce=announce, unlinked=unlinked)
+                          announce=announce, unlinked=unlinked and not receipt)
             if result.announcements:
-                await announcements(it, result)
+                await announcements(it, result, receipt=receipt)
             if after and result.status == "done" and not builds.current.get():
                 await after(it, result)
         return result

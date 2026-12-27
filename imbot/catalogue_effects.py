@@ -17,6 +17,7 @@ EFFECTS = {
     "state_no_fate": "Automatic failure. Roll without spending or burning Fate.",
     "state_fail": "Automatic failure",
     "state_fail_spent": "Apply automatic failure? Spent Fate stays spent.",
+    "state_limit_spent": "Apply the limit? It can cancel your extra SL. Spent Fate stays spent.",
     "state_blocked": "Cannot take this action",
     "state_critical": "Automatic Critical Hit if the attack hits",
     "state_undefended": "No defence",

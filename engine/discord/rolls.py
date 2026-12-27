@@ -253,7 +253,12 @@ async def answerer(it, button, *, path=None):
                 return None  # The journal form inspects the button through the runner before opening.
             about = audience.About(channel=match.channel, actor=match.starter)
             return None if await replies.admit(it, rule, about, path, channel=True) else False
-        if button.key == results.UNANSWERED:  # the starter's: refused by the starter's sheet's name
+        if button.key == results.UNANSWERED:
+            if assigned := results.settlement(tx, match):
+                if audience.may(tx, audience.NAMED_OR_GM, assigned[0], it.user.id):
+                    return None
+                await replies.private(it, interactions.reason(assigned[1], replies.language(it.client.db_path, it)))
+                return False
             found = tx.execute("SELECT c.character_id FROM tests t JOIN characters c ON c.character_id=t.character_id"
                                " WHERE t.test_id=?", (match.first,)).fetchone()
             name, words = _holder_words(tx, found[0], audience.ACTOR) if found else (None, None)
@@ -266,8 +271,10 @@ async def answerer(it, button, *, path=None):
         name, words = (_holder_words(tx, sheet, rule) if sheet is not None else (None, None))
         campaign = results.named_campaign(tx, sheet, contest=match.id)
         gone = sheet is not None and not people
+        assigned = results.settlement(tx, match) if gone else None
     if gone and button.key != results.UNANSWERED:  # nobody can answer for a deleted record: say so, and who can end it
-        await replies.private(it, render("jr_named_gone", replies.language(it.client.db_path, it)))
+        language = replies.language(it.client.db_path, it)
+        await replies.private(it, interactions.reason(assigned[1], language) if assigned else render("jr_named_gone", language))
         return False
     about = audience.About(match.channel, campaign, match.starter, people=people, name=name)
     return sheet if await replies.admit(it, rule, about, channel=True, words=words) else False

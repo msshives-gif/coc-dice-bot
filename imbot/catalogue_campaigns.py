@@ -7,6 +7,72 @@ TALENT_REQUEST = (
 TALENT_PURCHASE = "\nTo buy a talent with XP in a campaign, use /xp spend talent:True. " + TALENT_REQUEST
 
 CAMPAIGNS = {
+    "sup_command": "Change the party’s Superiority for this encounter.",
+    "sup_input": "Total for a new foe or Set. Change for Raise or Lower. Leave blank for the other actions.",
+    "sup_do_prepare": "New foe · set preparation total",
+    "sup_do_fight": "Start combat",
+    "sup_do_end": "End combat · reset to preparation at zero",
+    "sup_do_set": "Set",
+    "sup_do_raise": "Raise",
+    "sup_do_lower": "Lower",
+    "sup_do_gain": "Gain",
+    "sup_do_loss": "Loss",
+    "sup_do_surprise": "Surprise round ends · party surprised foe",
+    "sup_do_surprised": "Surprise round ends · foe surprised party",
+    "sup_amount": "Enter a nonnegative amount for this action.",
+    "sup_auto": "Leave amount blank for this action.",
+    "sup_action": "Choose an action from /gm superiority.",
+    "sup_large": "The bot can store up to nine digits for Superiority.",
+    "sup_cap": "Preparation allows up to {cap}. Start combat before applying combat gains.",
+    "sup_missing": "The GM needs to install the Superiority settings in the private content file.",
+    "sup_signed": "{stamp} · Campaign #{campaign} · {action} · {old} → {state}",
+    "sup_prepare": "Superiority {total} / {cap} · preparation",
+    "sup_fight": "Superiority {total} · combat",
+    "sup_manual": "GM tracks foes, turns, defeats, first Critical Wounds and surprises by hand. Use /gm superiority.",
+    "sup_manage": "Choose New foe, then Start combat when the fight begins. Choose End combat after the fight. Recent changes",
+    "sup_entry": "{stamp} · {action} → {total}",
+    "sup_button": "Use Superiority · +{total} SL",
+    "sup_inactive": "Superiority applies only to rolls made after the GM starts combat. GM, choose Start combat in /gm superiority.",
+    "sup_opened_before": "The opening roll was made outside combat. Start a new opposed test or attack to use Superiority.",
+    "sup_answered": "Use Superiority (+{total} SL)? The patron’s answer will apply only to the earlier reading. You’ll need to ask again.",
+    "sup_boundary": "Campaign #{campaign} · {action} · Superiority {total}? Open rolls from this fight will permanently lose the option to use Superiority.",
+    "sup_past": "This roll belongs to an earlier encounter. Its Superiority and Resolve comparison are no longer current.",
+    "sup_before": "This roll was made outside combat. Superiority cannot be added to it.",
+    "sup_unknown": "This roll has no recorded encounter. Superiority and the Resolve comparison are unavailable.",
+    "sup_instant": "This check settled at once. A GM can correct the result by hand.",
+    "sup_unchanged": "Superiority cannot change this reading. No use recorded.",
+    "sup_uncompared": "No current combat comparison.",
+    "sup_record_gain": "GM, record Gain with /gm superiority if this defeat counts.",
+    "sup_record_loss": "GM, record Loss with /gm superiority if this is their first Critical Wound this fight.",
+    "sup_reminder": "Superiority {total} · Roller only. Once per turn until your next turn. The total stays put.",
+    "sup_bonus": "Superiority +{amount} SL · once per turn. The party keeps its total.",
+    "sup_outside": "Superiority needs a cast member’s test in a linked campaign channel.",
+    "sup_cast": "Only the roller using their own active cast sheet in a linked campaign can use Superiority.",
+    "sup_used": "This test already used Superiority.",
+    "sup_secret": "A secret GM test cannot use the player’s Superiority choice.",
+    "sup_failure": "A condition forces this test to fail. Superiority is unavailable.",
+    "sup_roller": "Only the player who rolled this test can use Superiority.",
+    "sup_empty": "The party has no Superiority. Reopen /rolls after a gain.",
+    "sup_resolve": "Resolve",
+    "sup_compare": "At turn start the GM compares Superiority with Resolve. Handle morale and changes by hand, including an ally’s once-per-encounter Resolve reduction.",
+    "sup_private": "{name} · Resolve {score} · {check}",
+    "sup_over": "Superiority is higher. At turn start consider Desperate unless the GM rules otherwise.",
+    "sup_under": "Superiority does not exceed this score.",
+    "sup_zero": "At zero, consider defence of self or honour only.",
+    "sup_help": "Superiority and Resolve",
+    "sup_guide": (
+        "A GM uses /gm superiority for the current foe. Check /campaign info or /gm panel. "
+        "Choose New foe to prepare. Choose Start combat before the first round, including surprise. "
+        "Choose End combat after the fight and any eligible retreat tests to reset to preparation at zero. "
+        "In a fight, confirming End combat or New foe permanently closes Superiority on its open rolls. "
+        "Record gains and losses by hand for plans, defeats, first Critical Wounds, shocks and retreats.\n"
+        "In combat, press Use Superiority after a public cast roll and before settlement. "
+        "Add the displayed total as SL. The party keeps it. Old encounters cannot use it. "
+        "Each character may use it once per turn: count that by hand. Outside a linked campaign there is none.\n"
+        "Enter Resolve and a number on a line in /combatant profile. The maker and campaign GMs see it privately. "
+        "At turn start compare the effective score, using the leader where appropriate. "
+        "If Superiority is higher, consider Desperate. The GM handles changes, surrender, flight and resistance. Once per encounter a qualifying ally can lower enemy Resolve by hand instead of costing the party Superiority."
+    ),
     "secret_gm": "Only a current GM of this campaign can roll or reveal a secret test.",
     "secret_place": "Use /gm test in a place linked to the character’s campaign.",
     "secret_notice": "The GM rolled a test for **{name}**.",
@@ -136,9 +202,14 @@ CAMPAIGNS = {
         "/gm treat, /gm condition, /gm remove-condition and /gm fumble. Review talent requests with /gm talents."
     ),
     "camp_help_more_text": (
-        "Use /combatant list and /combatant edit for campaign cards. "
+        "Make a card with /combatant new. Use /combatant profile for one name and total per line. "
+        "Add /combatant weapon with its score and a catalogue entry or type a weapon. "
+        "Check /combatant list privately. Use /combatant edit or /combatant disarm to update a card.\n"
+        "The maker and campaign GMs can choose a card under sheet in /attack, /test or /answer. "
+        "For two cards, open /test opposed:True and use /answer with the other card. "
+        "Use /gm superiority. Enter Resolve in /combatant profile. Track turns, morale and ammunition by hand.\n"
         "You can answer for those cards, apply or decline a cast member’s part of an attack and close a tie.\n"
-        "Use `/gm test` in a linked place to roll in secret for a cast character. Include situational modifiers now. "
+        "Use `/gm test` in a linked place to roll in secret for a cast character or card. Include situational modifiers now. "
         "Current GMs can reopen the result here with `/rolls number:N`. Keep the number for older tests. "
         "Reveal makes the result public here permanently and tries to post it. No Fate can be spent on it.\n"
         "Use `/patron action:private` to work alone, or open GM view on /patron to take over, complete "
@@ -183,6 +254,7 @@ CAMPAIGNS = {
     "camp_quiet": "Until you link a place with /gm channel, nothing is announced. "
                   "Tell players to use `/campaign join campaign:{id}` with a finished sheet.",
     "camp_no_post": "No place is linked to this campaign, so nothing was announced.",
+    "camp_posted_in": "The signed announcement was posted in <#{channel}>.",
     "camp_invite_quiet": "No place is linked to this campaign, so nothing was announced. "
                          "Tell the player to use `/campaign join campaign:{id}` with a finished sheet.",
     "camp_info_title": "{name}",

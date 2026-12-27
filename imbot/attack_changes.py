@@ -18,7 +18,7 @@ from engine.table.records import Offer, Outcome, Subject, Version, in_time, numb
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
-from imbot import cast, attack_apply, attack_records, attacks, combatants, gear, gear_sheet
+from imbot import cast, attack_apply, attack_records, attacks, card_profiles, combatants, gear, gear_sheet
 from imbot.attack_records import Answered, readings
 from imbot.content import content
 from imbot.gear_content import DICE
@@ -126,16 +126,30 @@ def weapon_subject(call, character, skill, specialisation):
     return found
 
 
+def _card_defences(tx, target, found):
+    values = card_profiles.scores(tx, target)
+    defence = content().combat["defence"]
+    dodge = found["dodge"]
+    if dodge is None:
+        dodge = card_profiles.value(values, defence["dodge"], defence["dodge_specialisation"])
+    melee = found["melee"]
+    if melee is None:
+        melee = card_profiles.value(values, defence["melee"])
+    return melee, dodge
+
+
 def target_kinds(tx, target, group, aware, distance=""):
     """Answer quotes (kind, label, reason unavailable): Dodge, No defence, its melee weapons (each with or without a
     held shield), unarmed, a braced shield. A shield is braced only against fire from outside the target's Zone
     (p. 142): not at the first two distances, and its label asks when the distance was not given."""
     found = combatants.card(tx, target)
     if found:
-        melee = ((0, render("answer_melee", weapon=escape_markdown(found["weapon"]) or render("answer_card"))),) \
-            if found["melee"] else ()
-        listed = attacks.kinds(group, aware, melee_weapons=melee, dodge=found["dodge"] is not None,
-                               melee=bool(found["melee"]))
+        score, dodge = _card_defences(tx, target, found)
+        melee = [(row["weapon_id"], render("answer_melee", weapon=escape_markdown(row["name"])))
+                 for row in gear_sheet.weapons(tx, target) if _group(row) == "melee" and row["quantity"]]
+        if found["melee"] or (score is not None and found["damage"] is not None):
+            melee.insert(0, (0, render("answer_melee", weapon=escape_markdown(found["weapon"]) or render("answer_card"))))
+        listed = attacks.kinds(group, aware, melee_weapons=melee, dodge=dodge is not None, melee=bool(melee))
     else:
         melee = tuple((row["weapon_id"], render("answer_melee", weapon=escape_markdown(row["name"])))
                       for row in gear_sheet.weapons(tx, target)
@@ -190,12 +204,13 @@ def prepare(call, options):
         return _refuse("attack_payload_only")
     if row["entry"] in defence["placed"]:
         return _refuse("attack_placed")
+    card = combatants.card(tx, character)
     launcher = data["weapons"].get(row["entry"], {})
     payload = data["weapons"].get(row["ammunition"])
     if launcher.get("fires") or payload:
-        if not payload or not row["magazine"] or not gear.launches(launcher, payload, data):
+        if not payload or (not card and not row["magazine"]) or not gear.launches(launcher, payload, data):
             return _refuse("attack_payload")
-    stats = gear_sheet.scores(tx, character)
+    stats = card_profiles.stats(card_profiles.scores(tx, character)) if card else gear_sheet.scores(tx, character)
     benefits = gear_sheet.benefits(tx, character)
     profile = gear.profile(row, stats, data, benefits)
     if profile.blank:  # its Damage needs a score the sheet lacks: not a weapon that deals none
@@ -260,6 +275,8 @@ def prepare(call, options):
     fields = dict(target=_field_of(tx, target), attacker=_field_of(tx, character))
     record = dict(weapon=weapon, target=target, target_name=name, situation=situation, fields=fields,
                   auto_sl=automatic)
+    if card:
+        record["card"] = weapon["card"] = True
     # An NPC has no cast seat and an unaware target never rolls. Save the
     # target's table now so that a later link cannot adopt this attack.
     if call.campaign is None:
@@ -267,7 +284,10 @@ def prepare(call, options):
         record["target_campaign"] = None
         if link and any(n == target for n, *_ in cast.sheets(tx, link[0])):
             record["target_campaign"] = link[0]
-    subject = weapon_subject(call, character, row["skill"], row["specialisation"]) if row["skill"] else None
+    if card:
+        subject = card_profiles.weapon_subject(tx, character, row)
+    else:
+        subject = weapon_subject(call, character, row["skill"], row["specialisation"]) if row["skill"] else None
     if not isinstance(subject, Subject):
         return subject if isinstance(subject, Outcome) else _refuse("attack_weapon")
     return rest, dict(advantage=favour, disadvantage=lacking, sl=automatic), record, subject
@@ -304,7 +324,8 @@ def after_reading(call, test, record, contest, until):
     unaware target makes no answer, p. 212: its result is pending at once). The dice come after the attack's own, in
     this order: two d10 for a fresh location (the target's, then a Critical Hit dealt back), two d10 for their
     Severities, then the target's field's Protection and the attacker's (record["fields"])."""
-    _fire(call, record["weapon"])
+    if not record.get("card"):  # p. 125: the GM manages expenditure by encounter
+        _fire(call, record["weapon"])
     for _ in range(4):
         call.dice(1, 10)
     for key in ("target", "attacker"):
@@ -326,7 +347,13 @@ def offers(tx, position, until):
     if attack_records.defeated(tx, attack.target):
         return ()
     if position.contest.state == "expired":
+        if attack.record.get("card"):
+            about, _ = results.settlement(tx, position.contest)
+            if not about.people and not about.campaign:
+                return ()
         return (Offer((), None, position.reads, results.UNANSWERED, render("answer_unanswered"), "anyone"),)
+    if attack.record.get("card") and not results.holder(tx, attack.target)[0]:
+        return ()
     situation = attack.record["situation"]
     kinds = target_kinds(tx, attack.target, attack.record["weapon"]["group"], not situation["unaware"],
                          situation["distance"])
@@ -340,14 +367,15 @@ def _answer_inputs(call, attack, kind):
     tx, defence, target = call.tx, content().combat["defence"], attack.target
     base, row, shield_row = attacks.parse(kind)
     found = combatants.card(tx, target)
-    if found:
-        value = found["melee"] if kind == attacks.CARD_MELEE else found["dodge"]
+    if found and kind in (attacks.CARD_MELEE, attacks.DODGE):
+        melee, dodge = _card_defences(tx, target, found)
+        value = melee if kind == attacks.CARD_MELEE else dodge
         label = render("answer_card_label", what=render("answer_melee_word" if kind == attacks.CARD_MELEE
                                                          else "answer_dodge_word"))
         subject = Subject("typed", "typed", label, value, {"kind": "ordinary"})
         unarmed = kind == attacks.CARD_MELEE and not found["weapon"]
         weapon = dict(row=None, name=found["weapon"] or render("answer_card"), damage=found["damage"], traits=[],
-                      sl=0) if kind == attacks.CARD_MELEE else None
+                      sl=0, card=True) if kind == attacks.CARD_MELEE else None
         return subject, 0, int(unarmed), weapon, None
     shield = None
     if shield_row is not None:
@@ -360,7 +388,7 @@ def _answer_inputs(call, attack, kind):
         weapon = unarmed_weapon(tx, target)
         subject = weapon_subject(call, target, weapon["skill"], weapon["specialisation"])
         return subject, 0, int(shield is None), weapon, shield  # p. 211: a shield alone lifts the Disadvantage
-    stats = gear_sheet.scores(tx, target)
+    stats = card_profiles.stats(card_profiles.scores(tx, target)) if found else gear_sheet.scores(tx, target)
     found_row = weapon_rows(tx, target).get(row)
     if found_row is None or not found_row["quantity"]:
         return None, 0, 0, None, None
@@ -373,8 +401,13 @@ def _answer_inputs(call, attack, kind):
     parry = _has(weapon["traits"], "parry") or shield is not None  # p. 142: a shield gives the weapon Defensive
     heavy = _rating(weapon["traits"], "heavy")
     lacking = int(bool(heavy) and (bonus(stats.get(content().wound_scores["strength"])) or 0) < heavy)  # p. 124
-    return weapon_subject(call, target, found_row["skill"], found_row["specialisation"]), int(parry), lacking, \
-        weapon, shield
+    if found:
+        weapon["card"] = True
+        lacking += int(found_row["entry"] == _unarmed_entry() and shield is None)
+        subject = card_profiles.weapon_subject(tx, target, found_row)
+    else:
+        subject = weapon_subject(call, target, found_row["skill"], found_row["specialisation"])
+    return subject, int(parry), lacking, weapon, shield
 
 
 def answer_with(call, contest, kind, write_test):
@@ -450,14 +483,15 @@ def _card_correction(tx, attack, position, fate, closed, visible, maker):
         why = Msg("attack_defeated", name=escape_markdown(attack.record["target_name"]))
     if why and not maker:
         return
-    for offer in fate():
-        if offer.key != "correct" and not offer.key.startswith("effect_"):
+    # Keep existing adjustment controls in place when a reading choice is available.
+    for offer in sorted(fate(), key=lambda item: item.key in ("keep", "reverse")):
+        if offer.key not in ("correct", "keep", "reverse") and not offer.key.startswith("effect_"):
             continue
         if maker and not why and not in_time(position.now, offer.until):
             why = Msg("jr_expired")
         if visible or why:
             unavailable = why or offer.unavailable
-            yield replace(offer, may=audience.NAMED, sheet=attack.target, unavailable=unavailable,
+            yield replace(offer, may=audience.NAMED_OR_GM, sheet=attack.target, unavailable=unavailable,
                           until=None if unavailable else offer.until)
 
 
@@ -470,13 +504,13 @@ def test_offers(tx, position, viewer, place, visible, fate):
     done = attack_records.closings(tx, attack)
     rolled = attack_records.fumbles(tx, test.id, test.character)
     detail = position.result.detail
-    defence = test.id == attack.second and test.character == attack.target and test.campaign is not None
+    defence = test.id == attack.second and test.character == attack.target
     holders = results.holder(tx, test.character)[0] if defence else ()
-    delegated = defence and test.roller not in holders and combatants.card(tx, test.character) is not None
+    card_defence = defence and combatants.card(tx, test.character) is not None
     maker = viewer.user in holders
     out = []
     closed = any(done.values()) or bool(rolled)
-    if delegated:
+    if card_defence:
         if not isinstance(detail, Answered):
             out.extend(_card_correction(tx, attack, position, fate, closed, visible, maker))
     elif visible and not isinstance(detail, Answered) and not closed and not attack_records.defeated(tx, attack.target):
@@ -495,14 +529,16 @@ def test_offers(tx, position, viewer, place, visible, fate):
                         out.append(Offer((), None, position.reads, f"location_{i}",
                                          render("attack_pick_location", name=location), "roller"))
     # A deleted card has no maker left to act. Never hand its Fumble back to the GM who rolled.
-    if attack.decided and (not defence or holders) and (delegated or not rolled) and _may_fumble(attack, test, detail):
+    if attack.decided and (not defence or holders) and (card_defence or not rolled) and _may_fumble(attack, test, detail):
         offer = Offer((), None, position.reads, "fumble", render("offer_fumble"), "roller")
-        if delegated:
-            offer = replace(offer, may=audience.NAMED, sheet=test.character,
+        if attack.record.get("card") and test.id == attack.first:
+            offer = replace(offer, may=audience.NAMED_OR_GM, sheet=test.character)
+        elif card_defence:
+            offer = replace(offer, may=audience.NAMED_OR_GM, sheet=test.character,
                             unavailable=Msg("attack_fumble_done") if rolled else None)
         out.append(offer)
-    elif delegated and maker and attack.kind == attacks.CARD_MELEE and test.version > 1:
-        out.append(Offer((), None, position.reads, "fumble", render("offer_fumble"), audience.NAMED,
+    elif card_defence and maker and attack.kind == attacks.CARD_MELEE and test.version > 1:
+        out.append(Offer((), None, position.reads, "fumble", render("offer_fumble"), audience.NAMED_OR_GM,
                          sheet=test.character, unavailable=Msg("attack_fumble_removed")))
     if not attack.decided or test.id != (attack.second or attack.first):
         return tuple(out)
@@ -547,7 +583,8 @@ def _part_offers(tx, reads, attack, owner, keys, part, closed, picks):
                 labels[apply_key] = render("attack_" + apply_key)
     for key, label in labels.items():
         may = audience.NAMED
-        if (key != manual or part.blocked == "gm") and results.named_campaign(tx, owner, attack.first, key=key):
+        if ((key != manual or part.blocked == "gm" or combatants.card(tx, owner))
+                and results.named_campaign(tx, owner, attack.first, key=key)):
             may = audience.NAMED_OR_GM
         yield Offer((), None, reads, key, label, may, sheet=owner)
     for key in keys:
@@ -592,7 +629,8 @@ def roll_fumble(call, test):
                 else:
                     call.tx.execute("UPDATE im_weapons SET quantity=quantity-1 WHERE weapon_id=?", (row["weapon_id"],))
                 lines.append(Line("lost_one", old, old - 1, row["name"], row["weapon_id"]))
-                lines += attack_apply._settle_load(call.tx, call.character)
+                if not attack.record.get("card"):
+                    lines += attack_apply._settle_load(call.tx, call.character)
                 revise(call.tx, call.character)
             else:
                 lines.append(Line("weapon_gone", None, weapon["name"]))

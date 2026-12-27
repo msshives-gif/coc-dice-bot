@@ -52,6 +52,11 @@ def at_table(tx, req):
             cid = results.named_campaign(tx, action.character, action.test, action.contest, action.offer)
             if cid is not None and audience.is_gm(tx, cid, req.actor):
                 return replace(req, campaign=cid)
+    if (action.kind == "start_test" and not action.offer and action.character is not None
+            and contracts.current().made_variants and contracts.current().named_campaign):
+        cid = results.named_campaign(tx, action.character, key="start_test")
+        if cid and (link := linked_channel(tx, req.channel)) and link[0] == cid and audience.is_gm(tx, cid, req.actor):
+            return replace(req, campaign=cid)  # the game's scope must still authorize the write
     if req.action.character is not None and (link := linked_channel(tx, req.channel)):
         if tx.execute("SELECT 1 FROM campaign_cast WHERE campaign_id=? AND character_id=? "
                       "AND user_id=? AND status='active'", (link[0], req.action.character, req.actor)).fetchone():
@@ -152,11 +157,14 @@ def invitation(tx: Shared, req: Request, now: int, scope):
         _refuse("not_found")
     if match.channel != req.channel:
         _refuse("channel")
-    subject, _ = results.test_subject(tx, match.first)
+    subject, first_sheet = results.test_subject(tx, match.first)
     authorize(tx, req, scope)
     settle = req.action.offer == results.UNANSWERED
-    # Closing an expired invitation is the starter's own action, never a new player's answer.
-    closing = settle and req.in_place and req.actor == match.starter
+    # Recheck current roles under the write lock, including on a recovered button.
+    assigned = results.settlement(tx, match) if settle else None
+    if assigned and not audience.may(tx, audience.NAMED_OR_GM, assigned[0], req.actor):
+        _refuse(assigned[1])
+    closing = settle and req.in_place and (assigned is not None or req.actor == match.starter)
     if not closing and subject.campaign != req.campaign and not _public_reply(req, subject):
         _refuse("unavailable")
     if match.state == "answered":
@@ -170,7 +178,7 @@ def invitation(tx: Shared, req: Request, now: int, scope):
         _refuse("unavailable")  # an answerer this version cannot read
     about = audience.About(match.channel, req.campaign, match.starter, people=people, in_play=req.campaign is not None)
     if settle:
-        if (rule == audience.OTHERS or not audience.may(tx, audience.ACTOR, about, req.actor)
+        if (rule == audience.OTHERS or (not assigned and not audience.may(tx, audience.ACTOR, about, req.actor))
                 or req.action.character is not None or match.state != "expired"):
             _refuse("unavailable")
     else:
@@ -179,7 +187,15 @@ def invitation(tx: Shared, req: Request, now: int, scope):
                 _refuse(why)
         reason = audience.refusal(tx, rule, about, req.actor)
         if reason == audience.STARTER:
-            _refuse("starter")
+            # One person may control both sides of an open contest between two made records.
+            # authorize above has independently checked the answering record.
+            pair = (first_sheet, req.action.character)
+            if not (contracts.current().made_variants and req.action.kind == "start_test"
+                    and rule == audience.OTHERS and len([v for v, in tx.execute(
+                        "SELECT variant FROM characters WHERE character_id IN (?,?)", pair)
+                        if contracts.made(v)]) == 2):
+                _refuse("starter")
+            reason = None
         if reason:
             _refuse("not_yours")
         if sheet is not None and req.action.character != sheet:

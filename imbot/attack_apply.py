@@ -17,7 +17,7 @@ from engine.table.journal import Line
 from engine.table.records import Outcome
 from engine.text.i18n import Msg
 
-from imbot import attacks, combatants, gear, gear_sheet
+from imbot import attacks, combatants, gear, gear_sheet, superiority
 from imbot.attack_records import Answered, Attack, answer_shield, answer_weapon, closings, defeated
 from imbot.content import content
 from imbot.gear_content import DICE, parse_trait
@@ -237,7 +237,10 @@ def _strike(call, character, amount, place, critical, weapon, field_at_attack, f
                         if value <= rend:
                             lines.append(Line("wear_risk", item["name"], value, rend, item["armour_id"]))
             elif piece:
-                lines += _wear(tx, character, piece, place, rend, data)
+                worn = _wear(tx, character, piece, place, rend, data)
+                if weapon.get("card") and worn[0].key == "rend":
+                    worn.append(Line("worn_piece", None, piece["name"], row=piece["armour_id"]))
+                lines += worn
     lines += wound_facts(tx, character)[3]
     return lines, list(rows), choices
 
@@ -407,6 +410,7 @@ def apply(call, attack: Attack, first_test, reading, answer, key):
         return Outcome("done")
     if part is None or not part.applies or part.blocked or part.wear:
         return Outcome("refused", Msg("attack_nothing_to_apply"))
+    superiority.receipt(call.tx, first_test, owner, part.lines)
     if back:  # the event kinds are written out, as the proof's inventory reads them
         event = call.journal.event("attack_back", owner, lines=tuple(part.lines))
     else:

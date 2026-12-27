@@ -10,6 +10,7 @@ else:
 readonly = journal_facts.readonly
 
 SCHEMA = journal_facts.SCHEMA | {
+    "im_superiority": ("superiority", "campaign_id revision actor created_at action phase total"),
     "im_standing_seed": ("standing_seed", "character_id unresolved"),
     "im_standing": ("standing", "standing_id character_id faction contact rating temporary"),
     "im_test_afflictions": ("test_afflictions", "test_id names"),
@@ -29,6 +30,8 @@ SCHEMA = journal_facts.SCHEMA | {
     "im_armour": ("armour", "armour_id character_id entry name type areas armour worn_encumbrance carried_encumbrance "
                             "traits qualities rend protection overload worn outer powered note collapsed"),
     "im_characteristics": ("score", "character_id short_name score"),
+    "im_card_scores": ("card_score", "character_id subject score"),
+    "im_card_weapons": ("card_weapon", "weapon_id character_id score"),
     "im_combatants": ("combatant", "character_id maximum armour toughness role allowance melee dodge weapon damage "
                                    "channel"),
     "im_conditions": ("condition", "condition_id character_id name grade source until load"),

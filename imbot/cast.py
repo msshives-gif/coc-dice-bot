@@ -49,7 +49,7 @@ def test_scope(tx, request):
         _refuse("camp_inactive")
     if request.in_place or not here(tx, request.channel, cid):
         _refuse("secret_place")
-    if not eligible(tx, cid, action.character):
+    if not secret_target(tx, cid, action.character):
         _refuse("cast_target")
     options = action.data["options"]
     if (options["concealed"] is not True or action.contest is not None or action.test is not None
@@ -59,6 +59,11 @@ def test_scope(tx, request):
     permit = contracts.EventPermit("secret_test", action.character)
     return contracts.EventScope("anyone", (permit,), may=audience.GM, record_campaign=True,
                                 versions=(contracts.TestPermit(),))
+
+
+def secret_target(tx, cid, character):
+    from imbot import combatants  # combatant edits use cast notices
+    return eligible(tx, cid, character) or (cid and combatants.campaign(tx, character) == cid)
 
 
 def eligible(tx, cid, character):
@@ -81,6 +86,8 @@ def scope(tx, request):
         if (link and link[0] != cid) or (not link and data.get("linked")):
             _refuse("cast_place")
     operation = data.get("operation")
+    if operation == "superiority" and action.character is None:
+        return contracts.EventScope("anyone", (), may=audience.GM, record_campaign=True)
     all_sheets = operation in ("xp_award", "session", "standing_mission") and action.character is None
     if operation not in EVENTS or operation in ("session", "standing_mission") and not all_sheets:
         _refuse("cast_target")

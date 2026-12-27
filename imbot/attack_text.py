@@ -66,6 +66,11 @@ def summary(attack, *, visible=True):
         damage, key = "", "attack_card_weapon"
     out = [render(key, weapon=escape_markdown(weapon["name"]), damage=damage,
                   target=escape_markdown(attack["target_name"]), id=attack["target"])]
+    if attack.get("card"):
+        out.append(render("npc_manual"))
+        if weapon["traits"]:
+            names = ", ".join(t.split(" (")[0] for t in weapon["traits"])
+            out.append(render("npc_traits", traits=escape_markdown(names)))
     if weapon.get("payload_name"):
         out.append(render("attack_payload_line", name=escape_markdown(weapon["payload_name"])))
     if ticked:
@@ -104,10 +109,53 @@ def answer_line(record, *, visible=True):
     return render("answer_line", how=text)
 
 
+def _weapon_visible(tx, attack, back, viewer, place):
+    # A defence owns the counterblow's weapon, even after it has been replaced.
+    if back:
+        weapon = attack_records.answer_weapon(tx, attack.second, attack.target)
+        if not attack.record.get("card") and (not weapon or not weapon.get("card")):
+            return True
+    elif not attack.record.get("card"):
+        return True
+    return combatants.may_see_numbers(tx, attack.target if back else attack.attacker, viewer, place)
+
+
+def _project(tx, lines, owner, name, visible, source_visible, viewer=None, place="channel"):
+    """A player can see their own wounds without receiving the other side's weapon arithmetic."""
+    describe = _details if visible else _visible_effects
+    if source_visible:
+        return describe(tx, lines, owner, name)
+    own = place == "private" and viewer and viewer.user in results.holder(tx, owner)[0]
+    withheld = {"damage", "spread", "retaliation", "armour", "field", "wear_pick", "rend", "card_armour",
+                "wear_risk", "excess", "severity_roll", "wounds"}
+    if not visible:
+        withheld.remove("wounds")  # _visible_effects needs the change to distinguish a hit from a stopped blow
+    withheld.add("worn_piece")
+    out = describe(tx, [item for item in lines if item["key"] not in withheld], owner, name)
+    for item in lines:
+        if visible and item["key"] == "armour":
+            # The target can inspect its own protection, without the attacker's penetration rating.
+            worn = item["asked"].partition("/")[0].partition("+")[0]
+            out.append(render("cast_value", field=render("card_armour"), value=render("attack_armour_base", value=worn)))
+        if visible and item["key"] == "wounds":
+            if own:
+                out.append(render("npc_balance", name=name, old=item["old"], new=item["new"]))
+            elif item["old"] != item["new"]:
+                out.append(render("card_hit", name=name))
+        if own and item["key"] == "worn_piece":
+            out.append(render("npc_worn", piece=escape_markdown(item["new"])))
+        if item["key"] == "retaliation":
+            out.append(render("npc_back", place=escape_markdown(item["new"])))
+        elif item["key"] == "spread":
+            out.append(render("npc_spread"))
+    return out
+
+
 def _visible_effects(tx, lines, owner, name):
     """Only observations. New journal details remain private unless explicitly included here."""
     public = ("outcome", "read", "tie", "blast", "gm", "dodged_critical", "pulled", "struck", "damage",
-              "spread", "retaliation", "gone", "blank", "inflict_manual", "missing_damage", "split")
+              "spread", "retaliation", "gone", "blank", "inflict_manual", "missing_damage", "split",
+              "sup_record_gain", "sup_record_loss")
     out = _details(tx, [line for line in lines if line["key"] in public], owner, name)
     keys = {line["key"] for line in lines}
     if "critical" in keys:
@@ -130,7 +178,9 @@ def _details(tx, lines, owner, name):
     out = []
     for line in lines:
         key, new = line["key"], line["new"]
-        if key == "outcome":
+        if key in ("sup_record_gain", "sup_record_loss"):
+            out.append(render(key))
+        elif key == "outcome":
             out.append(render("attack_" + new, sl=line["asked"] or 0, margin=line["row"] or 0))
         elif key == "read":
             out.append(render("attack_read", number=f"{new % 100:02d}", sl=line["asked"]))
@@ -166,6 +216,8 @@ def _details(tx, lines, owner, name):
         elif key == "shield_broken":
             out.append(render("attack_shield_broken" if line["asked"] else "attack_shield_stopped",
                               name=escape_markdown(line["old"])))
+        elif key == "worn_piece":
+            out.append(render("npc_worn", piece=escape_markdown(new)))
         elif key in ("rend", "card_armour"):
             out.append(render("attack_rend", rend=line["asked"], worn=escape_markdown(new)))
         elif key.startswith("suit_"):
@@ -268,7 +320,18 @@ def sections(tx, attack, first_test, reading, answer, match, viewer, *, post=Non
         return (Section(title, (render("attack_defeated", name=escape_markdown(attack.record["target_name"])),)),)
     if not attack.decided:
         name = escape_markdown(attack.record["target_name"])
-        if match is not None and match.state == "open":
+        if match and attack.record.get("card"):
+            assigned = results.settlement(tx, results.contest(tx, attack.contest, 0))
+            if not results.holder(tx, attack.target)[0]:
+                return (Section(title, (assigned[1],)),)
+            who = "npc_player"
+            if card:
+                who = "npc_managers" if results.named_campaign(tx, attack.target, contest=attack.contest) else "npc_maker"
+            key = "npc_wait_over"
+            if match.state == "open":
+                key = "npc_wait"
+            text = render(key, who=render(who, name=name), until=match.until, id=attack.first, rule=assigned[1])
+        elif match is not None and match.state == "open":
             key = "attack_waiting_card" if card else "attack_waiting"
             if card and results.named_campaign(tx, attack.target, contest=attack.contest):
                 key = "cast_waiting_card"
@@ -291,7 +354,7 @@ def sections(tx, attack, first_test, reading, answer, match, viewer, *, post=Non
         owner, name = owners[which], names[which]
         is_card = combatants.card(tx, owner) is not None
         visible = combatants.may_see_numbers(tx, owner, viewer, place)
-        describe = _details if visible else _visible_effects
+        source_visible = _weapon_visible(tx, attack, which == "back", viewer, place)
         if closed:
             _, kind, lines = closed
             if is_card and kind == "attack_declined":
@@ -301,18 +364,23 @@ def sections(tx, attack, first_test, reading, answer, match, viewer, *, post=Non
                     text.append(render("attack_" + outcome.why, sl=outcome.sl or 0, margin=outcome.margin or 0))
                 text.append(render("attack_card_declined", name=name))
             else:
-                text = describe(tx, lines, owner, name) if kind != "attack_declined" else []
+                text = [] if kind == "attack_declined" else _project(
+                    tx, lines, owner, name, visible, source_visible, viewer, place)
                 text.append(_closing(kind, lines, name))
             pending_title = False
         else:
             number = attack.second or attack.first
-            text = describe(tx, _lines(part.lines), owner, name)
+            text = _project(tx, _lines(part.lines), owner, name, visible, source_visible, viewer, place)
             status = _status(part, name, is_card, number)
             if part.blocked == "gm" and results.named_campaign(tx, owner, attack.first, key="manual"):
                 text = [render("cast_tie") if line == render("attack_tie") else line for line in text]
                 status = render("cast_tie_card" if is_card else "cast_tie_sheet", name=name)
             elif part.applies and results.named_campaign(tx, owner, attack.first, key="apply"):
-                status = render("cast_pending_wear" if part.wear else "cast_pending", name=name)
+                status = render("npc_pending" if is_card else "cast_pending_wear" if part.wear else "cast_pending",
+                                name=name)
+            elif (is_card and part.blocked in attack_apply.WHY_CLOSED
+                  and results.named_campaign(tx, owner, attack.first, key="manual")):
+                status = render("npc_manual_close", name=name)
             text.append(status)
             pending_title = part.applies or part.blocked in attack_apply.WHY_CLOSED + ("blank",)
             if pending_title and not visible:
@@ -395,13 +463,20 @@ def public_event(tx, kind, owner, lines):
     name = sheet_name(tx, owner)
     if kind == "attack_declined":
         return [render("attack_card_declined", name=name)]
-    out = _visible_effects(tx, lines, owner, name)
+    out = _project(tx, lines, owner, name, False, _source_visible(tx, lines, None, "channel"))
     if kind in attack_records.CLOSING:
         out.append(_closing(kind, lines, name))
     return out
 
 
-def tell_event(tx, kind, owner, lines):
+def _source_visible(tx, lines, viewer, place):
+    first = next((item for item in lines if item["key"] == "attack"), None)
+    if first and (attack := attack_records.of_test(tx, first["new"])):
+        return _weapon_visible(tx, attack, first["asked"] == "back", viewer, place)
+    return True
+
+
+def tell_event(tx, kind, owner, lines, viewer=None, place="channel"):
     """History lines for an attack's events and a combatant card's."""
     if kind == "attack_fumble":
         return [render("wound_whose", name=sheet_name(tx, owner), line=line) for line in fumble_lines(tx, owner, lines)]
@@ -424,7 +499,8 @@ def tell_event(tx, kind, owner, lines):
     if attack is None:
         return [render("attack_unreadable")]
     name = sheet_name(tx, owner)
-    shown = [render("attack_line_short", target=name, id=first), *_details(tx, lines, owner, name)]
+    shown = [render("attack_line_short", target=name, id=first),
+             *_project(tx, lines, owner, name, True, _source_visible(tx, lines, viewer, place), viewer, place)]
     if kind == "attack_declined" and combatants.card(tx, owner):
         shown.append(render("attack_card_declined", name=name))
     elif kind in ("attack_declined", "attack_manual"):
