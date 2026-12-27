@@ -1,6 +1,6 @@
 """python tools/cold_start.py DIR [--json FILE]
 
-Use the bot's virtual environment. Import each apps, cocbot and engine module first
+Use the bot's virtual environment. Import each app, rules and engine module first
 in a fresh interpreter (four at once). Offer the game before testing engine
 modules that can read settings or texts. Separately run the real setup_hook on
 a disposable database with synthetic settings, no login, gateway or sync.
@@ -29,24 +29,25 @@ from unittest.mock import AsyncMock
 if __name__ == "__main__" and sys.argv[1:2] == ["--child"]:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from imports import DISCORD_MODULES, files, edges
+from imports import files, edges
+from packages import FIRST, game_for
 from offline import child, isolate
 
 
 def restart_module(paths, *stems):
     """The one Discord module with the first of these file names, in whichever package it now sits."""
     for stem in stems:
-        found = [m for m in paths if m.startswith(DISCORD_MODULES) and m.rpartition(".")[2] == stem]
+        found = [m for m in paths if m.startswith((FIRST.discord + ".", "engine.discord.")) and m.rpartition(".")[2] == stem]
         if len(found) == 1:
             return found[0]
         if found:
             raise SystemExit(f"restart check: more than one module named {stem}: {sorted(found)}")
-    raise SystemExit(f"restart check: no module named {' or '.join(stems)} under apps/discord_bot or engine/discord")
+    raise SystemExit(f"restart check: no module named {' or '.join(stems)} under {FIRST.app} or engine/discord")
 
 
 def resolve_views():
     root = Path.cwd()
-    paths = files(root)
+    paths = files(root, (FIRST.app, FIRST.rules, "engine"))
     checked, failures = set(), []
     dispatcher = restart_module(paths, "question_recovery", "questions")
     sources = [dispatcher, restart_module(paths, "dead_buttons")]
@@ -130,10 +131,10 @@ async def setup():
     # Install the network guard here, before importing any application code.
     isolate()
     if Path("engine/discord/bot.py").is_file():
-        importlib.import_module("cocbot")  # offer the game before settings
+        importlib.import_module(FIRST.rules)  # offer the game before settings
         bot_class = importlib.import_module("engine.discord.bot").GameBot
     else:
-        bot_class = importlib.import_module("apps.discord_bot.main").CocBot
+        bot_class = importlib.import_module(FIRST.launcher).CocBot
     os.environ["COC_NEW_DATABASE"] = os.environ["COC_DB_PATH"]
     bot = bot_class(db_path=os.environ["COC_DB_PATH"])
     bot.http.request = AsyncMock(side_effect=RuntimeError("offline"))
@@ -149,21 +150,23 @@ async def setup():
 
 def worker(target):
     if target != "setup":
-        second = target.startswith(("apps.im_bot.", "imbot.")) and target != "imbot.game"
-        isolate(read_settings=second)
-        if second:
+        game = game_for(target)
+        explicit = game is not None and game != FIRST and target != game.description
+        isolate(read_settings=explicit)
+        if explicit:
             root = Path(os.environ["COC_DB_PATH"]).parent
             settings = root / "settings"
-            settings.write_text("DISCORD_TOKEN=offline\nIM_APPLICATION_ID=432\n", encoding="utf8")
-            description = importlib.import_module("imbot.game")
+            description = importlib.import_module(game.description)
+            prefix = description.GAME.env_prefix
+            settings.write_text(f"DISCORD_TOKEN=offline\n{prefix}APPLICATION_ID=432\n", encoding="utf8")
             description.GAME = replace(description.GAME, env_file=str(settings), data_dir=str(root),
-                                       db_default=str(root / "im.db"))
-            if target != "apps.im_bot.main":
+                                       db_default=str(root / "game.db"))
+            if target != game.launcher:
                 importlib.import_module("engine.launch").choose(description.GAME)
         if (target.startswith("engine.") and target not in {"engine.launch", "engine.game"}
                 and Path("engine/config.py").is_file()):
             # The offer itself imports game and launch. Test those two independently.
-            importlib.import_module("cocbot")
+            importlib.import_module(FIRST.rules)
         module = importlib.import_module(target)
         if not Path(module.__file__).resolve().is_relative_to(Path.cwd()):
             raise ImportError(f"{target} came from outside the requested tree")

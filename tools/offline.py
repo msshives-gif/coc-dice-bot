@@ -23,7 +23,9 @@ def isolate(*, read_settings=False):
     def offline(event, args):
         if event in {"socket.connect", "socket.sendto", "socket.getaddrinfo", "socket.gethostbyname"}:
             raise RuntimeError(f"{event} disabled during offline inspection")
-        if event == "open" and isinstance(args[0], str) and Path(args[0]).name.lower() == ".env":
-            raise RuntimeError("configuration file access disabled")
+        if event == "open" and isinstance(args[0], str):
+            name = Path(args[0]).name.lower()
+            if name.startswith(".env") or name.endswith(".settings"):
+                raise RuntimeError("configuration file access disabled")
 
     sys.addaudithook(offline)

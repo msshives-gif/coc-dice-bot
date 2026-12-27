@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock, Mock
 
 if __package__ != "tests":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    for package in ("cocbot", "apps.discord_bot"):
+    from tools.packages import RULES
+    for package in (*RULES, "apps"):
         assert package not in sys.modules
         sys.modules[package] = None
 

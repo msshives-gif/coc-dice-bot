@@ -4,6 +4,11 @@ from pathlib import Path
 import re
 import sys
 
+if __package__:
+    from .packages import GAME_FOLDERS
+else:
+    from packages import GAME_FOLDERS
+
 OWNERS = {
     "campaign_records": "engine/storage/campaigns.py",
     "campaign_people": "engine/storage/campaigns.py",
@@ -26,7 +31,7 @@ WRITE = re.compile(
 
 
 def check(root):
-    for folder in ("cocbot", "apps/discord_bot", "engine", "scripts"):
+    for folder in (*GAME_FOLDERS, "engine", "scripts"):
         for path in (root / folder).rglob("*.py"):
             source = path.read_text("utf-8-sig")
             if not any(name in source.lower() for name in OWNERS):

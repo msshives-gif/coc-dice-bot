@@ -128,10 +128,11 @@ whoever holds the books compares the branch's added text with them for long word
   `engine/bootstrap.py::bootstrap` on `engine/storage/connection.py::get_conn` (it also loads the
   content file the settings name): on a fresh database for the first migration, on a copy of a
   backup ([docs/code/release.md](code/release.md), step 6) for later ones; inspect with `sqlite3`.
-  `scripts/apply_sql.py` and `scripts/db_shell.py` serve only the first game.
-- **The ignore file first.** Before the game's settings file or data folder exists, add both to
-  `.gitignore` (the second game's: `/im.settings`, `/im-data/`). The settings file holds the token
-  (treat it as AGENTS.md treats `.env`), the data folder private tables and players' data.
+  For an installed game, `scripts/apply_sql.py` and `scripts/db_shell.py` take `--game <key>`.
+  Both use the selected installation's settings. Keep its database inside its own data folder.
+- **Private files.** Use `<key>.settings` and `<key>-data/` at the checkout root. The patterns in
+  `.gitignore` cover both. Verify with `git check-ignore` before putting a token or private tables
+  there. Treat the settings file as AGENTS.md treats the first game's `.env`.
 - **The content file**, where the licence calls for private tables: a private JSON file read at
   start-up by the game's loader and checked by its validator (`imbot/content.py` and the
   `*_content.py` modules beside it). Unknown or duplicate fields stop start-up with a message naming
@@ -150,30 +151,25 @@ whoever holds the books compares the branch's added text with them for long word
   the game's writers; who may press is checked with `engine/table/audience.py`; a refusal's words
   come from `engine/text/refusals.py` unless the game's `texts` give their own key for that reason
   (as `imbot/game.py` does; [docs/code/writes.md](code/writes.md)).
-- **The checks that keep the layers.** `tools/selfcheck.py` runs `tools/layers.py` (import
-  order), `tools/owners.py` (designated writers for selected tables, some with several),
-  `tools/transaction_writers.py`, `tools/patch_targets.py`. These and others name the game folders
-  they know; add the new game's by hand to:
-  - `tools/layers.py`: `package_for` (it stops with "unknown app" on any other `apps/` folder) and
-    `rank`; `tools/packages.py` maps only the first game's own layers;
-  - `tools/imports.py`: `PROJECT`, `DISCORD_MODULES`, `boundary`; `tools/unanswered.py` (presses
-    left without an answer): `FOLDERS`;
-  - `tools/cold_start.py`: `worker` gives the second game synthetic settings and chooses it before
-    importing its modules; a new game's modules fail there without the same;
-  - `tools/docs_check.py`: `PREFIXES` (else the docs' paths into the rules package go unchecked);
-  - `tests/test_layers.py` (its game folders) and the table of moments in CONTRIBUTING.md;
-  - `tools/owners.py` and `tools/transaction_writers.py`, which scan only the first game's folders.
-- **Tests.** `tests/__init__.py` offers the first game to the pytest process, which can choose one
-  game only (`engine/launch.py::choose`). So a new game's in-process tests cover pure rules and
-  content; its database, contract and screen tests run in isolated subprocesses, as
-  `tests/test_im.py::test_installations` runs `tests/im_table.py` and `tests/im_screens.py`. Only
-  the first game's commands are checked against Discord's upload limits
-  (`tests/test_command_limits.py`): a new game checks its own.
-- **The recordings.** The proof tools play a game offline through an adapter
-  (`tools/proof/games.py`; the second game's `tools/proof/game_im.py`, with its harness, facts,
-  inventory and balances). A new game adds its adapter, its cases under `tools/proof/cases/`, and
-  its key in both places `tests/test_proof.py` names the games (see "Game adapters" in
-  [tools/proof/README.md](../tools/proof/README.md)).
+- **Add one entry in `tools/packages.py`** to `GAMES`. Give the key, top-level rules package,
+  dotted Discord package under `apps`, launcher module, module exporting `GAME`, data folder,
+  settings filename and proof adapter module under `tools/proof/`. Match the paths in `GAME`.
+  This list belongs to the tools. The engine still learns its game only from the launcher.
+  The import, writer, patch, unanswered-control, documentation and cold-import checks follow
+  the entry. Later games have one rules layer and one Discord layer each.
+- **What still takes a hand edit.**
+  - Add the game's rows to the table of moments in [CONTRIBUTING.md](../CONTRIBUTING.md).
+    `tests/test_layers.py` checks that it names every Discord Python file, including initializers.
+  - Supply the game's own tests and, where needed, invented content. Pytest offers the first
+    game in `tests/__init__.py`. Run other games' database and screen tests in fresh processes
+    as in `tests/test_im.py::test_installations`. For a cross-version press supply
+    `tests/<key>_screens.py` with the `mixed TREE FOLDER make|press` interface of `tests/im_screens.py`.
+  - Write the adapter, offline harness, facts, inventory, balances and cases with a distinct case
+    prefix ([Game adapters](../tools/proof/README.md#game-adapters)). Inventory and Discord
+    upload limits use the adapter's offline registration. Add the entry and adapter together
+    because recording cases for any game loads every adapter to match case prefixes to games.
+  - Document setup and limits in the game's own guide. Only add to `tools/owners.py` if new
+    tables need designated writers. The scanner cannot infer those decisions.
 - **Reuse.** Copy patterns from the second game freely; import nothing from it.
 
 ## 6. How the work is done
@@ -203,8 +199,8 @@ one screen, end to end, on a test bot. Each later slice takes one area of sectio
    - `tools/proof/renumber.py --game <key>` when the batch stores new facts (it and
      `tools/proof/record_all.py` play the first game unless given `--game`);
    - `tools/cross_version.py` both ways (the previous release then the new code, and back, as
-     after a rollback) for changes to posted controls or `engine/`; it plays the first game's
-     sequences and one check of the second (`tests/im_screens.py`), so a new game adds its own;
+     after a rollback) for changes to posted controls or `engine/`. It runs the first game's
+     sequences and each other game's mixed screen script present in both trees (section 5).
    - each new migration rehearsed offline (section 5), and the word-for-word check (section 4).
 5. Land on `main`, update the game's setup guide and record a fresh reference
    (`tools/proof/record_all.py --game <key>`, [record_all.md](../tools/proof/record_all.md)). Push
@@ -221,12 +217,14 @@ recorded after landing.
 
 **Real-client checks** for what only Discord shows (layout, long pages, forms, threads, two
 accounts, presses after a restart; [docs/MANUAL_TESTING.md](MANUAL_TESTING.md)), on a test
-application. `scripts/run_test_bot.py` and [docs/TEST_BOT.md](TEST_BOT.md) serve the first game
-only. Another game reads its settings file and data folder from the root of its checkout
-(`engine/config.py`), so test it from a separate checkout or worktree holding the test
-application's token and ID and the content file: `python -m apps.<game>_bot.main` there (the
-second game: `python -m apps.im_bot.main`). One process per token at a time, never the live token
-(the one-running-copy bullet). The owner may let a game under construction share the existing test
+application. Run `python scripts/run_test_bot.py --game <key>` from the test checkout. For the
+first game follow [docs/TEST_BOT.md](TEST_BOT.md). For later games use `<key>.test.settings`
+with the test token and prefixed application ID, and put test content in `<key>-test-data/`.
+The database defaults to `test.sqlite3` there. Leave live settings and databases alone.
+Set `<PREFIX>TEST_BOT_ID` in the environment separately, using the test application's ID from
+the Discord Developer Portal. For example, `IM_TEST_BOT_ID` must match the file's `IM_APPLICATION_ID`.
+The launcher locks the settings file for the session. Use just one process per token, even when
+different files or machines hold it. The owner may let a game under construction share the existing test
 application, one game at a time, or give it its own: ask.
 
 **When it keeps cycling.** If a mechanism fails review twice, go around it: remove it, or land
@@ -238,13 +236,13 @@ without it as a known limit.
 2. Read the game's licence and legal statements and report them; put the questions of section 3
    to the owner and record the answers.
 3. Write the survey of the book against sections 1 and 2, with pages; agree it with the owner.
-4. Add the game's settings file and data folder to `.gitignore` before either exists (section 5).
+4. Plan the entry in `tools/packages.py` and verify the settings and data paths are ignored (section 5).
 5. Ask the owner for a Discord application, and whether testing shares the existing test
    application or uses one of its own (section 6); the owner puts the tokens in the settings files.
 6. Build the first slice: game description with the operations and screens start-up asks for,
    launcher, `001` migration, content loader and validator with an invented fixture (where tables
    are private), catalogue, typed sheet entry, core roll, one screen, subprocess tests, the proof
-   adapter with its first cases. Run it on the test application.
+   adapter with its first cases and the entry from step 4. Run it on the test application.
 7. Record the first candidate (section 6); review, fix, check and land the slice; start the game's
    setup guide (`docs/<game>-setup.md`) with its "How we read ..." sections and manual steps.
 8. Go on slice by slice in the survey's order.

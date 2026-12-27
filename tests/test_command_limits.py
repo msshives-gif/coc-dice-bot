@@ -1,16 +1,16 @@
 """Discord refuses the whole command upload, and the bot then exits at start-up, when one command breaks a limit: a
 description over 100 characters did that on 2026-12-19 (/keeper party, 101 characters). Every command, option and
 choice the bot registers is checked here against the limits Discord enforces at the upload."""
-import asyncio
-import os
+from concurrent.futures import ThreadPoolExecutor
+from functools import cache
+import json
+from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
-from tests.helpers import fresh_db
-from tests.fakes import HAVE_DISCORD
-
-if HAVE_DISCORD:
-    from engine.discord.bot import GameBot, register_commands
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def _problems(cmd, path, out):
@@ -37,27 +37,41 @@ def _problems(cmd, path, out):
         _problems(sub, name, out)
 
 
+if __name__ == "__main__":
+    # Use the same registration as the reference inventory. Each process
+    # chooses one game with its own offline harness and invented content.
+    sys.path.insert(0, str(ROOT / "tools" / "proof"))
+    import inventory
+
+    tree = inventory.main()
+    problems = []
+    for command in tree.get_commands():
+        _problems(command, "", problems)
+    print(json.dumps(problems))
+    sys.exit(0)
+
+
+from tests.fakes import HAVE_DISCORD
+from tools.packages import GAMES
+
+
+@cache
+def inventories():
+    """Share the expensive registration with test_proof, even when run in reverse order."""
+    def run(key):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                [sys.executable, "-I", "-B", "-X", "utf8", __file__, ".", str(Path(tmp) / "inventory"), "--game", key],
+                cwd=ROOT, capture_output=True, encoding="utf8", timeout=120)
+            if result.returncode:
+                raise AssertionError(f"--game {key}: {result.stderr}{result.stdout}")
+            return key, json.loads(result.stdout.splitlines()[-1])
+
+    with ThreadPoolExecutor() as pool:
+        return dict(pool.map(run, GAMES))
+
+
 @unittest.skipUnless(HAVE_DISCORD, "discord.py not installed")
-class CommandLimitTests(unittest.TestCase):
-    def test_every_command_fits_discords_upload_limits(self):
-        from apps.discord_bot.campaigns.campaign_cog import CampaignCog
-        from apps.discord_bot.keeper.keeper_cog import KeeperCog
-        from apps.discord_bot.sheet.characters_cog import CharacterCog
-        from apps.discord_bot.play.luck.pulp_cog import PulpCog
-
-        async def build():
-            tmp = tempfile.TemporaryDirectory()
-            self.addCleanup(tmp.cleanup)
-            db = os.path.join(tmp.name, "bot.sqlite3")
-            fresh_db(db).close()
-            bot = GameBot(db_path=db)
-            for cog in (CharacterCog(bot, db), CampaignCog(bot, db), KeeperCog(bot, db), PulpCog(bot, db)):
-                await bot.add_cog(cog)
-            register_commands(bot)
-            out = []
-            for c in bot.tree.get_commands():
-                _problems(c, "", out)
-            await bot.close()
-            return out
-
-        self.assertEqual(asyncio.run(build()), [])
+def test_every_command_fits_discords_upload_limits():
+    for key, problems in inventories().items():
+        assert not problems, (key, problems)

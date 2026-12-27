@@ -23,13 +23,18 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
+if __package__:
+    from .packages import RULES
+else:
+    from packages import RULES
+
 ROOT = Path(__file__).resolve().parent.parent
 
 # docs/AUDIT.md is the baseline audit of the original code: it names files that
 # were removed on purpose.
 SKIP_DIRS = ("docs/audit/", "docs/pulp/", "docs/AUDIT.md")
 
-PREFIXES = ("apps", "cocbot", "engine", "tests", "tools", "scripts", "data", "docs")
+PREFIXES = ("apps", *RULES, "engine", "tests", "tools", "scripts", "data", "docs")
 
 # Paths the pages name on purpose although they are not in a fresh clone:
 # git-ignored local folders and files.

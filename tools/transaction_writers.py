@@ -4,6 +4,11 @@ import re
 import sys
 from pathlib import Path
 
+if __package__:
+    from .packages import GAME_FOLDERS
+else:
+    from packages import GAME_FOLDERS
+
 
 CONTROL = re.compile(r"^(?:\s|--[^\n]*(?:\n|$)|/\*.*?\*/)*(BEGIN|SAVEPOINT|RELEASE|COMMIT|ROLLBACK|END)\b",
                      re.I | re.S)
@@ -64,7 +69,7 @@ def problems(source):
 
 def check(root):
     errors = []
-    paths = [path for folder in ("cocbot", "apps/discord_bot") for path in (root / folder).rglob("*.py")]
+    paths = [path for folder in GAME_FOLDERS for path in (root / folder).rglob("*.py")]
     # Campaign writers use the same transaction discipline after moving into the engine.
     for folder in ("engine/discord", "engine/table"):
         paths.extend((root / folder).glob("campaign*.py"))

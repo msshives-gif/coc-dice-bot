@@ -6,7 +6,7 @@ import re
 import tempfile
 import tokenize
 
-from tools.packages import LARGE
+from tools.packages import APPS, FIRST, LARGE, RULES
 from tools.selfcheck import answer, run, tree
 
 
@@ -27,7 +27,7 @@ def test_engine_names():
                     reserved.update(item.value.elts)
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                assert node in reserved or not node.value.startswith(("cocbot", "imbot", "apps.")), (path, node.lineno, node.value)
+                assert node in reserved or not node.value.startswith((*RULES, "apps.")), (path, node.lineno, node.value)
 
 
 def test_package_order():
@@ -43,9 +43,9 @@ def test_package_order():
 def test_discord_file_size():
     root = Path(__file__).resolve().parents[1]
     sizes = {path.relative_to(root).as_posix(): len(path.read_text(encoding="utf8").splitlines())
-             for folder in ("apps/discord_bot", "apps/im_bot", "engine") for path in (root / folder).rglob("*.py")}
+             for folder in (*APPS, "engine") for path in (root / folder).rglob("*.py")}
     table = (root / "CONTRIBUTING.md").read_text(encoding="utf8").split("## Where each moment of play lives")[1].split("\n## ")[0]
-    listed = set(re.findall(r"(?:apps/discord_bot|apps/im_bot|engine)/[\w/]+\.py", table))
+    listed = set(re.findall(r"(?:apps|engine)/[\w/]+\.py", table))
     assert not (missing := sizes.keys() - listed), sorted(missing)
     problems = []
     for path, lines in sorted(sizes.items()):
@@ -62,8 +62,8 @@ def test_discord_file_size():
 def test_rules_file_size():
     root = Path(__file__).resolve().parents[1]
     sizes = {path.relative_to(root).as_posix(): len(path.read_text(encoding="utf8").splitlines())
-             for game in ("cocbot", "imbot") for path in (root / game).rglob("*.py")}
-    sizes.pop("cocbot/catalogue.py")      # the text catalogue is data
+             for game in RULES for path in (root / game).rglob("*.py")}
+    sizes.pop(FIRST.rules + "/catalogue.py")      # the text catalogue is data
     problems = [f"{path}: {lines} lines (limit 700), split the file by subject"
                 for path, lines in sorted(sizes.items()) if lines > 700]
     assert not problems, '\n'.join([*problems, 'See CONTRIBUTING.md "Moving code".'])

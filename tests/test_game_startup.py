@@ -1,5 +1,6 @@
 """Game selection must precede import-time labels and settings in a new interpreter."""
 import asyncio
+from importlib import import_module
 import logging
 import multiprocessing
 import os
@@ -32,6 +33,22 @@ from engine.storage.generation import read_generation
 from engine import launch
 from scripts import apply_sql
 from tests.helpers import fresh_db, _write_until_killed
+from tools.packages import DEFAULT, GAMES
+
+
+def test_installation_paths():
+    """Tool paths must match startup, stay private and belong to a single installation."""
+    used = set()
+    for key, packages in GAMES.items():
+        game = import_module(packages.description).GAME
+        assert (game.key, game.env_file, game.data_dir) == (key, packages.settings, packages.data)
+        assert game.first_install == (key == DEFAULT)
+        if not game.first_install:
+            assert game.env_file == f"{key}.settings" and game.data_dir == f"{key}-data"
+        for name in (game.env_file, game.data_dir, game.env_prefix, game.first_migration):
+            assert name.casefold() not in used, name
+            used.add(name.casefold())
+
 
 GREETINGS = {"hello": ("Welcome",)}
 

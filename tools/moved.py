@@ -61,7 +61,7 @@ and the bare load resolves to M's own module definition without shadowing.
 Type parameters shadow names in generic functions and classes.
 Outside a function body (including defaults, decorators and annotations
 at definition time), the bare name must be bound only once.
-No such rewrite for apps/discord_bot/main.py or scripts/ because __main__
+No such rewrite for game launchers or scripts/ because __main__
 and the imported module can have separate globals.
 The reverse applies on leaving M. Each rewrite is listed. A top-level move
 may drop its source name from an existing literal list or tuple __all__
@@ -109,6 +109,7 @@ import time
 import tokenize
 
 from bindings import Classes, LiftProof, command_callback, references, report_unresolved
+from packages import LAUNCHERS
 from imports import DEFINITIONS, PROJECT, TRIES, Index, defined, edges, module_name, type_test
 
 FOLDERS = (*PROJECT, "scripts")
@@ -276,7 +277,7 @@ def own_member(qualified, bare, module):
 def compare_uses(left, right, moves, src, dst, loggers):
     problems, replacements = set(), {}
     rewrites, logger_uses = [], []
-    script = any(m == "apps.discord_bot.main" or m.partition(".")[0] == "scripts" for m in (src, dst))
+    script = any(m in LAUNCHERS or m.partition(".")[0] == "scripts" for m in (src, dst))
     loads, checks = left
     others, current = right
     for name in checks.keys() | current.keys():

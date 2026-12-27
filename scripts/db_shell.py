@@ -30,11 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import cocbot  # Offer this game before loading engine settings or texts.
-from engine.config import settings  # noqa: E402
-from engine.launch import RETIRED_MIGRATION  # noqa: E402
-from engine.storage.connection import connect, install_functions  # noqa: E402
-from engine.storage.migrate import check_database  # noqa: E402
+from tools.packages import DEFAULT, GAMES
 
 _CONTROL = ("begin", "commit", "end", "rollback", "savepoint", "release")
 _COMMENTS = re.compile(r"\A(?:\s+|--[^\n]*(?:\n|\Z)|/\*.*?(?:\*/|\Z))*", re.S)
@@ -126,11 +122,17 @@ def _prompt(state):
 
 def open_database(path: Path):
     """Probe without write access. A renamed archive is still an archive."""
+    from engine.config import GAME, database_path
+    from engine.launch import RETIRED_MIGRATION
+    from engine.storage.connection import connect, install_functions
+    from engine.storage.migrate import check_database
+
+    path = Path(database_path(str(path)))
     probe = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
     try:
         if probe.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'").fetchone():
             first = probe.execute("SELECT name FROM schema_migrations ORDER BY version LIMIT 1").fetchone()
-            if first == (RETIRED_MIGRATION,):
+            if GAME.first_install and first == (RETIRED_MIGRATION,):
                 probe.row_factory = sqlite3.Row
                 install_functions(probe, str(path))
                 print("Original database opened read-only.")
@@ -145,9 +147,15 @@ def open_database(path: Path):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--db", default=str(settings.DB_PATH), help="SQLite database path")
+    parser.add_argument("--game", choices=GAMES, default=DEFAULT)
+    parser.add_argument("--db", help="SQLite database path")
     parser.add_argument("sql", nargs="*", help="statements to run and save; none opens a prompt")
     args = parser.parse_args()
+    GAMES[args.game].choose()
+    from engine.config import settings
+
+    if args.db is None:
+        args.db = str(settings.DB_PATH)
     if not Path(args.db).is_file():
         print(f"error: no database at {args.db}")
         return 1

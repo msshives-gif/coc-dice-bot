@@ -38,7 +38,12 @@ import ast
 import sys
 from pathlib import Path
 
-FOLDERS = ("apps/discord_bot", "apps/im_bot", "engine/discord")
+if __package__:
+    from .packages import APPS
+else:
+    from packages import APPS
+
+FOLDERS = (*APPS, "engine/discord")
 ALLOWED = Path(__file__).with_name("unanswered_allowed.txt")
 NO, MAYBE, DEFERRED, NET, SHOWN = 0, 1, 2, 3, 4
 # A first answer to an interaction. defer() answers without showing anything.

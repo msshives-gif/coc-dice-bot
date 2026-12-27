@@ -1,6 +1,6 @@
-"""The game adapters. Every tool that loads a game takes --game NAME; the adapter is tools/proof/game_NAME.py.
+"""The game adapters. Every tool that loads a game takes --game NAME; tools/packages.py names the modules.
 
-A game is added by its own files alone: this registry finds every game_*.py beside it. An adapter module supplies
+An adapter module supplies
 
 * NAME, LABEL, CASE_PREFIX: its name, a title, and the prefix of its case modules under cases/ ("" takes every
   module no other game claims).
@@ -39,18 +39,25 @@ import argparse
 import importlib
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-NAMES = tuple(sorted(p.stem.removeprefix("game_") for p in HERE.glob("game_*.py")))
-DEFAULT = "coc"      # the tools' first game, for commands typed without --game
+if __package__ == "tools.proof":
+    from ..packages import DEFAULT, GAMES
+else:
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from packages import DEFAULT, GAMES
+
+NAMES = tuple(sorted(GAMES))
 LEGACY = "coc"       # a tape with no game field predates the field: it is the first game's
 
 
 def load(name):
     if name not in NAMES:
         raise ValueError(f"unknown game {name}")
-    if __package__:
-        return importlib.import_module(f"{__package__}.game_{name}")
-    return importlib.import_module(f"game_{name}")
+    module = GAMES[name].adapter
+    if not Path(__file__).with_name(f"{module}.py").is_file():
+        raise ValueError(f"Write tools/proof/{module}.py for {name}. "
+                         "The adapter contract is in the tools/proof/games.py module docstring.")
+    return importlib.import_module(f".{module}", __package__) if __package__ else importlib.import_module(module)
 
 
 def option(parser):

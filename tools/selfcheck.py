@@ -355,7 +355,7 @@ def layers(root):
 
 def patches(root):
     root.mkdir()
-    for file in ("imports.py", "bindings.py", "patch_targets.py"):
+    for file in ("imports.py", "packages.py", "bindings.py", "patch_targets.py"):
         shutil.copyfile(TOOLS / file, root / file)
     script = root / "patch_targets.py"
     baseline = root / "patch_targets_allowed.txt"

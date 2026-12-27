@@ -1,15 +1,13 @@
 """Small checks only. The offline game itself is an on-demand run."""
 import importlib.util
 import json
-import os
 from pathlib import Path
 import shutil
 import sqlite3
-import subprocess
-import sys
 import tempfile
 import unittest
 
+from tools.packages import GAMES
 from tools.proof import balances_coc, casebook, compare, facts_coc, facts_im, handles_coc, inventory, inventory_coc
 
 try:
@@ -242,28 +240,10 @@ class ProofTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unclassified event"):
             inv.scan("cocbot/campaigns/service.py", "self._leave(1, 2, 3, dynamic(), None)")
 
-    def test_both_games_inventories_scan_this_checkout(self):
-        # record_all.py starts with the inventory, which refuses code it cannot classify: a landing it refuses
-        # stops every new reference, while replaying an old one still works. The two run side by side.
-        root = Path(__file__).resolve().parents[1]
-        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
-        results = {}
-        with tempfile.TemporaryDirectory() as tmp:
-            runs = {game: subprocess.Popen(
-                [sys.executable, "-W", "ignore", "tools/proof/inventory.py", ".", str(Path(tmp) / game), "--game", game],
-                cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
-                for game in ("coc", "im")}
-            try:
-                for game, run in runs.items():
-                    output = run.communicate(timeout=120)[0].strip()
-                    results[game] = run.returncode, output.splitlines()[-1] if output else ""
-            finally:    # nothing left writing in the folder when it is removed
-                for game, run in runs.items():
-                    if game not in results:
-                        run.kill()
-                        run.communicate()
-        for game, (code, last) in results.items():
-            self.assertEqual(code, 0, f"--game {game}: {last}")
+    def test_game_inventories_scan_this_checkout(self):
+        # An old tape can replay even when a new reference cannot be recorded.
+        from tests.test_command_limits import inventories
+        inventories()  # raises on a failed inventory, shared with the command checks
 
     def test_only_a_kind_writing_insert_satisfies_a_writer_allowance(self):
         import ast
@@ -428,14 +408,15 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(sorted(given - declared), [])
 
     def test_every_adapter_supplies_the_contract_games_py_documents(self):
-        # A third game is added by its own files; the driver and player read these names without checking first.
+        # The driver and player read these names without checking first.
         from tools.proof import games
+        adapters = {path.stem for path in Path(games.__file__).parent.glob("game_*.py")}
+        self.assertFalse(adapters - {game.adapter for game in GAMES.values()})
         need = ("NAME", "LABEL", "CASE_PREFIX", "open_tree", "registration", "header", "cases", "spec", "classes",
                 "facts", "check_reference", "inventory", "Mixin", "Setup", "prepare", "randomness", "HANDLES", "absent",
                 "suggestion", "links", "Balances", "shift", "UI", "PACKAGES", "ACTIONS", "FOUR_WAYS", "QUESTIONS", "actor", "restart",
                 "tolerate")
-        self.assertEqual(set(games.NAMES), {"coc", "im"})
-        for name in games.NAMES:
+        for name in GAMES:
             game = games.load(name)
             with self.subTest(game=name):
                 self.assertEqual(game.NAME, name)

@@ -13,7 +13,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # Import the sibling helper directly. Initializing the tests package would load CoC.
 sys.path.insert(1, str(Path(__file__).resolve().parent))
-for package in ("discord", "cocbot", "apps"):
+from tools.packages import RULES
+for package in ("discord", *RULES, "apps"):
     assert package not in sys.modules
     sys.modules[package] = None
 

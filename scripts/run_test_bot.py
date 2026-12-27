@@ -1,29 +1,37 @@
 """Start the separate Discord test application. See docs/TEST_BOT.md."""
 from __future__ import annotations
 
+import argparse
+from dataclasses import replace
+from importlib import import_module
 import os
 import runpy
 import sqlite3
 import sys
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-import cocbot  # Offer this game before loading engine settings or texts.
-from engine.text.i18n import render  # noqa: E402
+from tools.packages import DEFAULT, FIRST, GAMES
 from engine.launch import RESERVED, names_original, os_path, same_file, token_bot_id, valid_id  # noqa: E402
 
 TEST_DATABASE_ID = 0x434F4354  # "COCT" in SQLite's application_id header field
 
 
+def render(key, **values):
+    # The original kit's translated messages require its game to be selected.
+    from engine.text.i18n import render as message
+    return message(key, **values)
+
+
 def check_file(path: Path) -> None:
     path = os_path(path)
     try:
-        live = ROOT / RESERVED.env_file
-        if names_original(path, live) or same_file(path, live):
+        if any(names_original(path, ROOT / game.settings) or same_file(path, ROOT / game.settings)
+               for game in GAMES.values()):
             raise SystemExit(render("kit_live_file"))
         if path.is_file():
             return
@@ -69,9 +77,25 @@ def prepare_database(path: Path) -> None:
             db.execute(f"PRAGMA application_id = {TEST_DATABASE_ID}")
 
 
-def main() -> None:
-    path = Path(os.getenv("COC_ENV_FILE") or ROOT / ".env.test")
-    check_file(path)
+@contextmanager
+def exclusive(path):
+    """Hold an OS lock until the launcher exits, including on a crash."""
+    with path.open("rb") as stream:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                # Windows locks block reads. Lock one byte well beyond the settings.
+                stream.seek(1 << 30)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise SystemExit("Cannot lock the test settings. Stop the other test copy first.") from None
+        yield
+
+
+def original(path):
     # An inherited path would win over the test file and also be used by a normal launch.
     if "COC_DB_PATH" in os.environ:
         raise SystemExit(render("kit_inherited_db"))
@@ -82,7 +106,48 @@ def main() -> None:
     check_settings(settings)
     os.environ["COC_NEW_DATABASE"] = str(settings.DB_PATH.resolve())
 
-    runpy.run_module("apps.discord_bot.main", run_name="__main__")
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--game", choices=GAMES, default=DEFAULT)
+    key = parser.parse_args().game
+    game = GAMES[key]
+    if game == FIRST:
+        game.choose()
+        path = os_path(Path(os.getenv("COC_ENV_FILE") or ROOT / ".env.test"))
+        check_file(path)
+        data = None
+    else:
+        path = ROOT / f"{key}.test.settings"
+        data = ROOT / f"{key}-test-data"
+        if not path.is_file() or path.is_symlink() or path.stat().st_nlink != 1:
+            raise SystemExit(f"Create a separate test settings file at {path}.")
+        if data.resolve() != data:
+            raise SystemExit(f"Use a separate test data directory at {data}.")
+    launch(game, path, data)
+
+
+def launch(game, path, data):
+    with exclusive(path):
+        if game == FIRST:
+            original(path)
+        else:
+            os.chdir(ROOT)
+            description = import_module(game.description)
+            prefix = description.GAME.env_prefix
+            field = prefix + "TEST_BOT_ID"
+            expected = os.getenv(field, "")
+            if not valid_id(expected):
+                raise SystemExit(f"Set {field} in the environment to the test application's numeric bot ID.")
+            # Check the same settings the launcher will use. Config validates the
+            # file's application ID against the token and confines the database.
+            description.GAME = replace(description.GAME, env_file=str(path), data_dir=str(data),
+                                       db_default=str(data / "test.sqlite3"))
+            game.choose()
+            from engine.config import settings
+            if settings.APPLICATION_ID != expected:
+                raise SystemExit(f"{prefix}APPLICATION_ID in the test settings does not match {field}.")
+        runpy.run_module(game.launcher, run_name="__main__")
 
 
 if __name__ == "__main__":

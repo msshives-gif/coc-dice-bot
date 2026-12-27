@@ -426,7 +426,7 @@ was recorded with.
 
 ## Game adapters
 
-`games.py` finds every `game_*.py` beside it and documents in full what an
+`games.py` loads the adapters named in `tools/packages.py` and documents what an
 adapter supplies; `tests/test_proof.py` checks each adapter against that list.
 The generic part (`driver.py`, `screens.py`, `tape.py`, `play.py`,
 `compare.py`, `join.py`, `coverage.py`, `record_all.py`, `casebook.py`,

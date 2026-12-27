@@ -32,8 +32,8 @@ data/test_bot.sqlite3-*
 
 # Per-game databases, private catalogues, sheet templates and backups
 /private/
-/im-data/
-/im.settings
+/*-data/
+*.settings
 /_scratch/
 
 # Logs

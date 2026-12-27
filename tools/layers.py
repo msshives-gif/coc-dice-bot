@@ -30,28 +30,30 @@ from pathlib import Path
 
 from imports import Index, boundary
 from moved import destination, read_moves
-from packages import ENGINE_ORDER, INTENDED, MOMENTS, ORDER
+from packages import ENGINE_ORDER, FIRST, GAMES, INTENDED, MOMENTS, ORDER
 
 ALLOWED = Path(__file__).with_name("layers_allowed.txt")
 PLAY = {"play/" + m for m in MOMENTS}
 
 
 def package_for(path, *, report_redundant=False):
-    if path.startswith("apps/im_bot/"):
-        return "discord.im"
-    if path.startswith("imbot/"):
-        return "rules.im"
+    for key, game in GAMES.items():
+        if game != FIRST:
+            if path.startswith(game.app + "/"):
+                return "discord." + key
+            if path.startswith(game.rules + "/"):
+                return "rules." + key
     if path == "apps/__init__.py":
         return "apps"
     discord = path.startswith("apps/")
-    if discord and not path.startswith("apps/discord_bot/"):
+    if discord and not path.startswith(FIRST.app + "/"):
         raise ValueError(f"unknown app: {path}")
     if path.startswith("engine/"):
         side, valid, relative = "engine", ENGINE_ORDER, path.removeprefix("engine/")
     elif discord:
-        side, valid, relative = "discord", ORDER, path.removeprefix("apps/discord_bot/")
+        side, valid, relative = "discord", ORDER, path.removeprefix(FIRST.app + "/")
     else:
-        side, valid, relative = "rules", ORDER[:-2], path.removeprefix("cocbot/")
+        side, valid, relative = "rules", ORDER[:-2], path.removeprefix(FIRST.rules + "/")
     folder, _, rest = relative.partition("/")
     physical = folder if rest and folder in valid else None
     intended = INTENDED.get(path)
@@ -79,14 +81,11 @@ def package_map(paths):
 
 
 def rank(package):
-    if package == "discord.im":
-        return 2, 0
-    if package == "rules.im":
-        return 1, 0
     side, name = package.split(".")
     if side == "engine":
         return 0, ENGINE_ORDER.index(name)
-    return (2 if side == "discord" else 1), ORDER.index(name)
+    # Only the first game has an internal order. Other games have one rank per side.
+    return (2 if side == "discord" else 1), (0 if name in GAMES and name not in ORDER else ORDER.index(name))
 
 
 def measure(index):

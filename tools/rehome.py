@@ -5,7 +5,8 @@ Run at the checkout root containing both apps/ and cocbot/. Use moved.py whole-f
 Preview by default. JSON gives every source edit at its BEFORE line, including
 imports. Inside the checkout only a previous plan may be overwritten.
 Resolve all refusals before writing. Use a clean tree and keep BEFORE
-for the independent checks. No git or application code runs. Exit 2 on refusal.
+for the independent checks. In a checkout, scan only files listed by git ls-files.
+No application code runs. Exit 2 on refusal.
 
 Move ordinary UTF-8 Python modules within importable trees. Keep local names,
 including re-exports. Resolve relative imports in both locations. Use AST
@@ -41,16 +42,19 @@ import keyword
 import os
 from pathlib import Path
 import re
+import subprocess
 import tokenize
 
 from bindings import References, Repository, literal
 from docs_check import CODE_SPAN, FENCE
 from imports import PROJECT, Index, module_name
 from layers import reject_engine_exceptions
+from packages import FIRST, GAMES, LAUNCHERS
 
 ROOTS = (*PROJECT, "tests", "tools", "scripts")
 SKIP = {".git", ".venv", "venv", ".replay", ".pytest_cache", "__pycache__",
-        "_scratch", "node_modules", ".mypy_cache", ".ruff_cache", "data/sheets", "docs/pulp"}
+        "_scratch", "node_modules", ".mypy_cache", ".ruff_cache", "data/sheets",
+        *(game.data for game in GAMES.values() if game != FIRST)}
 SCAN = ("entry scan: main guards, shebangs, start commands, systemd, Docker, setup/pyproject, "
         "python scripts and -m in repository text (excluding configuration secrets, "
         "sheets, audit and local papers, environments, caches, scratch and recordings)")
@@ -89,7 +93,7 @@ def manifest(path):
     return moves, ignored
 
 
-def packages(moves):
+def packages(moves, files):
     """Check the final namespace, including collisions between two planned files."""
     create, remove = set(), set()
     for old, new in moves.items():
@@ -112,7 +116,7 @@ def packages(moves):
     remaining = {q for p in moves.values() for q in Path(p).parents}
     for folder in sorted(parents - remaining, key=lambda p: -len(p.parts)):
         marker = folder / "__init__.py"
-        if not marker.is_file() or any(
+        if marker.as_posix() not in files or any(
                 p != marker and p.as_posix() not in moves and p.name != "__pycache__"
                 and (p / "__init__.py").as_posix() not in remove for p in folder.iterdir()):
             continue
@@ -124,13 +128,27 @@ def packages(moves):
 
 
 def texts():
+    # A linked worktree has a .git file. Source exports and selfcheck fixtures
+    # have neither a file nor a directory there and use the ordinary walk.
+    tracked = None
+    if Path(".git").exists():
+        try:
+            result = subprocess.run(["git", "ls-files", "-z"], capture_output=True, timeout=30)
+        except FileNotFoundError:
+            raise ValueError("git is required to list tracked files in this checkout.") from None
+        if result.returncode:
+            raise ValueError("git ls-files failed: " + os.fsdecode(result.stderr).strip())
+        tracked = {Path(os.fsdecode(name)) for name in result.stdout.split(b"\0") if name}
+        tracked.update(parent for path in tuple(tracked) for parent in path.parents)
+
     def fail(error):
         raise error
 
     for folder, dirs, names in os.walk(".", onerror=fail):
         def included(name):
             p = Path(folder, name)
-            return (not name.lower().startswith(".env") and not name.lower().endswith(".env")
+            return ((tracked is None or p in tracked)
+                    and not name.lower().startswith(".env") and not name.lower().endswith((".env", ".settings", "-data"))
                     and name not in SKIP and p.as_posix() not in SKIP
                     and not p.is_symlink() and not p.is_junction())
 
@@ -150,7 +168,7 @@ def entry_points(index, paths, names, files):
     problems = []
     for path in paths:
         tree = index.trees[module_name(path)]
-        if (path == "apps/discord_bot/main.py" or path.endswith("/__main__.py")
+        if (module_name(path) in LAUNCHERS or path.endswith("/__main__.py")
                 or files[path].startswith("#!")):
             problems.append(path)
         for n in ast.walk(tree):
@@ -534,16 +552,18 @@ def other_file(src, paths, moves, names, shifts):
 
 
 def plan(paths, report, manifest_path, json_path):
-    create, remove = packages(paths)
-    report.update(create=create, remove=remove)
     moves = {module_name(k): module_name(v) for k, v in paths.items()}
     names = pattern([*paths, *moves])
     exclude = {p.resolve() for p in (manifest_path, json_path) if p}
     files = {p: s for p, s in texts() if Path.cwd() / p not in exclude}
     for path in paths.keys() - files.keys():
         raise ValueError(f"skipped module path {path}")
-    roots = sorted(set(ROOTS) | {p.split("/")[0] for p in paths})
-    index = Index(Path("."), roots)
+    create, remove = packages(paths, files)
+    report.update(create=create, remove=remove)
+    roots = set(ROOTS) | {p.split("/")[0] for p in paths}
+    # Do not let the import scan reopen excluded Python files.
+    modules = {module_name(p): p for p in sorted(files) if p.endswith(".py") and p.partition("/")[0] in roots}
+    index = Index(Path("."), paths=modules)
     entry_points(index, paths, names, files)
     repo = Repository(index, (), None)
     check_packages(repo, moves)
@@ -643,7 +663,7 @@ python tools/replay/diff.py .replay/before.jsonl .replay/after.jsonl""")
 def check_json(path, manifest_path):
     target = path.resolve()
     if (target == manifest_path.resolve() or path.suffix.lower() == ".py" or path.is_symlink()
-            or any(p.lower().startswith(".env") or p.lower().endswith(".env") for p in target.parts)):
+            or any(p.lower().startswith(".env") or p.lower().endswith((".env", ".settings")) for p in target.parts)):
         raise ValueError("unsafe JSON output path")
     if target.is_relative_to(Path.cwd()) and target.exists():
         try:
@@ -664,7 +684,7 @@ def main():
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
     try:
-        if Path("__init__.py").exists() or not all(Path(r).is_dir() for r in ("apps", "cocbot")):
+        if Path("__init__.py").exists() or not all(Path(r).is_dir() for r in ("apps", FIRST.rules)):
             raise ValueError("run in the top folder of the checkout, not inside a package")
         paths, ignored = manifest(args.manifest)
         done = all(not Path(a).exists() and Path(b).is_file() for a, b in paths.items())
@@ -679,7 +699,7 @@ def main():
         if args.apply and not done:
             apply(paths, output, report)
             follow_up(args.manifest)
-    except (OSError, ValueError, ImportError, SyntaxError, tokenize.TokenError) as exc:
+    except (OSError, ValueError, ImportError, SyntaxError, tokenize.TokenError, subprocess.TimeoutExpired) as exc:
         parser.exit(2, f"{SCAN}\nrefused: {exc}\n")
 
 

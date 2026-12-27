@@ -1,4 +1,4 @@
-"""Intended packages for layers.py. Delete a line when the folder supplies it.
+"""Game packages for offline tools, and intended packages for layers.py.
 
 Paths already in their intended folder need no entry. A path here can
 override an old folder, e.g. a play module still under campaigns. The
@@ -7,6 +7,51 @@ sheet, creation, play and posts until removed. TO_SPLIT is a reminder
 only. Each whole file follows its largest part by lines of definitions.
 LARGE lists any exceptions to the 700-line limit for Discord files.
 """
+from importlib import import_module
+from typing import NamedTuple
+
+
+class Packages(NamedTuple):
+    rules: str
+    discord: str
+    launcher: str
+    description: str  # module exporting GAME
+    data: str
+    settings: str
+    adapter: str      # module in tools/proof
+
+    def choose(self):
+        """Scripts must select the game before importing storage or settings."""
+        from engine.launch import choose
+        choose(import_module(self.description).GAME)
+
+    @property
+    def app(self):
+        return self.discord.replace(".", "/")
+
+
+# Keep this inventory importable without choosing a game or reading settings.
+GAMES = {
+    "coc": Packages("cocbot", "apps.discord_bot", "apps.discord_bot.main", "cocbot.coc",
+                    "data", ".env", "game_coc"),
+    "im": Packages("imbot", "apps.im_bot", "apps.im_bot.main", "imbot.game",
+                   "im-data", "im.settings", "game_im"),
+}
+DEFAULT = "coc"
+FIRST = GAMES[DEFAULT]
+RULES = tuple(game.rules for game in GAMES.values())
+APPS = tuple(game.app for game in GAMES.values())
+GAME_FOLDERS = tuple(folder for game in GAMES.values() for folder in (game.rules, game.app))
+LAUNCHERS = {game.launcher for game in GAMES.values()}
+
+
+def game_for(module):
+    """Match complete package components, including the package initializer itself."""
+    for game in GAMES.values():
+        if module in (game.rules, game.discord) or module.startswith((game.rules + ".", game.discord + ".")):
+            return game
+    return None
+
 
 ENGINE_ORDER = (
     "game", "launch", "text", "errors", "config", "rolling",

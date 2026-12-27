@@ -11,7 +11,8 @@ from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
-for package in ("apps", "cocbot"):
+from tools.packages import RULES
+for package in ("apps", *RULES):
     sys.modules[package] = None
 
 import discord

@@ -24,6 +24,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from catalogue_same import read_aliases
+from packages import DEFAULT, GAMES
 
 
 def main():
@@ -50,12 +51,17 @@ def main():
                 subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), "--worker", mode, tmp],
                                cwd=tree, check=True)
         results = json.loads((folder / "results.json").read_text(encoding="utf8"))
-        if all((tree / "tests/im_screens.py").is_file() for tree in (args.old, args.new)):
-            fixture = Path(__file__).resolve().parents[1] / "tests/im_screens.py"
+        for key in GAMES:
+            script = f"tests/{key}_screens.py"
+            fixture = Path(__file__).resolve().parents[1] / script
+            if key == DEFAULT or not fixture.is_file() or not all((tree / script).is_file() for tree in trees):
+                continue
+            game_folder = folder / key
+            game_folder.mkdir()
             for mode, tree in (("make", args.old), ("press", args.new)):
                 subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(fixture), "mixed",
-                                str(tree.resolve()), str(folder), mode], check=True)
-            results["IM public offer edit"] = {"failures": []}
+                                str(tree.resolve()), str(game_folder), mode], check=True)
+            results[f"{key.upper()} public offer edit"] = {"failures": []}
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf8")

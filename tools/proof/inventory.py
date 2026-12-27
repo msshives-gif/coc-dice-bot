@@ -388,10 +388,12 @@ def main():
     root, output = args.tree.resolve(), args.output.resolve()
     game = games.load(args.game)
     r = offline_game.open_tree(root, game)
-    inv = game.inventory(root, asyncio.run(game.registration()), r)
+    tree = asyncio.run(game.registration())
+    inv = game.inventory(root, tree, r)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(inv.items, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf8")
     print({k: len(v) for k, v in inv.items.items()})
+    return tree
 
 
 if __name__ == "__main__":
