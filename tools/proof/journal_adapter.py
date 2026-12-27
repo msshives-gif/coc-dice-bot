@@ -5,15 +5,56 @@ import importlib.util
 from pathlib import Path
 
 if __package__:
-    from . import games, offline_game
+    from . import casebook, games, inventory, offline_game
 else:
+    import casebook
     import games
+    import inventory
     import offline_game
 
 
 def content_digest(path):
     """Keep byte-level changes visible except for the checkout's newline convention."""
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")).hexdigest()
+
+
+def header(r):
+    """Fingerprint the fixture as installed, including any changes made by the harness."""
+    return dict(game=r.key, content=content_digest(r.CONTENT))
+
+
+def cases(prefix, r, exclusions=()):
+    return casebook.selected(casebook.discover(belongs=games.claimed(prefix)), exclusions)
+
+
+TABLES = {"sheet": ("characters", "character_id"), "roll": ("tests", "test_id")}
+
+
+def absent(tables, g, group, number, *, problem=None):
+    """An intentional miss must stay below the first allocated number under every renumbering."""
+    table, key = tables[group]
+    if g.db.execute(f"SELECT 1 FROM {table} WHERE {key}=?", (number,)).fetchone() is not None:
+        return False
+    if number >= g.r.FIRST:
+        raise ValueError(problem or f"{number} names no {group} row, but a number meant to name none must be below "
+                         f"{g.r.FIRST}: a renumbering could give a row that number")
+    return True
+
+
+def build_inventory(root, tree, r, scanner, facts, *, missing="missing text definition"):
+    """Collect commands, catalogue entries and facts. Add game-specific entries before finish()."""
+    inv = scanner.scan_tree(root)
+    inv.commands(tree, root)
+    texts = inv.items["text"]
+    for key in list(texts):
+        if not inventory.has_text(r, key):
+            del texts[key]
+    for key in r.i18n.CATALOG.keys() - texts.keys():
+        raise ValueError(f"{missing} {key}")
+    with r.prepared_db(r.seed) as (uri, _), facts.readonly(uri, r) as db:
+        facts.describe(inv, root, facts.schema(db))
+        inventory.check_writers(db, inv)
+    return inv
 
 
 def open_table(key, hooks, install):

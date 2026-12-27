@@ -3,6 +3,7 @@ import json
 
 from engine.table import results
 from engine.table.journal import Line, closed
+from engine.table.outcomes import refuse
 from engine.table.records import Need, Outcome, Version
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
@@ -11,10 +12,6 @@ from imbot import attack_records, cast, effects, sheet, wound_changes
 from imbot.content import content
 from imbot.payments import revise
 from imbot.wounds import bonus
-
-
-def refuse(code="state_changed"):
-    return Outcome("refused", Msg(code))
 
 
 def status(tx, character):
@@ -88,7 +85,7 @@ def prepare(call, subject, options):
     if "card_value" in options and subject.kind == "card":
         options = {"due": options["due"]}
     if not character or call.action.contest is not None or len(options) != 1:
-        return refuse()
+        return refuse("state_changed")
     if "due" in options:
         data = options["due"]
         if "event" in data:
@@ -96,7 +93,7 @@ def prepare(call, subject, options):
         else:
             task = current(tx, character, data["ref"])
         if not task or task != data or task.get("test") not in effects.match_keys(subject, None, None):
-            return refuse()
+            return refuse("state_changed")
         return options, {"difficulty": task.get("difficulty", content().default)}
     data = options["care"]
     patient, wound = data["patient"], data["wound"]
@@ -160,7 +157,7 @@ def recover(call, data):
     """A press never supplies a healing amount. Resolve the saved reading again (pp. 219, 356)."""
     tx, character, rules = call.tx, call.character, content().care
     if not rules:
-        return refuse()
+        return refuse("state_changed")
     cause = ()
     if "test" in data:
         number = data["test"]
@@ -169,17 +166,17 @@ def recover(call, data):
         if (not info or info["patient"] != character or test.channel != call.channel or not test.campaign
                 or not cast.here(tx, call.channel, test.campaign) or not cast.eligible(tx, test.campaign, character)
                 or call.campaign not in (None, test.campaign) or test.version != data["version"]):
-            return refuse()
+            return refuse("state_changed")
         if closed(tx, number):
             return refuse("state_already")
         result = results.position(tx, results.About("test", number), call.now).result
         if not result.passed:
-            return refuse()
+            return refuse("state_changed")
         cause = (Version("test", number, test.version),)
         if info["wound"]:
             found = wound_changes._critical_row(call, {"row": info["wound"]})
             if not found or found["entry"] != info["entry"] or found["treated"]:
-                return refuse()
+                return refuse("state_changed")
             if not call.confirmed:
                 text = render("care_verify", treatment=escape_markdown(content().critical_wounds[info["entry"]]["treatment"]))
                 return Outcome("needs", need=Need(("treatment",), text, {"row": info["wound"]}))
@@ -202,7 +199,7 @@ def recover(call, data):
 def ongoing(call, data):
     task = current(call.tx, call.character, data["ref"])
     if not task or task != data:
-        return refuse()
+        return refuse("state_changed")
     if task["op"] == "gain":
         row, lines = wound_changes._apply_condition(call.tx, call.character, task["name"], None, task["label"], "")
         if task.get("once"):
@@ -211,7 +208,7 @@ def ongoing(call, data):
                                                 Line("resolution", None, "done")), facts=False)
         return Outcome("done", detail=Msg("state_given"))
     if task["op"] != "damage":
-        return refuse()
+        return refuse("state_changed")
     if sheet.derived(call.tx, call.character)["maximum"] is None:
         return refuse("care_blank")
     amount = call.dice(1, task["sides"])[0] if "sides" in task else task["amount"]

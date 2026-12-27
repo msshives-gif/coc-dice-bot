@@ -22,6 +22,9 @@ and thread posting, message history and embeds enabled. Work from the checkout r
 - A separate installation uses `mosh.settings`, `mosh-data/mosh-content.json` and
   `mosh-data/mosh.sqlite3`. Its launcher is `python -m apps.mosh_bot.main`.
   Keep any MOSH_DB_PATH override inside that installation's data directory.
+  To use a different content file, set MOSH_CONTENT_FILE in the installation's settings.
+  Relative paths start in its data directory. The file must be separate from the first
+  installation's private files.
   The launcher checks content before login. Bootstrap checks the migration identity and
   validates saved references before command sync. Never rehearse an upgrade by connecting.
 - The [invented fixture](../tests/mosh_fixture.json) demonstrates the format and can

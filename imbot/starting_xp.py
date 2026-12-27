@@ -2,9 +2,10 @@
 from dataclasses import replace
 
 from engine.table import contracts as c
+from engine.table.outcomes import refuse
 from engine.table.records import Outcome
 from engine.table.steps import Control, Panel, Preview
-from engine.text.i18n import Msg, render
+from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 from imbot import advancement, details, experience, talents, xp_sheet
 from imbot.content import content, find_name
@@ -44,10 +45,6 @@ def panel(tx, n):
                   Control("talent", "Price talent", _form("talent", {}), disabled=spent >= award),
                   Control("redo", "Redo", disabled=not spent), Control("done", "XP ready")),
                  c.Page("", (), tuple(lines), "", ()))
-
-
-def refuse(code, **params):
-    return Outcome("refused", Msg(code, **params))
 
 
 def _training(call, move, check="", options=""):

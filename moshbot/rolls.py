@@ -4,7 +4,8 @@ import json
 
 from engine.table import contracts as c, results
 from engine.table.journal import Line
-from engine.table.records import Display, Footer, Menu, Offer, Option, Outcome, Result, Rules, Subject, Version
+from engine.table.outcomes import refuse
+from engine.table.records import Display, Footer, Menu, Offer, Option, Outcome, Result, Rules, Subject, Version, option_values
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
@@ -21,7 +22,13 @@ def rules_in_force(tx, campaign, character):
 
 
 def check_options(tx=None, character=None):
-    return tuple(Option(k, render("roll_" + k), "toggle", False) for k in ("advantage", "disadvantage"))
+    return (
+        Option("advantage", render("roll_advantage"), "toggle", False),
+        Option("disadvantage", render("roll_disadvantage"), "toggle", False),
+        Option("skill", render("sheet_learn"), "text", None),
+        Option("bonus", render("roll_bonus"), "number", None, range=(1, 999)),
+        Option("reason", render("roll_reason"), "text", None),
+    )
 
 
 def suggest_subjects(tx, text, viewer, place, character, rules, purpose):
@@ -32,13 +39,13 @@ def suggest_subjects(tx, text, viewer, place, character, rules, purpose):
 
 def resolve_subject(call, text, character, number, purpose):
     if not character or number is not None:
-        return changes.refused("roll_sheet")
+        return refuse("roll_sheet")
     row = sheet.sheet(call.tx, character)
     if not row["finished"]:
-        return changes.refused("roll_draft")
+        return refuse("roll_draft")
     values = sheet.scores(call.tx, character)
     if note := sheet.repair(row, values):
-        return changes.refused("roll_missing", note=note)
+        return refuse("roll_missing", note=note)
     if text == "panic":
         return Subject("panic", "panic", render("roll_panic"), row["stress"], {})
     data = content()
@@ -49,12 +56,12 @@ def resolve_subject(call, text, character, number, purpose):
         if text.strip().casefold() in (code, name.casefold()):
             kind = "save" if code in data.saves else "stat"
             return Subject(kind, code, render("roll_" + kind, score=name), values[code], {})
-    return changes.refused("roll_unknown")
+    return refuse("roll_unknown")
 
 
 def start_test(call, subject, options, contest, replaces):
     if contest is not None or replaces is not None or not call.character or call.authority != "owner":
-        return changes.refused("roll_sheet")
+        return refuse("roll_sheet")
     subject = resolve_subject(call, subject.key, call.character, call.action.number, "check")
     if isinstance(subject, Outcome):
         return subject
@@ -62,29 +69,33 @@ def start_test(call, subject, options, contest, replaces):
     last = call.tx.execute("SELECT test_id FROM tests WHERE character_id=? AND channel=? "
                            "ORDER BY test_id DESC LIMIT 1", (call.character, call.channel)).fetchone()
     if last and any(required(results.recorded_test(call.tx, last[0]))):
-        return changes.refused("roll_unfinished", number=last[0])
-    if options.keys() - {"skill", "advantage", "disadvantage", "bonus", "reason"} or any(
-            type(options.get(k, False)) is not bool for k in ("advantage", "disadvantage")):
-        return changes.refused("roll_unknown")
-    bonus, reason = options.get("bonus"), options.get("reason")
+        return refuse("roll_unfinished", number=last[0])
+    specs = {item.key: item for item in check_options()}
+    options = option_values(specs, options)
+    if options is None:
+        return refuse("roll_unknown")
+    bonus, reason = options["bonus"], options["reason"]
     if bonus is not None or reason is not None:
-        if (type(bonus) is not int or not 1 <= bonus <= 999 or subject.kind == "panic"
-                or not isinstance(reason, str) or not reason.strip() or not reason.isprintable() or len(reason) > 60):
-            return changes.refused("roll_need_reason")
+        if (bonus is None or not specs["bonus"].accepts(bonus) or subject.kind == "panic"
+                or not specs["reason"].accepts(reason) or not reason or not reason.strip()
+                or not reason.isprintable() or len(reason) > 60):
+            return refuse("roll_need_reason")
         reason = reason.strip()
         if any(not (ch.isalnum() or ch in " '-’") for ch in reason):
-            return changes.refused("roll_plain_reason")
-        options = dict(options, reason=reason)
+            return refuse("roll_plain_reason")
+        options["reason"] = reason
     skill = None
     if selected := options.get("skill"):
         effects = {k for k, _ in sheet.active(call.tx, call.character)}
         if "mute" in effects and not any(k and k.startswith("mute:") for k in effects):
-            return changes.refused("sheet_bind")
+            return refuse("sheet_bind")
+        if not specs["skill"].accepts(selected):
+            return refuse("roll_skill")
         known = set(sheet.learned(call.tx, call.character).values())
         skill = next((s for k, s in content().skills.items() if k in known
                       and selected.casefold() in (k, s["name"].casefold())), None)
         if not skill or subject.kind == "panic":
-            return changes.refused("roll_skill")
+            return refuse("roll_skill")
     test = call.journal.reserve(subject.key, subject.label)
     return throw(call, test, subject, options, skill)
 
@@ -327,7 +338,7 @@ def answer(call, about, key, typed):
     panic, loss, choices, waiting = required(test)
     row, numbers = sheet.sheet(call.tx, call.character), sheet.scores(call.tx, call.character)
     if (note := sheet.repair(row, numbers)) and key != "undo":
-        return changes.refused("roll_missing", note=note)
+        return refuse("roll_missing", note=note)
     if panic and not loss and key in ("panic", "plus", "minus"):
         subject = resolve_subject(call, "panic", call.character, None, "check")
         if isinstance(subject, Outcome):
@@ -364,7 +375,7 @@ def answer(call, about, key, typed):
     if loss and code:
         old = numbers[code]
         if old - loss < -sheet.SCORE_LIMIT:
-            return changes.refused("roll_limit")
+            return refuse("roll_limit")
         numbers[code] -= loss
         changes.save(call.tx, call.character, row, numbers)
         call.journal.event("overflow", call.character, reads=cause,

@@ -7,8 +7,9 @@ from engine.storage.one_tx import one_tx
 from engine.table import audience, results
 from engine.table.campaigns import Membership
 from engine.table.journal import Line
+from engine.table.outcomes import refuse as refused
 from engine.table.records import About, Need, Outcome, Version
-from engine.text.i18n import Msg, render
+from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 
 from imbot import cast, influence, rules
@@ -97,10 +98,6 @@ def active(tx, campaign, character=None):
     return [Task(*row) for row in tx.execute(
         "SELECT * FROM im_tasks WHERE campaign_id=? AND state='open' "
         "AND (? IS NULL OR character_id=?) ORDER BY task_id", (campaign, character, character))]
-
-
-def refused(key, **params):
-    return Outcome("refused", Msg(key, **params))
 
 
 def attempt(call, options, contest):

@@ -22,6 +22,20 @@ def only_sheet(it):
         return rows[0][0] if len(rows) == 1 else None
 
 
+def selected_sheet(it, sheet):
+    return only_sheet(it) if sheet is None else sheet
+
+
+async def owned_sheet(it, sheet, *, missing=None, denied="jr_sheet_denied"):
+    """Omit missing for silent autocomplete. Commands supply the prompt for an ambiguous choice."""
+    number = selected_sheet(it, sheet)
+    if number is not None and owned(it, number):
+        return number
+    if missing:
+        await replies.private(it, render(missing if number is None else denied))
+    return None
+
+
 def sheet_choices(rows, current, label=None):
     label = label or (lambda number, name, variant: f"#{number} · {name}"[:100])
     return [discord.app_commands.Choice(name=label(n, name, variant), value=n)

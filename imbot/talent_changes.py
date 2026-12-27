@@ -3,6 +3,7 @@ import re
 from dataclasses import replace
 
 from engine.table.journal import Line
+from engine.table.outcomes import refuse
 from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
@@ -11,10 +12,6 @@ from imbot import (advancement, combatants, experience, gear_changes, payments, 
 from imbot import corruption, corruption_changes
 from imbot.content import content
 from imbot.sheet import balance
-
-
-def refuse(key):
-    return Outcome("refused", Msg(key))
 
 
 def done(call, lines, row=None):

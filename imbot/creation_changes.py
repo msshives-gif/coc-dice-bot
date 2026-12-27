@@ -6,17 +6,14 @@ from dataclasses import replace
 import re
 
 from engine.table.journal import Line
+from engine.table.outcomes import refuse as _refuse
 from engine.table.records import Outcome
-from engine.text.i18n import Msg, render
+from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 from imbot import creation as flow, creation_content, gear_changes, gear_forms, payments
 from imbot import corruption, corruption_changes, details, outfitting, standing_data, starting_xp, talent_changes, talents
 from imbot.content import content
 from imbot.talent_content import valid_topic
-
-
-def _refuse(key, **data):
-    return Outcome("refused", Msg(key, **data))
 
 
 def _roll(call, step, label, count, sides, result, chart=""):

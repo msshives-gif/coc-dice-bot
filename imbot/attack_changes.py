@@ -14,6 +14,7 @@ from dataclasses import replace
 from engine.storage.channel_links import linked_channel
 from engine.table import audience, results
 from engine.table.journal import Line
+from engine.table.outcomes import refuse as _refuse
 from engine.table.records import Offer, Outcome, Subject, Version, in_time, number_choice
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
@@ -35,10 +36,6 @@ EVENT = "attack"
 FIRED = "attack_fired"     # the rounds, charge or grenade an attack used, on the attacker's record
 FUMBLE = "attack_fumble"   # a follow-up Fumble roll on an attack's side
 ZONE = 2                   # the first two range bands are within the target's own Zone (pp. 202, 212)
-
-
-def _refuse(code, **params):
-    return Outcome("refused", Msg(code, **params))
 
 
 def _named(role):

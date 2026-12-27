@@ -2,7 +2,7 @@
 from dataclasses import asdict, replace
 
 from engine.table import audience
-from engine.table.records import NUMBER, Need, Offer, Option, Outcome, Version, number_choice
+from engine.table.records import NUMBER, Need, Offer, Option, Outcome, Version, number_choice, option_values
 from engine.table.results import position, reveal_address, secret_visible
 
 from engine.text.i18n import Msg, render
@@ -51,28 +51,22 @@ def check_options(tx=None, character=None, profile=PROFILE):
 def _options(options, profile):
     # pp. 147, 188–189, 220. Opening or answering is the separate contest argument.
     specs = {item.key: item for item in check_options(profile=profile)}
-    values = {key: item.default for key, item in specs.items()}
-    if options.keys() - values.keys():
+    values = option_values(specs, options)
+    if values is None or not isinstance(values["difficulty"], str):
         return None
-    values.update(options)
-    name = values["difficulty"]
-    if not isinstance(name, str) or type(values["no_spend"]) is not bool:
-        return None
-    values["difficulty"] = find_name(content().difficulties, name)
+    values["difficulty"] = find_name(specs["difficulty"].choices, values["difficulty"])
     if not values["difficulty"]:
         return None
     for key in ("modifier", "added", "advantage", "disadvantage", "buy", "buy_extra"):
         low, high = specs[key].range
-        if type(values[key]) is not int or not low <= values[key] <= high:
+        if not specs[key].accepts(values[key]):
             return Outcome("refused", Msg("option_range", name=key, low=low, high=high))
-    choice = values["choose"]
-    if choice is not None and (type(choice) is not int or not 1 <= choice <= 100):
+    if not specs["choose"].accepts(values["choose"]):
         return Outcome("refused", Msg("roll_range"))
     count = values["buy"] + values["buy_extra"]
     for key in ("buy", "buy_extra"):
-        for conflict in specs[key].conflicts:
-            if values[key] and values[conflict]:
-                return Outcome("refused", Msg("option_conflict", first=key, second=conflict))
+        if conflict := specs[key].conflict(values):
+            return Outcome("refused", Msg("option_conflict", first=key, second=conflict))
     if count and not allowed(count, "R11", profile):
         return None
     return values

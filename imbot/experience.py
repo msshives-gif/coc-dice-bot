@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from engine.table import audience
 from engine.table.journal import Line
+from engine.table.outcomes import refuse as _refuse
 from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
@@ -31,10 +32,6 @@ class Move:
     refund_of: int | None = None
     reverts: int | None = None
     row: int | None = None
-
-
-def _refuse(code, **params):
-    return Outcome("refused", Msg(code, **params))
 
 
 def _quote(call, move, check="", options="", *, approval=False, request=None):

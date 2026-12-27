@@ -1,8 +1,9 @@
 """A person's choice advances one part of the track, under the sheet write lock."""
 from engine.table import audience, contracts, results
 from engine.table.journal import Line, closed
+from engine.table.outcomes import refuse as refused
 from engine.table.records import Need, Outcome, Version
-from engine.text.i18n import Msg, render
+from engine.text.i18n import render
 from engine.text.post_text import escape_markdown
 from imbot import combatants, corruption, payments, talents
 from imbot.content import content
@@ -11,10 +12,6 @@ from imbot.wound_text import sheet_name
 
 
 APPLY_REASON = "corruption_apply"
-
-
-def refused(code):
-    return Outcome("refused", Msg(code))
 
 
 def _write(call, track, text, row=None, *, public=None, causes=(), reason=""):

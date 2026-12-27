@@ -90,6 +90,13 @@ def name_of(tx, kind, key, owner, viewer, place):
         return render("field_" + key)
 
 
+def edit_ops(key):
+    # A negative maximum gets the game's specific bounds refusal, even beyond the input cap.
+    low = None if key == "max_wounds" else -SCORE_LIMIT
+    bounds = c.Bounds(low, SCORE_LIMIT) if key in COUNTERS or key.startswith("score:") else c.Bounds()
+    return {"set": bounds, "clear": bounds}
+
+
 def read_values(tx, character, keys, viewer, place, purpose):
     row = sheet(tx, character)
     numbers = scores(tx, character)
@@ -103,7 +110,7 @@ def read_values(tx, character, keys, viewer, place, purpose):
                 values.append(c.Value(key, None, None, row["revision"]))
             continue
         value = numbers.get(key[6:]) if key.startswith("score:") else row[key]
-        ops = {"set": c.Bounds()} if purpose == "edit" else {}
+        ops = edit_ops(key) if purpose == "edit" else {}
         values.append(c.Value(key, value, value, row["revision"], ops=ops))
     return c.Values(row["revision"], tuple(values))
 

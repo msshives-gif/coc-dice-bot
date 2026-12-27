@@ -173,7 +173,7 @@ class CampaignRoster(Membership):
             raise NotFound(refusals.message("campaign_unavailable"))
         self._check_revision(character, expect_rev)
         if self.membership_changes_sheet:
-            self.conn.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (character_id,))
+            contracts.revise(self.conn, character_id)
 
     def join(self, actor_id: object, campaign_id: int, character_id: int, expect_rev: Optional[int] = None) -> str:
         """Check ownership and revision first. A request alone does not advance the sheet."""

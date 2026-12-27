@@ -197,6 +197,17 @@ class ProofTests(unittest.TestCase):
                     inv.scan("engine/table/write.py", f"from {module} as ek\nself._log(cid, actor, ek.{missing})")
                     inv.finish()
 
+    def test_owned_sheet_denial_without_another_reply_site(self):
+        from tools.proof.inventory_im import refusal_keys
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            commands = root / "apps/im_bot/commands.py"
+            commands.parent.mkdir(parents=True)
+            for keyword, denied in (("", "jr_sheet_denied"), (', denied="mine"', "mine")):
+                commands.write_text(f'entry.owned_sheet(it, sheet, missing="choose"{keyword})', encoding="utf8")
+                self.assertEqual(set(refusal_keys(root)), {"choose", denied})
+
     def test_refusal_mapping_credits_the_guard_site(self):
         inv = inventory_coc.Inventory()
         inv.scan("cocbot/catalogue.py", "WORDS = {'same_name': (), 'unused': ()}")

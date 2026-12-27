@@ -117,7 +117,9 @@ whoever holds the books compares the branch's added text with them for long word
   needs `engine/schema` in the schema folders. Editable sheets need `sheet_screens`, roll posts
   `roll_screens`. The typed editor also requires copy, delete and Finish callbacks.
   A draft needs no guided steps. Use `engine/discord/sheet_command.py` for a typed
-  command and owner choices, `engine/table/contracts.py::indexed_screen` for standard
+  command and owner choices. Its `selected_sheet` handles the one-sheet default and
+  `owned_sheet` also checks ownership, silently for suggestions. Use
+  `engine/table/contracts.py::indexed_screen` for standard
   page restoration and `engine/table/contracts.py::revise` after sheet writes.
   Opt into `pick_screens` for a section picker. Give help both the operation and callback.
   Register history with `engine/discord/rolls.py::register_history`.
@@ -145,7 +147,12 @@ whoever holds the books compares the branch's added text with them for long word
   A member added after the first release is optional where it can be; where not, file and code ship
   together and the setup guide says so. The invented fixture (`tests/im_fixture.json`) has the same
   shape with made-up names and numbers; the public tests and recordings use it.
-  Use `engine/storage/content.py::read_json` for duplicate checks. Call the validator
+  Use `engine/storage/content.py::read_json` for duplicate checks and the same module's
+  `fields`, `text`, `integer`, `entries`, `unique` and `reference` for shape checks. Supply the
+  game's limits, field paths and wording. Create one `engine/storage/content.py::InstalledContent`
+  with the setting name, default filename and missing-content message. Use its checked path for
+  both reads. Use `engine/storage/content.py::check_saved` for stored references, then install
+  the result after all game-specific checks pass. Call the validator
   before login as well as at bootstrap, which runs after Discord identity verification.
 - **Texts.** Player-facing words come from the game's own catalogue (`imbot/catalogue.py` and its
   `catalogue_*.py` parts, English only, named in the `texts` of `imbot/game.py`); shared wording
@@ -158,6 +165,19 @@ whoever holds the books compares the branch's added text with them for long word
   the game's writers; who may press is checked with `engine/table/audience.py`; a refusal's words
   come from `engine/text/refusals.py` unless the game's `texts` give their own key for that reason
   (as `imbot/game.py` does; [docs/code/writes.md](code/writes.md)).
+  Use `engine/table/outcomes.py::refuse` for a catalogue refusal. Start the receipt with
+  `engine/table/outcomes.py::direct_message` and keep the game's event descriptions in its writer.
+  The same module supplies `sheet_done`, `finish_refusal` and `sheet_deleted`. Supply your own
+  catalogue keys as the second argument to the latter two. The already-finished message takes
+  no parameters. The deletion receipt gets the escaped `{name}` and any extra parameters you
+  pass, such as `id` for a receipt with a sheet number.
+  For names and copies use `valid_name` and `copy_name` from `engine/table/changes.py`.
+  Parse edits there with `text_edit`, `counter_edit` and `edit_value` (the last reads the
+  value's operations, bounds and blank). Check related fields together in the game.
+- **Roll options.** Declare each input in `check_options`. Index the declarations by key and use
+  `engine/table/records.py::option_values` to reject unknown inputs and invalid switches and fill
+  defaults. Check each remaining option with its `accepts` and `conflict` methods in the order the
+  game's refusals should appear. Keep subject eligibility and costs in the game.
 - **Add one entry in `tools/packages.py`** to `GAMES`. Give the key, top-level rules package,
   dotted Discord package under `apps`, launcher module, module exporting `GAME`, data folder,
   settings filename and proof adapter module under `tools/proof/`. Match the paths in `GAME`.
@@ -167,6 +187,9 @@ whoever holds the books compares the branch's added text with them for long word
   Keep the adapter's top level free of game imports.
   Journal games can use `tools/proof/journal_adapter.py::open_table` and
   `tools/proof/offline_table.py` with content and seed hooks as in `tools/proof/game_mosh.py`.
+  Reuse the journal adapter's `header`, `cases`, `absent` and `build_inventory`.
+  Inherit `Reader` and `Balances` from `tools/proof/journal_facts.py`. Give the reader its
+  ordered `KNOWN` tables for handles, and the balance checker the game's displayed fields.
 - **What still takes a hand edit.**
   - Add the game's rows to the table of moments in [CONTRIBUTING.md](../CONTRIBUTING.md).
     `tests/test_layers.py` checks that it names every Discord Python file, including initializers.

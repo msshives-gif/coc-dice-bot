@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 
 from engine.table.journal import Line
+from engine.table.outcomes import refuse as _refuse
 from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
@@ -28,10 +29,6 @@ EVENTS = ("damage", "critical", "heal", "treated", "removed", "condition", "row_
 
 def _done(call, row=None):
     return Outcome("done", redraw=(f"sheet:{call.character}",) + ((f"row:{row}",) if row else ()))
-
-
-def _refuse(code, **params):
-    return Outcome("refused", Msg(code, **params))
 
 
 def unsaved(code, **params):

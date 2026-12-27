@@ -38,7 +38,6 @@ SHEET_HINT = "Your sheet number. Omit when you have just one."
 
 
 _owned = entry.owned
-_only_sheet = entry.only_sheet
 
 
 def _sheet_choices(rows, current):
@@ -73,7 +72,7 @@ async def _roll_sheets(it, current: str):
 async def _subjects(it, current: str):
     if it.namespace.value is not None:
         return []
-    sheet = it.namespace.sheet if it.namespace.sheet is not None else _only_sheet(it)
+    sheet = entry.selected_sheet(it, it.namespace.sheet)
     if sheet:
         with get_conn(it.client.db_path) as tx:
             if combatants.card(tx, sheet):
@@ -104,7 +103,7 @@ async def _test(it, subject, sheet, value, contest, **options):
     if selected is not None and sheet is not None and selected != sheet:
         return await replies.private(it, render("sheet_conflict", selected=selected, sheet=sheet))
     if value is None and sheet is None:
-        sheet = selected or _only_sheet(it)
+        sheet = entry.selected_sheet(it, selected or None)
         if sheet is None:
             return await replies.private(it, render("select_test"))
     if sheet:
@@ -325,12 +324,9 @@ def fate_commands(bot, db_path):
     data = content()
 
     async def change(it, sheet, kind, **values):
-        target = _only_sheet(it) if sheet is None else sheet
-        if target is None:
-            return await replies.private(it, render("select_sheet"))
-        if not _owned(it, target):
-            return await replies.private(it, render("jr_sheet_denied"))
-        await sheets.change(it, Change(kind, target, (), "", values))
+        target = await _target(it, sheet)
+        if target is not None:
+            await sheets.change(it, Change(kind, target, (), "", values))
 
     class Fate(GroupCog, group_name="fate", group_description="Refresh Fate or record a use outside a test."):
         @announcer.command(name="session", description="Confirm a new session for one of your sheets.")
@@ -354,14 +350,7 @@ Amount = app_commands.Range[int, 0, AMOUNT_LIMIT]
 
 
 async def _target(it, sheet):
-    target = _only_sheet(it) if sheet is None else sheet
-    if target is None:
-        await replies.private(it, render("select_sheet"))
-    elif not _owned(it, target):
-        await replies.private(it, render("jr_sheet_denied"))
-    else:
-        return target
-    return None
+    return await entry.owned_sheet(it, sheet, missing="select_sheet")
 
 
 async def _public(it, sheet, kind, **values):
@@ -510,7 +499,7 @@ async def _player_sheets(it, current: str):
 
 
 async def _xp_target(it, sheet):
-    target = _only_sheet(it) if sheet is None else sheet
+    target = entry.selected_sheet(it, sheet)
     if target is None:
         await replies.private(it, render("select_sheet"))
         return None

@@ -4,8 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from engine.storage.content import load_error as _load_error, read_json
-from engine.config import checked_input_path, setting
+from engine.storage.content import (
+    InstalledContent, boolean as _boolean, check_saved, entries as _list, fields as _known,
+    integer as _integer, load_error as _load_error, read_json, reference, require as _require,
+    text as _text, unique,
+)
 from engine.table.contracts import sheet_storage
 
 from imbot import attack_content, corruption_content, creation_content, detail_content, effect_content, gear_content, patron_content, standing_data, talent_content
@@ -69,48 +72,14 @@ class Content:
                                    for step in row["steps"]))
 
 
-_loaded = None
+catalogue = InstalledContent("IM_CONTENT_FILE", "im-content.json", "Load the IM catalogue before using the game.")
+content = catalogue.get
+content_path = catalogue.path
 
 
 def find_name(names, typed):
     """The listed name a typed one matches, ignoring case and surrounding spaces."""
     return next((name for name in names if name.casefold() == typed.strip().casefold()), None)
-
-
-def content() -> Content:
-    if _loaded is None:
-        raise RuntimeError("Load the IM catalogue before using the game.")
-    return _loaded
-
-
-def _require(valid, field, problem):
-    if not valid:
-        raise ValueError(f"{field} — {problem}")
-
-
-def _text(value, field, limit=200):
-    _require(isinstance(value, str) and value and value == value.strip()
-             and value.isprintable() and len(value) <= limit, field,
-             f"expected a single trimmed line (1–{limit} characters)")
-    return value
-
-
-def _integer(value, field, minimum=None):
-    _require(type(value) is int and (minimum is None or value >= minimum), field,
-             "expected an integer" + (f" >= {minimum}" if minimum is not None else ""))
-    return value
-
-
-def _boolean(value, field):
-    _require(type(value) is bool, field, "expected true or false")
-    return value
-
-
-def _list(value, field, cap=None, empty=False):
-    _require(isinstance(value, list) and (empty or value), field, "expected a list with entries")
-    if cap:
-        _require(len(value) <= cap, field, f"at most {cap} choices")
-    return value
 
 
 _FIELDS = {
@@ -140,23 +109,16 @@ WOUND_SCORES = ("strength", "toughness", "willpower", "perception", "agility")
 WOUND_NOTES = ("maximum", "dying", "deadly", "treatment")
 
 
-def _known(row, fields, path):
-    for key in row.keys() - fields:
-        raise ValueError(f"{path}.{key} — unknown field")
-
-
 def _named(container, key, prefix="", cap=None, width=40, empty=False):
     path = prefix + key
     names = set()
     for i, row in enumerate(_list(container.get(key), path, cap, empty)):
         field = f"{path}[{i}]"
-        _require(isinstance(row, dict), field, "expected an object")
         _known(row, _FIELDS[key], field)
         name = _text(row.get("name"), field+".name", width)
         if key in ("characteristics", "skills", "specialisations"):
             _require(":" not in name, field+".name", "colon is reserved for subject keys")
-        _require(name.casefold() not in names, field+".name", f"duplicate {name}")
-        names.add(name.casefold())
+        unique(names, name, field+".name")
         yield row, f"{field} ({name})."
 
 
@@ -167,9 +129,7 @@ def _optional(value, field, limit=300):
 
 def _object(data, key, names, check):
     value = data.get(key)
-    _require(isinstance(value, dict), key, "expected an object")
-    for name in value.keys() - set(names):
-        raise ValueError(f"{key}.{name} — unknown field")
+    _known(value, set(names), key)
     return {name: check(value.get(name), f"{key}.{name}") for name in names}
 
 
@@ -203,11 +163,9 @@ def _wounds(data, stats):
         labels = set()
         for i, step in enumerate(_list(row.get("steps"), field+"steps")):
             path = f"{field}steps[{i}]."
-            _require(isinstance(step, dict), path[:-1], "expected an object")
             _known(step, _FIELDS["steps"], path[:-1])
             label = _text(step.get("label"), path+"label", 20)
-            _require(label.casefold() not in labels, path+"label", f"duplicate {label}")
-            labels.add(label.casefold())
+            unique(labels, label, path+"label")
             _text(step.get("effect"), path+"effect", 300)
         _require(len(row["steps"]) <= 3, field+"steps", "at most three steps")
         _text(row.get("until"), field+"until")
@@ -221,7 +179,6 @@ def _wounds(data, stats):
     rows = _list(data.get("critical_wounds"), "critical_wounds")
     for i, row in enumerate(rows):
         field = f"critical_wounds[{i}]"
-        _require(isinstance(row, dict), field, "expected an object")
         _known(row, _FIELDS["critical_wounds"], field)
         key = _text(row.get("id"), field+".id", 40)
         _require(key.casefold() not in {k.casefold() for k in criticals}, field+".id", f"duplicate {key}")
@@ -236,7 +193,6 @@ def _wounds(data, stats):
         _optional(row.get("further"), field+"further")
         for j, gives in enumerate(_list(row.get("conditions"), field+"conditions", empty=True)):
             path = f"{field}conditions[{j}]."
-            _require(isinstance(gives, dict), path[:-1], "expected an object")
             _known(gives, _FIELDS["gives"], path[:-1])
             name = gives.get("name")
             _require(name in conditions, path+"name", "not in conditions")
@@ -260,7 +216,6 @@ def _wounds(data, stats):
     spans = []
     for i, row in enumerate(_list(data.get("fumbles"), "fumbles")):
         field = f"fumbles[{i}]."
-        _require(isinstance(row, dict), field[:-1], "expected an object")
         _known(row, _FIELDS["fumbles"], field[:-1])
         spans.append(_span(row, field, False))
         _text(row.get("name"), field+"name", 60)
@@ -282,7 +237,7 @@ def _training_rules(data, skills, steps):
     """Check the named price sources and the supporting training the sheet can verify."""
     def target(value, path, *, custom=False):
         skill, _, spec = _text(value, path, 65).partition(":")
-        _require(skill in skills, path, "unknown skill")
+        reference(skill, skills, path, "unknown skill")
         if value != skill:
             _require(spec and ":" not in spec and len(spec) <= 32, path, "expected skill:specialisation")
             if not custom:
@@ -308,7 +263,6 @@ def _training_rules(data, skills, steps):
     needs = []
     for i, row in enumerate(_list(data.get("xp_prerequisites"), "xp_prerequisites")):
         path = f"xp_prerequisites[{i}]"
-        _require(isinstance(row, dict), path, "expected an object")
         _known(row, _FIELDS["xp_prerequisites"], path)
         item = target(row.get("training"), path+".training")
         required = target(row.get("requires"), path+".requires")
@@ -327,7 +281,6 @@ def _experience(data, skills):
     def prices(key):
         for i, row in enumerate(_list(data.get(key), key)):
             path = f"{key}[{i}]"
-            _require(isinstance(row, dict), path, "expected an object")
             _known(row, _FIELDS[key], path)
             yield row, path+".", points(row.get("cost"), path+".cost")
 
@@ -358,7 +311,6 @@ def _experience(data, skills):
 
 
 def validate(data):
-    _require(isinstance(data, dict), "root", "expected an object")
     _known(data, (_FIELDS.keys() - _PARTS) | set(gear_content.KEYS) | set(attack_content.KEYS)
            | set(talent_content.KEYS) | set(creation_content.KEYS) | set(detail_content.KEYS)
            | {"corruption", "superiority", "personal", "care", "patrons", "starting_fate", "reminders", "wound_scores",
@@ -369,14 +321,12 @@ def validate(data):
         short = _text(row.get("short"), field+"short", 12)
         _require(":" not in short, field+"short", "colon is reserved for subject keys")
         for key in ("name", "short"):
-            alias = row[key].casefold()
-            _require(alias not in aliases, field+key, "duplicate characteristic or abbreviation")
-            aliases.add(alias)
+            unique(aliases, row[key], field+key, "duplicate characteristic or abbreviation")
         stats[short] = row["name"]
     _require(len(stats) == 9, "characteristics", "expected nine scores")
     for row, field in _named(data, "skills", width=32):
         _require(row["name"].casefold() not in aliases, field+"name", "already a characteristic or abbreviation")
-        _require(row.get("characteristic") in tuple(stats), field+"characteristic", "unknown short name")
+        reference(row.get("characteristic"), stats, field+"characteristic", "unknown short name")
         _require(row.get("kind") in ("ordinary", "attack", "manifesting"), field+"kind", "unknown test kind")
         _access(row, field)
         for spec, path in _named(row, "specialisations", field, width=32, empty=True):
@@ -419,7 +369,6 @@ def validate(data):
     _require(sum(len(line)+3 for line in reminders) <= 2200, "reminders", "too long for the help page")
     battle = data.get("superiority")
     if "superiority" in data:
-        _require(isinstance(battle, dict), "superiority", "expected an object")
         _known(battle, {"preparation", "gain", "loss"}, "superiority")
         for field in ("preparation", "gain", "loss"):
             size = _integer(battle.get(field), "superiority." + field, 1)
@@ -445,13 +394,7 @@ def read_file(path: Path) -> Content:
     return read_json(path, validate, hidden=("root.patrons",))
 
 
-def content_path(settings):
-    name = setting("IM_CONTENT_FILE").strip() or "im-content.json"
-    return checked_input_path(settings.DATA_DIR / name, "IM_CONTENT_FILE")
-
-
 def load_content(conn, settings, log):
-    global _loaded
     path = content_path(settings)
     data = read_file(path)
     # Check the schema before checking saved catalogue references.
@@ -470,9 +413,8 @@ def load_content(conn, settings, log):
         ("im_critical_wounds", "location", data.hit_locations, "hit_locations.name"),
         ("im_conditions", "name", data.conditions, "conditions.name"),
     ):
-        for value, in conn.execute(f"SELECT DISTINCT {column} FROM {table}"):
-            if value not in entries:
-                raise _load_error(path, f"{key} lacks {value!r} used by {table}.{column}")
+        check_saved(conn, path, f"SELECT DISTINCT {column} FROM {table}", entries,
+                    f"{key} lacks {{value!r}} used by {table}.{column}")
     for name, grade in conn.execute("SELECT name, max(grade) FROM im_conditions GROUP BY name"):
         if grade > len(data.conditions[name]["steps"]):
             raise _load_error(path, f"conditions ({name}).steps has fewer steps than im_conditions.grade {grade}")
@@ -493,5 +435,4 @@ def load_content(conn, settings, log):
     from imbot import card_profiles  # profiles use the loaded catalogue during play
     card_profiles.backfill(conn, data.armoury)
     standing_data.backfill(conn, data)
-    _loaded = data
-    return _loaded
+    return catalogue.install(data)

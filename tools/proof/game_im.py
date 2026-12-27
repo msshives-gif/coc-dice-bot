@@ -1,4 +1,5 @@
 """The second game's adapter (Imperium Maledictum): its harness (offline_im.py), fixtures, facts, inventory, casebook."""
+from functools import partial
 import importlib
 import json
 from pathlib import Path
@@ -6,16 +7,13 @@ import re
 
 if __package__:
     from . import journal_adapter, offline_im
-    from . import balances_im, casebook, facts_im, games, inventory_im, offline_game
+    from . import balances_im, facts_im, inventory_im
 else:
     import journal_adapter
     import offline_im
     import balances_im
-    import casebook
     import facts_im
-    import games
     import inventory_im
-    import offline_game
 
 HERE = Path(__file__).resolve().parent
 NAME, LABEL = "im", "Imperium Maledictum"
@@ -50,10 +48,12 @@ QUESTIONS = (
       for section in ("armour", "conditions", "critical", "gear", "special", "weapons", "talents", "afflictions")),
     "sheet/corr_burn//burn/False/change:",
 )
-TABLES = {"sheet": ("characters", "character_id"), "roll": ("tests", "test_id"), "contest": ("contests", "contest_id"),
-          "campaign": ("campaign_records", "campaign_id"), "question": ("question_records", "question_id"),
-          "affliction": ("im_afflictions", "affliction_id"), "task": ("im_tasks", "task_id"),
-          "critical": ("im_critical_wounds", "critical_id"), "weapon": ("im_weapons", "weapon_id")}
+TABLES = journal_adapter.TABLES | {
+    "contest": ("contests", "contest_id"),
+    "campaign": ("campaign_records", "campaign_id"), "question": ("question_records", "question_id"),
+    "affliction": ("im_afflictions", "affliction_id"), "task": ("im_tasks", "task_id"),
+    "critical": ("im_critical_wounds", "critical_id"), "weapon": ("im_weapons", "weapon_id"),
+}
 facts = facts_im
 Balances = balances_im.Balances
 check_reference = facts_im.check_reference
@@ -76,27 +76,9 @@ def open_tree(root, install):
     return r
 
 
-def header(r):
-    """The game, and a fingerprint of the content the harness installed (the fixture as tests/im_screens.py widens it),
-    so a change to the invented content stops playback at its header, even where no case reads it."""
-    return dict(game=NAME, content=journal_adapter.content_digest(r.CONTENT))
-
-
-def absent(g, group, number):
-    """A number a case types on purpose that names no row of its group (a missing roll, contest or wound). It must be
-    below the first stored number of every renumbering (offline_im.FIRST, and each shift only moves numbers up), so
-    it can never name a row, nor be read as one in shown text (facts_im matches four digits and more)."""
-    table, key = TABLES[group]
-    if g.db.execute(f"SELECT 1 FROM {table} WHERE {key}=?", (number,)).fetchone() is not None:
-        return False
-    if number >= g.r.FIRST:
-        raise ValueError(f"{number} names no {group} row, but a number meant to name none must be below "
-                         f"{g.r.FIRST}: a renumbering could give a row that number")
-    return True
-
-
-def cases(r, exclusions=()):
-    return casebook.selected(casebook.discover(belongs=games.claimed(CASE_PREFIX)), exclusions)
+header = journal_adapter.header
+cases = partial(journal_adapter.cases, CASE_PREFIX)
+absent = partial(journal_adapter.absent, TABLES)
 
 
 def inventory(root, tree, r):
@@ -129,15 +111,7 @@ def prepare(g, instructions):
         FIXTURES[op](g, *(g.reader.ids.raw[a["handle"]] if isinstance(a, dict) and "handle" in a else a for a in args),
                      **values)
         g.db.commit()
-        known(g)
-
-
-def known(g):
-    """Rows a fixture made get their handles now, in row order, so the step's own options can name them.
-    Recording and playback both call this after each fixture change, so the handles are the same."""
-    for table, key, group in facts_im.KNOWN:
-        for n, in g.db.execute(f"SELECT {key} FROM {table} ORDER BY {key}").fetchall():
-            g.reader.ids.get(group, n)
+        g.reader.identify()
 
 
 def _owner(g, who):
@@ -342,7 +316,7 @@ def _charts(g, installed):
     from dataclasses import replace
     from imbot import content
     cfg = content.read_file(g.r.CONTENT).corruption if installed else None
-    content._loaded = replace(content.content(), corruption=cfg)
+    content.catalogue.install(replace(content.content(), corruption=cfg))
 
 
 FIXTURES = {"older_standing": _older_standing, "charts": _charts, "influence_rate": _influence_rate, "training": _training,
@@ -366,7 +340,7 @@ class Mixin(journal_adapter.Mixin):
                                  for a in args), *([dict(values=values)] if values else [])])
         FIXTURES[op](self, *(a.number if hasattr(a, "group") else a for a in args), **values)
         self.db.commit()
-        known(self)
+        self.reader.identify()
 
     def sheet(self, name="Hazel", who="hero", wounds=0, fate=(3, 3, 0), **scores):
         self.fixture("sheet", name, who, wounds, {**self.r.SCORES, **scores}, list(fate))

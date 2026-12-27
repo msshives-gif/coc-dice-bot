@@ -1,6 +1,7 @@
 """Game selection must precede import-time labels and settings in a new interpreter."""
 import asyncio
 from importlib import import_module
+import json
 import logging
 import multiprocessing
 import os
@@ -20,8 +21,7 @@ import pytest
 
 from engine.discord import bot as main, controls, post_views
 from cocbot import coc
-from engine import config
-from engine.bootstrap import bootstrap
+from engine import bootstrap, config
 from engine.game import Commands, Game, Schema, Texts
 from engine.discord import help
 from engine.discord.help import Help, Page, Start, Topic
@@ -80,13 +80,9 @@ def test_separate_game(tmp_path, isolated):
                          cwd=Path(__file__).resolve().parents[1], env=env,
                          capture_output=True, encoding="utf-8", timeout=30)
     assert run.returncode == 0, run.stderr
-    before = db.read_bytes()
     with closing(connect(db)) as conn:
         assert read_generation(conn).number == 0
         assert runner.applied_versions(conn) == {1}
-    with closing(connect(db)) as conn, pytest.raises(SystemExit, match="Wrong database for Call of Cthulhu"):
-        bootstrap(conn)
-    assert db.read_bytes() == before
 
 
 @pytest.fixture
@@ -312,16 +308,50 @@ def test_wrong_account_before_database_and_commands(game, tmp_path, monkeypatch)
         assert bot.close.await_count == 2
 
 
-def test_other_game_refuses_partial_or_foreign_database(request, tmp_path, monkeypatch):
-    # Build the first game's database before the other game restricts its data paths.
+# The original installation has a separate occupation catalogue, without a private JSON fixture.
+@pytest.mark.parametrize("key", [key for key in GAMES if key != DEFAULT])
+def test_content_rejects_duplicate_member_before_validation(key, tmp_path):
+    game = import_module(GAMES[key].description).GAME
+    reader = import_module(game.load_content.partition(":")[0]).read_file
+    fixture = Path(__file__).with_name(f"{key}_fixture.json")
+    data = json.loads(fixture.read_text(encoding="utf8"))
+    path = tmp_path / "content.json"
+    field = next(iter(data))
+    path.write_text("{" + json.dumps(field) + ": null," + json.dumps(data)[1:], encoding="utf8")
+    with pytest.raises(SystemExit) as error:
+        reader(path)
+    assert f"root.{field} — duplicate JSON field" in str(error.value)
+
+    if key == "im":
+        # Patron member names are private even in diagnostics.
+        raw = json.dumps(data).replace('"patrons": {', '"patrons": {"private label": 1, "private label": 2,', 1)
+        path.write_text(raw, encoding="utf8")
+        with pytest.raises(SystemExit) as error:
+            reader(path)
+        assert "root.patrons[1] — duplicate JSON field" in str(error.value)
+        assert "private label" not in str(error.value)
+
+
+@pytest.mark.parametrize("key", GAMES)
+def test_bootstrap_refuses_foreign_database(key, tmp_path, monkeypatch):
+    game = import_module(GAMES[key].description).GAME
+    foreign = next(import_module(p.description).GAME for k, p in GAMES.items() if k != key)
     db = tmp_path / "book.db"
-    fresh_db(str(db)).close()
-    game = request.getfixturevalue("game")
-    monkeypatch.setattr(runner, "GAME", game)
+    with closing(connect(db)) as conn, conn:
+        runner._ensure_table(conn)
+        conn.execute("INSERT INTO schema_migrations(version,name) VALUES(1,?)", (foreign.first_migration,))
+        conn.executescript("CREATE TABLE kept(x); INSERT INTO kept VALUES(1);")
     before = db.read_bytes()
-    with closing(connect(db)) as conn, pytest.raises(SystemExit, match="Wrong database for Greetings"):
-        runner.migrate(conn)
+    monkeypatch.setattr(bootstrap, "GAME", game)
+    monkeypatch.setattr(runner, "GAME", game)
+    with closing(connect(db)) as conn, pytest.raises(SystemExit) as error:
+        bootstrap.bootstrap(conn)
+    assert f"Wrong database for {game.title}. Expected first migration {game.first_migration}" in str(error.value)
     assert db.read_bytes() == before
+
+
+def test_other_game_refuses_partial_database(game, monkeypatch):
+    monkeypatch.setattr(runner, "GAME", game)
     with closing(connect(":memory:")) as conn:
         conn.executescript("CREATE TABLE other(x); INSERT INTO other VALUES(1);")
         before = conn.serialize()

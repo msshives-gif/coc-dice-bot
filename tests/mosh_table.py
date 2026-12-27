@@ -30,22 +30,6 @@ def run(folder):
     with closing(connect()) as db:
         assert bootstrap(db)
         assert not bootstrap(db)
-        db.execute("UPDATE schema_migrations SET name='001_other.sql' WHERE version=1")
-        db.commit()
-        try:
-            bootstrap(db)
-        except (RuntimeError, SystemExit) as problem:
-            assert "001_other.sql" in str(problem)
-        else:
-            raise AssertionError("Accepted a foreign installation")
-    path.write_text(fixture.read_text(encoding="utf-8").replace('"bonus": 7', '"bonus": 7, "bonus": 8'),
-                    encoding="utf-8")
-    try:
-        read_file(path)
-    except SystemExit as error:
-        assert "skills[0].bonus" in str(error)
-    else:
-        raise AssertionError("Duplicate key silently overwritten")
 
     # Even a repeated, unexpected member must not leak into decoder diagnostics.
     raw = fixture.read_text(encoding="utf-8")

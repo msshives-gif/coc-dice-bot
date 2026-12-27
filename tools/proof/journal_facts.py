@@ -5,6 +5,7 @@ column, compares each read with the previous one cell by cell, and turns stored 
 handles, so a tape replays against a database whose numbers start elsewhere (renumber.py).
 CoC's reader (facts_coc.py) keeps its own older mapping of these tables: its tape's fact names predate this module.
 """
+from collections import Counter
 from contextlib import contextmanager
 from functools import lru_cache
 import json
@@ -268,7 +269,16 @@ class Reader:
         self.history = {}
         self.hits = set()
 
+    KNOWN = ()
+
+    def identify(self):
+        """Allocate handles in row order before a line or fixture instruction can refer to them."""
+        for table, column, group in self.KNOWN:
+            for number, in self.db.execute(f"SELECT {column} FROM {table} ORDER BY {column}"):
+                self.ids.get(group, number)
+
     def read(self):
+        self.identify()
         version = self.db.execute("PRAGMA schema_version").fetchone()[0]
         if version != self.version:
             # The schema changed during play (a table, a column, an index). Classify it again: anything new and
@@ -403,3 +413,54 @@ def sources(root, folders):
                 line = text.count("\n", 0, match.start(2) + token.start()) + 1
                 result.setdefault((match[1], token[0]), f"{p.relative_to(root).as_posix()}:{line}")
     return result
+
+
+TITLE = re.compile(r"^#⟨(s\d+)⟩ · ", re.M)
+
+
+class Balances:
+    """Compare displayed pages and receipts with the facts recorded for this step."""
+    groups = ("sheet/", "character/")
+
+    def __init__(self, seed, report=None):
+        self.report = report
+        self.state = {}
+        self.count = Counter()
+        self.receipts = set()
+        self.update(seed)
+
+    def update(self, facts):
+        for k, v in facts.items():
+            if k.startswith(self.groups):
+                if v is None:
+                    self.state.pop(k, None)
+                else:
+                    self.state[k] = v
+
+    def match(self, field, shown, expected):
+        self.count[field] += 1
+        if shown != expected:
+            raise ValueError(f"displayed {field} {shown!r}, projected {expected!r}")
+
+    def sheet(self, handle):
+        return self.state.get(f'sheet/["{handle}"]'), self.state.get(f"sheet/{handle}/computed")
+
+    def check(self, row):
+        before = dict(self.state)
+        self.update(row["facts"])
+        for msg in row["messages"]:
+            text = self.message_text(msg)
+            for handle, page in self.pages(text):
+                self.page(handle, page)
+            self.receipt(row, text, before)
+
+    def message_text(self, msg):
+        return msg.get("content") or ""
+
+    def pages(self, text):
+        starts = [(m.start(), m[1]) for m in TITLE.finditer(text)]
+        for i, (at, handle) in enumerate(starts):
+            yield handle, text[at:starts[i + 1][0] if i + 1 < len(starts) else len(text)]
+
+    def receipt(self, row, text, before):
+        """A game can also check messages outside the sheet."""

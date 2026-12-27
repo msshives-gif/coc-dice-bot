@@ -242,6 +242,31 @@ class Option:
     range: tuple[int, int] | None = None
     conflicts: tuple[str, ...] = ()
 
+    def accepts(self, value: Scalar) -> bool:
+        if value is None:
+            return self.default is None
+        if self.kind == "toggle":
+            return type(value) is bool
+        if self.kind == "number":
+            return type(value) is int and (self.range is None or self.range[0] <= value <= self.range[1])
+        if self.kind == "text":
+            return isinstance(value, str)
+        return value in self.choices
+
+    def conflict(self, values: Options) -> str | None:
+        if values[self.key]:
+            return next((key for key in self.conflicts if values[key]), None)
+
+
+def option_values(specs: Mapping[str, Option], supplied: Options) -> Options | None:
+    """Apply defaults and check names and switches. Games check other values in refusal order."""
+    if supplied.keys() - specs.keys():
+        return None
+    values = {key: item.default for key, item in specs.items()} | supplied
+    if any(item.kind == "toggle" and not item.accepts(values[key]) for key, item in specs.items()):
+        return None
+    return values
+
 
 @dataclass(frozen=True)
 class About:

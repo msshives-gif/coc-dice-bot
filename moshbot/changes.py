@@ -1,55 +1,44 @@
 """Owner edits under the journal lock. Sheet consequences use the same value writers."""
+from engine.table.changes import InvalidEdit, copy_name, counter_edit, text_edit, valid_name
 from engine.table.contracts import revise
 from engine.table.journal import Line
-from engine.table.records import Made, Outcome
+from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_deleted, sheet_done
+from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
-from engine.text.post_text import escape_markdown
 
 from moshbot import sheet
 from moshbot.content import content
 
 
-def refused(key, **params):
-    return Outcome("refused", Msg(key, **params))
-
-
-def valid_name(name):
-    return isinstance(name, str) and name.strip() and name.isprintable() and len(name) <= 70
-
-
-def done(character):
-    return Outcome("done", redraw=(f"sheet:{character}",))
-
-
 def start_sheet(call, name, variant):
     if not valid_name(name) or variant != "mosh":
-        return refused("sheet_bad_name")
+        return refuse("sheet_bad_name")
     floor = content().rules["minimum"]
     call.tx.execute("INSERT INTO mosh_sheets(character_id,stress,minimum) VALUES(?,?,?)",
                     (call.character, floor, floor))
     call.journal.event("create", call.character, lines=(Line("name", None, name), Line("stress", None, floor),
                                                       Line("minimum", None, floor)))
-    return done(call.character)
+    return sheet_done(call.character)
 
 
 def finish_sheet(call):
     row = sheet.sheet(call.tx, call.character)
-    if row["finished"]:
-        return refused("sheet_ready")
+    if refusal := finish_refusal(row["finished"], "sheet_ready"):
+        return refusal
     absent = sheet.missing(row, sheet.scores(call.tx, call.character))
     if absent:
-        return refused("sheet_missing", fields=", ".join(absent))
+        return refuse("sheet_missing", fields=", ".join(absent))
     call.tx.execute("UPDATE mosh_sheets SET finished=1 WHERE character_id=?", (call.character,))
     revise(call.tx, call.character)
     call.journal.event("finish", call.character, lines=(Line("finished", 0, 1),))
-    return done(call.character)
+    return sheet_done(call.character)
 
 
 def copy_sheet(call, source, target):
     tx = call.tx
-    name, = tx.execute("SELECT name FROM characters WHERE character_id=?", (target,)).fetchone()
-    if not valid_name(name):
-        return refused("sheet_bad_name")
+    name = copy_name(call.tx, target)
+    if name is None:
+        return refuse("sheet_bad_name")
     tx.execute("INSERT INTO mosh_sheets SELECT ?,finished,career,health,max_health,wounds,max_wounds,"
                "stress,minimum,notes FROM mosh_sheets WHERE character_id=?", (target, source))
     tx.execute("INSERT INTO mosh_scores SELECT ?,code,score FROM mosh_scores WHERE character_id=?", (target, source))
@@ -61,13 +50,13 @@ def copy_sheet(call, source, target):
                                     "WHERE character_id=? ORDER BY condition_id", (source,)).fetchall():
         rows["mosh_conditions"][n] = add_condition(tx, target, note, code)
     call.journal.event("copy", source, lines=(Line("copy_name", None, name),))
-    return Outcome("done", made=Made(rows=rows), redraw=(f"sheet:{target}",))
+    return sheet_done(target, rows=rows)
 
 
 def forget_sheet(call, character):
     name = sheet.sheet(call.tx, character)["name"]
     call.journal.event("delete", character, lines=(Line("name", name, None),))
-    return Outcome("done", redraw=("list",), detail=Msg("sheet_deleted", name=escape_markdown(name)))
+    return sheet_deleted(name, "sheet_deleted")
 
 
 def add_condition(tx, character, note, code=None):
@@ -90,53 +79,54 @@ def edit(call, change):
     allowed = sheet.forms().get(change.data.get("form"), ())
     if change.data.get("form") == "reminder":
         if len(change.fields) != 1:
-            return refused("sheet_invalid")
+            return refuse("sheet_invalid")
         field, = change.fields
         note = field.value
         if (field.key != "reminder" or field.row is not None or field.op != "set"
                 or not isinstance(note, str) or not note.isprintable() or not 0 < len(note.strip()) <= 140):
-            return refused("hint_reminder")
+            return refuse("hint_reminder")
         n = add_condition(tx, character, note.strip(), "private")
         revise(tx, character)
         call.journal.event("reminder", character, lines=(Line("condition", None, note.strip(), row=n),))
-        return done(character)
+        return sheet_done(character)
     lines = []
     for field in change.fields:
         key, value = field.key, field.value
-        if key not in allowed or field.row is not None or field.op not in ("clear", "set"):
-            return refused("sheet_invalid")
+        if key not in allowed or field.row is not None:
+            return refuse("sheet_invalid")
+        ops = sheet.edit_ops(key)
+        if field.op not in ops:
+            return refuse("sheet_invalid")
         if key == "name":
             if not valid_name(value):
-                return refused("sheet_bad_name")
-        elif key == "notes":
-            if not isinstance(value, str) or len(value) > 400:
-                return refused("sheet_invalid")
+                return refuse("sheet_bad_name")
         elif key == "career":
             value = next((k for k in content().classes if k.casefold() == str(value).strip().casefold()), None)
             if not value:
-                return refused("sheet_classes", choices=", ".join(content().classes))
+                return refuse("sheet_classes", choices=", ".join(content().classes))
         else:
             try:
-                value = int(value)
-            except (TypeError, ValueError):
-                return refused("sheet_invalid")
+                if key == "notes":
+                    value = text_edit(field, 400, verbatim=True)
+                else:
+                    value = counter_edit(field, ops[field.op], absolute=True)
+            except InvalidEdit:
+                return refuse("sheet_invalid")
             if key == "max_wounds" and value < 0:
-                return refused("sheet_bounds")
-            if abs(value) > sheet.SCORE_LIMIT:
-                return refused("sheet_invalid")
+                return refuse("sheet_bounds")
         dest, name = (numbers, key[6:]) if key.startswith("score:") else (row, key)
         if value != dest.get(name):
             lines.append(Line(key, dest.get(name), value))
             dest[name] = value
     if not 0 <= row["minimum"] <= row["stress"] <= content().rules["cap"]:
-        return refused("sheet_floor", cap=content().rules["cap"])
+        return refuse("sheet_floor", cap=content().rules["cap"])
     if (row["health"] or 0) < 0 or (row["wounds"] or 0) < 0 or (
             row["max_health"] is not None and row["max_health"] < max(1, row["health"] or 0)):
-        return refused("sheet_bounds")
+        return refuse("sheet_bounds")
     if lines:
         save(tx, character, row, numbers)
         call.journal.event("edit", character, lines=tuple(lines))
-    return done(character)
+    return sheet_done(character)
 
 
 def make_change(call, change):
@@ -149,7 +139,7 @@ def make_change(call, change):
     if change.kind == "take" and section == change.data.get("list") == "skills":
         code = change.data.get("entry")
         if code not in content().skills or code in sheet.learned(tx, character).values():
-            return refused("sheet_known")
+            return refuse("sheet_known")
         n = tx.execute("INSERT INTO mosh_skills(character_id,code) VALUES(?,?)", (character, code)).lastrowid
         call.journal.event("learn", character, lines=(Line("skill", None, code, row=n),))
     elif change.kind == "suspend" and section == "skills" and n in sheet.learned(tx, character):
@@ -175,13 +165,8 @@ def make_change(call, change):
     else:
         return Outcome("refused", "out_of_date")
     revise(tx, character)
-    return done(character)
+    return sheet_done(character)
 
 
 def tell(tx, result, viewer, place):
-    if isinstance(result, Outcome):
-        if isinstance(result.why, Msg):
-            return (result.why,)
-        if place == "private" and isinstance(result.detail, Msg):
-            return (result.detail,)
-    return (Msg("sheet_saved"),) if place == "private" else ()
+    return direct_message(result, place) or ((Msg("sheet_saved"),) if place == "private" else ())

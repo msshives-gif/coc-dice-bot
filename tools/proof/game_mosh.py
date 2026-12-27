@@ -1,13 +1,13 @@
 """Offline Mothership adapter. Only the invented fixture is installed here."""
+import json
 import re
 import shutil
-from collections import Counter
 from functools import partial
+from pathlib import Path
 
 if __package__:
-    from . import casebook, games, inventory as scan, journal_adapter as adapter, journal_facts as journal
+    from . import games, inventory as scan, journal_adapter as adapter, journal_facts as journal
 else:
-    import casebook
     import games
     import inventory as scan
     import journal_adapter as adapter
@@ -42,21 +42,9 @@ def open_tree(root, install):
     return adapter.open_table(NAME, Hooks, install)
 
 
-def header(r):
-    return dict(game=NAME, content=adapter.content_digest(r.CONTENT))
-
-
-def cases(r, exclusions=()):
-    return casebook.selected(casebook.discover(belongs=games.claimed(CASE_PREFIX)), exclusions)
-
-
-def absent(g, group, number):
-    if number < g.r.FIRST:
-        return True
-    table, column = {"roll": ("tests", "test_id"), "sheet": ("characters", "character_id")}[group]
-    if not g.db.execute(f"SELECT 1 FROM {table} WHERE {column}=?", (number,)).fetchone():
-        raise ValueError("Use a small number for an absent record")
-    return False
+header = adapter.header
+cases = partial(adapter.cases, CASE_PREFIX)
+absent = partial(adapter.absent, adapter.TABLES, problem="Use a small number for an absent record")
 
 
 def suggestion(ids, option, choice):
@@ -72,8 +60,7 @@ def prepare(g, instructions):
 
 
 def check_invalid(r):
-    import json
-    from moshbot.content import read_file
+    from moshbot.content import read_file  # after selecting the offline installation
     path = r.folder / "invalid.json"
     bad = json.loads(r.CONTENT.read_text(encoding="utf-8"))
     bad["skills"][0]["bonus"] = True
@@ -125,16 +112,13 @@ class Reader(journal.Reader):
     def __init__(self, db, r, game, layout):
         super().__init__(db, r, game, layout, Handles(), LINKS, SCHEMA)
 
-    def read(self):
-        for table, column, group in KNOWN:
-            for number, in self.db.execute(f"SELECT {column} FROM {table} ORDER BY {column}"):
-                self.ids.get(group, number)
-        return super().read()
+    KNOWN = KNOWN
 
 
 class facts:
     readonly = staticmethod(journal.readonly)
     schema = staticmethod(lambda db: journal.schema(db, SCHEMA))
+    describe = staticmethod(partial(journal.describe, folders=("moshbot/schema", "engine/schema")))
     Reader = Reader
 
 
@@ -156,47 +140,35 @@ class Inventory(scan.Inventory):
 
 
 def inventory(root, tree, r):
-    inv = Inventory.scan_tree(root)
-    inv.commands(tree, root)
-    texts = inv.items["text"]
-    for key in list(texts):
-        if not scan.has_text(r, key):
-            del texts[key]
-    for key in r.i18n.CATALOG.keys() - texts.keys():
-        raise ValueError(f"Missing text definition {key}")
-    with r.prepared_db(r.seed) as (uri, _), journal.readonly(uri, r) as db:
-        journal.describe(inv, root, facts.schema(db), ("moshbot/schema", "engine/schema"))
-        scan.check_writers(db, inv)
+    inv = adapter.build_inventory(root, tree, r, Inventory, facts, missing="Missing text definition")
     inv.finish()
     return inv
 
 
-class Balances:
+class Balances(journal.Balances):
     """Compare displayed counters to the saved sheet after each step."""
+    groups = ("sheet/", "score/")
+
     def __init__(self, seed, report=None):
-        import json
-        from pathlib import Path
+        super().__init__(seed, report)
         fixture = json.loads((Path(__file__).resolve().parents[2] / "tests/mosh_fixture.json").read_text(encoding="utf-8"))
         self.scores = {s["name"]: s["code"] for group in ("stats", "saves") for s in fixture[group]}
-        self.state, self.count, self.receipts = dict(seed), Counter(), set()
 
-    def check(self, row):
-        self.state.update(row["facts"])
-        for msg in row["messages"]:
-            text = msg.get("content") or ""
-            match = re.search(r"^#⟨(s\d+)⟩ · ", text, re.M)
-            if not match:
-                continue
-            saved = self.state[f'sheet/["{match[1]}"]']
-            for label, code in self.scores.items():
-                if value := re.search(rf"^{re.escape(label)} · (-?\d+)$", text, re.M):
-                    self.count[code] += 1
-                    fact = self.state[f'score/["{match[1]}","{code}"]']
-                    if fact["score"] != int(value[1]):
-                        raise ValueError(f"{label} disagrees with sheet")
-            for label, key in (("Stress", "stress"), ("Minimum Stress", "minimum"),
-                               ("Health", "health"), ("Wounds", "wounds")):
-                if value := re.search(rf"^{label} · (\d+)$", text, re.M):
-                    self.count[key] += 1
-                    if int(value[1]) != saved[key]:
-                        raise ValueError(f"{label} disagrees with sheet")
+    def pages(self, text):
+        if match := journal.TITLE.search(text):
+            yield match[1], text
+
+    def page(self, handle, text):
+        saved = self.state[f'sheet/["{handle}"]']
+        for label, code in self.scores.items():
+            if value := re.search(rf"^{re.escape(label)} · (-?\d+)$", text, re.M):
+                self.count[code] += 1
+                fact = self.state[f'score/["{handle}","{code}"]']
+                if fact["score"] != int(value[1]):
+                    raise ValueError(f"{label} disagrees with sheet")
+        for label, key in (("Stress", "stress"), ("Minimum Stress", "minimum"),
+                           ("Health", "health"), ("Wounds", "wounds")):
+            if value := re.search(rf"^{label} · (\d+)$", text, re.M):
+                self.count[key] += 1
+                if int(value[1]) != saved[key]:
+                    raise ValueError(f"{label} disagrees with sheet")

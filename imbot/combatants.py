@@ -10,6 +10,7 @@ from __future__ import annotations
 from engine.storage import history
 from engine.storage.channel_links import linked_channel, thread_parent
 from engine.table import audience, campaign_events
+from engine.table.contracts import revise
 from engine.table.journal import Line
 from engine.table.records import Outcome
 from engine.text.i18n import Msg, render
@@ -232,7 +233,7 @@ def change(call, data):
     if values["maximum"] < wounds:  # a lower maximum: its Wounds stop there, and the History says so
         call.tx.execute("UPDATE im_sheets SET wounds=? WHERE character_id=?", (values["maximum"], call.character))
         changed = (*changed, Line("card_wounds", wounds, values["maximum"]))
-    call.tx.execute("UPDATE characters SET revision=revision+1 WHERE character_id=?", (call.character,))
+    revise(call.tx, call.character)
     call.journal.event("card", call.character, lines=changed)
     from imbot import cast
     return cast.announced(call, Outcome("done", redraw=(f"sheet:{call.character}",)))

@@ -27,12 +27,12 @@ async def sheets(it, current: str):
 
 
 async def subjects(it, current: str):
-    return await rolls.suggestions(it, current, getattr(it.namespace, "sheet", None) or entry.only_sheet(it))
+    return await rolls.suggestions(it, current, entry.selected_sheet(it, getattr(it.namespace, "sheet", None) or None))
 
 
 async def skills(it, current: str):
-    number = getattr(it.namespace, "sheet", None) or entry.only_sheet(it)
-    if not number or not entry.owned(it, number):
+    number = await entry.owned_sheet(it, getattr(it.namespace, "sheet", None) or None)
+    if not number:
         return []
     with get_conn(it.client.db_path) as tx:
         known = set(learned(tx, number).values())
@@ -41,9 +41,9 @@ async def skills(it, current: str):
 
 
 async def roll(it, sheet, subject, advantage, disadvantage, skill=None, bonus=None, reason=None):
-    number = sheet if sheet is not None else entry.only_sheet(it)
-    if not number or not entry.owned(it, number):
-        return await replies.private(it, render("roll_sheet"))
+    number = await entry.owned_sheet(it, sheet, missing="roll_sheet", denied="roll_sheet")
+    if number is None:
+        return
     options = dict(skill=skill, advantage=advantage, disadvantage=disadvantage, bonus=bonus, reason=reason)
     return await rolls.start(it, subject, options, character=number)
 

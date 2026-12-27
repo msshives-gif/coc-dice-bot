@@ -2,11 +2,12 @@
 import ast
 
 if __package__:
-    from . import facts_im, inventory
+    from . import facts_im, inventory, journal_adapter
     from .inventory import literals
 else:
     import facts_im
     import inventory
+    import journal_adapter
     from inventory import literals
 
 # The engine files that write rows naming a kind: the shared journal's, and no table of this game names one.
@@ -62,7 +63,7 @@ class Inventory(inventory.Inventory):
 
 
 def refusal_keys(root):
-    """The text keys this game answers a refusal with: Outcome("refused", Msg(key)), a _refuse(key) helper, a
+    """The text keys this game answers a refusal with: Outcome("refused", Msg(key)), a shared or local refusal helper, a
     Msg(key) raised, and a command's private reply of render(key) before it acts. Coverage credits one when its
     text is shown. A key built at run time is not listed."""
     found = {}
@@ -80,10 +81,20 @@ def refusal_keys(root):
                     why = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "why"), None)
                     if isinstance(why, ast.Call) and getattr(why.func, "id", "") == "Msg" and why.args:
                         key = getattr(why.args[0], "value", None)
+                # Keep the recorded inventory's local helper names. Following aliases
+                # would also count the separate "refused" sites in older recordings.
                 elif fn in ("_refuse", "refuse") and n.args:
                     key = getattr(n.args[0], "value", None)
+                elif fn == "finish_refusal" and len(n.args) > 1:
+                    key = getattr(n.args[1], "value", None)
                 elif fn == "Msg" and n.args and isinstance(parents.get(parents.get(n)), ast.Raise):
                     key = getattr(n.args[0], "value", None)
+                elif fn == "owned_sheet" and path.startswith("apps/im_bot/"):
+                    if not any(arg.arg == "denied" for arg in n.keywords):
+                        key = "jr_sheet_denied"
+                    for arg in n.keywords:
+                        if arg.arg in ("missing", "denied") and isinstance(arg.value, ast.Constant):
+                            found.setdefault(arg.value.value, f"{path}:{n.lineno}")
                 elif fn == "private" and path.startswith("apps/im_bot/") and len(n.args) > 1 and isinstance(
                         n.args[1], ast.Call) and getattr(n.args[1].func, "id", "") == "render" and n.args[1].args:
                     key = getattr(n.args[1].args[0], "value", None)
@@ -100,19 +111,8 @@ def refusal_keys(root):
 
 
 def build(root, tree, r):
-    inv = Inventory.scan_tree(root)
-    inv.commands(tree, root)
+    inv = journal_adapter.build_inventory(root, tree, r, Inventory, facts_im)
     texts = inv.items["text"]
-    for key in list(texts):
-        if not inventory.has_text(r, key):
-            del texts[key]
-    for key in r.i18n.CATALOG.keys() - texts.keys():
-        raise ValueError(f"missing text definition {key}")
-    with r.prepared_db(r.seed) as (uri, _):
-        with facts_im.readonly(uri, r) as db:
-            layout = facts_im.schema(db)
-            facts_im.describe(inv, root, layout)
-            inventory.check_writers(db, inv)
     for key in ("maximum", "allowance", "toughness", "initiative", "untreated", "standing"):
         inv.add("fact", "sheet." + key, "imbot/sheet.py:87")
     inv.finish()

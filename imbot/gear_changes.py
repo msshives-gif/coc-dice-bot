@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from engine.table.journal import Line
+from engine.table.outcomes import refuse as _refuse
 from engine.table.records import Need, Outcome
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
@@ -19,10 +20,6 @@ from imbot.payments import revise
 from imbot.sheet import derived, suit_change, suit_text
 from imbot.wound_changes import unsaved
 from imbot.wound_text import condition_line, sheet_name
-
-
-def _refuse(code, **params):
-    return Outcome("refused", Msg(code, **params))
 
 
 def _done(call, row=None):

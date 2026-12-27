@@ -7,9 +7,11 @@ from dataclasses import replace
 from engine.storage import campaigns
 from engine.table import audience
 from engine.table.campaigns import Membership
-from engine.table.contracts import Edit
+from engine.table.changes import InvalidEdit, copy_name, counter_edit, edit_value, text_edit, valid_name
+from engine.table.contracts import Bounds, Edit
 from engine.table.journal import Line
-from engine.table.records import Made, Need, Outcome, Viewer
+from engine.table.outcomes import direct_message, finish_refusal, refuse, sheet_deleted, sheet_done
+from engine.table.records import Need, Outcome, Viewer
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
 
@@ -29,46 +31,38 @@ from imbot import attack_text, combatants, experience, gear_changes, talent_chan
 WOUNDS_CAP = 10**6  # what a Wounds edit may hold while the maximum cannot be worked out
 
 
-def _done(character):
-    return Outcome("done", redraw=(f"sheet:{character}",))
-
-
-def _name(text):
-    return isinstance(text, str) and text.strip() and text.isprintable() and len(text) <= 70
-
-
 def start_sheet(call, name, variant):
-    if _name(name) and variant == combatants.VARIANT and isinstance(call.action.data.get("values"), dict):
+    if valid_name(name) and variant == combatants.VARIANT and isinstance(call.action.data.get("values"), dict):
         return combatants.start(call, name, call.action.data["values"])
-    if not _name(name) or variant != "im":
-        return Outcome("refused", Msg("sheet_invalid_name"))
+    if not valid_name(name) or variant != "im":
+        return refuse("sheet_invalid_name")
     fate = content().starting_fate  # pp. 88, 108
     call.tx.execute("INSERT INTO im_sheets(character_id,fate_total,fate_now) VALUES (?,?,?)",
                     (call.character, fate, fate))
     if (call.action.data.get("values") or {}).get("guided"):
         call.tx.execute("INSERT INTO im_creation(character_id) VALUES(?)", (call.character,))
-    return _done(call.character)
+    return sheet_done(call.character)
 
 
 def finish_sheet(call):
     if why := creation.busy(call.tx, call.character):
         return Outcome("refused", why)
     state = creation_state(call.tx, call.character)
-    if not state.next:
-        return Outcome("refused", Msg("sheet_ready"))
+    if refusal := finish_refusal(not state.next, "sheet_ready"):
+        return refusal
     if state.need and not call.confirmed:
         return Outcome("needs", need=state.need)
     call.tx.execute("UPDATE im_sheets SET finished=1 WHERE character_id=?", (call.character,))
     standing_data.seed(call.tx, call.character, content())
     revise(call.tx, call.character)
     call.journal.event("finish", call.character, lines=(Line("finished", 0, 1),))
-    return _done(call.character)
+    return sheet_done(call.character)
 
 
 def copy_sheet(call, source, target):
-    name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (target,)).fetchone()
-    if not _name(name):
-        return Outcome("refused", Msg("sheet_invalid_name"))
+    name = copy_name(call.tx, target)
+    if name is None:
+        return refuse("sheet_invalid_name")
     if why := corruption.busy(call.tx, source):
         return Outcome("refused", why)
     card = combatants.card(call.tx, source) is not None
@@ -133,7 +127,7 @@ def copy_sheet(call, source, target):
                     for entry in pair.get("rows", ()):
                         entry["row"] = rows["im_afflictions"].get(entry["row"])
             track.save(call.tx, target)
-    return Outcome("done", made=Made(rows=rows), redraw=(f"sheet:{target}",))
+    return sheet_done(target, rows=rows)
 
 
 def delete_refusal(tx, character):
@@ -146,38 +140,7 @@ def forget_sheet(call, character):
         return Outcome("refused", reason)
     # Deleting the identity cascades to every game table. The journal survives.
     name, = call.tx.execute("SELECT name FROM characters WHERE character_id=?", (character,)).fetchone()
-    return Outcome("done", redraw=("list",), detail=Msg("sheet_deleted", name=escape_markdown(name), id=character))
-
-
-class InvalidEdit(ValueError):
-    pass
-
-
-def _number(edit, old, low, high, blank=0):
-    if edit.op == "clear" or (edit.op == "set" and edit.value == ""):
-        return blank
-    raw = str(edit.value).strip()
-    if not raw.isdecimal() or len(raw) > 19 or edit.op not in ("set", "add", "subtract"):
-        raise InvalidEdit(edit.key)
-    n = int(raw)
-    if edit.op != "set":
-        if old is None:
-            raise InvalidEdit(edit.key)
-        n = old + (n if edit.op == "add" else -n)
-    if not low <= n <= high:
-        raise InvalidEdit(edit.key)
-    return n
-
-
-def _text(edit, limit):
-    if edit.op == "clear":
-        return ""
-    if edit.op != "set" or not isinstance(edit.value, str):
-        raise InvalidEdit(edit.key)
-    value = edit.value.strip()
-    if len(value) > limit or not value.isprintable():
-        raise InvalidEdit(edit.key)
-    return value
+    return sheet_deleted(name, "sheet_deleted", id=character)
 
 
 class MissingRow(LookupError):
@@ -206,8 +169,8 @@ def _special(call, fields, remove=None, *, paid=False):
         values = dict(zip(SPECIAL, old))
         for k in SPECIAL:
             if k in fields:
-                values[k] = (_number(fields[k], values[k] or 0, 0, 4) if k == "advances"
-                             else _text(fields[k], 32))
+                values[k] = (counter_edit(fields[k], Bounds(0, 4), values[k] or 0) if k == "advances"
+                             else text_edit(fields[k], 32))
                 if k in ("specialisation", "subject") and ":" in values[k]:
                     raise InvalidEdit("subject_colon")
         parent = find_name(content().skills, values["skill"] or "")
@@ -242,7 +205,7 @@ def _special(call, fields, remove=None, *, paid=False):
 def _correct(call, fields, *, paid=False):
     tx, character = call.tx, call.character
     items = read_values(tx, character, tuple(fields), Viewer(call.actor, character), "private", "edit")
-    old = {v.key: v.now for v in items.items if v.row is None}
+    values = {v.key: v for v in items.items if v.row is None}
     changes = []
     points = balance(tx, character)
     requested = dict(zip(POINTS, points))
@@ -251,12 +214,13 @@ def _correct(call, fields, *, paid=False):
         if edit.row is not None:
             raise InvalidEdit(key)
         if key in POINTS:
-            requested[key] = _number(edit, old[key], 0, 2**63-1)
+            # Correct the pools together. This edit may also raise the current maximum.
+            requested[key] = counter_edit(edit, Bounds(0, 2**63-1), values[key].now)
             continue
         if key in DETAILS:
-            new = _text(edit, 400 if key in ("talents", "notes") else 70)
+            new = text_edit(edit, 400 if key in ("talents", "notes") else 70)
             if key == "name":
-                if not _name(new):
+                if not valid_name(new):
                     raise InvalidEdit(key)
                 tx.execute("UPDATE characters SET name=? WHERE character_id=?", (new, character))
             else:
@@ -267,23 +231,24 @@ def _correct(call, fields, *, paid=False):
                 tx.execute(f"UPDATE im_sheets SET {key}=? WHERE character_id=?", (new, character))
         elif key == "wounds":
             # p. 214: Wounds never pass the maximum.
+            # A score earlier in this correction can already have changed the maximum.
             highest = derived(tx, character)["maximum"]
-            new = _number(edit, old[key], 0, WOUNDS_CAP if highest is None else highest)
+            new = counter_edit(edit, Bounds(0, WOUNDS_CAP if highest is None else highest), values[key].now)
             tx.execute("UPDATE im_sheets SET wounds=? WHERE character_id=?", (new, character))
         elif key in stat_keys() or key in skill_keys():
             stat = key.startswith("stat:")
-            new = _number(edit, old[key], 1, 100, None) if stat else _number(edit, old[key], 0, 4)
-            if old[key] != new and corruption.threshold_field(key):
+            new = edit_value(edit, values[key])
+            if values[key].now != new and corruption.threshold_field(key):
                 if why := corruption.busy(tx, character):
                     raise InvalidEdit(why)
                 if track is None and not tx.execute("SELECT 1 FROM im_creation WHERE character_id=? AND handed=0",
                                                     (character,)).fetchone():
                     track = corruption.read(tx, character)
-            if not paid and old[key] != new and xp_sheet.protected(tx, character, key):
+            if not paid and values[key].now != new and xp_sheet.protected(tx, character, key):
                 raise InvalidEdit("xp_protected")
             table = "im_characteristics" if stat else "im_skills"
             name = key.split(":", 1)[1]
-            if not paid and not stat and old[key] and not new:
+            if not paid and not stat and values[key].now and not new:
                 if why := experience.dependency(call, name):
                     raise InvalidEdit(why)
             column = "short_name" if stat else "name"
@@ -292,8 +257,8 @@ def _correct(call, fields, *, paid=False):
                 tx.execute(f"INSERT INTO {table} VALUES (?,?,?)", (character, name, new))
         else:
             raise InvalidEdit(key)
-        if old[key] != new:
-            changes.append(Line(key, old[key], new, edit.value))
+        if values[key].now != new:
+            changes.append(Line(key, values[key].now, new, edit.value))
     if track and track.total:
         track.limits = corruption.limits(tx, character)
         track.save(tx, character)
@@ -480,7 +445,7 @@ def make_change(call, change):
                 return line
             revise(call.tx, call.character)
             call.journal.event("card", call.character, lines=(line,))
-            done = _done(call.character)
+            done = sheet_done(call.character)
             return done if "manage" in change.data else cast.announced(call, done)
         return combatants.change(call, change.data)
     if change.kind == "reload" and combatants.card(call.tx, call.character):
@@ -508,7 +473,7 @@ def make_change(call, change):
             return Outcome("refused", Msg("special_missing"))
         revise(call.tx, call.character)
         call.journal.event("correct", call.character, reason=change.reason, lines=tuple(changes))
-        return _done(call.character)
+        return sheet_done(call.character)
     if (change.kind == "standing_checked" or change.kind == "edit" and change.data.get("form") == "standing"
             or change.kind == "remove" and change.data.get("section") == "standing"):
         return standing_changes.edit(call, change)
@@ -574,10 +539,8 @@ def payment_text(pays):
 
 def tell(tx, result, viewer, place):
     """Keep Fate and sheet details private when projecting events into the channel."""
-    if isinstance(result, Outcome) and result.status == "refused":
-        return (result.why,) if isinstance(result.why, Msg) else ()
-    if place == "private" and isinstance(result, Outcome) and isinstance(result.detail, Msg):
-        return (result.detail,)
+    if (message := direct_message(result, place)) is not None:
+        return message
     events = result.events if isinstance(result, Outcome) else result
     public = place == "channel"
     if public and len(events) > 1:

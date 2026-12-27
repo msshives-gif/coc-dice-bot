@@ -58,10 +58,6 @@ with get_conn() as db:
     assert not db.execute("SELECT * FROM posts").fetchall()
     assert bootstrap(db) == []
     assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='investigators'").fetchone()
-with get_conn(root / "other.db") as db:
-    with unittest.TestCase().assertRaisesRegex(SystemExit, "Wrong database"):
-        bootstrap(db)
-    assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='im_sheets'").fetchone()
 assert not {"cocbot", "apps.discord_bot"}.intersection(sys.modules)
 from engine.discord import cards, decisions
 from fakes import fake_interaction

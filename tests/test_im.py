@@ -1,6 +1,5 @@
 """Validate installation data and exercise the live contracts in a separate process."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -10,11 +9,8 @@ import tempfile
 
 import pytest
 
-from engine.bootstrap import bootstrap
-from engine.storage.connection import connect
 from imbot.content import read_file
 from imbot.rules import Level
-from tests.helpers import fresh_db
 
 
 FIXTURE = Path(__file__).with_name("im_fixture.json")
@@ -38,9 +34,6 @@ def test_content():
             read_file(path)
         path.write_text("{", encoding="utf8")
         with pytest.raises(SystemExit, match="line 1"):
-            read_file(path)
-        path.write_text('{"skills":[{"kind":1,"kind":2}]}', encoding="utf8")
-        with pytest.raises(SystemExit, match=r"skills\[0\]\.kind"):
             read_file(path)
         path.write_text(json.dumps({"first\nsecond\t": True}), encoding="utf8")
         with pytest.raises(SystemExit) as stop:
@@ -160,16 +153,9 @@ def test_content():
 
 def _table_installation(env):
     with tempfile.TemporaryDirectory() as folder:
-        other = Path(folder, "other.db")
-        with closing(fresh_db(str(other))) as db:
-            assert not db.execute("SELECT 1 FROM sqlite_master WHERE name GLOB 'im_*'").fetchall()
         outcome = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "tests/im_table.py", folder],
                                  cwd=FIXTURE.parents[1], env=env, capture_output=True, encoding="utf8", timeout=PLAY_TIMEOUT)
         assert outcome.returncode == 0, outcome.stderr + outcome.stdout
-        with closing(connect(Path(folder, "main.db"))) as db:
-            with pytest.raises(SystemExit, match="Wrong database"):
-                bootstrap(db)
-            assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='investigators'").fetchall()
 
 
 def test_installations():

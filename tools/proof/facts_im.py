@@ -165,11 +165,7 @@ class Reader(journal_facts.Reader):
     def __init__(self, db, r, game, layout):
         super().__init__(db, r, game, layout, Handles(), LINKS, SCHEMA)
 
-    def read(self):
-        for table, key, group in KNOWN:
-            for n, in self.db.execute(f"SELECT {key} FROM {table} ORDER BY {key}").fetchall():
-                self.ids.get(group, n)
-        return super().read()
+    KNOWN = KNOWN
 
     def compute(self, dirty, changes):
         """What the game derives from a sheet, through its own queries: the wound values and standing facts."""

@@ -117,6 +117,7 @@ class Inventory:
         self.sites = {}
         self.uses = Counter()
         self.classes = {}
+        self.game_raises = set()
         self.count = Counter()
         self.guards = defaultdict(list)
         self.refusal_keys = {}
@@ -221,6 +222,8 @@ class Inventory:
             if not isinstance(n, ast.Call):
                 continue
             target = qualified(n.func, aliases)
+            if isinstance(parents.get(n), ast.Raise) and not module.startswith("engine."):
+                self.game_raises.add(target)
             if target == "engine.game.Texts":
                 for kw in n.keywords:
                     if kw.arg == "refusals":
@@ -286,8 +289,11 @@ class Inventory:
                     break
                 bases_set.update(extra)
         for (mod, cls), (bases, loc) in self.classes.items():
-            # The game's questions, rolls and joins run on engine storage and the journal runner,
-            # so every engine exception can reach a player. Private control-flow classes are not refusals.
+            # The edit parser uses an exception internally. Count it as a game refusal
+            # only where a game writer also raises it directly.
+            error = f"{mod}.{cls}"
+            if error == "engine.table.changes.InvalidEdit" and error not in self.game_raises:
+                continue
             if errors.intersection(bases) and not cls.startswith("_"):
                 self.add("refusal", mod.split(".")[-1] + "." + cls, loc)
             if forms.intersection(bases) and mod.startswith(self.FORM_MODULES):

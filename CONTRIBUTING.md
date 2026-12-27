@@ -39,7 +39,9 @@ function or a type guard. `tools/layers_allowed.txt` accepts no engine exception
 | Moment | Rules and storage | Discord |
 |---|---|---|
 | Journal write permissions | `engine/table/permits.py`, `engine/table/contracts.py` | |
-| Private JSON and typed sheet commands | `engine/storage/content.py` | `engine/discord/sheet_command.py` |
+| Private JSON, catalogue installation and saved references | `engine/storage/content.py` (shape checks, checked paths and `InstalledContent`) | |
+| Typed sheet commands and receipts | `engine/table/changes.py` (names, copy checks and field parsing), `engine/table/outcomes.py` (refusal, redraw and receipt helpers) | `engine/discord/sheet_command.py` (selection and ownership) |
+| Starting a journal roll | `engine/table/records.py::option_values` and `engine/table/records.py::Option` (defaults, types, ranges and conflicts) | `engine/discord/rolls.py` |
 | Mothership installation and typed entry | `moshbot/game.py`, `moshbot/content.py`, `moshbot/schema/001_mosh_sheet.sql`, `moshbot/sheet.py`, `moshbot/changes.py`, `moshbot/catalogue.py` | `apps/mosh_bot/__init__.py`, `apps/mosh_bot/main.py`, `apps/mosh_bot/commands.py` |
 | Mothership checks, Stress, Panic and Rest | `moshbot/rolls.py`, `moshbot/rules.py` | `apps/mosh_bot/commands.py` |
 | Extended tests | `imbot/extended.py`, `imbot/schema/117_im_extended.sql`, `imbot/catalogue_extended.py` | `apps/im_bot/extended.py` |
@@ -262,6 +264,11 @@ Review these by hand on every move. The tools can miss them.
 - Keep star imports out. The tools cannot tell which names they bind.
 
 ## Conventions for new code
+
+For a new journal game, follow [Adding a game](docs/adding-a-game.md#5-how-a-game-plugs-into-the-existing-setup).
+Use the shared sheet writers’ helpers in the table above and `engine/table/contracts.py::revise`
+after a sheet change. Keep the proof adapter small with `tools/proof/journal_adapter.py` and
+`tools/proof/journal_facts.py`.
 
 These apply to new code. Existing names are not renamed wholesale.
 
