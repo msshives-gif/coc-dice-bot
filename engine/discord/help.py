@@ -25,6 +25,7 @@ import discord
 from engine.config import GAME
 from engine.discord import announcer, decisions, replies
 from engine.game import resolve
+from engine.launch import current
 from engine.storage.connection import get_conn
 from engine.text import limits, neutral
 from engine.text.i18n import CATALOG, LANGS, label, render
@@ -91,8 +92,10 @@ class Help:
     topics: tuple[Topic, ...]
 
 
-def check(declared: Help, game=GAME) -> None:
+def check(declared: Help, game=None) -> None:
     """Start-up refuses a help that could not answer as declared."""
+    if game is None:
+        game = current()
     if not isinstance(declared, Help) or not callable(declared.start):
         raise SystemExit(f"{game.title} /help must be a Help with a start function (engine/discord/help.py).")
     for lang in LANGS:

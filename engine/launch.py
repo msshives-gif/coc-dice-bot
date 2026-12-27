@@ -4,9 +4,11 @@ from __future__ import annotations
 import base64
 import os
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from threading import Lock
-from typing import NamedTuple
+from typing import Iterator, NamedTuple
 
 from engine.game import Game
 
@@ -26,6 +28,51 @@ _lock = Lock()
 _owner: Game | None = None
 _offered: Game | None = None
 _game: Game | None = None
+_universal = False
+_here: ContextVar[Game | None] = ContextVar("request_game", default=None)
+
+
+class NoGame(RuntimeError):
+    """A universal request reached game code before it was routed."""
+
+
+def universal() -> None:
+    """Call before importing game packages. A universal process has no default game."""
+    global _universal
+    with _lock:
+        if _game is not None or _offered is not None:
+            raise RuntimeError("Enable universal mode before choosing or offering a game.")
+        _universal = True
+
+
+@contextmanager
+def using(game: Game) -> Iterator[None]:
+    """Keep a request and the work it starts in the same game.
+
+    Never hold using() across a yield. A generator sets the game in its caller's
+    context, and an abandoned async generator can leave it set there.
+    Tasks, asyncio.to_thread, call_soon and call_later carry the game.
+    loop.run_in_executor and raw threads do not. Capture it on the loop and pass it in.
+    """
+    # The forwarding object reports the current game's __class__.
+    if not issubclass(type(game), Game):
+        raise TypeError(f"using() needs a game description, got {type(game).__name__}.")
+    if _game is not None and game is not _game:
+        raise RuntimeError(f"Cannot use {game.key} when {_game.key} is already chosen.")
+    active = _here.get()
+    if active is not None and active is not game:
+        raise RuntimeError("Cannot switch games within a request.")
+    token = _here.set(game)
+    try:
+        yield
+    finally:
+        _here.reset(token)
+
+
+def peek() -> Game | None:
+    """For diagnostics on the loop, without promoting an offer or requiring a game."""
+    game = _here.get()
+    return game if game is not None else _game
 
 
 def reserve_first_install(game: Game) -> None:
@@ -54,6 +101,8 @@ def choose(game: Game) -> None:
     """An explicit choice wins over an unread package offer."""
     global _game
     with _lock:
+        if _universal:
+            raise RuntimeError("Universal mode has no default game. Use using(game) for a request.")
         if _game is not None and _game is not game:
             raise RuntimeError("Choose the game before importing texts, settings or commands.")
         _check_installation(game)
@@ -72,13 +121,21 @@ def offer(game: Game) -> None:
         if not game.first_install:
             raise SystemExit(f"{game.title} must call choose(game). Only the first installation may offer a game.")
         _check_installation(game)
-        if _game is None:
+        if not _universal and _game is None:
             _offered = game
 
 
 def current() -> Game:
     global _game
+    game = _here.get()
+    if game is not None:
+        return game
+    # Once chosen or promoted, the process game cannot change.
+    if _game is not None:
+        return _game
     with _lock:
+        if _universal:
+            raise NoGame("No game selected for this request.")
         if _game is None:
             if _offered is None:
                 raise SystemExit("No game chosen. Call choose(game) before importing texts, settings or commands.")

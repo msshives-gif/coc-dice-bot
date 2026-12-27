@@ -9,8 +9,12 @@ fix rounds): `docs/audit/`.
 - **One foundation, many games.** `engine/` holds everything a game does not own: the records,
   saving, restarts, and the screens every game shows (a roll post, a sheet, a prompt, a list). A
   change to one of these is made once, in `engine/`, and applies to every game.
-- **A game owns its rules and its content, nothing else.** Each game is its own package and its
-  own bot. Its rules never move into `engine/`, and it never reaches into another game.
+- **One universal bot.** Games are plug-ins enabled per installation and per server. Each channel
+  chooses its game. Each game keeps its own database so a table's records stay with its rules.
+  Until the universal bot is proven on the test application, every change must keep the separately
+  launched bots working and replaying their recorded references unchanged.
+- **A game owns its rules and its content, nothing else.** Both stay in its own package. Its rules
+  never move into `engine/`, and it never reaches into another game.
 - **A game's screen sits on the shared screen when it is the same kind of thing**, supplying only
   what is its own. A second copy of a shared basic inside a game is a defect to remove, not a
   pattern to follow.

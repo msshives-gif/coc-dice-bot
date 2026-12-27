@@ -70,7 +70,7 @@ in the game's setup guide. A question from the owner is a question, not a go-ahe
 
 | Decision | Kind | What |
 |---|---|---|
-| Its own bot and database | standing | Every further game is its own Discord application, launcher and database. |
+| One universal bot | standing | Add games as plug-ins. Enable them per installation and per server, and choose the game per channel. Each game keeps its own database so its records stay with its rules. |
 | Licence and legal statements | standing | Where content may live depends on them: read the publisher's third-party licence and the book's legal page, report what they allow; the owner decides. |
 | Where rules content lives | standing | The second game: public code, private tables (a private content file on the owner's machines, an invented fixture for the public tests). A new game: as its licence allows. Never rulebook prose. |
 | Terms | standing | Generic tabletop words in `engine/` (`gm`, `character`, `test`); the game's own words in its package and on its screens. |
@@ -106,12 +106,15 @@ whoever holds the books compares the branch's added text with them for long word
 
 ## 5. How a game plugs into the existing setup
 
+Until the universal bot is proven on the test application, every change must keep the separately
+launched bots working. Replay each game's recorded reference unchanged, including its header.
+
 - **Two packages.** One for the rules and storage (like `imbot/`), which never imports Discord, and
   one for the Discord side (like `apps/im_bot/`). Neither imports another game's packages; what two
   games share moves into `engine/` in generic words. `engine/` never imports a game.
 - **Registration.** The game describes itself in one `engine/game.py::Game` value (the second
-  game's is `imbot/game.py`); a launcher of a few lines calls `engine/launch.py::choose` and starts
-  the bot (`apps/im_bot/main.py`). Start-up refuses a game that misses a prerequisite: each entry
+  game's is `imbot/game.py`). For a separate launch, a few lines call `engine/launch.py::choose`
+  and start the bot (`apps/im_bot/main.py`). Start-up refuses a game that misses a prerequisite: each entry
   of `Game.operations` needs the callbacks `OPERATIONS` names for it, a family's screens in
   `FAMILIES`, and the screens its controls open in `LEADS` (all in `engine/game.py`); any operation
   needs `engine/schema` in the schema folders. Editable sheets need `sheet_screens`, roll posts
@@ -218,7 +221,7 @@ whoever holds the books compares the branch's added text with them for long word
 - **Add one entry in `tools/packages.py`** to `GAMES`. Give the key, top-level rules package,
   dotted Discord package under `apps`, launcher module, module exporting `GAME`, data folder,
   settings filename and proof adapter module under `tools/proof/`. Match the paths in `GAME`.
-  This list belongs to the tools. The engine still learns its game only from the launcher.
+  This list belongs to the tools. The engine reads the request's game through `engine/launch.py::current`.
   The import, writer, patch, unanswered-control, documentation and cold-import checks follow
   the entry. Later games have one rules layer and one Discord layer each.
   Keep the adapter's top level free of game imports.
@@ -317,7 +320,7 @@ The launcher uses only the token from `COC_ENV_FILE` or, by default, the checkou
 file in place. The OS releases the lock when the process exits. Stop the previous game
 first, including copies in other checkouts or on other machines.
 
-**Going live.** Give the game its own Discord application. Prepare `<key>.settings` with
+**For a separately launched live bot**, prepare `<key>.settings` with
 `<PREFIX>APPLICATION_ID` set to the live application's numeric ID. From the live checkout
 the owner runs `python scripts/set_token.py <key>` as the service account and pastes the
 token once at the hidden prompt. A password manager can pipe it with `--stdin`. Never put
@@ -338,7 +341,6 @@ without it as a known limit.
 3. Write the survey of the book against sections 1 and 2, with pages; agree it with the owner.
 4. Plan the entry in `tools/packages.py` and verify the settings and data paths are ignored (section 5).
 5. Prepare the non-secret test settings for the shared application (section 6).
-   Ask for a separate live application when the game is ready to go live.
 6. Build the first slice: game description with the operations and screens start-up asks for,
    launcher, `001` migration, content loader and validator with an invented fixture (where tables
    are private), catalogue, typed sheet entry, core roll, one screen, subprocess tests, the proof

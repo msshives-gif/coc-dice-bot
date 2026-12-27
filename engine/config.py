@@ -13,7 +13,33 @@ except ImportError:  # offline tools and installations without the optional depe
 from engine.text.i18n import render
 from engine.launch import RESERVED, current, names_original, os_path, same_file, token_bot_id, valid_id
 
-GAME = current()
+
+class _CurrentGame:
+    """An imported GAME follows the request. Use current() to keep a particular game."""
+
+    __slots__ = ()
+
+    def __getattr__(self, name):
+        return getattr(current(), name)
+
+    # dataclasses.replace checks the type for fields, then constructs obj.__class__.
+    # Give it the actual description's fields and class, including any subclass.
+    @property
+    def __dataclass_fields__(self):
+        return current().__dataclass_fields__
+
+    @property
+    def __class__(self):
+        return type(current())
+
+    def __eq__(self, other):
+        return current() == other
+
+    def __reduce__(self):
+        raise TypeError("Pickle current() to save a particular game.")
+
+
+GAME = _CurrentGame()
 PREFIX = GAME.env_prefix
 
 
