@@ -4,7 +4,6 @@ from __future__ import annotations
 from contextlib import nullcontext
 from contextvars import ContextVar
 import inspect
-import logging
 from functools import wraps
 
 import discord
@@ -13,6 +12,7 @@ from discord import app_commands
 from engine.discord import cards, controls, delivery, menu_reset, open_build, replies
 from engine.discord.channels import FORUMS, channel_scope, destination
 from engine.config import GAME
+from engine.launch import logger
 from engine.game import resolve
 from engine.discord.response_watch import watch_response
 from engine.storage import builds
@@ -23,7 +23,7 @@ from engine.text import limits
 from engine.text.i18n import render
 from engine.text.post_text import split_message
 
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 # One bot process. A sweep must not race a handler that is still preparing its post.
 _active = set()
 

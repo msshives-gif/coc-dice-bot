@@ -19,6 +19,8 @@ from typing import NamedTuple
 
 import discord
 
+from engine import launch
+from engine.discord.registry import PerGame
 from engine.discord import menu_reset, open_build
 from engine.config import GAME
 from engine.discord import (
@@ -170,7 +172,7 @@ async def _decision(it, custom):
             return await confirm.cancel(it, button, confirm.Ask(name, asked.terms, in_place=asked.in_place))
         if not name:     # a live callback without a restart presenter
             return await replies.private(it, render("action_again", replies.language(path, it)))
-    asker = confirm.ASKERS.get(name)
+    asker = confirm.lookup(name)
     if asker is None or not GAME.uses(asker.screen):
         return await _newer(it)
     try:
@@ -221,7 +223,12 @@ def register(prefix: str, screen: str, answer: Callable, takes: tuple = _BOTH) -
 
 
 def route(custom: str) -> Route | None:
-    return next((route for route in ROUTES if custom.startswith(route.prefix)), None)
+    found = next((route for route in ROUTES if custom.startswith(route.prefix)), None)
+    if launch._universal and found and found.prefix == open_build.PREFIX:
+        if not GAME.commands.open_draft:
+            return None
+        return found._replace(screen="sheet_edit" if GAME.uses("sheet_edit") else "steps")
+    return found
 
 
 class Claim(NamedTuple):
@@ -233,24 +240,30 @@ class Claim(NamedTuple):
 
 
 CLAIMS: list[Claim] = []
+_game_claims = PerGame(list)
+
+
+def claims() -> list[Claim]:
+    return _game_claims.get(CLAIMS)
 
 
 def claim(prefix: str, screen: str, mine: Callable, answer: Callable, takes: tuple = _BOTH) -> None:
     """A route that may answer "not mine": tried before the engine's own routes and namespace, it takes only the IDs
     ``mine`` accepts and leaves every other one to the game's handler. Its prefix is a game's, never the engine's."""
+    registered = claims()
     if ENGINE_SHAPE.match(prefix) or screen not in SCREENS:
         raise ValueError(f"Cannot claim {prefix!r} for {screen!r}")
-    clash = next((other.prefix for other in (*ROUTES, *CLAIMS)
+    clash = next((other.prefix for other in (*ROUTES, *registered)
                   if other.prefix.startswith(prefix) or prefix.startswith(other.prefix)), None)
     if clash is not None:
         raise ValueError(f"{prefix!r} would shadow {clash!r}")
-    CLAIMS.append(Claim(prefix, screen, mine, answer, takes))
+    registered.append(Claim(prefix, screen, mine, answer, takes))
 
 
 def claimed(bot, it, custom: str) -> Claim | None:
     """The claiming route that answers this ID, or None (the ID goes on as if no claim existed)."""
     kind = getattr(it, "type", None)
-    for found in CLAIMS:
+    for found in claims():
         if (custom.startswith(found.prefix) and kind in found.takes and GAME.uses(found.screen)
                 and found.mine(bot, custom)):
             return found
@@ -274,7 +287,9 @@ register(attacks.PREFIX, "attack_options", attacks.restore)
 register(action_groups.PREFIX, "action_groups", action_groups.restore)
 register(roll_posts.PREFIX, "roll_post", _roll_press)
 register(rolls.FORM, "roll_form", _roll_form, (discord.InteractionType.modal_submit,))
-if GAME.commands.open_draft:
+if launch._universal:
+    register(open_build.PREFIX, "steps", open_build.expired)  # route() selects the screen per press
+elif GAME.commands.open_draft:
     register(open_build.PREFIX, "sheet_edit" if GAME.uses("sheet_edit") else "steps", open_build.expired)
 register("screen:jpick:", "picker", picker.restore)
 for _key, _screen in sheets.SCREENS.items():
@@ -294,7 +309,7 @@ def prepare_decisions():
     """Validate declarations before login. The game owns the grammar of all its older controls."""
     decisions.kinds()
     for prefix, mine, key in decisions.legacy():
-        if not any(c.prefix == prefix and c.mine is mine for c in CLAIMS):
+        if not any(c.prefix == prefix and c.mine is mine for c in claims()):
             claim(prefix, "decisions", mine, partial(decisions.restore_old, identify=key),
                   (discord.InteractionType.component,))
 

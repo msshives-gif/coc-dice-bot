@@ -1,7 +1,6 @@
 """Public journal messages, private copies and recent rolls."""
 from __future__ import annotations
 
-import logging
 import re
 import time
 from dataclasses import replace
@@ -10,6 +9,7 @@ from functools import partial
 import discord
 
 from engine.config import GAME
+from engine.launch import logger
 from engine.game import resolve
 from engine.discord import action_groups, announcer, cards, confirm as confirmation, delivery, interactions, replies
 from engine.discord.campaign_screen import text as campaign_text
@@ -22,7 +22,7 @@ from engine.table.confirmation import OfferButton
 from engine.table.records import About, Viewer
 from engine.text.i18n import localize, render
 
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 PUBLIC = Viewer("")
 PREFIX = "jr:"
 TURN = PREFIX + "n:"  # jr:n:<c or p>:<number>:<page>, a page of a roll's buttons on the post or a private copy

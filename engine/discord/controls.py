@@ -1,12 +1,49 @@
-"""Wire IDs for the one database served by this process."""
+"""Wire IDs for the selected database."""
 from __future__ import annotations
 
 from types import FunctionType
 
+from engine import launch
+from engine.discord.registry import PerGame
 from engine.storage.generation import BARE_LIMIT, MARKER, STAMP_WIDTH, Generation
 
+
+_generations: PerGame[Generation | None] = PerGame(lambda: None)
+
+
+class _Active:
+    def __bool__(self):
+        return _generations.get(None) is not None
+
+    def __getattr__(self, name):
+        generation = _generations.get(None)
+        if generation is None:
+            raise AttributeError(name)
+        return getattr(generation, name)
+
+    def __repr__(self):
+        game = launch.peek()
+        if game is None:
+            return "<no game selected>"
+        generation = _generations.by_game.get(game.key)
+        if generation is None:
+            return f"<{game.key}: no generation installed>"
+        return f"<{game.key} generation {generation.number} ({generation.stamp})>"
+
+
 # Installed before the gateway opens, also available to timeout edits without an interaction.
-active: Generation | None = None
+active: Generation | _Active | None = _Active() if launch._universal else None
+
+
+def install(generation: Generation) -> None:
+    global active
+    if launch._universal:
+        _generations.by_game[launch.current().key] = generation
+        # This module can be imported before the launcher selects universal mode.
+        if not isinstance(active, _Active):
+            active = _Active()
+    else:
+        active = generation
 
 
 def bare(custom: str) -> str:
@@ -15,14 +52,15 @@ def bare(custom: str) -> str:
 
 
 def stamped(custom: str) -> str:
-    if active is None:
+    generation = _generations.get(active)
+    if generation is None:
         raise RuntimeError("Control generation has not been loaded")
-    if custom.startswith(MARKER) and not custom.startswith(active.stamp):
+    if custom.startswith(MARKER) and not custom.startswith(generation.stamp):
         raise ValueError("Cannot republish a control from another generation")
     value = bare(custom)
     if not value or value.startswith(MARKER) or len(value) > BARE_LIMIT:
         raise ValueError("Invalid or oversized control ID")
-    return active.stamp + value
+    return generation.stamp + value
 
 
 def on_message(it, button=None):

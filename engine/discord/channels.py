@@ -1,7 +1,6 @@
 """Choose a campaign channel and look up the primary GM."""
 from __future__ import annotations
 
-import logging
 from functools import wraps
 from typing import Optional
 
@@ -10,6 +9,7 @@ from discord import app_commands
 
 from engine.discord import replies
 from engine.config import GAME
+from engine.launch import logger
 from engine.storage import campaigns
 from engine.storage.channel_links import in_channel, linked_channel
 from engine.storage.connection import get_conn
@@ -63,7 +63,7 @@ async def channel_scope(interaction):
                 thread = thread or getattr(resolved, "type", None) in THREADS
                 parent = getattr(resolved, "parent_id", None) if thread else None
             except (discord.HTTPException, discord.InvalidData, PermissionError):
-                logging.getLogger(GAME.logger_name(__name__)).warning("Could not resolve channel %s", here, exc_info=True)
+                logger(__name__).warning("Could not resolve channel %s", here, exc_info=True)
     if thread and not parent:
         path = getattr(getattr(interaction, "client", None), "db_path", None)
         if not path:

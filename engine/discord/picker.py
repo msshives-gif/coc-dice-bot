@@ -23,6 +23,7 @@ import discord
 
 from engine.storage import builds
 from engine.config import GAME
+from engine.discord.registry import PerGame
 from engine.errors import CharacterError
 from engine.discord import announcer, controls, delivery, pick_layout, replies, screen_tags, sheets, tick_menu
 from engine.text import limits, refusals
@@ -83,6 +84,11 @@ class Host:
 
 
 HOSTS: dict[str, Host] = {}
+_game_hosts = PerGame(dict)
+
+
+def hosts() -> dict[str, Host]:
+    return _game_hosts.get(HOSTS)
 
 
 def _same(one, other):
@@ -94,17 +100,18 @@ def _same(one, other):
 def host(found: Host) -> Host:
     """Register a game's screen that opens the picker. Two hosts with one code would find nothing after a restart,
     and a second, different host under a key already taken would take its IDs over: either stops the import."""
+    registered = hosts()
     if found.many and found.type_it:
         try:
             signature(found.type_it).bind(None, None, None)
         except TypeError as exc:
             raise ValueError("Multi-pick Host.type_it requires (interaction, character, resume)") from exc
-    clash = next((other.key for other in HOSTS.values() if other.code == found.code and other.key != found.key), None)
+    clash = next((other.key for other in registered.values() if other.code == found.code and other.key != found.key), None)
     if not found.key or clash is not None:
         raise ValueError(f"Picker host {found.key!r} would share its code with {clash!r}")
-    if found.key in HOSTS and not _same(HOSTS[found.key], found):
+    if found.key in registered and not _same(registered[found.key], found):
         raise ValueError(f"Picker host {found.key!r} is registered already")
-    HOSTS[found.key] = found
+    registered[found.key] = found
     return found
 
 
@@ -126,7 +133,7 @@ class FromStep:
     link: object
 
     def __post_init__(self):
-        host = HOSTS.get(self.key)
+        host = hosts().get(self.key)
         if not host:
             raise ValueError(f"Unknown Control.picker host {self.key!r}")
         try:
@@ -142,7 +149,7 @@ def _hosted(spot):
 
 
 def _host(spot):
-    return HOSTS[spot.place.key if isinstance(spot.place, FromStep) else spot.place]
+    return hosts()[spot.place.key if isinstance(spot.place, FromStep) else spot.place]
 
 
 def _returning(spot):
@@ -156,7 +163,7 @@ def _tag(view, it, character, spot, dirty=False):
         return spot.place.link.tag(view, it, dirty=dirty, searched=bool(spot.words))
     cat, entry = code(spot.category, 10**4), code(spot.entry, 10**8)
     page = spot.page if spot.page < 10**4 else 0
-    where = HOST_CODES + HOSTS[spot.place].code if _hosted(spot) else spot.place.code
+    where = HOST_CODES + hosts()[spot.place].code if _hosted(spot) else spot.place.code
     head = f"{builds.owner(it.user.id)}.{where + 10**4 * bool(spot.words)}"
     detail = next(text for text in (f"{head}.{cat}.{page}.{entry}", f"{head}.{cat}.{page}.0", head)
                   if screen_tags.fits("jpick", it.channel_id, character, text))
@@ -228,10 +235,10 @@ def _frame(tx, viewer, place):
     if isinstance(place, FromStep):
         frame = _frame(tx, viewer, place.key)
         async def typed(it):
-            await HOSTS[place.key].type_it(it, character, link=place.link)
+            await hosts()[place.key].type_it(it, character, link=place.link)
         return frame._replace(cancel=place.link.back, type_it=typed if frame.type_it else None, back_label="history_back")
     if isinstance(place, str):
-        found = HOSTS.get(place)
+        found = hosts().get(place)
         if found is None:
             return None
         return _Frame(found.list, found.revision(tx, character),
@@ -257,7 +264,7 @@ def _found(code_wanted, keys, size):
 def _restored_place(tx, viewer, where):
     """What a restored ID's code names: a host's key, a section's place, or None."""
     if isinstance(where, str):
-        return where if where in HOSTS else None
+        return where if where in hosts() else None
     if not GAME.uses("pick_screens"):
         return None
     return sheets._find(tx, viewer, where, 0, 0)
@@ -530,11 +537,11 @@ def drawn(it, character, key):
 
 
 async def _back(it, *, character, key):
-    return await HOSTS[key].back(it, character)
+    return await hosts()[key].back(it, character)
 
 
 async def _type_it(it, *, character, key):
-    return await HOSTS[key].type_it(it, character)
+    return await hosts()[key].type_it(it, character)
 
 
 async def _take(it, *, character, spot, kind, card, revision, once):
@@ -642,7 +649,7 @@ async def restore(it, custom):
         where = ""                      # outside both bands: no code of either may alias it
     elif where >= HOST_CODES:
         searched, where = where >= HOST_CODES + 10**4, (where - HOST_CODES) % 10**4
-        where = next((key for key, found in HOSTS.items() if found.code == where), "")
+        where = next((key for key, found in hosts().items() if found.code == where), "")
     else:
         searched, where = where >= 10**4, where % 10**4
     category, page, entry = (int(match[5]), int(match[6]), int(match[7])) if match[5] else (0, 0, 0)
@@ -652,7 +659,7 @@ async def restore(it, custom):
     picked = (isinstance(values, list) and len(values) == 1 and isinstance(values[0], str)
               and values[0][:2] in ("c:", "e:") and len(values[0]) <= KEY_LIMIT + 2)
     # A list ticked several at a time: its menu's ticks are never applied after a restart; a category still is.
-    many = where in HOSTS and HOSTS[where].many
+    many = where in hosts() and hosts()[where].many
     ticks_pressed = many and isinstance(values, list) and len(values) <= PAGE and all(
         isinstance(v, str) and v.startswith("e:") and len(v) <= KEY_LIMIT + 2 for v in values)
     picked = picked and not (many and values[0].startswith("e:"))

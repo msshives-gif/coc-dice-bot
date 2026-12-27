@@ -12,6 +12,7 @@ from discord.state import ConnectionState
 
 # Settings load the chosen texts before any Discord feature builds labels.
 from engine.config import GAME, kit_bot_id, setting, settings
+from engine.launch import logger
 from engine.bootstrap import bootstrap
 from engine.storage.connection import get_conn
 from engine.storage.generation import read_generation
@@ -19,7 +20,7 @@ from engine.game import resolve
 from engine.text.i18n import render
 from engine.discord import announcer, controls, help, language, recovery, replies, report, response_watch
 
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 
 
 class _State(ConnectionState):
@@ -139,7 +140,7 @@ class GameBot(commands.Bot):
             resolve(GAME.schema.before_open)(self.db_path, settings.DATA_DIR)
         with get_conn(self.db_path) as conn:
             applied = bootstrap(conn, log=log.info)
-            controls.active = read_generation(conn)
+            controls.install(read_generation(conn))
         log.info("Database ready at %s (%d migration(s) applied)", self.db_path, len(applied))
         if GAME.reports:
             log.info(report.issue_link(settings.ISSUES_URL)[1])

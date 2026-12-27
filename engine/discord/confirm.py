@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
@@ -23,8 +22,10 @@ from typing import NamedTuple
 
 import discord
 
+from engine.discord.registry import PerGame
 from engine.storage import builds
 from engine.config import GAME
+from engine.launch import logger
 from engine.discord import announcer, delivery, replies
 from engine.discord.controls import bare, on_message
 from engine.game import SCREENS
@@ -32,7 +33,7 @@ from engine.table import audience, prompts
 from engine.table.confirmation import Button
 from engine.text.i18n import render
 
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 TIMEOUT = 30 * 60  # a question's own deadline (engine/table/actions.py::Context.confirmation)
 
 
@@ -44,14 +45,25 @@ class Asker(NamedTuple):
     back: Callable | None
 
 
-ASKERS: dict[str, Asker] = {}
+ASKERS: dict[str, Asker] = {}  # In a universal process only engine screens register here.
+_game_askers = PerGame(dict)
 
 
-def asks(name: str, screen: str, again: Callable, back: Callable | None = None) -> None:
+def lookup(name: str) -> Asker | None:
+    local = _game_askers.get(ASKERS)
+    return local.get(name) if name in local else ASKERS.get(name)
+
+
+def asks(name: str, screen: str, again: Callable, back: Callable | None = None, *, shared=False) -> None:
     """Register a screen that asks for confirmations. A stored question names it, so the name is stored for good."""
-    if name in ASKERS or screen not in SCREENS:
+    # Engine modules run once, even if first imported inside a game's startup.
+    if not shared and (getattr(again, "__module__", "") or "").startswith("engine."):
+        raise ValueError(f"Engine asker {name!r} must be registered with shared=True")
+    target = ASKERS if shared else _game_askers.get(ASKERS)
+    clash = shared and any(name in entries for entries in _game_askers.by_game.values())
+    if name in ASKERS or name in target or clash or screen not in SCREENS:
         raise ValueError(f"Cannot register the asker {name!r} for {screen!r}")
-    ASKERS[name] = Asker(screen, again, back)
+    target[name] = Asker(screen, again, back)
 
 
 @dataclass(frozen=True)
@@ -301,7 +313,7 @@ async def _private(it, text, view, fields):
 def back(it, ask):
     """The screen the question replaced, as it is now, as (text, view, fields); None when it replaced none, the game
     lacks the screen, or it no longer exists."""
-    asker = ASKERS.get(ask.asker) if ask and ask.in_place else None
+    asker = lookup(ask.asker) if ask and ask.in_place else None
     if asker is None or asker.back is None or not GAME.uses(asker.screen):
         return None
     try:

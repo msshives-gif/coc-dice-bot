@@ -1,7 +1,6 @@
 """Command helpers and restart-safe interaction routing for journal rolls."""
 from __future__ import annotations
 
-import logging
 import dataclasses
 import re
 import time
@@ -13,6 +12,7 @@ import discord
 from discord import app_commands
 
 from engine.config import GAME
+from engine.launch import logger
 from engine.errors import CharacterError
 from engine.discord import action_groups, announcer, cards, confirm as confirmation, delivery, interactions, replies, roll_posts
 from engine.storage.connection import get_conn
@@ -26,7 +26,7 @@ from engine.table.records import (
 from engine.text.i18n import CATALOG, localize, render
 from engine.text.post_text import escape_markdown
 
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 FORM = "jrf:"
 
 
@@ -433,7 +433,7 @@ async def recover(it, button=None):
     return await replies.private(it, render("action_again", lang))
 
 
-confirmation.asks("roll", "roll_post", _again, _back)
+confirmation.asks("roll", "roll_post", _again, _back, shared=True)
 
 
 async def press(it, custom):

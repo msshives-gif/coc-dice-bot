@@ -12,7 +12,6 @@ the kind allows another choice after an undo.
 from __future__ import annotations
 
 import json
-import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -21,7 +20,10 @@ from uuid import uuid4
 
 import discord
 
+from engine import launch
+from engine.discord.registry import PerGame
 from engine.config import GAME
+from engine.launch import logger
 from engine.discord import announcer, confirm, controls, delivery, post_views, replies
 from engine.errors import CharacterError
 from engine.game import resolve
@@ -33,7 +35,7 @@ from engine.table.records import Action, Offer, Outcome as Ran, Post, Request
 from engine.text import limits
 from engine.text.i18n import decode_msgs, encode_msgs, localize, render
 
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 
 PREFIX = "jd:"          # jd:<row>:<choice>, a button or the form it opens
 TIMEOUT = 15 * 60       # a live view's life; after it, the same press is routed by its id
@@ -187,24 +189,29 @@ class Kind:
     close_invalid: Callable | None = None  # async (it, path, ask, lang) -> public expiry reason or None
 
 
+def _load_kinds() -> dict[str, Kind]:
+    found: dict[str, Kind] = {}
+    for name in GAME.commands.decisions:
+        for kind in resolve(name)():
+            if kind.name in found:
+                raise ValueError(f"Duplicate decision kind {kind.name!r}")
+            if kind.audience not in audience.AUDIENCES or any(
+                    rule not in audience.AUDIENCES for rule in (kind.audiences or {}).values()):
+                raise ValueError(f"Unknown audience {kind.audience!r} for decision {kind.name!r}")
+            found[kind.name] = kind
+    return found
+
+
 _KINDS: dict[str, Kind] | None = None
+_game_kinds = PerGame(_load_kinds)
 
 
 def kinds() -> dict[str, Kind]:
     """Every kind the game moved onto the decision post, by stored name (`Commands.decisions`)."""
     global _KINDS
-    if _KINDS is None:
-        found: dict[str, Kind] = {}
-        for name in GAME.commands.decisions:
-            for kind in resolve(name)():
-                if kind.name in found:
-                    raise ValueError(f"Duplicate decision kind {kind.name!r}")
-                if kind.audience not in audience.AUDIENCES or any(
-                        rule not in audience.AUDIENCES for rule in (kind.audiences or {}).values()):
-                    raise ValueError(f"Unknown audience {kind.audience!r} for decision {kind.name!r}")
-                found[kind.name] = kind
-        _KINDS = found
-    return _KINDS
+    if not launch._universal and _KINDS is None:
+        _KINDS = _load_kinds()
+    return _game_kinds.get(_KINDS)
 
 
 def read_in(tx, key) -> Ask | None:

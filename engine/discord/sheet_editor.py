@@ -287,4 +287,4 @@ async def write(it, *, character, key, revision, token, index=0, listing=None,
                                       confirm=button, ask=ask, redraw=redraw, after=after, reopened=reopen)
 
 
-confirm.asks("editor", "sheet_edit", _again, _back)
+confirm.asks("editor", "sheet_edit", _again, _back, shared=True)

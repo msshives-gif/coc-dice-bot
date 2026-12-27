@@ -1,13 +1,13 @@
 """A waiting list on a private campaign screen. Every page reads the viewer's feed again."""
 from __future__ import annotations
 
-import logging
 import re
 from functools import partial
 
 import discord
 
 from engine.config import GAME
+from engine.launch import logger
 from engine.discord import decisions, replies
 from engine.errors import CharacterError
 from engine.game import resolve
@@ -17,7 +17,7 @@ from engine.text import limits
 from engine.text.i18n import label, render, timestamp
 from engine.text.post_text import split_message
 
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 PAGE = 6
 PREFIX = "screen:jwait:"
 # Five unsigned numbers in hex, including two full Discord ids, fit even at the largest row numbers.

@@ -1,7 +1,6 @@
 """Run a journal action and present the committed answer to its audience."""
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable
 from functools import partial
 
@@ -9,6 +8,7 @@ import discord
 
 from engine.storage import builds
 from engine.config import GAME
+from engine.launch import logger
 from engine.game import resolve
 from engine.discord import announcer, campaign_screen, confirm as confirmation, controls, delivery, post_views, replies
 from engine.storage.channel_links import linked_channel
@@ -19,7 +19,7 @@ from engine.table.records import Action, Call, Expect, Outcome, Request, Viewer
 from engine.text import limits, refusals
 from engine.text.i18n import Msg, localize, render
 
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 
 Writer = Callable[[Call], Outcome]
 Redraw = Callable[[discord.Interaction, Outcome], tuple[str, discord.ui.View | None]]

@@ -1,7 +1,6 @@
 """Private answers, the presser's language and errors for Discord. Public posts share send_parts."""
 from __future__ import annotations
 
-import logging
 from contextlib import asynccontextmanager, nullcontext
 from io import BytesIO
 from sqlite3 import Connection
@@ -9,6 +8,7 @@ from sqlite3 import Connection
 import discord
 
 from engine.config import GAME
+from engine.launch import logger
 from engine.discord import delivery
 from engine.game import resolve
 from engine.errors import CharacterError
@@ -23,7 +23,7 @@ from engine.text.variant_text import readable_variants
 from engine.text import refusals
 from engine.text.post_text import split_message
 
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 _CONTROLS = {discord.InteractionType.component, discord.InteractionType.modal_submit}
 
 

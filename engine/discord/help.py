@@ -12,7 +12,6 @@ presser no longer sees gives way to the starting card.
 """
 from __future__ import annotations
 
-import logging
 import re
 import sqlite3
 from collections.abc import Mapping
@@ -25,13 +24,13 @@ import discord
 from engine.config import GAME
 from engine.discord import announcer, decisions, replies
 from engine.game import resolve
-from engine.launch import current
+from engine.launch import current, logger
 from engine.storage.connection import get_conn
 from engine.text import limits, neutral
 from engine.text.i18n import CATALOG, LANGS, label, render
 from engine.text.preferences import get_language, language_from_locale
 
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 BUSY_MS = 300  # the answer is due within Discord's three seconds; a busy database must not hold it
 PREFIX = "screen:jhelp:"
 _KEY = re.compile(r"[a-z0-9]{1,16}")

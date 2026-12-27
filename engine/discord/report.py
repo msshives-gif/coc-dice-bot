@@ -6,7 +6,6 @@ a second transaction, so a failed file never loses the saved ticket, and answers
 """
 from __future__ import annotations
 
-import logging
 import sqlite3
 from dataclasses import dataclass
 from io import BytesIO
@@ -19,6 +18,7 @@ from discord import app_commands
 
 from engine import version
 from engine.config import GAME, settings
+from engine.launch import logger
 from engine.game import resolve
 from engine.storage.connection import get_conn
 from engine.storage.one_tx import one_tx
@@ -29,7 +29,7 @@ from engine.text.preferences import get_language, language_from_locale
 
 TEXT_LIMIT = 1000
 WAIT_SECONDS = 20
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 
 
 @dataclass(frozen=True)

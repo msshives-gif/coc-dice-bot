@@ -1,10 +1,12 @@
 """Exercise each launch order in a fresh interpreter, before tests/__init__.py can offer a game."""
 import asyncio
+import logging
 import os
 import pickle
 import sqlite3
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, ExitStack
 from dataclasses import replace
 from pathlib import Path
@@ -21,16 +23,10 @@ def _run(case):
                    env=env, check=True, timeout=15)
 
 
-def test_universal_requests():
-    _run("universal")
-
-
-def test_offer_then_choose():
-    _run("choose")
-
-
-def test_first_read_takes_offer():
-    _run("promote")
+def test_launch_orders():
+    # Independent processes can load Discord concurrently without sharing a game.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(_run, ("universal", "choose", "promote")))
 
 
 def _texts(first, second):
@@ -81,9 +77,11 @@ def _texts(first, second):
 
 async def _requests():
     from engine import launch
+    from engine.discord import controls
     from engine.game import Game
 
     raises = TestCase().assertRaises
+    assert controls.active is None  # Imported before the launcher chooses a mode.
     launch.universal()
     with raises(launch.NoGame):
         launch.current()
@@ -139,6 +137,7 @@ async def _requests():
         assert await asyncio.to_thread(launch.current) is second
     with TemporaryDirectory() as folder:
         _storage(first, second, Path(folder).resolve())
+        _discord(first, second)
 
 
 def _storage_refusals(first, second, first_db, second_db):
@@ -280,6 +279,145 @@ def _storage(first, second, root):
         config.check_distinct([first, second], test_paths=[alias])
 
 
+def _logging(first):
+    from cocbot.coc import LOGGERS
+    from engine import launch
+
+    def wrapper():
+        log.warning("through a wrapper", stacklevel=2)
+
+    module = "engine.discord.bot"
+    log = launch.logger(module)
+    warn = log.warning
+    with TestCase().assertLogs(module, "WARNING") as fallback:
+        warn("outside a request")
+        with launch.using(first), TestCase().assertLogs("cocbot", "INFO") as mapped:
+            assert log.isEnabledFor(logging.INFO) and log.getEffectiveLevel() == logging.INFO
+            line = sys._getframe().f_lineno + 1
+            warn("inside a request")
+            assert mapped.records[-1].lineno == line
+            try:
+                raise ValueError("example")
+            except ValueError:
+                log.exception("caught")
+            assert mapped.records[-1].exc_info[0] is ValueError
+            wrapper()
+            assert [r.levelno for r in mapped.records] == [logging.WARNING, logging.ERROR, logging.WARNING]
+            assert all(r.pathname == __file__ and r.funcName == "_logging" for r in mapped.records)
+            for invalid in (None, 42):
+                with patch.dict(LOGGERS, {module: invalid}):
+                    assert not log.isEnabledFor(logging.INFO) and log.getEffectiveLevel() == logging.WARNING
+                    warn("invalid mapping")
+        assert [r.name for r in fallback.records] == [module] * 3
+
+
+def _discord(first, second):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import discord
+
+    from engine import launch
+    from engine.storage.generation import Generation
+    from moshbot.game import GAME as third
+
+    raises = TestCase().assertRaises
+    bot = SimpleNamespace(sheet_changes=set())
+    with launch.using(second):
+        # The first import must not give this game ownership of the engine askers.
+        from engine.discord import confirm, controls, decisions, open_build, picker, recovery, registry, sections, sheets
+        from apps.im_bot import extended
+        assert confirm.lookup("extended").again is extended.again
+        sheets.register_change(bot, "session")
+        assert "session" in registry.sheet_changes(bot)
+        controls.install(Generation("second", 2, datetime.now(timezone.utc)))
+        press = SimpleNamespace(type=discord.InteractionType.component,
+                                data={"custom_id": controls.stamped("x"), "component_type": 2})
+        assert recovery.admit(press, gateway=True)
+        assert "!02" in repr(controls.active)
+        with TestCase().assertRaisesRegex(ValueError, "shared=True"):
+            confirm.asks("unmarked", "sheet_view", confirm.lookup("sheet").again)
+
+    assert "no game" in repr(controls.active)
+    _logging(first)
+    with raises(launch.NoGame):
+        confirm.asks("outside", "sheet_view", extended.again)
+    with raises(launch.NoGame):
+        confirm.lookup("sheet")
+    with raises(ValueError):
+        confirm.asks("extended", "sheet_view", extended.again, shared=True)
+
+    # The same stored name has different handlers. Load only the providers under
+    # test, without importing both games' command trees for legacy button IDs.
+    from engine.discord import campaign_confirmations
+    for game, provider, callback in (
+        (second, "apps.im_bot.extended:campaign_decisions", extended.publish_archive),
+        (first, "engine.discord.campaign_confirmations:decision_kinds", None),
+    ):
+        assert provider in game.commands.decisions
+        sample = replace(game, commands=replace(game.commands, decisions=(provider,)))
+        with launch.using(sample), patch.object(campaign_confirmations, "screen", return_value=SimpleNamespace(legacy=None)):
+            assert decisions.kinds()["campaign.end"].complete is callback
+
+    with launch.using(first):
+        from apps.discord_bot.sheet import weapon_list_views
+        from apps.discord_bot.recovery import dead_buttons
+        assert picker.hosts()["weapons"].take is weapon_list_views._take
+        assert sections._links()["reload"] is weapon_list_views._reload
+        assert any(c.mine is dead_buttons._issued for c in recovery.claims())
+        assert confirm.lookup("extended") is None and "session" not in registry.sheet_changes(bot)
+        with raises(ValueError):
+            confirm.asks("sheet", "sheet_view", extended.again)
+        assert not controls.active
+        assert getattr(controls.active, "stamp", None) is None and not hasattr(controls.active, "stamp")
+        assert "no generation" in repr(controls.active)
+        controls.install(Generation("first", 1, datetime.now(timezone.utc)))
+        assert controls.stamped("x") == "!01x"
+        assert recovery.route("jbuild:x").screen == "sheet_edit"
+
+    for game in (first, second, third):
+        with launch.using(game):
+            for name in ("roll", "sheet", "section_remove", "editor"):
+                assert confirm.lookup(name) is not None
+    with launch.using(second):
+        assert not picker.hosts() and not sections._links() and not recovery.claims()
+        assert decisions.kinds()["campaign.end"].complete is extended.publish_archive
+        assert controls.active.stamp == "!02"
+        assert recovery.route("jbuild:x") is None
+
+    it = SimpleNamespace(type=discord.InteractionType.component, data={"custom_id": "jbuild:x"})
+    for game, handler in ((first, open_build.expired), (second, recovery._newer)):
+        with launch.using(game), patch.object(recovery, "_recover", new=Mock()) as recover, \
+                patch.object(recovery, "_schedule"):
+            assert recovery.catch(bot, it)
+            assert recover.call_args.args[1] is handler
+
+    steps = replace(second, operations=("steps",), commands=replace(second.commands, open_draft="present"))
+    with launch.using(steps):
+        assert recovery.route("jbuild:x").screen == "steps"
+
+
+def _separate_discord():
+    from types import SimpleNamespace
+    from engine.discord import (
+        announcer, bot, channels, confirm, controls, decisions, picker, post_views, recovery, replies, sections,
+    )
+
+    assert controls.active is None
+    assert bot.log is logging.getLogger("cocbot")
+    for module in (announcer, post_views, replies):
+        assert module.log is logging.getLogger("apps.discord_bot.posts." + module.__name__.split(".")[-1])
+    it = SimpleNamespace(channel_id=1, guild_id=2, channel=SimpleNamespace(type=channels.THREADS[0]), client=object())
+    with patch.object(channels, "_resolve", side_effect=PermissionError), \
+            TestCase().assertLogs("apps.discord_bot.posts.channels", "WARNING"):
+        asyncio.run(channels.channel_scope(it))
+    assert picker.hosts() is picker.HOSTS and sections._links() is sections._LINKS
+    assert recovery.claims() is recovery.CLAIMS and confirm.lookup("sheet") is confirm.ASKERS["sheet"]
+    with patch.object(decisions, "_KINDS", {}):
+        assert decisions.kinds() is decisions._KINDS
+
+
 def _separate(case):
     from engine import launch
 
@@ -304,6 +442,12 @@ def _separate(case):
             launch.choose(second)
     with raises(RuntimeError):
         launch.universal()
+    if case == "choose":
+        for module in ("bot", "announcer", "channels", "post_views", "replies"):
+            name = "engine.discord." + module
+            assert launch.logger(name) is logging.getLogger(name)
+    else:
+        _separate_discord()
 
 
 if __name__ == "__main__":

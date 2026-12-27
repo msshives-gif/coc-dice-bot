@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 from contextlib import contextmanager
 from copy import copy
-import logging
 import time
 from typing import Optional
 from weakref import WeakValueDictionary
@@ -18,10 +17,11 @@ from engine.storage.channel_links import linked_channel
 from engine.storage.connection import get_conn
 from engine.discord.channels import THREADS, destination, post_channels
 from engine.config import GAME
+from engine.launch import logger
 from engine.game import resolve
 from engine.text.i18n import render
 
-log = logging.getLogger(GAME.logger_name(__name__))
+log = logger(__name__)
 
 
 # --- public lines in the campaign's channel ----------------------------------------

@@ -223,5 +223,5 @@ def _back(it, terms):
     return sheets._draw(it, terms["character"], "page", terms["page"])
 
 
-asks("sheet", "sheet_view", _again, _back)
-asks("section_remove", "sheet_view", _again, _back)
+asks("sheet", "sheet_view", _again, _back, shared=True)
+asks("section_remove", "sheet_view", _again, _back, shared=True)

@@ -4,6 +4,7 @@ from functools import partial
 from engine import launch
 from engine.storage import builds
 from engine.discord import controls, sheet_page, sheets
+from engine.discord.registry import PerGame
 from engine.game import PICKERS
 from engine.table import audience, contracts
 from engine.text import limits
@@ -11,13 +12,19 @@ from engine.text.i18n import localize, render
 
 
 _LINKS = {}
+_game_links = PerGame(dict)
+
+
+def _links():
+    return _game_links.get(_LINKS)
 
 
 def link(key, open_screen):
     """Register an owner screen a section can open with its current selection."""
-    if not key or key in _LINKS and not controls.same_callback(_LINKS[key], open_screen):
+    links = _links()
+    if not key or key in links and not controls.same_callback(links[key], open_screen):
         raise ValueError(f"Invalid or duplicate section link {key!r}")
-    _LINKS[key] = open_screen
+    links[key] = open_screen
 
 
 def draw(tx, it, viewer, place, lang, opened=None):
@@ -139,7 +146,7 @@ def draw(tx, it, viewer, place, lang, opened=None):
                             else partial(sheets.show, character=character, place=here))
                 view.add(localize(title, lang), callback)
                 continue
-            callback = (partial(_LINKS[key], character=character, place=here, revision=revision, row=selected)
+            callback = (partial(_links()[key], character=character, place=here, revision=revision, row=selected)
                         if available else partial(move, place=here))
             greyed = needs_row and selected is not None and key in selected.greyed
             view.add(localize(title, lang), callback, disabled=not available or greyed)

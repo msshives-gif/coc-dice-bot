@@ -13,7 +13,7 @@ import discord
 from engine import launch
 from engine.game import resolve
 from engine.storage import builds
-from engine.discord import announcer, controls, open_build, replies, screen_tags, sheet_page
+from engine.discord import announcer, controls, open_build, registry, replies, screen_tags, sheet_page
 from engine.discord.confirm import Ask
 from engine.discord.sheet_fields import add_field, capture, operation, submitted
 from engine.discord.post_views import drop_buttons
@@ -544,9 +544,10 @@ async def delete(it, character, *, confirm=None, index=None, asked=None, listing
 
 def register_change(bot, kind):
     """Register a command's input-free sheet change for restart recovery."""
+    changes = registry.sheet_changes(bot) if launch._universal else None
     if kind in ("edit", "start", "copy", "delete", "finish", "start_test", "answer", "answer_p"):
         raise ValueError("Reserved sheet action")
-    bot.sheet_changes.add(kind)
+    (bot.sheet_changes if changes is None else changes).add(kind)
 
 
 async def change(it, change, *, revision=None, token="", confirm=None, screen=None, command=False, asked=None,
@@ -558,7 +559,7 @@ async def change(it, change, *, revision=None, token="", confirm=None, screen=No
     character = change.target
     if change.kind in ("finish", "delete", "start", "copy"):
         raise ValueError("Reserved sheet action")
-    if change.kind in getattr(it.client, "sheet_changes", ()) and (change.fields or change.data or change.reason or revision is not None):
+    if change.kind in registry.sheet_changes(it.client) and (change.fields or change.data or change.reason or revision is not None):
         raise ValueError("A registered change takes only a character")
     expect = Expect() if revision is None else Expect.sheet(character, revision, token)
 

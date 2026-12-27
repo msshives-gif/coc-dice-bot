@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import logging
 import os
 import re
 from contextlib import contextmanager
@@ -73,6 +74,43 @@ def peek() -> Game | None:
     """For diagnostics on the loop, without promoting an offer or requiring a game."""
     game = _here.get()
     return game if game is not None else _game
+
+
+class _RequestLogger(logging.LoggerAdapter):
+    def _target(self) -> logging.Logger:
+        # Even a bound method can travel to an executor with no request.
+        game = peek()
+        if game is not None:
+            try:
+                name = game.logger_name(self.logger.name)
+                if isinstance(name, str) and name and name != self.logger.name:
+                    return logging.getLogger(name)
+            except (Exception, SystemExit):
+                pass  # A broken startup declaration still needs a working diagnostic.
+        return self.logger
+
+    def isEnabledFor(self, level):
+        return self._target().isEnabledFor(level)
+
+    def getEffectiveLevel(self):
+        return self._target().getEffectiveLevel()
+
+    def log(self, level, msg, *args, stacklevel=1, **kwargs):
+        try:
+            # Only a process-wide cutoff is safe before resolving the mapped name.
+            if self.logger.manager.disable >= level:
+                return
+            target = self._target()
+            if target.isEnabledFor(level):
+                target.log(level, msg, *args, stacklevel=stacklevel + 1, **kwargs)
+        except (Exception, SystemExit):
+            pass  # A failed sink must not break the request.
+
+
+def logger(module: str) -> logging.Logger | logging.LoggerAdapter:
+    if _universal:
+        return _RequestLogger(logging.getLogger(module), {})
+    return logging.getLogger(current().logger_name(module))
 
 
 def reserve_first_install(game: Game) -> None:
