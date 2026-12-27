@@ -20,9 +20,22 @@ from typing import Callable, List, Optional
 from engine.config import GAME, repo_root
 from engine.game import check_migration, is_engine_schema
 
-_FOLDERS = tuple(repo_root() / folder for folder in GAME.schema.folders)
-MIGRATIONS_DIR = _FOLDERS[0]  # tools and old-version fixtures use this path
+_FOLDERS: tuple[Path, ...]
 _NAME_RE = re.compile(r"^(\d{3})_[\w\-]+\.(sql|py)$")
+
+
+def _folders() -> tuple[Path, ...]:
+    if "_FOLDERS" in globals():  # An explicit fixture override still wins.
+        return _FOLDERS
+    return tuple(repo_root() / folder for folder in GAME.schema.folders)
+
+
+def __getattr__(name):
+    if name == "_FOLDERS":
+        return _folders()
+    if name == "MIGRATIONS_DIR":  # tools and old-version fixtures use this path
+        return _folders()[0]
+    raise AttributeError(name)
 
 
 @dataclass(frozen=True)
@@ -45,7 +58,7 @@ class Migration:
 def discover(directory: Path | None = None) -> List[Migration]:
     found: List[Migration] = []
     seen = {}
-    folders = _FOLDERS if directory is None else (directory,)
+    folders = _folders() if directory is None else (directory,)
     for p in sorted(file for folder in folders for file in folder.iterdir()):
         check_migration(p.name, is_engine_schema(str(p.parent)))
         m = _NAME_RE.match(p.name)
