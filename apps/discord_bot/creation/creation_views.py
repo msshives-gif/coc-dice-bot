@@ -19,7 +19,7 @@ from typing import Dict, Iterator, NamedTuple, Optional, Tuple
 
 import discord
 
-from engine.discord import open_build, step_layout
+from engine.discord import menu_reset, open_build, step_layout
 from engine.discord import replies
 from engine.storage import builds
 from apps.discord_bot.posts.panels import PANEL_TIMEOUT, Ctx, OwnedView
@@ -386,6 +386,7 @@ class StepView(OwnedView):
             content = self.t("choose_occupation_first")
         if reuse and reuse.matches(view):
             view = reuse
+            menu_reset.renew(view)      # its menus as new: the client would keep the pick under the same ID
         sent = await replies.edit_private(interaction, content, view, embed=embed, fallback=True)
         if sent is not None:
             if view is reuse:

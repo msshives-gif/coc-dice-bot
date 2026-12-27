@@ -14,11 +14,12 @@ Presentation only.
 """
 from __future__ import annotations
 
+import logging
 from typing import Awaitable, Callable, List, Optional, Sequence
 
 from engine.storage import builds
 from cocbot.characters.service import InvestigatorService
-from engine.discord import announcer, replies
+from engine.discord import announcer, delivery, menu_reset, replies
 import discord
 
 from apps.discord_bot.posts.panels import Ctx, PANEL_TIMEOUT
@@ -36,6 +37,7 @@ from cocbot.ui.talent_text import talent_display
 from engine.discord.screen_tags import tag_form
 from engine.table import audience
 
+log = logging.getLogger(__name__)
 OPTIONS_MAX = 25
 Redraw = Optional[Callable[[], Awaitable[None]]]     # the screen that asked for the choice, drawn again after it
 
@@ -204,8 +206,20 @@ class ChooseTalentView(_Owned):
         if talent_rules.choice_kind(key) == "text":
             await interaction.response.send_modal(TalentChoiceModal(view))
             return
-        send = replies.screen if builds.current.get() else replies.private
-        await send(interaction, prompt_text(key, self.lang), view=view)
+        if builds.current.get():
+            return await replies.screen(interaction, prompt_text(key, self.lang), view=view)
+        if replies.on_private_screen(interaction):     # never a public post (/pulp talents is private everywhere)
+            # The prompt is a new message, so this one would keep the pick under the same ID, and a client sends
+            # nothing when that talent is picked again to change its choice: the menu is drawn again as new first.
+            # Best effort: on a failed edit the IDs stay as the message shows them, and the prompt still goes.
+            try:
+                async with replies.host_lock(interaction):
+                    with menu_reset.renewed(self):
+                        await replies.update(interaction, view=self)
+                delivery.not_an_answer(interaction)
+            except (discord.HTTPException, discord.InteractionResponded, OSError):
+                log.warning("Interaction %s: the talent menu could not be drawn again", interaction.id, exc_info=True)
+        await replies.private(interaction, prompt_text(key, self.lang), view=view)
 
 
 def choose_view(db_path: str, lang: str, owner_id: int, investigator_id: int, talents: Sequence[str],

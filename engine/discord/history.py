@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 import logging
 import re
+from secrets import token_hex
 
 import discord
 
@@ -24,6 +25,19 @@ PAGE = 15
 BODY = 3900  # reserve the rest of the description for the range in both languages
 PREFIX = "screen:jh:"
 _ADDRESS = re.compile(r"screen:jh:([bronp])((?::[0-9a-f]{1,16}){5})")
+_MENU = re.compile(r"screen:jh:m((?::[0-9a-z]{1,13}){5}):[0-9a-f]{12}")
+_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+
+def _base36(n):
+    if n < 0:
+        raise ValueError(f"no base 36 digits for a negative number: {n}")
+    digits = ""
+    while True:
+        n, digit = divmod(n, 36)
+        digits = _DIGITS[digit] + digits
+        if not n:
+            return digits
 
 
 @dataclass(frozen=True)
@@ -34,9 +48,17 @@ class Place:
     character: int | None
     start: int = 0
 
+    def _parts(self):
+        return (self.viewer, self.channel, self.campaign, self.character, self.start)
+
     def address(self, action):
-        parts = (self.viewer, self.channel, self.campaign, self.character, self.start)
-        return PREFIX + action + "".join(f":{int(n or 0):x}" for n in parts)
+        return PREFIX + action + "".join(f":{int(n or 0):x}" for n in self._parts())
+
+    def menu(self):
+        """The row menu's ID, new on every draw: a client keeps a menu's pick while its ID is unchanged and sends
+        nothing when that row is picked again (after Cancel). The five numbers in base 36 leave room for the new
+        part within BARE_LIMIT. Panels drawn before it carry address("p")."""
+        return PREFIX + "m" + "".join(":" + _base36(int(n or 0)) for n in self._parts()) + ":" + token_hex(6)
 
 
 @dataclass(frozen=True)
@@ -116,7 +138,7 @@ class View(announcer.View):
         options = [_option(line) for line in lines if line.option is not None]
         if options:
             menu = discord.ui.Select(placeholder=label("history_pick", lang, limits.PLACEHOLDER),
-                                     row=0, options=options, custom_id=place.address("p"))
+                                     row=0, options=options, custom_id=place.menu())
             menu.callback = self._pick
             self.add_item(menu)
             self.revert_select = menu
@@ -145,14 +167,15 @@ class View(announcer.View):
 
 async def restore(it, custom):
     path = it.client.db_path
-    match = _ADDRESS.fullmatch(custom)
-    if not match or it.data.get("component_type") != (3 if match[1] == "p" else 2):
+    match, menu = _ADDRESS.fullmatch(custom), _MENU.fullmatch(custom)
+    action, numbers, base = (match[1], match[2], 16) if match else ("p", menu[1], 36) if menu else (None, "", 0)
+    if not action or it.data.get("component_type") != (3 if action == "p" else 2):
         return await replies.refuse(it, "gone", path)
-    viewer, channel, campaign, character, start = (int(n, 16) for n in match[2][1:].split(":"))
-    if not viewer or not 0 < campaign < 2**63 or max(character, start) >= 2**63:
+    viewer, channel, campaign, character, start = (int(n, base) for n in numbers[1:].split(":"))
+    if not viewer or not 0 < campaign < 2**63 or max(viewer, channel, character, start) >= 2**63:
         return await replies.refuse(it, "gone", path)
     place = Place(viewer, channel or None, campaign, character or None, start)
-    return await _press(it, path=path, place=place, action=match[1], values=it.data.get("values"))
+    return await _press(it, path=path, place=place, action=action, values=it.data.get("values"))
 
 
 async def open_panel(it, path, place):

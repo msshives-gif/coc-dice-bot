@@ -32,6 +32,7 @@ def main():
     parser.add_argument("new", type=Path)
     parser.add_argument("--out", type=Path, help="write the full JSON transcript and state for each sequence")
     args = parser.parse_args()
+    sys.stdout.reconfigure(errors="backslashreplace")    # a refusal's emoji on a console without it
     start = time.perf_counter()
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -64,6 +65,9 @@ def main():
             failures += 1
             for problem in result["failures"]:
                 print(f"FAIL {name}  {problem}")
+    for name, result in results.items():
+        for note in result.get("notes", ()):
+            print(f"NOTE {name}  {note}")
     print(f"{len(results)} sequences, {failures} failed, {time.perf_counter()-start:.2f} s")
     return int(bool(failures))
 
@@ -126,6 +130,7 @@ def sequences():
     yield "waiting", False, False
     yield "history", False, False
     yield "history", True, False
+    yield "help", False, False
     yield "damage", False, False
     yield "psychic cost", False, False
     yield "psychic resist", False, False
@@ -441,6 +446,8 @@ async def prepare(g, kind):
         if kind == "join request":
             return g.mark(request, "~Approve", K)
         return g.mark(await g.press(request, 1, K), "confirm_button", K)
+    if kind == "help":
+        return g.mark(await g.cmd("help", who=K), "menu", K)
     if kind == "history":
         for _ in range(20):
             await g.cmd("adjust", luck="-1")
@@ -738,7 +745,7 @@ class Recovery:
                    and (m.get("embeds") or m.get("content"))
                    or self.kind == "history" and m["kind"] == "edit_original" and m.get("controls")
                    and str(m.get("message")) == str(mid)
-                   or self.kind in (*SHEET_PAGES, "weapon entrance", "pending removal", "waiting", "history")
+                   or self.kind in (*SHEET_PAGES, "weapon entrance", "pending removal", "waiting", "history", "help")
                    and m["kind"] == "edit_message" and m.get("controls")
                    or self.kind == "history" and m["kind"] == "edit_original" and m["message"] == mid
                    and g.line["messages"][0]["kind"] == "defer" and m.get("controls")
@@ -1146,7 +1153,48 @@ def check_history_screen(g, key, mid, event, change, failures):
         failures.append(f"{key} did not show the first History page")
 
 
-async def check_history(g, recovery, saved, failures):
+# The History row menu's id from menus2 on: the five numbers in base 36 and a part new on every draw
+# (engine/discord/history.py _MENU). Only this control, in exactly this shape, may be refused after a rollback.
+MENU_ID = re.compile(r"screen:jh:m(?::[0-9a-z]{1,13}){5}:[0-9a-f]{12}")
+
+
+def unread_menu(key, custom, item):
+    """The History row menu (revert_select, a select) drawn with MENU_ID by a newer release and pressed after a
+    rollback to a release that cannot read it (engine/discord/history.py without Place.menu). Any other control
+    with a screen:jh:m: id, or a malformed one, is not this case and is checked as History's other controls are."""
+    if key != "revert_select" or item.get("type") != 3 or not MENU_ID.fullmatch(custom):
+        return False
+    from engine.discord import history
+    return not hasattr(history.Place, "menu")
+
+
+def dump(db):
+    """Every row of every table, to show a press changed nothing (data_version: a commit by another connection)."""
+    return db.execute("PRAGMA data_version").fetchone()[0], list(db.iterdump())
+
+
+def check_unread_menu(g, key, before, failures, notes):
+    """The only answer accepted for unread_menu: the release's ordinary refusal of an unknown History id, alone,
+    private, a new message without controls or a card, and no change anywhere in the database (`before`)."""
+    from engine.discord import replies
+    refusal = "⚠️ " + replies.refusal("gone", "zh" if g.lang == "zh" else "en")
+    sent = [m for m in g.line["messages"] if m["kind"] != "defer"]
+    if (len(sent) != 1 or sent[0]["kind"] not in ("send_message", "followup") or not sent[0].get("private")
+            or sent[0].get("content") != refusal or sent[0].get("controls") or sent[0].get("embeds")):
+        failures.append(f"{key} with a row menu id this release cannot read did not get its ordinary refusal: "
+                        + answer(g.line))
+        return
+    after = dump(g.db)
+    if after != before:
+        changed = sorted(set(before[1]) ^ set(after[1]))
+        failures.append(f"{key} with a row menu id this release cannot read changed the database: "
+                        + ("; ".join(changed[:3]) if changed else "a commit with no row changed"))
+        return
+    notes.append(f"{key}: a row menu id drawn by a newer release ({MENU_ID.pattern}) is refused after a rollback, "
+                 "as expected, and nothing changed: " + refusal)
+
+
+async def check_history(g, recovery, saved, failures, notes):
     current = Path("engine/discord/history.py").is_file()
     change = "HP 12 → 9" if g.standard else "HP 24 → 21"
     event = g.db.execute("SELECT max(event_id) FROM campaign_events WHERE investigator_id=? AND field='hp'",
@@ -1155,6 +1203,8 @@ async def check_history(g, recovery, saved, failures):
     for key, (mid, cid, who) in saved["targets"].items():
         custom = D.bare_id(cid)
         rollback = not current and custom.startswith(("screen:jh:", "jd:"))
+        unread = current and unread_menu(key, custom, recovery.items[mid, cid])
+        before = dump(g.db) if unread else None
         await recovery.press(mid, cid, who)
         messages = g.line["messages"]
         if rollback:
@@ -1184,6 +1234,8 @@ async def check_history(g, recovery, saved, failures):
         elif key == "cancel_button":
             if not any("Cancelled" in (m.get("content") or "") for m in messages):
                 failures.append("History did not cancel directly")
+        elif unread:
+            check_unread_menu(g, key, before, failures, notes)      # no new question: `expected` is left as it is
         elif custom.startswith("screen:jh:"):
             check_history_screen(g, key, mid, event, change, failures)
             if key == "revert_select":
@@ -1201,6 +1253,19 @@ async def check_history(g, recovery, saved, failures):
         failures.append(f"History decisions {states}")
     if g.db.execute("SELECT count(*) FROM event_reversals").fetchone()[0] != int(current):
         failures.append("wrong number of History reversals")
+
+
+async def check_help(g, recovery, saved, failures, start):
+    """The /help topic menu drawn by one release, picked after a restart of the other: its id (screen:jhelp:m and,
+    from the /help fix on, a part new on every draw) opens the first topic privately, and nothing changes. Both
+    releases must have the /help fix (3804d66a): one before it refuses the new id, and this sequence then fails."""
+    mid, cid, who = saved["targets"]["menu"]
+    first = next(item for m, item in controls(saved) if m == mid and item["custom_id"] == cid)["options"][0]["label"]
+    await recovery.press(mid, cid, who)
+    sent = [m for m in g.line["messages"] if m["kind"] != "defer"]
+    if (len(sent) != 1 or not sent[0].get("private") or len(sent[0]["embeds"]) != 1 or not sent[0]["controls"]
+            or first not in sent[0]["embeds"][0].get("title", "") or effects(start) != effects(g.state())):
+        failures.append("the help menu did not open its first topic privately: " + answer(g.line))
 
 
 def check_waiting(line, name, cid, before, failures):
@@ -1441,7 +1506,7 @@ async def make(file, kind, std, zh, result):
                 result["saved"] = saved
                 if kind in draft_addresses.CASES:
                     return
-                if kind in TABLE_POSTS or kind in RANDOM_POSTS or kind in ("waiting", "history"):
+                if kind in TABLE_POSTS or kind in RANDOM_POSTS or kind in ("waiting", "history", "help"):
                     return
                 start = g.state()
                 if kind == "announcement" and not any(r["delivery"] == "pending"
@@ -1575,8 +1640,10 @@ async def press(file, kind, std, zh, result, *, rollback=False):
                 if kind in RANDOM_POSTS:
                     await check_random_posts(g, kind, recovery)
                     return
+                if kind == "help":
+                    return await check_help(g, recovery, saved, failures, start)
                 if kind == "history":
-                    return await check_history(g, recovery, saved, failures)
+                    return await check_history(g, recovery, saved, failures, result.setdefault("notes", []))
                 if kind == "waiting":
                     for name, (mid, cid, who) in saved["targets"].items():
                         await recovery.press(mid, cid, who)

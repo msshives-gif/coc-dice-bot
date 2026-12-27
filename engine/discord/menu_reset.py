@@ -1,4 +1,5 @@
-"""Restore a menu's stored defaults after opening a form, so Esc leaves the same pick usable.
+"""Restore a menu's stored defaults after opening a form, so Esc leaves the same pick usable; give a view's menus
+new IDs before the same view is sent again (renew).
 
 A shared card includes the controls in its attribution edit. Other live screens use a
 controls-only edit. Both check ownership under the lock for the message being edited.
@@ -110,6 +111,46 @@ def _picked(it, view):
                 it.id, custom, [getattr(item, "custom_id", None) for item in view.walk_children()])
 
 
+def fresh(custom, nonce=None):
+    """The same ID with a new random suffix, or None when it ends in none."""
+    bare = controls.bare(custom)
+    # Screen routes can mark the first hex digit and the suffix length. Keep both.
+    suffix = bare.rsplit(":", 1)[-1]
+    if not 12 <= len(suffix) <= 32 or suffix.strip("0123456789abcdef"):
+        return None
+    size = len(suffix) - int(bare.startswith("screen:"))
+    return custom[:-size] + (nonce or token_hex(16))[:size]
+
+
+def renew(view):
+    """Before the same view is sent again: every menu on it gets a new ID, since a client keeps a menu's pick while
+    its ID is unchanged and sends nothing when that entry is picked again."""
+    for item in view.walk_children():
+        if item.type.value in SELECTS and (new := fresh(item.custom_id)):
+            if (ids := getattr(view, "build_ids", None)) and controls.bare(item.custom_id) in ids:
+                ids[controls.bare(new)] = ids.pop(controls.bare(item.custom_id))
+            item.custom_id = new
+
+
+@contextmanager
+def renewed(view):
+    """renew for the edit inside: if it fails, every ID is put back, since the message and discord.py's store still
+    hold the old ones (a later reset must still find the menu its pick names)."""
+    before = [(item, item.custom_id) for item in view.walk_children()]
+    ids = getattr(view, "build_ids", None)
+    saved = dict(ids) if ids else None
+    renew(view)
+    try:
+        yield
+    except BaseException:
+        for item, custom in before:
+            item.custom_id = custom
+        if saved is not None:
+            ids.clear()
+            ids.update(saved)
+        raise
+
+
 @contextmanager
 def reset(it, view, *, nonce=None):
     """Under the host lock, give just the picked menu a new wire ID for this edit.
@@ -122,15 +163,13 @@ def reset(it, view, *, nonce=None):
         yield {}
         return
     old = item.custom_id
-    bare = controls.bare(old)
-    # Screen routes can mark the first hex digit and the suffix length. Keep both.
-    suffix = bare.rsplit(":", 1)[-1]
-    if not 12 <= len(suffix) <= 32 or suffix.strip("0123456789abcdef"):
-        log.warning("Interaction %s: menu reset skipped: expected a random hex suffix in %r", it.id, bare)
+    new = fresh(old, nonce)
+    if new is None:
+        log.warning("Interaction %s: menu reset skipped: expected a random hex suffix in %r", it.id,
+                    controls.bare(old))
         yield {}
         return
-    size = len(suffix) - int(bare.startswith("screen:"))
-    new = old[:-size] + (nonce or token_hex(16))[:size]
+    bare = controls.bare(old)
     item.custom_id = new
     try:
         yield {"view": view}

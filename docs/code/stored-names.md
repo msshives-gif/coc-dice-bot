@@ -247,7 +247,10 @@ numbers are hexadecimal. A zero character means the roster and the range starts 
 Console's `screen:console:` tag and reopen the same host at the beginning.
 
 History uses `screen:jh:<action>:<viewer>:<channel>:<campaign>:<character>:<start>` with the same
-five numbers as the waiting list. Back, Refresh, Older, Newer and the picker use b, r, o, n and p.
+five numbers as the waiting list. Back, Refresh, Older, Newer use b, r, o and n. The row menu uses
+`screen:jh:m:<the same five in base 36>:<12 hex>`, the hex part new on every draw (a client sends nothing when the row it
+shows picked is picked again under the same id); base 36 keeps it within the id limit. Older panels carry `p` with the
+hexadecimal numbers.
 `engine/discord/history.py::restore` reads the target range. Earlier `screen:history:` ids reopen
 the first range. A revert keeps the `console` question with its event, range and prompt. The shared
 decision answers it with `confirm` or `cancel`. A linked heal also saves its event number in `data.hp_event`.
@@ -334,7 +337,7 @@ Journal references survive deletion.
 | `im_armour` | `armour_id` is never reused. `entry` is a content armour or force field `id`, or empty. `type` a content armour type name, `areas` comma-separated area names, `traits` and `qualities` as for weapons. `rend` is `Location n` parts joined by `; `, with content hit location names. A row with `protection` is a force field. `worn`, `outer` (worn over the rest) and `powered` are 0 or 1. The index `im_one_field` allows one powered force field per sheet. |
 | `im_gear` | `gear_id` is never reused. `entry` is a content gear `id`, or empty. `adds` is what the row adds to the encumbrance limit while worn. |
 | `im_patrons` | One `campaign_id`, advancing `revision`, and phase `party`, `private` or `finished`. The `choices` JSON holds steps, authors, progress, the `post` channel and message IDs, the `alternative` route flag and the frozen `starting` pairs with `contact_scores` indices. The first successful **Done with Boons** sets `handed` permanently, even when a correction clears `locked`. Treat it as private during a private draft. The separate `gm_data` JSON holds choices or explicit null skips, authors, notes and live rows in faction, score, contacts, intel order. The GM’s `proposal`, `adjustments` and `pending` row indices track the changes due for review. See `imbot/patrons.py`. |
-| `patron:` | Public controls carry the campaign, revision, step, page and action. Private controls carry the campaign after `patron:private:` so a current GM can reopen GM view. Form submissions use `patron:input:` to return unsaved text. Expired confirmations never replay. |
+| `patron:` | Public controls carry the campaign, revision, step, page and action; a menu or a Confirm adds 12 hex digits new on every draw. Private controls carry the campaign after `patron:private:` so a current GM can reopen GM view. Form submissions use `patron:input:` to return unsaved text. Expired confirmations never replay. |
 | `im_patron_reveals` | One snapshot per finished revision, linked to the signed history. `party` holds the disclosed scores by row ID with dates, contact markers and follow switches, revealed entries and pay order. The private `positions` JSON holds `live` (each occupied slot’s row ID, kind and four cells), `next_id`, the pending GM `warning` and the `pause` line kept in GM History. See `imbot/patron_reveals.py`. |
 | `im_patron_history` | One signed entry per campaign and revision. Only current GMs in private can read `gm_line`. The table reads `public_line`. |
 | `im_influence_requests` | One `attempt` on a particular test and version. The campaign, sheet, asker, status, deciding actor and optional public decline reason are separate from `answer`, the private row and adjusted result snapshot. Only `revealed` permits public projection of that snapshot. See `imbot/influence.py`. |

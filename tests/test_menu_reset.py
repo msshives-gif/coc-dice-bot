@@ -34,7 +34,8 @@ async def form(view, it):
     await it.response.send_modal(modal)
 
 
-class Menu(unittest.TestCase):
+class Pressing(unittest.TestCase):
+    """A fresh database, a menu view and a pick on it through discord.py's own dispatch."""
     def setUp(self):
         from tests.helpers import fresh_db
         handle, self.path = tempfile.mkstemp(suffix=".sqlite3")
@@ -61,8 +62,12 @@ class Menu(unittest.TestCase):
         controls.prepare(view)
         return view
 
-    def press(self, view, *, private=True, store=None):
+    def press(self, view, *, private=True, store=None, values=("mythos",), custom=None, edit=None):
+        """A pick of `values` on `view`'s menu, with the ID the message shows (`custom`, else the menu's own); `edit`
+        stands in for the response's edit of the pressed message."""
         it = fake_interaction(OWNER)
+        if edit is not None:
+            it.response.edit_message = edit
         it.followup = EditingFollowup()
         if store is None:
             store = SimpleNamespace(_synced_message_views={MESSAGE: view})
@@ -74,10 +79,12 @@ class Menu(unittest.TestCase):
         async def edit(**kw):
             it.message.edits.append(kw)
         it.message.edit = edit
-        it.data = dict(custom_id=view.pick.custom_id, component_type=3, values=["mythos"])
+        it.data = dict(custom_id=custom or view.pick.custom_id, component_type=3, values=list(values))
         asyncio.run(view._scheduled_task(view.pick, it))
         return it
 
+
+class Menu(Pressing):
     def test_a_form_closed_unsent_leaves_the_menu_drawn_again_with_the_stored_choice(self):
         for private in (True, False):
             with self.subTest(private=private):
@@ -173,6 +180,62 @@ class Menu(unittest.TestCase):
         self.assertRegex(logs.output[0], "WARNING:.*Interaction 41.*random hex suffix.*screen:unexpected")
         self.assertNotIn(view.pick.custom_id, logs.output[0])
         self.assertFalse(it.followup.edits)
+
+
+class TalentMenu(Pressing):
+    """Pulp Talent choices (apps/discord_bot/creation/pulp_talent_choice.py ChooseTalentView): a skill talent's prompt
+    is a new message, so the menu's own message is drawn again with a new ID first, or the client keeps the pick and
+    sends nothing when that talent is picked again to change its choice."""
+
+    def talents(self):
+        """Fast Load (a skill: a prompt) and Gadget (a free text: a form). The prompt and form are stand-ins: what
+        they hold is not under test here."""
+        from unittest.mock import patch
+        from engine.discord import announcer, controls
+        from apps.discord_bot.creation import pulp_talent_choice as choice
+
+        def modal(parent):
+            form = announcer.Modal(title="Gadget")
+            form.add_text("Gadget")
+            return form
+        for name, stand_in in (("TalentChoiceView", lambda *a: announcer.View()), ("TalentChoiceModal", modal)):
+            patcher = patch.object(choice, name, stand_in)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        view = choice.ChooseTalentView(self.path, "en", OWNER, 1, ["fast_load", "gadget"], public=True)
+        controls.prepare(view)
+        return view
+
+    def test_a_skill_talent_picked_draws_the_menu_again_with_a_new_id_before_its_prompt(self):
+        view = self.talents()
+        old = view.pick.custom_id
+        it = self.press(view, values=("fast_load",))
+        (kind, _, fields), = it.response.calls
+        self.assertEqual((kind, fields["view"]), ("edit_message", view))           # the menu's own message
+        self.assertNotEqual(view.pick.custom_id, old)
+        self.assertEqual((len(view.pick.custom_id), view.pick.custom_id[:3]), (len(old), old[:3]))   # same stamp
+        (text,), _ = it.followup.calls[0]
+        self.assertIn("Fast Load", text)                                         # the prompt, a new message
+
+    def test_a_failed_redraw_keeps_the_ids_the_message_shows_so_a_later_form_still_resets_the_menu(self):
+        """The review's sequence: Fast Load picked and the redraw refused (the prompt still goes, the menu keeps the
+        ID the message and discord.py's store hold); then Gadget picked on that ID, its form closed: the menu is
+        found and drawn again."""
+        async def refused(*a, **k):
+            raise discord.HTTPException(SimpleNamespace(status=500, reason="Server Error"), "busy")
+
+        view = self.talents()
+        old = view.pick.custom_id
+        with self.assertLogs("apps.discord_bot.creation.pulp_talent_choice", "WARNING"):
+            it = self.press(view, values=("fast_load",), edit=refused)
+        self.assertEqual(view.pick.custom_id, old)
+        (kind, args, _), = it.response.calls
+        self.assertEqual(kind, "send_message")
+        self.assertIn("Fast Load", args[0])
+        it = self.press(view, values=("gadget",), custom=old)
+        self.assertEqual([c[0] for c in it.response.calls], ["send_modal"])
+        self.assertEqual([kw for _, kw in it.followup.edits], [{"view": view}])
+        self.assertNotEqual(view.pick.custom_id, old)
 
 
 class Handoff(unittest.TestCase):

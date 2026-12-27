@@ -2,6 +2,7 @@
 from functools import partial
 import logging
 import re
+from secrets import token_hex
 
 import discord
 from discord import app_commands
@@ -480,7 +481,7 @@ def _panel(ctx, cid):
     if not options:
         return card, view
     menu = discord.ui.Select(placeholder=render("camp_select", ctx.lang), options=options,
-                             custom_id=f"panel:{cid}:{ctx.owner_id}:{ctx.channel_id}")
+                             custom_id=f"panel:{cid}:{ctx.owner_id}:{ctx.channel_id}:{token_hex(6)}")
     menu.callback = partial(_pick, ctx=ctx, cid=cid, menu=menu)
     view.add_item(menu)
     return card, view
@@ -507,7 +508,7 @@ async def _reopen(it, custom):
     if custom.startswith("patron:"):
         return await patrons.reopen(it, custom)
     ctx = CampaignScreen().context(it.client.db_path, it)
-    panel = re.fullmatch(r"panel:([0-9]{1,19}):([0-9]+):([0-9]+)", custom)
+    panel = re.fullmatch(r"panel:([0-9]{1,19}):([0-9]+):([0-9]+)(?::[0-9a-f]{12})?", custom)  # new on every draw
     if panel and it.data.get("component_type") == 3 and int(panel[1]) < 2**63:
         about = audience.About(panel[3], int(panel[1]), panel[2], private=True)
         if await replies.admit(it, audience.ACTOR_IF_GM, about, channel=True):

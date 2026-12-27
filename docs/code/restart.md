@@ -380,6 +380,19 @@ there. The `create`, `party` and `prompt` screens are not drawn again; the reply
 run. A dead `sheet.*` question whose screen is gone gets the command that resumes the draft or the editor.
 For archived investigators the owner gets `/character restore` with the investigator number.
 
+**Known limit of a roll-back: menus with a part new on every draw.** A menu picked again after its screen is
+drawn again needs a new id each time (`docs/code/stored-names.md`). A release from before such an id cannot read it:
+- History's row menu (`screen:jh:m:<the five numbers in base 36>:<12 hex>`): a pick on one drawn by a newer release gets
+  the older release's ordinary refusal ("I couldn’t process this control. Reopen it with the original command."),
+  asks nothing and changes nothing. History's buttons keep their shape and still work. `tools/cross_version.py`
+  accepts exactly that answer, with the database unchanged, for exactly that control in exactly that id shape, only
+  on a release whose History has no `Place.menu`, and prints it as a `NOTE` line.
+- The second game's join-requests menu (`panel:<campaign>:<owner>:<channel>:<12 hex>`): "This is no longer
+  available." from a release before it; `/gm panel` draws it again.
+- The patron board's menus keep working on the release before this change: the board's reader already took the
+  suffix. The `/help` topic menu (`screen:jhelp:m:<12 hex>`) keeps working on any release with the /help fix; a
+  release before that fix refuses it as "I couldn’t process this control" too.
+
 Shared screens go through `engine/discord/recovery.py::catch`. It routes `screen:jlist`, `jpage`, `jtab`, `jedit`,
 `jform`, `jrows`, `jopen` and `jsec` to `engine/discord/sheet_open.py::restore`, and `screen:jpick` (the
 list picker, both games) to `engine/discord/picker.py::restore`. Both redraw from the database without repeating

@@ -377,6 +377,10 @@ FIXTURES = {"influence_rate": _influence_rate, "training": _training,
             "talent_rows": _talent_rows, "talent_state": _talent_state, "overloaded": _overloaded,
             "revised": _revised, "collapsed": _collapsed}
 
+# ID shapes older versions drew, by name, for driver.Actions.dead's legacy presses. A menu drawn before its ID got a
+# part new on every draw (patron board, join requests) carries the same ID without that last part.
+LEGACY = {"unsuffixed": lambda custom, view: custom.rsplit(":", 1)[0]}
+
 
 class Mixin:
     """The casebook's fixture helpers. Each records its change in the next step's input and makes it now."""

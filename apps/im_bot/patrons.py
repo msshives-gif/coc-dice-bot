@@ -86,8 +86,9 @@ class Board(announcer.View):
                            if item.label == label(x)), "form")
         step = "wait" if at.key in patrons.GM else at.key
         item.custom_id = f"patron:{at.campaign}:{at.revision}:{step}:{at.page}:{action}"
-        if action == "confirm":
-            # Two proposals on the same revision must never share a dispatch key.
+        if action == "confirm" or isinstance(item, discord.ui.Select):
+            # Two proposals on the same revision must never share a dispatch key. A menu is new on every draw:
+            # a client keeps its pick under an unchanged ID and sends nothing when that entry is picked again.
             item.custom_id += ":" + uuid4().hex[:12]
         return super().add_item(item)
 

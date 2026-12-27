@@ -449,6 +449,31 @@ class KeeperDiscordTests(unittest.TestCase):
             self.assertEqual(click.response.calls[0][0], "defer")
             self.assertIsNotNone(click.followup.calls[-1][1]["view"])
 
+    def test_history_menu_has_a_new_id_on_every_draw(self):
+        """A client keeps a menu's pick while its id is unchanged and sends nothing when that row is picked again, so
+        each draw gives the row menu a new id, within the id limit even at its largest. A press on it, and on the
+        hexadecimal `p` id panels drew before it, asks about the row."""
+        from engine.discord import history
+        from engine.storage.generation import BARE_LIMIT
+        cid = self.setup_campaign()
+        with self.conn() as db:
+            from cocbot.campaigns.service import CampaignService
+            CampaignService(db).adjust(KEEPER, cid, self.ada_id, {"hp": 9}, confirmed=True)
+        first, second = (self.history_page(cid) for _ in range(2))
+        drawn = [bare(view.revert_select.custom_id) for view in (first, second)]
+        self.assertNotEqual(*drawn)
+        largest = history.Place(*[2**63 - 1] * 5)
+        self.assertLessEqual(len(largest.menu()), BARE_LIMIT)
+        with self.assertRaises(ValueError):         # a negative number refused, not an endless loop
+            history.Place(KEEPER, TABLE, cid, None, -1).menu()
+        value = first.revert_select.options[0].value
+        for custom in (drawn[0], first.place.address("p")):
+            click = it(KEEPER)
+            click.client = self.bot
+            click.data = dict(component_type=3, values=[value])
+            self.arun(history.restore(click, custom))
+            self.assertIn("#" + value, click.response.calls[0][2]["embed"].description, custom)
+
     def first_aid(self, quiet=False):
         from cocbot.campaigns.quick_adjust import keeper_adjust
         from cocbot.pulp.states_std import healing

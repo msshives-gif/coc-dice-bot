@@ -5,6 +5,8 @@ client model takes to clear the pick): an entry, its form, the form dismissed (n
 entry again at once (its form must open again), then a different entry. A repeat on a menu that was not redrawn
 with a new ID fails here (again: the posted ID must change) and in the driver's client model, which assumes the
 client would send nothing then; that is the model's assumption, not a fact about every Discord client (README).
+The `_again` cases pick an entry again after the screen was drawn again without a form (Back, Cancel, a prompt sent
+as a new message): each draw must publish the menu with an ID the post has not shown (unseen).
 """
 
 
@@ -121,6 +123,14 @@ async def talent_choice(g):
     await again(g, menu, key, gadget, labelled(menu, "Fast Load")[1])
 
 
+def unseen(g, posts, key, seen, name):
+    """The newest copy of this menu was published with an ID the post has not shown (kept in `seen`): a client keeps
+    a menu's pick while its ID is unchanged, so the client model would send nothing for a repeat on it."""
+    now = posted(g, newest(key, posts), key)
+    assert now not in seen, f"the {name} was drawn again with an ID the post already showed"
+    seen.add(now)
+
+
 async def help_topic_again(g, who, topic, menu, back, ahead):
     """/help as a live client: topic `topic` (of several pages), Back, the same topic again; then a page turn and the
     topic's first page again from the menu. Each draw must publish the menu with an ID the post has not shown
@@ -129,12 +139,78 @@ async def help_topic_again(g, who, topic, menu, back, ahead):
     index = entry(shown, menu, topic)
     seen = {posted(g, shown, menu)}
     shown = await g.live_press(shown, menu, index, who)
+    unseen(g, shown, menu, seen, "help menu")
     for step in (back, ahead):
         shown = await g.live_press(shown, step, None, who)
-        assert posted(g, shown, menu) not in seen, "the help menu was drawn again with an ID the post already showed"
-        seen.add(posted(g, shown, menu))
+        unseen(g, shown, menu, seen, "help menu")
         shown = await g.live_press(shown, menu, index, who)
-        seen.add(posted(g, shown, menu))
+        unseen(g, shown, menu, seen, "help menu")
+
+
+async def history_again(g):
+    """Campaign history: a row picked, its question Cancelled (the panel drawn again), the same row again, twice
+    (engine/discord/history.py)."""
+    k = g.r.K
+    await g.cmd("adjust", hp="-3")
+    page = await g.panel(True)
+    seen = {posted(g, page, "revert_select")}
+    for _ in range(2):
+        ask = await g.live_press(page, "revert_select", 0, k)
+        page = await g.live_press(ask, "cancel_button", None, k)
+        unseen(g, page, "revert_select", seen, "history menu")
+    await g.live_press(page, "revert_select", 0, k)
+
+
+async def choices_again(g):
+    """Occupation skill choices: Language (a family) ticked opens its naming; Back sends the same screen again
+    (creation_views.py show, reuse), whose menu must be new; Language ticked again."""
+    r = g.r
+    page = await r.numbers(g, await g.submit(await r.new_sheet(g, "free"), **r.BIO), "manual")
+    pick = await g.press(await r.occupation(g, page), "picker_buttons.0")
+    found = await g.form(pick, r.emoji(pick, "\U0001f50e"), query_input="Language")
+    index = entry(found, "skill_select", "language_foreign")
+    seen = {posted(g, found, "skill_select")}
+    naming = await g.live_press(found, "skill_select", index)
+    found = await g.live_press(naming, "~Back", None)
+    unseen(g, found, "skill_select", seen, "choices menu")
+    await g.live_press(found, "skill_select", index)
+
+
+async def talent_again(g):
+    """Pulp Talents step, Talent choices: Fast Load (a skill) sends its prompt and draws the menu again; the prompt
+    answered; Fast Load again to change it (pulp_talent_choice.py ChooseTalentView)."""
+    r = g.r
+    page = await g.submit(await r.new_sheet(g, "free"), **r.BIO)
+    arch = await g.press(page, "arch_select", value="beefcake")
+    page = await g.press(arch, "core_buttons.0")
+    page = await g.press(page, "pulp_nav", value="sheet")
+    page = await g.form(page, "chars1_button", STR="85", CON="55", SIZ="65", DEX="70", APP="50")
+    page = await g.form(page, "chars2_button", INT="80", POW="45", EDU="75", LUCK="50")
+    step = await g.press(page, "talents_button")
+    key, _ = labelled(step, "Fast Load")
+    step = await g.press(step, key, value=r.ticked(step, key, "Fast Load"))
+    step = await g.press(await g.edit(r.HERO), "talents_button")
+    await fast_load_twice(g, await g.press(step, "~Talent choices"))
+
+
+async def fast_load_twice(g, menu):
+    """Fast Load picked on a Talent choices menu, its prompt answered, then Fast Load again with another answer."""
+    key, fast = labelled(menu, "Fast Load")
+    seen = {posted(g, menu, key)}
+    for answer in (0, 1):       # the menu's message is edited in place: `menu` shows its newest copy
+        prompt = await g.live_press(menu, key, fast)
+        unseen(g, menu, key, seen, "talent choice menu")
+        await g.option(prompt, 0, answer)
+
+
+async def campaign_talents_again(g):
+    """/pulp talents at a campaign's table: a private message too (its view is built with public=True, which only
+    leaves out the creation step's tags), so its menu is drawn again the same way."""
+    await g.cmd("pulp talent_add", "fast_load", g.r.play.choice("pulp"))
+    menu = await g.cmd("pulp talents")
+    view, msg, _ = menu.get(labelled(menu, "Fast Load")[0])
+    assert view.public and msg.flags.ephemeral, "expected the campaign's private copy of /pulp talents"
+    await fast_load_twice(g, menu)
 
 
 async def help_again(g):
@@ -144,6 +220,10 @@ async def help_again(g):
 
 def register(add):
     add("help_again", help_again)
+    add("history_again", history_again)
+    add("choices_again", choices_again, std=True)
+    add("talent_again", talent_again)
+    add("campaign_talents_again", campaign_talents_again)
     add("package.pulp", package)
     add("package.shared", shared_package)
     add("package.7e", package, std=True)
