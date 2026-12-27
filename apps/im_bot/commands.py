@@ -664,6 +664,8 @@ def _start(tx, asker) -> Start:
     if s.runs_any and not gm:
         also.append(("im_also_gm", {}))
     card, params = cards[0] if cards else ("im_start_new", {})
+    if s.influence:
+        also.insert(0, ("infl_gm_help" if s.runs_here else "infl_player_help", {}))
     flags = frozenset({"gm"} if s.runs_any else ()) | frozenset({"campaign"} if s.in_campaigns else ())
     return Start(card, params, *(also[0] if also else ("", {})), flags=flags)
 

@@ -273,6 +273,22 @@ def _recover(conn, doc):
         state.save(tx, doc, pause)
 
 
+def announced_change(tx, doc):
+    """Compare only party snapshots. Private edits and switching follow off stay on the board."""
+    previous = tx.execute("SELECT party FROM im_patron_reveals WHERE campaign_id=? AND revision=?",
+                          (doc.campaign, doc.revision - 1)).fetchone()
+    if not previous:  # Finish posts the whole board.
+        return False
+    old = unpack(previous[0])
+    before = {s.id: s for s in old.scores}
+    for score in doc.known.scores:
+        prior = before.pop(score.id, None)
+        if not prior or (score.name, score.shown) != (prior.name, prior.shown) or (
+                score.following and not prior.following):
+            return True
+    return any(s.following for s in before.values()) or bool(set(doc.known.liabilities) - set(old.liabilities))
+
+
 def load(tx, doc):
     sql = ("SELECT party," + ("positions" if doc.secret is not None else "NULL") +
            " FROM im_patron_reveals WHERE campaign_id=? AND revision=?")

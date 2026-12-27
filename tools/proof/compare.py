@@ -37,22 +37,29 @@ def differences(a, b, field="", occurrence=()):
         yield field, occurrence, a, b
 
 
+INSERTIONS = ("/messages/edit", "/messages/ack", "/messages/notice")
 SEEN_BY = ("/messages/to", "/messages/private", "/messages/channel")
 
 
 def secrecy(change):
     """An intention never changes who can see a message (plan 2.6). It may add or remove a whole message only when
     that message is a private one to the step's own actor. Exact edits to an existing public post and
-    empty acknowledgements are checked separately under the original channel."""
-    if change["field"] in ("/messages/edit", "/messages/ack"):
+    empty acknowledgements are checked separately under the original channel. A new notice must repeat
+    an existing public edit verbatim in the same step, with no attachments, controls or pings."""
+    if change["field"] in INSERTIONS:
         m = change["after"]
         pos = change["occurrence"]
         if (change["before"] != MISSING or not isinstance(m, dict) or m.get("private") is not False
                 or m.get("to") != "everyone" or len(pos) != 1 or type(pos[0]) is not int or pos[0] < 1
                 or (change["field"] == "/messages/edit" and (m.get("kind") != "edit" or not m.get("post")))
+                or (change["field"] == "/messages/notice" and (
+                    m.get("kind") != "channel" or not m.get("post") or not m.get("content")
+                    or m.get("mentions") != {"parse": []} or any(m.get(k) != [] for k in ("files", "controls", "embeds"))
+                    or set(m) != {"kind", "post", "content", "mentions", "private", "channel", "to",
+                                  "files", "controls", "embeds", "tags"}))
                 or (change["field"] == "/messages/ack" and
                     (m.get("kind") != "defer" or set(m) != {"kind", "private", "channel", "to"}))):
-            raise ValueError(f"invalid in-place edit or acknowledgement: {change}")
+            raise ValueError(f"invalid in-place edit, notice or acknowledgement: {change}")
     if change["field"] in SEEN_BY:
         raise ValueError(f"intention changes who can see a message: {change}")
     if change["field"] == "/messages":
@@ -84,7 +91,7 @@ class Compare:
                 raise ValueError(f"invalid or duplicate intention {change}")
             secrecy(change)
             self.unused.add(encode(change))
-            if change["field"] in ("/messages/edit", "/messages/ack"):
+            if change["field"] in INSERTIONS:
                 self.insertions.setdefault(tuple(change[k] for k in CONTEXT), []).append(change)
 
     def align(self, expected, actual):
@@ -101,6 +108,14 @@ class Compare:
                     or channel is None or m.get("channel") != channel or encode(messages[i]) != encode(m)
                     or m["kind"] == "edit" and (channel, m["post"]) not in public):
                 continue
+            if change["field"] == "/messages/notice":
+                def repeated(rows):
+                    return any(row.get("kind") == "edit" and row.get("post") != m["post"]
+                               and row.get("private") is False and row.get("to") == "everyone"
+                               and row.get("channel") == channel and row.get("content") == m["content"]
+                               for row in rows)
+                if not repeated(expected["messages"]) or not repeated(messages[:i]):
+                    continue
             messages.pop(i)
             self.accept(encode(change))
         def addresses(rows):
@@ -128,7 +143,7 @@ class Compare:
             change = {k: (context or expected)[k] for k in CONTEXT}
             change.update(field=path, occurrence=list(pos), before=a, after=b)
             key = encode(change)
-            if key in self.unused and path not in ("/messages/edit", "/messages/ack"):
+            if key in self.unused and path not in INSERTIONS:
                 self.accept(key)
                 if path == "/messages/controls/options/label":
                     message, menu, option = pos

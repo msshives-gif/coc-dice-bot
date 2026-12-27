@@ -3,7 +3,8 @@ import asyncio
 
 import discord
 
-from apps.im_bot.patrons import _lock, _publish, deliver_save, guarded, show
+from apps.im_bot.patron_delivery import _lock, _publish, guarded
+from apps.im_bot.patrons import deliver_save, show
 from engine.discord import pick_controls, replies, sheets
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn

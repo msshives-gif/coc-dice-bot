@@ -56,6 +56,14 @@ game = Game(
     pick_list="__main__:shelf", pick_card="__main__:label",
 )
 rolling = sys.argv[2:] == ["rolls"]
+
+
+def post_controls(tx, test):
+    if test.id == 1 and test.version == 1:
+        return (discord.ui.Button(label="Pattern", custom_id="pattern:1"),)
+    return ()
+
+
 explicit = sys.argv[2:] == ["frame"]
 if explicit:
     entries = {key: (*value, value[0]) for key, value in entries.items()}
@@ -76,7 +84,8 @@ if rolling:
     names = ("read_values", "resolve_subject", "suggest_subjects", "check_options",
              "start_test", "read_result", "show_result", "offers_for", "answer", "answer_with", "touches")
     game = replace(game, operations=(*game.operations, "roll_screens"),
-                   commands=replace(game.commands, free=("roll_screen_game:register",)),
+                   commands=replace(game.commands, free=("roll_screen_game:register",),
+                                    post_controls="__main__:post_controls"),
                    **{name: "roll_screen_game:" + name for name in names})
 choose(game)
 

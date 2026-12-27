@@ -234,6 +234,10 @@ def history(tx, channel, actor, campaign, *, gm=False):
     return lines
 
 
+def board_address(tx, campaign, revision):
+    return _record(tx, campaign, False, revision).public.get("post")
+
+
 def committed(tx, channel, campaign, revision, address):
     """Delivery of a finished save needs only its public projection and destination."""
     link = linked_channel(tx, channel)
@@ -439,6 +443,14 @@ def _row_change(doc, op, value, contact):
     s["manual"] = True
 
 
+def starting_disclosures(secret):
+    """Core pp. 42, 193. Show positive starting standings, never contact notes."""
+    contacts = reveals.draft_contacts(secret)
+    for i, row in enumerate(secret["rows"]):
+        if row and row[1] > 0:
+            yield row[:2], i in contacts
+
+
 def _apply(doc, key, op, value, actor, *, contact=False):
     p, s, data = doc.public, doc.secret, catalogue()
     cleared = []
@@ -449,11 +461,10 @@ def _apply(doc, key, op, value, actor, *, contact=False):
         require(not s.get("pending"), "resolve")
         require(not doc.finished and doc.next_key() == "finish", "incomplete")
         p["starting"], p["contact_scores"] = [], []
-        for i, row in enumerate(s["rows"]):
-            if row and row[1] > 0:
-                if i in reveals.draft_contacts(s):
-                    p["contact_scores"].append(len(p["starting"]))
-                p["starting"].append(row[:2])
+        for pair, contact in starting_disclosures(s):
+            if contact:
+                p["contact_scores"].append(len(p["starting"]))
+            p["starting"].append(pair)
         doc.phase = "finished"
     else:
         require(key in doc.editable(), "stale")

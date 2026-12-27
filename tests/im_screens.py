@@ -5,6 +5,7 @@ from itertools import count
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import sqlite3
 import sys
@@ -233,6 +234,11 @@ async def check():
                      else im_wounds.check(bot, mode == "treatment"))
         return await bot.close()
     await campaign_posts(bot)
+    from apps.im_bot import influence
+    gone = interaction(bot, A, HERE, None)
+    gone.data = {"component_type": 2}
+    await influence.reopen(gone, "inf:ask:999999:1:0")
+    assert "out of date" in str(gone.followup.calls)
     entries = {c.name: c.to_dict(bot.tree) for c in bot.tree.get_commands()}
     tree_limits(entries.values())
     assert set(entries) == {"sheet", "test", "answer", "rolls", "fate", "help", "wound", "condition", "fumble", "reload",
@@ -263,7 +269,8 @@ async def check():
     start = reply(await command(bot, "help"))
     assert "/sheet name:" in start["embed"].description
     help_check_guide(unittest.TestCase(), bot.tree, (k for k in CATALOG if k.startswith(("im_start_", "im_also_"))))
-    help_check_guide(unittest.TestCase(), bot.tree, ("camp_players_text", "camp_help_more_text"))
+    help_check_guide(unittest.TestCase(), bot.tree, ("camp_players_text", "camp_help_more_text",
+                                                    "infl_player_help", "infl_gm_help", "infl_failed", "infl_place", "infl_relink"))
     # Unknown membership must not offer standalone advice, even from a saved page address.
     busy = sqlite3.OperationalError("database is locked")
     busy.sqlite_errorcode = sqlite3.SQLITE_BUSY
@@ -384,6 +391,20 @@ async def patron_race(bot):
     assert "INTEL 1" in first[0][0] and "current GM" in last[0][0] and "INTEL" not in last[0][0]
 
 
+def patron_headings(card, view=None, form=None):
+    # Discord does not resolve mentions here. Values and descriptions may credit the author.
+    labels = [card.title, card.footer.text, *(field.name for field in card.fields)]
+    if view:
+        for item in view.children:
+            labels.extend([getattr(item, "label", ""), getattr(item, "placeholder", "")])
+            for option in getattr(item, "options", ()):
+                labels.extend([option.label, option.description])
+    if form:
+        labels.append(form.title)
+    for text in labels:
+        assert not re.search(r"<[@#][!&]?\d+>|\b\d{17,20}\b", text or ""), text
+
+
 def patron_readers(bot):
     """Sweep every public step and form before and after Finish, with planted GM values."""
     from apps.im_bot import patrons as screen
@@ -391,7 +412,8 @@ def patron_readers(bot):
     from engine.table.roster import roster
     from imbot import patrons
 
-    with get_conn(DB) as conn, one_tx(conn, dry=True) as tx:
+    with get_conn(DB) as source, get_conn(root / "reader.db") as tx:
+        source.backup(tx)
         table = roster(tx)
         cid = table.create(C, "Lantern", HERE).id
         table.invite(C, cid, A)
@@ -412,10 +434,13 @@ def patron_readers(bot):
                          doc.options("liabilities"), doc.effects()))
             for step in ["", *doc.editable()]:
                 card, view = screen._board(doc, str(HERE), step)
+                patron_headings(card, view)
                 seen.extend((card.to_dict(), view.to_components(), doc.options(step)))
                 if step in patrons.TEXT:
                     at = screen.Address(cid, str(HERE), doc.revision, actor=str(A), key=step)
-                    seen.append(screen.Edit(at, doc, None).to_dict())
+                    form = screen.Edit(at, doc, None)
+                    patron_headings(card, form=form)
+                    seen.append(form.to_dict())
             if key == "background":
                 log = patrons.history(tx, HERE, A, cid)
                 card, view = screen._board(doc, str(HERE), history=log)
@@ -427,6 +452,8 @@ def patron_readers(bot):
                 card, view = screen._board(doc, str(HERE), "faction", prompt=warning)
                 seen.extend((card.to_dict(), view.to_components()))
         private = patrons.read(tx, HERE, C, cid, gm=True)
+        patron_headings(screen._sheet(private))
+        influence_readers(bot, tx, cid)
         assert "Brass Shadow" in str(screen._sheet(private).to_dict())
         assert "Whisper" in str(patrons.history(tx, HERE, C, cid, gm=True))
         case = unittest.TestCase()
@@ -477,6 +504,54 @@ def patron_readers(bot):
         for marker in ("Brass Shadow", "Violet", "Thorns", "Whisper", "Quill", "Veil", "Embers", "+7", "-6", "Charcoal"):
             assert marker not in output, marker
         patron_files(private)
+
+
+def influence_readers(bot, tx, cid):
+    """A never-shown contact or faction cannot become visible through a private answer."""
+    from apps.im_bot import patrons as screen
+    from engine.errors import InvalidState
+    from engine.storage.connection import using_connection
+    from engine.table import actions, audience, contracts, results
+    from engine.table.records import Action, About, Request, Viewer
+    from imbot import cast, history, influence, patron_pdf, patrons, sheet
+
+    user, gm, channel = str(A), str(C), str(HERE)
+    with using_connection(DB, tx):
+        req = Request(str(next(requests)), user, channel, Action("start_test", 1), in_place=True)
+        outcome = actions.start_test(DB, req, "Spark", {}, clock=lambda: now)
+        number, = outcome.tests
+        assert influence.player(tx, user, channel, number, 1, 0)[0]
+        _, doc, _, reading, _ = influence.review(tx, gm, channel, number, 1)
+        chosen = influence.Selection.bind(doc, 2, reading)
+        assert influence.decide(tx, gm, channel, number, 1, "private", chosen)[0]
+        detail = influence.review(tx, gm, channel, number, 1)[-1]
+        assert "Thorns -6" in detail and "-12 SL" in detail and "-16 SL" in detail
+        with unittest.TestCase().assertRaises(InvalidState):
+            influence.review(tx, user, channel, number, 1)
+        state = results.position(tx, About("test", number), now)
+        assert state.result.detail.final.score == -4
+        page = contracts.Viewing(user, 1, channel=channel, access=audience.EDIT)
+        seen = [sheet.sheet_view(tx, 1, "", page, "private"), cast.log(tx, 1, "Amber"),
+                influence.owner_lines(tx, 1), influence.latest(tx, number), influence.queue(tx, cid),
+                influence.player(tx, user, channel, number, 1, 0), state]
+        it = interaction(bot, A, HERE, None)
+        posts = roll_posts.Posts(it, rolls.press)
+        for public in (False, True):
+            copy = posts.draw(number, public=public)
+            seen.extend((copy["content"], copy["embed"].to_dict(), copy["view"].to_components()))
+            for size in ("line", "full", "post"):
+                seen.append(history.show_result(tx, state, Viewer(user, 1), "channel" if public else "private", size))
+        party = patrons.read(tx, HERE, A, cid)
+        board, view = screen._board(party, channel)
+        reader = screen._editor(screen.sheets.Controls(it), screen.Address(cid, channel, party.revision,
+                                                                          reader=True), party)
+        seen.extend((party, board.to_dict(), view.to_components(), reader.to_dict(), patrons.history(tx, HERE, A, cid),
+                     patrons.notice(tx, party), patrons.sheet_link(tx, 1, HERE), patron_pdf.values(party, gm=False),
+                     patron_pdf.values(doc, gm=False)))
+        shown = str(seen)
+        assert "GM answered privately" in shown and "Unadjusted result" in shown
+        for marker in ("Thorns", "Whisper", "Raven", "-6 SL", "-12 SL", "-16 SL"):
+            assert marker not in shown, marker
 
 
 def patron_files(doc):

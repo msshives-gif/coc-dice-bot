@@ -1,8 +1,7 @@
 """Campaign patron. Only the signed notice and a party projection can go to a channel."""
 import asyncio
 from io import BytesIO
-from contextlib import AsyncExitStack, asynccontextmanager
-from functools import partial, wraps
+from functools import partial
 import re
 from typing import Literal, NamedTuple
 from uuid import uuid4
@@ -10,12 +9,13 @@ from uuid import uuid4
 import discord
 from discord import app_commands
 
-from engine.discord import announcer, confirm, delivery, pick_controls, replies, sheets
+from engine.discord import announcer, confirm, pick_controls, replies, sheets
 from engine.errors import CharacterError
 from engine.storage.connection import get_conn
 from engine.table import audience
 from engine.table.console_text import mention
-from apps.im_bot.patron_card import (RowChoice, card as _card, influence_card, row_options,
+from apps.im_bot.patron_delivery import _lock, _post_saved, _publish, guarded
+from apps.im_bot.patron_card import (RowChoice, card as _card, finish_question, influence_card, row_options,
                                      scores_text as _scores, sheet as _sheet)
 from engine.text.i18n import render
 from engine.text.post_text import escape_markdown, split_message
@@ -43,16 +43,6 @@ class Address(NamedTuple):
         require(str(it.channel_id) == self.channel, "place")
         require(not self.actor or str(it.user.id) == self.actor, "owner")
         return self._replace(actor=str(it.user.id))
-
-
-def guarded(callback):
-    @wraps(callback)
-    async def call(it, *args, **kwargs):
-        try:
-            return await callback(it, *args, **kwargs)
-        except CharacterError as exc:
-            return await replies.reply_error(it, exc, it.client.db_path)
-    return call
 
 
 def register(bot):
@@ -147,92 +137,6 @@ def _current(it, at):
     return at, doc
 
 
-def _old_post(it, address):
-    channel, message = map(int, address)
-    room = it.channel if channel == it.channel_id else it.client.get_channel(channel)
-    if not hasattr(room, "get_partial_message"):
-        room = it.client.get_partial_messageable(channel)
-    return room.get_partial_message(message)
-
-
-async def _retire(it, address):
-    if address:
-        try:
-            await _old_post(it, address).edit(content=label("retired"), embed=None, view=None)
-        except (discord.HTTPException, OSError, LookupError):
-            pass  # A deleted or uneditable post is also retired by the address/phase check.
-
-
-@asynccontextmanager
-async def _lock(it, at):
-    lock = delivery.edit_lock(it.client.db_path, f"patron:{at.campaign}", None)
-    if delivery.busy(lock) and not it.response.is_done():
-        command = getattr(it, "type", None) is discord.InteractionType.application_command
-        await it.response.defer(ephemeral=command)
-    async with AsyncExitStack() as after, lock:
-        yield after
-
-
-async def _publish(it, at, after, *, new=False, prompt=None, saved=None):
-    """Under the campaign lock, draw the signed line and card from one committed revision."""
-    path = it.client.db_path
-
-    def projection(tx):
-        if saved:
-            return patrons.committed(tx, at.channel, at.campaign, *saved)
-        return patrons.read(tx, at.channel, at.actor, at.campaign, gm=at.gm)
-
-    with get_conn(path) as tx:
-        doc = projection(tx)
-        address = doc.public.get("post")
-        if address and not new:
-            require(address[0] == at.channel, "moved")
-        line = patrons.notice(tx, doc)
-        if new and doc.finished and at.revision == 0 and not saved:
-            line = render("patron_repost", campaign=doc.campaign)
-        elif not doc.finished and (len(line) > 180 or "\n" in line):
-            line = line.splitlines()[0][:179] + "…"
-        options = {"allowed_mentions": discord.AllowedMentions.none()}
-        if doc.phase != "private":
-            party = doc if saved else patrons.read(tx, at.channel, at.actor, at.campaign)
-            history = (patrons.history(tx, at.channel, at.actor, at.campaign) if at.key == "history" else ())
-            card, view = _board(party, at.channel, at.key, at.page, prompt, history)
-            options.update(embed=card, view=view)
-
-    def check():
-        with get_conn(path) as tx:
-            require(projection(tx).revision == doc.revision, "stale")
-
-    try:
-        if not it.response.is_done():
-            await it.response.defer()
-        if address and not new:
-            try:
-                check()
-                await _old_post(it, address).edit(content=line, **options)
-                delivery.shown(it)
-                return True
-            except (discord.Forbidden, discord.NotFound, LookupError):
-                pass
-        sent = await announcer.announce(it, at.channel, line, check=check, fallback_on_forbidden=True, **options)
-        if sent is None:
-            raise OSError
-        delivery.shown(it)
-        if doc.phase != "private":
-            with get_conn(path) as conn:
-                patrons.bind_post(conn, at.channel, at.actor, at.campaign, doc.revision, sent.id,
-                                  saved=bool(saved), address=address)
-        after.push_async_callback(_retire, it, address)
-        return True
-    except (discord.HTTPException, OSError, LookupError):
-        if saved:
-            await replies.private(it, label("undelivered"))
-            return False
-        if new and not at.gm:
-            return await replies.edit_private(it, label("failed"), fallback=True)
-        await replies.private(it, label("failed"))
-
-
 async def deliver_save(it, at, after, address, *, text="", report=False, new=False):
     """The private screen needs a GM. A committed announcement needs its original board."""
     try:
@@ -240,19 +144,6 @@ async def deliver_save(it, at, after, address, *, text="", report=False, new=Fal
     except (CharacterError, discord.HTTPException, OSError):
         report = True
     await _post_saved(it, at, after, address, report, new)
-
-
-async def _post_saved(it, at, after, address, report, new):
-    try:
-        sent = await _publish(it, at._replace(key=""), after, new=new, saved=(at.revision + 1, address))
-    except CharacterError:
-        return await replies.private(it, label("undelivered"))
-    if sent and new and not report:
-        # The finished board itself confirms success to a GM still at the table.
-        with get_conn(it.client.db_path) as tx:
-            report = not audience.is_gm(tx, at.campaign, at.actor)
-    if report and sent:
-        await replies.private(it, label("updated"))
 
 
 def _returned(text, submitted):
@@ -452,7 +343,7 @@ async def show_saved(it, at, *, text=""):
         no.callback = partial(show, at=at._replace(key=""))
         view.add_item(yes)
         view.add_item(no)
-        card = _sheet(doc, [label("confirm_" + at.key)])
+        card = finish_question(doc) if at.key == "finish" else _sheet(doc, [label("confirm_take")])
     else:
         card = _editor(view, at, doc)
         if at.gm:
@@ -636,7 +527,7 @@ async def _form(it, index=None, *, at, edits=None):
         now = now._replace(editing=row)
     if now.gm != at.gm or at.key not in doc.editable() or at.revision != doc.revision:
         if now.gm:
-            return await show(it, now, text=label("stale"))
+            return await show(it, now, text=label("outdated" if at.key in ("notes", "notes2") else "stale"))
         await replies.private(it, label("stale"))
         return await show(it, at)
     await it.response.send_modal(Edit(now._replace(source=str(it.message.id)), doc, index, contact=contact))

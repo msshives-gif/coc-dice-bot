@@ -3152,6 +3152,7 @@
     },
     "extra": 3, "low": -7, "high": 7, "home": 3,
     "mission_days": 4,
+    "test_sl_per_point": 2,
     "grades": {"Copper": 8, "Tin": 19, "Jade": 43},
     "default": "Tin"
   },

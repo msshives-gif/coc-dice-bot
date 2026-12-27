@@ -26,6 +26,49 @@ async def change(g, post, value):
     return await g.fill(form, "Orchard", value, "Violet", "Ink", who=GM)
 
 
+def announcement(g):
+    edit, notice = [m for m in g.line["messages"] if not m.get("private") and m.get("content")]
+    assert edit["kind"] == "edit" and notice["kind"] == "channel"
+    assert notice["content"] == edit["content"] and not notice["embeds"] and not notice["controls"]
+
+
+async def replacement(g):
+    choice = await choose(g, await grid(g), PICK, 10)
+    await g.click(choice.get("Reveal now"), "Reveal now", GM, fail_edit=True)
+    board, = [m for m in g.line["messages"] if not m.get("private") and m.get("content")]
+    assert board["kind"] == "channel" and board["embeds"] and "Thorns contact -6" in board["content"]
+
+
+async def retry_notice(g):
+    await grid(g)
+    slots = iter((10, 1))
+
+    async def reach(g):
+        slot = next(slots)
+        board = await g.cmd("patron")
+        post = await g.press(board, "GM view", who=GM)
+        post = await g.press(post, "Choose a step", value="influence", who=GM)
+        if slot == 1:
+            post = await edit(g, post, slot, "Oak", 1)
+        choice = await choose(g, post, PICK, slot)
+        failed = await g.perform(GM, dict(press=g.address(*choice.get("Reveal now")), channel_failure="refused"))
+        assert "standing with" in channel(g) and failed.has("Post again")
+        assert not any(m["kind"] == "channel" for m in g.line["messages"])
+        return failed
+
+    failed = await reach(g)
+    revision = g.last("im_patrons", "revision")
+    await g.press(failed, "Post again", who="peer")
+    private(g)
+    await g.press(failed, "Post again", who=GM)
+    sent, = [m for m in g.line["messages"] if m["kind"] == "channel"]
+    assert "Thorns contact -6" in sent["content"] and g.last("im_patrons", "revision") == revision
+    await g.press(failed, "Post again", who=GM)
+    private(g)
+    await g.restart(failed, "Post again", who=GM)
+    await g.restart(await reach(g), "Post again", who=GM)
+
+
 async def play(g):
     await start(g, ("hero", "Amber"))
     sheet = g.number("Amber")
@@ -37,6 +80,7 @@ async def play(g):
     assert "Orchard +3" in public(g) and "-4" not in public(g) and "updated the patron." in public(g)
     pick = await choose(g, post, PICK, 0, who=GM)
     post = await g.press(pick, "Reveal now", who=GM)
+    announcement(g)
     assert "standing with Orchard -4" in public(g)
     await g.press(pick, "Reveal now", who=GM)
     private(g)
@@ -46,8 +90,10 @@ async def play(g):
     post = await g.press(post, "Choose a step", value="influence", who=GM)
     post = await choose(g, post, PICK, 0, who=GM)
     post = await g.press(post, ON, who=GM)
+    announcement(g)
     assert "follow Orchard -4" in public(g)
     post = await change(g, post, "2")
+    announcement(g)
     assert "standing with Orchard +2" in public(g)
     await g.cmd("gm assistant", player=player(g, "peer"), enabled=True, who=GM)
     board = await g.cmd("patron")
@@ -338,6 +384,7 @@ async def discoveries(g):
         post = await g.press(post, ENTRY, who=GM)
         post = await g.press(post, ENTRY, value=index, who=GM)
         post = await g.press(post, "Reveal", who=GM)
+        announcement(g)
         post = await g.press(post.private(), "Back", who=GM)
     post = await g.press(post.private(), "Choose a step", value="influence", who=GM)
     post = await share(g, post, 10, "Reveal now")
@@ -454,6 +501,8 @@ async def draft_kinds(g):
     assert "contact · Grove · 1" in str(g.line["messages"]) and g.shows("To change kind")
     post = await g.press(post, "Accept rows", who=GM)
     ask = await g.press(post, "Finish", who=GM)
+    assert all(g.shows(line) for line in ("Faction · Lantern Guild +3", "Faction · Birch +2", "Contact · Grove +1"))
+    assert not g.shows("Orchard") and "contact notes" in str(g.line["messages"])
     await g.press(ask, "Confirm", who=GM)
     assert all(x in public(g) for x in ("Lantern Guild +3", "Birch +2", "Grove contact +1"))
     assert "Vesper" not in channel(g)
@@ -505,7 +554,8 @@ async def empty(g):
 
 
 def register(add):
-    for case in (retained, changed, notes, draft_kinds, finish_revoked, gaps, empty):
+    add("replacement", replacement)
+    for case in (retry_notice, retained, changed, notes, draft_kinds, finish_revoked, gaps, empty):
         add(case.__name__, case)
     for case in (identities, imports, older, overflow, revoke, discoveries):
         add(case.__name__, case)

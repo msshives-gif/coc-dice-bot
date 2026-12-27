@@ -31,7 +31,10 @@ def validate(data, check):
         return seen
 
     mapping(p, "patrons", fields={"factions", "guide", "motivations", "demeanours", "boons", "liabilities",
-                                  "home", "low", "high", "grades", "default", "extra", "mission_days"})
+                                  "home", "low", "high", "grades", "default", "extra", "mission_days",
+                                  "test_sl_per_point"})
+    if "test_sl_per_point" in p:
+        check.integer(p["test_sl_per_point"], "patrons.test_sl_per_point", 1)
     for key in ("low", "high", "extra", "home"):
         check.integer(p.get(key), "patrons." + key)
     check.require(-999 <= p["low"] < 0 < p["home"] <= p["high"] <= 999, "patrons.low/home/high", "invalid bounds")

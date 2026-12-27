@@ -4,6 +4,7 @@ from imbot.catalogue_campaigns import CAMPAIGNS, TALENT_PURCHASE
 from imbot.catalogue_creation import CREATION
 from imbot.catalogue_experience import COMBINED_PRICE, EXPERIENCE
 from imbot.catalogue_patrons import PATRONS
+from imbot.catalogue_influence import INFLUENCE
 from imbot.catalogue_talents import TALENTS
 
 RECENT = "Use /rolls to spend newly available Fate on a roll made within 30 minutes."
@@ -45,6 +46,7 @@ def _fate_guide(session):
 ENGLISH = {
     **CAMPAIGNS,
     **PATRONS,
+    **INFLUENCE,
     "control_expired": ("This button predates an update and no longer works. "
                         "Use `/rolls` to review a roll, `/answer` to join a contest or `/sheet` to open your sheets."),
     "fate_recent": RECENT,
@@ -80,7 +82,7 @@ ENGLISH = {
         "value instead. Choose a kind for double reminders. The bot calculates scores, target, dice order and"
         " SL. Enter any outstanding effects as modifiers, sources or added SL. Apply "
         "consequences yourselves. For a restricted test, ask if the GM waives the requirement before "
-        "confirming."
+        "confirming. On a cast test, press Ask for patron’s Influence for a social interaction. The GM decides."
     ),
     "help_opposed": "Opposed",
     "help_opposed_text": (

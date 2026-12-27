@@ -10,6 +10,7 @@ from functools import partial
 import discord
 
 from engine.config import GAME
+from engine.game import resolve
 from engine.discord import action_groups, announcer, cards, confirm as confirmation, delivery, interactions, replies
 from engine.discord.campaign_screen import text as campaign_text
 from engine.text import limits
@@ -277,6 +278,8 @@ class Posts:
             elif side:
                 links = {n[:2] for n in card.notes if isinstance(n, tuple)}
                 warnings.append(self._choices(tx, buttons, About("test", side.id), viewer, place, now, links=links))
+                if public and side.visibility == "public" and GAME.commands.post_controls:
+                    buttons.extend(resolve(GAME.commands.post_controls)(tx, side))
             # An open contest's answers for those who are not a side; once a contest that names its answerer has
             # expired, its settling for the starter alone (and on the public post, where anyone sees what it offers).
             named = match is not None and match.may != audience.OTHERS

@@ -1190,6 +1190,8 @@ async def secret_table(g):
     for who in ("hero", "peer"):
         shown = await g.cmd("rolls", who=who, number=number)
         assert g.shows("Spark") and not shown.has("Reveal")
+    await g.cmd("rolls")
+    assert g.shows("Spark")
     await g.cmd("test", subject="Beacon", value=51, who=GM, feed=(8, 6))
     assert "Beacon" in public_roll(g)[2]
 

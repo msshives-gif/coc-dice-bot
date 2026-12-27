@@ -354,7 +354,15 @@ def _remove_assistant(g):
     g.on_private = remove
 
 
-FIXTURES = {"old_patron": _old_patron, "remove_assistant": _remove_assistant,
+def _influence_rate(g, value):
+    from imbot.content import content
+    if value is None:
+        content().patrons.pop("test_sl_per_point", None)
+    else:
+        content().patrons["test_sl_per_point"] = value
+
+
+FIXTURES = {"influence_rate": _influence_rate, "old_patron": _old_patron, "remove_assistant": _remove_assistant,
             "sheet": _sheet, "rename": _rename, "score": _score, "finished": _finished, "fate": _fate,
             "wounds": _wounds, "specialisation": _specialisation, "later": _later, "rules": _rules,
             "highest": _highest, "gear_rows": _gear_rows, "weapon": _weapon, "armed": _armed, "armoured": _armoured,
@@ -406,6 +414,8 @@ class Mixin:
         import driver
         bound = driver._unwrap(getattr(item, "callback", None))        # the roll code the press is bound to
         custom = getattr(bound, "keywords", {}).get("custom") or ""
+        if custom.startswith("inf:open:"):
+            return "third"  # primary GM of the offline patron cases
         posts = importlib.import_module("engine.discord.roll_posts")
         if msg is not None and not msg.flags.ephemeral and custom.startswith(posts.PREFIX):
             if custom.startswith(posts.TURN):
@@ -438,6 +448,7 @@ class Mixin:
 
     def furnish(self, channel):
         """A located channel can still post and edit, as Discord's channel object can."""
+        self.bot.get_channel = self.channels.get
         room = self.room(channel.id)
         channel.send, channel.get_partial_message = room.send, room.get_partial_message
         return channel

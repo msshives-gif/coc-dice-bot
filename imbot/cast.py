@@ -13,6 +13,7 @@ from engine.table.records import Outcome
 from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
+from imbot import influence
 
 
 # Command operation -> the one event its existing writer records per sheet.
@@ -228,8 +229,13 @@ def log(tx, character, title):
         # Assign stable row numbers oldest first, then show newest first with each entry in reading order.
         for label, line in reversed(_parts(text)):
             rows.append(contracts.Row(len(rows)+1, label, line))
+    lines, sections = [], []
     if rows:
         rows.reverse()
-        section = contracts.Section("gm_log", render("cast_log"), tuple(rows), heading=title)
-        return (render("cast_latest", change=limits.fit(text, 650)),), (section,)
-    return (), ()
+        sections.append(contracts.Section("gm_log", render("cast_log"), tuple(rows), heading=title))
+        lines.append(render("cast_latest", change=limits.fit(text, 650)))
+    if entries := influence.owner_lines(tx, character):
+        history = [contracts.Row(i, key, line) for i, (key, line) in enumerate(entries, 1)]
+        sections.append(contracts.Section("influence", render("infl_list"), tuple(reversed(history)), heading=title))
+        lines.append(entries[-1][1])
+    return tuple(lines), tuple(sections)

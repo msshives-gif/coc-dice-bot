@@ -342,6 +342,18 @@ class ProofTests(unittest.TestCase):
             check.check(expected, dict(expected, messages=[edit, reply]))
             self.assertEqual(check.finish(), not valid)
 
+    def test_notice_must_repeat_a_public_edit_in_this_channel(self):
+        step = dict(scenario="share", actor="gm", language="en", step=2)
+        edit = dict(post="m1", channel=17, kind="edit", private=False, to="everyone", content="Shown")
+        notice = dict(edit, kind="channel", post="m2", embeds=[], files=[], tags=[], controls=[], mentions={"parse": []})
+        for original, valid in ((edit, True), (dict(edit, private=True, to="gm"), False),
+                                (dict(edit, content="Other"), False), (dict(edit, channel=18), False)):
+            change = dict(step, field="/messages/notice", occurrence=[2], before={"missing": True}, after=notice)
+            check = compare.Compare([change], lambda line: None)
+            expected = dict(step, input={"channel": 17}, messages=[original])
+            check.check(expected, dict(expected, messages=[original, notice]))
+            self.assertEqual(check.finish(), not valid)
+
     def test_event_kinds_come_from_a_check_or_a_refusing_trigger(self):
         # A moved table once left the recorder with no list to read. A missing list must stop it.
         trigger = ("CREATE TRIGGER roll_payment BEFORE INSERT ON payments BEGIN SELECT RAISE(ABORT,'x') WHERE "

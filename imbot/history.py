@@ -10,7 +10,7 @@ from engine.text.i18n import render
 from engine.text.limits import fit
 from engine.text.post_text import escape_markdown
 
-from imbot import attack_records, attack_text, combatants, talents
+from imbot import attack_records, attack_text, combatants, influence, talents
 from imbot.changes import payment_text
 from imbot.content import content
 from imbot.rules import ORIGINAL, VERSION, Inputs, adjustments, compare, evaluate, may_replace_choice, percentile
@@ -331,4 +331,8 @@ def show_result(tx, position, viewer, place, size):
             elif match.winner:
                 lines.append(render("contest_winner", id=histories[int(match.winner == "second")].id,
                                     why=render("contest_"+match.by), margin=match.margin))
-    return Display(render("im_title"), 0x936C32, tuple(lines), (), _footer(histories), notes=tuple(notes))
+    notice = ""
+    if place == "channel" and position.post:
+        notice = influence.post(tx, next(t for t in histories if t.id == position.post))
+    return Display(render("im_title"), 0x936C32, tuple(lines), (), _footer(histories),
+                   content=notice or None, notes=tuple(notes))

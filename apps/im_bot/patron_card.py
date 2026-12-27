@@ -52,7 +52,7 @@ def sheet(doc, extra=()):
         if key == "boons" and p["boons"]:
             by = ""
             value = _choices(p["boons"], p["authors"])
-        fields.append((f"{step.title} {by}".strip(), value))
+        fields.append((step.title, f"{value} {by}" if by else value))
     if doc.finished:
         basic, fields = fields, []
         scores = [s.line() + (" · " + label("live") if s.following else "") for s in doc.known.scores]
@@ -87,6 +87,14 @@ def sheet(doc, extra=()):
     if gm and doc.finished:
         footer = label("visible_footer")
     return card(title, lines, footer, fields=fields, ready=doc.finished)
+
+
+def finish_question(doc):
+    rows = [render("patron_start_score", kind=label("new_contact" if contact else "faction"),
+                   name=escape_markdown(name), value=value)
+            for (name, value), contact in patrons.starting_disclosures(doc.secret)]
+    return card(render("patron_for_gm", campaign=doc.campaign),
+                [label("confirm_finish"), *(rows or [label("start_empty")])], label("finish_footer"))
 
 
 def scores_text(rows, contacts=()):

@@ -480,7 +480,8 @@ async def check():
         assert initial.sent, (initial.response.calls, log.seen)
         assert initial.attempts == [False]
         first, = initial.sent
-        assert body(first.data) == "TUFT #1 v1" and names(first.data) == ["Respin", "Lift", "Turn", "Pick"]
+        assert body(first.data) == "TUFT #1 v1" and names(first.data) == ["Respin", "Lift", "Turn", "Pick", "Pattern"]
+        assert "Pattern" not in names(await history(bot, 1))
         assert first.data["embed"].fields[0].value == "post"
         assert kit.query("SELECT message_id FROM tests LEFT JOIN posts ON about_id=test_id AND about_kind='test'") == [(str(first.id),)]
         bot = await restart(bot)

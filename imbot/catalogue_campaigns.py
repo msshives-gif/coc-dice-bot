@@ -145,7 +145,8 @@ CAMPAIGNS = {
         "private steps, finish or edit. The shared screen updates in place. A private draft shows only its start and finish.\n"
         "In GM view choose Party sheet or GM sheet. Attach a filled PDF to `/patron sheet:file` to review it privately before saving.\n"
         "After Finish, choose Influence to reveal a score or let players follow it. Choose Liabilities to reveal one. "
-        "Choose Payment grade to change which rate appears first."
+        "Choose Payment grade to change which rate appears first. Review Influence requests in /gm panel. "
+        "Apply privately, confirm a public reveal or decline. Post again retries a saved answer."
     ),
     "camp_players": "Campaigns",
     "camp_players_text": (
@@ -159,6 +160,7 @@ CAMPAIGNS = {
         "Use `/patron action:create` to build together. Open /patron to continue or read it.\n"
         "Press Sheet (PDF) on the finished patron for a private copy of the party sheet.\n"
         "Open the patron from your cast sheet. Influence shows the last values shared with you.\n"
+        "Ask for patron’s Influence on your test. Withdraw there or check your sheet for the GM’s answer.\n"
         "Use /campaign create in your play channel to become GM. Running a campaign then appears in this menu."
     ),
     "camp_elsewhere": (
@@ -243,6 +245,8 @@ CAMPAIGNS = {
     "camp_ended": "You archived **{campaign}** (#{id}). Characters released • {n}.",
     "camp_closed": "This campaign has ended. Its open questions are closed.",
     "camp_inactive": "This campaign is no longer active.",
+    "camp_applicant": "{index}. {player} · {name}",
+    "camp_application": "{index}. {name}",
     "camp_panel": "{name} · Join requests",
     "camp_panel_none": "There are no pending requests.",
     "camp_panel_more": "Use /gm panel with player to review someone outside this list.",

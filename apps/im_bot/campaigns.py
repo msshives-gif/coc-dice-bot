@@ -23,7 +23,7 @@ from engine.table.roster import roster
 from engine.text import limits
 from engine.text.i18n import Msg, render
 from engine.text.post_text import escape_markdown
-from apps.im_bot import patrons
+from apps.im_bot import influence, patrons
 from imbot import cast, talent_requests, xp_sheet
 from imbot.campaigns import review
 from imbot.catalogue_campaigns import CAMPAIGNS
@@ -458,20 +458,27 @@ def _panel(ctx, cid):
         svc = roster(tx)
         camp = svc.require_gm(ctx.owner_id, cid)
         pending = svc.pending(ctx.owner_id, cid)
+        requests = influence.panel_link(tx, cid)
     lines, options = [], []
-    for member, sheet in pending[:25]:
+    for index, (member, sheet) in enumerate(pending[:25], 1):
         name = sheet.name if sheet else "—"
-        lines.append(f"{mention(member.user_id)} · {escape_markdown(name)}")
-        options.append(discord.SelectOption(label=f"{name} · {member.user_id}"[:100], value=member.user_id))
+        lines.append(render("camp_applicant", ctx.lang, index=index, player=mention(member.user_id),
+                            name=escape_markdown(name)))
+        title = render("camp_application", ctx.lang, index=index, name=name)
+        options.append(discord.SelectOption(label=title[:100], value=member.user_id))
     if len(pending) > 25:
         lines.append(render("camp_panel_more", ctx.lang))
     card = discord.Embed(title=render("camp_panel", ctx.lang, name=camp.name),
                          description=limits.fit("\n".join(lines) or render("camp_panel_none", ctx.lang),
                                                 limits.DESCRIPTION),
                          color=discord.Color.dark_purple())
-    if not options:
+    if not options and not requests:
         return card, None
     view = announcer.View(timeout=900)
+    if requests:
+        view.add_item(requests)
+    if not options:
+        return card, view
     menu = discord.ui.Select(placeholder=render("camp_select", ctx.lang), options=options,
                              custom_id=f"panel:{cid}:{ctx.owner_id}:{ctx.channel_id}")
     menu.callback = partial(_pick, ctx=ctx, cid=cid, menu=menu)
@@ -495,6 +502,8 @@ def dead_press(bot, it):
 
 
 async def _reopen(it, custom):
+    if custom.startswith("inf:"):
+        return await influence.reopen(it, custom)
     if custom.startswith("patron:"):
         return await patrons.reopen(it, custom)
     ctx = CampaignScreen().context(it.client.db_path, it)

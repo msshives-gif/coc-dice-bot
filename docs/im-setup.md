@@ -71,10 +71,10 @@ winner’s choice and gets any unsaved form text back privately.
 **GM view** opens the private steps. A GM can also use **Take over privately**
 or start alone with `/patron action:private`. Any current GM can continue.
 The table gets a notice when private work starts and the public card at
-**Finish**. Only the party fields and positive starting Influence are shared.
-Liabilities, live rows, contacts, intel and both GM notes stay private
-(core pp. 17, 28, 42–45, 192–195). A starting score marked as a contact
-applies to that contact. The GM checks the suggested payment before finishing.
+**Finish**. Check the suggested payment and party fields first. The question
+lists each positive starting score by kind, name and value, including positive
+contact rows, or says that none will be shared. Other scores, contact notes,
+intel, Liabilities and both GM notes stay private (core pp. 17, 28, 42–45, 192–195).
 
 After changing the choices, check **Influence** in GM view. Resolve each
 flagged row by editing it, keeping the override or using the new proposal.
@@ -99,6 +99,17 @@ Earlier disclosures stay in History. Private saves use the same general
 notice. Use **Liabilities** to reveal an entry once. Removing a disclosed
 entry leaves it visible as a past discovery (core pp. 37–44, Guide pp. 35–37).
 
+A reveal of a standing or Liability, turning on follow, or a followed change
+also posts the signed line as a new message. Private changes only update the
+board. The change is saved first. If delivery fails, check the channel before
+pressing **Post again** on the private notice. A newer revision supersedes
+the retry. Check **History** for earlier disclosures. If the board was
+deleted, its replacement carries the signed line once.
+
+**Accepted limit.** A restart between saving a change and posting its
+announcement loses that announcement. The board shows the saved value
+when refreshed. Restarting never posts the announcement twice.
+
 **Payment grade** lets the GM put either rate first (core pp. 28 and 312).
 No money moves. A cast sheet links to the finished patron in its campaign’s
 linked place. Open the sheet again after leaving to see the updated links.
@@ -112,6 +123,22 @@ If posting fails, check channel permissions and use the command again. A GM
 working alone uses the same command to resume privately.
 Ending a campaign closes its patron and history to everyone. Previously
 delivered messages remain readable wherever Discord retains them.
+
+### Influence on a test
+
+Merge `patrons.test_sl_per_point` from the private release fragment into the
+installed patron data and restart with the new code. This positive integer
+sets the signed SL adjustment per point. Omit it to handle requests by hand.
+
+- For a social interaction, have the player press **Ask for patron’s Influence** on the test. Check recognition and the applicable standing (core pp. 42, 192–194).
+- Open **Influence requests** wherever you can use `/gm panel`. Use **GM review** and retry in the original linked test channel. If it was unlinked, link it again. The player can still withdraw there. Choose a row, then apply privately or confirm a reveal of the result and standing. **Post again** retries the test card update.
+- A newly revealed standing updates the board and posts the signed line in the board’s channel, even for a test in a thread or another linked channel. If delivery fails there, the GM gets the channel name privately. Check its campaign link and use `/patron` there to repost the board.
+- **Decline** needs no row. Its optional reason is public. Without the rate, a GM can still decline a waiting request or handle the result by hand.
+- In an opposed test, check the opponent’s final SL and both comparisons in GM review (core p. 190). The public comparison stays as rolled. The GM settles the contest.
+- Narrate a private result. The journal and `/rolls` keep the original reading. A new reading closes a waiting request. The test card says the player can ask again. The owner’s sheet shows the latest decision and **Influence requests** keeps each one, marked **Earlier reading** when the test has changed. A decline keeps its public reason. A private answer stays private. A reveal is marked as shared.
+
+After a GM reveals a secret test, the character’s owner can also find it in
+the channel’s recent `/rolls`. Reveal still allows no Fate spending.
 
 ### Official patron PDF
 
@@ -203,6 +230,11 @@ limits. If that happens, fill a fresh copy. Printing to PDF loses the
 editable fields.
 
 ### Rollback limits
+
+Leave migration 110 in place and restore the previous private file without
+`patrons.test_sl_per_point` when reverting to the release with migration 109.
+It ignores the requests and private answers. A shared score stays shared.
+Settle waiting requests first if you need an answer during the rollback.
 
 Migration 109 adds a disclosure log. A patron finished before this migration
 keeps its starting pairs marked **At creation**. Each pair matches a live
